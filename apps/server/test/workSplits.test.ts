@@ -196,6 +196,7 @@ beforeEach(async () => {
     threadQuestionShown: () => {},
     checkTrail: (id: string) =>
       (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
+    pausedMessages: () => null,
     personMessageThisTurn: () => null,
     launchSettings: () => ({ advisor: false }),
     isRecoveryPending: () => false,

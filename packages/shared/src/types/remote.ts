@@ -36,6 +36,8 @@ export interface BackgroundStatus {
   listening?: string
   /** Whether that listener serves HTTPS. */
   tls?: boolean
+  /** This host's sealing key, told only on this computer (`ramu status --json`), for a device that signs in over SSH. */
+  sealKey?: string
   /** What this host runs on. */
   os: DeviceOs
 }
@@ -105,6 +107,13 @@ export interface NetworkDevice {
   os?: DeviceOs
   /** Running threads on this host started by this host pairing, when known. */
   activeThreads?: number
+  /** It was turned away for connecting without end-to-end encryption, and has not connected with it since. */
+  refused?: DeviceRefusal
+}
+export interface DeviceRefusal {
+  at: number
+  /** `outside`: from outside this network. `unsealed`: anywhere, after it had connected encrypted before. */
+  why: 'outside' | 'unsealed'
 }
 /** An address this computer has, which another device may reach it on (LAN, VPN, ...). */
 export interface NetworkAddress {
@@ -139,7 +148,7 @@ export interface NetworkStatus {
   /** `command-line` means --listen or RAMU_LISTEN set it, so Settings can show but not change it. */
   source: 'settings' | 'command-line'
   tls: boolean
-  /** Refuses unsealed connections from outside this network. Absent on an older host. */
+  /** Always true: unsealed connections from outside this network are refused. For apps that still show it as a choice. */
   sealedOnly?: boolean
   error: string | null
   /** Who holds the port when `error` is EADDRINUSE, when it could be found. */
@@ -244,14 +253,12 @@ export interface NetworkSettingsInput {
   /** `0.0.0.0` / `::` for every network, or one of this computer's addresses. */
   host: string
   port: number
-  /** Required to listen beyond this computer without TLS: the user accepts that Ramu does not encrypt the traffic. */
+  /** Required to listen beyond this computer without TLS: the user accepts that an older app there is not encrypted. */
   acceptUnencrypted: boolean
   /** Let nearby devices see this host's name. Leave out to keep the saved choice. */
   discoverable?: boolean
   /** A tunnel's https:// address, or null for none. Leave out to keep the saved one. */
   publicUrl?: string | null
-  /** Refuse unsealed connections from outside this network. Leave out to keep the saved choice. */
-  sealedOnly?: boolean
 }
 /**
  * A paired computer inviting this host to connect back to it: the person there chose it, and the person here accepts by
@@ -282,11 +289,12 @@ export interface PairingOffer {
 /**
  * `connecting`: reaching it now. `offline`: not answering; it keeps retrying. `rejected`: it no longer accepts this
  * device (revoked), so it has to be paired again. `hostOutdated`: it runs an older Ramu and can only be updated.
- * `appOutdated`: it runs a newer Ramu than this app, which has to be updated to connect. This computer is always
- * `connected`.
+ * `appOutdated`: it runs a newer Ramu than this app, which has to be updated to connect. `keyMissing`: reached from
+ * outside its network, where it takes only encrypted connections, and this device never got its key. This computer is
+ * always `connected`.
  */
 export type ComputerStatus =
-  'connecting' | 'connected' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated'
+  'connecting' | 'connected' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated' | 'keyMissing'
 /** A computer whose Ramu this app is connected to: this one, or one it was paired with. Tokens stay in the main process. */
 export interface Computer {
   /** `local` for the computer running this app. */

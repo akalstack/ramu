@@ -184,7 +184,7 @@ export const ADMINISTER_BLOCK_NOTE: Record<AdministerBlock, string> = {
   viewer:
     'This device can only view this host. Changing accounts, keys, connectors, MCP servers and plugins needs full access.',
   unencrypted:
-    'This connection is not encrypted, so accounts, keys, connectors, MCP servers and plugins can’t be changed from here: they carry sign-ins and keys. Use the Ramu app, an HTTPS link, Ramu Link or Tailscale, or change them on the host.',
+    'This connection is not encrypted, so accounts, keys, connectors, MCP servers and plugins can’t be changed from here: they carry sign-ins and keys. Use an updated Ramu app or a VPN such as Tailscale, or change them on the host.',
   permission:
     'This device needs the Change settings permission on this host to change accounts, keys, connectors, MCP servers and plugins.',
 }

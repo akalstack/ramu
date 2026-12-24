@@ -44,11 +44,19 @@ it('reads a refused model change as such, whatever the reason inside it says', (
     agentErrorView(
       'The model change could not be applied: The conversation is too large to carry to Claude in one handoff.',
     ),
-  ).toEqual({ title: 'Model not changed', action: 'model' })
+  ).toEqual({ title: 'Model not changed', action: 'continue' })
   expect(agentErrorView('The model change could not be applied: Codex is not signed in')).toEqual({
     title: 'Model not changed',
     action: 'model',
   })
+})
+
+it('offers a larger model for a message too large to send, and a retry for a thread an older version stopped', () => {
+  expect(agentErrorView('This message is too large to send to Claude in one piece. It waits in the queue.')).toEqual({
+    title: 'Message too large',
+    action: 'model',
+  })
+  expect(agentErrorView('The conversation is too large to carry to Claude in one handoff.').action).toBe('retry')
 })
 
 const REFUSED =

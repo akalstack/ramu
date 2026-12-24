@@ -29,6 +29,9 @@ describe('what becomes of a message sent to a thread', () => {
       queued: () => messages,
       queuePaused: () => paused,
       stoppedByPerson: () => stopped,
+      stopMark: () => null,
+      markStop: () => {},
+      latestEvent: () => undefined,
       threadDone: () => false,
       isRecoveryPending: () => false,
       admitStart: (_taskId: string, next: () => void) => {

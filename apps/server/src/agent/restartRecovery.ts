@@ -5,7 +5,7 @@ import { helperRecoverySources, type HelperHistoryLoader } from './helperHistory
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { WRITING_STATES } from './constants'
 import { errorMessage } from './util'
-import { transcriptOf, conversationHandoff } from './handoff'
+import { transcriptOf } from './handoff'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { SessionRecorder } from './sessionRecorder'
 import type { SessionRegistry } from './sessionRegistry'
@@ -349,9 +349,6 @@ export class RestartRecovery {
             return [state]
           })
           const instruction = `Ramu restarted while this thread was in progress. Continue the unfinished user request from the conversation. Inspect the current files and tool results before acting; do not repeat completed work or replay commands blindly. Previous processes and blocking input requests are gone. Ask again if an approval or blocking answer is still needed. Async questions below are still pending: reuse their IDs with question_status (wait: true to wait for them); do not ask duplicates. Reconcile unfinished helpers before starting replacements.\nPending questions: ${JSON.stringify(pendingQuestions).slice(-20000)}\nUnfinished helpers: ${JSON.stringify(helpers).slice(-20000)}`
-          const prompt = session.providerSessionId
-            ? instruction
-            : `${conversationHandoff(events, this.host.sessionCheckpoint()?.(id))}\n\n${instruction}`
           this.host.updateQueue(id, this.host.queued(id), !!paused)
           let setupOmissions: SetupOmission[] = []
           try {
@@ -364,7 +361,8 @@ export class RestartRecovery {
             state: 'resumed',
             ...(setupOmissions.length ? { setupOmissions } : {}),
           })
-          await this.host.send(id, prompt, [], undefined, false)
+          // Without a saved provider session, the launch hands the conversation over ahead of this.
+          await this.host.send(id, instruction, [], undefined, false)
           if (!this.host.isRecoveryPending(id)) continue // Stopped or manually continued during recovery.
           this.db.prepare('DELETE FROM agent_recovery WHERE session_id = ?').run(id)
           // Scheduled work continues the same occurrence, rather than creating or replaying a run.

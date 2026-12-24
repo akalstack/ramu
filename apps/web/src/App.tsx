@@ -73,6 +73,7 @@ import { nextWaiting } from '@ramu/shared/needsYouOrder'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { waitingDestination, waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
+import { openShownThreadPullRequest } from './git/openThreadPullRequest'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { ArchivedThreadsDialog } from './work/ArchivedThreadsDialog'
 import { ARCHIVED_THREADS_EVENT, showArchivedThreads } from './work/showArchivedThreads'
@@ -678,6 +679,8 @@ function Shell() {
   useEffect(
     () =>
       ramu.on('pull-request:open-link', ({ url }) => {
+        // The thread on screen opens its own pull request as a tab beside it, with nothing to look up first.
+        if (openShownThreadPullRequest(ws, url)) return
         const key = pullRequestLinkKey(url)
         const listed = async (closed: boolean) =>
           (await invokerFor(activeHost)('forge.allPullRequests', closed, false)).some((repo) =>

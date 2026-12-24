@@ -382,6 +382,8 @@ interface MessageMenuActions {
   aside(text: string, from: 'user' | 'assistant'): void
   /** Fork from here: a new thread from the reply at this event number. */
   fork?(seq: number): void
+  /** Asks to go on in a new thread (or chat) that opens with a summary of this one. */
+  continueElsewhere?(): void
   /** Start a thread from this, in a chat: the reply becomes a thread's brief in a project the person picks. */
   startThread?(text: string): void
   /** Opens the bottom sheet of actions for a message. */
@@ -492,6 +494,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       undo: (seq) => latest.current.undo(seq),
       aside: (text, from) => latest.current.aside(text, from),
       fork: (seq) => latest.current.fork?.(seq),
+      continueElsewhere: () => latest.current.continueElsewhere?.(),
       startThread: startsThreads ? (text) => latest.current.startThread?.(text) : undefined,
       openActions: (target) => {
         if (target.text.trim()) setSheetTarget(target)
@@ -974,6 +977,8 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
   const say = useSay()
   const store = useStore()
   const { title, action } = agentErrorView(message)
+  const menu = useContext(MessageMenu)
+  const canContinue = action === 'continue' && !!menu && !menu.readOnly && !menu.offline && !!menu.hasSession
   const retrying = useRef(false)
   // While a usage limit holds the thread, the tray above the composer owns trying again.
   const canRetry =
@@ -1013,6 +1018,12 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
                     retrying.current = false
                   })
               }}
+            />
+          ) : canContinue ? (
+            <RowAction
+              label={menu.inChat ? say('Continue in new chat') : say('Continue in new thread')}
+              primary
+              onPress={() => menu.continueElsewhere?.()}
             />
           ) : null
         }

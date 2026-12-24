@@ -159,7 +159,15 @@ import {
 import { newestTurn, openRowsOf } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
-import { feedEndGap, feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
+import {
+  feedEndGap,
+  feedEndInset,
+  glidesToEnd,
+  LATEST_PILL,
+  latestPill,
+  pillRowHeight,
+  type LatestPillEvent,
+} from '../../../runtime/feedEnd'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
@@ -214,8 +222,6 @@ import { quoteInNewChat } from '../../../runtime/newChat'
 const TURN_PAGE = 15
 /** The gap kept between the thread's last row and the message box, so the last row never touches the box. */
 const FEED_END_GAP = space.s
-/** How far above the end the reader has to be before Scroll to latest shows. */
-const AWAY_GAP = 80
 
 /** The rows with another small event row right under them, which bring their own room and take no gap. */
 const CloseRows = createContext<ReadonlySet<string>>(new Set())
@@ -473,6 +479,17 @@ function ChatView({
   const [listTry, setListTry] = useState(0)
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
+  // Read and written as events arrive, ahead of the render, so a second tap or a late scroll sees the first.
+  const pill = useRef(LATEST_PILL)
+  const viewportHeight = useRef(0)
+  /** Whether the event changed anything, so a tap on a pill already leaving does nothing. */
+  const pillEvent = useCallback((event: LatestPillEvent) => {
+    const next = latestPill(pill.current, event)
+    const changed = next !== pill.current
+    pill.current = next
+    setAway(next.away)
+    return changed
+  }, [])
   const [composerHeight, setComposerHeight] = useState(120)
   const measuredComposer = useRef(120)
   const ios = Platform.OS === 'ios'
@@ -540,7 +557,7 @@ function ChatView({
    * included) is seen at once even by a reader who had scrolled up; the list then follows the reply.
    */
   const followSend = () => {
-    setAway(false)
+    pillEvent({ type: 'send' })
     sendScroll.toEnd()
   }
   // What a row opened by hand shows is what the reader wants to read: the list scrolls just far enough to show it, as
@@ -562,11 +579,12 @@ function ChatView({
               endInset.get() + keyboard.height,
             )
             // Back up to the pressed row undoes a move the list made, so it is not drawn as one.
-            if (shift)
-              void list.scrollToOffset({
-                offset: list.getState().scroll + shift,
-                animated: shift > 0 && !reducedMotion,
-              })
+            if (!shift) return
+            pillEvent({ type: 'move' })
+            void list.scrollToOffset({
+              offset: list.getState().scroll + shift,
+              animated: shift > 0 && !reducedMotion,
+            })
           }),
         )
       }
@@ -576,7 +594,7 @@ function ChatView({
       if (revealing.current) clearTimeout(revealing.current)
       revealing.current = setTimeout(reveal, OPENED_SETTLE_MS)
     },
-    [endInset, keyboard.height, reducedMotion],
+    [endInset, keyboard.height, pillEvent, reducedMotion],
   )
   const [restore, setRestore] = useState<{
     text: string
@@ -1085,6 +1103,7 @@ function ChatView({
   )
   /** Lands a row at the top of the list, under the header and, while finding, the find bar over it. */
   const toTop = (index: number, underFind: boolean) => {
+    pillEvent({ type: 'move' })
     // A row not laid out yet can refuse to be scrolled to; the highlight still marks it once it is.
     try {
       scroll.current?.scrollToIndex({
@@ -1715,6 +1734,17 @@ function ChatView({
       router.push({ pathname: '/chat/[id]', params: { id: `${host}:${task.id}` } })
       return tr('Continued in {0}', { 0: task.title })
     })
+  const confirmContinue = () =>
+    Alert.alert(
+      isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
+      isConversation(chat)
+        ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
+        : tr('Start a new thread in this checkout using the current conversation as context.'),
+      [
+        { text: tr('Cancel'), style: 'cancel' },
+        { text: tr('Continue'), onPress: () => void continueInNewThread() },
+      ],
+    )
   // Fork from here on a reply, as on the desktop: the host starts the fork in this checkout, and it opens.
   const forkFromReply = (seq: number) =>
     act(async () => {
@@ -1904,17 +1934,7 @@ function ChatView({
             label: isConversation(chat) ? tr('Continue in new chat') : tr('Continue in new thread'),
             symbol: 'plus.bubble' as const,
             group: 'continue' as const,
-            onPress: () =>
-              Alert.alert(
-                isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
-                isConversation(chat)
-                  ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
-                  : tr('Start a new thread in this checkout using the current conversation as context.'),
-                [
-                  { text: tr('Cancel'), style: 'cancel' },
-                  { text: tr('Continue'), onPress: () => void continueInNewThread() },
-                ],
-              ),
+            onPress: confirmContinue,
           },
         ]
       : []),
@@ -2197,11 +2217,13 @@ function ChatView({
               showQuote: findQuote,
               ...(chat.goal ? { openGoal: () => setGoalOpen(true) } : {}),
               fork: (seq) => void forkFromReply(seq),
+              continueElsewhere: confirmContinue,
               // A chat has no branch to fork: its replies start threads in a project instead.
               ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),
               goTo: (itemId) => {
                 const index = pageRows.findIndex((row) => row.id === itemId)
                 if (index < 0) return
+                pillEvent({ type: 'move' })
                 // A row not laid out yet can refuse to be scrolled to.
                 try {
                   scroll.current?.scrollToIndex({ index, animated: true, viewPosition: 0 })
@@ -2472,12 +2494,16 @@ function ChatView({
                                   endInset: endInset.get(),
                                   keyboardInset: keyboard.height ? Math.max(0, keyboard.height - keyboardSlack) : 0,
                                 })
-                                setAway(gap > AWAY_GAP)
+                                // The web preview reports no drag, so nothing there could end the hold on the pill.
+                                if (Platform.OS === 'web') pillEvent({ type: 'move' })
+                                pillEvent({ type: 'scroll', gap })
                                 endGap.current = gap
+                                viewportHeight.current = layoutMeasurement.height
                               }}
                               scrollEventThrottle={16}
                               onScrollBeginDrag={() => {
                                 scrollBusy.set(true)
+                                pillEvent({ type: 'move' })
                                 // The reader has taken over: nothing moves them back to the match.
                                 placement.drag()
                               }}
@@ -2778,6 +2804,7 @@ function ChatView({
                               ...queueing.filter((item) => item.mode !== 'steer').map(outboxAsQueued),
                             ]}
                             queuePaused={chat.queuePaused}
+                            queueStopped={chat.queueStopped}
                             onResumeQueue={
                               chat.sessionId
                                 ? () =>
@@ -2904,12 +2931,16 @@ function ChatView({
                         }}
                       >
                         {/* Catching up: a quiet pill first in the row, so it never overlaps Next or Scroll to latest. */}
-                        {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
+                        <Presence
+                          visible={(jump?.chat === id && !!jump.reading) || syncShown || reconnectShown}
+                          fade={false}
+                          style={{ flexShrink: 1 }}
+                        >
                           <SyncLine
                             label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
                             reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
                           />
-                        ) : null}
+                        </Presence>
                         {chat.taskId && !chat.pending ? (
                           <NextWaitingPill
                             host={chat.computerId}
@@ -2927,9 +2958,9 @@ function ChatView({
                             // The send button's size, so the round controls match; the slop keeps the target at 44 points.
                             hitSlop={slopFor(control.floating)}
                             onPress={() => {
+                              if (!pillEvent({ type: 'tap' })) return
                               tap()
-                              setAway(false)
-                              toEnd(true)
+                              toEnd(glidesToEnd(endGap.current, viewportHeight.current, reducedMotion))
                             }}
                           >
                             {({ pressed }) => (

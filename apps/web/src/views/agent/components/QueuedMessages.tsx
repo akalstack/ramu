@@ -315,6 +315,7 @@ export function QueuedMessages({
   onRemoved,
   pending,
   paused,
+  stopped,
   hostName,
   hostOffline,
   busyAgent,
@@ -336,6 +337,8 @@ export function QueuedMessages({
   onRemoved: (messageId: string) => void
   pending: OutboxItem[]
   paused: boolean
+  /** The person's Stop is what paused it. */
+  stopped?: boolean
   hostName: string
   hostOffline: boolean
   busyAgent: boolean
@@ -386,7 +389,9 @@ export function QueuedMessages({
       actions={
         paused && (
           <>
-            <span className="text-muted-foreground text-caption">{translate('Paused')}</span>
+            <span className="text-muted-foreground text-caption">
+              {stopped ? translate('Paused · you stopped this thread') : translate('Paused')}
+            </span>
             <Button
               variant="ghost"
               size="sm"

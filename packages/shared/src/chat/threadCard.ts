@@ -147,6 +147,7 @@ const PERSON_REASONS = {
   'goal-paused': 'Its goal is paused',
   'goal-blocked': 'Its goal is blocked',
   'turn-limit': 'Its goal reached the turn limit',
+  'queue-paused': 'Its messages are paused',
 }
 
 /** A hold on the host as one short line; `holdWaitText` keeps the rest for the detail. */

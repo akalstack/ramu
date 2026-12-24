@@ -1,5 +1,6 @@
 import type { AdministerBlock } from '../devicePermissions'
 import type { AgentProvider } from '../types'
+import { CLAUDE_CREDENTIAL_PROBLEM, claudeCredential } from './claudeCredentials'
 import { AGENT_PROVIDERS } from './providers'
 
 /** `global` reaches every provider; a provider's own variables win over global ones with the same name. */
@@ -37,6 +38,7 @@ export function environmentProblem(variable: EnvironmentVariable, others: Enviro
   if (reservedEnvironmentKey(variable.key)) return 'RAMU_ variables are reserved'
   if (others.filter((other) => other.key === variable.key).length > 1) return 'This name is used twice'
   if (variable.value.includes('\0')) return 'Values cannot contain null characters'
+  if (claudeCredential(variable.key, variable.value)) return CLAUDE_CREDENTIAL_PROBLEM
   return null
 }
 

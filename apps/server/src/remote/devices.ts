@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname } from 'node:path'
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { AUTH_SCHEME } from '@ramu/contracts'
+import type { DeviceRefusal } from '@ramu/shared/types'
 import {
   AUTOMATIC_PERMISSIONS,
   DEVICE_PERMISSIONS,
@@ -62,6 +63,8 @@ export interface DeviceInfo {
   agentHost?: { id: string; maxAccess: HostAccess }
   /** The name the device gave itself when it paired, kept once it was renamed so the rename can be undone. */
   pairedName?: string
+  /** It was turned away for connecting without end-to-end encryption, and has not connected with it since. */
+  refused?: DeviceRefusal
 }
 export type HostAccess = 'edits' | 'auto' | 'full'
 
@@ -120,6 +123,8 @@ interface DeviceRecord extends DeviceInfo {
   agentsOff?: true
   /** Set when pairing redeems and cleared by the first authenticated request: nobody has proven they hold the token. */
   unclaimed?: true
+  /** It has connected sealed, so its token is refused from then on when it arrives unsealed, on every route. */
+  sealed?: true
   /** Issued by `renew` and not used yet; promoted on its first authenticated request. */
   nextTokenHash?: string
   nextIssuedAt?: number
@@ -206,6 +211,8 @@ export class DeviceStore {
   joined?: (device: DeviceInfo) => void
   /** A paired computer's agents paired, replacing any earlier pairing of theirs. */
   agentsPaired?: () => void
+  /** A device was turned away for connecting without encryption; told once a minute at most for each. */
+  turnedAway?: (device: DeviceInfo) => void
 
   /** Checks the proof a bound token needs. A token with no key needs none. */
   private proves(record: DeviceRecord, key: string | undefined, token: string, proof: TokenProof, now: number) {
@@ -742,18 +749,15 @@ export class DeviceStore {
     header: string | undefined,
     now = Date.now(),
     proof: TokenProof = { header: undefined, purpose: 'request' },
+    /** It arrived sealed: remembered, so the same token is never accepted unsealed again. */
+    sealed = false,
   ): DeviceInfo | null {
     this.lastProofRefusal = null
     if (!header?.startsWith(`${AUTH_SCHEME} `)) return null
     const token = header.slice(AUTH_SCHEME.length + 1)
     const hash = sha256(token)
     const file = this.dropOrphans(this.read(), now),
-      record = file.devices.find(
-        (d) =>
-          d.tokenHash === hash ||
-          (d.nextTokenHash === hash && now - (d.nextIssuedAt ?? 0) < RENEWAL_PENDING_MS) ||
-          (d.previousTokenHash === hash && (d.previousUntil ?? 0) > now),
-      )
+      record = holderOf(file, hash, now)
     if (!record) return null
     const bound =
       record.tokenHash === hash
@@ -783,15 +787,45 @@ export class DeviceStore {
       delete record.nextKey
     }
     const folded = foldSameComputer(file, record)
+    const newlySealed = sealed && (!record.sealed || !!record.refused)
+    if (newlySealed) {
+      record.sealed = true
+      delete record.refused
+    }
     // Remembered in memory and written rarely, so a busy client does not rewrite the file the CLI also edits.
     const lastWrite = this.seen.get(record.id) ?? 0
-    if (claimed || promote || folded || now - lastWrite >= LAST_SEEN_WRITE_MS) {
+    if (claimed || promote || folded || newlySealed || now - lastWrite >= LAST_SEEN_WRITE_MS) {
       this.seen.set(record.id, now)
       record.lastSeenAt = now
       record.expiresAt = lifetime === null ? null : now + lifetime
       this.write(file)
     }
     return strip(record)
+  }
+
+  /**
+   * Why a token that arrived unsealed is turned away, or null when it may be used: `outside` refuses it always, and
+   * elsewhere it is refused once its device has connected sealed. The device is marked, so the person here sees which
+   * one it was; nothing else about it changes.
+   */
+  turnAway(header: string | undefined, outside: boolean, now = Date.now()): DeviceRefusal['why'] | null {
+    const token = header?.startsWith(`${AUTH_SCHEME} `) ? header.slice(AUTH_SCHEME.length + 1) : null
+    const file = token ? this.read() : null
+    const record = file && token ? holderOf(file, sha256(token), now) : undefined
+    const why = outside ? 'outside' : record?.sealed ? 'unsealed' : null
+    if (!why || !file || !record) return why
+    // A device that keeps trying does not rewrite the file each time.
+    if (record.refused?.why === why && now - record.refused.at < 60_000) return why
+    record.refused = { at: now, why }
+    this.write(file)
+    this.turnedAway?.(strip(record))
+    return why
+  }
+
+  /** Ends the offer a code belongs to, because it was sent where someone could read it. */
+  spoil(code: string, now = Date.now()): void {
+    const hash = sha256(normalizeCode(code))
+    for (const offer of this.read().pending.filter((entry) => entry.codeHash === hash)) this.cancelOffer(offer.id, now)
   }
 
   /**
@@ -873,7 +907,13 @@ export class DeviceStore {
       .filter((device) => !follows.has(device.id))
       .map((device) => {
         const agents = all.find((entry) => follows.get(entry.id) === device.id)
-        return agents ? { ...device, agentHost: { id: agents.id, maxAccess: agents.maxAccess ?? 'edits' } } : device
+        if (!agents) return device
+        const refused = device.refused ?? agents.refused
+        return {
+          ...device,
+          agentHost: { id: agents.id, maxAccess: agents.maxAccess ?? 'edits' },
+          ...(refused ? { refused } : {}),
+        }
       })
   }
 
@@ -905,6 +945,14 @@ export class DeviceStore {
   }
 }
 
+/** The device a token's hash belongs to: its current one, a renewed one not used yet, or the one that replaced. */
+const holderOf = (file: { devices: DeviceRecord[] }, hash: string, now: number): DeviceRecord | undefined =>
+  file.devices.find(
+    (d) =>
+      d.tokenHash === hash ||
+      (d.nextTokenHash === hash && now - (d.nextIssuedAt ?? 0) < RENEWAL_PENDING_MS) ||
+      (d.previousTokenHash === hash && (d.previousUntil ?? 0) > now),
+  )
 const strip = ({
   id,
   name,
@@ -919,7 +967,9 @@ const strip = ({
   lifetimeDays,
   os,
   pairedName,
+  refused,
 }: DeviceRecord): DeviceInfo => ({
+  ...(refused ? { refused } : {}),
   ...(permissions ? { permissions } : {}),
   ...(pairedName ? { pairedName } : {}),
   ...(lifetimeDays !== undefined ? { lifetimeDays } : {}),

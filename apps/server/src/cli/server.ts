@@ -35,7 +35,7 @@ export function reachLines(network: NetworkStatus): string[] {
 
 export const statusCommand = leaf('status', {
   meta: { name: 'status', description: 'Show whether a server is running for this data directory' },
-  args: { json: { type: 'boolean', description: 'Print { running, pid, version, listening }' } },
+  args: { json: { type: 'boolean', description: 'Print { running, pid, version, listening, sealKey }' } },
   run: async ({ args }) => {
     const status = await runtimeInvoke(config().socketPath, 'background.status').catch(() => null)
     if (!status) {
@@ -59,6 +59,7 @@ export const statusCommand = leaf('status', {
           pid: status.pid,
           version: status.version ?? null,
           listening: status.listening ?? null,
+          sealKey: status.sealKey ?? null,
         }),
       )
       return

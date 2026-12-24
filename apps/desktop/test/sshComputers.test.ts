@@ -20,6 +20,7 @@ import {
   wslHolderArgs,
   SshComputers,
 } from '../src/main/sshComputers'
+import { encodePairLink } from '@ramu/contracts'
 import { RemoteServers } from '../src/main/remoteServers'
 
 const dirs: string[] = []
@@ -236,4 +237,60 @@ it('reopens a dropped SSH tunnel on the same local port, so the host reconnects 
   expect(fake.children[1]!.exitCode).toBeNull()
   tunnels.closeAll()
   await vi.waitFor(() => expect(fake.children[1]!.exitCode).toBe(255))
+})
+
+it('takes the host’s key over SSH: from its pairing link, and later from its status', async () => {
+  const key = 'c'.repeat(64)
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-remote-'))
+  dirs.push(dir)
+  const tool = (name: string, body: string) => {
+    writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`)
+    chmodSync(join(dir, name), 0o755)
+  }
+  tool('git', 'exit 0')
+  tool(
+    'ramu',
+    `[ "$2" = "--json" ] && echo '{"running":true,"pid":7,"listening":"127.0.0.1:7788","sealKey":"${key}"}' || echo 'running  pid 7  listening 127.0.0.1:7788'`,
+  )
+  const report = parseRemoteReport(
+    execFileSync('/bin/sh', ['-s', '--', 'ensure', '7788'], {
+      input: REMOTE_SCRIPT,
+      env: { PATH: `${dir}:/usr/bin:/bin` },
+    }).toString(),
+  )
+  expect(report).toMatchObject({ state: 'ready', listening: '127.0.0.1:7788', sealKey: key })
+
+  const servers = new RemoteServers(join(dir, 's.json'), {
+    available: async () => false,
+    seal: async (t) => t,
+    open: async (t) => t,
+  })
+  const link = encodePairLink({ url: 'http://127.0.0.1:7788', code: 'K7QM2-X9RTD', key })
+  const answers: Record<string, string> = {
+    pair: JSON.stringify({ listening: '127.0.0.1:7788', code: 'K7QM2-X9RTD', links: [link] }),
+    ensure: JSON.stringify(report),
+  }
+  const tunnels = new SshComputers(
+    servers,
+    async (args) => ({ stdout: answers[args.at(-2)!]!, stderr: '', code: 0 }),
+    fakeSsh().launch,
+  )
+  const pair = vi.fn(async (_url: string, _code: string, _name: string, sealKey?: string) => ({
+    token: 'tok',
+    deviceId: 'dev1',
+    ...(sealKey ? { sealKey } : {}),
+  }))
+  const opened = await tunnels.connect('me@vm', 'My Mac', pair)
+  expect(pair).toHaveBeenCalledWith(opened.url, 'K7QM2-X9RTD', 'My Mac', key)
+  expect(opened.identity).toEqual({ deviceId: 'dev1', sealKey: key })
+  opened.discard()
+
+  // Saved by an earlier Ramu, with no key.
+  const saved = await servers.add('http://127.0.0.1:49300', 'VM', 'tok', 1, {
+    target: 'me@vm',
+    remote: '127.0.0.1:7788',
+  })
+  await tunnels.ensure(saved.id, saved)
+  expect(servers.endpoint(saved.id)?.sealKey).toBe(key)
+  tunnels.closeAll()
 })

@@ -388,17 +388,24 @@ for (const name of browsers)
       await window.close()
     })
 
-    test('it loads the new page when one was published while it was open', async () => {
+    test('it loads the new page when one was published while it was open, and not for a script it refuses', async () => {
       const window = await browser.newContext({ ignoreHTTPSErrors: true })
       const tab = await window.newPage()
       await tab.goto(pageUrl)
+      const add = (src) =>
+        tab.evaluate((address) => {
+          const part = document.createElement('script')
+          part.src = address
+          document.head.append(part)
+        }, src)
+      let loads = 0
+      tab.on('load', () => loads++)
+      await add('https://elsewhere.example/beacon.js')
+      await delay(1500)
+      assert.equal(loads, 0, 'a script someone else put in the page does not reload it')
       // The published files changed, so a part of the old ones is now answered with the page itself.
       const reloaded = tab.waitForEvent('load', { timeout: 15_000 })
-      await tab.evaluate(() => {
-        const part = document.createElement('script')
-        part.src = '/_expo/static/js/web/gone.js'
-        document.head.append(part)
-      })
+      await add('/_expo/static/js/web/gone.js')
       await reloaded
       await window.close()
     })

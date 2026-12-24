@@ -2,6 +2,7 @@ import {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
   RECOVERABLE_MUTATIONS,
+  KEY_MISSING_MESSAGE,
   UPDATE_APP_MESSAGE,
   protocolMatch,
 } from '@ramu/contracts'
@@ -208,7 +209,11 @@ export class HostClient {
         if (response.status === 401) return new HostError('Pairing was revoked. Pair this host again.', 401)
         if (response.ok) {
           // A host on a newer protocol refuses the socket, which this platform cannot see; its session names it.
-          const session = (await response.json().catch(() => null)) as { protocol?: unknown } | null
+          const session = (await response.json().catch(() => null)) as {
+            protocol?: unknown
+            sealedOnly?: unknown
+          } | null
+          if (session?.sealedOnly) return new HostError(KEY_MISSING_MESSAGE, 428)
           if (protocolMatch(session?.protocol) === 'newer-host') return new HostError(UPDATE_APP_MESSAGE, 426)
           return new HostError(
             'The host is reachable but this network blocks live connections. Try another network or route.',

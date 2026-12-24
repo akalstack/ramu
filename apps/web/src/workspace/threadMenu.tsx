@@ -59,6 +59,7 @@ import { DeleteThreadDialog } from '../chat/DeleteThreadDialog'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { RenameThreadDialog } from '../chat/RenameThreadDialog'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { openThreadPullRequest } from '../git/openThreadPullRequest'
 import { ThreadPullRequestsDialog } from '../git/ThreadPullRequestsDialog'
 import { useModelSets } from '../models/ModelSets'
 import type { RoutineThread } from '../routines/RoutinesPage'
@@ -428,14 +429,8 @@ export function useThreadMenu(input: ThreadMenuInput): {
             setManagingPullRequests(false)
             input.onOpen()
             // Another host's thread opens in its own window state; its pull request opens from there.
-            if (onScreen)
-              store()?.openView(task.id, {
-                kind: 'pull-request',
-                repoId: pr.repoId,
-                url: pr.url,
-                number: pr.number,
-                title: pr.title,
-              })
+            const ws = onScreen && store()
+            if (ws) openThreadPullRequest(ws, task.id, pr)
           }}
           onClose={() => {
             setManagingPullRequests(false)

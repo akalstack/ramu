@@ -17517,16 +17517,130 @@ test('a list divider ends as far in as it starts, unless its row says where its 
   assert.deepEqual(margins(ui.GROUP_ROW_DIVIDER), [14 + 32 + 12, 14])
 })
 
-test('Work → Threads says it syncs on the Threads label, never on the Chats heading above it', () => {
-  const source = readFileSync(new URL('../src/components/WorkThreads.tsx', import.meta.url), 'utf8')
-  // The Threads label carries it, else the first section's label; the Chats heading takes no sync word.
-  assert.match(
-    source,
-    /rows\.find\(\(row\) => row\.key === 'label:open'\) \?\?\s+rows\.find\(\(row\) => row\.kind === 'label'\)\)\?\.key/,
-  )
-  assert.doesNotMatch(source, /<ChatsHead[^>]*syncing/)
-  const chats = readFileSync(new URL('../src/components/ChatsSection.tsx', import.meta.url), 'utf8')
-  assert.doesNotMatch(chats, /Syncing…/)
+test('Work → Threads says it syncs once, on the Chats heading while it leads and else on the first label', () => {
+  const hooks = hookHarness()
+  const thread = (id, extra = {}) => ({
+    id: `a:${id}`,
+    taskId: id,
+    computerId: 'a',
+    projectId: 'p',
+    title: id,
+    status: 'idle',
+    doneAt: null,
+    pinnedAt: null,
+    lastActiveAt: 1,
+    items: [],
+    ...extra,
+  })
+  const telegram = thread('tg', {
+    projectId: 'no-project',
+    status: 'running',
+    channel: { id: 'tg', name: 'Telegram' },
+  })
+  let chats = [thread('work', { status: 'running' })]
+  let inAppChat = true
+  let drafts = {}
+  const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '@ramu/shared/chat/threadRowFact': { showsHost: (count) => count > 1 },
+    '../runtime/identities': {
+      IDENTITY_VIEW_KEY: 'pref-device:identityView',
+      useHostsIdentities: () => new Map(),
+      projectIdentity: () => null,
+    },
+    '../runtime/busyMode': phoneBehavior,
+    '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
+    react: { ...require('react'), ...hooks.react },
+    '../runtime/store': {
+      useStore: () => ({
+        chats,
+        doneRemaining: {},
+        projects: [],
+        selected: 'a',
+        computers: [{ id: 'a', name: 'Host', status: 'online' }],
+        outbox: [],
+        appPreferences: {},
+        notices: {},
+        drafts,
+        language: 'en',
+        // Not read yet over this connection, with rows already held: the list is catching up.
+        threadReads: {},
+        invoke: async () => [],
+      }),
+    },
+    '../i18n': {
+      useT: () => ({ homeAll: 'All', homeRunning: 'Running', homeWaiting: 'Waiting', homeFailed: 'Failed' }),
+    },
+    './ChatsSection': {
+      CHATS_FOLDED_KEY: 'pref-device:chatsFolded',
+      ChatsHead: 'ChatsHead',
+      ChatAppHead: 'ChatAppHead',
+      chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
+      StartChatRow: 'StartChatRow',
+      useInAppChat: () => () => inAppChat,
+      useChannelKinds: () => () => undefined,
+      useNewWork: () => ({ label: 'New', press() {}, sheet: null, chats: inAppChat }),
+    },
+    './Overlays': { useTabActions: () => null },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    '@ramu/shared/chat/threadOrder': sharedModule('chat/threadOrder'),
+  })
+  const render = () => hooks.render(() => WorkThreads({}))
+  // Which rows say it, by row key: a heading takes the word as its `right`.
+  const syncing = () => {
+    const list = nodes(render()).find((node) => node.props?.data && node.props?.ListHeaderComponent).props
+    return [...list.data]
+      .filter((row) =>
+        nodes(list.renderItem({ item: row })).some(
+          (node) => node.props?.right?.props?.accessibilityLabel === 'Catching up on chats and threads…',
+        ),
+      )
+      .map((row) => row.key)
+  }
+  const running = () =>
+    nodes(render())
+      .find((node) => node.type === 'SheetOption' && node.props.title === 'Running')
+      .props.onPress()
+
+  assert.deepEqual(syncing(), ['chats-head'])
+  drafts = { 'pref-device:chatsFolded': '1' }
+  assert.deepEqual(syncing(), ['chats-head'])
+  drafts = {}
+  chats = [thread('kept', { pinnedAt: 1 }), ...chats]
+  assert.deepEqual(syncing(), ['chats-head'])
+  inAppChat = false
+  assert.deepEqual(syncing(), ['label:open'])
+  chats = [chats[0]]
+  assert.deepEqual(syncing(), ['label:pinned'])
+  chats = [thread('work', { status: 'running' }), telegram]
+  running()
+  assert.deepEqual(syncing(), ['label:recent'])
+  // Chats off and a filter that matches only a chat app's conversation leaves its heading alone to say it.
+  chats = [telegram]
+  assert.deepEqual(syncing(), ['chats-group:a:tg'])
+  hooks.dispose()
+})
+
+test('the Chats heading keeps its fold, mark and + around a note, which is what shortens', () => {
+  const { ChatsHead } = load('components/ChatsSection.tsx', 'ios', {
+    react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
+    '../runtime/store': { useStore: () => ({ setDraft() {} }) },
+    '../i18n': { useSay: () => (text) => text, useT: () => ({}) },
+    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
+  })
+  const head = ChatsHead({
+    host: 'a',
+    folded: true,
+    attention: 'needs-you',
+    chatsWithThreads: [],
+    onStart() {},
+    right: 'note',
+  })
+  const [fold, note, add] = head.props.children
+  assert.equal(note, 'note')
+  assert.equal(add.props.label, 'New chat')
+  const style = fold.props.style({ pressed: false })
+  assert.deepEqual([style.flexGrow, style.flex, style.flexShrink], [1, undefined, undefined])
+  assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
 })
 
 test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {

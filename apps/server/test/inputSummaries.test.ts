@@ -91,6 +91,7 @@ it('returns bounded identity/origin summaries through agent lists and task RPC w
       goalOf: () => null,
       stoppedByPerson: () => false,
       queuePaused: () => false,
+      pausedMessages: () => null,
       queued: () => [],
     },
   } as unknown as Services)
@@ -141,6 +142,7 @@ it('exposes bounded goal context, and nothing of a check an earlier release stor
       goalOf: () => goal,
       stoppedByPerson: () => false,
       queuePaused: () => false,
+      pausedMessages: () => null,
       queued: () => [],
     },
   } as unknown as Services)
@@ -263,6 +265,7 @@ it("sends a chat's latest message with the list, read from its newest messages a
       goalOf: () => null,
       stoppedByPerson: () => false,
       queuePaused: () => false,
+      pausedMessages: () => null,
       queued: () => [],
     },
   } as unknown as Services)
@@ -310,6 +313,7 @@ it('sends the threads a thread waits on with their titles and where they stand, 
       goalOf: () => null,
       stoppedByPerson: () => false,
       queuePaused: () => false,
+      pausedMessages: () => null,
       queued: () => [],
     },
     threads: {
@@ -387,6 +391,7 @@ it('lists a thread whose agent has not started with what it starts on, never the
       goalOf: () => null,
       stoppedByPerson: () => false,
       queuePaused: () => false,
+      pausedMessages: () => null,
       queued: () => [],
       startLimit: (_settings: unknown, _taskId: string, asked: { prefer?: string }) => ({
         ...limit,

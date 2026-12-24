@@ -19,6 +19,8 @@ export function ErrorNote({
   message,
   title: heading,
   onRetry,
+  onContinue,
+  inChat,
   repeats,
 }: {
   message: string
@@ -26,6 +28,10 @@ export function ErrorNote({
   title?: string
   /** Offered while the error is the thread's latest word and the thread can continue. */
   onRetry?: () => void
+  /** Goes on in a new thread that opens with a summary of this one. */
+  onContinue?: () => void
+  /** The thread is a chat, so the new one is a chat too. */
+  inChat?: boolean
   /** The same error back to back reads once, with its count. */
   repeats?: number
 }) {
@@ -65,6 +71,11 @@ export function ErrorNote({
               // A sign-in, plan or subscription problem: the logins live on Providers.
               <Button variant="secondary" size="xs" onClick={openProviders}>
                 {t('Open providers')}
+              </Button>
+            )}
+            {action === 'continue' && onContinue && (
+              <Button variant="secondary" size="xs" onClick={onContinue}>
+                {inChat ? t('Continue in new chat') : t('Continue in new thread')}
               </Button>
             )}
             {action === 'retry' && onRetry && (

@@ -14,6 +14,8 @@ export type LifecycleState = 'queued' | 'running' | 'waiting' | 'verified' | 'de
 export type LifecycleWait =
   /** The person: a question or approval, or a goal only they can resume. */
   | { on: 'person'; why: 'approval' | 'input' | 'goal-paused' | 'goal-blocked' | 'turn-limit'; requests?: number }
+  /** Its messages are held until someone resumes them; `stopped` when the person's Stop holds them. */
+  | { on: 'person'; why: 'queue-paused'; stopped?: true }
   /** Another thread, by its id here. */
   | { on: 'thread'; threadId: string; title?: string }
   /**
@@ -32,7 +34,7 @@ export type LifecycleWait =
  * them.
  */
 export const asksPerson = (wait: LifecycleWait | undefined | null): boolean =>
-  wait?.on === 'person' && wait.why !== 'goal-paused' && wait.why !== 'goal-blocked'
+  wait?.on === 'person' && !['goal-paused', 'goal-blocked', 'queue-paused'].includes(wait.why)
 
 /** What a thread's state looks like on every surface of the desktop and the phone. */
 export type ThreadUiState =
@@ -122,6 +124,8 @@ export type LifecycleTask = Pick<
   | 'waitsOn'
   | 'waitingOn'
   | 'doneAt'
+  | 'queueHeld'
+  | 'queueStopped'
 >
 
 /** The part of a goal that decides the state and says why; a `ChatGoal` and a list summary both fit. */
@@ -198,6 +202,9 @@ export function threadLifecycle(
       : facts?.verified
         ? with_('verified')
         : with_('running', { outcome: 'finished' })
+  // Held messages: nothing runs or takes a turn or room until someone resumes them, whatever else it was waiting on.
+  if (task.queueHeld && task.status !== 'running' && task.status !== 'failed' && !task.helperSummary?.active)
+    return waiting({ on: 'person', why: 'queue-paused', ...(task.queueStopped ? { stopped: true } : {}) })
   // Waiting its turn says more than working, and a start held for room is not finished or stopped.
   if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running' || task.hold.paused))
     return task.hold.kind === 'room' && !task.hold.next && !task.hold.paused
@@ -266,6 +273,7 @@ const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], str
   'goal-paused': 'Goal paused',
   'goal-blocked': 'Goal blocked',
   'turn-limit': 'Goal turn limit reached',
+  'queue-paused': 'Messages paused',
 }
 
 /** A hold's own words: its place in line for room, or the screen or app it waits for. */
@@ -310,7 +318,13 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
       return { label: 'Verified', tone: 'good' }
     case 'waiting':
       if (!wait) return { label: 'Waiting', tone: 'quiet' }
-      if (wait.on === 'person') return { label: PERSON_LABELS[wait.why], tone: asksPerson(wait) ? 'person' : 'quiet' }
+      if (wait.on === 'person') {
+        const label =
+          wait.why === 'queue-paused' && wait.stopped
+            ? 'Messages paused: you stopped this thread'
+            : PERSON_LABELS[wait.why]
+        return { label, tone: asksPerson(wait) ? 'person' : 'quiet' }
+      }
       if (wait.on === 'thread')
         return wait.title
           ? { label: 'Waiting on "{0}"', values: { 0: wait.title }, tone: 'quiet' }
@@ -343,7 +357,8 @@ export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
 }
 
 /** The one next action a thread's header offers, the same on the desktop and the phone. */
-export type NextAction = 'answer' | 'continue' | 'resume' | 'review' | 'create-pr' | 'open-pr' | 'archive'
+export type NextAction =
+  'answer' | 'continue' | 'resume' | 'resume-queue' | 'review' | 'create-pr' | 'open-pr' | 'archive'
 
 const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextAction> = {
   approval: 'answer',
@@ -352,6 +367,8 @@ const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextA
   'goal-blocked': 'resume',
   'turn-limit': 'continue',
   'goal-paused': 'resume',
+  // Sends the held messages; a goal paused by the same Stop keeps its own Resume.
+  'queue-paused': 'resume-queue',
 }
 
 /**
@@ -385,6 +402,7 @@ export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   answer: 'Answer',
   continue: 'Continue',
   resume: 'Resume goal',
+  'resume-queue': 'Resume messages',
   review: 'Review changes',
   'create-pr': 'Create pull request',
   'open-pr': 'Open PR',

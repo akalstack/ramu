@@ -91,6 +91,7 @@ import { MergeBlock, useMergeForm } from './PullRequestMerge'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
 import { openPullRequestThread } from './pullRequestThreads'
+import { showPullRequest } from './PullRequestsPage'
 import { ReviewThread } from './ReviewThread'
 import { useAddProject } from '../workspace/addProject'
 import { PullRequestNotice, RawError, readFailureText } from './PullRequestNotice'
@@ -112,6 +113,7 @@ export function PullRequestView({
   taskId,
   view,
   askReviewers = false,
+  inTab = false,
   onConnected,
   onOpenPullRequest,
   agentWorking = false,
@@ -127,6 +129,8 @@ export function PullRequestView({
   place?: ReactNode
   /** Opened to ask someone to review it, so the reviewers come up first. */
   askReviewers?: boolean
+  /** Shown as a tab of a thread's panel, so its menu offers the Pull requests page. */
+  inTab?: boolean
   /** An existing clone was connected to a project: the same pull request now belongs to that project's repository. */
   onConnected?: (place: { projectId: string; repoId: string }) => void
 }) {
@@ -569,6 +573,7 @@ export function PullRequestView({
                       setError(null)
                       afterMenuCloses(() => setPeople(kind))
                     },
+                    onOpenPage: inTab ? () => showPullRequest(ws, pr.url, pr.state !== 'open') : undefined,
                     onCopyLink: () => void copyText(pr.url),
                     onRefresh: () => void run('refresh', () => Promise.resolve()),
                     onClose: () => afterMenuCloses(() => setClosing(true)),

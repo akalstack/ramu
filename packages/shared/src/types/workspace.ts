@@ -303,6 +303,8 @@ export interface Task {
    * the task list sets it; null before an agent starts, absent from older hosts.
    */
   mainSession?: { id: string; settings: AgentSettings; cursor: number; lastSeq: number } | null
+  /** The person's Stop is what paused it. */
+  queueStopped?: boolean
   /** Latest root execution outcome. */
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's timer reads from it. */

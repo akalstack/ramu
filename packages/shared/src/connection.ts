@@ -2,7 +2,8 @@
 // being up to date: after a gap the device reads again what it shows, and until that ends what is on screen may be old.
 
 /** The link itself, as each client's own connection code reports it. */
-export type HostLink = 'connected' | 'connecting' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated'
+export type HostLink =
+  'connected' | 'connecting' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated' | 'keyMissing'
 
 export type ConnectionState =
   /** Connected, and what is shown is what the host has. */
@@ -19,6 +20,8 @@ export type ConnectionState =
   | 'hostOutdated'
   /** The host runs a newer Ramu: only updating this app helps. */
   | 'appOutdated'
+  /** Reached from outside its network without the key it asks for: connecting once at home, or pairing again, helps. */
+  | 'keyMissing'
 
 export function connectionState(link: HostLink, caughtUp: boolean): ConnectionState {
   if (link === 'connected') return caughtUp ? 'current' : 'synchronizing'

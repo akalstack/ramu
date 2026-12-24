@@ -81,6 +81,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     () => new Map([...(initial?.rows ?? [])].map(([seq, item]) => [item.event, seq])),
   )
   const [queuePaused, setQueuePaused] = useState(() => !!latestQueue(initial?.events ?? [])?.paused)
+  const [queueStopped, setQueueStopped] = useState(() => latestQueue(initial?.events ?? [])?.stoppedAt !== undefined)
   const [queued, setQueued] = useState<QueuedMessage[]>(() => latestQueue(initial?.events ?? [])?.messages ?? [])
   const [hydrating, setHydrating] = useState(() => !initial)
   // After the connection dropped, a read from the host is catching this chat up while the rows already here stay on
@@ -165,6 +166,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       if (queue) {
         setQueued(queue.messages)
         setQueuePaused(!!queue.paused)
+        setQueueStopped(queue.stoppedAt !== undefined)
       }
       holdTranscript(host, sessionId, { rows: stored, cursor })
       kept.keep(host, sessionId, { rows: stored })
@@ -243,6 +245,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     const queue = latestQueue(cached?.events ?? [])
     setQueued(queue?.messages ?? [])
     setQueuePaused(!!queue?.paused)
+    setQueueStopped(queue?.stoppedAt !== undefined)
     setLiveText(null)
     const caughtUp = (read: Promise<unknown>) =>
       void read
@@ -364,6 +367,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     liveText,
     queued,
     queuePaused,
+    queueStopped,
     hydrating,
     catchingUp,
     /** The view opened on rows kept here, which the first read may add to. */

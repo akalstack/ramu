@@ -94,6 +94,7 @@ beforeEach(() => {
     threadOpen: (taskId) => openThreads.has(taskId),
     learningOff: () => learningOff,
     removeAttachment: vi.fn<(id: string) => void>(),
+    removingMessages: () => {},
     rewound: vi.fn<(id: string) => void>(),
     getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
     setState: (key, value) => void state.set(key, value),

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { CLAUDE_CREDENTIAL_PROBLEM, claudeTokenValue } from '@ramu/shared/providers/claudeCredentials'
+import { CLAUDE_SIGN_IN_REFUSAL, asksForClaudeSignIn } from './claudeSignInRequest'
 import { matchesCommand, PermissionApprovals } from './permissionApprovals'
 import { readsInWorkspace } from './permissions'
 import { projectRoots } from '../workspace/ramuFolder'
@@ -281,6 +283,8 @@ export class UserRequests {
   requestSecret(id: string, input: SecretRequestInput, signal?: AbortSignal): Promise<SecretRequestResult> {
     if (signal?.aborted || this.host.shutdown() || !WRITING_STATES.includes(this.host.get(id).state))
       return Promise.reject(new Error('This thread is no longer working.'))
+    if (asksForClaudeSignIn([input, ...(input.more ?? [])], input.reason))
+      return Promise.reject(new Error(CLAUDE_SIGN_IN_REFUSAL))
     const request: SecretEvent = {
       kind: 'secret-request',
       requestId: randomUUID(),
@@ -377,6 +381,7 @@ export class UserRequests {
    */
   async writeSecrets(values: string[]): Promise<string[]> {
     if (!this.secretFiles) throw new Error('This host cannot store secrets.')
+    if (values.some(claudeTokenValue)) throw new Error(CLAUDE_CREDENTIAL_PROBLEM)
     return this.secretFiles.writeAll(values)
   }
 

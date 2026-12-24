@@ -34,6 +34,7 @@ import {
   seal,
   toBase64,
 } from '@ramu/shared/accountCrypto'
+import { AccountSession, SESSION_RENEWAL, type SavedSession } from '@ramu/shared/accountSession'
 import { settingsExportSchema, type SettingsExport } from '@ramu/shared/settingsTransfer'
 import {
   isThemeSyncSlot,
@@ -88,8 +89,15 @@ interface State {
   githubBackupAt: number | null
   /** When the account ended this host's sign-in, until the next one; never set by signing out here. */
   endedAt: number | null
+  /** Whether it ended because another copy of it had renewed it. Means nothing without `endedAt`. */
+  endedByCopy: boolean
   /** The account to list this host in again once it is signed in there: it was listed when that sign-in ended. */
   relistFor: string | null
+  /**
+   * Whether this version knows if the host is meant to be listed. A version before it forgot that with a sign-in the
+   * account ended, so the account, which keeps the listing, is asked once.
+   */
+  listingKnown: boolean
 }
 
 export interface AccountHost {
@@ -126,17 +134,21 @@ const SIGNED_OUT = {
   listedId: null,
   endedAt: null,
   relistFor: null,
+  listingKnown: true,
 } satisfies Partial<State>
 
 export class AccountService {
   private closed = false
-  private readonly session: SavedCredential<{ token: string }>
+  /** Where the sign-in is kept. `session` is the one that writes it, one change after another. */
+  private readonly kept: SavedCredential<SavedSession>
+  private readonly session: AccountSession
   private readonly key: SavedCredential<{ token: string }>
   private readonly fetcher: typeof fetch
   private readonly url: string
   private signing: { started: AccountSignIn; deviceCode: string; interval: number; client: string } | null = null
   private backupTimer: ReturnType<typeof setTimeout> | null = null
   private relistTimer: ReturnType<typeof setTimeout> | null = null
+  private renewTimer: ReturnType<typeof setInterval> | null = null
   /** The running check loop; a new one replaces it. */
   private polling: { stop: boolean } | null = null
   /** Relayed messages being answered, so a check while one waits does not answer it twice. */
@@ -151,12 +163,7 @@ export class AccountService {
     const credentials = host.credentials ?? new HostCredentialStore()
     const get = (key: string, fallback: unknown) => host.getState(key, fallback) as never
     const set = (key: string, value: unknown) => host.setState(key, value)
-    this.session = new SavedCredential(
-      { key: 'account-session', connectionId: 'account-session' },
-      get,
-      set,
-      credentials,
-    )
+    this.kept = new SavedCredential({ key: 'account-session', connectionId: 'account-session' }, get, set, credentials)
     this.key = new SavedCredential(
       { key: 'account-backup-key', connectionId: 'account-backup-key' },
       get,
@@ -165,6 +172,14 @@ export class AccountService {
     )
     this.fetcher = host.fetch ?? fetch
     this.url = (host.url ?? process.env.RAMU_ACCOUNT_URL ?? ACCOUNT_URL).replace(/\/$/, '')
+    this.session = new AccountSession({
+      read: () => this.kept.read(),
+      write: (session) => this.kept.update(session),
+      ended: (byCopy) => this.sessionEnded(byCopy),
+      send: (method, path, token, body) => this.request(method, path, token, body, SESSION_RENEWAL.requestMs),
+      random: async (bytes) => random(bytes),
+      warn: (message) => console.warn(message),
+    })
   }
 
   private state(): State {
@@ -184,7 +199,9 @@ export class AccountService {
       hostLinks: saved?.hostLinks ?? true,
       githubBackupAt: saved?.githubBackupAt ?? null,
       endedAt: saved?.endedAt ?? null,
+      endedByCopy: saved?.endedByCopy ?? false,
       relistFor: saved?.relistFor ?? null,
+      listingKnown: saved?.listingKnown ?? false,
     }
     if (!saved?.slot) this.host.setState(STATE_KEY, state)
     return state
@@ -202,6 +219,7 @@ export class AccountService {
       user: state.user,
       providers: state.user ? state.providers : [],
       endedAt: this.endedAt(),
+      endedByCopy: this.endedByCopy(),
       backup: {
         account: state.account,
         github: state.github,
@@ -224,30 +242,32 @@ export class AccountService {
     return state.user ? null : state.endedAt
   }
 
-  /** The account session, for Ramu Link's relay, which checks it with the account service; null when signed out. */
+  /** Whether that was because a copy of the sign-in, such as on a restored or cloned computer, had renewed it. */
+  endedByCopy(): boolean {
+    return this.endedAt() !== null && this.state().endedByCopy
+  }
+
+  /**
+   * The account session, for Ramu Link's relay, which checks it with the account service; null when signed out. Throws
+   * when it cannot be read or told just now, which is not being signed out.
+   */
   async bearer(): Promise<string | null> {
-    if (!this.state().user) return null
-    return (await this.session.read().catch(() => null))?.token ?? null
+    return this.state().user ? this.session.token() : null
   }
 
   // ---- Talking to the service ----
 
   private async call<T>(method: string, path: string, body?: unknown, token?: string, timeoutMs = 20_000): Promise<T> {
-    const bearer = token ?? (await this.session.read())?.token
-    const response = await this.fetcher(`${this.url}${path}`, {
-      method,
-      headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    })
-    const parsed = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
-    if (response.status === 401 && bearer) {
-      if (await this.confirmEnded(bearer)) {
-        await this.endSession(bearer)
-        throw new Error('The Ramu account signed this host out. Sign in again.')
-      }
-      throw new ServiceRefusal(401, 'The Ramu account did not accept this request. Try again in a moment.')
+    const bearer = token ?? (await this.session.token())
+    let response = await this.request(method, path, bearer, body, timeoutMs)
+    if (response.status === 401 && bearer && token === undefined) {
+      const now = await this.session.refused(bearer)
+      if (now.ended) throw new Error('The Ramu account signed this host out. Sign in again.')
+      if (now.token) response = await this.request(method, path, now.token, body, timeoutMs)
     }
+    const parsed = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
+    if (response.status === 401 && bearer)
+      throw new ServiceRefusal(401, 'The Ramu account did not accept this request. Try again in a moment.')
     if (!response.ok)
       throw new ServiceRefusal(
         response.status,
@@ -256,25 +276,19 @@ export class AccountService {
     return parsed as T
   }
 
-  /**
-   * Whether the account no longer knows this session, asked again before anything is deleted: one 401 can be a fault of
-   * one route. No answer, or any other, is not an end.
-   */
-  private async confirmEnded(bearer: string): Promise<boolean> {
-    return this.fetcher(`${this.url}/api/me`, {
-      headers: { Authorization: `Bearer ${bearer}` },
-      signal: AbortSignal.timeout(20_000),
-    }).then(
-      (response) => response.status === 401,
-      () => false,
-    )
+  private request(method: string, path: string, bearer: string | null, body: unknown, timeoutMs: number) {
+    return this.fetcher(`${this.url}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
   }
 
-  /** Forgets a session the account ended and keeps when, for the notice. A late answer to an older session does nothing. */
-  private async endSession(bearer: string) {
-    if ((await this.session.read().catch(() => null))?.token !== bearer) return
+  /** Forgets the session the account ended and keeps when, for the notice. */
+  private async sessionEnded(byCopy: boolean) {
     const state = this.state()
-    const removed = this.session.remove()
+    const removed = this.kept.remove()
     if (state.user) {
       this.stopPolling()
       this.save({
@@ -282,7 +296,10 @@ export class AccountService {
         providers: [],
         listedId: null,
         endedAt: Date.now(),
+        endedByCopy: byCopy,
         relistFor: state.listedId ? state.user.id : state.relistFor,
+        // A host that was not listed and never asked still has to ask.
+        listingKnown: state.listingKnown || !!state.listedId,
       })
     }
     await removed
@@ -334,7 +351,8 @@ export class AccountService {
       }).catch(() => null)
       const body = (await response?.json().catch(() => ({}))) as { access_token?: string; error?: string }
       if (body?.access_token) {
-        await this.session.save({ token: body.access_token })
+        const signedIn = { token: body.access_token, savedAt: Date.now() }
+        await this.session.change(() => this.kept.save(signedIn))
         // The code is spent once approved, so a failed profile read is tried again rather than leaving the sign-in
         // showing its code with nothing left to wait for.
         let profile: Awaited<ReturnType<AccountService['profile']>> | null = null
@@ -346,7 +364,7 @@ export class AccountService {
         if (profile) this.signedIn(profile)
         else {
           // Back to Sign in, which starts over, rather than a session the host cannot name.
-          await this.session.remove().catch(() => {})
+          await this.session.change(() => this.kept.remove()).catch(() => {})
           this.save({ user: null })
         }
         return
@@ -365,14 +383,15 @@ export class AccountService {
     if (account) void this.backupNow().catch(() => {})
   }
 
-  /** Lists this host again after its sign-in ended while it was listed; tried again until the account answers. */
+  /** Lists this host again when its sign-in ended while it was listed; tried again until the account answers. */
   private async relist() {
     if (this.relistTimer) clearTimeout(this.relistTimer)
     this.relistTimer = null
-    const { user, relistFor } = this.state()
-    if (!user || relistFor !== user.id) return
+    const { user } = this.state()
+    if (!user) return
     try {
-      await this.setListed(true)
+      await this.askListing(user.id)
+      if (this.state().user?.id === user.id && this.state().relistFor === user.id) await this.setListed(true)
     } catch (error) {
       // Refused outright: asked again on the next start, not every half minute.
       const refused = error instanceof ServiceRefusal && [400, 403, 404].includes(error.status)
@@ -380,6 +399,20 @@ export class AccountService {
       this.relistTimer = setTimeout(() => void this.relist(), ACCOUNT_LIMITS.hostRetryMs)
       this.relistTimer.unref?.()
     }
+  }
+
+  /** Finds out from the account, once, whether it still lists this host, when a version before this one forgot. */
+  private async askListing(userId: string) {
+    const unknown = () => {
+      const state = this.state()
+      return state.user?.id === userId && !state.listedId && !state.listingKnown
+    }
+    if (!unknown()) return
+    const hosts = await this.call<ListedHostInfo[]>('GET', '/api/hosts')
+    // The person may have chosen, or signed out, meanwhile.
+    if (!unknown()) return
+    const listed = hosts.some((host) => host.hostKey === this.host.hostId)
+    this.save({ listingKnown: true, ...(listed ? { relistFor: userId } : {}) })
   }
 
   /** Who is signed in and with which providers; a failed provider list leaves the providers unknown, not the user. */
@@ -406,18 +439,22 @@ export class AccountService {
 
   /** Signs this host out: its session and, unless GitHub backups use it, its copy of the backup key go. */
   async signOut() {
-    const token = (await this.session.read().catch(() => null))?.token
     // Forgotten here first, so a request refused meanwhile is not taken for the account ending the sign-in.
-    await this.session.remove()
+    const saved = await this.session.change(async () => {
+      const session = await this.kept.read().catch(() => null)
+      await this.kept.remove()
+      return session
+    })
     await this.forgetKeyUnlessGithub()
     this.stopPolling()
     this.save({ ...SIGNED_OUT, account: false })
+    const token = saved && (await this.session.lastToken(saved))
     if (token) await this.call('POST', '/api/auth/sign-out', {}, token).catch(() => {})
   }
 
   async deleteAccount() {
     await this.call('DELETE', '/api/me')
-    await this.session.remove()
+    await this.session.change(() => this.kept.remove())
     await this.forgetKeyUnlessGithub()
     this.stopPolling()
     this.save({ ...SIGNED_OUT, account: false, lastBackupAt: null })
@@ -860,12 +897,12 @@ export class AccountService {
       if (!state.user) throw new Error('Sign in to the Ramu account first.')
       const name = this.host.hostName().slice(0, 80)
       const { id } = await this.list(name)
-      this.save({ listedId: id, listedName: name, trust: 'ask', relistFor: null })
+      this.save({ listedId: id, listedName: name, trust: 'ask', relistFor: null, listingKnown: true })
       this.startPolling()
     } else {
       if (state.listedId) await this.call('DELETE', `/api/hosts/${state.listedId}`).catch(() => {})
       this.stopPolling()
-      this.save({ listedId: null, relistFor: null })
+      this.save({ listedId: null, relistFor: null, listingKnown: true })
     }
   }
 
@@ -903,6 +940,11 @@ export class AccountService {
   /** Checks for relayed pairing requests while it runs, and refreshes who is signed in. */
   start() {
     this.closed = false
+    // First, so the requests below wait for a renewal a stop interrupted.
+    void this.session.renew()
+    if (this.renewTimer) clearInterval(this.renewTimer)
+    this.renewTimer = setInterval(() => void this.session.renew(), SESSION_RENEWAL.checkMs)
+    this.renewTimer.unref?.()
     void this.relist()
     if (this.state().listedId && this.state().user) {
       this.startPolling()
@@ -1023,6 +1065,7 @@ export class AccountService {
 
   close() {
     this.closed = true
+    if (this.renewTimer) clearInterval(this.renewTimer)
     this.stopPolling()
     if (this.relistTimer) clearTimeout(this.relistTimer)
     if (this.backupTimer) clearTimeout(this.backupTimer)
