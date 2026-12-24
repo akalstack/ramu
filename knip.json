@@ -49,7 +49,7 @@
       "entry": ["src/worker.ts"]
     },
     "apps/server": {
-      "ignoreBinaries": ["ffprobe"]
+      "ignoreBinaries": ["ffprobe", "gpg", "gpgconf"]
     }
   },
   "ignoreIssues": {
