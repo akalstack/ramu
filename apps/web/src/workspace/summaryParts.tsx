@@ -6,9 +6,12 @@ import { ChevronDown } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 
-/** The look of every row in the card: one line, the icon in one column, the text at body size, values at the right edge. */
+/**
+ * The look of every row in the card: one line, the icon in one column, values at the right edge. Its text is the size of
+ * the app's controls, one step under the conversation it sits beside.
+ */
 const ROW =
-  'h-8 min-h-8 w-full min-w-0 justify-start gap-2.5 px-2 text-[length:var(--font-chat)] font-normal text-foreground [&>svg]:size-4 [&>svg]:flex-none [&>svg:first-child:not([data-tinted])]:text-muted-foreground'
+  'h-8 min-h-8 w-full min-w-0 justify-start gap-2.5 px-2 text-control font-normal text-foreground [&>svg]:size-4 [&>svg]:flex-none [&>svg:first-child:not([data-tinted])]:text-muted-foreground'
 
 /**
  * One row of the summary. With `onClick`, or as the trigger of a popover, it is a button; otherwise plain text that may
