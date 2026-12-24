@@ -319,14 +319,20 @@ export function TranscriptList({
     const onWheel = (event: WheelEvent) => {
       if (!inside(event) || event.ctrlKey) return
       release()
-      gestured(state, { kind: 'wheel', deltaY: event.deltaY }, gap())
+      gestured(state, event.deltaY, gap())
       sync()
       if (!reading) read()
     }
-    const onTouch = (event: Event) => {
-      if (!inside(event)) return
+    let touchY: number | undefined
+    const onTouchStart = (event: TouchEvent) => {
+      touchY = event.touches[0]?.clientY
+    }
+    const onTouch = (event: TouchEvent) => {
+      const from = touchY
+      touchY = event.touches[0]?.clientY
+      if (!inside(event) || from === undefined || touchY === undefined) return
       release()
-      gestured(state, { kind: 'touch' })
+      gestured(state, from - touchY, gap())
       sync()
       if (!reading) read()
     }
@@ -383,6 +389,7 @@ export function TranscriptList({
     const listen = { capture: true, passive: true }
     const detachLatch = attachNestedWheelLatch(viewport)
     document.addEventListener('wheel', onWheel, listen)
+    document.addEventListener('touchstart', onTouchStart, listen)
     document.addEventListener('touchmove', onTouch, listen)
     document.addEventListener('scroll', onScroll, listen)
     window.addEventListener('pointerdown', onDown, listen)
@@ -405,6 +412,7 @@ export function TranscriptList({
       rowSizes.current = null
       detachLatch()
       document.removeEventListener('wheel', onWheel, listen)
+      document.removeEventListener('touchstart', onTouchStart, listen)
       document.removeEventListener('touchmove', onTouch, listen)
       document.removeEventListener('scroll', onScroll, listen)
       window.removeEventListener('pointerdown', onDown, listen)

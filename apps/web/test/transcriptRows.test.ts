@@ -40,7 +40,7 @@ it('opens on the earliest drawn turn when the turn it was left on is in an earli
 it('offers the way back to the end only once the reader let go and is away from it', () => {
   const intent = newFollowIntent(1000)
   expect(awayFromEnd(intent, 400)).toBe(false)
-  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  gestured(intent, -40, 0)
   expect(awayFromEnd(intent, 4)).toBe(false)
   expect(awayFromEnd(intent, 400)).toBe(true)
   scrolled(intent, 1400, 0, 0)
