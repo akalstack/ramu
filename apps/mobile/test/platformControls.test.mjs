@@ -14491,6 +14491,25 @@ test('an empty conversation starts at the top, so its hint is never behind the m
   assert.equal(aligned({ data: [{ id: 'question' }] }), false)
 })
 
+test('the web transcript leaves room inside each item for a row’s fill, and moves nothing', () => {
+  const { PageKeyboardLegendList } = load('components/Screen.tsx', 'web', {
+    '@legendapp/list/react-native': { LegendList: 'LegendList' },
+  })
+  const list = find(
+    PageKeyboardLegendList({
+      data: [{ id: 'turn' }],
+      contentContainerStyle: { padding: 16 },
+      renderItem: () => 'row',
+    }),
+    'LegendList',
+  )
+  // The list's own cut is at its items' edges: what the column gave up on each side is inside every item instead.
+  const { paddingLeft, paddingRight } = list.props.contentContainerStyle
+  const inside = list.props.renderItem({ item: { id: 'turn' } }).props.style.paddingHorizontal
+  assert.ok(inside > 0)
+  assert.deepEqual([paddingLeft + inside, paddingRight + inside], [16, 16])
+})
+
 test('side questions use the thread dock and keep their end above it and the keyboard, as the transcript does', async () => {
   const hooks = hookHarness()
   const endInsets = []
