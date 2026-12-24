@@ -729,6 +729,21 @@ export async function worktreePaths(repoRoot: string): Promise<string[]> {
     .map((l) => l.slice('worktree '.length))
 }
 
+/**
+ * Why a checkout cannot safely be switched to `branch`: uncommitted work would travel along, the branch is gone, or
+ * another folder has it checked out.
+ */
+export async function switchObstacle(cwd: string, branch: string): Promise<'changes' | 'missing' | 'elsewhere' | null> {
+  if ((await git(cwd, ['status', '--porcelain'])).trim()) return 'changes'
+  const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(
+    () => true,
+    () => false,
+  )
+  if (!exists) return 'missing'
+  const trees = await git(cwd, ['worktree', 'list', '--porcelain', '-z'])
+  return trees.split('\0').includes(`branch refs/heads/${branch}`) ? 'elsewhere' : null
+}
+
 export async function history(cwd: string): Promise<GitCommit[]> {
   if (!(await headOid(cwd))) return []
   // Commits not yet on the upstream. A branch without one is compared with every remote branch instead, so a

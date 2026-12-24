@@ -2380,6 +2380,9 @@ mergeWaits.gaveUp = (place, url, note) =>
   )
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
+agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
+agents.ownsCheckout = (id, cwd) =>
+  workspace.listBindings(agents.get(id).taskId).some((binding) => binding.mode === 'worktree' && binding.cwd === cwd)
 mergeWaits.merged = (place, url, base) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()

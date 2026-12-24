@@ -21,7 +21,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { CircleAlert, CornerDownRight, ListEnd, ListOrdered, Pencil, RotateCcw, Send, Trash2 } from '@/icons'
 import type { QueuedMessage } from '@ramu/shared/types'
-import { oneLine, queuedText } from '@ramu/shared/chat/queueActions'
+import { oneLine, queuedText, queuedWaitText, sendable } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
 import { AttachmentGlimpse } from '../../../composer/Attachments'
 import { useHost } from '../../../workspace/HostProvider'
@@ -83,6 +83,10 @@ function QueuedRowActions({
 export function queuedModeLabel(message: QueuedMessage, busyAgent: boolean): { label: string; tip?: string } {
   if (message.sending) return { label: translate('Sending…') }
   if (message.held) return { label: translate('Held while editing') }
+  if (message.waits) {
+    const { label, detail } = queuedWaitText(message.waits, translate)
+    return { label, tip: detail }
+  }
   if (message.joins && busyAgent) return { label: translate('Goes with the next message') }
   // An idle agent is left asleep for a little while, so reports finishing close together wake it once.
   if (message.joins && message.brief)
@@ -137,15 +141,17 @@ function HostQueuedRow({
   // Where the agent takes input mid-turn it gets the message at once, elsewhere the host stops the turn first.
   const steer = () => onSend(message.id, false)
   const sendNow = () => onSend(message.id, true)
-  const unsendable = locked || editing || !!message.held
+  const unsendable = locked || editing || !!message.held || !sendable(message)
   const steerTip = supportsSteering
     ? translate('Send after active tools finish')
     : translate("This provider can't steer a running turn")
-  const sendTip = !busyAgent
-    ? translate('Send now')
-    : supportsSteering
-      ? translate('Send it now, without waiting for the running tool')
-      : translate('Stop the turn and send it now')
+  const sendTip = message.waits
+    ? queuedWaitText(message.waits, translate).detail
+    : !busyAgent
+      ? translate('Send now')
+      : supportsSteering
+        ? translate('Send it now, without waiting for the running tool')
+        : translate('Stop the turn and send it now')
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: message.id,
     disabled: locked || reorderDisabled || editing,
@@ -153,7 +159,7 @@ function HostQueuedRow({
   return (
     <div
       ref={setNodeRef}
-      className={QUEUED_MESSAGE_CLASS}
+      className={message.waits ? `${QUEUED_MESSAGE_CLASS} flex-wrap` : QUEUED_MESSAGE_CLASS}
       aria-current={editing || undefined}
       style={{
         transform: CSS.Translate.toString(transform),
@@ -221,6 +227,12 @@ function HostQueuedRow({
           onEdit={onEdit}
         />
       </div>
+      {/* Its own line, so what to do is read without hovering, however narrow the tray is. */}
+      {message.waits && !editing && (
+        <span className="text-muted-foreground text-caption basis-full pl-6 pb-1">
+          {queuedWaitText(message.waits, translate).detail}
+        </span>
+      )}
     </div>
   )
 }

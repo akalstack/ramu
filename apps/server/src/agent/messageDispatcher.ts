@@ -2,12 +2,12 @@ import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
 import { messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { agentReadable } from '@ramu/shared/chat/visibleMessage'
-import type { AgentSessionInfo, QueuedMessage, Attachment, MessageOrigin } from '@ramu/shared/types'
+import { agentReadable, splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import type { AgentSessionInfo, QueuedMessage, QueuedWait, Attachment, MessageOrigin } from '@ramu/shared/types'
 import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, withUpdates } from './inputQueue'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { WRITING_STATES } from './constants'
-import { currentBranch } from '../workspace/git'
+import { currentBranch, switchObstacle } from '../workspace/git'
 import type { GoalManager, GoalManagerHost } from './goalManager'
 import type { ProviderWaits } from './providerWait'
 import type { SessionRecorder } from './sessionRecorder'
@@ -20,8 +20,32 @@ import { TurnEnded } from './agentRunner'
 /** How often feedback waiting for its branch checks whether the checkout is back on it. */
 const BRANCH_RECHECK_MS = 15_000
 
-/** Feedback for a branch the checkout is not on: it waits for that branch rather than failing. */
+/** Feedback for a branch the checkout is not on and cannot be switched to yet: it waits rather than failing. */
 class BranchWait extends Error {}
+
+const WAIT_ERRORS: Record<QueuedWait['reason'], (wait: QueuedWait) => string> = {
+  turn: () => 'It sends when the running turn ends.',
+  changes: ({ on }) => `Commit or discard the changes on ${on}, then send it.`,
+  elsewhere: () => 'That branch is checked out in another folder. Switch that folder away from it, then send.',
+  missing: () => 'That branch no longer exists here. Restore it, or remove the message.',
+  detached: () => 'Check it out to send it.',
+  folder: () => 'Its folder was removed. Remove the message.',
+  branch: () => 'Switch to it, or press Send now.',
+}
+
+/** Sends feedback to a checkout on another branch: the agent switches, and nothing is stashed or thrown away. */
+function withSwitch(text: string, on: string, branch: string): string {
+  const { typed, hidden } = splitHiddenContext(text)
+  return withHiddenContext(
+    typed,
+    [
+      hidden,
+      `This folder is on ${on}, not ${branch}. Before anything else run \`git status --porcelain\`; if it lists anything, stop and tell the person. Otherwise run \`git switch ${branch}\`, and stop if that fails. Never stash, reset or discard anything. When you have finished and committed, run \`git switch ${on}\` to leave the folder as you found it.`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  )
+}
 
 /**
  * What became of a submitted message: it started a turn, went into the running turn, waits to go into it once the
@@ -64,6 +88,12 @@ export interface MessageDispatcherHost
   threadArchived?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
   threadCommand?(id: string, text: string): boolean
+  /** Ramu queued it about a pull request that has since merged, closed or recovered. */
+  feedbackStale?(message: QueuedMessage): Promise<boolean>
+  /** `cwd` is the thread's own worktree, which Ramu may have its agent switch without asking. */
+  ownsCheckout?(id: string, cwd: string): boolean
+  /** Another thread's turn is running in this folder. */
+  checkoutBusy?(id: string, cwd: string): boolean
 }
 
 /** The durable message queue: queuing, steering a running turn, sending queued messages once the checkout is free, and workspace reservations. */
@@ -207,10 +237,15 @@ export class MessageDispatcher {
     if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
     const message = this.host.queued(id).find((entry) => entry.id === messageId)
     if (!message) throw new Error('That message has already been sent or removed.')
+    let switchFrom: string | undefined
     if (message.checkout) {
       this.sendingMessages.add(messageId)
       try {
-        await this.validateCheckout(message)
+        switchFrom = await this.validateCheckout(id, message, true)
+      } catch (error) {
+        // The row now says why, in place of a button that fails.
+        if (error instanceof BranchWait) await this.markWaits(id)
+        throw error
       } finally {
         this.sendingMessages.delete(messageId)
       }
@@ -241,7 +276,7 @@ export class MessageDispatcher {
       this.host.queued(id).filter((entry) => entry.id !== messageId),
     )
     try {
-      await this.sendQueued(id, message)
+      await this.sendQueued(id, message, switchFrom)
     } catch (error) {
       this.updateQueue(id, [message, ...this.host.queued(id)])
       throw error
@@ -324,6 +359,7 @@ export class MessageDispatcher {
     from?: MessageOrigin,
     update = false,
     about?: string,
+    chosen = false,
   ): void {
     this.host.get(id)
     // A Ramu row folds the whole message, so what the agent was told stays one click away.
@@ -336,6 +372,7 @@ export class MessageDispatcher {
       ...(origin ? { from: origin } : {}),
       ...(update ? { joins: true as const } : {}),
       ...(about ? { about } : {}),
+      ...(chosen ? { chosen: true as const } : {}),
     }
     // A waiting message about the same thing is out of date: the agent reads only the newest.
     const queued = this.host
@@ -343,7 +380,10 @@ export class MessageDispatcher {
       .filter((entry) => !about || entry.about !== about || entry.held || entry.sending)
     const decision = this.decide(id, false, from, false)
     if (decision === 'drop') return
-    if (decision === 'hold') return this.updateQueue(id, [...queued, message], true)
+    if (decision === 'hold') {
+      this.updateQueue(id, [...queued, message], true)
+      return void this.markWaits(id)
+    }
     this.updateQueue(id, [...queued, message])
     this.workspaceQueue.add(id)
     this.wakeWorkspaceQueue()
@@ -407,10 +447,12 @@ export class MessageDispatcher {
     const message = waiting()
     const session = this.host.get(id)
     if (!message || !WRITING_STATES.includes(session.state) || !this.canSteer(session)) return
+    if (await this.host.feedbackStale?.(message)) return this.dropQueued(id, [messageId])
     try {
-      await this.validateCheckout(message)
+      await this.validateCheckout(id, message)
     } catch {
-      // On another branch it waits in the queue, as it does for an idle thread.
+      // On another branch it waits in the queue, as it does for an idle thread: nothing switches under a running turn.
+      await this.markWaits(id)
       return
     }
     const now = this.host.get(id)
@@ -430,21 +472,88 @@ export class MessageDispatcher {
     this.wakeWorkspaceQueue()
   }
 
-  private async validateCheckout(message: QueuedMessage): Promise<void> {
-    // An update changes no files, so it is true on any branch.
-    if (message.joins || isChecksPassedNotice(message)) return
+  /**
+   * Whether feedback's checkout can take it: on its branch, or on another one it can safely be switched from (`on`,
+   * with `own` when that may happen without the person). Updates change no files, so they are true on any branch.
+   */
+  private async checkoutState(
+    id: string,
+    message: QueuedMessage,
+  ): Promise<{ wait?: QueuedWait; on?: string; own?: boolean }> {
+    if (message.joins || isChecksPassedNotice(message)) return {}
     const { checkout } = message
-    if (!checkout || (await currentBranch(checkout.cwd)) === checkout.branch) return
+    if (!checkout) return {}
+    const { cwd, branch } = checkout
+    const on = await currentBranch(cwd)
+    if (on === branch) return {}
+    const wait = (reason: QueuedWait['reason']) => ({ wait: { reason, branch, ...(on ? { on } : {}) } })
     // A removed folder has no branch to come back to: waiting for one would try again for ever.
-    if (!existsSync(checkout.cwd)) throw new Error(`The folder this message is for, ${checkout.cwd}, was removed.`)
-    throw new BranchWait(`Pull request feedback is waiting for branch ${checkout.branch}. Switch back to send it.`)
+    if (!existsSync(cwd)) return wait('folder')
+    if (!on) return wait('detached')
+    if (WRITING_STATES.includes(this.host.get(id).state) || this.host.checkoutBusy?.(id, cwd)) return wait('turn')
+    const obstacle = await switchObstacle(cwd, branch)
+    return obstacle ? wait(obstacle) : { on, own: !!this.host.ownsCheckout?.(id, cwd) }
+  }
+
+  /** The branch the agent has to switch from, if any; throws while the message has to wait. */
+  private async validateCheckout(id: string, message: QueuedMessage, byPerson = false): Promise<string | undefined> {
+    const state = await this.checkoutState(id, message)
+    if (state.wait?.reason === 'folder')
+      throw new Error(`The folder this message is for, ${message.checkout!.cwd}, was removed.`)
+    const wait =
+      state.wait ??
+      (state.on && !state.own && !byPerson ? { reason: 'branch' as const, branch: message.checkout!.branch } : null)
+    if (wait)
+      throw new BranchWait(
+        `Pull request feedback is waiting for branch ${wait.branch}. ${WAIT_ERRORS[wait.reason](wait)}`,
+      )
+    return state.on
+  }
+
+  /** Writes on each waiting message why it cannot go out, so its row says so before anyone presses Send now. */
+  async markWaits(id: string): Promise<void> {
+    if (this.host.shutdown()) return
+    const waits = new Map<string, QueuedWait | undefined>()
+    for (const message of this.host.queued(id)) {
+      if (!message.checkout) continue
+      const state = await this.checkoutState(id, message).catch(() => null)
+      if (!state) continue
+      const { branch } = message.checkout
+      waits.set(
+        message.id,
+        state.wait ?? (state.on && !state.own ? { reason: 'branch', branch, on: state.on } : undefined),
+      )
+    }
+    if (this.host.shutdown()) return
+    const messages = this.host.queued(id)
+    const next = messages.map((message): QueuedMessage => {
+      if (!waits.has(message.id)) return message
+      const { waits: _before, ...rest } = message
+      const wait = waits.get(message.id)
+      return wait ? { ...rest, waits: wait } : rest
+    })
+    if (next.some((message, index) => JSON.stringify(message.waits) !== JSON.stringify(messages[index]!.waits)))
+      this.updateQueue(id, next)
+    // Nothing reports a commit or a branch switch, so what waits is looked at again.
+    if (next.some((message) => message.waits)) this.recheckBranch(id)
+  }
+
+  /** Takes out feedback that no longer applies. A pause over an empty queue would only block what comes later. */
+  dropQueued(id: string, messageIds: readonly string[]): void {
+    const messages = this.host.queued(id)
+    const left = messages.filter((message) => !messageIds.includes(message.id) || this.sendingMessages.has(message.id))
+    if (left.length === messages.length) return
+    this.updateQueue(id, left, left.length > 0 && this.host.queuePaused(id))
+    if (left.length) this.release(id)
   }
 
   private recheckBranch(id: string): void {
     if (this.branchRechecks.has(id)) return
     const timer = setTimeout(() => {
       this.branchRechecks.delete(id)
-      this.dispatchLater(id)
+      if (this.host.shutdown()) return
+      // Sending looks again itself; a paused or busy thread only has its rows brought up to date.
+      void this.markWaits(id).then(() => this.dispatchLater(id))
     }, BRANCH_RECHECK_MS)
     timer.unref?.()
     this.branchRechecks.set(id, timer)
@@ -668,7 +777,7 @@ export class MessageDispatcher {
       )
     const messages = this.host.queued(id),
       head = messages[0],
-      ahead = messages.find((message) => !joins(message))
+      ahead = messages.find((message) => !joins(message) && !message.waits)
     // Updates at the front go with the first message behind them; with none ready, they go together.
     const first =
       head &&
@@ -699,8 +808,12 @@ export class MessageDispatcher {
     this.startingSends.add(id)
     let removed = false
     try {
+      if (await this.host.feedbackStale?.(first)) {
+        this.dropQueued(id, [first.id])
+        return
+      }
       // Validate before removing so a BranchWait does not churn the queue log every recheck interval.
-      if (first.checkout) await this.validateCheckout(first)
+      const switchFrom = first.checkout ? await this.validateCheckout(id, first) : undefined
       const current = this.host.queued(id)
       if (!current.some((message) => message.id === first.id)) return
       this.updateQueue(
@@ -708,15 +821,15 @@ export class MessageDispatcher {
         current.filter((message) => message.id !== first.id),
       )
       removed = true
-      await this.sendQueued(id, first)
+      await this.sendQueued(id, first, switchFrom)
     } catch (error) {
       if (error instanceof BranchWait) {
-        // Switching branches for a moment is ordinary work, not a failure: the feedback keeps its place behind messages
-        // that need no branch, the queue keeps going, and it goes out once the checkout is back on its branch.
+        // Waiting for a branch is not a failure: what has to wait goes behind everything that can go now.
+        await this.markWaits(id)
         const current = this.host.queued(id)
-        const free = current.filter((message) => !message.checkout)
-        if (free.length) {
-          this.updateQueue(id, [...free, ...current.filter((message) => message.checkout)])
+        const free = current.filter((message) => !message.waits)
+        if (free.length && free.length < current.length) {
+          this.updateQueue(id, [...free, ...current.filter((message) => message.waits)])
           this.wokenWhileStarting.set(id, !!this.wokenWhileStarting.get(id))
         }
         this.recheckBranch(id)
@@ -839,7 +952,11 @@ export class MessageDispatcher {
   }
 
   /** Sends a message taken off the queue with the updates waiting there; if it is not sent, they stay queued. */
-  private async sendQueued(id: string, message: QueuedMessage): Promise<void> {
+  private async sendQueued(id: string, queued: QueuedMessage, switchFrom?: string): Promise<void> {
+    const message =
+      switchFrom && queued.checkout
+        ? { ...queued, text: withSwitch(queued.text, switchFrom, queued.checkout.branch) }
+        : queued
     const updates = this.updatesFor(id, message)
     const taken = new Set(updates.map((update) => update.id))
     const sent = withUpdates(message, updates)

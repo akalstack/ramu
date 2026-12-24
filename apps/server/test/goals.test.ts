@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog, UsageReading } from '@ramu/shared/types'
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
+import * as git from '../src/workspace/git'
 import { CommandWakes } from '../src/agent/commandWakes'
 import { AdmissionQueue } from '../src/background/admission'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
@@ -467,6 +469,17 @@ describe('Ramu goals', () => {
     done()
     await tick()
     expect(handed()).toHaveLength(1)
+  })
+
+  it('carries the goal on past feedback that waits for its checkout, instead of reading as running forever', async () => {
+    vi.spyOn(git, 'currentBranch').mockResolvedValue(null)
+    service.setGoal(id, 'Implement login')
+    done()
+    // A folder with no branch checked out: the feedback cannot go out, and nothing else would move the thread.
+    service.enqueueBackground(id, 'Fix the checks', { cwd: tmpdir(), branch: 'fix' })
+    await tick(16_000)
+    expect(service.queued(id)).toEqual([expect.objectContaining({ waits: { reason: 'detached', branch: 'fix' } })])
+    expect(handed()).toContain('Implement login')
   })
 
   it('preserves file context when /goal is set on an existing thread', async () => {
