@@ -30,7 +30,7 @@ Your kept themes are backed up the same way and shared between your devices ([Th
 
 A new host's setup offers **Restore your settings?**, from a backup or from another host. **Restore…** in **Settings → Ramu account** first needs the backup key, either:
 
-- **Approve on another device:** a device that has the key shows the request. Check that the six-digit number matches on both screens, then **Approve**. The account only relays sealed messages it cannot read. Both devices need a current Ramu; if one is too old, Ramu says so and sends nothing.
+- **Approve on another device:** a device that has the key shows the request. Check that the six-digit number matches on both screens, then **Approve**. The account only relays sealed messages it cannot read. Both devices need a current Ramu: with an older one the handover stops and nothing is sent, so update it or use the recovery code.
 - **The recovery code.**
 
 Then pick a backup. A review lists every change, and nothing changes until **Restore**.

@@ -295,3 +295,21 @@ it('drops hellos cut short or oversized, and still serves the next device', asyn
   }
   await expect(runtimeInvoke({ kind: 'http', url, token: TOKEN, sealKey }, 'echo', ['ok'])).resolves.toEqual(['ok'])
 })
+
+it('ends the connection, and nothing else, when the app fails on what arrived', async () => {
+  const { url } = await start()
+  const info = await new Promise((resolve) => {
+    const socket = sealedSocketFactory(sealKey, nodeSealed)(
+      `${url}/socket`,
+      { Authorization: `Bearer ${TOKEN}` },
+      {
+        onopen: () => {
+          throw new Error('listener bug')
+        },
+        onmessage: () => {},
+        onclose: (closed) => (resolve(closed), socket.close()),
+      },
+    )
+  })
+  expect(info).not.toMatchObject({ code: 'ESEALED' })
+})

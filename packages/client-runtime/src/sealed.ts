@@ -102,10 +102,14 @@ function open(
         socket.close()
         return
       }
-      // Outside the check above: an error in what the app does with a frame is not a sign of tampering.
-      if (!answer) return handlers.frame(frame.kind, frame.payload)
-      answered = true
-      handlers.answer(answer)
+      try {
+        if (!answer) return handlers.frame(frame.kind, frame.payload)
+        answered = true
+        handlers.answer(answer)
+      } catch {
+        // The app failed on a frame: this connection ends, as any lost one does, and nothing calls it tampering.
+        socket.close()
+      }
     },
     onclose: (info) => handlers.closed(failed ? { code: failed } : info, opened && !channel && !failed),
   })
