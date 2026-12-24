@@ -450,6 +450,8 @@ export interface Chat extends Task {
   queue: QueuedMessage[]
   /** The host holds queued messages until resumed (after a stop or an error), as on the desktop. */
   queuePaused?: boolean
+  /** The person's Stop is what paused it. */
+  queueStopped?: boolean
   goal: ChatGoal | null
   branch: string
   /** Created while its computer was offline; it exists only on the phone until the outbox sends it. */

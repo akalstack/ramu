@@ -287,6 +287,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({ kind: 'note', id, thread: e, ...noteTitle('“{0}” started.', { 0: e.title }) })
     else if (e.kind === 'subagent-held')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle(SUBAGENT_HOLD_LINES[e.why]) })
+    else if (e.kind === 'queue-resumed')
+      items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle('Messages resumed by “{0}”.', { 0: e.by.title }) })
     else if (e.kind === 'host-slept')
       items.push({
         kind: 'note',

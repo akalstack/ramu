@@ -346,6 +346,12 @@ const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], Thr
     next: 'Answer to let the agent continue.',
   },
   'goal-paused': { kind: 'paused', short: 'Paused', full: 'Goal paused', next: 'Resume the goal to continue.' },
+  'queue-paused': {
+    kind: 'paused',
+    short: 'Paused',
+    full: 'Queued messages paused',
+    next: 'Resume the queue to continue.',
+  },
   'goal-blocked': {
     kind: 'blocked',
     short: 'Blocked',
@@ -364,6 +370,8 @@ const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], Thr
 function waitStatus(wait: LifecycleWait, reason?: string): ThreadStatus | null {
   switch (wait.on) {
     case 'person':
+      if (wait.why === 'queue-paused' && wait.stopped)
+        return { ...PERSON_STATUS[wait.why], full: 'Messages paused: you stopped this thread' }
       return wait.why === 'goal-blocked' && reason
         ? { ...PERSON_STATUS[wait.why], full: 'Blocked: {0}', values: { 0: reason } }
         : PERSON_STATUS[wait.why]
@@ -433,32 +441,20 @@ export function remoteWaitStatus(remote: NonNullable<AgentStep['remote']>, now =
  * qualify it rather than hiding it.
  */
 export function threadStatus(
-  task: LifecycleTask & Pick<Task, 'step'> & Partial<Pick<Task, 'waitingOn' | 'queueHeld'>>,
+  task: LifecycleTask & Pick<Task, 'step'> & Partial<Pick<Task, 'waitingOn'>>,
   unread: boolean,
   goal?: GoalLike | null,
   now = Date.now(),
 ): ThreadStatus | null {
   const lifecycle = threadLifecycle(task, goal)
-  const finished: ThreadStatus | null = unread
+  const rested: ThreadStatus | null = unread
     ? { kind: 'finished', short: 'Finished', full: 'Finished, not viewed yet' }
     : null
-  // A paused queue keeps a thread at rest from carrying on, which says more than how its last turn ended.
-  const rested: ThreadStatus | null =
-    task.queueHeld && !task.doneAt
-      ? {
-          kind: 'paused',
-          short: 'Paused',
-          full: 'Queued messages paused',
-          next: 'Resume the queue to continue.',
-        }
-      : finished
   switch (lifecycle.state) {
     case 'waiting':
     case 'queued':
       // Every thread it waited on has ended without reporting yet: it no longer waits, whatever the follow-up says.
       if (lifecycle.waiting?.on === 'thread' && threadWaitOver(task.waitingOn)) return rested
-      // Reports from the threads it waits on would only join the paused queue.
-      if (lifecycle.waiting?.on === 'thread' && rested?.kind === 'paused') return rested
       return lifecycle.waiting ? waitStatus(lifecycle.waiting, goal?.reason) : rested
     case 'running':
       if (lifecycle.outcome === 'failed')

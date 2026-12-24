@@ -14,6 +14,8 @@ export type LifecycleState = 'queued' | 'running' | 'waiting' | 'verified' | 'de
 export type LifecycleWait =
   /** The person: a question or approval, or a goal only they can resume. */
   | { on: 'person'; why: 'approval' | 'input' | 'goal-paused' | 'goal-blocked' | 'turn-limit'; requests?: number }
+  /** Its messages are held until someone resumes them; `stopped` when the person's Stop holds them. */
+  | { on: 'person'; why: 'queue-paused'; stopped?: true }
   /** Another thread, by its id here. */
   | { on: 'thread'; threadId: string; title?: string }
   /**
@@ -32,7 +34,7 @@ export type LifecycleWait =
  * them.
  */
 export const asksPerson = (wait: LifecycleWait | undefined | null): boolean =>
-  wait?.on === 'person' && wait.why !== 'goal-paused' && wait.why !== 'goal-blocked'
+  wait?.on === 'person' && !['goal-paused', 'goal-blocked', 'queue-paused'].includes(wait.why)
 
 /** What a thread's state looks like on every surface of the desktop and the phone. */
 export type ThreadUiState =
@@ -122,6 +124,8 @@ export type LifecycleTask = Pick<
   | 'waitsOn'
   | 'waitingOn'
   | 'doneAt'
+  | 'queueHeld'
+  | 'queueStopped'
 >
 
 /** The part of a goal that decides the state and says why; a `ChatGoal` and a list summary both fit. */
@@ -198,6 +202,9 @@ export function threadLifecycle(
       : facts?.verified
         ? with_('verified')
         : with_('running', { outcome: 'finished' })
+  // Held messages: nothing runs or takes a turn or room until someone resumes them, whatever else it was waiting on.
+  if (task.queueHeld && task.status !== 'running' && task.status !== 'failed' && !task.helperSummary?.active)
+    return waiting({ on: 'person', why: 'queue-paused', ...(task.queueStopped ? { stopped: true } : {}) })
   // Waiting its turn says more than working, and a start held for room is not finished or stopped.
   if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running' || task.hold.paused))
     return task.hold.kind === 'room' && !task.hold.next && !task.hold.paused
@@ -266,6 +273,7 @@ const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], str
   'goal-paused': 'Goal paused',
   'goal-blocked': 'Goal blocked',
   'turn-limit': 'Goal turn limit reached',
+  'queue-paused': 'Messages paused',
 }
 
 /** A hold's own words: its place in line for room, or the screen or app it waits for. */
@@ -352,6 +360,7 @@ const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextA
   'goal-blocked': 'resume',
   'turn-limit': 'continue',
   'goal-paused': 'resume',
+  'queue-paused': 'resume',
 }
 
 /**

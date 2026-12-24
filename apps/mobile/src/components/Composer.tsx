@@ -675,6 +675,7 @@ export function GoalQueueTray({
   goal,
   queue,
   paused: queuePaused,
+  stopped,
   onResumeQueue,
   onToggleGoal,
   onClearGoal,
@@ -690,6 +691,8 @@ export function GoalQueueTray({
   goal: ChatGoal | null
   queue: QueuedMessage[]
   paused?: boolean
+  /** The person's Stop is what paused it. */
+  stopped?: boolean
   onResumeQueue?: () => void
   onToggleGoal?: () => void
   onClearGoal?: () => void
@@ -751,7 +754,7 @@ export function GoalQueueTray({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}>
           <Pause size={14} color={c.need} strokeWidth={1.8} />
           <T size={font.control} tone="need" style={{ flex: 1 }}>
-            {say('Queue paused')}
+            {stopped ? say('Queue paused · you stopped this thread') : say('Queue paused')}
           </T>
           {onResumeQueue ? (
             <Pressable
@@ -948,6 +951,7 @@ export function Composer({
   onSend,
   onStop,
   queuePaused,
+  queueStopped,
   onResumeQueue,
   goal = null,
   queue = [],
@@ -1014,6 +1018,7 @@ export function Composer({
   goal?: ChatGoal | null
   queue?: QueuedMessage[]
   queuePaused?: boolean
+  queueStopped?: boolean
   onResumeQueue?: () => void
   onToggleGoal?: () => void
   onClearGoal?: () => void
@@ -1749,6 +1754,7 @@ export function Composer({
           goal={goal}
           queue={queue}
           paused={queuePaused}
+          stopped={queueStopped}
           onResumeQueue={onResumeQueue}
           onToggleGoal={onToggleGoal}
           onClearGoal={onClearGoal}
