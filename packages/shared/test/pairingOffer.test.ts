@@ -53,10 +53,10 @@ describe('pairing a phone', () => {
         { url: 'https://ramu-abc.akalstack.com', interface: 'tunnel' },
       ],
       sealKey: 'ab'.repeat(32),
-      browserPage: 'https://app.getramu.dev',
+      browserPage: 'https://ramu.akalstack.com',
     }
     const link = pairBrowserLink(offer, 'Studio')!
-    expect(link.startsWith('https://app.getramu.dev/pair#')).toBe(true)
+    expect(link.startsWith('https://ramu.akalstack.com/pair#')).toBe(true)
     expect(parsePairInput(link)).toMatchObject({
       url: 'https://ramu-abc.akalstack.com',
       code: 'K7QM2-X9RTD',

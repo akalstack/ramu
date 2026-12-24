@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { expect, it } from 'vitest'
 import { sendToBrowserPage } from '../src/remote/browserPage'
 
-const page = 'https://app.getramu.dev'
+const page = 'https://ramu.akalstack.com'
 function open(url: string, address?: string, method = 'GET') {
   let sent: { status: number; headers: Record<string, string> } | null = null
   const res = {

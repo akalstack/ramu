@@ -37,13 +37,13 @@ it('uses the desktop profile directory by default', () => {
 it('requires explicit browser access, and validates credential lifetimes', () => {
   const base = { RAMU_USER_DATA: '/tmp/ramu-profile' }
   expect(loadConfig(base)).toMatchObject({
-    browserOrigins: ['https://app.getramu.dev'],
-    browserPage: 'https://app.getramu.dev',
+    browserOrigins: ['https://ramu.akalstack.com'],
+    browserPage: 'https://ramu.akalstack.com',
     deviceLifetimeMs: 30 * 86400000,
   })
   expect(loadConfig({ ...base, RAMU_DEVICE_TOKEN_DAYS: 'never' }).deviceLifetimeMs).toBeNull()
   expect(loadConfig({ ...base, RAMU_BROWSER_ORIGINS: 'https://app.example' })).toMatchObject({
-    browserOrigins: ['https://app.getramu.dev', 'https://app.example'],
+    browserOrigins: ['https://ramu.akalstack.com', 'https://app.example'],
     browserPage: 'https://app.example',
   })
   for (const days of ['0', '-1', 'garbage', 'Infinity'])

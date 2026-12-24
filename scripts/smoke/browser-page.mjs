@@ -341,6 +341,46 @@ for (const name of browsers)
       await tab.close()
     })
 
+    // A host's address can share the page's domain, as these two share `localhost`, and with it cookies and a site.
+    test('a page at a host’s address cannot frame it, reach into it or plant a cookie it reads', async () => {
+      const window = await browser.newContext({ ignoreHTTPSErrors: true })
+      const neighbour = await window.newPage()
+      await neighbour.goto(`${hostUrl}/health`)
+      const reached = await neighbour.evaluate(async (address) => {
+        document.cookie = 'ramu.mobile.v1={"computers":[{}]}; Path=/; Secure'
+        const frame = document.createElement('iframe')
+        frame.src = address
+        const loaded = new Promise((done) => (frame.onload = frame.onerror = done))
+        document.body.append(frame)
+        await Promise.race([loaded, new Promise((done) => setTimeout(done, 5000))])
+        const read = (window) => {
+          try {
+            return window.document.body.innerText
+          } catch {
+            return null
+          }
+        }
+        return { cookie: document.cookie, framed: read(frame.contentWindow) }
+      }, pageUrl)
+      assert.match(reached.cookie, /ramu\.mobile/, 'the neighbour did set its cookie')
+      assert.ok(!reached.framed, 'nothing of the page is readable in a frame')
+      for (const frame of neighbour.frames().slice(1))
+        assert.doesNotMatch(await frame.content().catch(() => ''), /start\.js/, 'the page does not load in a frame')
+      const opening = window.waitForEvent('page')
+      await neighbour.evaluate((address) => {
+        globalThis.opened = globalThis.open(address)
+      }, pageUrl)
+      const opened = await opening
+      await text(opened, 'Browser link')
+      const [severed, opener] = [
+        await neighbour.evaluate(() => globalThis.opened.closed),
+        await opened.evaluate(() => globalThis.opener),
+      ]
+      assert.equal(severed, true, 'the neighbour loses its hold on a window it opened')
+      assert.equal(opener, null)
+      await window.close()
+    })
+
     test('it loads the new page when one was published while it was open', async () => {
       const window = await browser.newContext({ ignoreHTTPSErrors: true })
       const tab = await window.newPage()

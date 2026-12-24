@@ -328,7 +328,7 @@ export function encodePairLink(offer: PairOffer): string {
 /** The page a pairing QR opens when a phone's own camera reads it: it opens the app, or its store page first. */
 export const PAIR_PAGE = 'https://getramu.dev/pair'
 /** Where Ramu for the browser is published: static files that hold no data, apart from the site and from every host. */
-export const BROWSER_PAGE = 'https://app.getramu.dev'
+export const BROWSER_PAGE = 'https://ramu.akalstack.com'
 
 /**
  * A pairing QR any camera can read: getramu.dev/pair with the offer after `#`, which a browser never sends to the site,

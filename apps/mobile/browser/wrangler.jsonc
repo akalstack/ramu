@@ -1,5 +1,5 @@
 {
-  // app.getramu.dev: Ramu in a browser, the build in ../dist/browser served as static files. It has no Worker script, no
+  // ramu.akalstack.com: Ramu in a browser, the build in ../dist/browser served as static files. It has no Worker script, no
   // storage and no logs of its own, so there is nothing here that could hold a person's data.
   // Deploy with `build:browser` and then `publish:browser` of @ramu/mobile.
   "name": "ramu-app",
@@ -13,5 +13,5 @@
     "html_handling": "none",
   },
   // Cloudflare creates the DNS record and HTTPS certificate for it.
-  "routes": [{ "pattern": "app.getramu.dev", "custom_domain": true }],
+  "routes": [{ "pattern": "ramu.akalstack.com", "custom_domain": true }],
 }

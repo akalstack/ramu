@@ -1,5 +1,5 @@
 name: Browser page
-# Publishes Ramu in a browser (app.getramu.dev) from a release tag, only when a maintainer runs it. It goes out before
+# Publishes Ramu in a browser (ramu.akalstack.com) from a release tag, only when a maintainer runs it. It goes out before
 # that version's release, which checks for it; running it for an earlier tag puts that version back.
 on:
   workflow_dispatch:

@@ -85,9 +85,9 @@ import { MOBILE_SETUP } from '@/lib/site'
         offer.set('url', secure)
         offer.delete('alt')
         const browser = document.getElementById('browser') as HTMLAnchorElement
-        browser.href = `https://app.getramu.dev/pair#${offer}`
+        browser.href = `https://ramu.akalstack.com/pair#${offer}`
         // Offered only while that address answers, whichever of the two is published first. Nothing about the host is sent.
-        fetch('https://app.getramu.dev/build.json', { mode: 'no-cors', credentials: 'omit' }).then(
+        fetch('https://ramu.akalstack.com/build.json', { mode: 'no-cors', credentials: 'omit' }).then(
           () => show('browser-choice'),
           () => {},
         )

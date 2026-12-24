@@ -40,6 +40,7 @@ export const browserHeaders = () => `/*
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000
   Cross-Origin-Opener-Policy: same-origin
+  Origin-Agent-Cluster: ?1
   Permissions-Policy: camera=(), geolocation=(), payment=(), usb=(), microphone=(self)
   Cache-Control: no-cache
 

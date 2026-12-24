@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { browserHeaders } from '../../apps/mobile/scripts/browserHeaders.mjs'
 
-export const PAGE = 'https://app.getramu.dev'
+export const PAGE = 'https://ramu.akalstack.com'
 
 /** The headers `_headers` gives a path, as the server must send them. */
 export function headersFor(path, text = browserHeaders()) {

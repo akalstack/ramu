@@ -132,4 +132,4 @@ The phone app is built with Expo and EAS; see [its README](../../apps/mobile/REA
 
 `pnpm --filter @ramu/mobile build:browser` builds [Ramu in a browser](../security-model.md#ramu-in-a-browser) into `apps/mobile/dist/browser`: static files, their policy in `_headers`, and their hashes in `build.json`. The same commit gives the same files on macOS and Linux. After `pnpm build`, `pnpm test:browser-page` tries them against a throwaway host behind a recording tunnel; `BROWSERS=chromium,webkit,firefox` picks the browsers, which Playwright must have installed.
 
-The **Browser page** workflow publishes a release tag to `app.getramu.dev`, only when run by hand. It goes before **Draft release**, which stops a stable version until that address serves exactly its files.
+The **Browser page** workflow publishes a release tag to `ramu.akalstack.com`, only when run by hand. It goes before **Draft release**, which stops a stable version until that address serves exactly its files.
