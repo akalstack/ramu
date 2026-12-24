@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { briefRowHost, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import { heldText } from '@ramu/shared/needsYouReasons'
 import { learningLine } from '@ramu/shared/learningReviews'
 import { NEEDS_YOU_PLACE_TITLES, TRIAGE_TITLES } from '@ramu/shared/needsYouOrder'
 import { Bell, BellRing, CircleCheck, CloudOff, GitBranch, Sparkles } from '../icons'
@@ -12,7 +13,6 @@ import { useBackgroundWork } from '../runtime/backgroundWork'
 import { learningCounts } from '../runtime/learningLines'
 import { triageGroups, type TriageItem } from '../runtime/needsYouItems'
 import { useStranded, useTriageItems } from '../runtime/needsYouWaiting'
-import { heldDetail } from '../runtime/briefText'
 import { STANDALONE } from '../runtime/types'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
@@ -256,7 +256,7 @@ function otherLook(
 ): { mark: typeof Bell; title: string; detail: string; tone: Tone } {
   switch (item.kind) {
     case 'held':
-      return { mark: GitBranch, title: item.held.title, detail: heldDetail(item.held, say), tone: 'need' }
+      return { mark: GitBranch, title: item.held.title, detail: heldText(item.held, say), tone: 'need' }
     case 'learning': {
       const line = learningLine(item.review.job)
       return {
@@ -312,7 +312,7 @@ function ItemSheet({
     case 'held':
       where = place(item.host, item.held.projectId)
       body = (
-        <SheetText title={item.held.title} detail={heldDetail(item.held, say)}>
+        <SheetText title={item.held.title} detail={heldText(item.held, say)}>
           <HeldActions host={item.host} held={item.held} acted={close} />
         </SheetText>
       )

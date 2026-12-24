@@ -37,6 +37,16 @@ export function useTranscriptReach(scroller: RefObject<HTMLElement | null>) {
       let settle: number | undefined
       let undo: (() => void) | undefined
       let drawingAll = false
+      // Once the target was shown, where the view goes is the reader's: they may already be scrolling away from it.
+      let turned = false
+      const onTurn = () => (turned = true)
+      const view = scroller.current
+      const watch = () => {
+        for (const kind of ['wheel', 'touchmove'] as const) view?.addEventListener(kind, onTurn, { passive: true })
+      }
+      const unwatch = () => {
+        for (const kind of ['wheel', 'touchmove'] as const) view?.removeEventListener(kind, onTurn)
+      }
       const stopDrawing = () => {
         if (drawingAll) setDrawing((count) => count - 1)
         drawingAll = false
@@ -61,13 +71,15 @@ export function useTranscriptReach(scroller: RefObject<HTMLElement | null>) {
           if (target)
             frame = requestAnimationFrame(() => {
               show(target)
+              watch()
               settle = window.setTimeout(() => {
                 stopDrawing()
                 // Once the far rows fold back, aim again if the target ended up out of view; looked up afresh, since
                 // drawing fewer rows can replace its element.
                 frame = requestAnimationFrame(() =>
                   requestAnimationFrame(() => {
-                    const again = !cancelled && (find() ?? (target.isConnected ? target : null))
+                    unwatch()
+                    const again = !cancelled && !turned && (find() ?? (target.isConnected ? target : null))
                     const view = scroller.current && clearView(scroller.current)
                     const box = again && again.getBoundingClientRect()
                     if (again && box && view && (box.bottom < view.top || box.top > view.bottom))
@@ -88,6 +100,7 @@ export function useTranscriptReach(scroller: RefObject<HTMLElement | null>) {
         cancelled = true
         cancelAnimationFrame(frame)
         window.clearTimeout(settle)
+        unwatch()
         stopDrawing()
         undo?.()
       }

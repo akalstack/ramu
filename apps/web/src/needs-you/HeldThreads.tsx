@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import type { HeldThread } from '@ramu/shared/threadCleanup'
+import { heldText } from '@ramu/shared/needsYouReasons'
 import { Button } from '@/components/desktop-button'
 import { GitBranch } from '@/icons'
 import { t, useLanguage } from '../i18n'
@@ -14,7 +15,6 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
-import { heldDetail } from './heldDetail'
 
 /**
  * A thread past its cleanup time that cleanup left alone because its work is not committed and pushed, with **Keep**,
@@ -66,7 +66,7 @@ export function HeldThreads({ only }: { only: string }) {
               </NeedsYouMark>
             }
             title={entry.title}
-            meta={[heldDetail(entry), hostName(host)].filter(Boolean).join(' · ')}
+            meta={[heldText(entry, t), hostName(host)].filter(Boolean).join(' · ')}
             at={entry.at}
             onOpen={() => select(host, { kind: 'task', taskId: entry.taskId })}
             actions={

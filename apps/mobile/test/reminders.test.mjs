@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { artifactNoticeEntries, reminderEntries, snoozeChoices } from '../src/runtime/reminders.ts'
-import { heldDetail } from '../src/runtime/briefText.ts'
 import { routineReminder, snoozeUntil } from '../../../packages/shared/src/reminders.ts'
 
 const english = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key]))
@@ -41,19 +40,6 @@ test('Snooze offers an hour, tomorrow morning and next week, as the desktop does
   const now = new Date(2026, 11, 2, 15, 30).getTime()
   assert.equal(snoozeUntil('hour', now), now + 60 * 60_000)
   assert.equal(snoozeUntil('tomorrow', now), new Date(2026, 11, 3, 9, 0).getTime())
-})
-
-test('a held thread says why cleanup held it and what it would have done', () => {
-  const say = (text) => text
-  const held = { taskId: 't', title: 'Fix', projectId: 'p', at: 0 }
-  assert.equal(
-    heldDetail({ ...held, reason: 'uncommitted', due: 'archive' }, say),
-    'Uncommitted changes · Due to be archived',
-  )
-  assert.equal(
-    heldDetail({ ...held, reason: 'unpushed', due: 'delete' }, say),
-    'Commits not pushed · Due to be deleted',
-  )
 })
 
 test('Needs you lists one row per pinned page that raised something, newest first', () => {

@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useEffect, useMemo } from 'react'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { HeldThread } from '@ramu/shared/threadCleanup'
 import { briefRows } from '@ramu/shared/needsYou'
@@ -9,6 +9,7 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { useLearningReviews } from '../learning/learningQueries'
 import { useContinuable } from '../work/continueFromCheckpoint'
 import { useComputers } from '../workspace/computers'
+import { onHostEvent } from '../workspace/workspace'
 import { useNeedsYouModel } from './useNeedsYou'
 
 /**
@@ -35,6 +36,23 @@ export function useNeedsYouItems() {
       refetchInterval: 60_000,
     })),
   })
+  const queries = useQueryClient()
+  const hostKey = connected.join('\0')
+  useEffect(() => {
+    const ids = hostKey.split('\0').filter(Boolean)
+    const offs = ids.flatMap((host) => {
+      const heldKey = ipcQueryKeyOn(host, 'threads.held')
+      return [
+        // Each list lands under the host that sent it, whichever host the window shows.
+        onHostEvent(host, 'notices:changed', (list) => queries.setQueryData(ipcQueryKeyOn(host, 'notices.list'), list)),
+        // A held thread kept or pushed on another device changes the thread lists; one not held now waits for the poll.
+        onHostEvent(host, 'workspace:changed', () => {
+          if (queries.getQueryData<HeldThread[]>(heldKey)?.length) void queries.invalidateQueries({ queryKey: heldKey })
+        }),
+      ]
+    })
+    return () => offs.forEach((off) => off())
+  }, [hostKey, queries])
   const { entries: stranded } = useContinuable({ stuck: true })
   const rows = useMemo(() => briefRows(model), [model])
   const groups = useMemo(() => rowsByPlace(rows), [rows])

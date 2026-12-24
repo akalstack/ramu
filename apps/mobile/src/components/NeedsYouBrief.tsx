@@ -1,4 +1,5 @@
-import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import { reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
+import { pullRequestNeedsReviewer } from '@ramu/shared/pullRequests'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useRouter } from 'expo-router'
@@ -22,8 +23,8 @@ import { cpuCauseDetail, lowMemoryDetail, stopThreadResources, type CpuCause } f
 import { lowDiskDetail } from '@ramu/shared/storage'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
-import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { approvalSheetText } from '../runtime/needsYouItems'
+import { pullRequestRoute } from '../runtime/splitLayout'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { InputRequests } from './InputRequests'
@@ -105,15 +106,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   const leave = () => {
     if (!chat) return
     if (row.kind === 'pull-request' && row.chat.pullRequest)
-      router.push({
-        pathname: '/chat/[id]/pull-request',
-        params: {
-          id: chat.id,
-          repoId: row.chat.pullRequest.repoId,
-          url: row.chat.pullRequest.url,
-          ...(pullRequestNeedsReviewer(row.chat.pullRequest) ? { ask: 'reviewers' } : {}),
-        },
-      })
+      router.push(pullRequestRoute(chat.id, row.chat.pullRequest))
     else openThread(chat.id)
   }
   const invoke = store.invoke as unknown as Invoke
@@ -150,12 +143,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
             .join(' · ')
         : row.kind === 'overloaded'
           ? busyDetail(row.busy.overload)
-          : row.kind === 'failure'
-            ? say('Failed')
-            : row.kind === 'pull-request'
-              ? pullRequestRowDetail(row.chat.pullRequest!, say)
-              : (request?.title && say(request.title)) ||
-                needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
+          : reasonText(rowReasons(row)[0]!, say)
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
   // What waits on the person is marked in the primary accent, as the desktop and the tab badge do.

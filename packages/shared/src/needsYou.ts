@@ -20,6 +20,8 @@ export interface NeedsYouChat {
   goalState?: (Pick<ChatGoal, 'status' | 'pausedBy'> & { reason?: string }) | null
   /** Independently running helpers; the phone has them in its helper groups, the desktop in `tasks.list`. */
   helperSummary?: { active: number } | null
+  /** Why a failed thread stopped, in one line, when the host says. */
+  failure?: string | null
   lastActiveAt: number
   sessionId: string | null
   doneAt?: number | null
@@ -43,11 +45,17 @@ export interface NeedsYouBlocker {
   connector?: string
 }
 
+/** Whether the thread's goal stopped at its turn limit; one closed with its done thread asks nothing of the person. */
+export function atTurnLimit(chat: Pick<NeedsYouChat, 'goal' | 'goalState'>): boolean {
+  const goal = chat.goal === undefined ? chat.goalState : chat.goal
+  return !goalClosed(goal) && goal?.status === 'turn-limit'
+}
+
 /**
  * What a waiting thread needs from the person: the first of an open request (approval before connector sign-in before a
  * question) or the turn limit. Null when nothing is asked of them; a goal that is paused or blocked with no
  * open question asks nothing either.
- * Derived from the same fields `buildNeedsYou` uses to decide a thread is waiting, so a row never says "waiting" without a reason.
+ * `buildNeedsYou` counts a thread as waiting only when this names why, so a row never says "waiting" without a reason.
  */
 export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
   const input = chat.inputSummary
@@ -59,10 +67,7 @@ export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
     }
     return { kind: 'question', count: input.count }
   }
-  const shown = chat.goal === undefined ? chat.goalState : chat.goal
-  // A goal closed with its done thread asks nothing of the person.
-  const goal = goalClosed(shown) ? null : shown
-  if (goal?.status === 'turn-limit') return { kind: 'turn-limit' }
+  if (atTurnLimit(chat)) return { kind: 'turn-limit' }
   return chat.status === 'needs-input' ? { kind: 'question', count: 1 } : null
 }
 
@@ -173,10 +178,8 @@ export function buildNeedsYou(input: {
     if (goalClosed(goal)) return false
     return !!goal && goal.status !== 'completed'
   }
-  const needsInput = (chat: NeedsYouChat) => {
-    const goal = goalOf(chat)
-    return chat.status === 'needs-input' || !!chat.inputSummary?.count || goal?.status === 'turn-limit'
-  }
+  // Waiting is having a reason to: a thread counted without one would open with nothing to do.
+  const needsInput = (chat: NeedsYouChat) => needsYouBlocker(chat) !== null
   const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt
   const waitingOf = (chats: NeedsYouChat[]) => chats.filter((chat) => needsInput(chat)).sort(newestFirst)
   const waiting = waitingOf(live)
@@ -302,7 +305,7 @@ export interface NeedsYouOverload {
   title: string
 }
 
-/** `more` counts the thread's other reasons, shown behind its most urgent one. */
+/** `more` counts the thread's other reasons, shown behind its most urgent one, and `rest` holds their rows. */
 export type BriefRow = (
   | { kind: 'failure'; chat: NeedsYouChat }
   | { kind: 'pull-request'; chat: NeedsYouChat }
@@ -310,7 +313,7 @@ export type BriefRow = (
   | { kind: 'low-memory'; memory: NeedsYouLowMemory }
   | { kind: 'low-disk'; disk: NeedsYouLowDisk }
   | { kind: 'overloaded'; busy: NeedsYouOverload }
-) & { more?: number }
+) & { more?: number; rest?: ThreadBriefRow[] }
 
 /** A row about a host rather than a thread: low memory, a low disk or a busy processor. */
 export type HostBriefRow = Extract<BriefRow, { kind: 'low-memory' | 'low-disk' | 'overloaded' }>
@@ -361,6 +364,7 @@ export function briefRows(
       const first = shown.get(thread)
       if (first) {
         first.more = (first.more ?? 0) + 1
+        if (!isHostRow(row)) first.rest = [...(first.rest ?? []), row]
         return []
       }
       const own = { ...row }

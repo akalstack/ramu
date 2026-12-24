@@ -16,7 +16,18 @@ import { afterDismissals } from '../runtime/presentation'
  * A routine's reminder steps, as on the desktop: **Done** moves the routine on to its next time, **Snooze** brings the
  * reminder back later, and **Open** goes to its thread or routine. Either of the first two takes it off every device.
  */
-export function ReminderActions({ host, notice, acted }: { host: string; notice: NeedsYouNotice; acted: () => void }) {
+export function ReminderActions({
+  host,
+  notice,
+  inThread = false,
+  acted,
+}: {
+  host: string
+  notice: NeedsYouNotice
+  /** Shown in the reminder's own thread, so there is nothing to open and Done is beside it. */
+  inThread?: boolean
+  acted: () => void
+}) {
   const say = useSay()
   const store = useStore()
   const router = useRouter()
@@ -47,11 +58,13 @@ export function ReminderActions({ host, notice, acted }: { host: string; notice:
     <View style={{ gap: space.s }}>
       {routineReminder(notice) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          <Button
-            title={say('Done')}
-            disabled={!actionable}
-            onPress={() => act((routineId) => store.invoke(host, 'routines.markDone', routineId))}
-          />
+          {inThread ? null : (
+            <Button
+              title={say('Done')}
+              disabled={!actionable}
+              onPress={() => act((routineId) => store.invoke(host, 'routines.markDone', routineId))}
+            />
+          )}
           {snoozeChoices(say).map(({ choice, label }) => (
             <Button
               key={choice}
@@ -63,7 +76,9 @@ export function ReminderActions({ host, notice, acted }: { host: string; notice:
           ))}
         </View>
       ) : null}
-      {notice.taskId || notice.routineId ? <Button kind="ghost" title={say('Open')} onPress={open} /> : null}
+      {!inThread && (notice.taskId || notice.routineId) ? (
+        <Button kind="ghost" title={say('Open')} onPress={open} />
+      ) : null}
     </View>
   )
 }

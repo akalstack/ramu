@@ -9,9 +9,10 @@ export function readInputSummaries(db: Db, taskId?: string): Map<string, ThreadI
     .prepare(
       `WITH pending AS (
     SELECT s.id AS sessionId, e.seq, json_extract(e.event, '$.requestId') AS requestId,
-      CASE json_extract(e.event, '$.kind') WHEN 'permission-request' THEN 'approval' WHEN 'question' THEN 'question' ELSE 'connector' END AS kind,
+      CASE json_extract(e.event, '$.kind') WHEN 'permission-request' THEN 'approval' WHEN 'question' THEN 'question' WHEN 'secret-request' THEN 'question' ELSE 'connector' END AS kind,
       substr(CASE json_extract(e.event, '$.kind')
         WHEN 'permission-request' THEN COALESCE(NULLIF(json_extract(e.event, '$.title'), ''), json_extract(e.event, '$.toolName'))
+        WHEN 'secret-request' THEN json_extract(e.event, '$.label')
         ELSE json_extract(e.event, '$.message') END, 1, 240) AS title,
       CASE WHEN json_extract(e.event, '$.kind') = 'elicitation' THEN substr(NULLIF(json_extract(e.event, '$.serverName'), ''), 1, 100) END AS connectorName,
       CASE WHEN json_extract(e.event, '$.kind') = 'question' THEN json_extract(e.event, '$.questions') END AS questionsJson,
@@ -28,12 +29,12 @@ export function readInputSummaries(db: Db, taskId?: string): Map<string, ThreadI
         AND json_extract(e.event, '$.kind') = 'question'
         AND json_extract(e.event, '$.routineRunId') IS NOT NULL))
       ${taskId === undefined ? '' : 'AND s.task_id = ?'}
-      AND json_extract(e.event, '$.kind') IN ('permission-request','question','elicitation')
+      AND json_extract(e.event, '$.kind') IN ('permission-request','question','elicitation','secret-request')
       AND (json_extract(e.event, '$.agentId') IS NULL OR json_extract(e.event, '$.requestSource') IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM agent_events r WHERE r.session_id = s.id AND r.seq > e.seq
         AND (json_extract(r.event, '$.agentId') IS NULL OR json_extract(r.event, '$.requestSource') IS NOT NULL)
         AND json_extract(r.event, '$.requestId') = json_extract(e.event, '$.requestId')
-        AND json_extract(r.event, '$.kind') IN ('request-resolved','permission-request','question','elicitation'))
+        AND json_extract(r.event, '$.kind') IN ('request-resolved','permission-request','question','elicitation','secret-request'))
   ), ranked AS (
     SELECT *, COUNT(*) OVER (PARTITION BY sessionId) AS count,
       SUM(kind = 'approval') OVER (PARTITION BY sessionId) AS approvals,

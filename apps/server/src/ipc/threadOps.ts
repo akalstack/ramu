@@ -273,6 +273,7 @@ export function threadOps({
         ...(heldAt ? { heldAt } : {}),
         ...(startMove ? { startMove } : {}),
         inputSummary,
+        failure: main && task.status === 'failed' && !task.doneAt ? agents.failureReason(main.id) : null,
         executionState,
         // Sent as false too, so a client that holds an older true lets it go.
         queueHeld: !!main && !task.doneAt && agents.queuePaused(main.id) && agents.queued(main.id).length > 0,

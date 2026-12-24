@@ -71,7 +71,7 @@ import type { SettingsSection } from './settings/SettingsPage'
 import { PageNotices } from './pages/PageNotices'
 import { nextWaiting } from '@ramu/shared/needsYouOrder'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
-import { waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
+import { waitingDestination, waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { ArchivedThreadsDialog } from './work/ArchivedThreadsDialog'
@@ -530,7 +530,7 @@ function Shell() {
         : null
     const lastIndex = activeThreadKey && lastWaiting.current?.key === activeThreadKey ? lastWaiting.current.index : null
     const { next } = nextWaiting(waitingOrder, current, lastIndex)
-    if (next) select(next.host, { kind: 'task', taskId: next.taskId })
+    if (next) select(next.host, waitingDestination(next))
   }
   const builtCommands = useMemo(
     () => [

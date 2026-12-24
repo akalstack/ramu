@@ -3,6 +3,7 @@ import type { SourceCall, SourceCallDetail } from '@ramu/shared/chat/threadSourc
 import { CONTEXT_MARKER, splitHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { PREVIEW_EVENT_KINDS, newestPreview, type LastMessagePreview } from '@ramu/shared/chat/lastMessagePreview'
 import { CONTINUE_GAP_MS } from '@ramu/shared/chat/turnResult'
+import { clipText } from '@ramu/shared/text'
 import { coversPath } from './covers'
 import { providerAccountId } from '../providers/providerBinaries'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
@@ -523,6 +524,15 @@ export class SessionStore {
     return this.db
       .prepare(`${kinds.map(() => one).join(' UNION ALL ')} ORDER BY seq DESC LIMIT ?`)
       .all(...kinds.flatMap((kind) => [id, kind, limit]), limit) as { event: string }[]
+  }
+
+  /** Why a failed session stopped, in one line for a list; null when its last word was not an error. */
+  failureReason(id: string): string | null {
+    const row = this.newest(id, ['result', 'error'], 1, true)[0]
+    const event = row && (JSON.parse(row.event) as AgentEvent)
+    const text = event?.kind === 'error' ? event.message : event?.kind === 'result' && event.isError ? event.text : null
+    const line = text?.trim().split('\n')[0]?.replace(/\s+/g, ' ')
+    return line ? clipText(line, 160) : null
   }
 
   /** The newest event of these kinds, read without parsing the transcript. */

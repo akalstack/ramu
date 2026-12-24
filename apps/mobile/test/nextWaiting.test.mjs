@@ -68,22 +68,34 @@ test('Next waiting steps through the threads Needs you lists, across hosts, in N
   )
   // Decide (question, held, reminder), then Failed; the stranded thread, the artifact notice and the reminder with no
   // thread are left out.
-  assert.deepEqual(order, [
-    { host: 'mini', taskId: 'ask' },
-    { host: 'mac', taskId: 'kept' },
-    { host: 'mac', taskId: 'remind' },
-    { host: 'mac', taskId: 'broke' },
-  ])
+  assert.deepEqual(
+    order.map(({ host, taskId, reasons }) => [host, taskId, reasons.map(({ kind }) => kind)]),
+    [
+      ['mini', 'ask', ['request']],
+      ['mac', 'kept', ['held']],
+      ['mac', 'remind', ['reminder']],
+      ['mac', 'broke', ['failure']],
+    ],
+  )
 })
 
-test('Next waiting marks the chats among what waits', () => {
-  const trip = chat({ status: 'needs-input', taskId: 'trip', projectId: 'no-project', channel: { id: 'ramu-chat' } })
+test('Next waiting names each thread and marks the chats among what waits', () => {
+  const trip = chat({
+    status: 'needs-input',
+    taskId: 'trip',
+    title: 'Plan trip',
+    projectId: 'no-project',
+    channel: { id: 'ramu-chat' },
+  })
   const fix = chat({ status: 'failed', taskId: 'fix', projectId: 'p' })
   const order = waitingOrder(items({ model: { chats: [trip, fix] } }), [trip, fix])
-  assert.deepEqual(order, [
-    { host: 'mac', taskId: 'trip', chat: true },
-    { host: 'mac', taskId: 'fix' },
-  ])
+  assert.deepEqual(
+    order.map(({ taskId, title, chat }) => [taskId, title, !!chat]),
+    [
+      ['trip', 'Plan trip', true],
+      ['fix', undefined, false],
+    ],
+  )
 })
 
 test('Next waiting shows only once the thread on screen no longer waits and another does', () => {

@@ -72,7 +72,10 @@ export function applyDestination(ws: DestinationTarget, destination: HostDestina
           sessionId: destination.sessionId,
           ...(destination.requestId ? { focusRequestId: destination.requestId } : {}),
           ...(sourceSeq !== undefined ? { sourceSeq, sourceRequestId: crypto.randomUUID() } : {}),
+          ...(destination.kind === 'task' && destination.failure ? { focusFailure: true } : {}),
         })
+      if (destination.kind === 'task' && destination.pullRequest)
+        ws.openView(destination.taskId, { kind: 'pull-request', ...destination.pullRequest })
       return true
     }
     case 'project':
