@@ -8,11 +8,8 @@ import { z } from 'zod'
 import type { AgentProvider } from './types'
 import type { PluginUse } from './pluginUse'
 
-/** Ramu's index. Its commits are signed with Akalstack's key, which ships in Ramu. */
+/** Ramu's index. Its commits are signed with a key the host trusts (apps/server/src/plugins/indexKeys.ts). */
 export const RAMU_PLUGIN_INDEX = 'https://github.com/akalstack/ramu-plugins'
-/** Akalstack's SSH signing key: every commit of the index, and so every official plugin, is signed with it. */
-export const RAMU_INDEX_KEY =
-  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIS8gQ2jWc3cC2dgOV8KqFHnU1WQcSEdVddHVpx6uwQ3 Akalstack plugin index'
 /** The repository `ramu plugin new` starts a plugin from. */
 export const PLUGIN_TEMPLATE = 'https://github.com/akalstack/ramu-plugin-template'
 /** The manifest key Ramu's own fields sit under. */
@@ -354,6 +351,14 @@ export type EntryLocation = { kind: 'index'; path: string } | { kind: 'repositor
 
 const SHA = /^[0-9a-f]{40}$/
 
+const SSH_SIGNING_KEY = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp\d+|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]+( .*)?$/
+
+/** Which kind of signing key `text` is, or null for one this version of Ramu can't check. */
+export function signingKeyKind(text: string): 'ssh' | 'gpg' | null {
+  if (SSH_SIGNING_KEY.test(text.trim())) return 'ssh'
+  return text.includes('-----BEGIN PGP PUBLIC KEY BLOCK-----') ? 'gpg' : null
+}
+
 export function entryLocation(source: IndexEntry['source']): EntryLocation {
   if (typeof source === 'string') {
     const path = source.replace(/^\.\//, '').replace(/\/$/, '')
@@ -386,7 +391,9 @@ export function entryRefusal(entry: Pick<IndexEntry, 'name' | 'source' | 'extens
   const location = entryLocation(entry.source)
   if (location.kind === 'index') return null
   if (!location.commit) return `${entry.name} is not pinned to a commit in the index.`
-  if (!entryFields(entry).signingKey) return `${entry.name} is listed without its author's signing key.`
+  const { signingKey } = entryFields(entry)
+  if (!signingKey) return `${entry.name} is listed without its author's signing key.`
+  if (!signingKeyKind(signingKey)) return `${entry.name} is signed with a kind of key this version of Ramu can't check.`
   return null
 }
 

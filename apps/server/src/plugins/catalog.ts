@@ -1,5 +1,5 @@
 // Ramu's plugin index: a shallow clone of akalstack/ramu-plugins at its newest commit, read only after that commit is
-// checked against Akalstack's key. Official plugins are folders inside it, pinned by that signed commit; every other
+// checked against the keys this host trusts (indexKeys.ts). Official plugins are folders inside it, pinned by that signed commit; every other
 // entry names its own repository, commit and author key.
 import { existsSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { indexEntry, entryLocation, type IndexEntry } from '@ramu/shared/plugins'
 import { git } from '../workspace/git'
+import { UNKNOWN_INDEX_KEYS, type IndexKeys } from './indexKeys'
 import { fetchGitSource, signingKey, verifyCommit } from './source'
 
 export interface IndexSnapshot {
@@ -47,7 +48,7 @@ export class PluginIndex {
   constructor(
     private readonly options: {
       url: string
-      key: string
+      keys: IndexKeys
       /** Where clones of the index are kept; the newest one stays for installing its folders. */
       dir: string
       run?: typeof git
@@ -81,8 +82,21 @@ export class PluginIndex {
     const run = this.options.run ?? git
     const fetched = await fetchGitSource(this.options.dir, this.options.url, undefined, run)
     try {
-      if (!(await verifyCommit(fetched.dir, fetched.commit, signingKey(this.options.key), run)))
-        throw new Error('The Ramu plugin index is not signed by Akalstack’s key. Nothing from it was read.')
+      // The lists come before the commit's own check, since the commit may be signed by a key they bring. Each one
+      // proves itself, and is read from Git rather than the checkout, which may convert line ends.
+      const changed = await this.options.keys.follow(async (path, limit) => {
+        const object = `${fetched.commit}:${path}`
+        const size = await run(fetched.dir, ['cat-file', '-s', object]).catch(() => null)
+        if (size === null || Number(size) > limit) return null
+        return run(fetched.dir, ['cat-file', 'blob', object]).catch(() => null)
+      })
+      // What was read before may be signed by a key that is now retired.
+      if (changed) this.snapshot = null
+      const signers = this.options.keys.signers()
+      if (!signers.length) throw new Error(UNKNOWN_INDEX_KEYS)
+      let signed = false
+      for (const signer of signers) signed ||= await verifyCommit(fetched.dir, fetched.commit, signingKey(signer), run)
+      if (!signed) throw new Error('The Ramu plugin index is not signed by Akalstack’s key. Nothing from it was read.')
       const path = join(fetched.dir, '.claude-plugin', 'marketplace.json')
       const entries = readMarketplace(await readFile(path, 'utf8'))
       const trees: Record<string, string> = {}

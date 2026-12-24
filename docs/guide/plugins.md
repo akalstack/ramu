@@ -41,7 +41,7 @@ The host decides this from the address Claude Code added the marketplace from, n
 
 What is not known is left out. A plugin that states no version shows the commit it was installed from (**Commit c9308d8**), or nothing when that is not known either.
 
-Ramu checks signatures before it reads anything. The index's newest commit must be signed by Akalstack's key, which ships inside Ramu. A plugin in another repository must be pinned to a commit (`sha`), and that commit must be signed by the `signingKey` in its entry. An entry without both is listed with the reason it can't be installed.
+Ramu checks signatures before it reads anything. The index's newest commit must be signed by Akalstack's key. Ramu ships with it and follows a change of key only when a key it already trusts for that signed the change. A plugin in another repository must be pinned to a commit (`sha`), and that commit must be signed by the `signingKey` in its entry. An entry without both is listed with the reason it can't be installed.
 
 ## Installing and permissions
 

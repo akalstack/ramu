@@ -51,6 +51,18 @@ describe('trust levels', () => {
     expect(entryRefusal({ name: 'x', source: './plugins/x' })).toBeNull()
   })
 
+  it('refuses a plugin signed with a kind of key it does not know, and none of the others', () => {
+    const signed = (signingKey: string) =>
+      entryRefusal({
+        name: 'x',
+        source: { source: 'github', repo: 'a/b', sha: 'b'.repeat(40) },
+        extensions: { 'dev.getramu': { signingKey } },
+      })
+    expect(signed('ssh-ed25519 AAAA someone')).toBeNull()
+    expect(signed('-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----')).toBeNull()
+    expect(signed('ssh-mldsa44-ed25519 AAAA someone')).toMatch(/kind of key/)
+  })
+
   it('asks twice only for community plugins and auto-updates only official ones', () => {
     expect(needsExtraConfirm('community')).toBe(true)
     expect(needsExtraConfirm('verified')).toBe(false)

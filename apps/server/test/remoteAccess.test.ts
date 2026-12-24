@@ -340,6 +340,35 @@ it('binds a token to the device key at renewal, then answers only with a proof a
   expect(stolen.status).toBe(401)
 })
 
+it('binds the key it knows when a newer device also offers one of another kind', async () => {
+  const { deviceKey, signProof } = await import('@ramu/shared/deviceProof')
+  const { randomBytes } = await import('node:crypto')
+  const random = (bytes: number) => new Uint8Array(randomBytes(bytes))
+  const f = await fixture()
+  const paired = (await (await f.pair(f.devices.createCode(f.now()).code)).json()) as { token: string }
+  const renew = async (token: string, body: unknown, headers: Record<string, string> = {}) =>
+    (await (
+      await f.request('/renew', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      })
+    ).json()) as { token: string; bound: boolean }
+  const offers = [{ kind: 'ml-dsa-65', key: 'A'.repeat(2604) }]
+  // On its own, a kind this host does not know binds nothing, and the device keeps working as it was.
+  expect((await renew(paired.token, { key: `ml-dsa-65:${'a'.repeat(64)}`, keys: offers })).bound).toBe(false)
+  const key = deviceKey(random)
+  const renewed = await renew(paired.token, { key: key.publicKey, keys: offers })
+  expect(renewed.bound).toBe(true)
+  const proof = (purpose: 'request' | 'renew') => ({
+    'X-Ramu-Proof': signProof(key.secret, renewed.token, purpose, f.now(), random),
+  })
+  const used = await f.request('/act', { headers: { Authorization: `Bearer ${renewed.token}`, ...proof('request') } })
+  expect(used.status).toBe(200)
+  const again = await renew(renewed.token, { key: key.publicKey, keys: offers }, proof('renew'))
+  expect(again.bound).toBe(true)
+})
+
 it('keeps terminal output from paired devices without the terminal permission, and sees a revoke within a second', () => {
   let granted = new Set(['phone'])
   let clock = 0

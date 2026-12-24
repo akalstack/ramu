@@ -50,6 +50,18 @@ describe('device proof', () => {
     })
   })
 
+  it('checks only the kind of proof the bound key is for', () => {
+    const proof = signProof(key.secret, token, 'request', now, random)
+    // A key bound as a kind this version does not know is never satisfied by an Ed25519 proof.
+    for (const bound of [`ml-dsa-65:${key.publicKey}`, '', key.publicKey.repeat(2)])
+      expect(verifyProof(bound, token, 'request', proof, now)).toEqual({ ok: false, reason: 'signature' })
+    for (const version of ['', '0', '01', '2', 'constructor'])
+      expect(verifyProof(key.publicKey, token, 'request', proof.replace(/^1/, version), now)).toEqual({
+        ok: false,
+        reason: 'malformed',
+      })
+  })
+
   it('needs a real source of randomness', () => {
     expect(() => deviceKey(() => new Uint8Array(0))).toThrow(/random/)
   })
