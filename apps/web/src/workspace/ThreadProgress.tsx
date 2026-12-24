@@ -12,8 +12,8 @@ import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../chat/Notifications'
 import { openCreatePullRequest } from '../git/CreatePullRequestHost'
+import { openThreadPullRequestAt } from '../git/openThreadPullRequest'
 import { usePullRequestCreations } from '../git/pullRequestCreations'
-import { showPullRequest } from '../git/PullRequestsPage'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
@@ -79,7 +79,7 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
     }
     if (next === 'open-pr') {
       const url = lifecycle.delivered?.url
-      if (url) showPullRequest(ws, url, false)
+      if (url) openThreadPullRequestAt(ws, task.id, url)
       return
     }
     run(label, async () => {

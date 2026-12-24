@@ -144,6 +144,7 @@ export interface SessionProcessHost
   turnNote(): AgentService['turnNote']
   scratchpad(): AgentService['scratchpad']
   scratchpadFull(): AgentService['scratchpadFull']
+  takeHeldClaudeTokens(): string[]
   preferences(): AppPreferences | undefined
   preferencesSource(): (() => AppPreferences) | undefined
   /** Whether a thread has started threads, so its turns come far apart. */
@@ -986,6 +987,8 @@ export class SessionProcess {
     this.host.live.set(id, { query, input, abort, pending })
     this.launchSubagents.set(id, this.subagentsKey(true))
     if (recordUser) this.host.recordSent(id, prompt, attachments, from)
+    const held = connection?.helper ? [] : this.host.takeHeldClaudeTokens()
+    if (held.length) this.host.record(id, { kind: 'claude-token-held', names: held })
     if (claimed)
       claimed.ready.then(
         () => {

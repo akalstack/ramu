@@ -514,6 +514,8 @@ When an agent needs a token, password, PIN or pairing code only you can give, it
 
 When the agent names the variable a tool reads, such as `VERCEL_TOKEN`, the card on the host offers **Keep as VERCEL_TOKEN for later threads** under that field. That adds it to [**Settings → Permissions → Environment variables**](providers.md#environment-variables) for all providers, so new threads have it and don't ask again.
 
+A card never asks for a Claude sign-in code or subscription token: Claude signs in through its own **Login** in **Settings → Providers**, and Ramu refuses such a value from a card or `/secret` alike.
+
 ### Give a secret yourself
 
 Type `/secret` in the message box to give a value before the agent asks, including in a new thread's message box. The desktop opens a masked card above the box and the phone a sheet, each with a **Name** (such as _Vercel token_) and a **Value** you can show while typing. On the host itself, the desktop card also takes an optional variable name to keep the value as for later threads, as above. **Add to message** saves the value in a private file, as a card's **Save** does, and puts a reference where you typed `/secret`. It shows as a key with the name; the agent receives the file's path and an instruction to read it inside the command that needs it and never print it. The value is never in the message. The file is deleted after a day, so send the message before then.

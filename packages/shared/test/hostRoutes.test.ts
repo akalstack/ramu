@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { deviceProofKey, hostProof, learnedRoutes, MAX_LEARNED_ROUTES, verifyHost } from '../src/hostProof'
+import {
+  deviceProofKey,
+  hostProof,
+  hostSealProof,
+  learnedRoutes,
+  MAX_LEARNED_ROUTES,
+  verifyHost,
+} from '../src/hostProof'
 
 it('keeps a mesh route even when VM interfaces exhaust the route budget', () => {
   const bridges = Array.from({ length: 12 }, (_, i) => `http://192.168.${i}.1:7788`)
@@ -47,6 +54,31 @@ it('verifies a host that answers for the renewed token this device holds, not on
   expect((await ask('current-token', body)).state).toBe('verified')
   expect((await ask('renewed-token', body)).state).toBe('verified')
   expect((await ask('another-token', body)).state).toBe('mismatch')
+})
+
+it('believes a sealing key only with the host’s own proof of it, so a relay cannot put in another', async () => {
+  const sealKey = 'a'.repeat(64)
+  const planted = 'b'.repeat(64)
+  const current = deviceProofKey('current-token')
+  const renewed = deviceProofKey('renewed-token')
+  const told =
+    (key: string, proven = true) =>
+    async (token: string) => {
+      const result = await ask(token, (challenge) => ({
+        hostId: 'h',
+        proof: hostProof(current, 'h', challenge),
+        alternates: [hostProof(renewed, 'h', challenge)],
+        sealKey: key,
+        ...(proven
+          ? { sealProofs: [current, renewed].map((held) => hostSealProof(held, 'h', challenge, sealKey)) }
+          : {}),
+      }))
+      return result.state === 'verified' ? result.sealKey : result.state
+    }
+  expect(await told(sealKey)('current-token')).toBe(sealKey)
+  expect(await told(sealKey)('renewed-token')).toBe(sealKey)
+  expect(await told(planted)('current-token')).toBeUndefined()
+  expect(await told(sealKey, false)('current-token')).toBeUndefined()
 })
 
 it('ignores malformed alternates and never reads more than a few', async () => {

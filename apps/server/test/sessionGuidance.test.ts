@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ChatGoal } from '@ramu/shared/types'
-import { sessionGuidance, subagentCheckHooks, type GuidanceSections } from '../src/agent/guidance'
+import { helperGuidance, sessionGuidance, subagentCheckHooks, type GuidanceSections } from '../src/agent/guidance'
+import { projectFactsText } from '../src/workspace/projectCreate'
 import { goalInstructions, goalPreferencesSchema } from '../src/agent/goals'
 import { BROWSER_SUMMARY } from '../src/agent/toolGuides'
 import { RESOURCES_TOOL_GUIDE, threadStartDescription, THREADS_GUIDE } from '../src/agent/threadGuide'
@@ -73,7 +74,7 @@ it('keeps each always-sent section within its size, so none grows back unnoticed
   const base = { ...none, questions: 'native' as const, backgroundWait: false, advisor: false, secrets: false }
   const bare = { ...base, pullRequests: false, done: false, nativeToolSearch: false, noCredits: false }
   const caps: [string, number, number][] = [
-    ['opening and terminals', sessionGuidance(mainThread({ ...bare, orchestration: false })).length, 3_700],
+    ['opening and terminals', sessionGuidance(mainThread({ ...bare, orchestration: false })).length, 3_950],
     [
       'async questions',
       added({ ...bare, questions: 'async', orchestration: false }, { ...bare, orchestration: false }),
@@ -116,6 +117,15 @@ it('tells every thread, main or helper, to use a matching skill without being as
     expect(text).toContain("when a skill's description matches the task")
     expect(text).toContain('use it on your own')
     expect(text).toContain('type /')
+  }
+})
+
+it('tells agents in new and existing projects, and helpers, to add a ramu.json only when the person agrees', () => {
+  const facts = projectFactsText({ stack: { name: 'SvelteKit', test: 'pnpm test' } })
+  const texts = [sessionGuidance(mainThread({})), sessionGuidance(mainThread({ rules: facts })), helperGuidance({})]
+  for (const text of texts) {
+    expect(text).toContain('create or commit a new one only if the person asked or agreed')
+    expect(text).toContain("not an artifact's own ramu.json")
   }
 })
 

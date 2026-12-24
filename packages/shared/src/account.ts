@@ -97,6 +97,8 @@ export interface AccountStatus {
   user: AccountUser | null
   /** When the account signed this host out; null once signed in again or signed out here. Absent from older hosts. */
   endedAt?: number | null
+  /** Whether that was because another copy of the sign-in had renewed it. Absent from older hosts. */
+  endedByCopy?: boolean
   /** The providers linked to the account, the one it was made with first. */
   providers: AccountProvider[]
   /** Settings backup to the Ramu account and to the person's own GitHub. */
@@ -129,6 +131,13 @@ export interface AccountStatus {
 /** What a host's ended sign-in stops, said with every notice of it. */
 export const HOST_SIGN_IN_ENDED =
   'Until you sign in again, backups to the account, theme sync and Your hosts are stopped. Ramu Link stops when Ramu next starts on that host.'
+
+/** Where a person sees and ends their account's sign-ins. */
+export const ACCOUNT_DEVICES_URL = `${ACCOUNT_URL}/devices`
+
+/** Said with the notice when a sign-in ended because a copy of it was in use; that is not always a stranger's. */
+export const SIGN_IN_COPIED =
+  'The account was used from a copy of this sign-in, as a restored or cloned device has. If you don’t know of one, check your sign-ins at account.akalstack.com/devices.'
 
 /** A backup another host or phone made, as Restore lists it. */
 export interface RestoreChoice {

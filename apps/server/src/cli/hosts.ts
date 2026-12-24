@@ -10,27 +10,29 @@ const list = leaf('hosts list', {
   meta: { name: 'list', description: "List other hosts this host's agents may start threads on (the default)" },
   run: async () => {
     const added = await hosts()
-    if (!added.length)
-      console.log('No hosts added. Run ramu pair on the other host, then ramu hosts add <address> <code>.')
+    if (!added.length) console.log('No hosts added. Run ramu pair on the other host, then ramu hosts add <link>.')
     for (const host of added)
       console.log(`${host.id.slice(0, 8)}  ${host.name.padEnd(20)}  ${host.address}  device ${host.deviceId} there`)
   },
 })
 
 const add = leaf('hosts add', {
-  meta: { name: 'add', description: 'Add one, with a code from ramu pair there; it may only start and follow threads' },
+  meta: {
+    name: 'add',
+    description: 'Add one, with the link or code from ramu pair there; it may only start and follow threads',
+  },
   args: {
     address: {
       type: 'positional',
       required: true,
-      description: 'Its address, such as https://host.example or http://100.64.0.2:7788',
+      description: 'The link from ramu pair there, or its address, such as http://100.64.0.2:7788',
     },
-    code: { type: 'positional', required: true, description: 'A pairing code from ramu pair on that host' },
+    code: { type: 'positional', required: false, description: 'The pairing code, when an address is given' },
     name: { type: 'string', description: 'What to call it here' },
   },
   run: async ({ args }) => {
     const before = new Set((await hosts()).map((host) => host.id))
-    const after = await call<AgentHostSummary[]>('network.addAgentHost', [args.address, args.code, args.name])
+    const after = await call<AgentHostSummary[]>('network.addAgentHost', [args.address, args.code ?? '', args.name])
     const added = after.find((host) => !before.has(host.id)) ?? after.at(-1)
     if (!added) fail('The host was not added. Check the address and code, then try again.')
     console.log(`Added ${added.name}. Agents here can now start threads there with host "${added.name}".`)

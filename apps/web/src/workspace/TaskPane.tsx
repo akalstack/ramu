@@ -860,7 +860,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                     {v.kind === 'git' && binding && (
                                       <GitDetailsView taskId={ownerId} view={v} binding={binding} />
                                     )}
-                                    {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} />}
+                                    {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} inTab />}
                                     {v.kind === 'artifact' && (
                                       <PageView
                                         artifactId={v.artifactId}

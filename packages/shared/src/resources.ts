@@ -418,6 +418,8 @@ export interface HostResources {
   lowDisk?: import('./storage').LowDisk | null
   /** When the Ramu account signed this host out, until it is signed in again, for Needs you. */
   accountEndedAt?: number | null
+  /** With it, whether that was because another copy of the sign-in had renewed it. */
+  accountEndedByCopy?: boolean
   responsiveness?: ServiceResponsiveness
   /**
    * Set while the processor stays busy and one of Ramu's threads is what keeps it busy. Devices that know

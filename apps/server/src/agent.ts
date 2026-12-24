@@ -182,6 +182,8 @@ export class AgentService {
   scratchpad: ((taskId: string) => string) | undefined
   /** What the agent is told once the thread's scratchpad is at its cap, or null while it has room. */
   scratchpadFull: ((taskId: string) => Promise<string | null>) | undefined
+  /** Names of saved Claude tokens to tell the person about, once. */
+  takeHeldClaudeTokens: (() => string[]) | undefined
   /** A note added to each message a chat's agent gets, such as the open work it started; set by the host. */
   turnNote: ((session: AgentSessionInfo) => string | null) | undefined
   /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
@@ -350,6 +352,7 @@ export class AgentService {
       onEvent: (...a) => this.onEvent(...a),
       orderOf: (...a) => parts.router.orderOf(...a),
       otherAccount: (...a) => parts.router.otherAccount(...a),
+      loginsOf: (...a) => parts.router.loginsOf(...a),
       freshAccountUsage: (...a) => parts.router.freshAccountUsage(...a),
       pauseQueue: (...a) => parts.dispatcher.pauseQueue(...a),
       planSwitch: (...a) => parts.process.planSwitch(...a),
@@ -450,6 +453,7 @@ export class AgentService {
       turnNote: () => this.turnNote,
       scratchpad: () => this.scratchpad,
       scratchpadFull: () => this.scratchpadFull,
+      takeHeldClaudeTokens: () => this.takeHeldClaudeTokens?.() ?? [],
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       subagentGate: () => this.subagents,
       commandQueue: () => this.commandQueue,
@@ -1739,6 +1743,7 @@ export class AgentService {
     const event = row ? (JSON.parse(row.event) as AgentEvent) : null
     if (event?.kind !== 'user' || event.agentId) throw new Error('That message is no longer in this thread.')
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.db.exec('BEGIN')
     try {
       this.parts.store.rowsRemoved(id)
@@ -1933,6 +1938,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.db.exec('BEGIN')
     try {
       this.parts.store.rowsRemoved(id)
@@ -1963,6 +1969,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.parts.store.rowsRemoved(id)
     const unused = deleteConversation(this.db, id)
     this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
@@ -1970,6 +1977,10 @@ export class AgentService {
     this.onRewound?.(id, 1)
     if (queued.length) this.updateQueue(id, queued, paused)
     return unused
+  }
+
+  keepLoginRecord(...args: Parameters<FallbackRouter['keepLoginRecord']>) {
+    this.parts.router.keepLoginRecord(...args)
   }
 
   /** Old rows of a session were deleted or cut down (see historyTrim.ts): caches and devices read it again. */

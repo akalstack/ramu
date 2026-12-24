@@ -1,4 +1,4 @@
-import type { DeviceChange } from './types'
+import type { DeviceChange, DeviceRefusal } from './types'
 
 type Translate = (text: string, values: Record<string, string>) => string
 
@@ -27,3 +27,9 @@ export function deviceChangeText(change: DeviceChange, t: Translate): string {
       return t('{0} declined a pairing request from {1}', { 0: by, 1: change.device })
   }
 }
+
+/** Why this host turned a device away and what to do on it, for its row in every device list; `{0}` is its name. */
+export const deviceRefusalText = (refused: DeviceRefusal): string =>
+  refused.why === 'outside'
+    ? '{0} was turned away: it connected from outside without encryption. Update Ramu on it, then connect it once on this network, or pair it again with a link or QR code.'
+    : '{0} was turned away: it connected without the encryption it used before. Update Ramu on it, or pair it again.'

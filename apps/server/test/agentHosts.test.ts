@@ -18,6 +18,8 @@ vi.mock('@ramu/client-runtime', () => ({
   runtimePair: runtime.runtimePair,
   runtimeRenew: vi.fn(),
   forgetHostSocket: vi.fn(),
+  // A host from before identity checks, as these links without a host id are.
+  fetchHost: vi.fn(async () => new Response(null, { status: 404 })),
 }))
 const { AgentHostService } = await import('../src/remote/agentHosts')
 const { DeviceStore } = await import('../src/remote/devices')

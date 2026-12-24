@@ -9,6 +9,12 @@ export const PROTOCOL_VERSION = 2
 
 /** What a client on an older protocol, or one that reaches a newer host, is told: the fix is on this device. */
 export const UPDATE_APP_MESSAGE = 'Update Ramu to connect'
+/** What a saved host needs when it is reached from outside and this device never got its key. */
+export const KEY_MISSING_MESSAGE =
+  'This host takes only encrypted connections from outside its network, and this device does not have its key. Connect once on its network or VPN, or pair again with its link or QR code.'
+/** What typing a code from outside is refused with: a code gives no key, so what is sent could not be encrypted. */
+export const PAIR_NEEDS_LINK_MESSAGE =
+  'From outside its network, pair this host with a link or QR code from an up-to-date Ramu. A typed code works on its own network or VPN, at the host’s IP address.'
 /** What a call to a host on an older protocol is refused with: the fix is on that host. */
 export const UPDATE_HOST_MESSAGE = 'This host runs an older Ramu. Update this host to connect.'
 
@@ -74,6 +80,15 @@ export const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{16,128}$/
 export interface HostIdentityResponse {
   hostId: string
   proof: string
+}
+/** GET /health, open to anyone: whether a host answers, and how it may be spoken to from where the caller is. */
+export interface HealthResponse {
+  ok: boolean
+  protocol: number
+  /** The host's sealing key, told only on its own network while it is open to pairing, so a typed code travels sealed. */
+  sealKey?: string
+  /** Asked from outside the host's network: anything that carries a code or a token must be sealed. */
+  sealedOnly?: boolean
 }
 export const PAIR_PATH = '/pair'
 /** POST /renew (authenticated with the current device token) swaps it for a fresh one; see `DeviceStore.renew`. */

@@ -99,7 +99,7 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
                   ? t('This host is starting to listen for other devices. The code appears in a moment.')
                   : change
                     ? t(
-                        'Other devices can’t reach this host yet. Allow devices on this network, and the code appears here. Ramu does not encrypt this connection, so use it on a network or VPN you trust.',
+                        'Other devices can’t reach this host yet. Allow devices on this network, and the code appears here. Ramu’s apps connect encrypted end to end.',
                       )
                     : t('Set when Ramu was started with --listen. Change it there.')}
               </p>

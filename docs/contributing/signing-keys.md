@@ -20,7 +20,7 @@ What Ramu signs or checks, who holds each private key, and how to replace one. N
 | **Computer use helper** (Open Computer Use) | Its developer | An update must be signed by the same Apple team as the installed one, and match npm's hash. |
 | **Device proof** (`packages/shared/src/deviceProof.ts`) | Each phone or desktop, Ed25519, in its credential store | One key per device. Remove a lost device on the host and pair again. |
 | **Host proof** and nearby announcements (`hostProof.ts`, `presence.ts`) | None: HMAC-SHA256 with the device's token | The token is renewed weekly. |
-| **Ramu account, Ramu Link** | None: random tokens the service looks up; a tunnel's secret stays on its host | Sign out and in again. Apps check no signature from the service. |
+| **Ramu account, Ramu Link** | None: random tokens the service looks up; a tunnel's secret stays on its host | Each device replaces its account token every 30 days. To replace one now, sign out and in again. Apps check no signature from the service. |
 | **Push notifications** | Expo's; for Live Activities the Apple key in Ramu Link's `APNS_KEY`, or a host's own `RAMU_APNS_*` | Phones check nothing of Ramu's. Make a new key at Apple, replace the secret, then revoke the old key. |
 | **Webhooks** (routines, GitHub App) | A secret shared with the sender | Change it on both sides. |
 

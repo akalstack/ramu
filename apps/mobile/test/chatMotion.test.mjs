@@ -89,6 +89,7 @@ function harness(reduced = false) {
   // Collapse and the finish sweep run on the UI thread through Reanimated; record their timings like Animated's.
   const reanimated = {
     default: { View: 'ReanimatedView' },
+    LinearTransition: { duration: () => null },
     Easing: {
       linear: 'linear',
       out: (value) => value,
@@ -387,9 +388,11 @@ test('a floating control fades in at the shared enter time and leaves a little q
   assert.equal(h.timings.at(-1).duration, tokens.MOTION.enterMs)
   // Mounted by the effect that starts the fade, so the next frame draws it.
   assert.ok(draw(true))
-  // Leaving, it stays mounted and stops taking touches until the fade ends.
-  const leaving = draw(false)
+  // Leaving, it stays mounted and stops taking touches until the fade ends, still showing what it showed even when
+  // the caller has already dropped it.
+  const leaving = h.render(h.Presence, { visible: false, children: null })
   assert.equal(leaving.props.pointerEvents, 'none')
+  assert.equal(leaving.props.children.props.children, 'Button')
   assert.equal(h.timings.at(-1).toValue, 0)
   assert.ok(h.timings.at(-1).duration < tokens.MOTION.enterMs)
   h.finish()
