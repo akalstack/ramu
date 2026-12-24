@@ -4,39 +4,120 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { missingThread, openThreadLoad } from '../src/runtime/conversationOpen.ts'
+import { missingThread, OPEN_LIMIT_MS, shouldLookUpThread, threadView } from '../src/runtime/conversationOpen.ts'
 
 const require = createRequire(import.meta.url)
 
-const open = (over = {}) =>
-  openThreadLoad({ held: false, sessionId: 's1', openReady: null, status: 'online', error: null, ...over })
+const view = (over = {}) =>
+  threadView({
+    rows: false,
+    rowsVisible: false,
+    start: false,
+    starting: false,
+    sessionId: 's1',
+    openReady: null,
+    transcriptRead: false,
+    status: 'online',
+    error: null,
+    late: false,
+    ...over,
+  })
+const read = { openReady: 's1', transcriptRead: true }
 
-test('a thread opened with nothing held shows its loading shape until its opening read settles', () => {
-  assert.equal(open(), 'loading')
+test('messages the phone holds show without waiting for the host', () => {
+  assert.deepEqual(view({ rows: true, rowsVisible: true }), { state: 'rows', over: false })
+  for (const status of ['offline', 'connecting', 'revoked'])
+    assert.equal(view({ rows: true, rowsVisible: true, status }).state, 'rows')
+})
+
+test('while the list has not drawn its rows, the loading mark stands over them, then an error with Retry', () => {
+  assert.deepEqual(view({ rows: true, ...read }), { state: 'loading', over: true })
+  assert.deepEqual(view({ rows: true, ...read, late: true }), { state: 'error', over: true })
+})
+
+test('a thread opened with nothing held loads until its opening read ends', () => {
+  assert.deepEqual(view(), { state: 'loading', over: true })
   // A cold start: the host is still being connected to.
-  assert.equal(open({ status: 'connecting' }), 'loading')
-  // The opening read of another thread settled, not this one's (switching quickly).
-  assert.equal(open({ openReady: 's0' }), 'loading')
+  assert.equal(view({ status: 'connecting' }).state, 'loading')
+  // The opening read of another thread ended, not this one's (switching quickly).
+  assert.equal(view({ openReady: 's0', transcriptRead: true }).state, 'loading')
 })
 
-test('held rows show at once and are caught up behind', () => {
-  assert.equal(open({ held: true }), 'ready')
-  assert.equal(open({ held: true, status: 'offline' }), 'ready')
+test('a read that ended with nothing says the thread is empty', () => {
+  assert.equal(view(read).state, 'empty')
+  assert.equal(view({ sessionId: null }).state, 'empty')
 })
 
-test('a read that settled with nothing says the thread is empty, not a blank page', () => {
-  assert.equal(open({ openReady: 's1' }), 'empty')
+test('a read cut short by the background or a reconnect does not pass for an empty thread', () => {
+  assert.equal(view({ openReady: 's1' }).state, 'loading')
+  assert.equal(view({ openReady: 's1', late: true }).state, 'error')
 })
 
-test('a failed opening read says so, with Retry, instead of lifting the cover onto an empty list', () => {
-  assert.equal(open({ openReady: 's1', error: 'Permission denied' }), 'error')
+test('a read that hangs ends in the error, whether its host answers or is still being connected to', () => {
+  assert.deepEqual(view({ late: true }), { state: 'error', over: false })
+  assert.deepEqual(view({ late: true, status: 'connecting' }), { state: 'error', over: false })
+})
+
+test('a failed opening read says so', () => {
+  assert.equal(view({ ...read, error: 'Permission denied' }).state, 'error')
 })
 
 test('a host that went away mid-load says it is not reachable', () => {
-  assert.equal(open({ status: 'offline' }), 'offline')
-  assert.equal(open({ status: 'offline', openReady: 's1', error: 'Connection lost' }), 'offline')
+  assert.equal(view({ status: 'offline' }).state, 'offline')
+  assert.equal(view({ status: 'offline', openReady: 's1', error: 'Connection lost' }).state, 'offline')
   // While it reconnects the thread is loading again: the read runs once it is back.
-  assert.equal(open({ status: 'connecting', openReady: 's1', error: 'Connection lost' }), 'loading')
+  assert.equal(view({ status: 'connecting', openReady: 's1', error: 'Connection lost' }).state, 'loading')
+})
+
+test('a thread whose agent is about to run is loading, not empty, but not for ever', () => {
+  assert.equal(view({ sessionId: null, starting: true }).state, 'loading')
+  assert.equal(view({ sessionId: null, starting: true, late: true }).state, 'empty')
+  assert.deepEqual(view({ start: true }), { state: 'start', over: false })
+})
+
+/** Every combination of what the screen can know. */
+function* everything() {
+  const flags = ['rows', 'rowsVisible', 'start', 'starting', 'transcriptRead', 'late']
+  for (let bits = 0; bits < 2 ** flags.length; bits++)
+    for (const status of [
+      undefined,
+      'online',
+      'connecting',
+      'offline',
+      'revoked',
+      'paused',
+      'hostOutdated',
+      'appOutdated',
+    ])
+      for (const sessionId of [null, 's1'])
+        for (const openReady of [null, 's0', 's1'])
+          for (const error of [null, 'Failed'])
+            yield {
+              ...Object.fromEntries(flags.map((flag, at) => [flag, !!(bits & (1 << at))])),
+              status,
+              sessionId,
+              openReady,
+              error,
+            }
+}
+
+test('no combination draws nothing, claims rows the list hides, or loads past the limit', () => {
+  const { ConversationState } = component('ConversationState')
+  let seen = 0
+  for (const known of everything()) {
+    const { state, over } = threadView(known)
+    seen++
+    const at = JSON.stringify(known)
+    if (state === 'rows') assert.ok(known.rows && known.rowsVisible, at)
+    else if (state === 'start') assert.ok(known.start && !known.rows, at)
+    else {
+      assert.ok(ConversationState({ state, hostName: 'Studio', onRetry() {}, onLate() {} }), at)
+      // Rows that exist but are not visible are covered, whatever the state.
+      if (known.rows) assert.ok(over, at)
+    }
+    if (known.late) assert.notEqual(state, 'loading', at)
+  }
+  assert.equal(seen, 64 * 8 * 2 * 3 * 2)
 })
 
 test('a thread the phone does not hold is loading until its host has listed its threads', () => {
@@ -49,15 +130,116 @@ test('a thread the phone does not hold is loading until its host has listed its 
   assert.equal(missingThread(undefined, undefined), 'missing')
 })
 
+test('looking up a thread the phone does not hold ends in an error when it fails or hangs', () => {
+  assert.equal(missingThread('online', 'read', 'failed'), 'error')
+  assert.equal(missingThread('online', 'read', 'reading', true), 'error')
+  assert.equal(missingThread('online', undefined, null, true), 'error')
+  assert.equal(missingThread('connecting', undefined, null, true), 'error')
+  // A host known to be away, or a thread known to be gone, still says that.
+  assert.equal(missingThread('offline', 'read', 'reading', true), 'offline')
+  assert.equal(missingThread('online', 'read', 'deleted', true), 'deleted')
+})
+
+test('the look-up hears its own answer, though asking redraws the screen', async () => {
+  for (const [answer, expected] of [
+    [() => Promise.resolve(false), 'deleted'],
+    [() => Promise.reject(Error('no')), 'failed'],
+  ]) {
+    const slots = []
+    let cursor = 0
+    let effects = []
+    const same = (a, b) => a?.length === b?.length && a.every((value, at) => Object.is(value, b[at]))
+    const react = {
+      useState(initial) {
+        const at = cursor++
+        if (!(at in slots)) slots[at] = initial
+        return [slots[at], (next) => (slots[at] = next)]
+      },
+      useRef: (initial) => (slots[cursor++] ??= { current: initial }),
+      useCallback: (fn) => (cursor++, fn),
+      useEffect(fn, deps) {
+        const at = cursor++
+        if (slots[at] && same(slots[at].deps, deps)) return
+        effects.push(() => {
+          slots[at]?.cleanup?.()
+          slots[at] = { deps, cleanup: fn() }
+        })
+      },
+    }
+    let asked = 0
+    const latest = () => ({ openThread: () => (asked++, answer()) })
+    const { useThreadLookup } = component('../runtime/useThreadLookup', {
+      react,
+      './store': { useLatestStore: () => latest },
+      './conversationOpen': { shouldLookUpThread },
+    })
+    const draw = () => {
+      cursor = 0
+      effects = []
+      const result = useThreadLookup('h:t', false, 'online', 'read')
+      for (const run of effects) run()
+      return result
+    }
+    draw()
+    assert.equal(draw().lookup, 'reading')
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(draw().lookup, expected)
+    // Retry asks again.
+    draw().again()
+    draw()
+    assert.equal(asked, 2)
+  }
+})
+
+test('loading says it is late once, after the limit, and time in the background does not count', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let change
+  let late = 0
+  const { useOpenLimit } = component('../runtime/useOpenLimit', {
+    react: { useRef: (current) => ({ current }), useEffect: (run) => run() },
+    'react-native': { AppState: { addEventListener: (_, listener) => ((change = listener), { remove() {} }) } },
+    './conversationOpen': { OPEN_LIMIT_MS },
+  })
+  useOpenLimit(() => late++)
+  t.mock.timers.tick(OPEN_LIMIT_MS - 1)
+  change('background')
+  t.mock.timers.tick(OPEN_LIMIT_MS)
+  assert.equal(late, 0)
+  change('active')
+  t.mock.timers.tick(OPEN_LIMIT_MS - 1)
+  assert.equal(late, 0)
+  t.mock.timers.tick(1)
+  assert.equal(late, 1)
+})
+
 /** A component, drawn with stand-ins for the native modules: its tree is plain to read. */
 function component(name, more = {}) {
-  const code = ts.transpileModule(readFileSync(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
-  }).outputText
+  const code = ts.transpileModule(
+    readFileSync(
+      new URL(`../src/components/${name}${name.startsWith('..') ? '.ts' : '.tsx'}`, import.meta.url),
+      'utf8',
+    ),
+    {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+    },
+  ).outputText
   const named = new Proxy({}, { get: (_, key) => String(key) })
   const mocks = {
     'react-native': { View: 'View' },
     '../icons': named,
+    react: { useLayoutEffect: (run) => void run() },
+    'react-native-reanimated': {
+      __esModule: true,
+      default: { View: 'Reanimated.View' },
+      cancelAnimation() {},
+      useAnimatedStyle: (style) => style(),
+      useSharedValue: (value) => ({ value }),
+      withDelay: (ms, to) => ({ delayed: ms, to }),
+      withTiming: (to) => to,
+    },
+    '@ramu/shared/loadState': { LOADING_DELAY_MS: 300 },
+    '../runtime/motionPhysics': { EXIT_MS: 1 },
+    '../runtime/useOpenLimit': { useOpenLimit() {} },
     './AnimatedMark': { LoadingMark: 'LoadingMark' },
     '../i18n': {
       useSay:
@@ -78,6 +260,9 @@ function component(name, more = {}) {
   runInNewContext(code, {
     exports: module.exports,
     module,
+    // Read when called, so a test's mocked timers are the ones used.
+    setTimeout: (...args) => setTimeout(...args),
+    clearTimeout: (timer) => clearTimeout(timer),
     require: (id) => mocks[id] ?? require(id),
   })
   return module.exports
@@ -101,7 +286,7 @@ test('the state view says the same as the desktop for each state, with Retry onl
   const { ConversationLoading, ConversationState } = component('ConversationState')
   assert.equal(ConversationState({ state: 'ready', hostName: 'Studio' }), null)
   assert.equal(ConversationState({ state: 'loading', hostName: 'Studio' }).type.name, 'ConversationLoading')
-  const loading = ConversationLoading()
+  const loading = ConversationLoading({ onLate() {} })
   const marks = find(loading, 'LoadingMark')
   assert.equal(marks.length, 1)
   assert.equal(marks[0].props.label, 'Loading conversation')

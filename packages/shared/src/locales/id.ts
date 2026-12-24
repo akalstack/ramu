@@ -2805,6 +2805,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Live video': 'Video langsung',
   'Loading conversation': 'Memuat percakapan',
   'This conversation could not load': 'Percakapan ini tidak dapat dimuat',
+  'Its host is taking too long to answer. If the answer still comes, the conversation opens by itself.':
+    'Host-nya terlalu lama menjawab. Jika jawabannya tetap datang, percakapan ini terbuka sendiri.',
+  'This thread is no longer on its host.': 'Thread ini sudah tidak ada di host-nya.',
+  'Pair the host this thread is on to open it.': 'Pasangkan host tempat thread ini berada untuk membukanya.',
   'No messages yet': 'Belum ada pesan',
   'This conversation opens by itself once the host is back.': 'Percakapan ini terbuka sendiri begitu host kembali.',
   'You can write once the conversation loads': 'Kamu bisa menulis setelah percakapan dimuat',

@@ -312,6 +312,8 @@ export interface Store extends State {
    * failed, or null.
    */
   caughtUp(computerId: string, sessionId: string): Promise<string | null>
+  /** Whether this transcript has been read from its host since the app started, even if it turned out to be empty. */
+  transcriptRead(computerId: string, sessionId: string): boolean
   /** Reads an open thread again after its opening read failed; resolves as `caughtUp` does. */
   rereadThread(computerId: string, sessionId: string): Promise<string | null>
   /**
@@ -2729,6 +2731,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     changeChat: (id, patch, call, key) => changeRow(pending, id, patch, call, key),
     caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(null),
+    transcriptRead: (id, sessionId) => eventRows.current.has(scoped(id, sessionId)),
     rereadThread: (id, sessionId) => readOpened(id, sessionId) ?? Promise.resolve(null),
     loadRequests: (chatId) => latestCalls.current.readRequests(chatId),
     subscribe: stableCalls.subscribe,
