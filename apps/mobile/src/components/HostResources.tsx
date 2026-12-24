@@ -686,8 +686,10 @@ function ThreadRow({
             flexDirection: 'row',
             alignItems: 'center',
             gap: space.s,
+            // The fill's room past the figures matches the name's on the left; it runs under Stop, which holds still.
             paddingLeft: space.m,
-            paddingRight: space.xs,
+            paddingRight: space.s,
+            marginRight: -space.xs,
             paddingVertical: space.s + 2,
             backgroundColor: pressed ? c.pressed : 'transparent',
           })}
