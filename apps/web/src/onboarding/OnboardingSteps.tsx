@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Check, ExternalLink, FolderGit2, FolderPlus, Laptop, RefreshCw, Smartphone } from '@/icons'
-import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
+import { providerName, type LoginMethod, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { RecentRepository } from '@ramu/shared/workspace/hostFolders'
 import {
   clockText,
@@ -22,6 +22,7 @@ import { ProviderIcon } from '../models/ProviderIcon'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
 import { Choice, Group, Row, SetupSwitch } from './parts'
 import { AntigravitySignIn } from '../settings/AntigravitySignIn'
+import { GrokBuildSignIn } from '../settings/GrokBuildSignIn'
 import { antigravityKeyName } from '@ramu/shared/providers/environment'
 
 export function AgentsStep({
@@ -51,16 +52,20 @@ export function AgentsStep({
   const [checking, setChecking] = useState(false)
   /** Key variables the host already has, while Antigravity's sign-in dialog is open. */
   const [antigravityKeys, setAntigravityKeys] = useState<string[] | null>(null)
+  /** The Grok Build row being signed in, while the person picks how. */
+  const [grokBuild, setGrokBuild] = useState<ProviderStatus | null>(null)
   // The row turns to Signed in once the login holds, and the terminal closes, without pressing Check again.
   const signingIn = useRef<AgentProvider | null>(null)
   const watchSignIn = useSignInWatch(async () => {
     const provider = signingIn.current
     return provider ? (await invoke('providers.statusOf', provider)).signIn?.default : undefined
   }, onRefresh)
-  const signIn = async (status: ProviderStatus) => {
+  const signIn = async (status: ProviderStatus, method?: LoginMethod) => {
     onError('')
     try {
-      const command = await invoke('providers.loginCommand', status.provider)
+      const command = await (method
+        ? invoke('providers.loginCommand', status.provider, undefined, false, method)
+        : invoke('providers.loginCommand', status.provider))
       if (command) {
         signingIn.current = status.provider
         runProviderCommand(`${providerName(status.provider)} · ${t('Sign in')}`, command)
@@ -75,6 +80,16 @@ export function AgentsStep({
   }
   return (
     <div className="flex flex-col gap-3">
+      {grokBuild && (
+        <GrokBuildSignIn
+          current={grokBuild.signIn?.default?.method}
+          onClose={() => setGrokBuild(null)}
+          onSubmit={(method) => {
+            setGrokBuild(null)
+            void signIn(grokBuild, method)
+          }}
+        />
+      )}
       {antigravityKeys && (
         <AntigravitySignIn
           hasKey={(method) => antigravityKeys.includes(antigravityKeyName(method))}
@@ -156,7 +171,11 @@ export function AgentsStep({
                   status.signIn?.default?.signedIn ? (
                     <Check size={16} className="text-ok" aria-label={t('Signed in')} />
                   ) : (
-                    <Button size="sm" variant="secondary" onClick={() => void signIn(status)}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => (status.provider === 'cursor' ? setGrokBuild(status) : void signIn(status))}
+                    >
                       {t('Sign in')}
                     </Button>
                   )

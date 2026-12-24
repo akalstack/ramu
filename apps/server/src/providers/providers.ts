@@ -10,6 +10,7 @@ import {
   supportsProviderAccounts,
   type AccountLogin,
   type ProviderConfiguration,
+  type LoginMethod,
   type ProviderSignIn,
   type ProviderStatus,
 } from '@ramu/shared/providers/providers'
@@ -26,7 +27,9 @@ import {
   providerAccountHome,
   providerRuntimeHome,
   providerApiKey,
+  grokExecutable,
   providerBinary,
+  setGrokCommand,
   providerEnvironment,
 } from './providerBinaries'
 import type { ProviderApiKeyStore } from './apiKeyStore'
@@ -194,11 +197,22 @@ export class ProviderService {
       Object.values(this.preferences().providerBinaries).some((config) => config?.autoUpdate)
     )
   }
-  loginCommand(provider: AgentProvider, config = this.preferences().providerBinaries, remote = false): string | null {
+  loginCommand(
+    provider: AgentProvider,
+    config = this.preferences().providerBinaries,
+    remote = false,
+    method?: LoginMethod,
+  ): string | null {
     const adapter = providerAdapter(provider)
-    const args = (remote && adapter.remoteLoginArgs) || adapter.loginArgs
+    const grok = provider === 'cursor' && method === 'grok-command'
+    const args = grok
+      ? ['login', ...(remote ? ['--device-auth'] : [])]
+      : (remote && adapter.remoteLoginArgs) || adapter.loginArgs
     if (!args) return null
     const id = config[provider]?.accountId || 'default'
+    const binary = grok ? grokExecutable(config) : providerBinary(provider, config)
+    // It connects that way once the command is signed in; until then the login stays as it is.
+    if (grok) setGrokCommand(id, true)
     const env = providerEnvironment(provider, config, id)
     if (id !== 'default') {
       const root = providerAccountHome(provider, id)
@@ -221,7 +235,7 @@ export class ProviderService {
         : process.platform === 'win32'
           ? `Remove-Item ${cleared.map((key) => `Env:${key}`).join(',')} -ErrorAction SilentlyContinue; `
           : `env ${cleared.map((key) => `-u ${key}`).join(' ')} `
-    return `${clean}${assignments}${process.platform === 'win32' ? '& ' : ''}${quote(providerBinary(provider, config))} ${args.join(' ')}`
+    return `${clean}${assignments}${process.platform === 'win32' ? '& ' : ''}${quote(binary)} ${args.join(' ')}`
   }
   /** The plan each login was last seen on, so an upgrade or downgrade is noticed when it happens. */
   private plans = new Map<string, string>()
@@ -391,6 +405,7 @@ export class ProviderService {
       this.pendingSignIns.set(key, pending)
       return { url: pending.url }
     }
+    if (provider === 'cursor') setGrokCommand(accountId, false)
     this.signedIn(provider, accountId)
   }
   /** Finishes a browser sign-in with the code its page showed; `code` null abandons it. */
@@ -435,6 +450,7 @@ export class ProviderService {
       if (!findExecutable(binary)) throw new Error('Install the provider first.')
       await adapter.storeApiKey({ binary, env: providerEnvironment(provider, config, accountId), key })
     } else await keys.set(provider, accountId, variable, key)
+    if (provider === 'cursor' && key) setGrokCommand(accountId, false)
     this.logins.delete(`${provider}:${accountId}`)
     this.statusCache = undefined
     this.onLoginChange?.(provider, accountId)

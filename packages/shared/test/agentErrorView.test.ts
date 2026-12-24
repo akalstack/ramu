@@ -29,6 +29,12 @@ it('says Grok Build refused the plan, without claiming a paying person has none'
   )
 })
 
+it('reads a used-up free allowance as a limit, though it suggests an upgrade', () => {
+  expect(agentErrorView("You've hit your usage limit. Upgrade to Pro for more.").title).toBe(
+    'The provider is limiting requests',
+  )
+})
+
 it('stays general for anything else', () => {
   expect(agentErrorView('Process exited with code 1').title).toBe('The agent stopped with an error')
 })
