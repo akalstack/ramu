@@ -178,7 +178,7 @@ export function useTriageItems() {
                     kind: 'task',
                     taskId,
                     sessionId: review.job.sessionId,
-                    sourceSeq: review.job.seq,
+                    ...(review.job.seq > 0 ? { sourceSeq: review.job.seq } : {}),
                   }),
               }
             : {}),

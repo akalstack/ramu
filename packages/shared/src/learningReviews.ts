@@ -109,13 +109,19 @@ export function waitingReviews(jobs: LearningJob[]): LearningJob[] {
 }
 
 /**
- * What was learned from one turn: fixes agents made to skills while using them during it (events `from`..`seq`, oldest
- * first), then the review of the whole turn, whose `seq` is the event that ended it.
+ * What was learned from one turn (`sequences`, its events' numbers): fixes agents made to skills while using them during it,
+ * oldest first, then the reviews of its work, each of which names the result it learned from. A turn the agent carried on
+ * by itself can hold several. A review whose events are gone (the conversation was cleared) or not read yet is in none.
  */
-export function reviewsForTurn(jobs: LearningJob[], sessionId: string, from: number, seq: number): LearningJob[] {
-  const own = jobs.filter((job) => job.sessionId === sessionId)
+export function reviewsForTurn(jobs: LearningJob[], sessionId: string, sequences: readonly number[]): LearningJob[] {
+  const own = jobs.filter((job) => job.sessionId === sessionId && job.seq > 0)
+  if (!own.length || !sequences.length) return []
+  const held = new Set(sequences)
+  const first = sequences.reduce((a, b) => Math.min(a, b))
+  const last = sequences.reduce((a, b) => Math.max(a, b))
+  const inOrder = (a: LearningJob, b: LearningJob) => a.seq - b.seq
   return [
-    ...own.filter((job) => job.inUse && job.seq >= from && job.seq <= seq).sort((a, b) => a.seq - b.seq),
-    ...own.filter((job) => !job.inUse && job.seq === seq),
+    ...own.filter((job) => job.inUse && job.seq >= first && job.seq <= last).sort(inOrder),
+    ...own.filter((job) => !job.inUse && held.has(job.seq)).sort(inOrder),
   ]
 }

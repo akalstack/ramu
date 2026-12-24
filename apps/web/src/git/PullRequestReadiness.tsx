@@ -68,6 +68,8 @@ export function PullRequestReadiness({
   onCancelRerun,
   onViewChecks,
   onRequestReviewers,
+  askAgain = [],
+  onAskAgain,
   onViewConversations,
 }: {
   pr: PullRequestSummary
@@ -88,6 +90,9 @@ export function PullRequestReadiness({
   onViewChecks?: () => void
   /** Opens the reviewers picker directly when nobody has been asked yet. */
   onRequestReviewers?: () => void
+  /** Reviewers who were answered and can be asked to look again. */
+  askAgain?: readonly string[]
+  onAskAgain?: () => void
   /** Scrolls straight to the Review threads section when conversations are unresolved. */
   onViewConversations?: () => void
 }) {
@@ -134,6 +139,19 @@ export function PullRequestReadiness({
         <Button variant="ghost" size="xs" disabled={busy} onClick={onRequestReviewers}>
           <Users size={12} aria-hidden="true" />
           {t('Request reviewers')}
+        </Button>
+      )
+    if (row.key === 'review' && askAgain.length > 0 && onAskAgain)
+      return (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={busy}
+          title={t('Ask {0} to review again', { '0': askAgain.join(', ') })}
+          onClick={onAskAgain}
+        >
+          <Users size={12} aria-hidden="true" />
+          {t('Ask to review again')}
         </Button>
       )
     if (row.key === 'conversations' && onViewConversations)

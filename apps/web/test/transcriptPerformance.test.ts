@@ -1,3 +1,4 @@
+import { createTurnClock } from '../src/views/agent/lib/turnClock'
 import { placeReports } from '@ramu/shared/chat/reportPlaces'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 // How much work one streamed update to a long open thread costs, before and after the transcript reads only what
@@ -140,11 +141,15 @@ const handlers = {
   onReviewAccess() {},
 }
 
+// The one clock of a conversation: a new one for each update would read as a change to every turn.
+const CLOCK = createTurnClock()
+
 const contextOf = (
   lookups: Omit<Model, 'events'> | ReturnType<typeof everyLookup>,
   sequences: Map<AgentEvent, number>,
   liveText: AgentEvent,
 ): TranscriptContext => ({
+  turnClock: CLOCK,
   sessionId: 's',
   cwd: '/p',
   taskId: 't',

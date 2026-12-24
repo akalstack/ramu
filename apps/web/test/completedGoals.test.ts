@@ -22,3 +22,12 @@ it('shows a goal in the turn it finished in, even after a steered message or in 
   expect(byTurn.get(0)?.map((entry) => entry.id)).toEqual(['a'])
   expect(byTurn.get(5)?.map((entry) => entry.id)).toEqual(['b'])
 })
+
+it('keeps a goal finished before the turns read so far with the first of them, not under the newest', () => {
+  const events = [{ kind: 'goal', goal: goal('a', 50), at: 50 }] as AgentEvent[]
+  const byTurn = completedGoalsByTurn(events, [
+    { key: 3, startedAt: 100 },
+    { key: 7, startedAt: 800 },
+  ])
+  expect([...byTurn.keys()]).toEqual([3])
+})

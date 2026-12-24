@@ -31,6 +31,16 @@ export interface ContinuedPart<T> {
 }
 
 /**
+ * Which of a turn's parts work that ended at event `end` closes, by the event each part's opening message has: it goes
+ * before the first message that came after it, or after them all (`heads.length`). Kept at the turn's end it slid down
+ * under everything a later steer started.
+ */
+export function partAfter(heads: readonly (number | undefined)[], end: number): number {
+  const at = heads.findIndex((seq) => seq !== undefined && seq > end)
+  return at < 0 ? heads.length : at
+}
+
+/**
  * Splits a turn into the parts a person reads. A message steered in opens a part, and so does a message that brings
  * something to read (another thread's report, a check that failed). A wake that comes only from the agent's own
  * background commands or helpers finishing is the same piece of work: it stays in the part it continues, so that part

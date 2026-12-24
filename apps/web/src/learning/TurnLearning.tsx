@@ -2,30 +2,11 @@ import { useState } from 'react'
 import { Sparkles } from '@/icons'
 import { learningLine, reviewsForTurn } from '@ramu/shared/learningReviews'
 import type { LearningJob } from '@ramu/shared/types'
-import type { AgentEvent } from '@ramu/shared/types'
-import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useLearningSnapshot } from './learningQueries'
 import { LearningReviewActions } from './LearningReviewActions'
 import { learningLineText, undoKeptText } from './learningText'
-
-/** The event seq of the result that ended a turn, which is what a learning review records as its turn. */
-function endingResultSeq(items: ChatBlock[], sequences: Map<AgentEvent, number>): number | undefined {
-  const result = items.findLast(
-    (block) => block.kind === 'event' && block.event.kind === 'result' && !block.event.agentId,
-  )
-  return result?.kind === 'event' ? sequences.get(result.event) : undefined
-}
-
-/** The first event seq of a turn, where skill fixes made during it can start. */
-function firstSeq(items: ChatBlock[], sequences: Map<AgentEvent, number>): number {
-  for (const block of items) {
-    const seq = block.kind === 'event' ? sequences.get(block.event) : undefined
-    if (seq !== undefined) return seq
-  }
-  return 0
-}
 
 /**
  * Quiet lines under a turn: one for each fix an agent made to a skill while using it, then one for the review of the
@@ -34,20 +15,21 @@ function firstSeq(items: ChatBlock[], sequences: Map<AgentEvent, number>): numbe
  */
 export function TurnLearning({
   sessionId,
-  items,
   sequences,
+  here,
   readOnly,
 }: {
   sessionId: string
-  items: ChatBlock[]
-  sequences: Map<AgentEvent, number>
+  /** The numbers of the turn's events. */
+  sequences: readonly number[]
+  /** Whether what was learned at an event shows at this place in the turn. */
+  here: (seq: number) => boolean
   readOnly?: boolean
 }) {
   useLanguage()
   const { id: host } = useHost()
-  const seq = endingResultSeq(items, sequences)
-  const jobs = useLearningSnapshot(host, seq !== undefined)?.jobs
-  const learned = jobs && seq !== undefined ? reviewsForTurn(jobs, sessionId, firstSeq(items, sequences), seq) : []
+  const jobs = useLearningSnapshot(host, true)?.jobs
+  const learned = jobs ? reviewsForTurn(jobs, sessionId, sequences).filter((job) => here(job.seq)) : []
   return (
     <>
       {learned.map((job) => (

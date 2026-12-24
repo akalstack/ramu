@@ -14,9 +14,9 @@ it('keeps one pulse on the bottom line as its words change and its timer starts'
   const lines = [
     { label: 'Working' },
     { label: 'Thinking' },
-    { label: 'Working', since: 1 },
+    { label: 'Working', since: 1, timed: (elapsed: string) => elapsed },
     { label: 'Read a.ts', icon: 'icon' },
-    { label: '', goal: true },
+    { label: '', since: 1, timed: (elapsed: string) => elapsed },
   ]
   // The same element in the same place every time, which React keeps mounted: its animation carries on.
   for (const line of lines.map(pulsing)) expect([line.type, line.key]).toEqual([WorkingText, null])

@@ -1,3 +1,4 @@
+import type { TurnClock } from './lib/turnClock'
 import type { ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import type { goalChanges } from '@ramu/shared/chat/goalHistory'
 import type { QuestionState } from '@ramu/shared/chat/questions'
@@ -50,6 +51,8 @@ export type MessageEdit = { seq: number; text: string; files: Attachment[] }
 
 /** Everything the transcript's turns and blocks share: the chat's data, its run state and the handlers they call. */
 export interface TranscriptContext {
+  /** Told where the running turn's counting line is. */
+  turnClock: TurnClock
   /** The key each delivered steer was sent under, by its sequence (see steerRows). */
   steerKeys?: ReadonlyMap<string, string>
   sessionId: string

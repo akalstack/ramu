@@ -205,6 +205,7 @@ function load(file, os, given = {}, globals = {}) {
     closeSurfaces() {},
   }
   const mocks = {
+    '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
     '../runtime/scrollSurface': scrollSurface,
@@ -324,6 +325,11 @@ function load(file, os, given = {}, globals = {}) {
     './pictures': { subscribeThemePictures: () => () => {}, themePicturesVersion: () => 0, themePicture: () => null },
     // Pictures decode through expo-image when the build has it; the trees show the one wrapper either way.
     './SmoothImage': { SmoothImage: 'SmoothImage' },
+    // A file screen's picture viewer and the folder it steps through have their own tests.
+    './ImageViewer': { ImagePager: 'ImagePager' },
+    '../runtime/useFolderPictures': {
+      useFolderPictures: ({ path }) => ({ index: 0, paths: [path], images: [], retry() {} }),
+    },
     ...overrides,
   }
   mocks['react-native'] = { ...native, ...mocks['react-native'] }
@@ -535,6 +541,7 @@ function load(file, os, given = {}, globals = {}) {
         }
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
+      if (id.endsWith('/runtime/eventRows')) return appModule('runtime/eventRows')
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
       if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
       if (id.endsWith('/runtime/threadProjects')) return appModule('runtime/threadProjects')
@@ -4774,9 +4781,14 @@ for (const [initial, path] of [
     await settle()
     render()
     await settle()
-    const action = nodes(render()).find((node) => node.type === 'FloatingActionButton')
-    assert.equal(action.props.disabled, false)
-    action.props.onPress()
+    // A picture is added from its viewer's bar, a diff from the floating action.
+    const action = nodes(render())
+      .map((node) =>
+        node.type === 'ImagePager' ? node.props.action : node.type === 'FloatingActionButton' && node.props,
+      )
+      .find(Boolean)
+    assert.equal(action.disabled, false)
+    action.onPress()
     const context = JSON.parse(store.drafts['a:chat:task:context'])[0]
     if (initial === 'all') {
       assert.equal(calls.find((call) => call[1] === 'git.diff').at(-1), 'all')
@@ -8768,12 +8780,70 @@ test('the phone’s working time stops while its host is away and is right at on
   assert.equal(shown(), `Working for ${elapsedText(9000)}`)
   assert.equal(ticks.size, 1)
   online = false
-  assert.equal(shown(), undefined)
+  assert.equal(shown(), 'Last known · Working')
   assert.equal(ticks.size, 0)
   now = 71_000
   online = true
   assert.equal(shown(), `Working for ${elapsedText(70_000)}`)
   assert.equal(ticks.size, 1)
+  hooks.dispose()
+})
+
+test('the phone’s line at the end of a running chat says what the desktop’s does in every state', () => {
+  const hooks = hookHarness()
+  let online = true,
+    helpers = []
+  const { WorkingLine } = load(
+    'components/WorkingLine.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '@ramu/shared/chat/agentActivity': { elapsedText: () => '2h 05m' },
+      '@ramu/shared/chat/helperPresentation': { holdsTurn: () => true },
+      '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => online }) },
+      '../runtime/threadActivity': { mobileThreadActivity: () => ({ helpers }) },
+      './Motion': { Shimmer: 'Shimmer' },
+    },
+    { setInterval: () => 1, clearInterval() {} },
+  )
+  const running = { computerId: 'a', status: 'running', turnStartedAt: 1000, activityLabel: 'Working', items: [] }
+  const goal = { ...running, goal: { status: 'active' } }
+  // Whether the counting row at the top of the turn is on screen.
+  const line = (chat, seen, props) => {
+    const clock = { rows: { has: () => seen, subscribe: () => () => {} }, id: 'top' }
+    const render = () => hooks.render(() => WorkingLine({ chat, inline: true, clock, ...props }))
+    render()
+    return find(render(), 'Shimmer')?.props.children
+  }
+  assert.equal(line(running, true), 'Working')
+  assert.equal(line(running, false), 'Working for 2h 05m')
+  assert.equal(line(goal, true), 'Working on goal')
+  assert.equal(line(goal, false), 'Working on goal for 2h 05m')
+  assert.equal(line({ ...goal, thinking: true }, true), 'Thinking')
+  assert.equal(line({ ...running, compacting: true }, true), 'Compacting context…')
+  assert.equal(line({ ...running, compacting: true }, false), 'Compacting context… · 2h 05m')
+  assert.equal(line({ ...running, activityLabel: 'Starting…' }, true), 'Starting…')
+  assert.equal(line({ ...running, status: 'idle' }, true, { sending: true }), 'Sending…')
+  // The host has the message and has not reported the turn yet.
+  assert.equal(line({ ...running, status: 'idle' }, true, { starting: true }), 'Working')
+  const hidden = { ...goal, call: { words: 'Run tests', icon: 'terminal' } }
+  assert.equal(line(hidden, true, { callShown: true }), 'Run tests')
+  assert.equal(line(hidden, false, { callShown: true }), 'Run tests · 2h 05m')
+  const screen = { ...running, hold: { kind: 'screen', position: 1 } }
+  assert.match(line(screen, false), /screen/i)
+  const commands = [
+    { name: 'pnpm test', taskType: 'local_bash' },
+    { name: 'pnpm build', taskType: 'local_bash' },
+  ]
+  assert.equal(line({ ...running, status: 'idle', awaited: commands }, true), 'Running 2 commands')
+  helpers = [{ name: 'Explore' }]
+  assert.equal(line({ ...running, status: 'idle' }, false), 'Waiting on Explore · 2h 05m')
+  helpers = []
+  // Waiting for an answer: the request's own card is at the end.
+  assert.equal(line({ ...running, status: 'needs-input' }, false), undefined)
+  online = false
+  assert.equal(line(goal, true), undefined)
+  assert.equal(line(goal, false), 'Last known · Working on goal')
   hooks.dispose()
 })
 
@@ -12996,6 +13066,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
       '@ramu/shared/chat/agentActivity': {
         agentActivityLabel: () => null,
         currentStep: () => null,
+        isTurnThinking: () => false,
         latestCall: () => null,
         turnSteps: () => [],
         turnStartedAt: () => null,
@@ -14490,6 +14561,25 @@ test('an empty conversation starts at the top, so its hint is never behind the m
   assert.equal(aligned({ data: [], alignItemsAtEnd: true }), false)
   assert.equal(aligned({ data: [{ id: 'question' }], alignItemsAtEnd: true }), true)
   assert.equal(aligned({ data: [{ id: 'question' }] }), false)
+})
+
+test('the web transcript leaves room inside each item for a row’s fill, and moves nothing', () => {
+  const { PageKeyboardLegendList } = load('components/Screen.tsx', 'web', {
+    '@legendapp/list/react-native': { LegendList: 'LegendList' },
+  })
+  const list = find(
+    PageKeyboardLegendList({
+      data: [{ id: 'turn' }],
+      contentContainerStyle: { padding: 16 },
+      renderItem: () => 'row',
+    }),
+    'LegendList',
+  )
+  // The list's own cut is at its items' edges: what the column gave up on each side is inside every item instead.
+  const { paddingLeft, paddingRight } = list.props.contentContainerStyle
+  const inside = list.props.renderItem({ item: { id: 'turn' } }).props.style.paddingHorizontal
+  assert.ok(inside > 0)
+  assert.deepEqual([paddingLeft + inside, paddingRight + inside], [16, 16])
 })
 
 test('side questions use the thread dock and keep their end above it and the keyboard, as the transcript does', async () => {
@@ -16802,8 +16892,9 @@ async function pullRequestScreen(given = {}) {
       review: 'Review with agent',
     },
     readinessStep: (step, outside) => (outside ? 'none' : step),
+    reviewersToAskAgain: () => [],
   }
-  const support = { supportsPullRequest: () => true, canWithdrawReview: () => false }
+  const support = { supportsPullRequest: () => true, canWithdrawReview: () => false, threadStatusChoices: () => [] }
   const calls = []
   const drafts = {}
   const host = { online: true, role: 'owner', headCommit: undefined, files: null }
@@ -16837,6 +16928,7 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestAnswers': sharedModule('pullRequestAnswers'),
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
       '@ramu/shared/forgeLinks': forgeLinks,
@@ -16853,7 +16945,8 @@ async function pullRequestScreen(given = {}) {
       '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
       '../../../runtime/pullRequestCopy': {
         pullRequestCopy: {
-          read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
+          read: (_c, method) =>
+            method === 'forge.pullRequests' ? keptList : method === 'forge.reviewThreads' ? host.threads : undefined,
           keep() {},
         },
       },
@@ -16877,6 +16970,7 @@ async function pullRequestScreen(given = {}) {
             calls.push([method, ...args])
             if (method === 'forge.pullRequests')
               return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
+            if (method === 'forge.reviewThreads') return host.threads ?? null
             if (method === 'forge.pullRequestFiles') return host.files
             if (method === 'forge.newCommits') return 2
             return null
@@ -16965,6 +17059,23 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   host.role = 'viewer'
   assert.equal(bar().props.trailingShortcut, null)
   hooks.dispose()
+})
+
+test('the phone offers Address review comments only until the author has answered them all', async () => {
+  const { hooks, host, prSummary, render } = await pullRequestScreen()
+  Object.assign(prSummary, { group: 'mine', reviewDecision: 'changes-requested', changesRequestedBy: ['ana'] })
+  const said = (author, createdAt) => ({ id: `${author}${createdAt}`, author, bot: false, body: 'Text', createdAt })
+  const thread = (id, ...comments) => ({ id, path: 'a.ts', line: 1, resolved: false, resolvable: true, comments })
+  host.threads = [thread('t1', said('ana', 1), said('bo', 2)), thread('t2', said('ana', 1))]
+  assert.equal(find(render(), 'PullRequestActionBar').props.primary.key, 'address-comments')
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { group: 'mine', reviewDecision: 'changes-requested', changesRequestedBy: ['ana'] })
+  after.host.threads = [thread('t1', said('ana', 1), said('bo', 2)), thread('t2', said('ana', 1), said('bo', 2))]
+  assert.notEqual(find(after.render(), 'PullRequestActionBar').props.primary?.key, 'address-comments')
+  assert.equal(find(after.render(), 'PullRequestHeadline').props.row.stage, 'review-required')
+  after.hooks.dispose()
 })
 
 test('Load on the phone keeps comments, viewed ticks, the open file and the place on the page', async () => {
@@ -18524,5 +18635,5 @@ test('with tool calls hidden, the phone’s status line carries Run in backgroun
   assert.deepEqual(moved, ['now'])
   assert.equal(line([bash('done', 'completed')]), undefined)
   // A command still waiting for room has nothing to move yet.
-  assert.equal(line([bash('now', 'in_progress')], { hold: { call: 'now' } }), undefined)
+  assert.equal(line([bash('now', 'in_progress')], { hold: { kind: 'room', call: 'now' } }), undefined)
 })

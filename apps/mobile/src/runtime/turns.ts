@@ -122,28 +122,11 @@ const madeCalls = (item: TranscriptItem) =>
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
 
-/**
- * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
- * steps fold into one row ("Worked for 22s"); the answer, failed or open steps, and
- * unanswered prompts stay visible. That row keeps counting, saying what the turn is doing, while the thread is still at
- * work under it. Work the agent picks up by itself
- * after a clean result that carries the turn on (a goal still active, the commands it waited on ending, a helper
- * reporting back, a message from Ramu or another thread soon after) stays in the turn, so its clock never starts over:
- * like what follows a steer, it reads "Continued for …".
- */
-export function foldTurns(
-  items: TranscriptItem[],
-  live: boolean,
-  waiting: boolean,
-  say: Say = english,
-  /** Background commands the agent said it was waiting on; they are not transcript items. */
-  awaited: readonly AgentTask[] = NO_TASKS,
-  /** A message is on its way: the thread turning busy for it must not read as the finished turn above resuming. */
-  nextSent = false,
-  /** The thread's current state, when known, so an explicit stop or failure applies even without a result item. */
-  threadState?: AgentSessionState,
-  held: readonly HeldTurn[] = NOTHING_HELD,
-): TranscriptItem[] {
+/** The thread's items by turn, and where in them the agent carried a turn on by itself, as the desktop splits them. */
+export function splitTurns(items: readonly TranscriptItem[]): {
+  turns: TranscriptItem[][]
+  resumes: Set<TranscriptItem>
+} {
   const turns: TranscriptItem[][] = []
   // Work after a turn's end opens a turn too, unless the result it ended on says the agent carried the turn on.
   let ended = false
@@ -182,6 +165,34 @@ export function foldTurns(
       if (item.ended) continues = !!item.continues
     }
   }
+  return { turns, resumes }
+}
+
+/**
+ * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
+ * steps fold into one row ("Worked for 22s"); the answer, failed or open steps, and
+ * unanswered prompts stay visible. That row keeps counting, saying what the turn is doing, while the thread is still at
+ * work under it. Work the agent picks up by itself
+ * after a clean result that carries the turn on (a goal still active, the commands it waited on ending, a helper
+ * reporting back, a message from Ramu or another thread soon after) stays in the turn, so its clock never starts over:
+ * like what follows a steer, it reads "Continued for …".
+ */
+export function foldTurns(
+  items: TranscriptItem[],
+  live: boolean,
+  waiting: boolean,
+  say: Say = english,
+  /** Background commands the agent said it was waiting on; they are not transcript items. */
+  awaited: readonly AgentTask[] = NO_TASKS,
+  /** A message is on its way: the thread turning busy for it must not read as the finished turn above resuming. */
+  nextSent = false,
+  /** The thread's current state, when known, so an explicit stop or failure applies even without a result item. */
+  threadState?: AgentSessionState,
+  held: readonly HeldTurn[] = NOTHING_HELD,
+  /** A goal is active: the running turn's time is the goal's. */
+  goal = false,
+): TranscriptItem[] {
+  const { turns, resumes } = splitTurns(items)
   const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
   const startOf = (turn: TranscriptItem[] | undefined) => turn?.find((item) => item.at !== undefined)?.at
   /** Whether a turn began with a message from the person. */
@@ -230,7 +241,7 @@ export function foldTurns(
     const wake = atWork ? parts.findLastIndex((part) => part.continuedFrom !== undefined) : -1
     const counting =
       !finished && live && !waiting && startedAt !== undefined
-        ? { since: startedAt, text: workingHeadline(say, { elapsed: '{0}' }) }
+        ? { since: startedAt, text: workingHeadline(say, { elapsed: '{0}', goal }) }
         : undefined
     const didAnswer = answered(body, STEPS)
     const outcome = turnOutcome({
@@ -293,7 +304,7 @@ export function foldTurns(
         : isLast && waiting
           ? say('Waiting for you')
           : counting
-            ? workingHeadline(say)
+            ? workingHeadline(say, { goal })
             : null
       return [
         ...(user ? [user] : []),
@@ -341,9 +352,9 @@ export function foldTurns(
       going && !finished
         ? waiting
           ? say('Waiting for you')
-          : workingHeadline(say)
+          : workingHeadline(say, { goal })
         : resumed
-          ? workingHeadline(say, resumedOpts)
+          ? workingHeadline(say, { ...resumedOpts, goal })
           : ending
     // Updates sent with the message that heads each part stay right under it, above the work that folds.
     const leads = shownParts.map((part) => {
@@ -390,7 +401,7 @@ export function foldTurns(
         : resumed && since !== undefined && (first || last)
           ? {
               since,
-              text: first ? workingHeadline(say, { ...resumedOpts, elapsed: '{0}' }) : say('Continuing for {0}'),
+              text: first ? workingHeadline(say, { ...resumedOpts, elapsed: '{0}', goal }) : say('Continuing for {0}'),
             }
           : undefined
       const lead = first

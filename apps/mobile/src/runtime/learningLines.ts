@@ -1,6 +1,7 @@
 import type { LearningJob } from '@ramu/shared/types'
 import type { TranslationValues } from '@ramu/shared/i18n'
-import { learningLine, type LearningCounts, type LearningLine } from '@ramu/shared/learningReviews'
+import { learningLine, reviewsForTurn, type LearningCounts, type LearningLine } from '@ramu/shared/learningReviews'
+import { insertRows, turnPlaces } from './turnPlaces'
 import type { TranscriptItem } from './types'
 
 type Say = (text: string, values?: TranslationValues) => string
@@ -45,26 +46,33 @@ export function undoneText(kept: number, say: Say): string {
 }
 
 /**
- * Places each review of this session under the turn it learned from: just before the first message sent after the
- * turn's result event (`job.seq`), or at the end of the transcript. Reviews with nothing to show are left out.
+ * Places each review of this session under the work it learned from, by the rule the desktop uses (`reviewsForTurn`), so
+ * it stays there as later messages arrive. Left out: one with nothing to show, and one whose turn is not in the thread
+ * because it was cleared away or is not read yet. Those of the turn at work wait until it is done, as its changes do.
  */
 export function withLearningLines(
-  items: TranscriptItem[],
+  rows: TranscriptItem[],
   jobs: readonly LearningJob[],
   sessionId: string | null | undefined,
+  working: boolean,
+  /** The thread's items the rows were folded from. */
+  items: readonly TranscriptItem[],
 ): TranscriptItem[] {
-  const lines = jobs
-    .filter((job) => job.sessionId === sessionId)
-    .flatMap((job) => {
-      const line = learningLine(job)
-      return line ? [{ job, line }] : []
-    })
-    .sort((a, b) => a.job.seq - b.job.seq)
-  if (!lines.length) return items
-  const out = [...items]
-  for (const { job, line } of lines.reverse()) {
-    const next = out.findIndex((item) => item.kind === 'user' && item.seq !== undefined && item.seq > job.seq)
-    out.splice(next < 0 ? out.length : next, 0, { kind: 'learning', id: `learning-${job.id}`, jobId: job.id, line })
-  }
-  return out
+  const shown = jobs.filter((job) => job.sessionId === sessionId && learningLine(job))
+  if (!sessionId || !shown.length) return rows
+  const places = turnPlaces(items, rows)
+  const slots = new Map<number | null, TranscriptItem[]>()
+  for (const { key, sequences } of places.turns)
+    for (const job of reviewsForTurn(shown, sessionId, sequences)) {
+      const at = places.before(key, job.seq)
+      if (at === null && working) continue
+      const line: TranscriptItem = {
+        kind: 'learning',
+        id: `learning-${job.id}`,
+        jobId: job.id,
+        line: learningLine(job)!,
+      }
+      slots.set(at, [...(slots.get(at) ?? []), line])
+    }
+  return slots.size ? insertRows(rows, slots) : rows
 }

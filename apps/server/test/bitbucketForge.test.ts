@@ -1130,3 +1130,54 @@ it('leaves a pipeline that is already going alone, and reports one Bitbucket wou
     fake.done()
   }
 })
+
+it('lists whose turn a pull request is, with no request beyond the comments it already reads', async () => {
+  const user = (name: string) => ({ uuid: `{${name}}`, nickname: name })
+  const says = (id: number, name: string, minute: number, parent?: number) => ({
+    id,
+    content: { raw: 'Text' },
+    user: user(name),
+    created_on: `2026-01-02T00:0${minute}:00Z`,
+    ...(parent ? { parent: { id: parent } } : { inline: { path: 'src/a.ts', to: 4 } }),
+  })
+  const comments = [says(1, 'bo', 1), says(2, 'bo', 2), says(3, 'ana', 5, 1)]
+  const row = {
+    ...listRow,
+    participants: [
+      {
+        role: 'REVIEWER',
+        approved: false,
+        state: 'changes_requested',
+        participated_on: '2026-01-02T00:03:00Z',
+        user: user('bo'),
+      },
+    ],
+  }
+  const fake = fakeBitbucket((_method, path) => {
+    if (path === 'https://api.bitbucket.org/2.0/user') return new Response(JSON.stringify(user('ana')))
+    if (path.startsWith('/pullrequests/3/comments')) return new Response(JSON.stringify({ values: comments }))
+    if (path.startsWith('/pullrequests/3/statuses')) return new Response(JSON.stringify({ values: [] }))
+    if (path.startsWith('/pullrequests?')) return new Response(JSON.stringify({ values: [row] }))
+    return undefined
+  })
+  try {
+    const read = async () => {
+      const list = await forgeAdapter('bitbucket').listPullRequests(fake.dir, { includeClosed: false })
+      return list.pullRequests[0]!
+    }
+    expect(await read()).toMatchObject({
+      openThreads: 2,
+      changesRequestedAt: Date.parse('2026-01-02T00:03:00Z'),
+      answers: { waiting: 1, on: ['bo'] },
+    })
+    expect(fake.calls.filter((call) => call[1].startsWith('/pullrequests/3/')).length).toBe(2)
+    comments.push(says(4, 'ana', 6, 2))
+    expect((await read()).answers).toEqual({
+      waiting: 0,
+      on: ['bo'],
+      repliedAt: Date.parse('2026-01-02T00:06:00Z'),
+    })
+  } finally {
+    fake.done()
+  }
+})

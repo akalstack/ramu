@@ -41,7 +41,7 @@ import { MenuView, type MenuComponentRef } from '@react-native-menu/menu'
 import { Stack, useFocusEffect, useNavigation, useRoute, useRouter } from 'expo-router'
 import { ScrollViewMarker } from 'react-native-screens/experimental'
 import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from '../icons'
-import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { Glass, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
@@ -294,6 +294,32 @@ export function PageLegendList<T>({
 }
 
 /**
+ * The web list cuts each item at its own box (`contain: paint`), which sliced off a row's fill where it reaches past the
+ * reading column. So the outer points of the column's padding move inside the items and what stands around them.
+ */
+function roomForRowFills<T>({
+  contentContainerStyle,
+  renderItem,
+  ListHeaderComponent,
+  ListFooterComponent,
+  ListEmptyComponent,
+}: LegendListProps<T>) {
+  const { paddingHorizontal, ...style } = StyleSheet.flatten(contentContainerStyle) as ViewStyle
+  const side = Number(paddingHorizontal ?? style.padding ?? 0)
+  const room = Math.min(transcriptRow.pad, side)
+  const inset = (content: ReactNode) => content && <View style={{ paddingHorizontal: room }}>{content}</View>
+  const item = renderItem as ((info: unknown) => ReactNode) | undefined
+  return {
+    // Both sides by name: the web list hands this to a plain element, which has no `paddingHorizontal`.
+    contentContainerStyle: { ...style, paddingLeft: side - room, paddingRight: side - room },
+    renderItem: item && ((info: unknown) => inset(item(info))),
+    ListHeaderComponent: inset(ListHeaderComponent as ReactNode),
+    ListFooterComponent: inset(ListFooterComponent as ReactNode),
+    ListEmptyComponent: inset(ListEmptyComponent as ReactNode),
+  }
+}
+
+/**
  * A thread's transcript on LegendList's keyboard-aware list, in the page's reading column: only the rows near the screen
  * are mounted, it opens at its end without laying out everything above it, and it keeps the end above the message box
  * and the keyboard by itself. Rows keep their own state (an open tool call, words still fading
@@ -338,6 +364,7 @@ export function PageKeyboardLegendList<T>({
     const webListProps = {
       ...webProps,
       ...readable,
+      ...roomForRowFills({ ...webProps, ...readable } as LegendListProps<T>),
       contentInsetEndAdjustment: endSpace,
     } as LegendListProps<T>
     return (

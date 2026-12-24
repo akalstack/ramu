@@ -5,6 +5,8 @@ import { useMoveCommand } from '../runtime/useMoveCommand'
 import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
+import { itemMessageShown } from '../runtime/eventRows'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
@@ -138,7 +140,7 @@ import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } f
 import type { ApprovalFact } from '@ramu/shared/types'
 import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
-import { RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
+import { ROW_FILL, RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
 import { QuietText, TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
@@ -954,8 +956,6 @@ function UserFooter({
   )
 }
 
-const RESUME_PROMPT = '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>'
-
 /** "×3" after a notice shown once for a run of the same one; nothing for a single occurrence. */
 function RepeatCount({ count }: { count: number | undefined }) {
   const say = useSay()
@@ -1062,9 +1062,9 @@ function ViaNote({ via }: { via: string }) {
 function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Chat; meta?: ItemMeta }) {
   switch (item.kind) {
     case 'user':
+      // Written for the agent, or nothing but Ramu's own words: nothing is drawn, so nothing goes under it either.
+      if (!itemMessageShown(item)) return null
       if (item.from && (item.from.kind === 'ramu' || messageSender(item.from).kind !== 'person')) {
-        // Written for the agent: nothing is drawn, so nothing goes under it either.
-        if (item.from.kind === 'ramu' && !ramuMessageShown(item.from)) return null
         // One still waiting has no time yet.
         const at = item.at || undefined
         if (item.from.kind === 'thread-report')
@@ -3519,7 +3519,7 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
                 alignItems: 'center',
                 gap: space.s,
                 minHeight: 36,
-                borderRadius: radius.row,
+                ...ROW_FILL,
                 backgroundColor: pressed ? c.pressed : undefined,
               })}
             >

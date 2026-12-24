@@ -1,3 +1,4 @@
+import { createTurnClock } from '../lib/turnClock'
 import { canMoveCommands } from '@ramu/shared/chat/workRow'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import {
@@ -67,6 +68,8 @@ import type { TranscriptRow } from '../lib/transcriptRows'
 
 // A helper's conversation has no questions, goals, documents or saved positions of its own: the thread's carry those.
 const NONE = {
+  // A helper's thread has no status line under it to defer to.
+  turnClock: createTurnClock(),
   outcomes: new Map<string, string>(),
   questionStates: new Map<string, QuestionState>(),
   askedQuestions: new Map<string, AgentQuestion[]>(),

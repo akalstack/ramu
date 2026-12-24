@@ -2,6 +2,7 @@
 // extension of `az`, so the credential is a personal access token saved in Settings or given in the environment
 // (see azureCredentials.ts). Git runs with argument arrays only, and the token is sent only to dev.azure.com:
 // legacy `*.visualstudio.com` organizations answer there too.
+import { reviewAnswers } from '@ramu/shared/pullRequestAnswers'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type { CiJob } from '@ramu/shared/ciOutage'
 import type {
@@ -964,6 +965,11 @@ const viewerOf = (a: Access) =>
     .then((data) => data.authenticatedUser ?? null)
     .catch(() => null)
 
+const property = (thread: RawThread, name: string) => {
+  const value = thread.properties?.[name]?.$value
+  return value === undefined ? undefined : String(value)
+}
+
 const azureThreadsCache = new ReviewActivityCache<RawThread[]>(60_000)
 
 /** Drops cached Azure DevOps post-review thread reads, for tests or after local writes. */
@@ -979,10 +985,6 @@ export function azureViewerReview(
   existingVerdict?: ReviewVerdict,
 ): PullRequestViewerReview | undefined {
   if (!viewerId) return existingVerdict ? { verdict: existingVerdict, current: true } : undefined
-  const property = (thread: RawThread, name: string) => {
-    const value = thread.properties?.[name]?.$value
-    return value === undefined ? undefined : String(value)
-  }
   let latestVoteAt = 0
   let latestVoteVerdict: ReviewVerdict | null = null
   let latestCommentAt = 0
@@ -1105,6 +1107,20 @@ const listPage = (a: Access, status: string, top: number, skip = 0) =>
     `/pullrequests?searchCriteria.status=${status}&$top=${top}${skip ? `&$skip=${skip}` : ''}`,
   ).then((page) => page.value)
 
+/** When someone last voted to wait for the author or to reject; 0 when nobody did. */
+const lastWaitVote = (threads: RawThread[]) =>
+  Math.max(
+    0,
+    ...threads
+      .filter(
+        (thread) =>
+          !thread.isDeleted &&
+          property(thread, 'CodeReviewThreadType') === 'VoteUpdate' &&
+          Number(property(thread, 'CodeReviewVoteResult') ?? '0') < 0,
+      )
+      .map((thread) => Date.parse(thread.publishedDate ?? thread.comments?.[0]?.publishedDate ?? '') || 0),
+  )
+
 /** List rows with their checks, open threads and the account's own review read for the newest open ones. */
 const pullRequestRows = (a: Access, viewerId: string | null, rows: PullRequestSummary[]) =>
   enrichOpen(rows, async (pr) => {
@@ -1114,11 +1130,14 @@ const pullRequestRows = (a: Access, viewerId: string | null, rows: PullRequestSu
     ])
     const viewerReview =
       pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
+    const changesRequestedAt = lastWaitVote(threads)
     return {
       checks: checksRollup(
         statuses.map((status) => ({ state: statusState(status.state) })).filter((check) => check.state !== 'skipped'),
       ),
       openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
+      answers: reviewAnswers(parseThreads(threads), pr.author),
+      ...(changesRequestedAt ? { changesRequestedAt } : {}),
       ...(viewerReview ? { viewerReview } : {}),
     }
   })

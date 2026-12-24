@@ -1186,7 +1186,9 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
+        const at = Date.now()
         const threads = await redacted(() => forge.reviewThreads(cwd, url))
+        ctx.pullRequestIndex?.sawThreads(repoId, url, threads, at)
         const from = sourceOf(repoId, url)
         return threads.map((thread) => ({
           ...thread,
@@ -1425,6 +1427,8 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           return undefined
         })
         ctx.pullRequestIndex?.invalidate(repoId)
+        // The page reads the threads again after a write in one; a comment outside them can answer a review too.
+        if (write.kind === 'comment') void ctx.pullRequestIndex?.rereadThreads(repoId, cwd, url)
         return typeof postedId === 'string' ? postedId : null
       },
     },

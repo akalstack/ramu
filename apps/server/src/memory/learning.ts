@@ -352,10 +352,30 @@ export class LearningService {
   }
   private saveJob(job: LearningJob, coalesce = false) {
     this.db
-      .prepare('INSERT INTO learning_jobs VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data')
+      // The row's place wins: the conversation may have been cleared since the review was read.
+      .prepare(
+        "INSERT INTO learning_jobs VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=json_set(excluded.data, '$.seq', learning_jobs.seq)",
+      )
       .run(job.id, job.sessionId, job.seq, JSON.stringify(job))
     if (coalesce) this.coalesceQueued()
     this.changed()
+  }
+  /**
+   * A thread's conversation was cleared or rewound, so its next events take the numbers of the removed ones. Reviews of
+   * removed turns give up their place, or their lines would hang under the newest message and later under a turn they are
+   * not about; those not made yet have nothing left to read. What was saved, and Undo, stay. The place is minus the row,
+   * since a thread has one review per event.
+   */
+  conversationCut(sessionId: string): void {
+    const gone = 'session_id = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = ?)'
+    this.scanned.delete(sessionId)
+    const dropped = this.db
+      .prepare(`DELETE FROM learning_jobs WHERE ${gone} AND json_extract(data, '$.status') IN ('queued', 'failed')`)
+      .run(sessionId, sessionId)
+    const moved = this.db
+      .prepare(`UPDATE learning_jobs SET seq = -rowid, data = json_set(data, '$.seq', -rowid) WHERE ${gone}`)
+      .run(sessionId, sessionId)
+    if (Number(dropped.changes) + Number(moved.changes)) this.changed()
   }
   /** Unstarted turns share one review of the latest trace; completed proposals remain independently reviewable. */
   private coalesceQueued(): void {
@@ -961,7 +981,9 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
       this.saveJob(pending)
       gate.record(gateKey, print)
       // The checkpoint is this thread's own progress, not something to approve: it is saved whatever the mode.
-      if (proposal.checkpoint && this.saveCheckpoint(job.sessionId, job.seq, proposal.checkpoint)) this.changed()
+      // The conversation may have been cleared while the review ran, which took its place away.
+      const place = this.jobs().find((entry) => entry.id === job.id)?.seq ?? 0
+      if (proposal.checkpoint && this.saveCheckpoint(job.sessionId, place, proposal.checkpoint)) this.changed()
       if (this.preferences().learning === 'auto' && !this.writesScripts(proposal)) this.apply(job.id)
     } catch (error) {
       const current = this.jobs().find((entry) => entry.id === job.id) ?? job
@@ -1146,7 +1168,7 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
           lastUsedAt: existing?.lastUsedAt ?? null,
           useCount: existing?.useCount ?? 0,
           sourceSessionId: job.sessionId,
-          sourceSeq: job.seq,
+          sourceSeq: Math.max(0, job.seq),
           changedBy: 'learning',
           // How the person set it to run as a helper, and the chat apps they kept it to, are theirs, not a review's.
           ...(existing ? helperFields(existing) : {}),
@@ -1192,7 +1214,7 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
         provider: this.agents.get(job.sessionId).provider,
         sessionId: job.sessionId,
         taskId: this.agents.get(job.sessionId).taskId,
-        eventSeq: job.seq,
+        ...(job.seq > 0 ? { eventSeq: job.seq } : {}),
       }
       // Only notes the review was shown, and never one the person wrote or marked essential: those are theirs to change.
       const editable = (id: string) => {
@@ -1250,6 +1272,8 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
   }
   /** Keeps a checkpoint unless one through a later event is already saved. Returns whether it was written. */
   private saveCheckpoint(sessionId: string, seq: number, summary: string): boolean {
+    // The conversation it sums up is gone, so the thread's next session must not be handed it.
+    if (seq <= 0) return false
     const current = this.checkpoint(sessionId)
     if (current && current.seq > seq) return false
     this.db
@@ -1259,7 +1283,8 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
   }
   retry(id: string) {
     const job = this.jobs().find((job) => job.id === id)
-    if (!job || !['failed', 'pending'].includes(job.status)) throw new Error('This review cannot be retried')
+    if (!job || job.seq <= 0 || !['failed', 'pending'].includes(job.status))
+      throw new Error('This review cannot be retried')
     new InputGate(this.workspace).clear(`learning:${job.sessionId}`)
     this.saveJob({ ...job, status: 'queued', proposal: null, error: null, createdAt: Date.now() })
   }

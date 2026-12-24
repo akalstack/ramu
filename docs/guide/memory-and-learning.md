@@ -49,7 +49,7 @@ To bring over skills, use **Customize → Skills → Add → From Hermes or Open
 - **Memories** come from what you said in the thread, not from the agent's own opinions. A preference you state about how agents should work is saved for all projects; anything else stays with the project. The review updates or splits an existing note rather than adding a near-duplicate, and never changes a note you wrote.
 - **Skills** are only for a procedure of several steps that worked in the thread and will recur, such as a release or a test setup. A one-off fix or a single fact is saved as a memory, and a change to a task an existing skill covers updates that skill.
 
-A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. Undo takes back exactly what that review saved and leaves alone anything changed since.
+A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. The line stays under that turn as the conversation goes on. Undo takes back exactly what that review saved and leaves alone anything changed since.
 
 - **Save automatically** saves notes, new skills and changes to existing skills at once, and the line offers **Undo**. A review proposes at most one new skill.
 - **Ask me first** saves nothing until you choose **Apply** or **Dismiss** on the line.

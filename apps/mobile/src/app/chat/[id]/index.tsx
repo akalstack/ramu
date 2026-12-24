@@ -110,8 +110,8 @@ import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { ThreadChips } from '../../../components/ThreadChips'
 import { NeedsYouLine } from '../../../components/NeedsYouLine'
 import { isOpenRequest } from '../../../runtime/threadActivity'
-import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
-import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
+import { SyncLine, WorkingLine } from '../../../components/WorkingLine'
+import { holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
 import { BrowserActivity } from '../../../components/BrowserActivity'
 import { useThreadBrowserTabs } from '../../../components/BrowserNotice'
@@ -187,6 +187,8 @@ import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../componen
 import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
+import { userMessageShown } from '@ramu/shared/chat/messageShown'
+import { isResumePrompt, RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
 import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker } from '@ramu/shared/chat/steerRows'
 import { QUEUE_HANDOVER_MS, forgetQueued, inQueueTray, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
@@ -228,7 +230,11 @@ const CloseRows = createContext<ReadonlySet<string>>(new Set())
 const StepRows = createContext<ReadonlySet<string>>(new Set())
 
 function RowSeparator({ leadingItem }: { leadingItem: ListRow }) {
-  const close = useContext(CloseRows).has(leadingItem.id)
+  // One on its way that draws nothing, such as Continue, leaves no gap either.
+  const unseen =
+    leadingItem.kind === 'pending' &&
+    !userMessageShown({ text: leadingItem.outbox.text, attachments: leadingItem.outbox.files })
+  const close = useContext(CloseRows).has(leadingItem.id) || unseen
   const step = useContext(StepRows).has(leadingItem.id)
   return <View style={{ height: close ? 0 : step ? space.s : space.l }} />
 }
@@ -971,6 +977,7 @@ function ChatView({
           executionState: chat?.executionState,
           awaited: chat?.awaited,
           sessionId: chat?.sessionId,
+          goal: chat?.goal,
         },
         nextSent,
         reviews,
@@ -987,6 +994,7 @@ function ChatView({
     return next
   }, [
     chat?.items,
+    chat?.goal,
     chat?.status,
     chat?.executionState,
     chat?.awaited,
@@ -1459,14 +1467,7 @@ function ChatView({
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
   const project = chat.projectId === STANDALONE ? tr('Standalone') : projectEntry?.name
   const running = chat.status === 'running'
-  // As on the desktop, once the running turn has a tool row its headline says what the agent is doing, so the status
-  // line under it stays quiet instead of flashing Working between one step and the next.
-  // A running turn already counts at its own top ("Running tests · 9s"); the line at its end then only says what the agent
-  // is doing, as on the desktop, so the time is not shown twice.
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
-  // The newest row says what the agent is doing and keeps a line of its own for it (a live tool group, or a thought), so
-  // the end of the chat needs no status line too: both left two empty lines under a running step.
-  const lastShowsWork = toolCalls === 'shown' && endLine(rowsRunning, rows.at(-1)?.kind) === 'quiet'
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const stopped =
@@ -1555,17 +1556,15 @@ function ChatView({
   const inTranscript = queueing.length ? pending.filter((item) => !queueing.includes(item)) : pending
   // Until the host reports the new turn its top is a row of the list (see turnTopRow), so the counting row arriving with
   // the host's copy takes its key and place instead of adding a row and moving the chat. It counts from the host's time
-  // for the message once that is here, as the turn's own row will; before, it says only Thinking, so the count does not
-  // jump back. The
-  // line under it then only says what the agent does, as it will once the turn is in.
-  const turnStart: { since?: number } | undefined =
-    turnCounts || lastShowsWork
-      ? undefined
-      : going.length
-        ? {}
-        : newest?.kind === 'user' && (running || turnStarting)
-          ? { since: newest.at }
-          : undefined
+  // for the message once that is here, as the turn's own row will; before, it does not count, so the count does not jump
+  // back. The line under it then only says what the agent does, as it will once the turn is in.
+  const turnStart: { since?: number } | undefined = turnCounts
+    ? undefined
+    : going.length
+      ? {}
+      : newest?.kind === 'user' && (running || turnStarting)
+        ? { since: newest.at }
+        : undefined
   // A message on its way is a row of the list, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
@@ -1614,7 +1613,9 @@ function ChatView({
   // Waiting steers come last: the agent takes them after its current step, and what it does until then goes above.
   const tail: ListRow[] = [
     ...onTheWay,
-    ...(turnStart && lastSent ? [turnTopRow(rowKey(lastSent), tr, turnStart.since)] : []),
+    ...(turnStart && lastSent
+      ? [turnTopRow(rowKey(lastSent), tr, turnStart.since, chat.goal?.status === 'active')]
+      : []),
     ...steering.rows
       .filter((row) => queuedShows(row.item))
       .map((row) => ({
@@ -2535,10 +2536,8 @@ function ChatView({
                               keyboardDismissMode="on-drag"
                               keyboardShouldPersistTaps="handled"
                               ListFooterComponent={
-                                // The running turn's status at its end, as on the desktop: a shimmering label, kept quiet while the
-                                // newest row (reasoning, or a tool group at work) already says what the agent is doing on a line of
-                                // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
-                                // a reply and back.
+                                // The running turn's status at its end, as on the desktop: a shimmering label that keeps its height, so
+                                // the chat does not move as the agent turns from a step to a reply and back.
                                 <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
                                   <PullRequestReady
                                     chat={chat}
@@ -2547,19 +2546,18 @@ function ChatView({
                                     viewOnly={viewOnly}
                                   />
                                   {openRequest ? <PullRequestOpen chat={chat} /> : null}
-                                  {lastShowsWork ? (
-                                    <View style={{ height: WORKING_LINE_HEIGHT }} />
-                                  ) : (
-                                    <WorkingLine
-                                      inline
-                                      timed={!turnCounts && !turnStart}
-                                      callShown={toolCalls === 'hidden'}
-                                      chat={chat}
-                                      // Only a message going out now: one in doubt or waiting for a host says so on its own row.
-                                      sending={going.length > 0}
-                                      starting={turnStarting}
-                                    />
-                                  )}
+                                  <WorkingLine
+                                    inline
+                                    clock={{
+                                      rows: rowVisibility,
+                                      id: listRows.find((row) => row.kind === 'summary' && !!row.running)?.id,
+                                    }}
+                                    callShown={toolCalls === 'hidden'}
+                                    chat={chat}
+                                    // Only a message going out now: one in doubt or waiting for a host says so on its own row.
+                                    sending={going.length > 0}
+                                    starting={turnStarting}
+                                  />
                                 </View>
                               }
                             />
@@ -2878,12 +2876,15 @@ function ChatView({
                                   }
                                 : stopped
                                   ? () => {
-                                      followSend()
-                                      void store.send(
-                                        chat.id,
-                                        '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>',
-                                        'steer',
+                                      // Tapped again before the host answers, it is still the one request.
+                                      if (
+                                        latestStore.current.outbox.some(
+                                          (sent) => sent.chatId === chat.id && isResumePrompt(sent.text),
+                                        )
                                       )
+                                        return
+                                      followSend()
+                                      void store.send(chat.id, RESUME_PROMPT, 'steer')
                                     }
                                   : undefined
                             }

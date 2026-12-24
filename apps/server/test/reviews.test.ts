@@ -97,6 +97,44 @@ describe('the list of reviews as changes', () => {
     expect(service.changes('nonsense').reviews).toHaveLength(1)
   })
 })
+describe('a conversation cut short', () => {
+  const event = (seq: number) =>
+    db.prepare("INSERT INTO agent_events (session_id, seq, event) VALUES ('session', ?, '{}')").run(seq)
+  const place = (id: string) => {
+    const { startSeq, endSeq } = service.get(id)
+    return [startSeq, endSeq]
+  }
+  const put = (id: string, startSeq: number, endSeq: number) =>
+    db
+      .prepare("UPDATE change_reviews SET data = json_set(data, '$.startSeq', ?, '$.endSeq', ?) WHERE id = ?")
+      .run(startSeq, endSeq, id)
+
+  it('takes the place of the turns it lost, keeping their files, and leaves the others', () => {
+    for (let seq = 1; seq <= 10; seq++) event(seq)
+    put(review.id, 2, 8)
+    service.conversationCut('session')
+    expect(place(review.id)).toEqual([2, 8])
+    // Rewound to inside the turn: what is left of it keeps its changes.
+    db.exec('DELETE FROM agent_events WHERE seq > 5')
+    service.conversationCut('session')
+    expect(place(review.id)).toEqual([2, 5])
+    db.exec('DELETE FROM agent_events')
+    service.conversationCut('session')
+    expect(place(review.id)).toEqual([0, 0])
+    expect(service.get(review.id).files).toEqual(review.files)
+    expect(service.list().find((entry) => entry.id === review.id)?.endSeq).toBe(0)
+  })
+
+  it('gives a turn still being recorded no place in the conversation after it', async () => {
+    const id = await service.begin(review.taskId, ws.agentScope(review.taskId))
+    service.bind(id, 'session')
+    writeFileSync(join(cwd, 'late.txt'), 'late')
+    service.conversationCut('session')
+    event(1)
+    await service.complete('session')
+    expect(service.get(id)).toMatchObject({ state: 'ready', endSeq: 0 })
+  })
+})
 describe('saved reviews and live workspaces', () => {
   it('captures a run in a Git checkout from its dirty files and starting commit', async () => {
     const git = (...args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' })

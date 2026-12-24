@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createTurnClock } from '../src/views/agent/lib/turnClock'
 import { act, createElement, Fragment, type PropsWithChildren } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -72,6 +73,7 @@ function draw(
   const model = reduceTranscript(null, events)
   const working = state === 'running'
   const ctx: Context = {
+    turnClock: createTurnClock(),
     sessionId: 'session',
     cwd: '/project',
     taskId: 'task',

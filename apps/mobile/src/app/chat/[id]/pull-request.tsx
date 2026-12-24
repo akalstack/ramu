@@ -1,6 +1,7 @@
 import { ForgeProblemNote } from '../../../components/ForgeProblemNote'
 import { Spinner } from '../../../components/Spinner'
 import { draftsReady } from '@ramu/shared/pullRequestRoles'
+import { reviewTurn, withThreadAnswers } from '@ramu/shared/pullRequestAnswers'
 import { ownComment, threadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import {
   isSendingComment,
@@ -87,7 +88,12 @@ import {
   type ReviewThreadFilter,
 } from '@ramu/shared/pullRequests'
 import { pullRequestNextStep, type PullRequestNextStep } from '@ramu/shared/pullRequestState'
-import { OUTSIDE_REVIEW_NOTE, READINESS_ACTION, readinessStep } from '@ramu/shared/pullRequestReadiness'
+import {
+  OUTSIDE_REVIEW_NOTE,
+  READINESS_ACTION,
+  readinessStep,
+  reviewersToAskAgain,
+} from '@ramu/shared/pullRequestReadiness'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore, useLatestStore } from '../../../runtime/store'
 import { useViewedFiles } from '../../../runtime/viewedFiles'
@@ -744,8 +750,10 @@ export default function PullRequestScreen() {
   const open = pr?.state === 'open'
   const mine = pr?.group === 'mine'
   const openThreads = (threads ?? []).filter((entry) => !entry.resolved)
-  // The threads were read after the list, so their count is the newer one.
-  const current = pr && threads ? { ...pr, openThreads: openThreads.length } : pr
+  // The threads were read after the list, so what they say is the newer word.
+  const current = pr && threads ? withThreadAnswers(pr, threads) : pr
+  const review = current && reviewTurn(current)
+  const askAgain = current && canWrite ? reviewersToAskAgain(service, current) : []
   const row = current && {
     pr: current,
     stage: pullRequestStage(current, { draftsReady: draftsReady(batch) }),
@@ -1064,6 +1072,17 @@ export default function PullRequestScreen() {
                 run: () => setMerging(true),
               }
             : null,
+          // Everything is answered: another round is there for when the person wants one.
+          thread && mine && openThreads.length && !review?.canAddress && !batch
+            ? {
+                key: 'address',
+                label: say('Address review comments again'),
+                icon: MessageSquare,
+                symbol: 'text.bubble',
+                section: 'state',
+                run: () => void sendThreadsToAgent(thread.taskId),
+              }
+            : null,
           primary?.key !== 'mark-ready' && pr.draft
             ? {
                 key: 'ready',
@@ -1372,6 +1391,14 @@ export default function PullRequestScreen() {
                           label={busy === 'rerun' ? say('Working…') : say('Re-run')}
                           onPress={() => void write('rerun', { kind: 'rerun-checks' })}
                         />
+                      ) : key === 'review' && askAgain.length ? (
+                        <Chip
+                          small
+                          icon={Users}
+                          label={busy === 'reviewers' ? say('Working…') : say('Ask to review again')}
+                          accessibilityLabel={say('Ask {0} to review again', { 0: askAgain.join(', ') })}
+                          onPress={() => void write('reviewers', { kind: 'reviewers', add: askAgain, remove: [] })}
+                        />
                       ) : null
                     }
                   />
@@ -1405,7 +1432,7 @@ export default function PullRequestScreen() {
                             onPress: () => void openThread('review'),
                           }
                         : null,
-                      open && thread && mine && openThreads.length && canWrite
+                      open && thread && mine && openThreads.length && review?.canAddress && canWrite
                         ? {
                             key: 'reviews',
                             icon: MessageSquare,
@@ -1538,7 +1565,7 @@ export default function PullRequestScreen() {
                           <T
                             size={font.control}
                             tone="text3"
-                          >{` ${say('{0} unresolved', { 0: openThreads.length })}`}</T>
+                          >{` ${review?.left ? say('{0} left to answer', { 0: review.left }) : say('{0} unresolved', { 0: openThreads.length })}`}</T>
                         ) : null}
                       </T>
                       {/* An order, as GitHub's Overview page gives its comments. */}
