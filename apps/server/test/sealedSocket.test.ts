@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto'
+import { deflateRawSync } from 'node:zlib'
 import { createServer, request as httpRequest, type Server } from 'node:http'
 import { connect, createServer as createTcp, type AddressInfo } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { SOCKET_PATH } from '@ramu/contracts'
 import {
   closeHostSockets,
   nodeSealed,
@@ -11,7 +13,16 @@ import {
   sealedSocketFactory,
   type ByteSocketFactory,
 } from '@ramu/client-runtime'
-import { sealedDevice, sealedHost, sealPublicKey } from '@ramu/shared/sealed'
+import {
+  frameBytes,
+  messageJoiner,
+  SEALED_DEFLATE,
+  SEALED_MORE,
+  SEALED_PART_BYTES,
+  sealedDevice,
+  sealedHost,
+  sealPublicKey,
+} from '@ramu/shared/sealed'
 import { serveSockets, type SocketHost } from '../src/remote/socket'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -86,6 +97,129 @@ it('carries calls without the carrier seeing the token or the words', async () =
   expect(seen()).toContain('/sealed')
   expect(seen()).not.toContain(TOKEN)
   expect(seen()).not.toContain('private words')
+})
+
+/** Asks the host over the channel as a device would, saying it reads `asks`, and gives the frames that answer. */
+async function framesFor(url: string, asks: object, words: string) {
+  const exchange = sealedDevice(sealKey, nodeSealed.random)
+  const frames: { kind: number; payload: Uint8Array }[] = []
+  await new Promise<void>((resolve, reject) => {
+    let channel: ReturnType<typeof exchange.finish> | undefined
+    const say = (value: object) => socket.send(channel!.seal(new TextEncoder().encode(JSON.stringify(value))))
+    const socket = nodeSealed.sockets(`${url.replace('http', 'ws')}/sealed`, {
+      onopen: () => socket.send(exchange.hello),
+      onbytes: (bytes) => {
+        if (!channel) {
+          channel = exchange.finish(bytes)
+          return say({ method: 'GET', path: SOCKET_PATH, headers: { authorization: `Bearer ${TOKEN}` }, ...asks })
+        }
+        const frame = channel.open(bytes)
+        const text = new TextDecoder().decode(frame.payload)
+        if (frame.kind === 0 && text.includes('"status":101')) return
+        if (frame.kind === 0 && text.includes('"t":"ready"'))
+          return say({ t: 'invoke', id: 1, method: 'echo', args: [words] })
+        frames.push(frame)
+        if (!(frame.kind & SEALED_MORE)) {
+          resolve()
+          socket.close()
+        }
+      },
+      onclose: () => reject(new Error('Closed')),
+    })
+  })
+  return frames
+}
+
+it('sends a long answer in parts to a device that reads them, and whole to one that does not', async () => {
+  const { url } = await start()
+  // Letters of several bytes, so a part ends inside one.
+  const words = 'Pesan panjang – ✓ 你好 '.repeat(20_000)
+  await expect(runtimeInvoke({ kind: 'http', url, token: TOKEN, sealKey }, 'echo', [words])).resolves.toEqual([words])
+
+  const parts = await framesFor(url, { inflate: true, parts: true }, words)
+  expect(parts.length).toBeGreaterThan(5)
+  for (const { kind, payload } of parts) {
+    expect(kind & SEALED_DEFLATE).toBeTruthy()
+    expect(new DataView(payload.buffer, payload.byteOffset).getUint32(0)).toBeLessThanOrEqual(SEALED_PART_BYTES)
+  }
+  const older = await framesFor(url, { inflate: true }, words)
+  expect(older.map((frame) => frame.kind)).toEqual([SEALED_DEFLATE])
+  const oldest = await framesFor(url, {}, words)
+  expect(oldest.map((frame) => frame.kind)).toEqual([0])
+  const read = (frames: typeof parts) => {
+    const join = messageJoiner(10_000_000)
+    return frames.map((frame) => join(frame.kind, frame.payload)).at(-1)!
+  }
+  const whole = new TextDecoder().decode(read(parts))
+  expect(whole).toBe(new TextDecoder().decode(read(oldest)))
+  expect(whole).toContain(words)
+})
+
+it('refuses a message whose parts add up to more than one may hold', () => {
+  const part = (bytes: number) => frameBytes(bytes, deflateRawSync(Buffer.alloc(bytes)))
+  const join = messageJoiner(10_000)
+  expect(join(SEALED_DEFLATE | SEALED_MORE, part(6000))).toBeNull()
+  expect(() => join(SEALED_DEFLATE, part(4001))).toThrow('too large')
+  const plain = messageJoiner(10_000)
+  expect(plain(SEALED_MORE, new Uint8Array(9000))).toBeNull()
+  expect(() => plain(SEALED_MORE, new Uint8Array(1025))).toThrow('too large')
+  const next = messageJoiner(10_000)
+  expect(next(SEALED_MORE, new Uint8Array(9000))).toBeNull()
+  expect(next(0, new Uint8Array(1000))).toHaveLength(10_000)
+  expect(next(0, new Uint8Array(10_000)), 'the next message starts from nothing').toHaveLength(10_000)
+})
+
+it('refuses parts that would hold memory the limit does not count', () => {
+  const states = (length: number, holds: number) => frameBytes(length, deflateRawSync(Buffer.alloc(holds)))
+  expect(() => messageJoiner(10_000)(SEALED_DEFLATE | SEALED_MORE, states(9000, 0))).toThrow('states')
+  expect(() => messageJoiner(10_000)(SEALED_DEFLATE, states(9000, 5000))).toThrow('states')
+  expect(() => messageJoiner(10_000)(SEALED_MORE, new Uint8Array(0))).toThrow('too small')
+  expect(() => messageJoiner(10_000)(SEALED_DEFLATE | SEALED_MORE, states(1, 1))).toThrow('too small')
+})
+
+it('reads nothing more once a part was spoiled on the way, though the rest still arrives', async () => {
+  const { url } = await start()
+  let received = 0
+  let after = 0
+  let closing = false
+  // Whoever carries it changes one part of the answer, passes on the rest, and is slow to let the connection close.
+  const sockets: ByteSocketFactory = (to, handlers) => {
+    const socket = nodeSealed.sockets(to, {
+      ...handlers,
+      onbytes: (bytes) => {
+        // The hello, the answer and "ready" come first; the long answer's second part is the one changed.
+        if (++received === 5) bytes = bytes.map((byte, at) => (at === 9 ? byte ^ 1 : byte))
+        if (closing) after++
+        handlers.onbytes(bytes)
+      },
+    })
+    return {
+      send: (bytes) => socket.send(bytes),
+      close: () => {
+        closing = true
+        setTimeout(() => socket.close(), 200)
+      },
+    }
+  }
+  const messages: string[] = []
+  const info = await new Promise<{ code?: string }>((resolve) => {
+    const socket = sealedSocketFactory(sealKey, { ...nodeSealed, sockets })(
+      `${url.replace('http', 'ws')}${SOCKET_PATH}`,
+      { authorization: `Bearer ${TOKEN}` },
+      {
+        onopen: () => {},
+        onmessage: (text) => {
+          messages.push(text)
+          if (text.includes('"t":"ready"'))
+            socket.send(JSON.stringify({ t: 'invoke', id: 1, method: 'echo', args: ['long '.repeat(100_000)] }))
+        },
+        onclose: resolve,
+      },
+    )
+  })
+  expect(info.code).toBe('ESEALED')
+  expect(after, 'the rest of the answer did arrive').toBeGreaterThan(1)
+  expect(messages.filter((text) => text.includes('long'))).toEqual([])
 })
 
 it('carries a request that hands over a token, sealed', async () => {
