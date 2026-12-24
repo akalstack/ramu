@@ -346,6 +346,7 @@ for (const name of browsers)
       const window = await browser.newContext({ ignoreHTTPSErrors: true })
       const neighbour = await window.newPage()
       await neighbour.goto(`${hostUrl}/health`)
+      const asked = keep.length
       const reached = await neighbour.evaluate(async (address) => {
         document.cookie = 'ramu.mobile.v1={"computers":[{}]}; Path=/; Secure'
         const frame = document.createElement('iframe')
@@ -364,8 +365,7 @@ for (const name of browsers)
       }, pageUrl)
       assert.match(reached.cookie, /ramu\.mobile/, 'the neighbour did set its cookie')
       assert.ok(!reached.framed, 'nothing of the page is readable in a frame')
-      for (const frame of neighbour.frames().slice(1))
-        assert.doesNotMatch(await frame.content().catch(() => ''), /start\.js/, 'the page does not load in a frame')
+      assert.ok(!keep.slice(asked).includes('/start.js'), 'the page does not run in a frame')
       // Firefox opens a window only for a real press.
       await neighbour.evaluate((address) => {
         const button = document.createElement('button')
