@@ -17,6 +17,7 @@ import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
 import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
+import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
@@ -260,6 +261,8 @@ export function EventRow({
         />
       )
     case 'text':
+      // Only a memory citation, which the line at the turn's end shows, or a reply still to write its first word.
+      if (!stripMemoryMarks(e.text).trim()) return null
       return (
         <AssistantText
           event={e}
@@ -274,8 +277,10 @@ export function EventRow({
         />
       )
     case 'turn-diff':
+      if (!e.diff.trim()) return null
       return <TurnDiff diff={e.diff} />
     case 'thinking':
+      if (!generating && !(thought ?? e.text).trim()) return null
       return <ThinkingRow text={thought ?? e.text} event={e} active={generating} />
     case 'earlier-work':
       return <EarlierWork event={e} sessionId={sessionId} taskId={taskId} cwd={cwd} />

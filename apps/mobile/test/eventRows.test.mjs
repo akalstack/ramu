@@ -74,3 +74,16 @@ test('Find looks inside a folded run and opens it', () => {
   )
   assert.deepEqual(openKeysOf(run), ['events:a'])
 })
+
+test('a message with nothing for the person draws no row and leaves no gap; one with only a file does', () => {
+  const resume = {
+    kind: 'user',
+    id: 'r',
+    text: '',
+    at: 1,
+    raw: '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>',
+  }
+  const picture = { ...resume, id: 'p', attachments: [{ id: 'f', name: 'a.png', mimeType: 'image/png' }] }
+  const rows = [text('a'), resume, { ...resume, id: 'r2' }, picture, text('b')]
+  assert.deepEqual([...closeRows(rows, rows)], ['r', 'r2'])
+})

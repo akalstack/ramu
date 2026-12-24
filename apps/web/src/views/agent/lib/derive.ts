@@ -51,6 +51,7 @@ export const toolResultsOf = (events: AgentEvent[]) =>
  * A finished goal stays in the turn where it completed, after that turn's answer: the last turn that began before it
  * finished, by turn key. Matched by time rather than by the last message sent, because a goal often finishes in a
  * continuation turn that no message starts, or after a message steered into a running turn, which starts none.
+ * One from before every turn read so far belongs to the first of them, never under the newest.
  */
 export function completedGoalsByTurn(
   events: AgentEvent[],
@@ -62,7 +63,7 @@ export function completedGoalsByTurn(
     if (event.kind !== 'goal' || event.goal?.status !== 'completed' || seen.has(event.goal.id)) continue
     seen.add(event.goal.id)
     const at = event.at ?? event.goal.updatedAt
-    const turn = turns.findLast((entry) => entry.startedAt !== undefined && entry.startedAt <= at) ?? turns.at(-1)
+    const turn = turns.findLast((entry) => entry.startedAt !== undefined && entry.startedAt <= at) ?? turns[0]
     if (turn) byTurn.set(turn.key, [...(byTurn.get(turn.key) ?? []), event.goal])
   }
   return byTurn

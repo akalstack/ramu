@@ -1,5 +1,6 @@
-import { distinctReviews, turnChanges } from '@ramu/shared/review/reviewGroups'
+import { reviewsByTurn, turnChanges } from '@ramu/shared/review/reviewGroups'
 import type { ChangeReview } from '@ramu/shared/types'
+import { insertRows, turnPlaces } from './turnPlaces'
 import type { TranscriptItem } from './types'
 
 type ChangesItem = Extract<TranscriptItem, { kind: 'changes' }>
@@ -30,55 +31,30 @@ export function changesItem(reviews: readonly ChangeReview[]): ChangesItem {
 }
 
 /**
- * Places a session's finished reviews at the end of the turn they recorded, like desktop `reviewsByTurn`: just before
- * the first message sent after a review's last event, or at the end of the transcript. Reviews that end at the same
- * place, such as a long turn that went on by itself, share one card. While the thread is still at work its last turn's
- * changes wait until it is done, as on the desktop.
+ * Places a session's finished reviews at the end of the work they recorded, by the rule the desktop uses
+ * (`reviewsByTurn`). Reviews that end at the same place, such as a long turn that went on by itself, share one card. One
+ * whose turn is not in the thread, because it was cleared away or is not read yet, has no card. While the thread is
+ * still at work its last turn's changes wait until it is done, as on the desktop.
  */
 export function withChangeCards(
-  items: TranscriptItem[],
+  rows: TranscriptItem[],
   reviews: readonly ChangeReview[],
   sessionId: string | null | undefined,
-  working = false,
+  working: boolean,
+  /** The thread's items the rows were folded from. */
+  items: readonly TranscriptItem[],
 ): TranscriptItem[] {
-  const ready = distinctReviews(
-    reviews.filter((review) => review.sessionId === sessionId && review.state === 'ready' && review.files.length > 0),
-  )
-  if (!ready.length) return items
-  // The messages with a sequence number, each with the highest number up to it: the first message numbered after a
-  // review is the first whose running highest is, which a binary search finds, so a long thread with many reviews is
-  // not read once per review.
-  const places: number[] = []
-  const highest: number[] = []
-  items.forEach((item, index) => {
-    if (item.kind !== 'user' || item.seq === undefined) return
-    places.push(index)
-    highest.push(Math.max(item.seq, highest.at(-1) ?? -Infinity))
-  })
-  const slots = new Map<number, ChangeReview[]>()
-  for (const review of ready) {
-    const end = review.endSeq ?? Infinity
-    let low = 0
-    let high = highest.length
-    while (low < high) {
-      const middle = (low + high) >> 1
-      if (highest[middle]! > end) high = middle
-      else low = middle + 1
+  if (!sessionId || !reviews.some((review) => review.sessionId === sessionId && review.files.length > 0)) return rows
+  const places = turnPlaces(items, rows)
+  const slots = new Map<number | null, ChangeReview[]>()
+  for (const [key, turn] of reviewsByTurn([...reviews], sessionId, places.turns))
+    for (const review of turn) {
+      const at = places.before(key, review.endSeq ?? Infinity)
+      if (at === null && working) continue
+      slots.set(at, [...(slots.get(at) ?? []), review])
     }
-    const next = low < places.length ? places[low]! : -1
-    if (next < 0 && working) continue
-    const at = next < 0 ? items.length : next
-    slots.set(at, [...(slots.get(at) ?? []), review])
-  }
-  const out: TranscriptItem[] = []
-  items.forEach((item, index) => {
-    const turn = slots.get(index)
-    if (turn) out.push(cardFor(turn))
-    out.push(item)
-  })
-  const last = slots.get(items.length)
-  if (last) out.push(cardFor(last))
-  return out
+  if (!slots.size) return rows
+  return insertRows(rows, new Map([...slots].map(([at, turn]) => [at, [cardFor(turn)]])))
 }
 
 /**

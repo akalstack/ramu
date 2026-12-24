@@ -539,6 +539,7 @@ function load(file, os, given = {}, globals = {}) {
         }
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
+      if (id.endsWith('/runtime/eventRows')) return appModule('runtime/eventRows')
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
       if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
       if (id.endsWith('/runtime/threadProjects')) return appModule('runtime/threadProjects')

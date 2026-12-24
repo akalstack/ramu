@@ -188,6 +188,8 @@ import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../componen
 import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
+import { userMessageShown } from '@ramu/shared/chat/messageShown'
+import { isResumePrompt, RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
 import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker } from '@ramu/shared/chat/steerRows'
 import { QUEUE_HANDOVER_MS, forgetQueued, inQueueTray, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
@@ -229,7 +231,11 @@ const CloseRows = createContext<ReadonlySet<string>>(new Set())
 const StepRows = createContext<ReadonlySet<string>>(new Set())
 
 function RowSeparator({ leadingItem }: { leadingItem: ListRow }) {
-  const close = useContext(CloseRows).has(leadingItem.id)
+  // One on its way that draws nothing, such as Continue, leaves no gap either.
+  const unseen =
+    leadingItem.kind === 'pending' &&
+    !userMessageShown({ text: leadingItem.outbox.text, attachments: leadingItem.outbox.files })
+  const close = useContext(CloseRows).has(leadingItem.id) || unseen
   const step = useContext(StepRows).has(leadingItem.id)
   return <View style={{ height: close ? 0 : step ? space.s : space.l }} />
 }
@@ -2866,12 +2872,15 @@ function ChatView({
                                   }
                                 : stopped
                                   ? () => {
-                                      followSend()
-                                      void store.send(
-                                        chat.id,
-                                        '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>',
-                                        'steer',
+                                      // Tapped again before the host answers, it is still the one request.
+                                      if (
+                                        latestStore.current.outbox.some(
+                                          (sent) => sent.chatId === chat.id && isResumePrompt(sent.text),
+                                        )
                                       )
+                                        return
+                                      followSend()
+                                      void store.send(chat.id, RESUME_PROMPT, 'steer')
                                     }
                                   : undefined
                             }

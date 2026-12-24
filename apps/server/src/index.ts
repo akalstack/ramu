@@ -2583,7 +2583,11 @@ learning.sharedSkills = ({ projectId, provider, accountId, cwd }) => {
   })
 }
 agents.sessionCheckpoint = (id) => learning.checkpoint(id)
-agents.onRewound = (sessionId, seq) => send('agent:rewound', { sessionId, seq })
+agents.onRewound = (sessionId, seq) => {
+  reviews.conversationCut(sessionId)
+  learning.conversationCut(sessionId)
+  send('agent:rewound', { sessionId, seq })
+}
 agents.learningInstructions = () => learning.instructions()
 const projectOf = (session: AgentSessionInfo) => {
   try {

@@ -1089,3 +1089,39 @@ describe('learned skills while they are used', () => {
     expect(prompt).toContain('usedSkills')
   })
 })
+
+describe('a cleared conversation', () => {
+  const event = (seq: number, value: AgentEvent) =>
+    db.prepare("INSERT INTO agent_events (session_id, seq, event) VALUES ('s', ?, ?)").run(seq, JSON.stringify(value))
+
+  it('leaves what was learned without a place in it, still to undo, and learns from the turns after it', async () => {
+    trace.forEach((entry, at) => event(at + 1, entry))
+    await service.tick(true)
+    const waiting = service.jobs()[0]!
+    expect(waiting).toMatchObject({ status: 'pending', seq: trace.length })
+    // A clear removes the events and the summary of them, then tells the services.
+    db.exec('DELETE FROM agent_events; DELETE FROM session_checkpoints')
+    service.conversationCut('s')
+    expect(service.jobs()[0]!.seq).toBeLessThan(0)
+    // Applying it saves the notes, and no summary of the cleared conversation for the next session to be handed.
+    service.apply(waiting.id)
+    expect(service.jobs()[0]).toMatchObject({ status: 'applied', id: waiting.id })
+    expect(service.checkpoint('s')).toBeNull()
+    // The next turn ends on the same event number, which was taken before.
+    trace.forEach((entry, at) => event(at + 1, entry))
+    await service.tick(true)
+    expect(service.jobs().map((job) => job.seq > 0)).toEqual([true, false])
+    service.undo(waiting.id)
+    expect(service.jobs().find((job) => job.id === waiting.id)?.status).toBe('undone')
+  })
+
+  it('drops a review not made yet, whose events are gone, and keeps those of the turns that stay', async () => {
+    trace.forEach((entry, at) => event(at + 1, entry))
+    service.enqueue('s')
+    service.conversationCut('s')
+    expect(service.jobs()).toHaveLength(1)
+    db.exec('DELETE FROM agent_events WHERE seq > 2')
+    service.conversationCut('s')
+    expect(service.jobs()).toEqual([])
+  })
+})

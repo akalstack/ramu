@@ -111,6 +111,7 @@ export interface LearningJob {
   id: string
   sessionId: string
   projectId: string | null
+  /** The event it learned from; zero or less once that event is gone, so it has no place in the conversation. */
   seq: number
   /**
    * `pending` waits for the person. In Save automatically a review is applied straight away, new skills included, and

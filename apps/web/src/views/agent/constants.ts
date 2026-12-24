@@ -7,5 +7,3 @@ export const NEAR_BOTTOM_PX = 80
 
 /** Turns drawn at a time; a chat can have hundreds. */
 export const TURN_PAGE = 20
-/** Sent when you resume a stopped turn. The visible part is empty, so it never shows as a chat message. */
-export const RESUME_PROMPT = '\n\n<ramu-context>\nContinue where you left off.\n</ramu-context>'

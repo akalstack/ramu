@@ -806,6 +806,22 @@ export class ReviewService {
     const id = await this.begin(session.taskId, session, sameRoots ? known!.files : undefined)
     this.bind(id, sessionId)
   }
+  /**
+   * A thread's conversation was cleared or rewound, so its next events take the numbers of the removed ones. The turns
+   * it lost give up their place in it, or their changes would be counted under the newest message; one that began before
+   * the cut keeps what is left of it. The review itself stays, with its files, comments and undo.
+   */
+  conversationCut(sessionId: string): void {
+    const { last } = this.db
+      .prepare('SELECT COALESCE(MAX(seq), 0) AS last FROM agent_events WHERE session_id = ?')
+      .get(sessionId) as { last: number }
+    for (const { id, state, startSeq = 0, endSeq = 0 } of this.stored(sessionId)) {
+      // A first turn still being recorded has no end yet, and began at 0 like the conversation after it.
+      if (Math.max(startSeq, endSeq) <= last && !(state === 'recording' && !last)) continue
+      const review = this.get(id)
+      this.update(startSeq < last ? { ...review, endSeq: last } : { ...review, startSeq: 0, endSeq: 0 })
+    }
+  }
   async complete(
     sessionId: string,
     captured?: (capture: { roots: ReviewData['roots']; files: SnapshotFile[] }) => void,
@@ -903,12 +919,14 @@ export class ReviewService {
           }
           const counted = await reviewLineStats(changed, this.root).catch(() => changed)
           await this.ledger.settled()
+          const latest = this.get(review.id)
           this.update({
-            ...this.get(review.id),
+            ...latest,
             roots,
             state: 'ready',
             ...this.byWriter(review, counted),
-            endSeq,
+            // An end set while it was recorded means its conversation was cut there.
+            endSeq: latest.endSeq ?? endSeq,
           } as ReviewData)
           rmSync(join(this.root, `${review.id}.gz`), { force: true })
         } catch (error) {

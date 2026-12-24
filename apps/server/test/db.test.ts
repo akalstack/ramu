@@ -30,7 +30,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -203,7 +203,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -275,7 +275,7 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
 })
@@ -327,7 +327,7 @@ it('records who archived a thread on a profile made before that was recorded', (
     archivedBy: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
 })
 
 it('keeps review summaries apart from file contents, dropping one whose review is rewritten', () => {
@@ -348,7 +348,7 @@ it('keeps review summaries apart from file contents, dropping one whose review i
   db.exec("INSERT INTO change_review_summaries VALUES ('r', '{}'); DELETE FROM change_reviews WHERE id = 'r'")
   expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
   db.close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
 })
 
 it('adds when a review lost its contents to an older profile, keeping its reviews', () => {
@@ -364,7 +364,7 @@ it('adds when a review lost its contents to an older profile, keeping its review
     removed: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
 })
 
 it('makes new profiles return free space in steps', () => {
@@ -465,7 +465,7 @@ it('upgrades a profile whose saved bodies file has no table yet', () => {
   bodies.close()
 
   openDb(path).close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
 })
 
 it('clears the standing follows of an older profile, keeping the ones a follow-up still waits on', () => {
@@ -486,7 +486,7 @@ it('clears the standing follows of an older profile, keeping the ones a follow-u
   // Follow-ups are gone since: the upgrade drops what was stored of them.
   expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'chat_follow%'").all()).toEqual([])
   db.close()
-  expect(versionOf(path)).toBe(2026)
+  expect(versionOf(path)).toBe(2027)
 })
 
 it('takes the account sign-in and backup key out of an upgraded profile and its kept 1.x copy, and out of both files', () => {
@@ -512,4 +512,54 @@ it('takes the account sign-in and backup key out of an upgraded profile and its 
     db.close()
     expect(readFileSync(file, 'latin1')).not.toContain(secret)
   }
+})
+
+it('takes the place in the conversation from what was recorded about events a clear removed', () => {
+  const path = profile()
+  const old = openDb(path)
+  old.exec(
+    `INSERT INTO projects(id,name,created_at) VALUES ('p','Project',1);
+INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES ('t','p','Chat','current','idle',1);
+INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES ('s','t','codex','/tmp','idle',1);
+INSERT INTO app_state (key, value) VALUES ('chat-cleared:t', '1000');`,
+  )
+  // The chat as it is now, its events numbered from 1 again since it was cleared at 1000.
+  for (let seq = 1; seq <= 20; seq++)
+    old
+      .prepare("INSERT INTO agent_events (session_id, seq, event) VALUES ('s', ?, ?)")
+      .run(seq, JSON.stringify({ kind: 'text', text: 'x', at: 1000 + seq }))
+  const learned = (id: string, seq: number, createdAt: number) =>
+    old
+      .prepare('INSERT INTO learning_jobs VALUES (?, ?, ?, ?)')
+      .run(id, 's', seq, JSON.stringify({ id, sessionId: 's', seq, createdAt }))
+  learned('past', 800, 900)
+  learned('same-number', 5, 500)
+  learned('current', 20, 1025)
+  const changed = (id: string, startSeq: number, endSeq: number, at: number) =>
+    old
+      .prepare(
+        "INSERT INTO change_reviews (id, task_id, session_id, state, data, created_at) VALUES (?, 't', 's', 'ready', ?, ?)",
+      )
+      .run(id, JSON.stringify({ id, startSeq, endSeq, files: [] }), at)
+  changed('past', 700, 800, 900)
+  changed('same-number', 0, 5, 500)
+  changed('current', 0, 20, 1001)
+  old.exec('PRAGMA user_version = 2026')
+  old.close()
+  const db = openDb(path)
+  const places = (table: string, field: string) =>
+    Object.fromEntries(
+      (
+        db.prepare(`SELECT id, json_extract(data, '$.${field}') AS place FROM ${table}`).all() as {
+          id: string
+          place: number
+        }[]
+      ).map(({ id, place }) => [id, place]),
+    )
+  const jobs = places('learning_jobs', 'seq')
+  expect(jobs.current).toBe(20)
+  expect(jobs.past).toBeLessThan(0)
+  expect(jobs['same-number']).toBeLessThan(0)
+  expect(places('change_reviews', 'endSeq')).toEqual({ past: 0, 'same-number': 0, current: 20 })
+  db.close()
 })

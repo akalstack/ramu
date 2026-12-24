@@ -27,6 +27,8 @@ import { TurnRunning, TurnSummary } from './TurnSummary'
 import { turnThinking } from '../lib/turnThinking'
 import { useElapsed } from '../hooks/useElapsed'
 import { useLiveSteps } from '../hooks/useLiveSteps'
+import { partAfter } from '@ramu/shared/chat/turnContinuations'
+import { turnSequences } from '../lib/derive'
 import { turnParts } from '../lib/turns'
 import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, summaryKey } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
@@ -108,7 +110,14 @@ function TranscriptBlock({
     }
   }, [event, claimArrival])
   return (
-    <div ref={row} data-block-index={index} data-step={step ? '' : undefined} data-quiet={quiet ? '' : undefined}>
+    // A block with nothing to draw, such as a message meant for the agent alone, leaves no gap either.
+    <div
+      ref={row}
+      className="empty:hidden"
+      data-block-index={index}
+      data-step={step ? '' : undefined}
+      data-quiet={quiet ? '' : undefined}
+    >
       {children ??
         // The asking thread's own row above shows it.
         (ctx.reports.asked.has(b) ? null : b.kind === 'tools' ? (
@@ -439,13 +448,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const shownReviews = isLast && (running || resumed) ? undefined : reviews
   // A review belongs where its work ended: before the first message steered in after it, as on the phone. Pinned to
   // the turn's end it slid down under everything a later steer started.
-  const reviewPart = (review: TurnReview) => {
-    const at = parts.findIndex((part) => {
-      const seq = part.steer?.kind === 'event' ? ctx.eventSequences.get(part.steer.event) : undefined
-      return seq !== undefined && review.endSeq !== undefined && seq > review.endSeq
-    })
-    return at < 0 ? parts.length : at
-  }
+  const heads = parts.map((part) =>
+    part.steer?.kind === 'event' ? ctx.eventSequences.get(part.steer.event) : undefined,
+  )
+  const reviewPart = (review: TurnReview) => partAfter(heads, review.endSeq ?? Infinity)
   const steerKey = (block: Block) => {
     const seq = block.kind === 'event' ? ctx.eventSequences.get(block.event) : undefined
     return ctx.steerKeys?.get(String(seq)) ?? blockIndex(block, blocks)
@@ -455,6 +461,15 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     const shown = shownReviews?.filter((review) => reviewPart(review) === index) ?? []
     return shown.length ? <TurnChanges key={shown.map((review) => review.id).join(',')} reviews={shown} /> : null
   }
+  // What was learned from work that ended before a later steer stays above that steer; the rest waits for the turn's end.
+  const partLearning = (index: number) => (
+    <TurnLearning
+      sessionId={ctx.sessionId}
+      sequences={turnSequences(turn, ctx.eventSequences)}
+      here={(seq) => partAfter(heads, seq) === index}
+      readOnly={ctx.readOnly}
+    />
+  )
   // The steps a part of a turn at work shows: its older ones in one line, then the open ones.
   const renderLive = ({ items, live: steps }: { items: Block[]; live: Block[] }) => {
     const { folded: past, kept: held } = foldSteps(
@@ -534,6 +549,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               }
             >
               {partChanges(index)}
+              {part.steer && partLearning(index)}
               {part.steer && renderBlock(part.steer)}
               {/* With the work hidden a turn with no notes keeps only its summary line, with nothing to open. */}
               {workHidden && first && !notes.size && <TurnRunning label={label} />}
@@ -594,14 +610,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       {finished && !resumed && (
         <TurnMemory user={turn.user} items={turn.items} results={ctx.results} readOnly={ctx.readOnly} />
       )}
-      {turn.ended && (
-        <TurnLearning
-          sessionId={ctx.sessionId}
-          items={turn.items}
-          sequences={ctx.eventSequences}
-          readOnly={ctx.readOnly}
-        />
-      )}
+      {turn.ended && partLearning(parts.length)}
       {completedGoals?.map((done) => (
         <GoalDone key={done.id} goal={done} onOpenGoal={ctx.onOpenGoal} />
       ))}
