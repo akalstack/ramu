@@ -1,6 +1,7 @@
 import type { ForgeService, PullRequestSummary, ReviewVerdict } from './types'
 import { supportsPullRequest, VERDICT_CAPABILITY } from './pullRequestSupport'
 import { awaitsReview, isApproval, pullRequestStatusOf, type PullRequestNextStep } from './pullRequestState'
+import { repliedText, reviewTurn } from './pullRequestAnswers'
 import { pullRequestWaitingLine } from './pullRequests'
 
 export type ReadinessTone = 'ok' | 'warn' | 'bad' | 'muted'
@@ -44,6 +45,15 @@ function reviewReadiness(pr: PullRequestSummary, t: Translate): ReadinessRow {
       ? t('Changes requested by {0}', { 0: names(pr.changesRequestedBy) })
       : t('Changes requested')
     const approved = approvedBy.length ? t('approved by {0}', { 0: names(approvedBy) }) : ''
+    const { waitingOn } = reviewTurn(pr)
+    if (waitingOn && mine) {
+      const { label, values } = repliedText(waitingOn)
+      // Answering does not lift the request: only the reviewer does, so what still holds is said beside it.
+      const held =
+        pr.mergeable === 'blocked' ? 'requested changes still hold the merge' : 'requested changes still stand'
+      return row('muted', [t(label, values), t(held), approved].filter(Boolean).join(' · '))
+    }
+    if (waitingOn) return row('muted', [by, t('its author replied'), approved].filter(Boolean).join(' · '))
     return row(mine ? 'warn' : 'muted', [by, approved].filter(Boolean).join(' · '))
   }
   if (pullRequestStatusOf({ pr, stage: 'review-required' }).key === 'needs-review')
@@ -82,13 +92,23 @@ export function pullRequestReadiness(pr: PullRequestSummary, openThreads: number
   else if (pr.mergeable === 'behind')
     rows.push({ key: 'merge', tone: mine ? 'warn' : 'muted', text: t('Behind its base branch') })
   else if (pr.mergeable === 'clean') rows.push({ key: 'merge', tone: 'ok', text: t('No conflicts') })
-  if (openThreads)
+  if (openThreads) {
+    const turn = reviewTurn({ ...pr, openThreads })
     rows.push({
       key: 'conversations',
-      tone: mine ? 'warn' : 'muted',
-      text: openThreads === 1 ? t('1 unresolved conversation') : t('{0} unresolved conversations', { 0: openThreads }),
+      tone: mine && turn.left ? 'warn' : 'muted',
+      text:
+        turn.left && turn.left < openThreads
+          ? t('{0} of {1} open conversations left to answer', { 0: turn.left, 1: openThreads })
+          : !turn.left && turn.waitingOn
+            ? openThreads === 1
+              ? t('1 open conversation, answered')
+              : t('{0} open conversations, all answered', { 0: openThreads })
+            : openThreads === 1
+              ? t('1 unresolved conversation')
+              : t('{0} unresolved conversations', { 0: openThreads }),
     })
-  else rows.push({ key: 'conversations', tone: 'ok', text: t('No open conversations') })
+  } else rows.push({ key: 'conversations', tone: 'ok', text: t('No open conversations') })
   const open = rows.filter((row) => row.tone !== 'ok')
   // A service says "blocked" while checks or review hold it too, so it is news only when nothing else explains it.
   if (pr.mergeable === 'blocked' && !open.length)
@@ -116,6 +136,17 @@ export const READINESS_ACTION: Partial<Record<PullRequestNextStep, string>> = {
  */
 export const OUTSIDE_REVIEW_NOTE =
   'The agent reviews it in its own worktree with Allow edits, so it asks before running commands where the provider supports it. Nothing is posted until you send the review.'
+
+/**
+ * The reviewers to offer asking again once the author has answered everything: those not asked already, on a service
+ * whose API asks a second time. Nothing is sent until the person chooses it.
+ */
+export function reviewersToAskAgain(service: ForgeService, pr: PullRequestSummary): string[] {
+  if (pr.state !== 'open' || pr.group !== 'mine' || !supportsPullRequest(service, 're-request-review')) return []
+  // Azure DevOps lists its reviewers whether or not they answered; asking one again clears their vote.
+  const asked = service === 'azure' ? [] : pr.requestedReviewers.map((name) => name.toLowerCase())
+  return (reviewTurn(pr).waitingOn ?? []).filter((name) => !asked.includes(name.toLowerCase()))
+}
 
 /** What a waiting step says instead of offering an action. */
 export const READINESS_WAITING: Partial<Record<PullRequestNextStep, string>> = {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionInfo, PullRequestThread } from '@ramu/shared/types'
+import { reviewAnswers } from '@ramu/shared/pullRequestAnswers'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
@@ -133,6 +134,29 @@ describe('drafted review replies', () => {
     expect(resolveThread).toHaveBeenCalledWith('/repo', URL, 't1')
     expect(result).toMatchObject({ pushed: true, posted: 1, failed: [] })
     expect(drafts.get(URL)).toBeNull()
+  })
+
+  it('hands on the threads with the replies in place, so rows say replied before the service is read again', async () => {
+    vi.mocked(pullRequestStatus).mockResolvedValue({
+      availability: 'ready',
+      pullRequest: { state: 'open', url: URL, author: 'me' } as never,
+    })
+    drafts.answered = vi.fn()
+    // One that posts replies one by one, so one can fail alone.
+    vi.mocked(serviceOf).mockResolvedValue('bitbucket')
+    const batch = round()
+    batch.drafts[1] = { threadId: 't2', outcome: 'question', reply: 'Which one?', commit: null } as never
+    ws.setAppState('pull-request-drafts', [batch])
+    vi.mocked(replyToThread).mockImplementation(async (_cwd, _url, threadId) => {
+      if (threadId === 't2') throw new Error('No network')
+      return 'posted'
+    })
+    const input = { push: false, resolveFixed: false, requestReview: false, edits: [] }
+    await drafts.sendReplies(batch.id, input)
+    const [repoId, url, after, author] = vi.mocked(drafts.answered).mock.calls[0]!
+    expect([repoId, url, author]).toEqual(['repo', URL, 'me'])
+    // One reply failed, so that thread still needs its author.
+    expect(reviewAnswers(after, author)).toMatchObject({ waiting: 1, on: ['ana'] })
   })
 
   it('posts nothing when the push fails', async () => {

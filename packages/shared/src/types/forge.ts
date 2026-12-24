@@ -60,6 +60,8 @@ export interface PullRequestWatchStatus {
     /** The day's rounds are spent; new comments wait until the person asks or the day passes. */
     paused: boolean
   }
+  /** Where its review stands as the host last read it, watched or not; absent before a read and on older hosts. */
+  review?: PullRequestReviewFacts
 }
 
 /** A hosting service with its own adapter. */
@@ -225,6 +227,22 @@ export interface PullRequestAssignee {
   avatarUrl?: string
 }
 
+/** Where a pull request's open conversations stand between its author and its reviewers; see `reviewAnswers`. */
+export interface PullRequestAnswers {
+  /** Open conversations whose newest comment is not the author's. */
+  waiting: number
+  /** People whose open conversations the author answered last. */
+  on: string[]
+  /** When the author last replied; absent when they never did. */
+  repliedAt?: number
+}
+
+/** What a pull request's list says of its review, for a view that read the pull request alone. */
+export type PullRequestReviewFacts = Pick<
+  PullRequestSummary,
+  'reviewDecision' | 'openThreads' | 'answers' | 'changesRequestedAt' | 'changesRequestedBy'
+>
+
 /** One row of a repository's pull request list. */
 export interface PullRequestSummary {
   number: number
@@ -254,6 +272,15 @@ export interface PullRequestSummary {
   approvedBy?: string[]
   /** Reviewers whose latest review requests changes, where the service lists them. */
   changesRequestedBy?: string[]
+  /** When the changes still asked for were last requested, where the service says. */
+  changesRequestedAt?: number
+  /**
+   * When someone other than the author last reviewed or answered in a thread, without approving. Given where the list
+   * does not read the threads themselves (GitHub), so answers read earlier are known to be out of date.
+   */
+  lastReviewAt?: number
+  /** Whose turn its conversations are, once something read them; see `reviewTurn`. */
+  answers?: PullRequestAnswers
   /** The person's own latest sent review and any post-review activity, where the service reports it. */
   viewerReview?: PullRequestViewerReview
   /** What it still waits on people for; see `PullRequestWaiting`. */
@@ -414,6 +441,8 @@ export interface TaskPullRequest {
   prepared?: { kind: 'replies'; count: number } | { kind: 'review' }
   /** What it waits on people for, when its stage is waiting on review or on requested changes. */
   waiting?: PullRequestWaiting
+  /** The reviewers its author answered and now waits on; absent while something needs the author. */
+  replied?: string[]
   /**
    * How many other pull requests this thread links, when more than one. Absent on a thread with one and on older
    * hosts, so an app reads absent as none.
@@ -608,6 +637,11 @@ export interface PullRequestThread {
   originalLine?: number | null
   /** The commit it was written on, where the service says, so an outdated thread can be found in today's file. */
   originalCommit?: string
+  /**
+   * For a comment the service gives no thread, such as a review's own text: when the author last wrote anything on the
+   * pull request, which answers it. One that asks for nothing, such as an approval, is answered when it was written.
+   */
+  answeredAt?: number
   comments: PullRequestComment[]
 }
 
@@ -684,6 +718,7 @@ export type PullRequestCapability =
   | 'delete-comment'
   | 'reactions'
   | 'reviewers'
+  | 're-request-review'
   | 'remove-reviewers'
   | 'labels'
   | 'assignees'

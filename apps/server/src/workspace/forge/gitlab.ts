@@ -1,6 +1,7 @@
 // GitLab merge requests, pipelines and issues through the REST API (v4), with a token saved in Settings, the user's
 // own `glab` sign-in or a `GITLAB_TOKEN`. Like github.ts, Git runs with argument arrays only; the token is sent only to the project's origin.
 import type { CiJob } from '@ramu/shared/ciOutage'
+import { reviewAnswers } from '@ramu/shared/pullRequestAnswers'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type { ForgeTrackerIssue, ForgeTrackerRead } from './trackerIssues'
 import { execFile } from 'node:child_process'
@@ -1370,6 +1371,8 @@ function gitlabViewerReviewFromParts(
   return gitlabViewerReview(discussions, viewer, { approvedBy, changesRequestedBy, reviewerState })
 }
 
+const asAuthor = (username: string | null) => (username ? { author: { username } } : {})
+
 /** What a list row lacks: the head pipeline's state, whether it is approved, and its unresolved threads. */
 export async function mergeRequestDetails(
   a: Access,
@@ -1401,6 +1404,18 @@ export async function mergeRequestDetails(
     discussions && viewer && row?.group !== 'mine'
       ? gitlabViewerReviewFromParts(discussions, viewer, approvals, reviewers)
       : undefined
+  const changesRequestedAt = Math.max(
+    0,
+    ...(discussions ?? [])
+      .flatMap((discussion) => discussion.notes)
+      .filter(
+        (note) =>
+          note.system &&
+          /^requested changes$/i.test(note.body.trim().split('\n')[0]?.trim() ?? '') &&
+          changesRequestedBy.some((name) => name.toLowerCase() === note.author?.username?.toLowerCase()),
+      )
+      .map((note) => noteTime(note.created_at)),
+  )
   const details: Partial<PullRequestSummary> = {
     checks: pipeline ? checksRollup([{ state: jobState({ status: pipeline, allow_failure: false }) }]) : null,
     reviewDecision: changesRequestedBy.length
@@ -1408,6 +1423,7 @@ export async function mergeRequestDetails(
       : reviewDecision(one.detailed_merge_status, approvedBySomeone(approvals)),
     ...(approvals ? { approvedBy } : {}),
     ...(reviewers ? { changesRequestedBy } : {}),
+    ...(changesRequestedAt ? { changesRequestedAt } : {}),
     ...(viewerReview ? { viewerReview } : {}),
     ...(discussions
       ? {
@@ -1415,6 +1431,9 @@ export async function mergeRequestDetails(
             const first = discussion.notes.find((note) => !note.system)
             return first?.resolvable && !first.resolved
           }).length,
+          ...(row
+            ? { answers: reviewAnswers(parseDiscussions(discussions, asAuthor(row.author), new Set()), row.author) }
+            : {}),
         }
       : {}),
   }
@@ -1813,6 +1832,8 @@ interface RawDiscussionNote {
 
 interface RawDiscussion {
   id: string
+  /** A comment on its own, with no thread under it. */
+  individual_note?: boolean
   notes: RawDiscussionNote[]
 }
 
@@ -1905,13 +1926,21 @@ const isBotName = (name: string) => /(?:^|_)bot(?:_|\d|$)|\[bot\]$/i.test(name)
  */
 export function parseDiscussions(
   discussions: RawDiscussion[],
-  mr: Pick<RawListMergeRequest, 'author' | 'reviewers'>,
+  mr: Pick<RawListMergeRequest, 'reviewers'> & { author?: (Partial<RawUser> & Pick<RawUser, 'username'>) | null },
   developers: Set<number>,
 ): PullRequestThread[] {
   const known = new Set(
     [mr.author?.username, ...(mr.reviewers ?? []).map((reviewer) => reviewer.username)]
       .filter((name): name is string => !!name)
       .map((name) => name.toLowerCase()),
+  )
+  const author = mr.author?.username.toLowerCase()
+  const authorSpokeAt = Math.max(
+    0,
+    ...discussions
+      .flatMap((discussion) => discussion.notes)
+      .filter((note) => !note.system && !!author && note.author?.username?.toLowerCase() === author)
+      .map((note) => noteTime(note.created_at)),
   )
   return discussions.flatMap((discussion) => {
     const notes = discussion.notes.filter((note) => !note.system)
@@ -1928,6 +1957,8 @@ export function parseDiscussions(
         ...(first.position?.head_sha ? { originalCommit: first.position.head_sha } : {}),
         resolved: resolvable.length > 0 && resolvable.every((note) => note.resolved),
         resolvable: resolvable.length > 0,
+        // A comment on its own has no thread to answer it in: whatever the author writes next answers it.
+        ...(discussion.individual_note ? { answeredAt: authorSpokeAt } : {}),
         comments: notes.map((note) => {
           const login = note.author?.username ?? null
           const bot = note.author?.bot === true || (!!login && isBotName(login))
