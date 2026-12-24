@@ -1,6 +1,6 @@
 // The one order Needs you lists what waits on the person in, most urgent first, and the one count of it, so the rail
 // badge, the page and a thread's Next waiting always agree, on the desktop and the phone.
-import type { BriefRow } from './needsYou'
+import { isHostRow, type BriefRow } from './needsYou'
 import { adjacentItem } from './navigation'
 import { placeOfReason, type NeedsYouReason } from './needsYouReasons'
 
@@ -75,7 +75,7 @@ export const placesOf = (group: TriageGroup) => NEEDS_YOU_ORDER.filter((place) =
 export function placeOfRow(row: BriefRow): NeedsYouPlace {
   if (row.kind === 'failure') return 'failed'
   if (row.kind === 'pull-request') return 'reviews'
-  if (row.kind === 'low-memory' || row.kind === 'low-disk' || row.kind === 'overloaded') return 'other'
+  if (isHostRow(row)) return 'other'
   switch (row.blocker.kind) {
     case 'question':
       return 'questions'

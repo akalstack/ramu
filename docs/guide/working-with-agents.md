@@ -524,7 +524,7 @@ Only confident matches stop a message: tokens with a known vendor prefix (GitHub
 
 ## Thread titles
 
-A thread is named from its first message, then once more after the first reply. **Rename…** always wins, and **Suggest a name** in its dialog asks Ramu for a new title, which you can keep or edit. A thread's hover card (and the rename dialog) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it.
+A thread is named from its first message, then once more after the first reply. **Rename…** always wins, and **Suggest a name** in its dialog asks Ramu for a new title, which you can keep or edit. A thread's hover card (and the rename dialog) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it. The hover card also names the thread's project, with its icon.
 
 ## Asides and advice
 

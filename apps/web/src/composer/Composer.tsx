@@ -186,6 +186,15 @@ export function Composer({
   })
   const uploading = placing || pendingFiles.running > 0
   const arrivingFiles = pendingFiles.files
+  // A file just added, or one that just failed, is the last in the row: bring it into view when the row scrolls.
+  const filesRef = useRef<HTMLDivElement>(null)
+  const fileCount = attachments.length + arrivingFiles.length
+  const shownFileCount = useRef(fileCount)
+  useEffect(() => {
+    if (fileCount > shownFileCount.current && filesRef.current)
+      filesRef.current.scrollTop = filesRef.current.scrollHeight
+    shownFileCount.current = fileCount
+  }, [fileCount])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
   // Notices about files that did not fit go away on their own.
   useEffect(() => {
@@ -760,7 +769,7 @@ export function Composer({
           />
         )}
         {(chips || hasPinned) && (
-          <div className="composer-chips [&_.comments-chip-wrap]:m-0 [&_.attachment-chip]:min-h-0 [&_.attachment-chip]:h-6 [&_.attachment-chip]:max-w-[180px] [&_.attachment-chip]:rounded-(--radius-s) [&_.attachment-chip]:text-caption [&_.attachment-chip_.attachment-open.file]:gap-[5px] [&_.attachment-chip_.attachment-open.file]:p-[0_9px_0_7px] [&_.attachment-chip_.attachment-open.file]:h-full [&_.attachment-chip_.attachment-open.file]:items-center [&_.attachment-chip_.attachment-open.file]:text-caption [&_.attachment-chip_.attachment-open.file_svg]:w-[13px] [&_.attachment-chip_.attachment-open.file_svg]:h-[13px] [&_.attachment-chip_.attachment-name]:text-caption [&_.comments-chip-x]:w-[18px] [&_.comments-chip-x]:h-[18px] [&_.comments-chip-x]:right-[3px] [&_.comments-chip-x_svg]:w-[11px] [&_.comments-chip-x_svg]:h-[11px] [&_.chip-more]:h-6 [&_.chip-more]:p-[0_8px] [&_.chip-more]:rounded-(--radius-s) [&_.chip-more]:text-caption [&_.comments-chip:hover_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_38px),_transparent_calc(100%_-_12px))] [&_.comments-chip:focus-within_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_38px),_transparent_calc(100%_-_12px))] [&_.attachment-chip_button.comments-chip-x]:w-[18px] [&_.attachment-chip_button.comments-chip-x]:h-[18px] [&_.attachment-chip_button.comments-chip-x]:right-[3px] flex flex-wrap items-center gap-1 m-[0_0_4px]">
+          <div className="composer-chips [&_.comments-chip-wrap]:m-0 [&_.attachment-chip]:min-h-0 [&_.attachment-chip]:h-6 [&_.attachment-chip]:max-w-[180px] [&_.attachment-chip]:rounded-(--radius-s) [&_.attachment-chip]:text-caption [&_.attachment-chip_.attachment-open.file]:gap-[5px] [&_.attachment-chip_.attachment-open.file]:p-[0_9px_0_7px] [&_.attachment-chip_.attachment-open.file]:h-full [&_.attachment-chip_.attachment-open.file]:items-center [&_.attachment-chip_.attachment-open.file]:text-caption [&_.attachment-chip_.attachment-open.file_svg]:w-[13px] [&_.attachment-chip_.attachment-open.file_svg]:h-[13px] [&_.attachment-chip_.attachment-name]:text-caption [&_.comments-chip-x]:w-[18px] [&_.comments-chip-x]:h-[18px] [&_.comments-chip-x]:right-[3px] [&_.comments-chip-x_svg]:w-[11px] [&_.comments-chip-x_svg]:h-[11px] [&_.chip-more]:h-6 [&_.chip-more]:p-[0_8px] [&_.chip-more]:rounded-(--radius-s) [&_.chip-more]:text-caption [&_.comments-chip:hover_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_38px),_transparent_calc(100%_-_12px))] [&_.comments-chip:focus-within_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_38px),_transparent_calc(100%_-_12px))] [&_.attachment-chip_button.comments-chip-x]:w-[18px] [&_.attachment-chip_button.comments-chip-x]:h-[18px] [&_.attachment-chip_button.comments-chip-x]:right-[3px] flex flex-wrap items-center gap-1 mb-2 has-[+.composer-files]:mb-1.5">
             {chips}
             {(showAllChips ? suggestions.pinned : suggestions.pinned.slice(0, CHIPS_SHOWN)).map((file) => (
               <span
@@ -811,19 +820,22 @@ export function Composer({
             )}
           </div>
         )}
-        {(attachments.length > 0 || arrivingFiles.length > 0) && (
-          <Attachments
-            files={attachments}
-            onRemove={(id) => onAttachmentsChange?.(attachments.filter((file) => file.id !== id))}
-            trailing={arrivingFiles.map((file) => (
-              <ArrivingAttachment
-                key={file.key}
-                file={file}
-                onRetry={arrivingSource(file.key) ? () => retryArriving(file.key) : undefined}
-                onRemove={() => removeArriving(file.key)}
-              />
-            ))}
-          />
+        {fileCount > 0 && (
+          // Two rows of pictures at most; more scroll inside, so the files never push the words out of the box.
+          <div ref={filesRef} className="composer-files mb-2 max-h-[118px] overflow-y-auto scroll-fade-y">
+            <Attachments
+              files={attachments}
+              onRemove={(id) => onAttachmentsChange?.(attachments.filter((file) => file.id !== id))}
+              trailing={arrivingFiles.map((file) => (
+                <ArrivingAttachment
+                  key={file.key}
+                  file={file}
+                  onRetry={arrivingSource(file.key) ? () => retryArriving(file.key) : undefined}
+                  onRemove={() => removeArriving(file.key)}
+                />
+              ))}
+            />
+          </div>
         )}
         {viewOnly && (
           <div className="text-muted-foreground small text-caption" role="status">
@@ -1064,7 +1076,7 @@ export function Composer({
               // More files can be added while others are still on their way; each shows its own progress in the row.
               aria-label={t('Attach files')}
               title={t('Attach files')}
-              disabled={viewOnly || attachments.length + arrivingFiles.length >= 10}
+              disabled={viewOnly || fileCount >= 10}
               onClick={() => void importFiles()}
             >
               <Paperclip size={15} />

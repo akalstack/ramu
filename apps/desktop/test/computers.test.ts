@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { RuntimeEndpoint } from '@ramu/contracts'
 import { ComputerRegistry, LOCAL, networkSignature, upgradeWait, type ComputerDeps } from '../src/main/computers'
 import { RemoteServers } from '../src/main/remoteServers'
-import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
+import { deviceProofKey, hostProof, hostSealProof } from '@ramu/shared/hostProof'
 
 const dirs: string[] = []
 
@@ -46,6 +46,7 @@ it('rechecks a verified LAN route as soon as a desktop interface changes', async
   })
   vi.stubGlobal('fetch', fetcher)
   registry.start()
+  await vi.waitFor(() => expect(streams.has('https://studio.example')).toBe(true))
   streams.get('https://studio.example')!('background:connection', { connected: true })
   await vi.advanceTimersByTimeAsync(0)
   expect(servers.get(saved.id)?.url).toBe('https://studio.example')
@@ -601,6 +602,7 @@ it('moves a host paired over plain http to its local network on its own', async 
   servers.setRoutes(saved.id, [lan])
   answeringAs(HOST, 'tok', [lan])
   registry.start()
+  await vi.waitFor(() => expect(streams.has(link)).toBe(true))
   streams.get(link)!('background:connection', { connected: true })
   await vi.advanceTimersByTimeAsync(0)
   expect(servers.get(saved.id)?.url).toBe(lan)
@@ -617,6 +619,7 @@ it('moves a host paired over https to its plain local network on its own, never 
   servers.setRoutes(saved.id, [internet, lan])
   const seen = answeringAs(HOST, 'tok', [internet, lan])
   registry.start()
+  await vi.waitFor(() => expect(streams.has(link)).toBe(true))
   streams.get(link)!('background:connection', { connected: true })
   await vi.advanceTimersByTimeAsync(0)
   expect(servers.get(saved.id)?.url).toBe(lan)
@@ -636,6 +639,7 @@ it('keeps a host on the plain local network picked by hand once it routes on its
   servers.setRoutes(saved.id, [vpn, link])
   answeringAs(HOST, 'tok', [vpn, link])
   registry.start()
+  await vi.waitFor(() => expect(streams.has(lan)).toBe(true))
   streams.get(lan)!('background:connection', { connected: true })
   registry.update(saved.id, { routeMode: 'auto' })
   await vi.advanceTimersByTimeAsync(0)
@@ -653,6 +657,7 @@ it('tries a verified VPN route immediately after a LAN connection drops', async 
   servers.setRoutes(saved.id, [link, vpn])
   answeringAs(HOST, 'tok', [link, vpn])
   registry.start()
+  await vi.waitFor(() => expect(streams.has(lan)).toBe(true))
   streams.get(lan)!('background:connection', { connected: true })
   streams.get(lan)!('background:connection', { connected: false, waiting: 'network' })
   await vi.advanceTimersByTimeAsync(0)
@@ -766,4 +771,140 @@ it('takes a first key for a host paired before, renews its token, and never swap
   expect(servers.renewedAt(paired.id)).toBeNull()
   expect(servers.learnSealKey(paired.id, 'd'.repeat(64))).toBe(false)
   expect(servers.endpoint(paired.id)?.sealKey).toBe('c'.repeat(64))
+})
+
+/** Answers identity checks as the host does since it tells what it takes: sealed only when reached at `outside`. */
+function answeringWithKey(outside: string, home: string, key: string) {
+  const reach = { home: false }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith(home) && !reach.home) throw new Error('not on that network')
+      const challenge = new URL(url).searchParams.get('challenge') ?? ''
+      return Response.json({
+        ok: true,
+        hostId: HOST,
+        proof: hostProof(deviceProofKey('tok'), HOST, challenge),
+        routes: [home],
+        sealKey: key,
+        sealProofs: [hostSealProof(deviceProofKey('tok'), HOST, challenge, key)],
+        ...(url.startsWith(outside) ? { sealedOnly: true } : {}),
+      })
+    }),
+  )
+  return reach
+}
+
+it('sends no token to a host that needs a key it never got, and connects sealed once it is home', async () => {
+  const { servers, streams, registry, deps } = setup()
+  let address = '172.20.10.2'
+  deps.networkInterfaces = () =>
+    ({ en0: [{ family: 'IPv4', address, netmask: '255.255.255.0', internal: false }] }) as unknown as ReturnType<
+      typeof import('node:os').networkInterfaces
+    >
+  const link = 'https://studio.link.ramu.app'
+  const lan = 'http://192.168.1.9:7788'
+  const key = 'c'.repeat(64)
+  const saved = await servers.add(link, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  const reach = answeringWithKey(link, lan, key)
+  registry.start()
+  await vi.waitFor(() => expect(registry.status(saved.id)).toBe('keyMissing'))
+  expect(streams.size).toBe(0)
+  expect(deps.invoke).not.toHaveBeenCalled()
+  // Nothing tries again on its own while the network stays the same.
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(streams.size).toBe(0)
+
+  reach.home = true
+  address = '192.168.1.20'
+  await vi.advanceTimersByTimeAsync(2_000)
+  await vi.waitFor(() => expect(streams.has(lan)).toBe(true))
+  expect(servers.endpoint(saved.id)).toMatchObject({ url: lan, sealKey: key })
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('sends no token to an address that does not prove itself, and tries again until it does', async () => {
+  const { servers, streams, registry } = setup()
+  const lan = 'http://192.168.1.9:7788'
+  const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
+  answeringAs('e'.repeat(32))
+  registry.start()
+  await vi.waitFor(() => expect(registry.status(saved.id)).toBe('offline'))
+  // A host that cannot prove itself at all is not taken for an old one: this pairing knows its host's id.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 404 })),
+  )
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(registry.status(saved.id)).toBe('offline')
+  expect(streams.size).toBe(0)
+
+  answeringAs(HOST)
+  await vi.advanceTimersByTimeAsync(20_000)
+  await vi.waitFor(() => expect(streams.has(lan)).toBe(true))
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('says a host no longer has this device paired without sending it the token', async () => {
+  const { servers, streams, registry } = setup()
+  const saved = await servers.add('http://192.168.1.9:7788', 'Studio', 'tok', Date.now(), undefined, {
+    deviceId: 'dev1',
+    hostId: HOST,
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(null, { status: 401 })),
+  )
+  registry.start()
+  await vi.waitFor(() => expect(registry.status(saved.id)).toBe('rejected'))
+  expect(streams.size).toBe(0)
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('learns the key on the local network before its first connection there', async () => {
+  const { servers, streams, registry } = setup()
+  const lan = 'http://192.168.1.9:7788'
+  const key = 'c'.repeat(64)
+  const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1' })
+  answeringWithKey('https://none.example', lan, key).home = true
+  registry.start()
+  await vi.waitFor(() => expect(streams.has(lan)).toBe(true))
+  expect(servers.endpoint(saved.id)?.sealKey).toBe(key)
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('says a host needs its key, not that the app is old, when an unsealed connection is turned away', async () => {
+  const { servers, streams, registry } = setup()
+  const link = 'https://studio.link.ramu.app'
+  // Paired before pairing gave a device id, so it cannot be asked first.
+  const saved = await servers.add(link, 'Studio', 'tok')
+  answeringWithKey(link, 'http://192.168.1.9:7788', 'c'.repeat(64))
+  registry.start()
+  streams.get(link)!('background:connection', { connected: false, outdated: 'app' })
+  await vi.waitFor(() => expect(registry.status(saved.id)).toBe('keyMissing'))
+  expect(streams.size).toBe(0)
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
+it('keeps the key an SSH pairing brought, and calls the host sealed to it', async () => {
+  const { servers, registry, ssh, deps } = setup()
+  const key = 'c'.repeat(64)
+  ssh.connect.mockResolvedValue({
+    token: 'tok',
+    identity: { deviceId: 'dev1', sealKey: key },
+    url: 'http://127.0.0.1:40000',
+    route: { target: 'me@studio', remote: '127.0.0.1:7788' },
+    release: () => {},
+    discard: () => {},
+  })
+  const paired = await registry.pairSsh('me@studio', 'Studio')
+  expect(servers.endpoint(paired.id)?.sealKey).toBe(key)
+  expect(deps.invoke).toHaveBeenCalledWith(expect.objectContaining({ sealKey: key }), 'background.status')
+  registry.stop()
 })

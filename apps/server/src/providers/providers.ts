@@ -6,9 +6,11 @@ import { stripVTControlCharacters } from 'node:util'
 import {
   AGENT_PROVIDERS,
   providerEnabled,
+  providerName,
   supportsProviderAccounts,
   type AccountLogin,
   type ProviderConfiguration,
+  type LoginMethod,
   type ProviderSignIn,
   type ProviderStatus,
 } from '@ramu/shared/providers/providers'
@@ -25,7 +27,9 @@ import {
   providerAccountHome,
   providerRuntimeHome,
   providerApiKey,
+  grokExecutable,
   providerBinary,
+  setGrokCommand,
   providerEnvironment,
 } from './providerBinaries'
 import type { ProviderApiKeyStore } from './apiKeyStore'
@@ -75,6 +79,9 @@ export function updateFailure(
     ? `CLI update failed: ${said}`
     : 'CLI update failed. Check permissions, network access, and how this CLI was installed.'
 }
+/** Whether a provider can run here: its program is found, or its runtime ships inside Ramu. */
+const available = (provider: AgentProvider, binary: string) =>
+  !!providerAdapter(provider).bundledVersion || !!findExecutable(binary)
 export function providerSetup(
   provider: AgentProvider,
   version: string | null,
@@ -190,11 +197,22 @@ export class ProviderService {
       Object.values(this.preferences().providerBinaries).some((config) => config?.autoUpdate)
     )
   }
-  loginCommand(provider: AgentProvider, config = this.preferences().providerBinaries, remote = false): string | null {
+  loginCommand(
+    provider: AgentProvider,
+    config = this.preferences().providerBinaries,
+    remote = false,
+    method?: LoginMethod,
+  ): string | null {
     const adapter = providerAdapter(provider)
-    const args = (remote && adapter.remoteLoginArgs) || adapter.loginArgs
+    const grok = provider === 'cursor' && method === 'grok-command'
+    const args = grok
+      ? ['login', ...(remote ? ['--device-auth'] : [])]
+      : (remote && adapter.remoteLoginArgs) || adapter.loginArgs
     if (!args) return null
     const id = config[provider]?.accountId || 'default'
+    const binary = grok ? grokExecutable(config) : providerBinary(provider, config)
+    // It connects that way once the command is signed in; until then the login stays as it is.
+    if (grok) setGrokCommand(id, true)
     const env = providerEnvironment(provider, config, id)
     if (id !== 'default') {
       const root = providerAccountHome(provider, id)
@@ -217,7 +235,7 @@ export class ProviderService {
         : process.platform === 'win32'
           ? `Remove-Item ${cleared.map((key) => `Env:${key}`).join(',')} -ErrorAction SilentlyContinue; `
           : `env ${cleared.map((key) => `-u ${key}`).join(' ')} `
-    return `${clean}${assignments}${process.platform === 'win32' ? '& ' : ''}${quote(providerBinary(provider, config))} ${args.join(' ')}`
+    return `${clean}${assignments}${process.platform === 'win32' ? '& ' : ''}${quote(binary)} ${args.join(' ')}`
   }
   /** The plan each login was last seen on, so an upgrade or downgrade is noticed when it happens. */
   private plans = new Map<string, string>()
@@ -287,7 +305,7 @@ export class ProviderService {
     await Promise.all(
       AGENT_PROVIDERS.map(async (provider) => {
         const binary = providerBinary(provider, config)
-        if (!providerEnabled(config, provider) || !findExecutable(binary)) return
+        if (!providerEnabled(config, provider) || !available(provider, binary)) return
         const ids = ['default', ...(config[provider]?.accounts ?? []).map((account) => account.id)]
         await Promise.all(
           ids.map(async (id) => {
@@ -376,7 +394,7 @@ export class ProviderService {
     const config = this.preferences().providerBinaries
     const binary = providerBinary(provider, config)
     const pending = await adapter.signIn({
-      installed: !!findExecutable(binary),
+      installed: available(provider, binary),
       binary,
       accountId,
       env: providerEnvironment(provider, config, accountId),
@@ -387,6 +405,7 @@ export class ProviderService {
       this.pendingSignIns.set(key, pending)
       return { url: pending.url }
     }
+    if (provider === 'cursor') setGrokCommand(accountId, false)
     this.signedIn(provider, accountId)
   }
   /** Finishes a browser sign-in with the code its page showed; `code` null abandons it. */
@@ -431,6 +450,7 @@ export class ProviderService {
       if (!findExecutable(binary)) throw new Error('Install the provider first.')
       await adapter.storeApiKey({ binary, env: providerEnvironment(provider, config, accountId), key })
     } else await keys.set(provider, accountId, variable, key)
+    if (provider === 'cursor' && key) setGrokCommand(accountId, false)
     this.logins.delete(`${provider}:${accountId}`)
     this.statusCache = undefined
     this.onLoginChange?.(provider, accountId)
@@ -453,6 +473,8 @@ export class ProviderService {
   update(provider: AgentProvider, now = false): Promise<ProviderStatus> {
     const pending = this.updating.get(provider)
     if (pending) return pending
+    if (providerAdapter(provider).bundledVersion)
+      return Promise.reject(new Error(`${providerName(provider)} is part of Ramu and updates with it.`))
     // The wait keeps a bad release off a working install; with nothing installed yet there is nothing to protect.
     const installed = !!findExecutable(providerBinary(provider, this.preferences().providerBinaries))
     const waiting = this.preferences().updateWait !== false && !now && installed
@@ -608,11 +630,13 @@ export class ProviderService {
     const statuses = await Promise.all(
       only.map(async (provider): Promise<ProviderStatus> => {
         const binary = providerBinary(provider, config),
-          installed = !!findExecutable(binary)
+          bundled = providerAdapter(provider).bundledVersion,
+          installed = available(provider, binary)
         let version: string | null = null,
           error: string | undefined,
           versionError: string | undefined
-        if (installed) {
+        if (bundled) version = bundled()
+        else if (installed) {
           try {
             version = await providerAdapter(provider).probeVersion(binary, providerEnvironment(provider, config))
             if (!version) versionError = 'The binary did not report a recognizable version.'
@@ -620,8 +644,10 @@ export class ProviderService {
             versionError = String((reason as Error).message)
           }
         }
-        let release = this.releases[provider]
+        // Its updates come with Ramu's own, so a release remembered from when it had a CLI says nothing.
+        let release = bundled ? undefined : this.releases[provider]
         if (
+          !bundled &&
           checkLatest &&
           (force || !release || Date.now() - Date.parse(release.checkedAt) > 24 * 60 * 60 * 1000) &&
           (installed || force)
@@ -679,14 +705,15 @@ export class ProviderService {
             ? `& '${binary.replaceAll("'", "''")}'`
             : `'${binary.replaceAll("'", "'\"'\"'")}'`
         const useBinary = (command: string | null) =>
-          command?.replace(/^(claude|codex|agent|opencode)(?= |$)/, () => quoted) ?? null
+          command?.replace(/^(claude|codex|opencode)(?= |$)/, () => quoted) ?? null
         setup.setupCommand = useBinary(setup.setupCommand)
         setup.updateCommand = useBinary(setup.updateCommand)
         return {
           provider,
           browser: providerAdapter(provider).browser,
-          binary,
+          binary: bundled ? '' : binary,
           installed,
+          ...(bundled ? { bundled: true as const } : {}),
           version,
           enabled: providerEnabled(config, provider),
           ...(signIn ? { signIn } : {}),

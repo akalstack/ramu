@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Pill } from '@/components/tone'
 import { MoreHorizontal, Plus } from '@/icons'
 import type { Computer, Computers as ComputerList, DeviceOs, HostNameInfo } from '@ramu/shared/types'
+import { KEY_MISSING_MESSAGE } from '@ramu/contracts'
 import { osLine } from '@ramu/shared/deviceOs'
 import { looksAutoNamed } from '@ramu/shared/hostLabel'
 import { Button } from '@/components/desktop-button'
@@ -156,6 +157,9 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                       .join(' · ')}
                   </span>
                 </p>
+                {computer.status === 'keyMissing' && (
+                  <p className="m-0 mt-1 text-caption text-muted-foreground">{t(KEY_MISSING_MESSAGE)}</p>
+                )}
               </div>
               <div className="flex flex-none items-center gap-1">
                 {computer.id !== activeHost && (computer.local || computer.status === 'connected') && (
@@ -188,7 +192,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                     {t('Resume')}
                   </Button>
                 )}
-                {!computer.local && computer.status === 'rejected' && (
+                {!computer.local && (computer.status === 'rejected' || computer.status === 'keyMissing') && (
                   <Button variant="secondary" size="sm" disabled={busy} onClick={() => setAdding({ repair: computer })}>
                     {t('Pair again')}
                   </Button>

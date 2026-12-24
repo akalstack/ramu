@@ -25,7 +25,7 @@ import type { SettingEdit, SettingsSnapshot, SharedSetting } from '@ramu/shared/
 /** Where a row's setting lives, as its row says it. The phone's own settings read "This phone". */
 export function rowScopeLabel(path: string, hostName: string, say: Translate): string {
   const scope = settingScope(path)
-  return scope === 'device' ? say('This phone') : scopeLabel(scope, hostName, say)
+  return scope === 'device' ? say('This device') : scopeLabel(scope, hostName, say)
 }
 
 /**

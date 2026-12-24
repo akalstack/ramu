@@ -8,6 +8,7 @@ import {
   RENEW_PATH,
   SOCKET_PATH,
   UPDATE_APP_MESSAGE,
+  type HealthResponse,
 } from '@ramu/contracts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
@@ -17,7 +18,7 @@ import {
   type AdministerBlock,
   type DevicePermission,
 } from '@ramu/shared/devicePermissions'
-import { hostProof } from '@ramu/shared/hostProof'
+import { hostProof, hostSealProof } from '@ramu/shared/hostProof'
 import type { DeviceInfo, DeviceStore } from './devices'
 import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, PAIR_WAIT_PATH } from '@ramu/shared/pairRequest'
 import { PairingError, type PairingRequests } from './pairingRequests'
@@ -192,6 +193,8 @@ export class RemoteAccess {
       pairing?: PairingRequests
       /** This host's sealing key, once read: told to a device as it pairs and as it checks who answers. */
       sealKey?: () => string | null
+      /** A person here is adding a device, or devices may ask to pair: a typed code is then offered the key to travel under. */
+      pairingOpen?: () => boolean
       /** Refuse what arrives from outside this network unsealed, where whoever carries it can read it. */
       sealedOnly?: () => boolean
       /** A device paired with a typed code, so the host can stop advertising itself for pairing. */
@@ -227,16 +230,29 @@ export class RemoteAccess {
       res.setHeader('Vary', 'Origin')
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Ramu-Protocol, X-Ramu-Proof')
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      // A browser hides an answer's time from a page unless told: a device whose clock is off corrects itself by it.
+      res.setHeader('Access-Control-Expose-Headers', 'Date')
     }
     if (req.method === 'OPTIONS') {
       res.writeHead(origin ? 204 : 403).end()
       return
     }
     const path = (req.url ?? '/').split('?')[0]
+    const from = this.options.peer?.(req) ?? { address: req.socket.remoteAddress ?? 'unknown', tunneled: false }
+    const sealed = (req.socket as { sealed?: boolean }).sealed === true
+    // Said where it applies, so a device without the key keeps its code or token to itself instead of being refused.
+    const sealedOnly = from.tunneled && !sealed && this.options.sealedOnly?.() === true
     if (path === '/health' && req.method === 'GET') {
+      const health: HealthResponse = {
+        ok: true,
+        protocol: PROTOCOL_VERSION,
+        // Through a tunnel the key could be swapped on the way, so it is told only on this network.
+        ...(!from.tunneled && this.options.pairingOpen?.() ? this.sealed() : {}),
+        ...(sealedOnly ? { sealedOnly } : {}),
+      }
       res
-        .writeHead(200, { 'Content-Type': 'application/json' })
-        .end(JSON.stringify({ ok: true, protocol: PROTOCOL_VERSION }))
+        .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify(health))
       return
     }
     // A device on another protocol would half work: it is refused where it starts, and told to update. Health and the
@@ -251,7 +267,6 @@ export class RemoteAccess {
     const now = this.options.now?.() ?? Date.now()
     // Bound attacker-controlled keys, and forget inactive peers so a past failure is not a permanent penalty.
     for (const [key, state] of this.failures) if (now - state.updatedAt > 15 * 60_000) this.failures.delete(key)
-    const from = this.options.peer?.(req) ?? { address: req.socket.remoteAddress ?? 'unknown', tunneled: false }
     // Pairing and signed-in requests back off apart: a device still checking with a stale token or a host it was removed
     // from fails on every try, and on the same address (this computer, a home network's router, a tunnel) it would
     // otherwise keep a person with a fresh code from pairing. Wrong codes still back off just as fast on their own.
@@ -264,8 +279,7 @@ export class RemoteAccess {
       res.writeHead(429, { 'Retry-After': String(Math.ceil((limit.until - now) / 1000)) }).end()
       return
     }
-    const sealed = (req.socket as { sealed?: boolean }).sealed === true
-    if (from.tunneled && !sealed && this.options.sealedOnly?.() && carriesToken(path)) {
+    if (sealedOnly && carriesToken(path)) {
       res.writeHead(403, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: SEALED_ONLY_MESSAGE }))
       return
     }
@@ -291,6 +305,7 @@ export class RemoteAccess {
         rejected()
         return
       }
+      const { sealKey } = this.sealed()
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(
         JSON.stringify({
           hostId: this.options.hostId,
@@ -300,7 +315,15 @@ export class RemoteAccess {
             ? { alternates: others.map((other) => hostProof(other, this.options.hostId!, challenge)) }
             : {}),
           routes: this.options.routes?.() ?? [],
-          ...this.sealed(),
+          ...(sealKey
+            ? {
+                sealKey,
+                sealProofs: [key, ...others].map((held) =>
+                  hostSealProof(held, this.options.hostId!, challenge, sealKey),
+                ),
+              }
+            : {}),
+          ...(sealedOnly ? { sealedOnly } : {}),
         }),
       )
       return
@@ -313,7 +336,8 @@ export class RemoteAccess {
       [PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, PAIR_WAIT_PATH].includes(path)
     ) {
       // Pairing by request is for a nearby device. Through a public address anyone on the internet could put a request
-      // in front of the person, so a device out there types a code or asks through the Ramu account instead.
+      // in front of the person, and whoever carries the tunnel could show them a copy of Ramu's page with the right
+      // number, so a device out there uses a pairing link or code, or asks through the Ramu account instead.
       if (from.tunneled) {
         rejected('Pairing requests are accepted only from nearby devices. Enter a pairing code instead.')
         return

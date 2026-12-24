@@ -129,6 +129,10 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
       const low = data?.resources?.lowDisk
       return low ? [{ computerId: id, low }] : []
     }),
+    accountEnded: hosts.flatMap(({ id, data }) => {
+      const at = data?.resources?.accountEndedAt
+      return at ? [{ computerId: id, at }] : []
+    }),
     overloaded: hosts.flatMap(({ id, data }) => {
       const overload = hostCpuCause(data?.resources)
       if (!overload) return []

@@ -14,8 +14,8 @@ export { runtimeNetwork } from './network'
 export { PresenceListener, presenceKey, presenceMessage } from './presence'
 export { RuntimeSocket, type SocketFactory, type SocketState } from './socket'
 export { nodeSealed, nodeSealedSocketFactory, nodeSocketFactory } from './nodeSocket'
-export { sealedRequest, sealedSocketFactory, type ByteSocketFactory, type SealedDevice } from './sealed'
-import { sealedRequest } from './sealed'
+export { hostSealing, sealedRequest, sealedSocketFactory, type ByteSocketFactory, type SealedDevice } from './sealed'
+import { sealedRequest, typedCodeKey } from './sealed'
 import { nodeSealed } from './nodeSocket'
 export { DeviceProver, deviceKey, deviceProver, setDeviceProver, type DeviceKey, type Prover } from './deviceProver'
 import { PROOF_HEADER, deviceProver } from './deviceProver'
@@ -140,24 +140,42 @@ export async function runtimeInvokeRecoverable<M extends string>(
   }
 }
 
-/** Trades a pairing code for this device's own token. Save the token; it is not shown again. */
-export function runtimePair(
+/** `fetch`, failing with the connection's own error code, which says whether another address is worth trying. */
+export const fetchHost: typeof globalThis.fetch = (input, init) =>
+  fetch(input, { redirect: 'error', ...init }).catch((error: unknown) => {
+    const cause = (error as { cause?: unknown }).cause
+    throw cause instanceof Error && 'code' in cause ? cause : error
+  })
+
+/**
+ * Trades a pairing code for this device's own token. Save the token; it is not shown again. `sealKey` in the answer is
+ * the host's key when it may be trusted: the one given here, or one learnt on the person's own network.
+ */
+export async function runtimePair(
   serverUrl: string,
   code: string,
   name?: string,
   kind?: 'host',
-  sealKey?: string,
+  knownKey?: string,
 ): Promise<PairResponse> {
-  if (sealKey)
-    return sealedRequest(`${parseRemoteUrl(serverUrl)}${PAIR_PATH}`, sealKey, nodeSealed, {
+  const address = parseRemoteUrl(serverUrl)
+  const sealKey = knownKey ?? (await typedCodeKey(address, fetchHost))
+  if (sealKey) {
+    const answer = await sealedRequest(`${address}${PAIR_PATH}`, sealKey, nodeSealed, {
       method: 'POST',
       body: JSON.stringify({ code, name, ...(kind ? { kind } : {}) }),
-    }).then((answer) => {
-      if (answer.status === 429) throw new Error('Too many failed attempts; try again shortly')
-      const body = JSON.parse(answer.body || '{}') as PairResponse & { error?: string }
-      if (body.error || !body.token) throw new Error(body.error ?? 'The server did not return a token')
-      return body
     })
+    if (answer.status === 429) throw new Error('Too many failed attempts; try again shortly')
+    const body = JSON.parse(answer.body || '{}') as PairResponse & { error?: string }
+    if (body.error || !body.token) throw new Error(body.error ?? 'The server did not return a token')
+    return { ...body, sealKey }
+  }
+  const { sealKey: told, ...paired } = await pairUnsealed(address, code, name, kind)
+  return { ...paired, ...(told ? { sealKey: told } : {}) }
+}
+
+/** Pairing on the person's own network with a host from before it could tell its key. */
+function pairUnsealed(serverUrl: string, code: string, name?: string, kind?: 'host'): Promise<PairResponse> {
   return new Promise((resolve, reject) => {
     const url = new URL(parseRemoteUrl(serverUrl))
     const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
@@ -201,15 +219,17 @@ function renewed(text: string): RenewResponse | null {
 }
 
 /** Asks a host to swap this device's token for a fresh one. Save the new token before using it; null when the host says no. */
-export function runtimeRenew(serverUrl: string, token: string, sealKey?: string): Promise<RenewResponse | null> {
+export async function runtimeRenew(serverUrl: string, token: string, sealKey?: string): Promise<RenewResponse | null> {
+  // With a device key, the renewal binds the new token to it, and proves the key once the host has bound one.
+  const prover = deviceProver()
+  const proof = await prover?.header(token, 'renew')
   if (sealKey) {
-    const prover = deviceProver()
     return sealedRequest(`${parseRemoteUrl(serverUrl)}${RENEW_PATH}`, sealKey, nodeSealed, {
       method: 'POST',
       token,
-      ...(prover
+      ...(prover && proof
         ? {
-            headers: { [PROOF_HEADER]: prover.header(token, 'renew') },
+            headers: { [PROOF_HEADER]: proof },
             body: JSON.stringify({ key: prover.publicKey }),
           }
         : {}),
@@ -217,8 +237,6 @@ export function runtimeRenew(serverUrl: string, token: string, sealKey?: string)
   }
   return new Promise((resolve, reject) => {
     const url = new URL(parseRemoteUrl(serverUrl))
-    // With a device key, the renewal binds the new token to it, and proves the key once the host has bound one.
-    const prover = deviceProver()
     const body = prover ? JSON.stringify({ key: prover.publicKey }) : ''
     const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
       {
@@ -229,9 +247,9 @@ export function runtimeRenew(serverUrl: string, token: string, sealKey?: string)
         headers: {
           [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
           Authorization: `${AUTH_SCHEME} ${token}`,
-          ...(prover
+          ...(proof
             ? {
-                [PROOF_HEADER]: prover.header(token, 'renew'),
+                [PROOF_HEADER]: proof,
                 'Content-Type': 'application/json',
                 'Content-Length': String(Buffer.byteLength(body)),
               }

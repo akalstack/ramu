@@ -28,10 +28,10 @@ const PHONE_PERMISSIONS = DEVICE_PERMISSIONS.filter((permission) => permission !
 
 /** What each permission lets this phone do on the host, said from the phone's side: none of them is about the phone. */
 const PHONE_PERMISSION_HELP: Record<Exclude<DevicePermission, 'agents'>, string> = {
-  computer: 'Watch and control its screen and apps from this phone.',
-  browser: 'Use its browser and open its dev servers on this phone.',
-  terminal: 'Open and type into its terminals from this phone.',
-  settings: 'Change its settings, providers and connections from this phone.',
+  computer: 'Watch and control its screen and apps from this device.',
+  browser: 'Use its browser and open its dev servers on this device.',
+  terminal: 'Open and type into its terminals from this device.',
+  settings: 'Change its settings, providers and connections from this device.',
 }
 
 /**

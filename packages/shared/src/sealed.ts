@@ -176,15 +176,16 @@ export function sealedHost(hostSecret: Uint8Array, deviceHello: Uint8Array, rand
 /**
  * Whether an address is on a network of the person's own (this computer, a home or office network, a VPN), where no
  * public tunnel stands in between. A device that paired before it could know a host's key learns it only from such an
- * address: learnt through a tunnel, it could be the tunnel's own.
+ * address: learnt through a tunnel, it could be the tunnel's own. A `.ts.net` name over HTTPS may be a public Tailscale
+ * Funnel, which plain HTTP never is.
  */
 export function onOwnNetwork(address: string): boolean {
-  const host = /^[a-z]+:\/\/(\[[^\]]*\]|[^/:?#]+)/i
-    .exec(address)?.[1]
-    ?.replace(/^\[|\]$/g, '')
-    .toLowerCase()
+  const [, scheme, name] = /^([a-z]+):\/\/(\[[^\]]*\]|[^/:?#]+)/i.exec(address) ?? []
+  const host = name?.replace(/^\[|\]$/g, '').toLowerCase()
   if (!host) return false
-  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.ts.net')) return true
+  // Names the public internet never resolves: multicast DNS and the ones reserved for private networks.
+  if (host === 'localhost' || /\.(local|internal|home\.arpa)$/.test(host)) return true
+  if (host.endsWith('.ts.net')) return scheme!.toLowerCase() === 'http'
   if (host.includes(':')) return host === '::1' || /^(f[cd]|fe[89ab])[0-9a-f]*:/.test(host)
   if (!/^[\d.]+$/.test(host)) return !host.includes('.')
   return /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(

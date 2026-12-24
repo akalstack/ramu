@@ -22,6 +22,8 @@ function fakeService({ hybrid = true } = {}) {
   let pollEvery: number | undefined
   let me: Record<string, unknown> = { id: 'u1', name: 'Ada', email: 'ada@example.com', image: null }
   let linked: unknown[] | null = []
+  // What a route answers instead of its own work: a status, or no answer at all.
+  let refuse: (path: string, bearer: string | null) => number | 'offline' | null = () => null
   // The device code sign-in: approved in the browser, and how many profile reads fail after it.
   let approved = false
   let meFailures = 0
@@ -33,6 +35,12 @@ function fakeService({ hybrid = true } = {}) {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
     const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
     const path = url.pathname
+    const refused =
+      url.host === 'account.test'
+        ? refuse(path, new Headers(init?.headers).get('Authorization')?.replace('Bearer ', '') ?? null)
+        : null
+    if (refused === 'offline') throw new TypeError('fetch failed')
+    if (refused) return json({ error: 'refused' }, refused)
     if (url.host === 'api.github.com') {
       if (path === '/gists' && method === 'GET')
         return json(gist ? [{ id: gist.id, updated_at: gist.updatedAt, files: gist.files }] : [])
@@ -139,6 +147,9 @@ function fakeService({ hybrid = true } = {}) {
     relayed,
     replies,
     gist: () => gist,
+    refuse: (rule: typeof refuse) => {
+      refuse = rule
+    },
     pollEvery: (seconds: number) => {
       pollEvery = seconds
     },
@@ -221,7 +232,11 @@ describe('settings backup on this host', () => {
     expect(entry!.versions).toHaveLength(1)
     // The service only ever sees ciphertext.
     expect(Buffer.from(entry!.versions[0]!.ciphertext, 'base64').toString('latin1')).not.toMatch(/teal|accent/)
-    expect(JSON.stringify([...first.state.values()])).not.toContain(recoveryCode!)
+    const kept = JSON.stringify([...first.state.values()])
+    expect(kept).not.toContain(recoveryCode!)
+    // The sign-in and the backup key are only in the credential store.
+    expect(kept).not.toContain('session-token')
+    for (const saved of first.vault.values()) expect(kept).not.toContain((JSON.parse(saved) as { token: string }).token)
 
     const second = await signedIn(service, 'new-mac')
     await expect(second.account.restoreChoices()).rejects.toThrow(/backup key first/)
@@ -600,5 +615,139 @@ describe('handing the backup key to a new device', () => {
     expect(await account.keyRequests()).toMatchObject([{ id: other.requestId, code: null }])
     await expect(account.approveKeyRequest(phone.requestId)).rejects.toThrow('Start answering')
     expect(service.requests.has(phone.requestId)).toBe(false)
+  })
+})
+
+describe('a sign-in the account ended', () => {
+  const ended = (path: string, bearer: string | null) => (bearer && !path.startsWith('/api/auth/device') ? 401 : null)
+
+  /** Signs in again with the code, as the person `id`. */
+  async function signInAgain(
+    service: ReturnType<typeof fakeService>,
+    account: Awaited<ReturnType<typeof signedIn>>['account'],
+    id: string,
+  ) {
+    service.refuse(() => null)
+    service.setProfile({ id, name: id, email: `${id}@example.com`, image: null }, [])
+    service.pollEvery(2)
+    vi.useFakeTimers()
+    try {
+      service.approve(0)
+      await account.signIn()
+      await vi.advanceTimersByTimeAsync(2_100)
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(async () => expect(await account.status()).toMatchObject({ signedIn: true, user: { id } }))
+  }
+
+  it.each([
+    ['a working account', null],
+    ['no answer', 'offline'],
+    ['a 503', 503],
+    ['a 429', 429],
+  ] as const)('keeps the sign-in after one 401 that is met with %s when asked again', async (_name, me) => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    service.refuse((path) => (path === '/api/hosts' ? 401 : path === '/api/me' ? me : null))
+    await expect(account.hosts()).rejects.toThrow(/did not accept/)
+    expect(await account.status()).toMatchObject({ signedIn: true, endedAt: null })
+    expect(await account.bearer()).toBe('session-token')
+  })
+
+  it('keeps when it ended until the next sign-in, across a restart', async () => {
+    const service = fakeService()
+    const { account, state } = await signedIn(service)
+    service.refuse(ended)
+    await expect(account.hosts()).rejects.toThrow(/signed this host out/)
+    const { endedAt } = await account.status()
+    expect(endedAt).toBeGreaterThan(Date.now() - 60_000)
+    expect(await account.bearer()).toBeNull()
+    expect(state.get('account:v1')).toMatchObject({ user: null, endedAt })
+    await signInAgain(service, account, 'u1')
+    expect((await account.status()).endedAt).toBeNull()
+    account.close()
+  })
+
+  it('says nothing after signing out here, even while other requests are refused', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    service.refuse(ended)
+    await Promise.all([account.signOut(), account.hosts().catch(() => {})])
+    expect(await account.status()).toMatchObject({ signedIn: false, endedAt: null })
+  })
+
+  it('a late refusal of an older session leaves the new one alone', async () => {
+    const service = fakeService()
+    const made = await signedIn(service)
+    service.refuse((path, bearer) => (bearer === 'session-token' ? ended(path, bearer) : null))
+    const late = made.account.hosts().catch(() => {})
+    await (made.account as unknown as { session: { save(value: { token: string }): Promise<void> } }).session.save({
+      token: 'newer',
+    })
+    await late
+    expect(await made.account.bearer()).toBe('newer')
+    expect((await made.account.status()).endedAt).toBeNull()
+  })
+
+  it.each([
+    ['lists the host again for the same account', 'u1', true],
+    ['does not list the host for another account', 'u2', false],
+  ])('%s', async (_name, id, listed) => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    // The host's check rests after a refusal, as it waits at the real service.
+    service.holdMessages('Not now')
+    await account.setListed(true)
+    service.refuse(ended)
+    await expect(account.hosts()).rejects.toThrow(/signed this host out/)
+    expect((await account.status()).listed).toBe(false)
+    const before = service.listed.length
+    await signInAgain(service, account, id)
+    if (listed) await vi.waitFor(async () => expect((await account.status()).listed).toBe(true))
+    else await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(service.listed.length - before).toBe(listed ? 1 : 0)
+    account.close()
+  })
+
+  it('does not list a host that was not listed', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    service.refuse(ended)
+    await account.hosts().catch(() => {})
+    await signInAgain(service, account, 'u1')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(service.listed).toEqual([])
+    account.close()
+  })
+
+  it('never reports a backup the account did not get', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    await account.setBackup({ account: true })
+    const { lastBackupAt } = (await account.status()).backup
+    service.refuse(ended)
+    await expect(account.backupNow()).rejects.toThrow(/Not backed up to your Ramu account/)
+    await expect(account.backupNow()).rejects.toThrow(/signed out/)
+    expect((await account.status()).backup).toMatchObject({ lastBackupAt, error: expect.stringMatching(/signed out/) })
+    // Signing in again catches up on its own.
+    const kept = [...service.backups.values()][0]!.versions.length
+    await signInAgain(service, account, 'u1')
+    await vi.waitFor(async () => expect((await account.status()).backup.error).toBeNull())
+    expect([...service.backups.values()][0]!.versions.length).toBe(kept + 1)
+    account.close()
+  })
+
+  it('says so when only GitHub got the backup', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service, undefined, undefined, 'gh-token')
+    await account.setBackup({ account: true, github: true })
+    const before = (await account.status()).backup
+    service.refuse(ended)
+    await expect(account.backupNow()).rejects.toThrow(/Your GitHub has this backup/)
+    const { backup } = await account.status()
+    expect(backup.lastBackupAt).toBe(before.lastBackupAt)
+    expect(backup.githubBackupAt).toBeGreaterThanOrEqual(before.githubBackupAt!)
+    expect(backup.error).toMatch(/^Not backed up to your Ramu account: .*Your GitHub has this backup\.$/)
   })
 })

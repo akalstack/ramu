@@ -211,7 +211,7 @@ const planKey = (plan: string) =>
  * - Codex (https://learn.chatgpt.com/docs/pricing, https://openai.com/business/chatgpt-pricing/): Go $8, Plus $20,
  *   Pro $100/$200/$500 (the plan string does not tell the tiers apart, so Pro stays at $200), Business Standard
  *   $25/user monthly. ChatGPT reports a Business workspace as `team`, its old name.
- * - Cursor, now Grok Build (https://docs.grok.com/x-subscription/pricing): Plus $8, Premium $30, Super $100,
+ * - Grok Build (https://docs.grok.com/x-subscription/pricing): Plus $8, Premium $30, Super $100,
  *   Ultra $200. The legacy Cursor Pro $20 and Pro+ $60 stay for subscribers who kept them
  *   (https://docs.grok.com/build/agents-window/account/pricing/legacy-cursor-plans).
  * - Antigravity (https://gemini.google/us/subscriptions/): Google AI Plus $4.99, Pro $19.99, Ultra 5x $99.99 and

@@ -416,6 +416,8 @@ export interface HostResources {
   automaticHeavyCommands?: number
   /** Set while the host's disk is low, for Needs you. */
   lowDisk?: import('./storage').LowDisk | null
+  /** When the Ramu account signed this host out, until it is signed in again, for Needs you. */
+  accountEndedAt?: number | null
   responsiveness?: ServiceResponsiveness
   /**
    * Set while the processor stays busy and one of Ramu's threads is what keeps it busy. Devices that know

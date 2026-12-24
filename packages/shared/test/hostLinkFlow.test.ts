@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { parsePairInput } from '@ramu/contracts'
 import { linkDirection, linkNamedHost, unlinkDirection, type LinkTransport } from '../src/hostLinkFlow'
 import type { AgentHostSummary } from '../src/types'
 
@@ -71,6 +72,39 @@ describe('linkDirection', () => {
     const gone = hosts({ ...answers, 'mini network.status': () => ({ devices: [] }) })
     const [made] = await linkDirection({ transport: gone.transport, ...options })
     expect(made!.deviceId).toBe('new')
+  })
+
+  it('hands over the host’s key with the address, and only the address to a host that reads no links', async () => {
+    const key = 'c'.repeat(64)
+    const keyed = { ...offer, code: 'ABCDE-FGHJK', expiresAt: Date.now() + 60_000, sealKey: key }
+    const run = async (add: (address: unknown) => unknown) => {
+      const called = vi.fn(add)
+      const { transport } = hosts({
+        'mac network.agentHosts': () => [],
+        'mini network.status': () => ({ devices: [] }),
+        'mini network.pair': () => keyed,
+        'mini network.cancelOffer': () => true,
+        'mac network.addAgentHost': called,
+      })
+      const done = linkDirection({ transport, from, to: { name: 'Mini', computer: mini }, onProgress: () => {} })
+      await done.catch(() => {})
+      return { done, addresses: called.mock.calls.map(([address]) => String(address)) }
+    }
+    const now = await run(() => [link()])
+    expect(parsePairInput(now.addresses[0]!)).toMatchObject({ url: 'http://192.168.1.5:7788', key })
+
+    const older = await run((address) => {
+      if (!String(address).startsWith('http'))
+        throw new Error('Enter the host’s address, such as http://100.64.0.2:7788.')
+      return [link()]
+    })
+    expect(older.addresses[1]).toBe('http://192.168.1.5:7788')
+    // Any other refusal is final: the code is never tried again without the key.
+    const refused = await run(() => {
+      throw new Error('That pairing code is wrong, already used or expired')
+    })
+    await expect(refused.done).rejects.toThrow(/wrong/)
+    expect(refused.addresses).toHaveLength(1)
   })
 
   it('names the host that failed and takes back the unused code', async () => {

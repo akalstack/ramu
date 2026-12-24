@@ -1,3 +1,4 @@
+import { readPicked } from '../runtime/readPicked'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -409,8 +410,5 @@ async function pickCsv(): Promise<string | null> {
   const result = await getDocumentAsync({ copyToCacheDirectory: true, multiple: false })
   const asset = result.canceled ? null : result.assets[0]
   if (!asset) return null
-  // The browser hands over the file itself; a phone hands over where it put its copy.
-  if (asset.file) return asset.file.text()
-  const { File } = await import('expo-file-system')
-  return new File(asset.uri).text()
+  return new TextDecoder().decode(await readPicked(asset))
 }

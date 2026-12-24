@@ -1,5 +1,5 @@
-import { useState, type ComponentProps } from 'react'
-import { Pressable, View } from 'react-native'
+import { useEffect, useState, type ComponentProps } from 'react'
+import { Platform, Pressable, View } from 'react-native'
 import {
   Bell,
   Brain,
@@ -36,6 +36,7 @@ import { grantPreferences, useHostGrants } from './GrantSettings'
 import { ConnectionDot, Pill, Sheet, T } from './ui'
 import { useSay, useT } from '../i18n'
 import { useStore, useStoreFields } from '../runtime/store'
+import { accountEndedAt, onAccountChanged } from '../runtime/account'
 import { useHostSettings } from '../runtime/useHostSettings'
 import type { SettingsSection } from '../runtime/settingsModel'
 import { sectionScope } from '../runtime/settingsPageHost'
@@ -69,6 +70,17 @@ const icons: Record<SettingsSection, LucideIcon> = {
 /** A section's icon, the desktop's own for the same section. */
 export const sectionIcon = (section: SettingsSection): LucideIcon => icons[section]
 
+/** When the account signed this phone out; followed while shown. */
+function usePhoneSignInEnded(): number | null {
+  const [at, setAt] = useState<number | null>(null)
+  useEffect(() => {
+    const read = () => void accountEndedAt().then(setAt, () => {})
+    read()
+    return onAccountChanged(read)
+  }, [])
+  return at
+}
+
 /**
  * What in Settings needs the person on the selected host, each with the page and button that fix it: Settings lists
  * them on top. Also returns that host's settings, which Settings shows its values from.
@@ -77,7 +89,10 @@ export function useSettingsAttention() {
   const { selected, computers } = useStore()
   const host = useHostSettings(selected)
   const [hostGrants] = useHostGrants(selected)
+  const endedAt = usePhoneSignInEnded()
   const attention = settingsAttention({
+    // A host's own ended sign-in is in Needs you, which signs that host in; this page is the phone's account.
+    accountEnded: endedAt ? { on: new Date(endedAt).toLocaleDateString(), device: 'phone' } : null,
     grants: host.state.status === 'ready' ? ramuGrants({ ...hostGrants, preferences: grantPreferences(host) }) : [],
     outdatedHosts: computers.filter((computer) => computer.status === 'hostOutdated').map((computer) => computer.name),
   })
@@ -89,7 +104,7 @@ export function PhoneTag() {
   const say = useSay()
   return (
     <View style={{ marginLeft: space.xs / 2 }}>
-      <Pill icon={Smartphone}>{say('Phone')}</Pill>
+      <Pill icon={Smartphone}>{say(Platform.OS === 'web' ? 'Browser' : 'Phone')}</Pill>
     </View>
   )
 }
@@ -119,7 +134,7 @@ function PageScope({
   const name = (id: string) => computers.find((computer) => computer.id === id)?.name ?? say('This host')
   const label =
     scope === 'device'
-      ? say('This phone')
+      ? say('This device')
       : scope === 'everywhere' && pageHost
         ? name(pageHost)
         : scopeLabel(scope, name(selected), say)

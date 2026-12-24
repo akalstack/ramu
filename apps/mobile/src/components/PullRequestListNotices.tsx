@@ -191,7 +191,7 @@ export function PullRequestListNotices({
         icon={<WifiOff size={14} color={c.text2} />}
         tone="text2"
         title={manyHosts ? say('{0} is offline', { 0: name(host) }) : say('Host is offline')}
-        detail={say('Showing the pull requests this phone last read. They update when it is back.')}
+        detail={say('Showing the pull requests this device last read. They update when it is back.')}
       />
     )),
     ...failures.map(([host, text]) => (

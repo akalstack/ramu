@@ -1,3 +1,4 @@
+import { pickedBase64 } from '../runtime/readPicked'
 import { useEffect, useState } from 'react'
 import { Alert, Image as NativeImage, Pressable, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
@@ -100,8 +101,7 @@ export function ProjectIconSheet({
     if (!asset) return null
     if (asset.mimeType === 'image/svg+xml' || asset.name.toLowerCase().endsWith('.svg')) {
       if ((asset.size ?? 0) > PROJECT_ICON_MAX_BYTES) throw new Error('This image is too large for an icon.')
-      const { File } = await import('expo-file-system')
-      return { kind: 'upload', mime: 'image/svg+xml', data: await new File(asset.uri).base64() }
+      return { kind: 'upload', mime: 'image/svg+xml', data: await pickedBase64(asset) }
     }
     const size = await new Promise<{ width: number; height: number }>((resolve, reject) =>
       NativeImage.getSize(asset.uri, (width, height) => resolve({ width, height }), reject),

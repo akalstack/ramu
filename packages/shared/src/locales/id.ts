@@ -1,6 +1,26 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  'The Ramu account signed {0} out': 'Akun Ramu mengeluarkan {0}',
+  'The Ramu account signed this host out on {0}': 'Akun Ramu mengeluarkan host ini pada {0}',
+  'The Ramu account signed this phone out on {0}': 'Akun Ramu mengeluarkan ponsel ini pada {0}',
+  'The Ramu account signed this phone out. Sign in again in Settings.':
+    'Akun Ramu mengeluarkan ponsel ini. Masuk lagi di Pengaturan.',
+  'The Ramu account signed this host out. Sign in again.': 'Akun Ramu mengeluarkan host ini. Masuk lagi.',
+  'The Ramu account did not accept this request. Try again in a moment.':
+    'Akun Ramu tidak menerima permintaan ini. Coba lagi sebentar lagi.',
+  'Until you sign in again, backups to the account, theme sync and Your hosts are stopped. Ramu Link stops when Ramu next starts on that host.':
+    'Sampai Anda masuk lagi, cadangan ke akun, sinkronisasi tema, dan Host Anda berhenti. Ramu Link berhenti saat Ramu dimulai lagi di host itu.',
+  'Until you sign in again, this phone’s backup, theme sync and Your hosts are stopped. Hosts it is paired with keep working.':
+    'Sampai Anda masuk lagi, cadangan ponsel ini, sinkronisasi tema, dan Host Anda berhenti. Host yang sudah dipasangkan tetap berfungsi.',
+  'Can’t reach the Ramu account': 'Akun Ramu tidak dapat dihubungi',
+  'This phone is still signed in. Check the connection.': 'Ponsel ini masih masuk. Periksa koneksinya.',
+  'Check the code matches, then choose Approve.': 'Periksa kodenya cocok, lalu pilih Approve.',
+  'Stopped until this host is signed in again.': 'Berhenti sampai host ini masuk lagi.',
+  'Not backed up to your Ramu account': 'Belum dicadangkan ke akun Ramu Anda',
+  'This host is signed out.': 'Host ini sudah keluar.',
+  'This host is signed out. Last backup to your GitHub: {time}.':
+    'Host ini sudah keluar. Cadangan terakhir ke GitHub Anda: {time}.',
   '{0}': '{0}',
   binary: 'biner',
   'onto {0} at {1}': 'ke {0} di {1}',
@@ -63,7 +83,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Summarize the conversation to free up context': 'Ringkas percakapan untuk mengosongkan konteks',
   'Sign-in needed': 'Perlu masuk',
   'A login is turned off': 'Akun masuk dimatikan',
-  'This account needs a paid plan': 'Akun ini butuh paket berbayar',
+  'Auto model only': 'Hanya model Auto',
+  'Included with Ramu': 'Termasuk dalam Ramu',
+  'This plan doesn’t include this': 'Paket ini tidak mencakup ini',
   'Sign-in expired': 'Login kedaluwarsa',
   'Offline · last known routines. They run on {0} once it is back.':
     'Offline · rutinitas terakhir yang diketahui. Rutinitas berjalan di {0} setelah online lagi.',
@@ -176,6 +198,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update this host': 'Perbarui host ini',
   'Runs an older Ramu': 'Menjalankan Ramu lama',
   'Update Ramu to connect': 'Perbarui Ramu untuk terhubung',
+  'Needs its encryption key': 'Butuh kunci enkripsinya',
+  'This host takes only encrypted connections from outside its network, and this device does not have its key. Connect once on its network or VPN, or pair again with its link or QR code.':
+    'Host ini hanya menerima koneksi terenkripsi dari luar jaringannya, dan perangkat ini belum punya kuncinya. Hubungkan sekali di jaringan atau VPN host, atau pasangkan lagi dengan tautan atau kode QR-nya.',
+  'From outside its network, pair this host with a link or QR code from an up-to-date Ramu. A typed code works on its own network or VPN, at the host’s IP address.':
+    'Dari luar jaringannya, pasangkan host ini dengan tautan atau kode QR dari Ramu versi terbaru. Kode yang diketik berfungsi di jaringan atau VPN host itu, dengan alamat IP host.',
   'This host runs an older Ramu. Update this host to connect.':
     'Host ini menjalankan Ramu lama. Perbarui host ini untuk terhubung.',
   'Update all': 'Perbarui semua',
@@ -2858,7 +2885,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu {0}': 'Ramu {0}',
   'Send again': 'Kirim lagi',
   'Continue on another host': 'Lanjutkan di host lain',
-  'Ramu {0}, older than this phone': 'Ramu {0}, lebih lama dari ponsel ini',
   'Reading website names… macOS may ask you to allow keychain access.':
     'Membaca nama situs web… macOS mungkin meminta izin akses keychain.',
   'Reconnecting…': 'Menghubungkan kembali…',
@@ -6235,7 +6261,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Host Chromium': 'Chromium host',
   'Automatic uses this computer’s own browser while Ramu is open, so pages run natively instead of streaming. Otherwise it uses Host Chromium, which always runs the page on the host. Running threads keep the browser they started with.':
     'Otomatis memakai browser komputer ini selama Ramu terbuka, jadi halaman berjalan native tanpa di-stream. Jika tidak, Otomatis memakai Chromium host, yang selalu menjalankan halaman di host. Thread yang sedang berjalan tetap memakai browser awalnya.',
-  'Open on this phone': 'Buka di ponsel ini',
   'On this phone': 'Di ponsel ini',
   'Back to the host browser': 'Kembali ke browser host',
   'Open this page in the mobile app to load it on this device.':
@@ -6247,8 +6272,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pastikan server pengembangan masih berjalan di host, atau kembali ke browser host.',
   'From port {0} on the host, for this phone only. Closes in 30 minutes or when you leave.':
     'Dari port {0} di host, hanya untuk ponsel ini. Ditutup dalam 30 menit atau saat kamu keluar.',
-  'This phone reaches the host through a tunnel, so the page cannot open here.':
-    'Ponsel ini terhubung ke host melalui tunnel, jadi halaman ini tidak bisa dibuka di sini.',
   'Check that this phone can reach the address, or go back to the host browser.':
     'Pastikan ponsel ini dapat menjangkau alamat tersebut, atau kembali ke browser host.',
   'Open in the host browser': 'Buka di browser host',
@@ -6283,13 +6306,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Permissions on this host': 'Izin di host ini',
   'What this phone can do on {0}': 'Yang bisa dilakukan ponsel ini di {0}',
   'What this phone can do on this host': 'Yang bisa dilakukan ponsel ini di host ini',
-  'Watch and control its screen and apps from this phone.':
-    'Melihat dan mengendalikan layar serta aplikasinya dari ponsel ini.',
-  'Use its browser and open its dev servers on this phone.':
-    'Memakai browsernya dan membuka dev server-nya di ponsel ini.',
-  'Open and type into its terminals from this phone.': 'Membuka dan mengetik di terminalnya dari ponsel ini.',
-  'Change its settings, providers and connections from this phone.':
-    'Mengubah pengaturan, penyedia, dan koneksinya dari ponsel ini.',
   'Declined by the host': 'Ditolak oleh host',
   Deleting: 'Menghapus',
   Moving: 'Memindahkan',
@@ -6688,14 +6704,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Running in threads': 'Berjalan di thread',
   'Clone as project': 'Clone sebagai proyek',
   'Offline · reconnect to act on it': 'Offline · sambungkan ulang untuk menindaklanjutinya',
-  'Showing what this phone last read of this pull request.':
-    'Menampilkan apa yang terakhir dibaca ponsel ini dari pull request ini.',
   '{0} is offline': '{0} sedang offline',
   'Host is offline': 'Host sedang offline',
-  'Showing the pull requests this phone last read. They update when it is back.':
-    'Menampilkan pull request yang terakhir dibaca ponsel ini. Akan diperbarui saat host kembali.',
-  'Showing the issues this phone last read. They update when it is back.':
-    'Menampilkan issue yang terakhir dibaca ponsel ini. Akan diperbarui saat host kembali.',
   'Could not load pull requests': 'Pull request tidak bisa dimuat',
   'Could not load pull requests from {0}': 'Pull request dari {0} tidak bisa dimuat',
   'New model': 'Model baru',
@@ -8139,8 +8149,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Commit & push': 'Commit & push',
   'Could not undo': 'Tidak bisa membatalkan',
   'No project folder': 'Tanpa folder proyek',
-  'Only changes this phone. Each computer keeps its own language.':
-    'Hanya mengubah ponsel ini. Tiap komputer menyimpan bahasanya sendiri.',
   'A light tap when you switch tabs, pick an option or copy text.':
     'Getaran ringan saat kamu pindah tab, memilih opsi, atau menyalin teks.',
   'Get alerts from your paired hosts when a task needs your attention.':
@@ -8324,7 +8332,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The question is still loading.': 'Pertanyaannya masih dimuat.',
   'Couldn’t load the question.': 'Pertanyaannya tidak bisa dimuat.',
   'Could not play this video': 'Video ini tidak dapat diputar',
-  'Copying to this phone… {0}%': 'Menyalin ke ponsel ini… {0}%',
   'Open in another app': 'Buka di aplikasi lain',
   'Open this PDF in a PDF viewer on your phone.': 'Buka PDF ini di aplikasi pembaca PDF di ponsel Anda.',
   'Opening…': 'Membuka…',
@@ -8332,10 +8339,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Share or save': 'Bagikan atau simpan',
   'Sharing is not available on this phone.': 'Berbagi tidak tersedia di ponsel ini.',
   'This host is not available.': 'Host ini tidak tersedia.',
-  'This phone cannot show this kind of file. Share or save it to open it in another app.':
-    'Ponsel ini tidak dapat menampilkan jenis file ini. Bagikan atau simpan untuk membukanya di aplikasi lain.',
-  'This phone cannot show {0} files. Share or save the file to open it in another app.':
-    'Ponsel ini tidak dapat menampilkan file {0}. Bagikan atau simpan file untuk membukanya di aplikasi lain.',
   'This agent does not support direct messages.': 'Agent ini tidak mendukung pesan langsung.',
   'Open main thread': 'Buka thread utama',
   'Earlier agents ({0})': 'Agent sebelumnya ({0})',
@@ -8394,8 +8397,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Queue paused': 'Antrean dijeda',
   'Uploading to this host…': 'Mengunggah ke host ini…',
   'Uploading…': 'Mengunggah…',
-  'This phone can view threads and answer requests, but not send messages. Ask the host owner to pair it with full access.':
-    'Ponsel ini bisa melihat thread dan menjawab permintaan, tapi tidak bisa mengirim pesan. Minta pemilik host memasangkannya dengan akses penuh.',
   'Continue where the agent left off': 'Lanjutkan dari bagian terakhir agent',
   'Use the host skill at {0}.': 'Gunakan skill host di {0}.',
   'Reconnect this host to upload an attachment.': 'Hubungkan kembali host ini untuk mengunggah lampiran.',
@@ -8426,7 +8427,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Shell {0} · ended': 'Shell {0} · berakhir',
   'Close shell {0}': 'Tutup shell {0}',
   'Your host’s shell': 'Shell di host-mu',
-  'This phone has view-only access to this host.': 'Ponsel ini hanya punya akses lihat ke host ini.',
   'Open a session to run commands in this workspace.': 'Buka sesi untuk menjalankan perintah di workspace ini.',
   'Reconnect to this host to open a terminal.': 'Hubungkan kembali ke host ini untuk membuka terminal.',
   'Opening terminal…': 'Membuka terminal…',
@@ -8973,13 +8973,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Give it a name': 'Beri nama',
   'This host lists it under this name.': 'Host ini menampilkannya dengan nama ini.',
   'Use “{0}”': 'Pakai “{0}”',
-  'How {0} lists this phone.': 'Cara {0} menampilkan ponsel ini.',
-  'Name on this phone': 'Nama di ponsel ini',
   Names: 'Nama',
-  'Only this phone uses it. The computer keeps its own name.':
-    'Hanya ponsel ini yang memakainya. Komputer tetap memakai namanya sendiri.',
   'The name the computer gives itself.': 'Nama yang diberikan komputer untuk dirinya sendiri.',
-  'This phone’s name there': 'Nama ponsel ini di sana',
   'Use the name it paired with': 'Pakai nama saat dipasangkan',
   'Starts when {0} is back': 'Dimulai saat {0} kembali',
   'Message · starts when {0} is back': 'Pesan · dimulai saat {0} kembali',
@@ -9125,32 +9120,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose This network or Anywhere under Reachable from first, so {0} can reach this computer.':
     'Pilih Jaringan ini atau Di mana saja di Bisa dijangkau dari dulu, agar {0} bisa menjangkau komputer ini.',
   'Asking to pair': 'Minta dipasangkan',
-  'Connect and remove the devices paired with {0} from this phone. The person there allows it once.':
-    'Hubungkan dan hapus perangkat yang terpasang dengan {0} dari ponsel ini. Orang di sana mengizinkannya sekali.',
   'Connect to {0} to manage its devices.': 'Hubungkan ke {0} untuk mengelola perangkatnya.',
   'Devices on {0}': 'Perangkat di {0}',
-  'Every other phone and computer paired with {0} stops working right away and must pair again. This phone keeps working, and so do linked hosts.':
-    'Setiap ponsel dan komputer lain yang terpasang dengan {0} langsung berhenti bekerja dan harus dipasangkan lagi. Ponsel ini tetap bekerja, begitu juga host yang tertaut.',
   'How {0} lists it.': 'Cara {0} mencantumkannya.',
   'Making a code…': 'Membuat kode…',
   'No devices paired yet.': 'Belum ada perangkat yang terpasang.',
   'Pairing QR code': 'Kode QR pemasangan',
-  'Remove this phone from {0}?': 'Hapus ponsel ini dari {0}?',
   'Scan it with the other device’s camera, or type the code. A new one replaces it in {0}.':
     'Pindai dengan kamera perangkat lain, atau ketik kodenya. Kode baru menggantikannya dalam {0}.',
   'Paired with {0}': 'Terpasang dengan {0}',
   'Manage devices': 'Kelola perangkat',
   'See paired devices': 'Lihat perangkat terpasang',
-  '{0} allows this phone once, then you can rename, remove or connect them here.':
-    '{0} mengizinkan ponsel ini sekali, lalu kamu bisa mengganti nama, menghapus, atau menghubungkannya di sini.',
   'Shows a QR code and a one-time code for a phone or computer to pair with {0}.':
     'Menampilkan kode QR dan kode sekali pakai agar ponsel atau komputer bisa dipasangkan dengan {0}.',
-  'This phone disconnects at once and must be paired again to reconnect.':
-    'Ponsel ini langsung terputus dan harus dipasangkan lagi untuk terhubung kembali.',
-  'This phone has view-only access to {0}, so its devices are managed elsewhere.':
-    'Ponsel ini hanya punya akses lihat ke {0}, jadi perangkatnya dikelola di tempat lain.',
   'never seen': 'belum pernah terlihat',
-  '{0} (this phone)': '{0} (ponsel ini)',
   '{0} (this computer)': '{0} (komputer ini)',
   '{0} shows each change made here. Permissions and how long devices stay paired are set there.':
     '{0} menampilkan setiap perubahan yang dibuat di sini. Izin dan lama perangkat tetap terpasang diatur di sana.',
@@ -12652,10 +12635,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its published site stays online.': 'Situs yang sudah diterbitkan tetap daring.',
   'Actions for {title}': 'Tindakan untuk {title}',
   'Export {name} as CSV': 'Ekspor {name} sebagai CSV',
-  'Connect this phone to the host that shared it, then try again.':
-    'Hubungkan ponsel ini ke host yang membagikannya, lalu coba lagi.',
-  'Paste a share link from another host paired with this phone. The artifact’s code comes over; its records and values stay there.':
-    'Tempel tautan berbagi dari host lain yang dipasangkan dengan ponsel ini. Kode artefaknya disalin; catatan dan nilainya tetap di sana.',
   'Deleted {0}': '{0} dihapus',
   'Could not delete the artifact': 'Tidak bisa menghapus artefak',
   'This device can only view this host.': 'Perangkat ini hanya bisa melihat host ini.',
@@ -12672,4 +12651,65 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next: pull request in {0}': 'Berikutnya: pull request di {0}',
   'Next: work not pushed in {0}': 'Berikutnya: pekerjaan yang belum di-push di {0}',
   'Next: reminder in {0}': 'Berikutnya: pengingat di {0}',
+  'This browser': 'Browser ini',
+  'A browser needs an address that starts with https://. Turn on Ramu Link on the computer.':
+    'Browser memerlukan alamat yang diawali https://. Nyalakan Ramu Link di komputer.',
+  'Check that the computer is on, runs the newest Ramu and has Ramu Link on.': 'Pastikan komputer menyala, memakai Ramu terbaru, dan Ramu Link aktif di sana.',
+  'Copy a new browser link on the computer and open it here.': 'Salin tautan browser baru di komputer lalu buka di sini.',
+  'Copy the browser link on the computer again and open it here.':
+    'Salin lagi tautan browser di komputer lalu buka di sini.',
+  'Encrypted end to end between this browser and your computer. On a computer you share, use a private window or remove this browser afterwards.':
+    'Terenkripsi ujung ke ujung antara browser ini dan komputer Anda. Di komputer bersama, pakai jendela privat atau hapus browser ini setelah selesai.',
+  'Pair only if this is your computer. This browser then stays paired until you remove it.':
+    'Pasangkan hanya jika ini komputer Anda. Browser ini tetap terpasang sampai Anda menghapusnya.',
+  'This host is too old for Ramu in a browser. Update Ramu there.':
+    'Host ini terlalu lama untuk Ramu di browser. Perbarui Ramu di sana.',
+  'Use another link': 'Pakai tautan lain',
+  'Copy browser link': 'Salin tautan browser',
+  'Browser link': 'Tautan browser',
+  'Opens Ramu in a browser, with nothing to install. Encrypted end to end.':
+    'Membuka Ramu di browser tanpa memasang apa pun. Terenkripsi ujung ke ujung.',
+  'Every other phone and computer paired with {0} stops working right away and must pair again. This device keeps working, and so do linked hosts.': 'Setiap ponsel dan komputer lain yang terpasang dengan {0} langsung berhenti bekerja dan harus dipasangkan lagi. Perangkat ini tetap bekerja, begitu juga host yang tertaut.',
+  '{0} (this device)': '{0} (perangkat ini)',
+  'Connect and remove the devices paired with {0} from this device. The person there allows it once.': 'Hubungkan dan hapus perangkat yang terpasang dengan {0} dari perangkat ini. Orang di sana mengizinkannya sekali.',
+  'This device has view-only access to {0}, so its devices are managed elsewhere.': 'Perangkat ini hanya punya akses lihat ke {0}, jadi perangkatnya dikelola di tempat lain.',
+  'This device disconnects at once and must be paired again to reconnect.': 'Perangkat ini langsung terputus dan harus dipasangkan lagi untuk terhubung kembali.',
+  'Remove this device from {0}?': 'Hapus perangkat ini dari {0}?',
+  'This device has view-only access to this host.': 'Perangkat ini hanya punya akses lihat ke host ini.',
+  'Only changes this device. Each computer keeps its own language.': 'Hanya mengubah perangkat ini. Tiap komputer menyimpan bahasanya sendiri.',
+  'Ramu {0}, older than this device': 'Ramu {0}, lebih lama dari perangkat ini',
+  'Showing what this device last read of this pull request.': 'Menampilkan apa yang terakhir dibaca perangkat ini dari pull request ini.',
+  'Showing the pull requests this device last read. They update when it is back.': 'Menampilkan pull request yang terakhir dibaca perangkat ini. Akan diperbarui saat host kembali.',
+  'Showing the issues this device last read. They update when it is back.': 'Menampilkan issue yang terakhir dibaca perangkat ini. Akan diperbarui saat host kembali.',
+  '{0} allows this device once, then you can rename, remove or connect them here.': '{0} mengizinkan perangkat ini sekali, lalu kamu bisa mengganti nama, menghapus, atau menghubungkannya di sini.',
+  'Name on this device': 'Nama di perangkat ini',
+  'This device’s name there': 'Nama perangkat ini di sana',
+  'Only this device uses it. The computer keeps its own name.': 'Hanya perangkat ini yang memakainya. Komputer tetap memakai namanya sendiri.',
+  'How {0} lists this device.': 'Cara {0} menampilkan perangkat ini.',
+  'This device cannot show {0} files. Share or save the file to open it in another app.': 'Perangkat ini tidak dapat menampilkan file {0}. Bagikan atau simpan file untuk membukanya di aplikasi lain.',
+  'Copying to this device… {0}%': 'Menyalin ke perangkat ini… {0}%',
+  'This device cannot show this kind of file. Share or save it to open it in another app.': 'Perangkat ini tidak dapat menampilkan jenis file ini. Bagikan atau simpan untuk membukanya di aplikasi lain.',
+  'On this device': 'Di perangkat ini',
+  'Open on this device': 'Buka di perangkat ini',
+  'This device reaches the host through a tunnel, so the page cannot open here.': 'Perangkat ini terhubung ke host melalui tunnel, jadi halaman ini tidak bisa dibuka di sini.',
+  'Connect this device to the host that shared it, then try again.': 'Hubungkan perangkat ini ke host yang membagikannya, lalu coba lagi.',
+  'Paste a share link from another host paired with this device. The artifact’s code comes over; its records and values stay there.': 'Tempel tautan berbagi dari host lain yang dipasangkan dengan perangkat ini. Kode artefaknya disalin; catatan dan nilainya tetap di sana.',
+  'Use its browser and open its dev servers on this device.': 'Memakai browsernya dan membuka dev server-nya di perangkat ini.',
+  'Watch and control its screen and apps from this device.': 'Melihat dan mengendalikan layar serta aplikasinya dari perangkat ini.',
+  'Change its settings, providers and connections from this device.': 'Mengubah pengaturan, penyedia, dan koneksinya dari perangkat ini.',
+  'Open and type into its terminals from this device.': 'Membuka dan mengetik di terminalnya dari perangkat ini.',
+  'This browser is not paired with {0} yet.': 'Browser ini belum dipasangkan dengan {0}.',
+  'On the computer, open Connect a device in Ramu. Copy the browser link and open it here, or scan the code with a phone and choose Use Ramu in this browser.':
+    'Di komputer, buka Hubungkan perangkat di Ramu. Salin tautan browser dan buka di sini, atau pindai kodenya dengan ponsel lalu pilih Use Ramu in this browser.',
+  'Sign in to Grok Build': 'Masuk ke Grok Build',
+  'Choose how this account signs in. You can switch later by signing in again.':
+    'Pilih cara akun ini masuk. Anda bisa menggantinya nanti dengan masuk lagi.',
+  'In your browser': 'Di peramban Anda',
+  'Nothing to install. A free account runs the Auto model.': 'Tidak perlu memasang apa pun. Akun gratis memakai model Auto.',
+  'With the grok command': 'Dengan perintah grok',
+  'Ramu asks before commands and edits. Opens a terminal that runs grok login; needs Grok Build 2 or newer on the host.': 'Ramu bertanya sebelum perintah dan suntingan. Membuka terminal yang menjalankan grok login; perlu Grok Build 2 atau lebih baru di host.',
+  'To sign in with your browser instead, use Ramu on the computer.':
+    'Untuk masuk lewat peramban, gunakan Ramu di komputer.',
+  'Paste a link only while the address bar shows exactly {0}.':
+    'Tempel tautan hanya jika bilah alamat menampilkan tepat {0}.',
 }

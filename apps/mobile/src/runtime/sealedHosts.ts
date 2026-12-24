@@ -13,30 +13,13 @@ export function holdSealKey(token: string, sealKey: string | undefined) {
   if (sealKey) keys.set(token, sealKey)
 }
 
-const bytesSocket: ByteSocketFactory = (url, handlers) => {
-  const WS = globalThis.WebSocket as unknown as new (
-    url: string,
-    protocols: string | string[] | null,
-    options: { headers: Record<string, string> },
-  ) => WebSocket
-  const ws = new WS(url, null, { headers: { origin: '' } })
-  ws.binaryType = 'arraybuffer'
-  ws.onopen = () => handlers.onopen()
-  ws.onmessage = (event) => {
-    if (typeof event.data !== 'string') handlers.onbytes(new Uint8Array(event.data as ArrayBuffer))
-  }
-  ws.onerror = () => {}
-  ws.onclose = () => handlers.onclose({})
-  return { send: (bytes) => ws.send(bytes), close: () => ws.close() }
-}
-
 export interface SealedDependencies {
   /** The system's secure random source, or null on a build without one. */
   random(): Promise<Random | null>
-  sockets?: ByteSocketFactory
+  sockets: ByteSocketFactory
 }
 
-export function sealedHosts({ random, sockets = bytesSocket }: SealedDependencies) {
+export function sealedHosts({ random, sockets }: SealedDependencies) {
   /** One request inside the channel to `sealKey`'s host, answered like a `fetch`. */
   async function fetchSealed(url: string, sealKey: string, init: RequestInit = {}): Promise<Response> {
     const source = await random()

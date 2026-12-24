@@ -96,6 +96,7 @@ export function ProviderLoginRow({
   const rawDetail = state?.detail || state?.email
   const detail = rawDetail && !namesShown ? maskEmailsIn(rawDetail) : rawDetail
   const showDetail = detail && detail !== row.name && !row.name.endsWith(` · ${detail}`) && provider !== 'opencode'
+  const autoOnly = state?.autoModelOnly ? ` · ${t('Auto model only')}` : ''
   const statusLine =
     phase === 'signing'
       ? t('Signing in…')
@@ -107,8 +108,8 @@ export function ProviderLoginRow({
             : ''
           : state.signedIn
             ? state.apiKey
-              ? `${t('Signed in')} · ${t('API key')}`
-              : `${t('Signed in')}${showDetail ? ` · ${detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}`
+              ? `${t('Signed in')} · ${t('API key')}${autoOnly}`
+              : `${t('Signed in')}${showDetail ? ` · ${detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}${autoOnly}`
             : // Why it is signed out, when the provider says (an expired or rejected key).
               t(state.detail ?? 'Not signed in')
   const renameStart = row.label ?? row.defaultName ?? ''

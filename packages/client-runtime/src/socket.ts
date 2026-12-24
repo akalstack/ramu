@@ -149,6 +149,8 @@ export class RuntimeSocket {
   private lastHeard = 0
   private connectedAt = 0
   private suspended = false
+  /** The proof for the next connection is being signed; `start` waits for it instead of opening a second one. */
+  private signing = false
   private everReady = false
   /** The host's clock was read for this run of refusals; the next refusal is final. */
   private resynced = false
@@ -193,7 +195,7 @@ export class RuntimeSocket {
   }
 
   start() {
-    if (this.closed || this.suspended || this.socket) return
+    if (this.closed || this.suspended || this.socket || this.signing) return
     this.appOutdated = false
     this.set('connecting')
     // A local service is reached over its unix socket or named pipe (`ws+unix:`); a remote host over ws(s).
@@ -216,8 +218,25 @@ export class RuntimeSocket {
       ...(this.options.events === false
         ? {}
         : { [RESUME_HEADER]: this.resumeId ? `${this.resumeId}:${this.lastEvent}` : 'new' }),
-      ...(prover ? { [PROOF_HEADER]: prover.header(this.options.token, 'socket') } : {}),
     }
+    const proof = prover?.header(this.options.token, 'socket')
+    if (typeof proof === 'object') {
+      this.signing = true
+      // A key that cannot sign connects without a proof: a host that bound it says no, as to any other device.
+      void proof
+        .catch(() => undefined)
+        .then((signed) => {
+          this.signing = false
+          if (!this.closed && !this.suspended && !this.socket)
+            this.open(target, signed ? { ...headers, [PROOF_HEADER]: signed } : headers)
+        })
+      return
+    }
+    this.open(target, proof ? { ...headers, [PROOF_HEADER]: proof } : headers)
+  }
+
+  private open(target: string, headers: Record<string, string>) {
+    const prover = this.options.prover
     this.dropReason = null
     const deadline = this.after(this.options.connectTimeoutMs ?? 10_000, () => socket.close())
     const socket: SocketLike = this.options.factory(target, headers, {

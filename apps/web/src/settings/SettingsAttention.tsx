@@ -6,19 +6,22 @@ import { providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import { SETTINGS_MENU, type SettingsMenuGroup, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { t } from '../i18n'
 import { useComputers } from '../workspace/computers'
+import { onHostChanges } from '../workspace/hostChanges'
 import { useHostGrants } from './GrantsSettings'
-import { SettingsScopeContext, useRemembered, useSettingsInvoke } from './SettingsScope'
+import { SettingsScopeContext, useRemembered, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 
 const groupOf = (section: SettingsMenuId): SettingsMenuGroup =>
   SETTINGS_MENU.find((entry) => entry.id === section)!.group
 
 /** The group's own reads: each group asks the host only about what it can fix. */
-function useGroupAttention(group: SettingsMenuGroup): SettingsAttention[] {
+function useGroupAttention(group: SettingsMenuGroup, section: SettingsMenuId): SettingsAttention[] {
   const scope = useContext(SettingsScopeContext)
   const invoke = useSettingsInvoke()
+  const on = useSettingsEvents()
   const computers = useComputers()
   const [signedOut, setSignedOut] = useRemembered<string[]>('attention:signed-out', [])
   const [appUpdate, setAppUpdate] = useRemembered<string | null>('attention:app-update', null)
+  const [accountEndedAt, setAccountEndedAt] = useRemembered<number | null>('attention:account-ended', null)
   const [host] = useHostGrants(group === 'Tools')
   const preferences = scope?.preferences
   useEffect(() => {
@@ -31,7 +34,9 @@ function useGroupAttention(group: SettingsMenuGroup): SettingsAttention[] {
                 (status) =>
                   status.installed &&
                   providerEnabled(preferences.providerBinaries, status.provider) &&
-                  status.signIn?.default?.signedIn === false,
+                  status.signIn?.default?.signedIn === false &&
+                  // Bundled with Ramu, it is there whether or not the person uses it: only a login that ended needs them.
+                  (!status.bundled || !!status.signIn.default.detail),
               )
               .map((status) => providerName(status.provider)),
           ),
@@ -47,9 +52,25 @@ function useGroupAttention(group: SettingsMenuGroup): SettingsAttention[] {
       )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when the group or the host changes
   }, [group, invoke])
+  // Signing in again takes the notice away at once.
+  useEffect(() => {
+    if (group !== 'You') return
+    const read = () =>
+      void invoke('account.status').then(
+        (status) => setAccountEndedAt(status.endedAt ?? null),
+        () => {},
+      )
+    read()
+    return onHostChanges(on, ['account:changed'], read)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when the group or the host changes
+  }, [group, invoke, on])
   if (!preferences) return []
   const items = settingsAttention({
     ...(group === 'You' ? { signedOut } : {}),
+    // The Ramu account's own page says it in full, beside its Sign in button.
+    ...(group === 'You' && accountEndedAt && section !== 'account'
+      ? { accountEnded: { on: new Date(accountEndedAt).toLocaleDateString(), device: 'host' as const } }
+      : {}),
     ...(group === 'Tools' ? { grants: ramuGrants({ ...host, preferences }) } : {}),
     ...(group === 'Hosts and devices'
       ? {
@@ -75,7 +96,7 @@ export function SettingsAttentionNotice({
   onOpen: (section: SettingsMenuId, title?: string) => void
 }) {
   const group = groupOf(section)
-  const items = useGroupAttention(group)
+  const items = useGroupAttention(group, section)
   if (!items.length) return null
   return (
     <section

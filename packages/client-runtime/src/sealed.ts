@@ -7,9 +7,18 @@
 // whose version 2 was cut off asks the host itself, in a version 1 channel that carries nothing private: only the holder
 // of the host's key can answer, and every host that speaks version 2 says so in its answers. Version 1 is used only
 // after a host's own answer did not.
-import { AUTH_SCHEME, MAX_REQUEST_BYTES, PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
+import {
+  AUTH_SCHEME,
+  MAX_REQUEST_BYTES,
+  PAIR_NEEDS_LINK_MESSAGE,
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+  type HealthResponse,
+} from '@ramu/contracts'
 import {
   inflateFrame,
+  isSealKey,
+  onOwnNetwork,
   SEALED_DEFLATE,
   SEALED_PATH,
   sealedDevice,
@@ -264,6 +273,35 @@ export interface SealedRequest {
   body?: string
   signal?: AbortSignal
   timeoutMs?: number
+}
+
+type Get = (url: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; json(): Promise<unknown> }>
+
+/**
+ * What a host's health says about sealing at this address; nothing from a host older than it, which says neither. No
+ * answer, or one that cannot be read, is an error: it is not an older host's word.
+ */
+export async function hostSealing(address: string, get: Get, timeoutMs = 8000): Promise<Partial<HealthResponse>> {
+  const response = await get(`${address.replace(/\/+$/, '')}/health`, { signal: AbortSignal.timeout(timeoutMs) })
+  const health = (response.ok ? await response.json().catch(() => null) : null) as Partial<HealthResponse> | null
+  if (!health || typeof health !== 'object') throw new Error('No Ramu host answers at this address')
+  return {
+    ...(isSealKey(health.sealKey) ? { sealKey: health.sealKey } : {}),
+    ...(health.sealedOnly === true ? { sealedOnly: true } : {}),
+  }
+}
+
+/**
+ * The key to seal a typed code to, asked before the code is sent. On the person's own network the host's word is
+ * taken, so nobody listening there reads the code or the token; someone who can change traffic there at that moment
+ * could still pose as the host, which a link or QR code rules out. Anywhere else the answer could be a tunnel's own, so
+ * it is not even asked, and the code is not sent. Undefined on the own network means a host too old to tell its key.
+ */
+export async function typedCodeKey(address: string, get: Get): Promise<string | undefined> {
+  if (!onOwnNetwork(address)) throw new Error(PAIR_NEEDS_LINK_MESSAGE)
+  const { sealKey, sealedOnly } = await hostSealing(address, get)
+  if (!sealKey && sealedOnly) throw new Error(PAIR_NEEDS_LINK_MESSAGE)
+  return sealKey
 }
 
 /** One request to a host and its answer, such as pairing or renewal, which carry a code or a token. */

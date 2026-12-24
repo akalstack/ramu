@@ -21,6 +21,10 @@ import { MOBILE_SETUP } from '@/lib/site'
     <LinkButton tone="primary" size="big" id="open" className="pair-open" href="#">Open in Ramu</LinkButton>
   </div>
 
+  <p id="browser-choice" hidden>
+    No app here? <a id="browser" href="#">Use Ramu in this browser</a> instead.
+  </p>
+
   <div id="expired" hidden>
     <h1>This code has expired</h1>
     <p class="lead">Show a new one on your computer, then scan it again.</p>
@@ -74,6 +78,20 @@ import { MOBILE_SETUP } from '@/lib/site'
       open.href = `ramu://pair?${params}`
       show('ready')
       show('open-actions')
+      // The browser page is served over https, so it reaches only an https address: the link's own, or its backup.
+      const secure = [url, ...(params.get('alt') ?? '').split(',')].find((address) => address.startsWith('https://'))
+      if (secure && params.get('k')) {
+        const offer = new URLSearchParams(params)
+        offer.set('url', secure)
+        offer.delete('alt')
+        const browser = document.getElementById('browser') as HTMLAnchorElement
+        browser.href = `https://ramu.akalstack.com/pair#${offer}`
+        // Offered only while that address answers, whichever of the two is published first. Nothing about the host is sent.
+        fetch('https://ramu.akalstack.com/build.json', { mode: 'no-cors', credentials: 'omit' }).then(
+          () => show('browser-choice'),
+          () => {},
+        )
+      }
     }
   }
 </script>

@@ -20,12 +20,18 @@ it('sends a provider with no login on to Providers, not to the model picker', ()
   expect(agentErrorView('No enabled Claude login is available on this host.').action).toBe('providers')
 })
 
-it('says a free Cursor account needs a paid plan instead of offering a retry', () => {
+it('says Grok Build refused the plan, without claiming a paying person has none', () => {
   expect(agentErrorView('[plan_required] Cloud Agent is not available for free users. Please upgrade to Pro.')).toEqual(
     {
-      title: 'This account needs a paid plan',
+      title: 'This plan doesn’t include this',
       action: 'providers',
     },
+  )
+})
+
+it('reads a used-up free allowance as a limit, though it suggests an upgrade', () => {
+  expect(agentErrorView("You've hit your usage limit. Upgrade to Pro for more.").title).toBe(
+    'The provider is limiting requests',
   )
 })
 

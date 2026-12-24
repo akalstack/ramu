@@ -7,7 +7,7 @@ export const providerName = (provider: AgentProvider): string =>
   ({ 'claude-code': 'Claude', codex: 'Codex', opencode: 'OpenCode', cursor: 'Grok Build', antigravity: 'Antigravity' })[
     provider
   ]
-/** What a search for this provider also matches: Cursor became Grok Build, and people still type the old name. */
+/** What a search for this provider matches: its name, and its id, which people also type (`cursor` for Grok Build). */
 export const providerSearchText = (provider: AgentProvider): string => `${providerName(provider)} ${provider}`
 export const isAcpProvider = (provider: AgentProvider): provider is 'cursor' | 'antigravity' | 'opencode' =>
   provider === 'cursor' || provider === 'antigravity' || provider === 'opencode'
@@ -30,6 +30,13 @@ export interface ProviderSignIn {
   accountKey?: string
   /** The plan the login is on as the provider reports it now (`pro`, `max`, `plus`, a tier name), read at every check. */
   plan?: string
+  /**
+   * This login's plan runs only the provider's automatic model in Ramu. The provider does not say which plan that is, so
+   * none is named.
+   */
+  autoModelOnly?: boolean
+  /** The other way this login connects, when it does not use the provider's usual one. */
+  method?: LoginMethod
   /** Where the provider offers a bigger plan, when it says. */
   upgradeUrl?: string
   /** The login uses an API key (billed per use) rather than a subscription. */
@@ -63,8 +70,11 @@ export interface ProviderStatus {
   /** Adapter integration support; runtime MCP negotiation and desktop readiness are checked separately. */
   browser?: import('../browser').ProviderBrowserCapability
   provider: AgentProvider
+  /** Empty for a provider whose runtime ships inside Ramu. */
   binary: string
   installed: boolean
+  /** The runtime ships inside Ramu: there is nothing to install, update or point at, only a sign-in. */
+  bundled?: true
   version: string | null
   latestVersion: string | null
   updateAvailable: boolean
@@ -93,9 +103,17 @@ export interface ProviderStatus {
   updateCompatibility?: CompatibilityResult
 }
 
+/** Providers whose runtime ships inside Ramu, for screens that draw before the host's `bundled` answer is in. */
+export const providerShipsWithRamu = (provider: AgentProvider) => provider === 'cursor'
+
 /** Agents installed, turned on and not known to be signed out: the ones a new thread can start on. */
-export const connectedCount = (statuses: readonly Pick<ProviderStatus, 'enabled' | 'installed' | 'signIn'>[]) =>
-  statuses.filter((status) => status.enabled && status.installed && status.signIn?.default?.signedIn !== false).length
+export const connectedCount = (
+  statuses: readonly Pick<ProviderStatus, 'enabled' | 'installed' | 'bundled' | 'signIn'>[],
+) =>
+  // A bundled runtime is always installed, so on its own that says nothing about whether the person uses it.
+  statuses.filter(
+    (status) => status.enabled && status.installed && (status.signIn?.default?.signedIn ?? !status.bundled),
+  ).length
 
 /**
  * Accounts a chat may run on, in the order they are tried. The order the person arranged (`accountOrder`) decides; logins
@@ -305,6 +323,8 @@ export function accountDisplayName(
   return { name: '', fallback: 'numbered', number: accounts.findIndex((account) => account.id === id) + 2 }
 }
 
+/** Another way to connect than the provider's usual one: Grok Build through its `grok` command instead of its SDK. */
+export type LoginMethod = 'grok-command'
 /** What a login reports about itself for naming it: its sign-in email, and whether it runs on an API key. */
 export interface AccountLogin {
   email?: string

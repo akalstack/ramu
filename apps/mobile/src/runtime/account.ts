@@ -25,12 +25,17 @@ import {
   toBase64,
   type Random,
 } from '@ramu/shared/accountCrypto'
+import { showError } from './toast'
 
 const SESSION = 'ramu-account-session'
 const KEY = 'ramu-account-backup-key'
 const SLOT = 'ramu-account-phone-slot'
 /** Set after the first backup of this phone: later changes then back up on their own. */
 const AUTO = 'ramu-account-phone-backup'
+/** When the account signed this phone out, until the next sign-in or a sign-out here. */
+const ENDED = 'ramu-account-ended'
+/** Who signed in, as last read, so an offline phone still shows its account. */
+const USER = 'ramu-account-user'
 
 /** What a phone backup carries: its look and its layout choices, nothing that grants access. */
 export interface PhonePreferences {
@@ -44,32 +49,94 @@ export interface PhonePreferences {
   layout: Record<string, string>
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = await SecureStore.getItemAsync(SESSION)
+/** Changes to the kept session run one after another, so a late answer never undoes a newer sign-in or sign-out. */
+let changing: Promise<unknown> = Promise.resolve()
+function changeSession<T>(run: () => Promise<T>): Promise<T> {
+  const next = changing.then(run, run)
+  changing = next.catch(() => {})
+  return next
+}
+
+const listeners = new Set<() => void>()
+/** Runs `listener` when this phone signs in, signs out or is signed out by the account. */
+export function onAccountChanged(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+const changed = () => listeners.forEach((listener) => listener())
+
+/** When the account signed this phone out; null while signed in, or after signing out here. */
+export async function accountEndedAt(): Promise<number | null> {
+  return Number(await SecureStore.getItemAsync(ENDED)) || null
+}
+
+/**
+ * Whether the account no longer knows this session, asked again before anything is deleted: one 401 can be a fault of
+ * one route. No answer, or any other, is not an end.
+ */
+const confirmEnded = (token: string) =>
+  fetch(`${ACCOUNT_URL}/api/me`, { headers: { Authorization: `Bearer ${token}` } }).then(
+    (response) => response.status === 401,
+    () => false,
+  )
+
+/** Forgets a session the account ended and keeps when, for the notice. */
+const endSession = (token: string) =>
+  changeSession(async () => {
+    if ((await SecureStore.getItemAsync(SESSION)) !== token) return
+    await SecureStore.setItemAsync(ENDED, String(Date.now()))
+    await SecureStore.deleteItemAsync(SESSION)
+    await SecureStore.deleteItemAsync(USER)
+    changed()
+    showError('The Ramu account signed this phone out. Sign in again in Settings.', { again: true })
+  })
+
+async function call<T>(method: string, path: string, body?: unknown, using?: string): Promise<T> {
+  const token = using ?? (await SecureStore.getItemAsync(SESSION))
   const response = await fetch(`${ACCOUNT_URL}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const parsed = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
-  if (response.status === 401 && token) await SecureStore.deleteItemAsync(SESSION)
+  if (response.status === 401 && token) {
+    if (!(await confirmEnded(token)))
+      throw new Error('The Ramu account did not accept this request. Try again in a moment.')
+    await endSession(token)
+    throw new Error('The Ramu account signed this phone out. Sign in again in Settings.')
+  }
   if (!response.ok)
     throw new Error(parsed.error ?? parsed.message ?? `The account service answered ${response.status}.`)
   return parsed as T
 }
 
+const signedIn = async () => !!(await SecureStore.getItemAsync(SESSION))
+
+/**
+ * Who is signed in on this phone, or null when nobody is. Offline it is the account as last read; it throws only when
+ * the phone is signed in and has never read who that is, so no answer is never taken for being signed out.
+ */
 export async function accountUser(): Promise<AccountUser | null> {
-  if (!(await SecureStore.getItemAsync(SESSION))) return null
-  return call<AccountUser>('GET', '/api/me').catch(() => null)
+  if (!(await signedIn())) return null
+  try {
+    const user = await call<AccountUser>('GET', '/api/me')
+    if (await signedIn()) await SecureStore.setItemAsync(USER, JSON.stringify(user))
+    return user
+  } catch (error) {
+    if (!(await signedIn())) return null
+    const saved = await SecureStore.getItemAsync(USER)
+    if (saved) return JSON.parse(saved) as AccountUser
+    throw error
+  }
 }
 
 export const hasBackupKey = async () => !!(await SecureStore.getItemAsync(KEY))
 
-/** Starts the code sign-in; `wait` resolves with the user once the code is approved in the browser. */
+/** Starts the code sign-in; `wait` resolves once the code is approved in the browser, or with false when it is not. */
 export async function startSignIn(): Promise<{
   userCode: string
   url: string
-  wait: () => Promise<AccountUser | null>
+  wait: () => Promise<boolean>
 }> {
   const started = await call<{
     device_code: string
@@ -94,12 +161,18 @@ export async function startSignIn(): Promise<{
       }).catch(() => null)
       const body = (await response?.json().catch(() => ({}))) as { access_token?: string; error?: string }
       if (body?.access_token) {
-        await SecureStore.setItemAsync(SESSION, body.access_token)
-        return accountUser()
+        const token = body.access_token
+        await changeSession(async () => {
+          await SecureStore.deleteItemAsync(USER)
+          await SecureStore.setItemAsync(SESSION, token)
+          await SecureStore.deleteItemAsync(ENDED)
+        })
+        changed()
+        return true
       }
-      if (body?.error && !['authorization_pending', 'slow_down'].includes(body.error)) return null
+      if (body?.error && !['authorization_pending', 'slow_down'].includes(body.error)) return false
     }
-    return null
+    return false
   }
   return {
     userCode: started.user_code,
@@ -110,21 +183,31 @@ export async function startSignIn(): Promise<{
 
 /** Whether this phone backs its preferences up after a change: signed in, and backed up once by hand. */
 export async function autoBackup(): Promise<boolean> {
-  return !!(await SecureStore.getItemAsync(AUTO)) && !!(await SecureStore.getItemAsync(SESSION))
+  return !!(await SecureStore.getItemAsync(AUTO)) && (await signedIn())
 }
+
+/** Forgets the session here, with nothing left to say about it; resolves with the token it had. */
+const forgetSession = () =>
+  changeSession(async () => {
+    const token = await SecureStore.getItemAsync(SESSION)
+    for (const key of [SESSION, USER, ENDED]) await SecureStore.deleteItemAsync(key)
+    changed()
+    return token
+  })
 
 export async function signOut() {
   await SecureStore.deleteItemAsync(AUTO)
-  await call('POST', '/api/auth/sign-out', {}).catch(() => {})
-  await SecureStore.deleteItemAsync(SESSION)
+  // Forgotten here first, so a request refused meanwhile is not taken for the account ending the sign-in.
+  const token = await forgetSession()
   await SecureStore.deleteItemAsync(KEY)
+  if (token) await call('POST', '/api/auth/sign-out', {}, token).catch(() => {})
 }
 
 /** Deletes the account and everything the service keeps for it, then forgets this phone's session and key. */
 export async function deleteAccount() {
   await call('DELETE', '/api/me')
   await SecureStore.deleteItemAsync(AUTO)
-  await SecureStore.deleteItemAsync(SESSION)
+  await forgetSession()
   await SecureStore.deleteItemAsync(KEY)
   await SecureStore.deleteItemAsync(SLOT)
 }
@@ -299,7 +382,7 @@ export async function syncPhoneThemes(
   random: Random,
 ): Promise<{ library: SyncedLibrary; arrived: Record<string, Uint8Array> } | null> {
   const key = await backupKey()
-  if (!key || !(await SecureStore.getItemAsync(SESSION))) return null
+  if (!key || !(await signedIn())) return null
   return syncThemeLibrary(
     {
       list: () => call<BackupSlotInfo[]>('GET', '/api/backups'),

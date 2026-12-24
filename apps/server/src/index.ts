@@ -207,6 +207,7 @@ import { z } from 'zod'
 import { isNamedPipe, runtimeInvoke, runtimeNetwork } from '@ramu/client-runtime'
 import { HostPresence } from './remote/presence'
 import { completeOAuthCallback, HOSTED_CALLBACK_PATH, oauthPage } from './connectors/mcp/oauth'
+import { sendToBrowserPage } from './remote/browserPage'
 import { serveSockets, type EventSink, type SocketHost, type SocketInvokeResult } from './remote/socket'
 import { hostSealKey } from './remote/sealKey'
 import { systemErrorCode } from '@ramu/shared/systemErrors'
@@ -493,6 +494,7 @@ const remoteAccess = new RemoteAccess({
   devices,
   hostId,
   sealedOnly: () => network.sealedOnly === true,
+  pairingOpen: () => network.discoverable || pairingOpen(),
   sealKey: sealKeys.publicKey,
   pairing: pairingRequests,
   paired: () => syncDiscovery(),
@@ -2969,6 +2971,7 @@ const account: AccountService = new AccountService({
   },
 })
 account.start()
+resources.accountEndedAt = () => account.endedAt()
 ramuLink = new LinkClient({
   hostId,
   hostName: () => hostNames.display(),
@@ -3992,6 +3995,8 @@ async function performInvoke(
       access: accessOf(device),
       os: hostOs,
       ...(network.enabled ? { listening: `${network.host}:${network.port}`, tls: Boolean(config.tls) } : {}),
+      // For this computer's own command, which SSH runs here: whoever reads it is already signed in to this computer.
+      ...(!device && sealKeys.publicKey() ? { sealKey: sealKeys.publicKey()! } : {}),
     }
   // A paired phone may see how this host is reached from anywhere and turn on Ramu Link, and manage the devices paired
   // here (each with the settings permission); how the host is reached and what each device may do stay on the host.
@@ -4058,6 +4063,7 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
     if (serveAttachmentStream(req, res, attachmentStore)) return
+    if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
       const outcome = await completeOAuthCallback(new URL(req.url ?? '/', 'http://host'))
@@ -4785,6 +4791,7 @@ const SEALED_REQUESTS = new Set(['/health', '/identity', '/pair', '/renew', '/se
 const socketHost: SocketHost = {
   sealed: {
     secret: sealKeys.secret,
+    browserOrigins: config.browserOrigins,
     request: async (req, res) => {
       if (SEALED_REQUESTS.has((req.url ?? '').split('?')[0]!)) await answerRemote(req, res)
       else res.writeHead(404).end()
@@ -5068,7 +5075,7 @@ async function networkMethod(method: string, args: unknown[]) {
   if (method === 'network.agentHosts') return agentHostsList()
   if (method === 'network.addAgentHost') {
     const [address, code, name] = z
-      .tuple([z.string().min(1).max(500), z.string().min(1).max(40), z.string().max(80).optional()])
+      .tuple([z.string().min(1).max(4096), z.string().max(40), z.string().max(80).optional()])
       .parse(args)
     await agentHosts.add(address, code, name)
     return agentHostsList()
@@ -5179,6 +5186,7 @@ async function networkMethod(method: string, args: unknown[]) {
       expiresAt,
       urls: direct,
       ...(sealKeys.publicKey() ? { sealKey: sealKeys.publicKey()! } : {}),
+      browserPage: config.browserPage,
     }
   }
   if (method === 'network.cancelOffer') {

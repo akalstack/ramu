@@ -31,6 +31,11 @@ import { PhoneTag, SettingsHeader, sectionIcon, useSettingsAttention } from '../
  * carry a Phone tag; the sections left to the host are named once at the foot. The search stays in view. It opens over
  * the tabs from the Threads header.
  */
+/** A browser has no account sign-in or push of its own, so those pages stay in the apps. */
+const inBrowserToo = (section: SettingsSection) =>
+  Platform.OS !== 'web' || (section !== 'account' && section !== 'notifications')
+const SECTIONS = SETTINGS_SECTIONS.filter((section) => inBrowserToo(section.id))
+
 /** The menu group a page sits in, named under a search result for the page itself. */
 const groupOf = (section: SettingsSection) =>
   SETTINGS_GROUPS.find((group) => group.id === sectionById(section)?.group)?.label ?? 'Settings'
@@ -46,7 +51,9 @@ export default function SettingsMenu() {
   const say = (text: string, values?: Record<string, string | number>) => translate(language, text, values)
   const [query, setQuery] = useState('')
   const q = query.trim()
-  const results = q ? searchSettings(q, settings, (text) => say(text)) : []
+  const results = q
+    ? searchSettings(q, settings, (text) => say(text)).filter((hit) => 'view' in hit || inBrowserToo(hit.section))
+    : []
   // Usage and limits is its own screen, shared with plan usage.
   const open = (section: SettingsSection, target?: string) => router.push(settingsHref(section, target))
   const choose = (hit: SearchHit) =>
@@ -157,25 +164,23 @@ export default function SettingsMenu() {
                 </InsetGroup>
               </>
             ) : null}
-            {SETTINGS_GROUPS.filter((group) => SETTINGS_SECTIONS.some((section) => section.group === group.id)).map(
-              (group) => (
-                <View key={group.id}>
-                  <GroupLabel>{say(group.label)}</GroupLabel>
-                  <InsetGroup>
-                    {SETTINGS_SECTIONS.filter((section) => section.group === group.id).map((section) => (
-                      <GroupRow
-                        key={section.id}
-                        icon={sectionIcon(section.id)}
-                        title={say(section.label)}
-                        tag={section.scope === 'phone' ? <PhoneTag /> : null}
-                        detail={summary(section.id)}
-                        onPress={() => open(section.id)}
-                      />
-                    ))}
-                  </InsetGroup>
-                </View>
-              ),
-            )}
+            {SETTINGS_GROUPS.filter((group) => SECTIONS.some((section) => section.group === group.id)).map((group) => (
+              <View key={group.id}>
+                <GroupLabel>{say(group.label)}</GroupLabel>
+                <InsetGroup>
+                  {SECTIONS.filter((section) => section.group === group.id).map((section) => (
+                    <GroupRow
+                      key={section.id}
+                      icon={sectionIcon(section.id)}
+                      title={say(section.label)}
+                      tag={section.scope === 'phone' ? <PhoneTag /> : null}
+                      detail={summary(section.id)}
+                      onPress={() => open(section.id)}
+                    />
+                  ))}
+                </InsetGroup>
+              </View>
+            ))}
             <GroupLabel>{say('Diagnostics')}</GroupLabel>
             <InsetGroup>
               <GroupRow icon={CircleAlert} title={say('Report a problem')} onPress={() => router.push('/report')} />

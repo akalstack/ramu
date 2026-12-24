@@ -16,7 +16,12 @@ import {
   type PhoneSettingsMenuId,
   type SettingsMenuGroup,
 } from '@ramu/shared/settingsMenu'
-import { AGENT_PROVIDERS, providerName, providerSearchText } from '@ramu/shared/providers/providers'
+import {
+  AGENT_PROVIDERS,
+  providerName,
+  providerSearchText,
+  providerShipsWithRamu,
+} from '@ramu/shared/providers/providers'
 import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
 import { SUBAGENT_CHOICES } from '@ramu/shared/subagents'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
@@ -733,7 +738,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
     {
       title: 'Automatic updates',
       // As each provider's card on the desktop: the host installs a newer CLI when one is out and safe to take.
-      rows: AGENT_PROVIDERS.map((provider): SettingRow => ({
+      rows: AGENT_PROVIDERS.filter((provider) => !providerShipsWithRamu(provider)).map((provider): SettingRow => ({
         kind: 'toggle',
         path: `providerBinaries.${provider}.autoUpdate`,
         title: providerName(provider),
@@ -1087,6 +1092,12 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = Objec
 
 /** Settings that live on this phone, for search. Their pages draw them directly. */
 const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[] = [
+  // A provider that ships with Ramu has no update row below to be found by, only its logins.
+  ...AGENT_PROVIDERS.filter(providerShipsWithRamu).map((provider) => ({
+    section: 'providers' as const,
+    title: providerName(provider),
+    words: `provider login sign in account ${providerSearchText(provider)}`,
+  })),
   { section: 'account', title: 'Ramu account', words: '' },
   { section: 'about', title: 'About Ramu', words: '' },
   {

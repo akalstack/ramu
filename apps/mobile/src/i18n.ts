@@ -1,6 +1,9 @@
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { useAppLanguage } from './runtime/store'
 
+/** In a browser the newest Ramu is a reload away; the apps are updated from a store. */
+const inBrowser = typeof document !== 'undefined'
+
 const en = {
   fileNothingStaged: 'Nothing is staged for this file.',
   fileNoChanges: 'No changes in this file.',
@@ -159,7 +162,7 @@ const en = {
   voiceInput: 'Voice input',
   voiceShowMic: 'Show microphone button',
   voiceShowMicHelp:
-    'Dictate into the message box. Speech is recognized on this phone, and audio is never uploaded or saved.',
+    'Dictate into the message box. Speech is recognized on this device, and audio is never uploaded or saved.',
   voiceLanguage: 'Speech language',
   voiceSystemLanguage: 'System language',
   voiceStatusReady: 'Ready on this device',
@@ -329,7 +332,8 @@ const en = {
   revoked: 'Pair again',
   paused: 'Off',
   hostOutdated: 'Runs an older Ramu',
-  appOutdated: 'Update Ramu to connect',
+  appOutdated: inBrowser ? 'Reload this page to update Ramu' : 'Update Ramu to connect',
+  keyMissing: 'Needs its encryption key',
   keepConnected: 'Keep connected',
   messagePlaceholder: 'Ask for follow-up changes',
   newPlaceholder: 'What should the agent do?',
@@ -365,7 +369,7 @@ const en = {
   textSizeDefault: 'Default',
   textSizeLarge: 'Large',
   textSizeLarger: 'Larger',
-  textSizeHint: 'Added on top of the system text size. Only this phone changes.',
+  textSizeHint: 'Added on top of the system text size. Only this device changes.',
   scopeApplyTo: 'Apply to',
   scopeAll: 'All devices',
   scopeMobile: 'All mobile devices',
@@ -378,14 +382,14 @@ const en = {
   scopeUsingAll: 'Using all-device setting',
   scopeUsingMobile: 'Using mobile setting',
   scopeSetHere: 'Set on this device',
-  scopeSetOnPhone: 'Set on this phone',
+  scopeSetOnPhone: 'Set on this device',
   scopeSetOnTablet: 'Set on this tablet',
   scopeBuiltIn: 'Using built-in default',
   scopeKeepsOwn: 'Devices with their own setting keep it.',
   scopeNeedsSync: 'Needs a paired device or account that syncs preferences.',
   scopeUseInherited: 'Use inherited setting',
   scopeInheritedPreview: 'You will get: {0}',
-  scopeViewerBlocked: 'This phone can view this host but not change it, so only This phone can be set here.',
+  scopeViewerBlocked: 'This device can view this host but not change it, so only This device can be set here.',
   scopeSettingsBlocked: 'Setting this for all devices needs the Change settings permission on this host.',
   scopeOfflineBlocked: 'Connect to this host to set this for all devices.',
   threadGoal: 'Goal',
@@ -837,7 +841,8 @@ const id: typeof en = {
   revoked: 'Pasangkan lagi',
   paused: 'Mati',
   hostOutdated: 'Menjalankan Ramu lama',
-  appOutdated: 'Perbarui Ramu untuk terhubung',
+  appOutdated: inBrowser ? 'Muat ulang halaman ini untuk memperbarui Ramu' : 'Perbarui Ramu untuk terhubung',
+  keyMissing: 'Butuh kunci enkripsinya',
   keepConnected: 'Tetap terhubung',
   messagePlaceholder: 'Minta perubahan lanjutan',
   newPlaceholder: 'Apa yang harus dikerjakan agent?',
@@ -884,7 +889,7 @@ const id: typeof en = {
   scopeUsingAll: 'Memakai pengaturan semua perangkat',
   scopeUsingMobile: 'Memakai pengaturan seluler',
   scopeSetHere: 'Diatur di perangkat ini',
-  scopeSetOnPhone: 'Diatur di ponsel ini',
+  scopeSetOnPhone: 'Diatur di perangkat ini',
   scopeSetOnTablet: 'Diatur di tablet ini',
   scopeBuiltIn: 'Memakai bawaan',
   scopeKeepsOwn: 'Perangkat dengan pengaturan sendiri tetap memakainya.',

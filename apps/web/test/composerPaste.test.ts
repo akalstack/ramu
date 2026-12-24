@@ -55,3 +55,29 @@ it('names a bare link to a known thread, and leaves one it does not know as writ
   expect(paste('See  now', 4, 'ramu-thread:task-1')).toEqual({ value: `See ${first} now`, chips: [first] })
   expect(paste('', 0, 'ramu-thread:task-9')).toEqual({ value: 'ramu-thread:task-9', chips: [] })
 })
+
+it.each([
+  ['the top', 204, 214, 92],
+  ['the bottom', 426, 436, 108],
+  ['neither', 300, 320, 100],
+])('scrolls a line pressed under the fade at %s edge clear of it', async (_, top, bottom, scroll) => {
+  const { container } = render(
+    createElement(ComposerInput, { value: 'one\ntwo\nthree', onChange() {}, placeholder: '' }),
+  )
+  const box = container.querySelector<HTMLElement>('[data-composer-input]')!
+  Object.defineProperties(box, { scrollHeight: { value: 900 }, clientHeight: { value: 240 } })
+  box.getBoundingClientRect = () => ({ top: 200, bottom: 440 }) as DOMRect
+  box.scrollTop = 100
+  const rects = Range.prototype.getClientRects
+  Range.prototype.getClientRects = () => [{ top, bottom }] as unknown as DOMRectList
+  try {
+    fireEvent.pointerDown(box)
+    document.getSelection()!.collapse(box.firstChild, 1)
+    // The press can end outside the box, as a selection dragged past its edge does.
+    fireEvent.pointerUp(document.body)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(box.scrollTop).toBe(scroll)
+  } finally {
+    Range.prototype.getClientRects = rects
+  }
+})

@@ -25,7 +25,7 @@ export default function PhoneBrowser({ url, onClose }: PhoneBrowserProps) {
   return (
     <View style={{ flex: 1 }}>
       <ViewerHeader
-        title={t('On this phone')}
+        title={t('On this device')}
         subtitle={url}
         closeLabel={t('Back to the host browser')}
         onClose={onClose}

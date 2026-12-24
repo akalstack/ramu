@@ -6,16 +6,17 @@ import type { AgentProvider } from '@ramu/shared/types'
 /**
  * How a login signs in from the phone: `terminal` runs the provider's own login command in a terminal on the host (it
  * shows a link and a code the phone's browser can finish); `antigravity` chooses a method on the phone and finishes a
- * browser sign-in with the code Google shows; `api-key` only takes a key. Cursor's own sign-in opens a browser on the
- * host itself, so the phone offers it only its API key.
+ * browser sign-in with the code Google shows; `grok-build` chooses between Grok Build's own `grok` command, in a terminal, and an
+ * API key, since its browser sign-in opens on the host itself; `api-key` only takes a key.
  */
-export type PhoneSignIn = 'terminal' | 'antigravity' | 'api-key' | null
+export type PhoneSignIn = 'terminal' | 'antigravity' | 'grok-build' | 'api-key' | null
 
 const TERMINAL = new Set<AgentProvider>(['claude-code', 'codex', 'opencode'])
 
 export function phoneSignInOf(provider: AgentProvider): PhoneSignIn {
   if (TERMINAL.has(provider)) return 'terminal'
   if (provider === 'antigravity') return 'antigravity'
+  if (provider === 'cursor') return 'grok-build'
   return keyChoices(provider).length ? 'api-key' : null
 }
 

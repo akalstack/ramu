@@ -9,6 +9,12 @@ export const PROTOCOL_VERSION = 2
 
 /** What a client on an older protocol, or one that reaches a newer host, is told: the fix is on this device. */
 export const UPDATE_APP_MESSAGE = 'Update Ramu to connect'
+/** What a saved host needs when it is reached from outside and this device never got its key. */
+export const KEY_MISSING_MESSAGE =
+  'This host takes only encrypted connections from outside its network, and this device does not have its key. Connect once on its network or VPN, or pair again with its link or QR code.'
+/** What typing a code from outside is refused with: a code gives no key, so what is sent could not be encrypted. */
+export const PAIR_NEEDS_LINK_MESSAGE =
+  'From outside its network, pair this host with a link or QR code from an up-to-date Ramu. A typed code works on its own network or VPN, at the host’s IP address.'
 /** What a call to a host on an older protocol is refused with: the fix is on that host. */
 export const UPDATE_HOST_MESSAGE = 'This host runs an older Ramu. Update this host to connect.'
 
@@ -74,6 +80,15 @@ export const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{16,128}$/
 export interface HostIdentityResponse {
   hostId: string
   proof: string
+}
+/** GET /health, open to anyone: whether a host answers, and how it may be spoken to from where the caller is. */
+export interface HealthResponse {
+  ok: boolean
+  protocol: number
+  /** The host's sealing key, told only on its own network while it is open to pairing, so a typed code travels sealed. */
+  sealKey?: string
+  /** Asked from outside the host's network: anything that carries a code or a token must be sealed. */
+  sealedOnly?: boolean
 }
 export const PAIR_PATH = '/pair'
 /** POST /renew (authenticated with the current device token) swaps it for a fresh one; see `DeviceStore.renew`. */
@@ -327,6 +342,8 @@ export function encodePairLink(offer: PairOffer): string {
 
 /** The page a pairing QR opens when a phone's own camera reads it: it opens the app, or its store page first. */
 export const PAIR_PAGE = 'https://getramu.dev/pair'
+/** Where Ramu for the browser is published: static files that hold no data, apart from the site and from every host. */
+export const BROWSER_PAGE = 'https://ramu.akalstack.com'
 
 /**
  * A pairing QR any camera can read: getramu.dev/pair with the offer after `#`, which a browser never sends to the site,
@@ -334,6 +351,11 @@ export const PAIR_PAGE = 'https://getramu.dev/pair'
  */
 export function encodePairWebLink(offer: PairOffer): string {
   return `${PAIR_PAGE}#${pairParams(offer)}`
+}
+
+/** The same offer for a browser with no app, opened at the published page or at one a person publishes themselves. */
+export function encodePairBrowserLink(offer: PairOffer, page = BROWSER_PAGE): string {
+  return `${page}/pair#${pairParams(offer)}`
 }
 
 const PAIR_CODE = /^[A-Z2-9]{5}-?[A-Z2-9]{5}$/
@@ -374,7 +396,9 @@ export function parsePairInput(input: string, now = Date.now()): PairInput {
       throw new Error('This is not a Ramu pairing link')
     return offerFromParams(link.searchParams, now)
   }
-  if (link && `${link.origin}${link.pathname.replace(/\/$/, '')}` === PAIR_PAGE)
+  // The site's page or a browser page: both keep the offer after `#`, and no host's own address looks like that.
+  const page = link && `${link.origin}${link.pathname.replace(/\/$/, '')}`
+  if (link && (page === PAIR_PAGE || (page === `${link.origin}/pair` && link.hash.startsWith('#url='))))
     return offerFromParams(new URLSearchParams(link.hash.slice(1)), now)
   if (link && (link.protocol === 'http:' || link.protocol === 'https:')) {
     // A remote link may carry the code as ?code= or #code, which is not sent to the server.
@@ -395,7 +419,7 @@ export function findPairLink(text: string): string | null {
   // A link pasted beside text already in the field: each place a link could start is tried in turn.
   for (const match of text.matchAll(/(?:ramu|https?):\/\//gi)) {
     const candidate = text.slice(match.index).split(/\s/, 1)[0] ?? ''
-    if (/^ramu:\/\/pair\b/i.test(candidate) || /^https:\/\/getramu\.dev\/pair\/?#/i.test(candidate)) return candidate
+    if (/^ramu:\/\/pair\b/i.test(candidate) || /^https:\/\/[^/?#]+\/pair\/?#url=/i.test(candidate)) return candidate
     try {
       if (parsePairInput(candidate).code) return candidate
     } catch {

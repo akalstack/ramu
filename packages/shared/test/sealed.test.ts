@@ -177,7 +177,8 @@ it('learns a host key only from the person’s own network, never through a publ
     'http://[fd7a:115c:a1e0::1]:7788',
     'http://[::1]',
     'http://studio.local:7788',
-    'https://studio.tail1234.ts.net',
+    'http://studio.tail1234.ts.net:7788',
+    'http://studio.home.arpa:7788',
   ])
     expect(onOwnNetwork(near), near).toBe(true)
   for (const far of [
@@ -187,6 +188,8 @@ it('learns a host key only from the person’s own network, never through a publ
     'http://172.32.0.1',
     'http://100.128.0.1',
     'https://10.example.com',
+    // Tailscale Funnel answers here for anyone.
+    'https://studio.tail1234.ts.net',
     'http://[2606:4700::1]',
     'not an address',
   ])
