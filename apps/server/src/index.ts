@@ -244,7 +244,7 @@ import {
 } from './remote/access'
 import { PermissionRequests } from './remote/permissionRequests'
 import { DeviceChanges, RemoteDeviceManagement, othersOf } from './remote/deviceManagement'
-import { deviceChangeText } from '@ramu/shared/deviceChanges'
+import { deviceChangeText, deviceRefusalText } from '@ramu/shared/deviceChanges'
 import { translate } from '@ramu/shared/i18n'
 import { PairBackInvites } from './remote/pairBackInvites'
 import { deviceOsSchema, readHostOs } from './remote/hostOs'
@@ -493,7 +493,6 @@ const pairBackInvites = new PairBackInvites(Date.now, (invites) => {
 const remoteAccess = new RemoteAccess({
   devices,
   hostId,
-  sealedOnly: () => network.sealedOnly === true,
   pairingOpen: () => network.discoverable || pairingOpen(),
   sealKey: sealKeys.publicKey,
   pairing: pairingRequests,
@@ -4067,7 +4066,8 @@ async function performInvoke(
 const handle = () => async (req: import('node:http').IncomingMessage, res: ServerResponse) => {
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
-    if (serveAttachmentStream(req, res, attachmentStore)) return
+    // From outside, whoever carries it could read the address and the file, so apps ask for files over their sealed connection.
+    if (!clientAddress(req, publicTunnel()).tunneled && serveAttachmentStream(req, res, attachmentStore)) return
     if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
@@ -4975,7 +4975,7 @@ function networkStatus() {
     port: network.port,
     source: config.listen ? ('command-line' as const) : ('settings' as const),
     tls: Boolean(config.tls),
-    sealedOnly: network.sealedOnly === true,
+    sealedOnly: true,
     error: remoteError,
     errorHolder: remoteHolder,
     addresses: localAddresses(),
@@ -5001,6 +5001,11 @@ devices.agentsPaired = () => {
   // The earlier agent pairing it replaced must not keep an open connection.
   dropRevoked()
   send('agentHosts:changed', null)
+}
+devices.turnedAway = (device) => {
+  if (device.refused) console.log(translate('en', deviceRefusalText(device.refused), { 0: device.name }))
+  // The device lists on this host and its paired phones show it at once.
+  send('device:permissions', {})
 }
 /** Ends what lets another host's agents start threads here, and what they asked for. */
 function revokeIncoming(deviceId: string) {
@@ -5134,7 +5139,6 @@ async function networkMethod(method: string, args: unknown[]) {
             discoverable: input.discoverable ?? network.discoverable,
             publicUrl: input.publicUrl === undefined ? network.publicUrl : input.publicUrl,
             tunnel: input.tunnel === undefined ? network.tunnel : input.tunnel,
-            sealedOnly: (input as { sealedOnly?: unknown }).sealedOnly ?? network.sealedOnly,
           }
         : args[0],
       Boolean(config.tls),

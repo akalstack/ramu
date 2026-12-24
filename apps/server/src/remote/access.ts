@@ -110,11 +110,6 @@ const LOOPBACK = /^(::ffff:)?127\.|^::1$/
  * Whether a connection keeps what crosses it private: TLS, this computer itself (a tunnel delivers here from loopback,
  * and a public address is always HTTPS), or Tailscale. A plain-HTTP listener on a trusted network is not.
  */
-const SEALED_ONLY_MESSAGE =
-  'This host takes only sealed connections from outside its network. Update the app, then connect again.'
-/** The requests that hand over a pairing code or a token. */
-const carriesToken = (path: string | undefined) =>
-  path === PAIR_PATH || path === RENEW_PATH || path === SOCKET_PATH || path === '/session'
 
 /** An address without an IPv4-in-IPv6 prefix or an interface zone, so the two ends of a connection compare. */
 const bare = (address: string) =>
@@ -178,6 +173,11 @@ export const mayAdministerIntegrations = (
 export const accessOf = (device: DeviceInfo | undefined): 'owner' | 'viewer' =>
   device?.role === 'viewer' ? 'viewer' : 'owner'
 
+const UNSEALED_OUTSIDE_MESSAGE =
+  'From outside its network, this host takes only encrypted connections. Update Ramu on this device, then connect once on the host’s network, or pair again with its link or QR code.'
+const UNSEALED_AGAIN_MESSAGE =
+  'This device connected without the encryption it used before. Update Ramu on it, then pair it again if that does not help.'
+
 /** HTTP authentication shared by production and route tests. No cookies or implicit browser origins. */
 export class RemoteAccess {
   private failures = new Map<string, { count: number; until: number; updatedAt: number }>()
@@ -195,8 +195,6 @@ export class RemoteAccess {
       sealKey?: () => string | null
       /** A person here is adding a device, or devices may ask to pair: a typed code is then offered the key to travel under. */
       pairingOpen?: () => boolean
-      /** Refuse what arrives from outside this network unsealed, where whoever carries it can read it. */
-      sealedOnly?: () => boolean
       /** A device paired with a typed code, so the host can stop advertising itself for pairing. */
       paired?: () => void
       /**
@@ -218,11 +216,52 @@ export class RemoteAccess {
     return sealKey ? { sealKey } : {}
   }
 
+  /**
+   * Answers an unsealed request that must not be used, and says what to do instead. From outside this network whoever
+   * carries it can read it, so nothing with a code or a token is taken; on this network only a device that has
+   * connected sealed is held to it, so one from before that can still connect at home, learn the key and be updated.
+   */
+  private async turnedAway(
+    req: IncomingMessage,
+    res: ServerResponse,
+    path: string | undefined,
+    outside: boolean,
+  ): Promise<boolean> {
+    const now = this.options.now?.() ?? Date.now()
+    const header = req.headers.authorization
+    const refused = header ? this.options.devices.turnAway(header, outside, now) : null
+    if (!refused && !(outside && (path === PAIR_PATH || path === RENEW_PATH || path === SOCKET_PATH))) return false
+    if (path === PAIR_PATH && req.method === 'POST') await this.spoilSent(req, now)
+    // An app from before this asks here why its connection failed, and only stops trying when the host seems newer.
+    if (path === '/session' && refused === 'outside')
+      res
+        .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify({ protocol: PROTOCOL_VERSION + 1, sealedOnly: true }))
+    else
+      res
+        .writeHead(426, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ error: refused === 'unsealed' ? UNSEALED_AGAIN_MESSAGE : UNSEALED_OUTSIDE_MESSAGE }))
+    return true
+  }
+
+  /** Ends the code in a pairing request that came where someone could read it. */
+  private async spoilSent(req: IncomingMessage, now: number): Promise<void> {
+    const body = (await readJson(req)) as { code?: unknown } | undefined
+    if (typeof body?.code === 'string') this.options.devices.spoil(body.code, now)
+  }
+
   /** undefined means this response has already been sent. */
   async accept(req: IncomingMessage, res: ServerResponse): Promise<DeviceInfo | undefined> {
+    const path = (req.url ?? '/').split('?')[0]
+    const from = this.options.peer?.(req) ?? { address: req.socket.remoteAddress ?? 'unknown', tunneled: false }
+    const sealed = (req.socket as { sealed?: boolean }).sealed === true
+    // Said where it applies, so a device without the key keeps its code or token to itself instead of being refused.
+    const sealedOnly = from.tunneled && !sealed
     const origin = req.headers.origin
     if (origin) {
       if (!this.options.browserOrigins.includes(origin)) {
+        if (sealedOnly && path === PAIR_PATH && req.method === 'POST')
+          await this.spoilSent(req, this.options.now?.() ?? Date.now())
         res.writeHead(403).end()
         return
       }
@@ -237,11 +276,6 @@ export class RemoteAccess {
       res.writeHead(origin ? 204 : 403).end()
       return
     }
-    const path = (req.url ?? '/').split('?')[0]
-    const from = this.options.peer?.(req) ?? { address: req.socket.remoteAddress ?? 'unknown', tunneled: false }
-    const sealed = (req.socket as { sealed?: boolean }).sealed === true
-    // Said where it applies, so a device without the key keeps its code or token to itself instead of being refused.
-    const sealedOnly = from.tunneled && !sealed && this.options.sealedOnly?.() === true
     if (path === '/health' && req.method === 'GET') {
       const health: HealthResponse = {
         ok: true,
@@ -255,35 +289,25 @@ export class RemoteAccess {
         .end(JSON.stringify(health))
       return
     }
-    // A device on another protocol would half work: it is refused where it starts, and told to update. Health and the
-    // identity proof stay open, so discovery and route checks still find this host.
-    if (
-      (path === PAIR_PATH || path === RENEW_PATH || path === SOCKET_PATH || path === PAIR_REQUEST_PATH) &&
-      req.headers[PROTOCOL_HEADER] !== String(PROTOCOL_VERSION)
-    ) {
-      res.writeHead(426, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: UPDATE_APP_MESSAGE }))
-      return
-    }
     const now = this.options.now?.() ?? Date.now()
     // Bound attacker-controlled keys, and forget inactive peers so a past failure is not a permanent penalty.
     for (const [key, state] of this.failures) if (now - state.updatedAt > 15 * 60_000) this.failures.delete(key)
     // Pairing and signed-in requests back off apart: a device still checking with a stale token or a host it was removed
     // from fails on every try, and on the same address (this computer, a home network's router, a tunnel) it would
     // otherwise keep a person with a fresh code from pairing. Wrong codes still back off just as fast on their own.
+    // Unsealed requests from outside count apart too, and the identity checks a sealed app makes there apart from those
+    // that are refused, so an old app behind the same router can't hold up one that seals.
     const pairs =
       path === PAIR_PATH || path === PAIR_REQUEST_PATH || path === PAIR_REVEAL_PATH || path === PAIR_WAIT_PATH
     const peer = from.address
-    const bucket = `${pairs ? 'pair' : 'auth'}:${peer}`
+    const bucket = `${sealedOnly ? (path === IDENTITY_PATH ? 'identity' : 'plain') : pairs ? 'pair' : 'auth'}:${peer}`
     const limit = this.failures.get(bucket)
     if (limit && limit.until > now) {
+      if (sealedOnly && path === PAIR_PATH && req.method === 'POST') await this.spoilSent(req, now)
       res.writeHead(429, { 'Retry-After': String(Math.ceil((limit.until - now) / 1000)) }).end()
       return
     }
-    if (sealedOnly && carriesToken(path)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: SEALED_ONLY_MESSAGE }))
-      return
-    }
-    const rejected = (message?: string) => {
+    const failed = () => {
       const count = Math.min(20, (limit?.count ?? 0) + 1)
       if (this.failures.size >= 4096 && !this.failures.has(bucket))
         this.failures.delete(this.failures.keys().next().value!)
@@ -292,9 +316,25 @@ export class RemoteAccess {
         until: count >= 5 ? now + Math.min(60_000, 1000 * 2 ** (count - 5)) : 0,
         updatedAt: now,
       })
+    }
+    const rejected = (message?: string) => {
+      failed()
       res
         .writeHead(401, { 'Content-Type': 'application/json' })
         .end(message ? JSON.stringify({ error: message }) : undefined)
+    }
+    if (!sealed && (await this.turnedAway(req, res, path, sealedOnly))) {
+      if (sealedOnly) failed()
+      return
+    }
+    // A device on another protocol would half work: it is refused where it starts, and told to update. Health and the
+    // identity proof stay open, so discovery and route checks still find this host.
+    if (
+      (path === PAIR_PATH || path === RENEW_PATH || path === SOCKET_PATH || path === PAIR_REQUEST_PATH) &&
+      req.headers[PROTOCOL_HEADER] !== String(PROTOCOL_VERSION)
+    ) {
+      res.writeHead(426, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: UPDATE_APP_MESSAGE }))
+      return
     }
     if (path === IDENTITY_PATH && req.method === 'GET' && this.options.hostId) {
       const query = new URL(req.url ?? '/', 'http://host').searchParams
@@ -339,7 +379,7 @@ export class RemoteAccess {
       // in front of the person, and whoever carries the tunnel could show them a copy of Ramu's page with the right
       // number, so a device out there uses a pairing link or code, or asks through the Ramu account instead.
       if (from.tunneled) {
-        rejected('Pairing requests are accepted only from nearby devices. Enter a pairing code instead.')
+        rejected('Pairing requests are accepted only from nearby devices. Use a pairing link or QR code instead.')
         return
       }
       const body = await readJson(req)
@@ -436,10 +476,12 @@ export class RemoteAccess {
         .end(JSON.stringify(renewed))
       return
     }
-    const device = this.options.devices.authenticate(req.headers.authorization, now, {
-      header: proofHeader,
-      purpose: path === SOCKET_PATH ? 'socket' : 'request',
-    })
+    const device = this.options.devices.authenticate(
+      req.headers.authorization,
+      now,
+      { header: proofHeader, purpose: path === SOCKET_PATH ? 'socket' : 'request' },
+      sealed,
+    )
     if (!device) {
       refused()
       return

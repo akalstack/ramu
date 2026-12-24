@@ -1,3 +1,4 @@
+import { deviceRefusalText } from '@ramu/shared/deviceChanges'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AccountStatus, ListedHostInfo } from '@ramu/shared/account'
 import {
@@ -388,6 +389,14 @@ function HostLinkCard({
         onCancel={back.cancel}
         onChange={toggleIncoming}
       />
+      {row.incoming.devices.map(
+        (device) =>
+          device.refused && (
+            <p key={device.id} className="m-0 text-caption text-need">
+              {t(deviceRefusalText(device.refused), { 0: row.name })}
+            </p>
+          ),
+      )}
       {change &&
         row.incoming.pendingRequests.map((request) => (
           <div key={request.id} role="alert" className="flex flex-col gap-2 rounded-(--radius-s) bg-fill p-2">
