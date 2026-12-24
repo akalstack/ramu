@@ -14,10 +14,10 @@ export type ViewInput = ViewDescriptor extends infer V ? (V extends ViewDescript
 /** The newest read a kept task stands for, which its own `snapshotAt` no longer says once a later equal read kept it. */
 const readAt = new WeakMap<Task, number>()
 
-/** Whether two reads of a thread say the same, whenever each was read. */
+/** Whether two reads of a thread show the same, whenever each was read and however far its transcript was. */
 function sameRead(held: Task, incoming: Task): boolean {
-  const { snapshotAt: _held, ...left } = held
-  const { snapshotAt: _incoming, ...right } = incoming
+  const { snapshotAt: _held, mainSession: _heldSession, ...left } = held
+  const { snapshotAt: _incoming, mainSession: _incomingSession, ...right } = incoming
   return sameValue(left, right)
 }
 

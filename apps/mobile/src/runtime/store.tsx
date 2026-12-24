@@ -86,6 +86,7 @@ import type { LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import type {
   AgentEvent,
   AgentProvider,
+  AgentSessionInfo,
   AgentSettings,
   AppPreferences,
   FileContext,
@@ -118,12 +119,14 @@ import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActio
 import { mapBounded } from '@ramu/shared/mapBounded'
 import {
   heldEventApplies,
+  holdsTranscript,
   keepsRepositories,
   listedThread,
   rebuildDelay,
   readsTranscript,
   showsStaleWork,
   THREAD_ROWS,
+  transcriptMark,
   type RefreshDepth,
 } from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
@@ -177,6 +180,7 @@ import type { Attachment } from '@ramu/shared/types'
 import { settleLater } from './laterStart'
 import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 import { heldThreads } from './archivedThreads'
+import { appRelease } from './appRelease'
 import { chatSettings } from './chatSettings'
 import { threadSettings } from '@ramu/shared/chat/threadSettings'
 
@@ -558,7 +562,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // a change made then would build on that older copy, dropping a just-queued message or the draft Send compares.
   const ref = useRef(state)
   const connections = useRef(
-    new Map<string, { client: HostClient; controller: AbortController; generation: number; live?: boolean }>(),
+    new Map<
+      string,
+      {
+        client: HostClient
+        controller: AbortController
+        generation: number
+        live?: boolean
+        /** The threads read on this connection, each with how far that read came. */
+        read: Map<string, number>
+      }
+    >(),
   )
   const gate = useRef(connectionGate())
   const [watches] = useState(hostWatches)
@@ -573,6 +587,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Threads on screen, by scoped session id: they always read in full.
   const shownSessions = useRef(new Set<string>())
   const catchUps = useRef(new Map<string, Promise<string | null>>())
+  // Each thread being read by itself (`readThread`), with what arrives for it meanwhile.
+  const threadsReading = useRef(new Map<string, { live: PushEvents['agent:event'][]; done: Promise<void> }>())
   const listeners = useRef(new Map<string, Set<(...args: PushArgs) => void>>())
   const refreshing = useRef(new Map<string, Promise<void>>())
   const buffers = useRef(new Map<string, PushEvents['agent:event'][]>())
@@ -926,10 +942,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
   const receive = (id: string, ...[channel, payload]: PushArgs) => {
     if (channel === 'agent:event') {
-      if (buffers.current.has(id)) buffers.current.get(id)!.push(payload)
-      else {
+      const key = scoped(id, payload.sessionId)
+      threadsReading.current.get(key)?.live.push(payload)
+      const held = buffers.current.get(id)
+      // The thread on screen does not wait for the rest of its host to be read. Its state is applied after that read
+      // too, which may have been answered before it changed.
+      const onScreen = shownSessions.current.has(key) && eventRows.current.has(key)
+      if (held && (!onScreen || payload.event.kind === 'state')) held.push(payload)
+      if (!held || onScreen) {
         applyEvent(id, payload)
-        if (!eventRows.current.has(scoped(id, payload.sessionId))) void refresh(id).catch(report)
+        if (!eventRows.current.has(key) && !threadsReading.current.has(key)) void refresh(id).catch(report)
       }
       const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === payload.sessionId)
       const e = payload.event as AgentEvent
@@ -973,7 +995,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (rows) rebuild(id, payload.sessionId)
       // A cleared chat's Undo puts its conversation back under the same numbers, so it is read again.
       const owner = ref.current.chats.find((chat) => chat.computerId === id && chat.sessionId === payload.sessionId)
-      if (owner) void reconcileThread(id, owner.taskId, payload.sessionId).catch(() => {})
+      threadsReading.current.delete(scoped(id, payload.sessionId))
+      if (owner) void readThread(id, owner.taskId, payload.sessionId).catch(() => {})
     } else if (channel === 'workspace:changed') {
       // Chats and projects changed on the computer or another device: reload the lists right away instead of at the next poll.
       // When only threads' own rows changed (renamed, pinned, a message sent), each project keeps its repositories;
@@ -1070,17 +1093,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const promise = (async () => {
       // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
-      const [projects, tasks, allSessions, catalogs, usage] = await Promise.all([
+      const [projects, tasks, catalogs, usage] = await Promise.all([
         read('projects.list'),
         read('tasks.list', threadListOptions(keptThreads(id, depth))),
-        read('agent.all'),
         depth !== true && known.catalogs[id] ? known.catalogs[id] : read('agent.catalog'),
         depth !== true && known.usage[id] ? known.usage[id] : read('usage.get'),
       ])
       countOlderDone(id, tasks)
-      // One read for the host's sessions, not one per thread: a phone pays a round trip for each.
-      const newestSessions = new Map<string, (typeof allSessions)[number]>()
-      for (const candidate of allSessions) {
+      const newestSessions = new Map<string, AgentSessionInfo>()
+      // An older host does not name each thread's session in the list, so all of them are read, helpers included.
+      for (const candidate of tasks.some((task) => task.mainSession === undefined) ? await read('agent.all') : []) {
         const held = newestSessions.get(candidate.taskId)
         if (!candidate.parentId && (!held || candidate.createdAt > held.createdAt))
           newestSessions.set(candidate.taskId, candidate)
@@ -1097,37 +1119,53 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           repos: repos.map((r) => r.name),
         }
       })
-      const chats: Chat[] = []
+      /** Each thread of the list, made when they are all put on screen, from the thread as the phone has it then. */
+      const chats: { taskId: string; chat: (held: Chat | undefined) => Chat }[] = []
       // Bound concurrency for large workspaces and many saved computers: a pool, so one slow thread holds only its own
       // slot, not a whole batch.
-      await mapBounded(heldThreads(tasks, keptThreads(id, depth)), 6, async (task) => {
-        const session = newestSessions.get(task.id)
+      await mapBounded(heldThreads(tasks, keptThreads(id, depth)), 6, async ({ mainSession, ...task }) => {
+        const session = mainSession ?? newestSessions.get(task.id)
+        const listedState = task.executionState ?? newestSessions.get(task.id)?.state
+        const mark = transcriptMark({ ...task, mainSession }, appRelease())
         const known = ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)
-        if (
-          !readsTranscript(depth, {
+        const listed = (known: Chat, sessionId: string, fields: Partial<Chat> = {}) => {
+          if (!current()) return
+          const place = {
+            id: known.id,
+            sessionId,
+            projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
+            computerId: id,
+          }
+          chats.push({
             taskId: task.id,
-            state: session?.state,
-            knownState: known?.executionState,
-            awaitingDelivery:
-              !!known && ref.current.outbox.some((o) => o.chatId === known.id && o.state === 'accepted'),
-            staleWork: !!known && showsStaleWork(known, task.executionState ?? session?.state),
-          }) &&
-          known &&
-          session &&
-          known.sessionId === session.id &&
-          eventRows.current.has(scoped(id, session.id))
-        ) {
+            chat: (held) => ({
+              ...listedThread(held?.sessionId === sessionId ? held : known, task, place),
+              ...fields,
+            }),
+          })
+        }
+        if (known && session && known.sessionId === session.id) {
+          const key = scoped(id, session.id)
+          const awaitingDelivery = ref.current.outbox.some((o) => o.chatId === known.id && o.state === 'accepted')
+          const staleWork = showsStaleWork(known, listedState)
+          const streamed = eventRows.current.has(key)
+          const reads = readsTranscript(depth, {
+            taskId: task.id,
+            state: listedState,
+            knownState: known.executionState,
+            awaitingDelivery,
+            staleWork,
+          })
           // The event stream already keeps this transcript current; only the task's own fields (title, pin, branch) may differ.
-          if (current())
-            chats.push(
-              listedThread(known, task, {
-                id: known.id,
-                sessionId: session.id,
-                projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
-                computerId: id,
-              }),
-            )
-          return
+          if (!reads && streamed) return listed(known, session.id)
+          // The thread on screen and one asked for are read by themselves, once, whichever asks first.
+          if (shownSessions.current.has(key) || (typeof depth === 'object' && depth.has(task.id))) {
+            if (!mainSession || threadsReading.current.has(key) || connection.read.get(key) !== mainSession.cursor)
+              await readThread(id, task.id, session.id)
+            return listed(known, session.id)
+          }
+          if (!awaitingDelivery && !staleWork && holdsTranscript(known, mark, listedState))
+            return listed(known, session.id, chatSettings(session.settings))
         }
         const readTranscript = async () => {
           if (!session)
@@ -1157,7 +1195,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const bundle = await readTranscriptBundle(
           [
             readTranscript(),
-            read('tasks.bindings', task.id),
+            task.branch === undefined ? read('tasks.bindings', task.id) : Promise.resolve(null),
             session ? read('agent.goal', session.id) : Promise.resolve(null),
           ],
           current,
@@ -1177,7 +1215,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const reply = events.findLast((e) => e.kind === 'text' && !e.agentId)
         // The host's own reading, as the desktop uses it: the main session's state and the task's status. Rebuilding
         // them from events disagreed with it, since hosts do not record a state event for every run and finish.
-        const sessionState = task.executionState ?? session?.state
+        const sessionState = listedState
         const seqs = snapshot.events.map((x) => x.seq)
         const completeBlocksOnly = sessionState === 'running' || sessionState === 'starting'
         const key = session ? scoped(id, session.id) : undefined
@@ -1196,7 +1234,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           builds.current.set(key, withItems(seeded, items))
           written.current.set(key, new Set())
         }
-        chats.push({
+        const chat: Chat = {
           ...task,
           id: ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)?.id ?? scoped(id, task.id),
           taskId: task.id,
@@ -1223,9 +1261,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           queue: queue?.kind === 'queue' ? queue.messages : [],
           queuePaused: queue?.kind === 'queue' ? !!queue.paused : false,
           goal,
+          readMark: mark,
           // A worktree's own branch, or the branch its checkout has out; a current-checkout thread has none of its own.
-          branch: bindings[0]?.taskBranch ?? bindings[0]?.checkedOut ?? '',
-        })
+          branch: bindings ? (bindings[0]?.taskBranch ?? bindings[0]?.checkedOut ?? '') : (task.branch ?? ''),
+        }
+        chats.push({ taskId: task.id, chat: () => chat })
       })
       if (!current()) return
       // Both are pushed as they change; only a reconnect can have missed anything.
@@ -1249,9 +1289,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ),
           // A read that finished late never brings back a state the host has since moved past: of two reads of the same
           // thread, the one with the newer `snapshotAt` stays.
-          ...chats.map((next) => {
-            const held = s.chats.find((c) => c.computerId === id && c.taskId === next.taskId)
-            return shareFields(held, newerTaskSnapshot(held, next))
+          ...chats.map(({ taskId, chat }) => {
+            const held = s.chats.find((c) => c.computerId === id && c.taskId === taskId)
+            return shareFields(held, newerTaskSnapshot(held, chat(held)))
           }),
         ],
         catalogs: { ...s.catalogs, [id]: catalogs },
@@ -1281,7 +1321,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === sessionId)
     if (!chat?.taskId || !connections.current.get(id)?.client) return undefined
     const key = scoped(id, sessionId)
-    const read: Promise<string | null> = reconcileThread(id, chat.taskId, sessionId)
+    const read: Promise<string | null> = readThread(id, chat.taskId, sessionId)
       .then(
         () => null,
         (error: unknown) =>
@@ -1295,20 +1335,78 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     catchUps.current.set(key, read)
     return read
   }
-  /** Brings one thread up to date from where its last read stopped, without touching the rest of the host. */
-  const reconcileThread = async (id: string, taskId: string, sessionId: string) => {
+  /**
+   * Brings one thread up to date from where its last read stopped, or reads all of it, without touching the rest of the
+   * host or waiting for it. Whoever asks while it is being read gets that same read.
+   */
+  const readThread = (id: string, taskId: string, sessionId: string): Promise<void> => {
     const key = scoped(id, sessionId)
-    const held = eventRows.current.get(key)
-    const cursor = changeCursors.current.get(key)
-    if (!held || !cursor) return refresh(id, new Set([taskId]))
-    const lastSeq = Math.max(0, ...held.keys())
-    const result = await readTranscriptChanges(
-      (from, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
-      cursor,
-    )
-    if (result.reset) return refresh(id, new Set([taskId]))
-    changeCursors.current.set(key, result.cursor)
-    for (const row of result.events) applyEvent(id, { sessionId, seq: row.seq, event: row.event })
+    const running = threadsReading.current.get(key)
+    if (running) return running.done
+    const connection = connections.current.get(id)
+    if (!connection) return Promise.resolve()
+    const reading = { live: [] as PushEvents['agent:event'][], done: Promise.resolve() }
+    const isNewest = () => threadsReading.current.get(key) === reading
+    if (!connection.read.has(key))
+      // Asking also has the host watch the thread's folders. Its messages do not wait for it.
+      void invoke(id, 'tasks.bindings', taskId).then(
+        ([first]) => {
+          const branch = first?.taskBranch ?? first?.checkedOut ?? ''
+          if (first && connections.current.get(id) === connection)
+            change((s) => {
+              const chat = s.chats.find((c) => c.computerId === id && c.sessionId === sessionId)
+              return !chat || chat.branch === branch
+                ? s
+                : { ...s, chats: s.chats.map((c) => (c === chat ? { ...c, branch } : c)) }
+            })
+        },
+        () => {},
+      )
+    reading.done = (async () => {
+      const held = eventRows.current.get(key)
+      const lastSeq = held ? Math.max(0, ...held.keys()) : 0
+      const result = await readTranscriptChanges(
+        (from, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
+        held ? (changeCursors.current.get(key) ?? 0) : 0,
+      )
+      if (connections.current.get(id) !== connection) throw new SuspendedError('Connection suspended during refresh')
+      // Events were removed meanwhile (`agent:rewound`), and a read begun since has what is left.
+      if (!isNewest()) return threadsReading.current.get(key)?.done
+      const newer = reading.live.filter(
+        (payload) => payload.seq != null && heldEventApplies(payload, result.revision ?? 0),
+      )
+      const rows = result.reset ? new Map<number, AgentEvent>() : (eventRows.current.get(key) ?? new Map())
+      const changed = [...result.events, ...newer.map(({ seq, event }) => ({ seq: seq!, event }))]
+      for (const { seq, event } of changed) {
+        rows.set(seq, withoutPictureData(sessionId, seq, event))
+        written.current.get(key)?.add(seq)
+      }
+      eventRows.current.set(key, rows)
+      changeCursors.current.set(key, result.cursor)
+      connection.read.set(key, result.cursor)
+      if (!changed.length && !result.reset && !reading.live.length) return
+      if (result.reset) {
+        builds.current.delete(key)
+        written.current.delete(key)
+      }
+      change((s) => ({
+        ...s,
+        chats: s.chats.map((chat) =>
+          chat.computerId === id && chat.sessionId === sessionId
+            ? // A whole transcript's old moments say nothing of its state now, which the list and the live events give.
+              [...result.events.filter(({ event }) => !result.reset || event.kind !== 'state'), ...reading.live].reduce(
+                (next, { event }) => updateThreadMetadata(next, event),
+                chat,
+              )
+            : chat,
+        ),
+      }))
+      rebuild(id, sessionId, undefined, true)
+    })().finally(() => {
+      if (isNewest()) threadsReading.current.delete(key)
+    })
+    threadsReading.current.set(key, reading)
+    return reading.done
   }
   const readRequests = async (chatId: string): Promise<boolean> => {
     const chat = ref.current.chats.find((c) => c.id === chatId)
@@ -1518,7 +1616,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const delivered = ref.current.chats.find((c) => c.id === chat.id)
     const reconcile = (
       delivered?.taskId && sessionId
-        ? reconcileThread(item.computerId, delivered.taskId, sessionId)
+        ? // A thread just made has its place in the list to read too.
+          eventRows.current.has(scoped(item.computerId, sessionId))
+          ? readThread(item.computerId, delivered.taskId, sessionId)
+          : refresh(item.computerId, new Set([delivered.taskId]))
         : refresh(item.computerId, true)
     ).catch(report)
     // Another message for this thread takes its history baseline next, and a new thread is made against the refreshed
@@ -1956,10 +2057,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       status(computer.id, 'revoked', 'Missing device credential. Pair again.')
       return
     }
-    const connection: { client: HostClient; controller: AbortController; generation: number; live?: boolean } = {
+    const connection = {
       client: new HostClient(computer.address, token, expoFetch as typeof globalThis.fetch),
       controller: new AbortController(),
       generation,
+      live: false,
+      read: new Map<string, number>(),
     }
     connections.current.set(computer.id, connection)
     gate.current.settle(computer.id)
@@ -2084,6 +2187,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // The threads on screen were last read before the connection dropped. They read as catching up from here, so
           // nothing that arrives for them in between passes for new.
           const shown = [...shownSessions.current].filter((key) => key.startsWith(`${computer.id}:`))
+          // Before the rest of the host, whose list and other threads can take a while.
+          for (const key of shown) readOpened(computer.id, key.slice(computer.id.length + 1))
           const caughtUp = catchUp(
             shown,
             (async () => {

@@ -57,6 +57,11 @@ const MAX_NEWER = 200
 /** A session's newest change, seeked in the revision index; null for one with no events. */
 const REVISION_SQL = '(SELECT MAX(rev) FROM agent_events r WHERE r.session_id = s.id) AS revision'
 type RevisedRow = Omit<SessionRow, 'first_event'> & { revision: number | null }
+/** A session as the thread list reads it, with how far its transcript is. */
+export interface ListedSession extends AgentSessionInfo {
+  cursor: number
+  lastSeq: number
+}
 /** What lists show of one session's transcript, and the revision and state it was read at. */
 interface SessionDigest extends Pick<AgentSessionInfo, 'title'> {
   revision: number | null
@@ -152,16 +157,24 @@ export class SessionStore {
     return bySession
   }
 
-  listByTask(): Map<string, AgentSessionInfo[]> {
+  listByTask(): Map<string, ListedSession[]> {
     const rows = this.db
-      .prepare(`SELECT s.*, ${REVISION_SQL} FROM agent_sessions s WHERE parent_session_id IS NULL ORDER BY created_at`)
-      .all() as unknown as RevisedRow[]
+      .prepare(
+        `SELECT s.*, ${REVISION_SQL}, (SELECT MAX(seq) FROM agent_events r WHERE r.session_id = s.id) AS last_seq
+         FROM agent_sessions s WHERE parent_session_id IS NULL ORDER BY created_at`,
+      )
+      .all() as unknown as (RevisedRow & { last_seq: number | null })[]
     const digests = this.digestsOf(rows)
-    const byTask = new Map<string, AgentSessionInfo[]>()
+    const byTask = new Map<string, ListedSession[]>()
     for (const row of rows) {
       const sessions = byTask.get(row.task_id) ?? []
       const { title, inputSummary } = digests.get(row.id)!
-      sessions.push({ ...toInfo(row, title), inputSummary })
+      sessions.push({
+        ...toInfo(row, title),
+        inputSummary,
+        cursor: row.revision ?? 0,
+        lastSeq: row.last_seq ?? 0,
+      })
       byTask.set(row.task_id, sessions)
     }
     return byTask

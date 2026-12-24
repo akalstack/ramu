@@ -12954,6 +12954,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
         readKeyBound: async () => true,
       },
       './refreshDepth': load('runtime/refreshDepth.ts', 'ios'),
+      './appRelease': { appRelease: () => '1.0.0' },
       './newChatHost': { newChatHost: () => 'a' },
       './workspaces': workspaceChoices,
       './transport': (() => {
@@ -12999,7 +13000,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
   const state = refs[0]
   const connections = refs[1]
   const attach = () => {
-    const connection = { controller: new AbortController(), client: { invoke } }
+    const connection = { controller: new AbortController(), client: { invoke }, read: new Map() }
     connections.current.set('a', connection)
     state.current.computers[0].status = 'online'
     return connection
@@ -13271,11 +13272,12 @@ test('an acknowledged send never leaves an empty transcript during the host snap
   const h = deliveryStoreHarness()
   h.attach()
   await h.render().send('a:chat', 'Go', 'send')
-  await settle()
-  assert.equal(h.state.current.outbox[0].state, 'accepted')
-  assert.equal(h.state.current.outbox[0].text, 'Go')
-  assert.equal(h.state.current.chats[0].items.length, 0)
-  h.release()
+  const shows = () => [...h.state.current.outbox, ...h.state.current.chats[0].items].some((row) => row.text === 'Go')
+  // The thread's folders are never answered here: the message does not wait for them.
+  for (let step = 0; step < 200 && h.state.current.outbox.length; step++) {
+    assert.ok(shows(), `step ${step}`)
+    await Promise.resolve()
+  }
   await settle()
   assert.equal(h.state.current.outbox.length, 0)
   assert.equal(h.state.current.chats[0].items[0].text, 'Go')
