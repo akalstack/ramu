@@ -342,6 +342,11 @@ function load(file, os, given = {}, globals = {}) {
     './pictures': { subscribeThemePictures: () => () => {}, themePicturesVersion: () => 0, themePicture: () => null },
     // Pictures decode through expo-image when the build has it; the trees show the one wrapper either way.
     './SmoothImage': { SmoothImage: 'SmoothImage' },
+    // A file screen's picture viewer and the folder it steps through have their own tests.
+    './ImageViewer': { ImagePager: 'ImagePager' },
+    '../runtime/useFolderPictures': {
+      useFolderPictures: ({ path }) => ({ index: 0, paths: [path], images: [], retry() {} }),
+    },
     ...overrides,
   }
   mocks['react-native'] = { ...native, ...mocks['react-native'] }
@@ -4791,9 +4796,14 @@ for (const [initial, path] of [
     await settle()
     render()
     await settle()
-    const action = nodes(render()).find((node) => node.type === 'FloatingActionButton')
-    assert.equal(action.props.disabled, false)
-    action.props.onPress()
+    // A picture is added from its viewer's bar, a diff from the floating action.
+    const action = nodes(render())
+      .map((node) =>
+        node.type === 'ImagePager' ? node.props.action : node.type === 'FloatingActionButton' && node.props,
+      )
+      .find(Boolean)
+    assert.equal(action.disabled, false)
+    action.onPress()
     const context = JSON.parse(store.drafts['a:chat:task:context'])[0]
     if (initial === 'all') {
       assert.equal(calls.find((call) => call[1] === 'git.diff').at(-1), 'all')

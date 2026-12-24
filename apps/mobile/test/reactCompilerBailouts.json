@@ -495,6 +495,9 @@
     "Refs: Cannot access refs during render",
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
   ],
+  "src/runtime/useFolderPictures.ts": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
+  ],
   "src/runtime/useHostChanges.ts": ["Refs: Cannot access refs during render"],
   "src/runtime/useHostSettings.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"

@@ -21,7 +21,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const draw = (navigation?: Partial<ImageNavigation>) => {
+const draw = (navigation?: Partial<ImageNavigation>, props: { arrowsNeedFocus?: boolean } = {}) => {
   act(() => root?.unmount())
   const onStep = vi.fn()
   const element = document.createElement('div')
@@ -34,6 +34,7 @@ const draw = (navigation?: Partial<ImageNavigation>) => {
       createElement(ImageCanvas, {
         src: 'a.png',
         alt: 'A',
+        ...props,
         navigation: navigation && {
           index: 0,
           count: 2,
@@ -53,7 +54,7 @@ const draw = (navigation?: Partial<ImageNavigation>) => {
     act(() => {
       element.querySelector('[role="region"]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
     })
-  return { toolbar, button, off, press, onStep }
+  return { element, toolbar, button, off, press, onStep }
 }
 
 it('leads the zoom toolbar with previous and next side by side, then the position', () => {
@@ -83,4 +84,49 @@ it('steps by click and arrow key, and disables the arrow at each end', () => {
 it('shows no arrows for a lone picture', () => {
   expect(draw().button('Previous image')).toBeNull()
   expect(draw({ count: 1 }).button('Next image')).toBeNull()
+})
+
+it('pans a zoomed picture with the arrow keys instead of stepping', () => {
+  // A frame with a size, measured as soon as it is watched, so the picture has something to be zoomed in.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private measure: () => void) {}
+      observe() {
+        this.measure()
+      }
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300)
+  const { element, press, onStep } = draw({ index: 1, count: 3 })
+  const image = element.querySelector('img')!
+  Object.defineProperties(image, { naturalWidth: { value: 1600 }, naturalHeight: { value: 1200 } })
+  act(() => {
+    image.dispatchEvent(new Event('load'))
+  })
+  press('1')
+  const before = image.style.transform
+  press('ArrowRight')
+  expect(onStep).not.toHaveBeenCalled()
+  expect(image.style.transform).not.toBe(before)
+  press('0')
+  press('ArrowRight')
+  expect(onStep).toHaveBeenCalledWith(1)
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('takes the arrow keys only with the focus in it when it shares the window', () => {
+  const { element, onStep } = draw({ index: 0, count: 2 }, { arrowsNeedFocus: true })
+  const press = (target: Element) =>
+    act(() => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+  const tree = document.body.appendChild(document.createElement('button'))
+  press(tree)
+  expect(onStep).not.toHaveBeenCalled()
+  press(element.querySelector('[role="region"]')!)
+  expect(onStep).toHaveBeenCalledWith(1)
 })
