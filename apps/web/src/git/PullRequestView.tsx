@@ -49,7 +49,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { LoadingLine } from '@/components/loading-line'
 import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
-import type { PullRequestAction, PullRequestFeedbackKind, PullRequestSummary, ViewDescriptor } from '@ramu/shared/types'
+import type { PullRequestAction, PullRequestFeedbackKind, ViewDescriptor } from '@ramu/shared/types'
 import {
   FORGE_NAMES,
   outsideCloneUrl,
@@ -73,7 +73,7 @@ import { afterMenuCloses, Dialog, Menu, timeAgo } from '../Menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
-import type { PullRequestList, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
+import type { PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
 import { formatCount, t, useLanguage } from '../i18n'

@@ -45,7 +45,7 @@ describe('writes shown before a read has them', () => {
   it('never shows a comment twice once a read has it, but does show the same words said again later', () => {
     const store = shownWriteStore()
     store.show(here, { kind: 'comment', body: 'Done' })
-    const read = { id: 'c9', author: 'me', bot: false, trusted: true, body: 'Done ', createdAt: Date.now() }
+    const read = { id: 'c9', author: 'me', bot: false, trusted: true, body: 'Done ', createdAt: Date.now(), own: true }
     expect(conversationWithWrites([read], store.all(), here, 'me')).toEqual([read])
     const old = { ...read, createdAt: Date.now() - 60 * 60_000 }
     expect(conversationWithWrites([old], store.all(), here, 'me')).toHaveLength(2)

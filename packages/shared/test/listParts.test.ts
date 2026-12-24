@@ -28,7 +28,7 @@ describe('following pull request lists', () => {
     ])
     const seen: unknown[] = []
     const whole = vi.fn()
-    const kept = [lists('fast', ['Old']), lists('slow', ['Before']), lists('elsewhere', ['Asked'], { outside: 'o/r' })]
+    const kept = [lists('fast', ['Old']), lists('slow', ['Before']), lists('elsewhere', ['Asked'], { outside: true })]
     const answer = await followPullRequestLists({ part, whole, kept, show: (shown) => seen.push(shape(shown)) })
     expect(seen).toEqual([
       [
