@@ -29,7 +29,6 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { ArtifactKindMark, artifactKindLabel } from './ArtifactKindMark'
 import { onHostChanges } from '../workspace/hostChanges'
 import { Button } from '../components/desktop-button'
-import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
 import { ArtifactRowMenu } from './ArtifactRowMenu'
 
 /** Artifacts each host sends at a time. */
@@ -237,58 +236,58 @@ export function PagesPage() {
     const { page, host } = item
     const uses = declaredCapabilities(page.capabilities)
     return (
-      <div key={shownKey(item)} className="group/artifact relative flex flex-col">
-        <Row
-          lead={<span aria-hidden>{page.icon}</span>}
-          title={page.title}
-          lines={2}
-          reason={
-            <span className="flex min-w-0 items-center gap-1.5">
-              <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
-              <span className="truncate">
-                {[
-                  artifactKindLabel(page.kind),
-                  page.projectId ? lists[host]?.projects.get(page.projectId) : null,
-                  manyHosts ? hostName(host) : null,
-                  uses.includes('records') ? t('Records') : null,
-                  uses.includes('ai') ? t('AI') : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+      <Row
+        key={shownKey(item)}
+        lead={<span aria-hidden>{page.icon}</span>}
+        title={page.title}
+        lines={2}
+        reason={
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
+            <span className="truncate">
+              {[
+                artifactKindLabel(page.kind),
+                page.projectId ? lists[host]?.projects.get(page.projectId) : null,
+                manyHosts ? hostName(host) : null,
+                uses.includes('records') ? t('Records') : null,
+                uses.includes('ai') ? t('AI') : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            {page.lastError && (
+              <span className="flex flex-none items-center gap-1 text-(--bad)">
+                · <CircleAlert size={11} aria-hidden="true" />
+                {t('Has an error')}
               </span>
-              {page.lastError && (
-                <span className="flex flex-none items-center gap-1 text-(--bad)">
-                  · <CircleAlert size={11} aria-hidden="true" />
-                  {t('Has an error')}
-                </span>
-              )}
-            </span>
-          }
-          meta={
-            <span className="flex items-center gap-2">
-              {page.pinned && <Pin size={12} className="flex-none" aria-label={t('Pinned')} />}
-              {timeAgo(page.changedAt)}
-            </span>
-          }
-          selected={open?.id === page.id && open.host === host}
-          onClick={() => setOpen({ id: page.id, host })}
-          onContextMenu={(event) => {
-            event.preventDefault()
-            // The keyboard's menu key reports no pointer, so the menu opens at the row.
-            const pointed = event.clientX || event.clientY
-            openMenu(item, event.currentTarget, pointed ? { x: event.clientX, y: event.clientY } : undefined)
-          }}
-        />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={`${GHOST_ICON_BUTTON_CLASS} absolute right-1 bottom-1 size-6 bg-(--surface) opacity-0 group-focus-within/artifact:opacity-100 group-hover/artifact:opacity-100`}
-          aria-label={t('Actions for {title}', { title: page.title })}
-          onClick={(event) => openMenu(item, event.currentTarget)}
-        >
-          <MoreHorizontal size={14} />
-        </Button>
-      </div>
+            )}
+          </span>
+        }
+        meta={
+          <span className="flex items-center justify-end gap-2">
+            {page.pinned && <Pin size={12} className="flex-none" aria-label={t('Pinned')} />}
+            {timeAgo(page.changedAt)}
+          </span>
+        }
+        selected={open?.id === page.id && open.host === host}
+        onClick={() => setOpen({ id: page.id, host })}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          // The keyboard's menu key reports no pointer, so the menu opens at the row.
+          const pointed = event.clientX || event.clientY
+          openMenu(item, event.currentTarget, pointed ? { x: event.clientX, y: event.clientY } : undefined)
+        }}
+        action={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('Actions for {title}', { title: page.title })}
+            onClick={(event) => openMenu(item, event.currentTarget)}
+          >
+            <MoreHorizontal size={14} />
+          </Button>
+        }
+      />
     )
   }
   const pinnedShown = shown.filter((item) => item.page.pinned)
