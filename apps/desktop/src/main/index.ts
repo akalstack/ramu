@@ -94,7 +94,9 @@ import {
 } from 'electron'
 import { copyLinkItems, editMenuItems } from './editMenu'
 import { AttachmentStore } from '@ramu/server/attachments'
-import { imageData, saveBytes, saveCopy, saveDownload, suggestedName } from './attachmentActions'
+import { imageData, saveBytes, saveCopy, saveDownload, saveParts, suggestedName } from './attachmentActions'
+import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
+import { MEDIA_SCHEME, mediaResponse, parseMediaUrl, type ReadPart } from './hostFiles'
 import { terminalMenu } from './terminalMenu'
 import { createAgentNotifier } from './agentNotifier'
 import { createPairingNotifier } from './pairingNotifier'
@@ -142,6 +144,7 @@ import { commandTarget, terminalCommand } from './terminalCommand'
 protocol.registerSchemesAsPrivileged([
   { scheme: 'ramu-content', privileges: { standard: true, secure: true } },
   { scheme: 'ramu-theme', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true } },
 ])
 
 // Set the native runtime identity before creating menus, windows or notifications. A development run is "Ramu Dev",
@@ -223,9 +226,9 @@ const CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  // A video or recording sent in a thread plays from its host's single-file stream address: this computer's loopback
-  // or a paired host's own address. Media plays and runs no code.
-  "media-src 'self' data: http: https:",
+  // A video or recording sent in a thread plays from this computer's loopback, or for another host through this app,
+  // which reads it over that host's own connection. Media plays and runs no code.
+  "media-src 'self' data: http: https: ramu-media:",
   'frame-src data: ramu-content: ramu-theme:',
   // Pictures in agent cards and replies load from https addresses; an image runs no code, and cards send no referrer.
   "img-src 'self' data: https:",
@@ -1443,6 +1446,29 @@ async function main() {
     if (channel) observeHostActivity(id, channel, {})
     return result
   }
+  /** Reads an attachment on another host part by part, inside the connection every other call to it uses. */
+  const attachmentParts =
+    (hostId: string, id: string): ReadPart =>
+    (offset) =>
+      runOnHost(hostId, 'attachments.chunk', [id, offset]) as ReturnType<ReadPart>
+  session.defaultSession.protocol.handle(MEDIA_SCHEME, async (request) => {
+    const file = parseMediaUrl(request.url)
+    if (!file || !computers.exists(file.hostId)) return new Response(null, { status: 404 })
+    const range = request.headers.get('range')
+    try {
+      return await mediaResponse(range, file.mimeType, attachmentParts(file.hostId, file.id))
+    } catch (error) {
+      const endpoint = toEndpoint(computers.endpoint(file.hostId))
+      // A host from before parts streams by an address of its own; one with a key is never read that way.
+      if (!isUnknownMethodError(error) || endpoint.kind === 'socket' || endpoint.sealKey)
+        return new Response(null, { status: 502 })
+      const { path } = (await runOnHost(file.hostId, 'attachments.stream', [file.id])) as { path: string }
+      return net.fetch(`${endpoint.url.replace(/\/+$/, '')}${path}`, {
+        redirect: 'error',
+        headers: range ? { Range: range } : {},
+      })
+    }
+  })
   const artifactTarget = (hostId: unknown, artifactId: unknown) => {
     if (
       typeof hostId !== 'string' ||
@@ -1788,9 +1814,12 @@ async function main() {
       if (!target) return false
       if (endpoint.kind === 'socket') await saveCopy(attachments.get(id).path, target)
       else {
-        // Asked for once a place is chosen, so its short life is not spent in the dialog.
-        const { path } = (await runOnHost(hostId, 'attachments.download', [id])) as { path: string }
-        await saveDownload(`${endpoint.url.replace(/\/+$/, '')}${path}`, target)
+        await saveParts(attachmentParts(hostId, id), target).catch(async (error: unknown) => {
+          if (!isUnknownMethodError(error)) throw error
+          if (endpoint.sealKey) throw new Error(t('Update Ramu on the host to open this file.'), { cause: error })
+          const { path } = (await runOnHost(hostId, 'attachments.download', [id])) as { path: string }
+          await saveDownload(`${endpoint.url.replace(/\/+$/, '')}${path}`, target)
+        })
       }
       return true
     }

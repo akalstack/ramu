@@ -4,6 +4,17 @@ import { createAcpRunner } from './acp'
 import { createCodexRunner } from './codex'
 import { createCursorRunner } from './cursor'
 import { createOpenCodeRunner } from './opencode'
+import { grokCommandLogin } from './providerBinaries'
+
+/** Grok Build runs on its SDK, or on its `grok` command for a login the person signed in that way. */
+const createGrokBuildRunner: AgentRunnerFactory = (scope, settings, emit, readOnly, onTitle) =>
+  (grokCommandLogin(settings.accountId ?? 'default') ? createAcpRunner : createCursorRunner)(
+    scope,
+    settings,
+    emit,
+    readOnly,
+    onTitle,
+  )
 
 /**
  * Chat runners for every provider that has one. Each uses the provider's own SDK, HTTP API or app protocol where one
@@ -11,7 +22,7 @@ import { createOpenCodeRunner } from './opencode'
  */
 export const DEFAULT_RUNNERS: ProviderRunners = {
   codex: createCodexRunner,
-  cursor: createCursorRunner,
+  cursor: createGrokBuildRunner,
   antigravity: createAcpRunner,
   opencode: createOpenCodeRunner,
 }

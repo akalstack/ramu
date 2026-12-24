@@ -5595,6 +5595,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All devices and all mobile devices are saved on this computer and apply to the devices that use it. Devices with their own setting keep it.':
     'Semua perangkat dan semua perangkat seluler disimpan di komputer ini dan berlaku untuk perangkat yang memakainya. Perangkat dengan pengaturannya sendiri tetap memakainya.',
   'Update this host to see provider compatibility.': 'Perbarui host ini untuk melihat kompatibilitas provider.',
+  'Update Ramu on the host to open this file.': 'Perbarui Ramu di host untuk membuka file ini.',
   'Update Ramu on the host to change this bundled runtime.': 'Perbarui Ramu di host untuk mengubah runtime bawaan ini.',
   'Change the executable path in Ramu on the host.': 'Ubah path executable di Ramu pada host.',
   'No providers are installed on this computer.': 'Tidak ada provider yang terpasang di komputer ini.',
@@ -12693,4 +12694,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next: pull request in {0}': 'Berikutnya: pull request di {0}',
   'Next: work not pushed in {0}': 'Berikutnya: pekerjaan yang belum di-push di {0}',
   'Next: reminder in {0}': 'Berikutnya: pengingat di {0}',
+  'Sign in to Grok Build': 'Masuk ke Grok Build',
+  'Choose how this account signs in. You can switch later by signing in again.':
+    'Pilih cara akun ini masuk. Anda bisa menggantinya nanti dengan masuk lagi.',
+  'In your browser': 'Di peramban Anda',
+  'Nothing to install. A free account runs the Auto model.': 'Tidak perlu memasang apa pun. Akun gratis memakai model Auto.',
+  'With the grok command': 'Dengan perintah grok',
+  'Ramu asks before commands and edits. Opens a terminal that runs grok login; needs Grok Build 2 or newer on the host.': 'Ramu bertanya sebelum perintah dan suntingan. Membuka terminal yang menjalankan grok login; perlu Grok Build 2 atau lebih baru di host.',
+  'To sign in with your browser instead, use Ramu on the computer.':
+    'Untuk masuk lewat peramban, gunakan Ramu di komputer.',
 }

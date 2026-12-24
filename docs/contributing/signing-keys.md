@@ -33,9 +33,11 @@ A copy of Ramu trusts a short list of keys. It starts from the list built into i
 - A key's `id` is its SHA-256 fingerprint, and `algorithm` is its kind. A copy ignores kinds it doesn't know. When it knows none that may sign the index, it refuses the index and asks for an update of Ramu.
 - A newer built-in list wins over saved lists that don't follow from it, so a release brings back copies that a thief moved to their own key.
 
-`uses` is `index` for signing commits, `keys` for signing the next list, or both. While the index's key is the only one it has both, so losing it still means a new release. **An offline key fixes that; make one before 1.1.0 ships.**
+`uses` is `index` for signing commits, `keys` for signing the next list, or both. The built-in list holds two keys: the index's key has `index`, and the offline key, which no computer or service holds, has `keys`. So a lost or leaked index key can be replaced without a release.
 
-### Make the offline key
+### Make a new offline key
+
+Only to replace the offline key.
 
 Do this yourself, on a computer you trust, outside any agent session.
 
@@ -47,14 +49,7 @@ Do this yourself, on a computer you trust, outside any agent session.
 
 2. Copy `ramu-offline` to a second stick. Keep the sticks in two places and the passphrase in your password manager. The file must never be on a computer's disk, in a backup or in GitHub's secrets.
 3. Get the two public values, which are safe to share: `cat ramu-offline.pub` and `ssh-keygen -lf ramu-offline.pub`.
-4. In `BUILT_IN_INDEX_KEYS`, add the key and take `keys` away from the index's key:
-
-   ```ts
-   { name: 'Akalstack plugin index', …, uses: ['index'] },
-   { name: 'Akalstack offline key', id: 'SHA256:…', algorithm: 'ssh-ed25519', key: 'AAAA…', uses: ['keys'] },
-   ```
-
-5. If no release or release candidate has contained a list yet, keep `version: 1`. Otherwise set `version: 2` and publish the same list as `keys/2.json`, signed with the index's key, as below.
+4. [Change the list](#change-the-list): the new key takes the old one's place with `uses: ["keys"]`. A lost key can't sign that list, so see [When a key is lost or leaked](#when-a-key-is-lost-or-leaked).
 
 ### Change the list
 
@@ -89,7 +84,6 @@ Do this yourself, on a computer you trust, outside any agent session.
 | --- | --- | --- |
 | Index | Make a new one; the offline key signs a list with it. | The same, at once. Check who can push to `ramu-plugins`, then release Ramu: a copy that is kept from seeing the new list trusts the old key until it is updated. |
 | Offline | Release Ramu with a new offline key built in. Older copies go on with the index's key, which can no longer be replaced for them. | At once, before the thief can: use the leaked key to sign a list with a new offline key in its place, push it, then release Ramu with that list built in. |
-| Index, with no offline key yet | Release Ramu with a new list built in. Older copies refuse the index. | At once, before the thief can: use the leaked key to sign a list with a new index key and an offline key, push it, then release Ramu with that list built in. |
 
 A release brings back every copy that installs it. Only a list you publish first protects copies that never update.
 

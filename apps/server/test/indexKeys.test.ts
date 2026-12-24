@@ -64,12 +64,13 @@ const lines = (list: { keys: { key: string }[] } | null) => list?.keys.map((entr
 const blob = (from: Key) => from.pub.split(' ')[1]!
 
 describe('the key list built into Ramu', () => {
-  it('holds the key every index commit so far is signed with, and a key that may change the list', () => {
+  it('lets the index’s key sign commits only, and the offline key change the list only', () => {
     const list = readKeyList(BUILT_IN_INDEX_KEYS)
-    expect(list.keys.filter((entry) => entry.uses.includes('index')).map((entry) => entry.key)).toContain(
-      'AAAAC3NzaC1lZDI1NTE5AAAAIIS8gQ2jWc3cC2dgOV8KqFHnU1WQcSEdVddHVpx6uwQ3',
-    )
-    expect(list.keys.some((entry) => entry.uses.includes('keys'))).toBe(true)
+    expect(list.version).toBe(1)
+    expect(list.keys.map((entry) => [entry.id, entry.uses])).toEqual([
+      ['SHA256:edFaUtDhuD/e4SSWk6IYqHumdrMvqQm96M/TguSKwZI', ['index']],
+      ['SHA256:7L/oEszdovzcXECvdb6R265cglyI7B0ZMsCLrrbnheY', ['keys']],
+    ])
   })
 })
 

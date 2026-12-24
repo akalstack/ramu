@@ -11,6 +11,7 @@ import {
   planName,
   providerAccountRows,
   type LoginChange,
+  type LoginMethod,
   type ProviderAccount,
   type ProviderConfiguration,
   type ProviderStatus,
@@ -25,6 +26,7 @@ import {
   Plus,
   Power,
   RefreshCw,
+  SquareTerminal,
   Trash2,
   Undo2,
 } from '../icons'
@@ -92,6 +94,8 @@ export function ProviderLogins({
   const [name, setName] = useState('')
   const [keying, setKeying] = useState<string | null>(null)
   const [googling, setGoogling] = useState<string | null>(null)
+  /** The Grok Build login being signed in, with the logins it was just added to, while the person picks how. */
+  const [choosing, setChoosing] = useState<{ id: string; logins: ProviderAccount[] } | null>(null)
   const provider = status.provider
   const base = `providerBinaries.${provider}`
   const accounts = (settings.read(`${base}.accounts`) as ProviderAccount[] | undefined) ?? []
@@ -114,13 +118,14 @@ export function ProviderLogins({
   const ready = settings.state.status === 'ready'
   const editable = ready && !disabled
   const way = editable ? phoneSignInOf(provider) : null
-  const phoneSignIn = way === 'terminal' || way === 'antigravity'
+  const phoneSignIn = way === 'terminal' || way === 'antigravity' || way === 'grok-build'
   // Antigravity picks its key in its own sign-in sheet, as on the desktop.
   const keyed = editable && provider !== 'antigravity' && keyChoices(provider).length > 0
   const defaultGone = !ids.includes('default')
   const apply = (change: LoginChange) => settings.setAll(loginEdits(config, provider, change))
-  const signIn = (accountId: string, logins = accounts) => {
+  const signIn = (accountId: string, logins = accounts, method?: LoginMethod) => {
     if (way === 'antigravity') return setGoogling(accountId)
+    if (way === 'grok-build' && !method) return setChoosing({ id: accountId, logins })
     if (way === 'api-key') return setKeying(accountId)
     onSignIn()
     // The login's own folder and variables come from this; the executable stays the one the host already uses.
@@ -133,7 +138,9 @@ export function ProviderLogins({
     }
     void setup(
       settings.computerId,
-      store.invoke(settings.computerId, 'providers.loginCommand', provider, configuration, true),
+      method
+        ? store.invoke(settings.computerId, 'providers.loginCommand', provider, configuration, true, method)
+        : store.invoke(settings.computerId, 'providers.loginCommand', provider, configuration, true),
     )
   }
   const add = () => {
@@ -283,7 +290,7 @@ export function ProviderLogins({
                   icon={RefreshCw}
                   title={actingLogin?.signedIn ? say('Switch login') : say('Sign in')}
                   help={
-                    way === 'antigravity'
+                    way === 'antigravity' || way === 'grok-build'
                       ? say('Choose how this account signs in.')
                       : say('Opens the provider’s sign-in in a terminal on the computer.')
                   }
@@ -380,6 +387,33 @@ export function ProviderLogins({
         ) : null}
       </Sheet>
 
+      <Sheet open={!!choosing} onClose={() => setChoosing(null)} title={say('Sign in to Grok Build')}>
+        {choosing ? (
+          <SheetGroup footer={say('To sign in with your browser instead, use Ramu on the computer.')}>
+            <SheetOption
+              icon={SquareTerminal}
+              title={say('With the grok command')}
+              help={say(
+                'Ramu asks before commands and edits. Opens a terminal that runs grok login; needs Grok Build 2 or newer on the host.',
+              )}
+              onPress={() => {
+                const { id, logins } = choosing
+                setChoosing(null)
+                afterDismissals(() => signIn(id, logins, 'grok-command'))
+              }}
+            />
+            <SheetOption
+              icon={KeyRound}
+              title={say('Use an API key')}
+              onPress={() => {
+                const { id } = choosing
+                setChoosing(null)
+                afterDismissals(() => setKeying(id))
+              }}
+            />
+          </SheetGroup>
+        ) : null}
+      </Sheet>
       <SheetSlot>
         {keying ? (
           <ApiKeySheet

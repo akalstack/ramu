@@ -32,8 +32,8 @@ export interface SignedKeyList {
 }
 
 /**
- * The list this version of Ramu starts from. The index's key may change the list only while no offline key is here:
- * once one is, give that one `keys` and leave the index's key `index` alone, so that a leak of it can be undone.
+ * The list this version of Ramu starts from. Only the offline key may change the list, and the index's key only signs
+ * commits, so that a leak of it can be undone.
  */
 export const BUILT_IN_INDEX_KEYS = {
   format: 1,
@@ -44,7 +44,14 @@ export const BUILT_IN_INDEX_KEYS = {
       id: 'SHA256:edFaUtDhuD/e4SSWk6IYqHumdrMvqQm96M/TguSKwZI',
       algorithm: 'ssh-ed25519',
       key: 'AAAAC3NzaC1lZDI1NTE5AAAAIIS8gQ2jWc3cC2dgOV8KqFHnU1WQcSEdVddHVpx6uwQ3',
-      uses: ['index', 'keys'],
+      uses: ['index'],
+    },
+    {
+      name: 'Akalstack offline key',
+      id: 'SHA256:7L/oEszdovzcXECvdb6R265cglyI7B0ZMsCLrrbnheY',
+      algorithm: 'ssh-ed25519',
+      key: 'AAAAC3NzaC1lZDI1NTE5AAAAIEZd98npjt52EQM2rIKemT/pKQncs+j5WeJ6qpXk/QJH',
+      uses: ['keys'],
     },
   ],
 }

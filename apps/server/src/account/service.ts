@@ -89,6 +89,8 @@ interface State {
   githubBackupAt: number | null
   /** When the account ended this host's sign-in, until the next one; never set by signing out here. */
   endedAt: number | null
+  /** Whether it ended because another copy of it had renewed it. Means nothing without `endedAt`. */
+  endedByCopy: boolean
   /** The account to list this host in again once it is signed in there: it was listed when that sign-in ended. */
   relistFor: string | null
 }
@@ -167,7 +169,7 @@ export class AccountService {
     this.session = new AccountSession({
       read: () => this.kept.read(),
       write: (session) => this.kept.update(session),
-      ended: () => this.sessionEnded(),
+      ended: (byCopy) => this.sessionEnded(byCopy),
       send: (method, path, token, body) => this.request(method, path, token, body, SESSION_RENEWAL.requestMs),
       random: async (bytes) => random(bytes),
       warn: (message) => console.warn(message),
@@ -191,6 +193,7 @@ export class AccountService {
       hostLinks: saved?.hostLinks ?? true,
       githubBackupAt: saved?.githubBackupAt ?? null,
       endedAt: saved?.endedAt ?? null,
+      endedByCopy: saved?.endedByCopy ?? false,
       relistFor: saved?.relistFor ?? null,
     }
     if (!saved?.slot) this.host.setState(STATE_KEY, state)
@@ -209,6 +212,7 @@ export class AccountService {
       user: state.user,
       providers: state.user ? state.providers : [],
       endedAt: this.endedAt(),
+      endedByCopy: this.endedByCopy(),
       backup: {
         account: state.account,
         github: state.github,
@@ -229,6 +233,11 @@ export class AccountService {
   endedAt(): number | null {
     const state = this.state()
     return state.user ? null : state.endedAt
+  }
+
+  /** Whether that was because a copy of the sign-in, such as on a restored or cloned computer, had renewed it. */
+  endedByCopy(): boolean {
+    return this.endedAt() !== null && this.state().endedByCopy
   }
 
   /**
@@ -270,7 +279,7 @@ export class AccountService {
   }
 
   /** Forgets the session the account ended and keeps when, for the notice. */
-  private async sessionEnded() {
+  private async sessionEnded(byCopy: boolean) {
     const state = this.state()
     const removed = this.kept.remove()
     if (state.user) {
@@ -280,6 +289,7 @@ export class AccountService {
         providers: [],
         listedId: null,
         endedAt: Date.now(),
+        endedByCopy: byCopy,
         relistFor: state.listedId ? state.user.id : state.relistFor,
       })
     }
