@@ -1,14 +1,14 @@
 import { classifyLegacyCatalog } from '../providers/modelLifecycle'
 import { applyModelSignals, type ModelSignals } from '../providers/modelSignals'
 import type { ModelNews } from '../providers/modelNews'
-import { providerAccountId } from '../providers/providerBinaries'
+import { grokCommandLogin, providerAccountId } from '../providers/providerBinaries'
 import { acpModels } from '../providers/acp'
 import { launchCompatibility } from '../providers/launchCompatibility'
 import { providerName, providerEnabled, usableAccountId } from '@ramu/shared/providers/providers'
 import type { AppPreferences, AgentSettings, AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { codexModels } from '../providers/codex'
 import type { QueryFn } from './types'
-import { fakeCatalogs, discoverCatalogs, claudeModels } from './catalog'
+import { fakeCatalogs, discoverCatalogs, claudeModels, grokBuildModels } from './catalog'
 import type { ContextUsageTracker } from './contextUsage'
 import { errorMessage } from './util'
 
@@ -139,7 +139,12 @@ export class CatalogService {
       process.env.RAMU_FAKE_AGENT !== '1' &&
       settings.accountId &&
       settings.accountId !== providerAccountId(settings.provider) &&
-      (settings.provider === 'codex' || settings.provider === 'opencode' || settings.provider === 'claude-code')
+      (settings.provider === 'codex' ||
+        settings.provider === 'opencode' ||
+        settings.provider === 'claude-code' ||
+        // Two Grok Build logins list the same models unless one of them connects through the `grok` command.
+        (settings.provider === 'cursor' &&
+          grokCommandLogin(settings.accountId) !== grokCommandLogin(providerAccountId('cursor'))))
     ) {
       try {
         const models =
@@ -147,11 +152,13 @@ export class CatalogService {
             ? await codexModels(settings.accountId)
             : settings.provider === 'opencode'
               ? await acpModels('opencode', settings.accountId)
-              : await claudeModels(
-                  this.host.providerQuery,
-                  settings.accountId,
-                  this.host.preferences()?.providerBinaries,
-                )
+              : settings.provider === 'cursor'
+                ? await grokBuildModels(settings.accountId)
+                : await claudeModels(
+                    this.host.providerQuery,
+                    settings.accountId,
+                    this.host.preferences()?.providerBinaries,
+                  )
         catalog = { provider: settings.provider, models }
       } catch (error) {
         catalog = { provider: settings.provider, models: [], error: errorMessage(error) }
