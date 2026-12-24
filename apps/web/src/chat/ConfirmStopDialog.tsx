@@ -5,7 +5,7 @@ import {
   AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/dialog'
 import { t, useLanguage } from '../i18n'
 
 /** Stopping a background command ends its process, so it is confirmed first; `force` skips the command's own cleanup. */

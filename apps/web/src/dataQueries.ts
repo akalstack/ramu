@@ -126,7 +126,9 @@ export function queryBelongsToHost(queryKey: readonly unknown[], host: string): 
  */
 export function recoverDataOn(host: string) {
   return queryClient.invalidateQueries({
-    predicate: (query) => queryBelongsToHost(query.queryKey, host),
+    // A pull request's diff under review changes only when the person loads the newer one.
+    predicate: (query) =>
+      queryBelongsToHost(query.queryKey, host) && !(query.queryKey[2] === 'forge.pullRequestFiles' && query.state.data),
     refetchType: 'active',
   })
 }

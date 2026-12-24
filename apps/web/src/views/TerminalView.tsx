@@ -42,6 +42,7 @@ const shellQuote = (path: string) => (/^[\w@%+=:,./-]+$/.test(path) ? path : `'$
 export function TerminalView({
   viewId,
   taskId,
+  chatTaskId = taskId,
   repoId,
   label,
   active,
@@ -55,6 +56,8 @@ export function TerminalView({
 }: {
   viewId?: string
   taskId: string
+  /** The thread whose chat is beside this terminal; the terminal itself belongs to its checkout. */
+  chatTaskId?: string
   repoId: string | null
   label: string
   active: boolean
@@ -530,12 +533,12 @@ export function TerminalView({
     const capture = term && captureTerminal(term)
     const attachment = capture && terminalAttachment(label, capture.lines, capture.text)
     if (!term || !attachment) return
-    const state = ws.taskUi[taskId]
+    const state = ws.taskUi[chatTaskId]
     const chats = (state?.views ?? []).flatMap((view) => (view.kind === 'agent' ? [view] : []))
     const chat = chats.find((view) => view.id === state?.activeAgentViewId) ?? chats.at(-1)
     term.clearSelection()
     if (chat) {
-      if (!sendTerminalToChat(executionHost, chat.sessionId, attachment)) ws.activateView(taskId, chat.id)
+      if (!sendTerminalToChat(executionHost, chat.sessionId, attachment)) ws.activateView(chatTaskId, chat.id)
       return
     }
     const project = isProjectCtx(taskId) ? taskId.slice('project:'.length) : (ws.task(taskId)?.projectId ?? NO_PROJECT)

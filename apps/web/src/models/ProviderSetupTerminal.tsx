@@ -1,7 +1,7 @@
 import { t, useLanguage } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { X } from '@/icons'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { TerminalView } from '../deferredViews'
 import { ramu } from '../ipc'

@@ -605,6 +605,9 @@ export function TaskRow({
   // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
   // chat's threads span several.
   const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
+  // Which provider runs it shows with the row's actions, right before the buttons, so it stands in one place on a chat,
+  // a thread and a thread under a chat however long their other words are.
+  const providerMark = agents && <span className="task-provider flex flex-none items-center px-0.5">{agents}</span>
   const compactContent = (
     <TaskEnd
       task={task}
@@ -644,6 +647,7 @@ export function TaskRow({
               {time}
               <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
                 <NeedsYouAction task={task} disabled={unavailable} />
+                {providerMark}
                 {actionButtons}
               </span>
             </>
@@ -672,6 +676,7 @@ export function TaskRow({
                 {end}
                 <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
                   <NeedsYouAction task={task} disabled={unavailable} />
+                  {providerMark}
                   {actionButtons}
                 </span>
               </>
@@ -711,12 +716,6 @@ export function TaskRow({
             {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
             <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
-              {/* Which provider runs it shows on hover and focus, in room it always holds, so the word never moves. */}
-              {!renaming && (
-                <span className="task-provider flex flex-none items-center opacity-0 transition-opacity empty:hidden group-[:is(:focus-visible,:has(:focus-visible))]/row:opacity-100 group-hover/row:opacity-100">
-                  {agents}
-                </span>
-              )}
               {ownWord && (
                 <span
                   className={cn('task-state-word min-w-0 truncate font-medium', wordTone(ownWord.tone))}

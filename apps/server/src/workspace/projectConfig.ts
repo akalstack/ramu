@@ -10,15 +10,19 @@ export interface ProjectConfigResult {
 }
 
 /**
- * The project's own commands agents' runs of which count as heavy: actions marked `heavy`, and the stack's build and
- * test. Read from the checkout the agent works in.
+ * The project's own commands agents' runs of which count as heavy, from the checkout the agent works in. `marked` are
+ * those someone said are heavy: `heavyCommands` and actions marked `heavy`. `stack` are its build and test, which are
+ * taken for heavy until they are measured to be light. The stack's quick check is in neither.
  */
-export function projectHeavyCommands(root: string | null): string[] {
+export function projectHeavyCommands(root: string | null): { marked: string[]; stack: string[] } {
   const { config } = loadProjectConfig(root)
-  return [
-    ...(config.actions ?? []).filter((action) => action.heavy).map((action) => action.command),
-    ...[config.stack?.build, config.stack?.test].filter((command): command is string => !!command),
-  ]
+  return {
+    marked: [
+      ...(config.heavyCommands ?? []),
+      ...(config.actions ?? []).filter((action) => action.heavy).map((action) => action.command),
+    ],
+    stack: [config.stack?.build, config.stack?.test].filter((command): command is string => !!command),
+  }
 }
 
 /** The project's own dev, build and test commands, which an agent in Auto access starts without a card. */

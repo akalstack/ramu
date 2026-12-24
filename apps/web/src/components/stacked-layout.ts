@@ -8,14 +8,11 @@ export interface LayoutSection {
   folded: boolean
   /** Its share of the room open sections divide, against the other open ones. */
   share: number
-  /** The height below its heading when it needs no more than that, such as one line saying it is empty. */
-  fit?: number
   /** Rests on the pane's bottom edge even when nothing above it is open. */
   bottom?: boolean
 }
 
-const divides = (section: LayoutSection) => !section.folded && section.fit === undefined
-const fixedHeight = (section: LayoutSection) => HEADER_PX + (section.folded ? 0 : (section.fit ?? 0))
+const divides = (section: LayoutSection) => !section.folded
 
 /**
  * The section that takes the room nobody divides, so a pane is always filled to its bottom edge: the last open one, or
@@ -34,15 +31,14 @@ export function sectionLimits(sections: readonly LayoutSection[]): { min: number
   const filling = filler(sections)
   return sections.map((section, index) => {
     if (divides(section)) return { min: MIN_PX, max: '100%' }
-    const height = fixedHeight(section)
-    return { min: height, max: index === filling ? '100%' : height }
+    return { min: HEADER_PX, max: index === filling ? '100%' : HEADER_PX }
   })
 }
 
 /** Each section's height in a pane `height` tall. Open sections divide what the fixed ones leave by their shares. */
 export function sectionHeights(sections: readonly LayoutSection[], height: number): number[] {
   const filling = filler(sections)
-  const heights = sections.map((section) => (divides(section) ? 0 : fixedHeight(section)))
+  const heights: number[] = sections.map((section) => (divides(section) ? 0 : HEADER_PX))
   let room = height - heights.reduce((sum, value) => sum + value, 0)
   if (filling >= 0) {
     heights[filling]! += Math.max(0, room)

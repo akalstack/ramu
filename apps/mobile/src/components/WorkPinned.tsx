@@ -17,7 +17,7 @@ const TONE: Record<NonNullable<ArtifactStat['tone']>, 'accent' | 'ok' | 'need' |
 
 /**
  * Work's Pinned row on the phone: each pinned page of every paired host as a small card with the stat tiles it last
- * showed on any device, in the order set on the desktop. A tap opens the page.
+ * showed on any device, in the person’s order. A tap opens the page.
  */
 export function WorkPinned() {
   const say = useSay()

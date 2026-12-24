@@ -34,6 +34,7 @@ it.each([
   'agent.messageTask',
   'aside.ask',
   'tasks.delete',
+  'tasks.deleteArchived',
   'threads.keep',
   'threads.discardHeld',
   'threads.stopReporting',

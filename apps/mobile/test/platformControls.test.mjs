@@ -20,6 +20,7 @@ import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
 import { appModule, sharedModule as realSharedModule } from './tsModule.mjs'
 import * as newChatHosts from '../src/runtime/newChatHost.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
+import * as workRow from '../../../packages/shared/src/chat/workRow.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
@@ -206,6 +207,12 @@ function load(file, os, given = {}, globals = {}) {
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
     '../runtime/scrollSurface': scrollSurface,
+    // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
+    './SheetSlot': {
+      KEEP_CLOSED_SHEET_MS: 700,
+      SheetSlot: ({ children }) => children,
+      useSheetContent: (props) => props,
+    },
     '../runtime/presentation': presentation,
     '../../../runtime/presentation': presentation,
     '../../../../runtime/presentation': presentation,
@@ -225,6 +232,10 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/questionOptions': questionOptions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
+    // Screens with no command to move; the hook and the button have their own tests below.
+    '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
+    './QuietLink': { QuietLink: function QuietLink() {} },
+    '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
@@ -350,6 +361,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './openRows')
         return load('components/openRows.ts', os, overrides.react ? { react: openRowsReact(overrides.react) } : {})
       if (id.endsWith('/hostSubscription')) return hostSubscription
+      // Read through the card's own React and store, so its answer arrives as in the app.
+      if (id.endsWith('/useHostCard'))
+        return load('runtime/useHostCard.ts', os, { react: overrides.react, './store': mocks['../runtime/store'] })
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
       // No host in these tests has a sealing key, so requests go as they are.
@@ -8843,7 +8857,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const newer = async (_host, method) =>
     method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
   const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
-    const store = { drafts: {}, projects: [], isOnline: () => true, invoke }
+    const store = { drafts: {}, projects: [], isOnline: () => true, subscribe: () => () => {}, invoke }
     const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
@@ -9240,6 +9254,7 @@ async function readCard(file, name, answer) {
   const hooks = hookHarness()
   const store = {
     language: 'en',
+    isOnline: () => true,
     subscribe: () => () => {},
     invoke: async () => answer,
   }
@@ -15471,7 +15486,7 @@ test('every toast sits near the bottom within reach and can be closed, errors in
   assert.equal(error.props.style.bottom, 34 + 72)
   assert.equal(error.props.style.top, undefined)
   const labels = nodes(error)
-    .map((node) => node.props?.accessibilityLabel)
+    .map((node) => node.props?.label)
     .filter(Boolean)
   assert.ok(labels.includes('Dismiss'), 'an error can be closed')
 
@@ -15482,6 +15497,51 @@ test('every toast sits near the bottom within reach and can be closed, errors in
   assert.equal(undo.props.pointerEvents, 'box-none')
   assert.equal(undo.props.style.bottom, 34 + 72)
   assert.equal(undo.props.style.top, undefined)
+
+  // Its buttons are round on the notice's own corner: the shared round ✕ and a capsule that fills when pressed.
+  const controls = nodes(undo)
+  assert.equal(controls.find((node) => node.type === 'Glass').props.radius, phoneScale.radius.notice)
+  assert.equal(controls.find((node) => node.type === 'IconButton').props.size, 32)
+  const action = controls.find((node) => node.type === 'Pressable')
+  const pressed = action.props.style({ pressed: true })
+  assert.equal(pressed.borderRadius, phoneScale.radius.full)
+  assert.equal(pressed.backgroundColor, 'pressed')
+  assert.ok(pressed.minHeight + 2 * action.props.hitSlop >= 44)
+  assert.equal(pressed.height, undefined, 'it grows with larger text')
+})
+
+test('the in-app notice shares the toast’s corner and closes with the round button', () => {
+  const notice = { computerId: 'mac', chatId: 'a', title: 'Fix sign-in', body: 'Needs your input' }
+  const { NoticeBanner } = load('components/NoticeBanner.tsx', 'ios', {
+    react: {
+      useEffect() {},
+      useState: (initial) => [initial?.has ? initial : notice, () => {}],
+      useMemo: (compute) => compute(),
+      useRef: (current) => ({ current }),
+    },
+    './Motion': { ENTER_EASING: 'ease', useReducedMotion: () => false },
+    'react-native-reanimated': {
+      default: { View: 'AnimatedView' },
+      useSharedValue: (value) => ({ value }),
+      useAnimatedStyle: (style) => style(),
+      interpolate: () => 0,
+    },
+    'react-native-worklets': { scheduleOnRN() {} },
+    'react-native-gesture-handler': {
+      GestureDetector: 'GestureDetector',
+      Gesture: new Proxy({}, { get: () => () => new Proxy({}, { get: (_target, _key, gesture) => () => gesture }) }),
+    },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    'expo-router': { useGlobalSearchParams: () => ({}), useRouter: () => ({}) },
+    '../runtime/store': { useStore: () => ({ notifications: [notice], chats: [], computers: [] }) },
+    '../runtime/threadViewing': { isThreadViewed: () => false },
+    '../i18n': { useSay: () => (text) => text },
+  })
+  const controls = nodes(NoticeBanner())
+  assert.equal(controls.find((node) => node.type === 'Glass').props.radius, phoneScale.radius.notice)
+  const close = controls.find((node) => node.type === 'IconButton')
+  assert.equal(close.props.label, 'Move to activity')
+  assert.equal(close.props.size, 32)
 })
 
 for (const readOnly of [false, true]) {
@@ -15697,6 +15757,8 @@ test('artifact settings on the phone revoke a share link and close a page opened
     react: hooks.react,
     '@ramu/shared/artifacts': sharedArtifacts,
     '../runtime/store': { useStore: () => store },
+    './artifactCommands': { useArtifactCommands: () => ({ share() {}, remove() {} }) },
+    './interactiveShare': { shareFile() {} },
     '../runtime/toast': { showToast() {} },
     './ui': new Proxy({ tap() {} }, { get: (target, key) => (key in target ? target[key] : String(key)) }),
   })
@@ -16673,7 +16735,8 @@ test('every pull request row opens in full on the phone, a repository in no proj
   hooks.dispose()
 })
 
-test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
+/** The phone's pull request screen on a host the test changes as it goes. */
+async function pullRequestScreen(given = {}) {
   const hooks = hookHarness()
   const pullRequests = await import('../../../packages/shared/src/pullRequests.ts')
   const draftRuntime = await import('../src/runtime/pullRequestReviewDraft.ts')
@@ -16700,8 +16763,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   const support = { supportsPullRequest: () => true, canWithdrawReview: () => false }
   const calls = []
   const drafts = {}
-  let online = true
-  let role = 'owner'
+  const host = { online: true, role: 'owner', headCommit: undefined, files: null }
   const prSummary = {
     number: 77,
     title: 'Add mobile review shortcut',
@@ -16721,95 +16783,110 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     updatedAt: 1000,
   }
   const keptList = { service: 'github', pullRequests: [prSummary], threads: {} }
-  const PullRequestScreen = load('app/chat/[id]/pull-request.tsx', 'ios', {
-    react: hooks.react,
-    '@ramu/shared/pullRequests': pullRequests,
-    '@ramu/shared/pullRequestRoles': roles,
-    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
-    '@ramu/shared/pullRequestReadiness': readiness,
-    '@ramu/shared/pullRequestSupport': support,
-    '@ramu/shared/forgeLinks': forgeLinks,
-    '@ramu/shared/brands': { forgeBrand: () => 'github' },
-    '@ramu/shared/workspace/hostFolders': {
-      cloneFolderName: () => 'ramu',
-      cloneProgressText: () => '',
-      folderName: () => 'ramu',
-      freeFolderName: (n) => n,
-    },
-    '../../../runtime/pullRequestReviewDraft': draftRuntime,
-    '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
-    '../../../runtime/pullRequestCopy': {
-      pullRequestCopy: {
-        read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
-        keep() {},
+  const PullRequestScreen = load(
+    'app/chat/[id]/pull-request.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '@ramu/shared/pullRequests': pullRequests,
+      '@ramu/shared/pullRequestRoles': roles,
+      '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestReadiness': readiness,
+      '@ramu/shared/pullRequestSupport': support,
+      '@ramu/shared/forgeLinks': forgeLinks,
+      '@ramu/shared/brands': { forgeBrand: () => 'github' },
+      '@ramu/shared/workspace/hostFolders': {
+        cloneFolderName: () => 'ramu',
+        cloneProgressText: () => '',
+        folderName: () => 'ramu',
+        freeFolderName: (n) => n,
       },
-    },
-    '../../../runtime/viewerAccess': { canWriteHost: (pc) => pc?.role !== 'viewer' },
-    '../../../runtime/store': {
-      useChat: () => null,
-      useStore: () => ({
-        language: 'en',
-        computers: [{ id: 'a', name: 'Mac', status: online ? 'online' : 'offline', role }],
-        drafts,
-        defaults: {},
-        isOnline: () => online,
-        setDraft: (k, v) => {
-          drafts[k] = v
+      '../../../runtime/pullRequestReviewDraft': draftRuntime,
+      '../../../runtime/pullRequestFilesRead': await import('../src/runtime/pullRequestFilesRead.ts'),
+      '@ramu/shared/review/carryComments': sharedModule('review/carryComments'),
+      '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
+      '../../../runtime/pullRequestCopy': {
+        pullRequestCopy: {
+          read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
+          keep() {},
         },
-        subscribe: () => () => {},
-        select() {},
-        refresh: async () => {},
-        resolveChat: () => 'chat',
-        invoke: async (_host, method, ...args) => {
-          calls.push([method, ...args])
-          if (method === 'forge.pullRequests') return keptList
-          return null
-        },
-      }),
+      },
+      '../../../runtime/viewerAccess': { canWriteHost: (pc) => pc?.role !== 'viewer' },
+      '../../../runtime/store': {
+        useChat: () => null,
+        useStore: () => ({
+          language: 'en',
+          computers: [{ id: 'a', name: 'Mac', status: host.online ? 'online' : 'offline', role: host.role }],
+          drafts,
+          defaults: {},
+          isOnline: () => host.online,
+          setDraft: (k, v) => {
+            drafts[k] = v
+          },
+          subscribe: () => () => {},
+          select() {},
+          refresh: async () => {},
+          resolveChat: () => 'chat',
+          invoke: async (_host, method, ...args) => {
+            calls.push([method, ...args])
+            if (method === 'forge.pullRequests')
+              return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
+            if (method === 'forge.pullRequestFiles') return host.files
+            if (method === 'forge.newCommits') return 2
+            return null
+          },
+        }),
+      },
+      'expo-router': {
+        useRouter: () => ({ push() {}, replace() {}, setParams() {} }),
+        useLocalSearchParams: () => ({
+          computer: 'a',
+          project: 'p1',
+          repoId: 'r1',
+          url: prSummary.url,
+        }),
+      },
+      '../../../components/ui': new Proxy(
+        { tap() {} },
+        { get: (target, key) => (key in target ? target[key] : String(key)) },
+      ),
+      '../../../components/Markdown': { ReferenceContext: { Provider: 'ReferenceProvider' } },
+      '../../../components/useClone': {
+        useClone: () => ({ running: false, progress: null, run: async () => '', cancel() {} }),
+      },
+      '../../../runtime/folderPick': { pickFolder: async () => null },
+      '../../../runtime/cloneRepository': { repositoryCloneUrl: () => '' },
+      '../../../runtime/pullRequestThread': { openPullRequestThread: async () => 't1' },
+      '../../../runtime/feedback': { copyText: async () => {}, openLink: async () => {}, shareContent: async () => {} },
+      '../../../components/confirmDone': { confirmDone: async () => null },
+      '../../../components/PullRequestOverview': {
+        ACTION_BAR_SPACE: 64,
+        PullRequestActionBar: 'PullRequestActionBar',
+        PullRequestHeadline: 'PullRequestHeadline',
+        PullRequestNote: 'PullRequestNote',
+        PullRequestReadinessCard: 'PullRequestReadinessCard',
+        PullRequestWorkRow: 'PullRequestWorkRow',
+      },
+      '../../../components/PullRequestReview': {
+        FinishReviewSheet: 'FinishReviewSheet',
+        LineCommentComposer: 'LineCommentComposer',
+      },
+      '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
+      '../../../components/MergeWaitNotice': {
+        useMergeWait: () => ({ holds: false, wait: null }),
+        useChecksRerun: () => ({ rerun: null }),
+        MergeWaitNotice: 'MergeWaitNotice',
+      },
+      '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
+      ...given,
     },
-    'expo-router': {
-      useRouter: () => ({ push() {}, replace() {}, setParams() {} }),
-      useLocalSearchParams: () => ({
-        computer: 'a',
-        project: 'p1',
-        repoId: 'r1',
-        url: prSummary.url,
-      }),
-    },
-    '../../../components/ui': new Proxy(
-      { tap() {} },
-      { get: (target, key) => (key in target ? target[key] : String(key)) },
-    ),
-    '../../../components/Markdown': { ReferenceContext: { Provider: 'ReferenceProvider' } },
-    '../../../components/useClone': {
-      useClone: () => ({ running: false, progress: null, run: async () => '', cancel() {} }),
-    },
-    '../../../runtime/folderPick': { pickFolder: async () => null },
-    '../../../runtime/cloneRepository': { repositoryCloneUrl: () => '' },
-    '../../../runtime/pullRequestThread': { openPullRequestThread: async () => 't1' },
-    '../../../runtime/feedback': { copyText: async () => {}, openLink: async () => {}, shareContent: async () => {} },
-    '../../../components/confirmDone': { confirmDone: async () => null },
-    '../../../components/PullRequestOverview': {
-      ACTION_BAR_SPACE: 64,
-      PullRequestActionBar: 'PullRequestActionBar',
-      PullRequestHeadline: 'PullRequestHeadline',
-      PullRequestNote: 'PullRequestNote',
-      PullRequestReadinessCard: 'PullRequestReadinessCard',
-      PullRequestWorkRow: 'PullRequestWorkRow',
-    },
-    '../../../components/PullRequestReview': {
-      FinishReviewSheet: 'FinishReviewSheet',
-      LineCommentComposer: 'LineCommentComposer',
-    },
-    '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
-    '../../../components/MergeWaitNotice': {
-      useMergeWait: () => ({ holds: false, wait: null }),
-      useChecksRerun: () => ({ rerun: null }),
-      MergeWaitNotice: 'MergeWaitNotice',
-    },
-    '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
-  }).default
-  const render = () => hooks.render(() => PullRequestScreen())
+    { setInterval: () => 0, clearInterval() {} },
+  ).default
+  return { hooks, host, calls, drafts, draftRuntime, prSummary, render: () => hooks.render(() => PullRequestScreen()) }
+}
+
+test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
+  const { hooks, host, calls, drafts, draftRuntime, prSummary, render } = await pullRequestScreen()
   const bar = () => find(render(), 'PullRequestActionBar')
   // On Overview of a PR waiting for review, primary is Review with agent and Finish review is a one-tap trailing shortcut.
   assert.equal(bar().props.primary.key, 'review')
@@ -16836,12 +16913,93 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   assert.equal(bar().props.trailingShortcut, null)
   // Offline or view-only hides Finish review completely.
   drafts[draftRuntime.reviewDraftKey('a', prSummary.url)] = ''
-  online = false
+  host.online = false
   assert.equal(bar().props.trailingShortcut, null)
-  online = true
-  role = 'viewer'
+  host.online = true
+  host.role = 'viewer'
   assert.equal(bar().props.trailingShortcut, null)
   hooks.dispose()
+})
+
+test('Load on the phone keeps comments, viewed ticks, the open file and the place on the page', async () => {
+  const viewed = sharedModule('review/viewed')
+  const file = (path, patch) => ({ path, status: 'modified', additions: 1, deletions: 0, patch })
+  const before = [file('a.ts', '@@ -1,2 +1,3 @@\n one\n+two\n three'), file('b.ts', '@@ -1,1 +1,2 @@\n one\n+two')]
+  const after = [file('a.ts', '@@ -1,2 +1,4 @@\n+zero\n one\n+two\n three'), before[1]]
+  const { hooks, host, drafts, draftRuntime, prSummary, render } = await pullRequestScreen({
+    '@ramu/shared/review/viewed': viewed,
+    '../../../runtime/viewedFiles': {
+      useViewedFiles: () => ({ viewedMarks: new Set(before.map(viewed.viewedKey)), markViewed() {} }),
+    },
+    '../../../components/PullRequestFilesList': { PullRequestFilesList: 'PullRequestFilesList' },
+    '../../../components/NewCommitsNotice': { NewCommitsNotice: 'NewCommitsNotice' },
+  })
+  const draft = draftRuntime.reviewDraftKey('a', prSummary.url)
+  drafts[draft] = JSON.stringify([{ id: 'c1', path: 'a.ts', line: 2, body: 'Nit' }])
+  Object.assign(host, { headCommit: 'a', files: { files: before, more: false, head: 'a' } })
+  render()
+  await settle()
+  nodes(render())
+    .find((node) => node.props?.value === 'overview' && node.props.onChange)
+    .props.onChange('files')
+  render()
+  await settle()
+  const list = () => find(render(), 'PullRequestFilesList')
+  const page = () => nodes(render()).find((node) => node.type === 'PageScrollView' && node.props.refreshControl)
+  assert.deepEqual([...before.map((each) => list().props.isViewed(each))], [true, true])
+  const shown = { list: list().key, page: page().key }
+
+  // A push arrives with the next look at the pull request: offered, not shown.
+  Object.assign(host, { headCommit: 'b', files: { files: after, more: false, head: 'b' } })
+  page().props.refreshControl.props.onRefresh()
+  await settle()
+  render()
+  await settle()
+  assert.equal(list().props.files[0].patch, before[0].patch)
+  const notice = find(render(), 'NewCommitsNotice')
+  assert.equal(notice.props.commits.count, 2)
+  notice.props.commits.onLoad()
+  await settle()
+  render()
+  await settle()
+
+  assert.equal(find(render(), 'NewCommitsNotice'), undefined)
+  assert.equal(list().props.files[0].patch, after[0].patch)
+  // The comment follows its line; a tick stays only on the file that did not change.
+  assert.deepEqual(
+    JSON.parse(drafts[draft]).map((comment) => [comment.id, comment.line]),
+    [['c1', 3]],
+  )
+  assert.deepEqual([...after.map((each) => list().props.isViewed(each))], [false, true])
+  // The same list in the same scroller, which nothing told to move.
+  assert.deepEqual({ list: list().key, page: page().key }, shown)
+  assert.equal(page().props.contentOffset, undefined)
+  hooks.dispose()
+
+  // The file open in the full-screen viewer stays the open one, though the new diff lists others before it.
+  const viewer = hookHarness()
+  const { PullRequestFilesList } = load('components/PullRequestFilesList.tsx', 'ios', {
+    react: viewer.react,
+    '@ramu/shared/pullRequests': sharedModule('pullRequests'),
+    '../runtime/store': { useStore: () => ({ drafts: {}, setDraft() {} }) },
+    './ReviewFiles': {
+      FileReview: 'FileReview',
+      ReviewListRow: 'ReviewListRow',
+      ReviewProgress: 'ReviewProgress',
+      reviewRows: (files) => files.map((each) => ({ file: each })),
+    },
+  })
+  const open = (files) =>
+    find(
+      viewer.render(() =>
+        PullRequestFilesList({ files, more: false, threads: [], isViewed: () => false, onViewed() {} }),
+      ),
+      'FileReview',
+    )
+  open(before).props.onCurrent('b.ts')
+  assert.equal(open(before).props.current, 'b.ts')
+  assert.equal(open([file('0.ts', ''), ...after]).props.current, 'b.ts')
+  viewer.dispose()
 })
 
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
@@ -18002,6 +18160,7 @@ test('phone pull request card says what came of a re-run, and offers Try again o
         calls.push([method, ...args])
         return card
       },
+      isOnline: () => true,
       subscribe: () => () => {},
     }
     const render = () => hooks.render(() => PullRequestWritesCard({ computerId: 'a', cardId: 'c' }))
@@ -18086,4 +18245,123 @@ test('phone pull request page reads and cancels a re-run that waits, and shows n
     }
     hooks.dispose()
   }
+})
+
+/** The phone's hook for "Run in background", with a host that records the call and answers as `answer` does. */
+function moveCommand({ answer = () => Promise.resolve(true), access, online = true, language = 'en' } = {}) {
+  const calls = []
+  const errors = []
+  const store = {
+    language,
+    computers: [{ id: 'host', access }],
+    isOnline: () => online,
+    invoke: (...args) => (calls.push(args), answer()),
+  }
+  const { useMoveCommand } = load(
+    'runtime/useMoveCommand.ts',
+    'ios',
+    {
+      react: { useMemo: (make) => make() },
+      './store': { useLatestStore: () => () => store, useStoreValue: (read) => read(store) },
+      './toast': { showError: (message) => errors.push(message) },
+      '@ramu/shared/i18n': { translate: (to, text) => (to === 'id' ? `id:${text}` : text) },
+    },
+    { Error },
+  )
+  const chat = { computerId: 'host', sessionId: 's', provider: 'claude-code', status: 'running' }
+  return { calls, errors, move: (over) => useMoveCommand({ ...chat, ...over }) }
+}
+
+test('the phone offers Run in background only where it can work, and asks the host for that call', async () => {
+  const on = moveCommand()
+  await on.move()('toolu_1')
+  assert.deepEqual(on.calls, [['host', 'agent.backgroundTool', 's', 'toolu_1']])
+  assert.equal(on.move({ provider: 'codex' }), undefined)
+  assert.equal(on.move({ status: 'needs-input' }), undefined)
+  assert.equal(on.move({ sessionId: undefined }), undefined)
+  assert.equal(moveCommand({ access: 'viewer' }).move(), undefined)
+  assert.equal(moveCommand({ online: false }).move(), undefined)
+})
+
+test('a move the host refuses, or one that loses the connection, is said in the person’s language', async () => {
+  const fail = async (message) => {
+    const phone = moveCommand({ language: 'id', answer: () => Promise.reject(new Error(message)) })
+    await phone.move()('toolu_1')
+    return phone.errors
+  }
+  assert.deepEqual(await fail('This command can’t be moved to the background. It may have just finished.'), [
+    'id:This command can’t be moved to the background. It may have just finished.',
+  ])
+  assert.deepEqual(await fail('Connection lost before the host answered'), [
+    'id:The connection dropped before the host answered. It may have done this already, so check before trying again.',
+  ])
+})
+
+test('the phone’s quiet button says it is moving until the host answers, without an underline', async () => {
+  const hooks = hookHarness()
+  const { QuietLink } = load('components/QuietLink.tsx', 'ios', {
+    react: hooks.react,
+    './ui': { T: 'T', tap() {} },
+  })
+  let answer
+  let presses = 0
+  const render = () =>
+    hooks.render(() =>
+      QuietLink({
+        label: 'Run in background',
+        busyLabel: 'Moving to background…',
+        onPress: () => (presses++, new Promise((resolve) => (answer = resolve))),
+      }),
+    )
+  const shown = () => {
+    const button = render()
+    const words = nodes(button.props.children({ pressed: false })).filter((node) => node.type === 'T')
+    return { button, words }
+  }
+  const rest = shown()
+  assert.equal(rest.words[0].props.children, 'Run in background')
+  assert.equal(rest.words[0].props.tone, 'text2')
+  assert.equal(rest.words[0].props.style, undefined)
+  // At least 44 points to press: the words' line and padding, and the slop above and below.
+  assert.ok(rest.button.props.hitSlop.top + rest.button.props.hitSlop.bottom + 22 >= 44)
+  rest.button.props.onPress()
+  const moving = shown()
+  assert.equal(moving.words[0].props.children, 'Moving to background…')
+  assert.equal(moving.button.props.disabled, true)
+  assert.equal(moving.button.props.accessibilityState.busy, true)
+  answer()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(shown().words[0].props.children, 'Run in background')
+  assert.equal(presses, 1)
+})
+
+test('with tool calls hidden, the phone’s status line carries Run in background for the running command', () => {
+  const hooks = hookHarness()
+  const moved = []
+  const { WorkingLine } = load('components/WorkingLine.tsx', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/chat/agentActivity': { elapsedText: () => '1s' },
+    '@ramu/shared/chat/helperPresentation': { holdsTurn: () => false },
+    '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => true }) },
+    '../runtime/threadActivity': { mobileThreadActivity: () => ({ helpers: [] }) },
+    '../runtime/useMoveCommand': { useMoveCommand: () => (id) => moved.push(id) },
+    './Motion': { Shimmer: 'Shimmer' },
+    '@ramu/shared/chat/threadStatus': { queuedCall: (hold, id) => (hold?.call === id ? {} : null) },
+  })
+  const bash = (id, status) => ({ kind: 'tool', id, status, source: { name: 'Bash' } })
+  const line = (items, extra) =>
+    nodes(
+      hooks.render(() =>
+        WorkingLine({
+          chat: { computerId: 'a', status: 'running', activityLabel: 'Working', items, ...extra },
+          inline: true,
+          callShown: true,
+        }),
+      ),
+    ).find((node) => node.type?.name === 'QuietLink')
+  line([bash('done', 'completed'), bash('now', 'in_progress')]).props.onPress()
+  assert.deepEqual(moved, ['now'])
+  assert.equal(line([bash('done', 'completed')]), undefined)
+  // A command still waiting for room has nothing to move yet.
+  assert.equal(line([bash('now', 'in_progress')], { hold: { call: 'now' } }), undefined)
 })

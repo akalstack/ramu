@@ -6,6 +6,7 @@ import { Menu } from '../Menu'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import type { TerminalGroup } from '@ramu/shared/types'
 import { TerminalView } from '../deferredViews'
+import { BorrowedCheckout } from './BorrowedCheckout'
 import { useHostRuntime, useWorkspace } from './workspace'
 import { useHost } from './HostProvider'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
@@ -17,12 +18,15 @@ import { VIEW_ONLY_TERMINAL_NOTICE } from '../composer/viewerAccess'
  */
 export function TerminalPanel({
   taskId,
+  chatTaskId,
   targetTaskId,
   targetTitle,
   visible,
   shown,
 }: {
   taskId: string
+  /** The thread whose chat is beside the terminals, which are its checkout's. */
+  chatTaskId: string
   /** Folder context where new terminals open when a chat's picker points at a project or worktree. */
   targetTaskId?: string
   targetTitle?: string
@@ -243,42 +247,45 @@ export function TerminalPanel({
               style={{ display: inGroup ? 'flex' : 'none' }}
               onFocusCapture={() => view.id !== focusedId && ws.activateView(taskId, view.id)}
             >
-              <TerminalView
-                viewId={view.id}
-                taskId={view.taskId ?? taskId}
-                repoId={view.repoId ?? null}
-                backgroundId={view.backgroundId}
-                backgroundTaskId={view.backgroundTaskId}
-                label={label(view)}
-                run={view.command && view.runAt && Date.now() - view.runAt < 15_000 ? view.command : undefined}
-                active={inGroup && open && visible}
-                onExit={() => ws.closeView(taskId, view.id)}
-                actions={
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-                      aria-label={t('Move {0} pane to a new tab', { '0': label(view) })}
-                      title={t('Move pane to a new tab')}
-                      disabled={!inGroup || activeGroup!.terminalIds.length < 2}
-                      onClick={() => ws.unsplitTerminal(taskId, view.id)}
-                    >
-                      <SquareTerminal size={12} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-                      aria-label={t('Close {0} terminal pane', { '0': label(view) })}
-                      title={t('Close pane')}
-                      onClick={() => ws.closeView(taskId, view.id)}
-                    >
-                      <X size={12} />
-                    </Button>
-                  </>
-                }
-              />
+              <BorrowedCheckout owner={view.taskId ?? taskId} pane={taskId}>
+                <TerminalView
+                  chatTaskId={chatTaskId}
+                  viewId={view.id}
+                  taskId={view.taskId ?? taskId}
+                  repoId={view.repoId ?? null}
+                  backgroundId={view.backgroundId}
+                  backgroundTaskId={view.backgroundTaskId}
+                  label={label(view)}
+                  run={view.command && view.runAt && Date.now() - view.runAt < 15_000 ? view.command : undefined}
+                  active={inGroup && open && visible}
+                  onExit={() => ws.closeView(taskId, view.id)}
+                  actions={
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+                        aria-label={t('Move {0} pane to a new tab', { '0': label(view) })}
+                        title={t('Move pane to a new tab')}
+                        disabled={!inGroup || activeGroup!.terminalIds.length < 2}
+                        onClick={() => ws.unsplitTerminal(taskId, view.id)}
+                      >
+                        <SquareTerminal size={12} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+                        aria-label={t('Close {0} terminal pane', { '0': label(view) })}
+                        title={t('Close pane')}
+                        onClick={() => ws.closeView(taskId, view.id)}
+                      >
+                        <X size={12} />
+                      </Button>
+                    </>
+                  }
+                />
+              </BorrowedCheckout>
             </div>
           )
         })}

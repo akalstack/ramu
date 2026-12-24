@@ -282,6 +282,19 @@ it('keeps every icon in one group at the right edge: under the time on two-line 
   expect(line.indexOf('time</span>')).toBeLessThan(line.indexOf('task-trailing'))
 })
 
+it('shows the provider mark in one place on a chat, a thread and a thread under a chat: right before the buttons', () => {
+  const chat = { selected: false, open: vi.fn() }
+  for (const props of [
+    { inChats: true, summary: [{ kind: 'working' as const, text: '{0} working', values: { 0: 1 } }] },
+    { projectName: 'Shop' },
+    { underChat: true, depth: 1 },
+  ]) {
+    const html = renderToStaticMarkup(TaskRow({ task, wide: true, chat, ...props }))
+    expect(html.match(/agent-icon/g)).toHaveLength(1)
+    expect(html).toMatch(/agent-icon<\/span><\/span><button[^>]*aria-label="(Thread|Chat) actions"/)
+  }
+})
+
 it('counts the messages waiting for its host, and marks them when one needs attention', () => {
   const mark = () => renderToStaticMarkup(TaskRow({ task }))
   expect(mark()).not.toContain('waiting to send')

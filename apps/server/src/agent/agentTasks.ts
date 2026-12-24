@@ -24,7 +24,7 @@ export interface AgentTasksHost
     Pick<ClaudeStreamPump, 'agentCalls'>,
     Pick<SessionRecorder, 'finalize' | 'record' | 'syncTaskStatus'>,
     Pick<SessionRegistry, 'live' | 'runners'>,
-    Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningEditors' | 'hasRunningTasks' | 'task'>,
+    Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningEditors' | 'hasRunningTasks' | 'task' | 'taskOfCall'>,
     Pick<NativeSubagents, 'continueNative'> {
   /** A background command ended, so the room it held for a heavy command frees. */
   backgroundCommandEnded(id: string, agentId: string, toolUseId?: string): void
@@ -227,8 +227,10 @@ export class AgentTasks {
   /**
    * Moves a running command to the background, as Ctrl+B does in Claude Code. The turn goes on and the result arrives as
    * a task notification. Claude registers a command as movable a few seconds after its call appears, and until then
-   * answers false, so a press in that gap is retried briefly instead of being lost. Throws once it is clear nothing
-   * is left to move, so the person is told rather than left looking at a button that did nothing.
+   * answers false, so a press in that gap is retried briefly instead of being lost. It also answers false for a command
+   * already moved (a second press, another device) or one that ended while it was moving, which is no failure. Throws
+   * once it is clear nothing is left to move, so the person is told rather than left looking at a button that did
+   * nothing.
    */
   async backgroundTool(id: string, toolUseId: string, patienceMs = BACKGROUND_PATIENCE_MS): Promise<true> {
     const live = this.host.live.get(id)
@@ -236,6 +238,8 @@ export class AgentTasks {
     const until = Date.now() + patienceMs
     for (;;) {
       if (await live.query.backgroundTasks(toolUseId)) return true
+      const task = this.host.taskOfCall(id, toolUseId)
+      if (task && (task.background || task.status !== 'running')) return true
       if (Date.now() >= until || this.host.live.get(id) !== live) break
       await new Promise((resolve) => setTimeout(resolve, BACKGROUND_RETRY_MS))
     }

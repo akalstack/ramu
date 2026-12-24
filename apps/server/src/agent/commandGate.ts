@@ -1,6 +1,6 @@
 import { ciWaitRefusal } from '@ramu/shared/ciWaitCommands'
-import { heavyCommand } from '@ramu/shared/heavyCommands'
-import type { CommandQueue } from '../background/commandQueue'
+import type { HeavyKind } from '@ramu/shared/heavyCommands'
+import { laneOf, type CommandQueue } from '../background/commandQueue'
 
 /**
  * Where a provider that asks before it runs a command (Codex, OpenCode, the ACP agents) has its heavy commands wait:
@@ -27,16 +27,20 @@ export interface CommandGate {
 export function commandGate(
   queue: CommandQueue,
   owner: { taskId: string; sessionId: string },
-  projectCommands: () => string[],
+  kindOf: (command: string) => HeavyKind | null,
   deliversChecks: () => boolean = () => false,
 ): CommandGate {
   const rooms = new Map<string, string>()
   return {
-    heavy: (command) => !!command && !!heavyCommand(command, projectCommands()),
+    heavy: (command) => !!command && !!kindOf(command),
     ciWait: (command) => (deliversChecks() ? ciWaitRefusal(command) : null),
     async admit(command, toolUseId) {
       try {
-        const room = await queue.acquire({ ...owner, command, ...(toolUseId ? { toolUseId } : {}) })
+        const room = await queue.acquire(
+          { ...owner, command, ...(toolUseId ? { toolUseId } : {}) },
+          undefined,
+          laneOf(kindOf(command) ?? 'build'),
+        )
         if (toolUseId) rooms.set(toolUseId, room.id)
         return true
       } catch {

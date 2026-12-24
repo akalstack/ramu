@@ -44,6 +44,7 @@ import { SettingScroll } from '../../components/SettingHighlight'
 import { PlanLimits } from '../../components/PlanUsage'
 import { ShowAccountNamesRow } from '../../components/AccountNamesToggle'
 import { Card, ConnectionDot, Divider, InsetGroup, Row, SectionLabel, T, iconRowDivider } from '../../components/ui'
+import { SheetSlot } from '../../components/SheetSlot'
 import { GroupRow } from '../../components/ListRow'
 import { SettingsHeader } from '../../components/SettingsChrome'
 import { RulesSettings } from '../../components/RulesSettings'
@@ -454,7 +455,9 @@ function Computers() {
               <T tone="bad">{say('Forget {0}', { 0: pc.name })}</T>
             </Row>
           </Card>
-          {addressOpen ? <HostAddressSheet key={pc.id} computer={pc} onClose={() => setAddressOpen(false)} /> : null}
+          <SheetSlot>
+            {addressOpen ? <HostAddressSheet key={pc.id} computer={pc} onClose={() => setAddressOpen(false)} /> : null}
+          </SheetSlot>
         </>
       ) : null}
     </>

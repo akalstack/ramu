@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, X } from '@/icons'
+import { X } from '@/icons'
 import { serverAddress, RECOMMENDED_MCP_SERVERS } from '@ramu/shared/mcpCatalog'
 import {
   CATEGORY_LABEL,
@@ -24,6 +24,7 @@ import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { ChipMenu } from '@/components/chip-menu'
+import { RefreshButton, ToolbarFilter } from '@/components/page-header'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostPreferences } from '../connectors/hostLogins'
@@ -253,6 +254,9 @@ export function BrowseSection({
       () => setOpenId(plugin.id),
       () => setRemoving(removalOf(plugin)),
     )
+  /** Opening a plugin the host refuses to install would show nothing, so it is not offered. */
+  const opens = (item: BrowseItem) =>
+    item.kind !== 'plugin' || !item.refusal || installed.some((entry) => entry.name === item.name)
   const catalogueMenu = (item: BrowseItem) => {
     if (item.kind !== 'plugin') return undefined
     const have = installed.find((entry) => entry.name === item.name)
@@ -260,11 +264,7 @@ export function BrowseSection({
     const behind = claudeBehind(item.name)
     const removal = behind && claudeCodePluginRemoval(behind, null)
     return removal
-      ? pluginRowMenu(
-          item.name,
-          () => openItem(item),
-          () => setRemoving(removal),
-        )
+      ? pluginRowMenu(item.name, opens(item) ? () => openItem(item) : undefined, () => setRemoving(removal))
       : undefined
   }
   const removed = (done: PluginRemoval) => {
@@ -297,20 +297,24 @@ export function BrowseSection({
         placeholder={t('Search plugins, connectors, servers and skills')}
         actions={
           <>
-            <ChipMenu
-              label={t('Category')}
-              value={category}
-              options={[
-                { value: 'all', label: t('Every category') },
-                ...PLUGIN_CATEGORIES.map((value) => ({ value, label: t(CATEGORY_LABEL[value]) })),
-              ]}
-              onChange={(value) => setCategory(value as PluginCategory | 'all')}
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={t('Check for updates')}
-              title={t('Check for updates')}
+            <ToolbarFilter
+              chosen={category !== 'all'}
+              clearLabel={t('Clear {0} filter', { '0': t('Category') })}
+              onClear={() => setCategory('all')}
+            >
+              <ChipMenu
+                label={t('Category')}
+                value={category}
+                options={[
+                  { value: 'all', label: t('Every category') },
+                  ...PLUGIN_CATEGORIES.map((value) => ({ value, label: t(CATEGORY_LABEL[value]) })),
+                ]}
+                onChange={(value) => setCategory(value as PluginCategory | 'all')}
+              />
+            </ToolbarFilter>
+            <RefreshButton
+              label={t('Check for updates')}
+              busy={busy === 'refresh'}
               disabled={busy !== null}
               onClick={() => {
                 setBusy('refresh')
@@ -326,9 +330,7 @@ export function BrowseSection({
                   },
                 )
               }}
-            >
-              <RefreshCw size={13} className={busy === 'refresh' ? 'animate-spin' : undefined} aria-hidden />
-            </Button>
+            />
           </>
         }
       />
@@ -460,7 +462,7 @@ export function BrowseSection({
                       {item.trust && <TrustBadge trust={item.trust} />}
                     </span>
                   }
-                  onOpen={() => openItem(item)}
+                  onOpen={opens(item) ? () => openItem(item) : undefined}
                   menu={catalogueMenu(item)}
                   onAhead={
                     item.kind === 'plugin' && !item.installed && !item.refusal

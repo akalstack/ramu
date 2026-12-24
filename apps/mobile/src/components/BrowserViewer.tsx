@@ -294,8 +294,15 @@ export function BrowserViewer({
       if (allowed()) void io.current.invoke(chat.computerId, 'hostBrowser.disconnect').catch(() => {})
     }
   }, [chat.computerId, chat.taskId, active, viewOnly, online, allowed, attempt])
+  /** Whether the host can take an action now, saying so when it is away. */
+  const hostReady = () => {
+    if (allowed()) return true
+    if (!viewOnly && !io.current.isOnline(chat.computerId))
+      setError(t('This host is offline. Reconnect before taking this action.'))
+    return false
+  }
   const act = async (work: () => Promise<unknown>) => {
-    if (!allowed() || busy) return
+    if (busy || !hostReady()) return
     setBusy(true)
     setError('')
     try {
@@ -702,7 +709,7 @@ export function BrowserViewer({
   }, [openUrl])
   const submitAddress = () => {
     // A submit retained from before an access change does nothing, here as for host actions.
-    if (!allowed()) return
+    if (!hostReady()) return
     const url = addressFrom(draft ?? '', searchTemplate)
     if (!url || !chat.taskId) {
       setDraft(null)

@@ -4,12 +4,6 @@ import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { transcript } from '../src/runtime/transcript.ts'
-import { updateThreadMetadata } from '../src/runtime/transcriptChanges.ts'
-import * as changeCards from '../src/runtime/changeCards.ts'
-import * as learningLines from '../src/runtime/learningLines.ts'
-import * as toolCallRows from '../src/runtime/toolCallRows.ts'
-import * as turns from '../src/runtime/turns.ts'
 
 // Runtime modules import their siblings without an extension, as the app's bundler resolves them.
 registerHooks({
@@ -18,6 +12,12 @@ registerHooks({
       ? next(`${specifier}.ts`, context)
       : next(specifier, context),
 })
+const { transcript } = await import('../src/runtime/transcript.ts')
+const { updateThreadMetadata } = await import('../src/runtime/transcriptChanges.ts')
+const changeCards = await import('../src/runtime/changeCards.ts')
+const learningLines = await import('../src/runtime/learningLines.ts')
+const toolCallRows = await import('../src/runtime/toolCallRows.ts')
+const turns = await import('../src/runtime/turns.ts')
 const eventRows = await import('../src/runtime/eventRows.ts')
 
 // Sending from the phone while the agent is idle, one frame at a time. The host says the thread is running before the

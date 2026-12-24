@@ -27,6 +27,7 @@ import {
   outsideRepository,
   pullRequestReviewStage,
   pullRequestStage,
+  withPullRequestHead,
 } from '@ramu/shared/pullRequests'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
@@ -788,6 +789,19 @@ export class PullRequestIndex {
   invalidate(repoId: string): void {
     const entry = this.entries.get(repoId)
     if (entry) entry.at = 0
+  }
+
+  /**
+   * The files were just read at `head`. The kept list can be minutes older, and its earlier head would make every app
+   * offer "new commits" that loading could never clear, so its row takes this head and the next look reads it all.
+   */
+  sawHead(repoId: string, url: string, head: string): void {
+    const entry = this.entries.get(repoId)
+    if (!entry?.list) return
+    const list = withPullRequestHead(entry.list, url, head)
+    if (list === entry.list) return
+    entry.list = list
+    entry.at = 0
   }
 
   /**

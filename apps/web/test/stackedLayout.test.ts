@@ -36,12 +36,6 @@ describe('stacked section heights', () => {
     expect(sectionHeights(all.slice(0, 2), 800)).toEqual([HEADER_PX, 800 - HEADER_PX])
   })
 
-  it('gives an open section with one line to say just that line', () => {
-    expect(sectionHeights(stack({ fit: 28 }, {}, folded), 800)).toEqual([60, 800 - 60 - HEADER_PX, HEADER_PX])
-    // Alone, it reaches down to the folded ones, which rest at the bottom.
-    expect(sectionHeights(stack({ fit: 28 }, folded, folded), 800)).toEqual([800 - 64, HEADER_PX, HEADER_PX])
-  })
-
   it('keeps every open section usable when one has a tiny share', () => {
     expect(sectionHeights(stack({ share: 1 }, {}, folded), 832)).toEqual([MIN_PX, 800 - MIN_PX, HEADER_PX])
   })

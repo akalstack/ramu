@@ -1,5 +1,5 @@
-// The desktop downloads getramu.dev offers. `/download/<id>` always means the newest release's file of that kind, so
-// the page links stay put while the files come from GitHub Releases, where each release's assets are uploaded.
+// The desktop downloads getramu.dev offers. `/download/<id>` always means the newest stable release's file of that kind
+// (a pre-release's until one has it), so the page links stay put while the files come from GitHub Releases, where each release's assets are uploaded.
 
 export type DownloadId =
   | 'mac-arm64'
@@ -72,28 +72,72 @@ export interface Release {
   tag_name: string
   html_url: string
   draft: boolean
+  /** GitHub's flag, which release.yml sets on alphas only: betas and release candidates are known by their tag. */
+  prerelease: boolean
   assets: { name: string; browser_download_url: string }[]
 }
 
+const isStable = (release: Release) => !release.prerelease && !release.tag_name.includes('-')
+
+/** The published releases, stable ones first, each group newest first as GitHub lists them. */
+function preferred(releases: Release[]): Release[] {
+  const published = releases.filter((release) => !release.draft)
+  return [...published.filter(isStable), ...published.filter((release) => !isStable(release))]
+}
+
+const assetIn = (release: Release, download: Download) =>
+  release.assets.find((entry) => download.asset.test(entry.name))
+
 /**
- * The file to send for `/download/<id>`: from the newest published release that has it, pre-releases included, since
- * every desktop release so far is a pre-release. Null for an unknown id or when no release has the file.
+ * The file to send for `/download/<id>`: from the newest stable release that has it, else from the newest pre-release
+ * that does. Null for an unknown id or when no release has the file.
  */
 export function downloadUrl(id: string, releases: Release[]): string | null {
   const download = DOWNLOADS.find((entry) => entry.id === id)
   if (!download) return null
-  for (const release of releases) {
-    if (release.draft) continue
-    const asset = release.assets.find((entry) => download.asset.test(entry.name))
+  for (const release of preferred(releases)) {
+    const asset = assetIn(release, download)
     if (asset) return asset.browser_download_url
   }
   return null
 }
 
-/** The newest published release (pre-releases included), which `/download/<id>` serves; null when there is none. */
+/** The newest stable release, or the newest pre-release before there is one; null when nothing is published. */
 export function latestRelease(releases: Release[]): { version: string; notesUrl: string } | null {
-  const release = releases.find((entry) => !entry.draft)
+  const release = preferred(releases)[0]
   return release ? { version: release.tag_name.replace(/^v/, ''), notesUrl: release.html_url } : null
+}
+
+/** Whether these releases settle the version to name: a stable one is among them. */
+export const hasStableRelease = (releases: Release[]) => releases.some((release) => !release.draft && isStable(release))
+
+/** Whether these releases settle every download: each file is in some stable one among them. */
+export const hasStableDownloads = (releases: Release[]) =>
+  DOWNLOADS.every((download) =>
+    releases.some((release) => !release.draft && isStable(release) && assetIn(release, download)),
+  )
+
+const RELEASES_API = 'https://api.github.com/repos/akalstack/ramu/releases'
+const PAGE_SIZE = 30
+const MAX_PAGES = 10
+
+/**
+ * GitHub's releases, newest first, read page by page until `enough` or the end, since a stable release can sit behind
+ * any number of newer pre-releases. A failed page fails the whole read rather than passing off a partial list.
+ */
+export async function fetchReleases(
+  get: (url: string) => Promise<Response>,
+  enough: (releases: Release[]) => boolean,
+): Promise<Release[]> {
+  const releases: Release[] = []
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const response = await get(`${RELEASES_API}?per_page=${PAGE_SIZE}&page=${page}`)
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
+    const list = (await response.json()) as Release[]
+    releases.push(...list)
+    if (list.length < PAGE_SIZE || enough(releases)) break
+  }
+  return releases
 }
 
 export interface Visitor {

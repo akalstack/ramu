@@ -5,7 +5,6 @@ import {
   ArrowDown,
   ArrowUp,
   Ellipsis,
-  FolderOpen,
   FolderSearch,
   FolderTree,
   GitBranch,
@@ -54,7 +53,7 @@ export function OpenProjectActions() {
 }
 
 /**
- * The open project's menu in the title bar: open it, start a thread in it, and set it up. The sidebar lists every
+ * The open project's menu in the title bar: start a thread in it, show its files, and set it up. The sidebar lists every
  * project's threads by state, so the project's own actions live here.
  */
 export function ProjectActions({ project }: { project: Project }) {
@@ -69,7 +68,7 @@ export function ProjectActions({ project }: { project: Project }) {
 }
 
 /** What a view-only device can do with a project: look at it. */
-const VIEW_ONLY_ENTRIES = ['open', 'new', 'files', 'threads']
+const VIEW_ONLY_ENTRIES = ['new', 'files', 'threads']
 
 /**
  * A project's menu entries and the dialogs they open, on the host of the nearest store: the one menu behind the title
@@ -157,15 +156,6 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
   })
   const items: MenuEntry[] = [
     {
-      key: 'open',
-      label: (
-        <>
-          <FolderOpen size={14} /> {t('Open project')}
-        </>
-      ),
-      onSelect: () => go(() => ws.openProject(project.id)),
-    },
-    {
       key: 'new',
       label: (
         <>
@@ -181,11 +171,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
           <FolderTree size={14} /> {t('Show in Files')}
         </>
       ),
-      onSelect: () =>
-        go(() => {
-          ws.openProject(project.id)
-          ws.setSidebar('explorer')
-        }),
+      onSelect: () => go(() => ws.openProject(project.id)),
     },
     {
       key: 'threads',

@@ -118,6 +118,7 @@ export function explorerMenuEntries({
             </>
           ),
           keys: KEYS.cut,
+          disabled: readOnly,
           onSelect: () =>
             setClip(
               targets.map((entry) => entry.path),
@@ -214,7 +215,7 @@ export function explorerMenuEntries({
                 label: (
                   <>
                     <FileText size={14} />
-                    {t('Open file')}
+                    {t('Open in new tab')}
                   </>
                 ),
                 onSelect: () =>
@@ -239,6 +240,7 @@ export function explorerMenuEntries({
                   </>
                 ),
                 keys: KEYS.cut,
+                disabled: readOnly,
                 onSelect: () => setClip([target.path], true),
               },
               {
@@ -266,7 +268,7 @@ export function explorerMenuEntries({
                   : t('Paste')}
             </>
           ),
-          disabled: busy || !pasting.length,
+          disabled: busy || readOnly || !pasting.length,
           keys: KEYS.paste,
           onSelect: () => void paste(pasteDir),
         },
@@ -280,7 +282,7 @@ export function explorerMenuEntries({
                     {t('Duplicate')}
                   </>
                 ),
-                disabled: busy,
+                disabled: busy || readOnly,
                 onSelect: () =>
                   void placeInto(parentOf(target.path), {
                     kind: 'tree',
@@ -336,7 +338,7 @@ export function explorerMenuEntries({
                   </>
                 ),
                 keys: KEYS.rename,
-                disabled: busy,
+                disabled: busy || readOnly,
                 onSelect: () => begin({ type: 'rename', entry: target }),
               },
               {
@@ -348,7 +350,7 @@ export function explorerMenuEntries({
                   </>
                 ),
                 keys: KEYS.delete,
-                disabled: busy,
+                disabled: busy || readOnly,
                 danger: true,
                 onSelect: () => deletePicked(target),
               },

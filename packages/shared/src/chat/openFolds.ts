@@ -138,17 +138,3 @@ export class OpenMemories {
     if (text.length <= SAVED_SIZE) this.storage.write(text)
   }
 }
-
-/** The thread's newest turn as the transcript last showed it. */
-export type TurnMark = { key: string; state: 'running' | 'stopped' | 'done' }
-
-/**
- * What the thread does to its folds as its newest turn moves on: a new turn starting folds again what Ramu opened by
- * itself; a running turn that is stopped or interrupted opens, so the person sees where it stopped, unless they closed
- * it. What the person opened or closed stays as they left it either way.
- */
-export function turnFoldStep(before: TurnMark | undefined, now: TurnMark | undefined): 'fold' | 'open' | null {
-  if (!before || !now) return null
-  if (before.key !== now.key) return 'fold'
-  return before.state === 'running' && now.state === 'stopped' ? 'open' : null
-}

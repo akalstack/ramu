@@ -16,6 +16,7 @@ export type TreeRowHandlers = {
   onDrop: (event: DragEvent, entry: DirEntry) => void
   onDragEnd: () => void
   onDragStart: (event: DragEvent, entry: DirEntry) => void
+  /** Opens a file in a tab that stays: double click, ⌘-click or middle click. */
   onOpenPinned: (entry: DirEntry) => void
   onClick: (event: MouseEvent<HTMLButtonElement>, entry: DirEntry) => void
 }
@@ -85,7 +86,15 @@ export function TreeRow({
         } as CSSProperties
       }
       onDoubleClick={() => handlers.onOpenPinned?.(e)}
-      onClick={(event) => handlers.onClick?.(event, e)}
+      onAuxClick={(event) => {
+        if (event.button === 1 && e.kind !== 'dir') handlers.onOpenPinned?.(e)
+      }}
+      onClick={(event) => {
+        // ⌘-click opens a file in a tab of its own; with ⇧ it still adds the row to the picked ones.
+        if (handlers.onOpenPinned && e.kind !== 'dir' && (event.metaKey || event.ctrlKey) && !event.shiftKey)
+          return handlers.onOpenPinned(e)
+        handlers.onClick?.(event, e)
+      }}
     >
       <span className="tree-row-guides" aria-hidden="true">
         {Array.from({ length: depth }, (_, index) => (
@@ -116,7 +125,7 @@ export function TreeRow({
       {meta && <span className="ml-auto flex flex-none items-center pl-2">{meta}</span>}
       {mark && (
         <span
-          className={`${meta ? '' : 'ml-auto '}flex-none pl-2 font-mono text-micro font-medium ${mark.tone === 'added' ? 'text-ok' : mark.tone === 'deleted' ? 'text-bad' : 'text-muted-foreground'}`}
+          className={`${meta ? '' : 'ml-auto '}w-5 flex-none text-right font-mono text-micro font-medium ${mark.tone === 'added' ? 'text-ok' : mark.tone === 'deleted' ? 'text-bad' : 'text-muted-foreground'}`}
           title={t(MARK_LABEL[mark.tone])}
         >
           {mark.letter}

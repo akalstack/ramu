@@ -15,6 +15,8 @@ export interface BrowserTabActions {
   duplicate(tab: BrowserTabInfo): void
   reload(tab: BrowserTabInfo): void
   openExternal(tab: BrowserTabInfo): void
+  /** Whether this computer's own browser would show the same page. */
+  canOpenExternal?(tab: BrowserTabInfo): boolean
   newTab(): void
   /** Opens the tab this thread closed most recently; absent when none was closed. */
   reopenClosed?: () => void
@@ -114,7 +116,7 @@ export function BrowserTabChip({
     },
     {
       key: 'external',
-      disabled,
+      disabled: disabled || actions.canOpenExternal?.(tab) === false,
       label: (
         <>
           <ExternalLink size={14} /> {t('Open in system browser')}

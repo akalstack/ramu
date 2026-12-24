@@ -6,6 +6,14 @@ import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from '@ramu/shared/chat/turnResult'
 import { continuedParts, routineWake, wakeOnlyOrigin } from '@ramu/shared/chat/turnContinuations'
+import {
+  answered,
+  earlierStepsLabel,
+  isNote,
+  runningNotes,
+  stepCount,
+  type StepKinds,
+} from '@ramu/shared/chat/turnNotes'
 import { outcomeHeadline, turnOutcome, workingHeadline, type WorkingWait } from '@ramu/shared/chat/turnHeadline'
 
 export { formatDuration }
@@ -21,7 +29,7 @@ const NO_TASKS: readonly AgentTask[] = []
 /** Translates English catalog copy; the caller passes the app's translator. */
 type Say = (text: string, values?: TranslationValues) => string
 // Node tests import this file directly, which cannot load the shared translator, so English is filled here.
-const english: Say = (text: string, values: TranslationValues = {}) =>
+export const english: Say = (text: string, values: TranslationValues = {}) =>
   text.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
     Object.hasOwn(values, name) ? String(values[name]) : placeholder,
   )
@@ -67,6 +75,46 @@ const settled = (item: TranscriptItem) =>
   (item.kind === 'elicitation' && item.outcome !== undefined) ||
   (item.kind === 'secret' && !!item.outcome?.startsWith('saved'))
 
+/** What the note rules read the thread's items as, before and after calls are grouped. */
+export const STEPS: StepKinds<TranscriptItem> = {
+  reply: (item) => item.kind === 'text',
+  text: (item) => (item.kind === 'text' ? item.text : ''),
+  calls: (item) => {
+    if (item.kind === 'tool') return 1
+    if (item.kind === 'tools') return item.tools.length
+    if (item.kind === 'agents') return item.agents.length
+    return item.kind === 'earlier-work' ? item.steps : 0
+  },
+}
+
+/** A note keeps its quiet row while its item does, so the list does not draw it again for news elsewhere. */
+const quieted = new WeakMap<TranscriptItem, TranscriptItem>()
+const quietNote = (item: TranscriptItem): TranscriptItem => {
+  if (item.kind !== 'text' || !isNote(item, STEPS)) return item
+  const known = quieted.get(item)
+  if (known) return known
+  const quiet = { ...item, quiet: true as const }
+  quieted.set(item, quiet)
+  return quiet
+}
+
+/**
+ * A turn that was at work while the reader was away from the end of the chat, named by its first item, and where its open
+ * steps began. Until they are back it is drawn as it was, even once it is done, so nothing folds under them.
+ */
+export interface HeldTurn {
+  turn: string
+  open?: string
+}
+
+/** Where the running turn's open steps begin in its rows, for `HeldTurn`. */
+export function openStep(rows: readonly TranscriptItem[]): Pick<HeldTurn, 'open'> {
+  const line = rows.findLast((row) => row.kind === 'summary' && !!row.earlier)
+  return line?.kind === 'summary' && line.earlier ? { open: line.earlier.open } : {}
+}
+
+const NOTHING_HELD: readonly HeldTurn[] = []
+
 /** The agent's calls, here, starting sub-agents (whose card stands for the call) or left on the host until opened. */
 const madeCalls = (item: TranscriptItem) =>
   item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'earlier-work' && item.steps > 0)
@@ -94,6 +142,7 @@ export function foldTurns(
   nextSent = false,
   /** The thread's current state, when known, so an explicit stop or failure applies even without a result item. */
   threadState?: AgentSessionState,
+  held: readonly HeldTurn[] = NOTHING_HELD,
 ): TranscriptItem[] {
   const turns: TranscriptItem[][] = []
   // Work after a turn's end opens a turn too, unless the result it ended on says the agent carried the turn on.
@@ -135,6 +184,8 @@ export function foldTurns(
   }
   const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
   const startOf = (turn: TranscriptItem[] | undefined) => turn?.find((item) => item.at !== undefined)?.at
+  /** Whether a turn began with a message from the person. */
+  const messaged = (turn: TranscriptItem[] | undefined) => turn?.[0]?.kind === 'user' && !automatic(turn[0])
   // Sub-agents and awaited commands still running keep the thread working after the main agent's result.
   const helpersWorking =
     awaited.some(holdsTurn) || items.some((item) => item.kind === 'agents' && item.agents.some(holdsTurn))
@@ -171,45 +222,17 @@ export function foldTurns(
       resume: (item) => resumes.has(item),
       heads: (item) => automatic(item) && !(item.kind === 'user' && wakeOnlyOrigin(item.from)),
     })
+    const kept = held.find((entry) => entry.turn === turn[0]!.id)
+    // A running turn shows its steps as they come, and so does one held where the reader is.
+    const atWork = !finished || !!kept
     // While the agent carries a finished turn on by itself, the work before the wake stays folded with its reply in
     // view, and only the wake's own steps show as they come.
-    const wake = finished ? -1 : parts.findLastIndex((part) => part.continuedFrom !== undefined)
-    // A running turn shows its steps as they come; the status line above the composer says it is working.
-    // It counts at its top, on the row its summary will take, so nothing moves when the steps fold.
+    const wake = atWork ? parts.findLastIndex((part) => part.continuedFrom !== undefined) : -1
     const counting =
-      live && !waiting && startedAt !== undefined
+      !finished && live && !waiting && startedAt !== undefined
         ? { since: startedAt, text: workingHeadline(say, { elapsed: '{0}' }) }
         : undefined
-    if (!finished && wake < 0)
-      return [
-        ...(user ? [user] : []),
-        ...(counting
-          ? [
-              {
-                kind: 'summary' as const,
-                id: `summary-${user?.id ?? index}`,
-                label: workingHeadline(say),
-                running: counting,
-                items: [],
-              },
-            ]
-          : []),
-        ...body,
-        ...notes,
-      ]
-    const going = wake >= 0
-    const shownParts = going
-      ? [
-          ...parts.slice(0, wake),
-          { head: parts[wake]!.head, items: parts[wake]!.items.slice(0, parts[wake]!.continuedFrom) },
-        ]
-      : parts
-    const wakeSteps = going
-      ? [
-          ...parts[wake]!.items.slice(parts[wake]!.continuedFrom),
-          ...parts.slice(wake + 1).flatMap((part) => [...(part.head ? [part.head] : []), ...part.items]),
-        ]
-      : []
+    const didAnswer = answered(body, STEPS)
     const outcome = turnOutcome({
       resultFailed: result?.failed,
       resultInterrupted: result?.interrupted,
@@ -217,6 +240,9 @@ export function foldTurns(
       endedStopped: !result && ends.some((item) => item.interrupted),
       isLast,
       threadState,
+      answered: didAnswer,
+      unreported: !ends.length,
+      nextMessage: messaged(turns[index + 1]),
     })
     const baseEnd =
       (result ?? ends[0])?.at ?? body.findLast((item) => item.kind !== 'note' && item.at !== undefined)?.at
@@ -226,18 +252,99 @@ export function foldTurns(
       outcome === 'worked' && baseEnd !== undefined
         ? turnWorkEnd(baseEnd, [...helpersOf(turn), ...awaited], startOf(turns[index + 1]))
         : baseEnd
+    const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
+    const ending = outcomeHeadline(outcome, say, duration === undefined ? undefined : formatDuration(duration))
+    /** Names a part's rows, the same while it runs and once it is folded. */
+    const partId = (part: (typeof parts)[number], p: number) =>
+      part.head?.id ?? (p > 0 ? part.items[0]?.id : undefined) ?? user?.id ?? index
+    /** The steps of the parts at work: each part's older ones in one line, then the open ones. */
+    const liveRows = (steps: { id: string | number; head: TranscriptItem | null; items: TranscriptItem[] }[]) => {
+      const all = steps.flatMap((part) => part.items)
+      const at = kept ? (kept.open === undefined ? 0 : all.findIndex((item) => item.id === kept.open)) : -1
+      const notes = runningNotes(all, STEPS, at < 0 ? undefined : at)
+      const open = all[notes.from]
+      const older = new Set(
+        all.slice(0, notes.from).filter((item) => settled(item) && (item.kind !== 'text' || isNote(item, STEPS))),
+      )
+      const quiet = (item: TranscriptItem) => (notes.quiet.has(item) ? quietNote(item) : item)
+      return steps.flatMap(({ id, head, items }): TranscriptItem[] => {
+        const folded = items.filter((item) => older.has(item))
+        return [
+          ...(head ? [head] : []),
+          ...(folded.length && open
+            ? [
+                {
+                  kind: 'summary' as const,
+                  id: `earlier-${id}`,
+                  label: earlierStepsLabel(stepCount(folded, STEPS), say),
+                  earlier: { open: open.id },
+                  items: folded.map(quiet),
+                },
+              ]
+            : []),
+          ...items.filter((item) => !older.has(item)).map(quiet),
+        ]
+      })
+    }
+    if (atWork && wake < 0) {
+      const steps = liveRows(parts.map((part, p) => ({ id: partId(part, p), ...part })))
+      const top = finished
+        ? ending
+        : isLast && waiting
+          ? say('Waiting for you')
+          : counting
+            ? workingHeadline(say)
+            : null
+      return [
+        ...(user ? [user] : []),
+        ...(top === null
+          ? []
+          : [
+              {
+                kind: 'summary' as const,
+                id: `summary-${user?.id ?? index}`,
+                label: top,
+                ...(counting ? { running: counting } : {}),
+                live: steps[0] ? { from: steps[0].id } : {},
+                items: [],
+              },
+            ]),
+        ...steps,
+        ...notes,
+      ]
+    }
+    const going = wake >= 0
+    const shownParts = going
+      ? [
+          ...parts.slice(0, wake),
+          { head: parts[wake]!.head, items: parts[wake]!.items.slice(0, parts[wake]!.continuedFrom) },
+        ]
+      : parts
+    const wakeSteps = going
+      ? liveRows([
+          {
+            id: `${partId(parts[wake]!, wake)}-wake`,
+            head: null,
+            items: parts[wake]!.items.slice(parts[wake]!.continuedFrom),
+          },
+          ...parts.slice(wake + 1).map((part, p) => ({ id: partId(part, wake + 1 + p), ...part })),
+        ])
+      : []
+    // It ended in the middle of its work: its last reply is a note on that work, kept in view so there is something to
+    // read.
+    const cutShort = finished && outcome !== 'worked' && !didAnswer
     // The turn is done (or idle with no stop or failure), yet the thread or its helpers are still at work under it:
     // its clock keeps running until they stop.
     const resumed = isLast && outcome === 'worked' && !waiting && !nextSent && (live || helpersWorking)
-    const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
     const resumedOpts = activeHelpers.length ? { waitingOn: activeHelpers } : {}
-    const total = going
-      ? waiting
-        ? say('Waiting for you')
-        : workingHeadline(say)
-      : resumed
-        ? workingHeadline(say, resumedOpts)
-        : outcomeHeadline(outcome, say, duration === undefined ? undefined : formatDuration(duration))
+    const total =
+      going && !finished
+        ? waiting
+          ? say('Waiting for you')
+          : workingHeadline(say)
+        : resumed
+          ? workingHeadline(say, resumedOpts)
+          : ending
     // Updates sent with the message that heads each part stay right under it, above the work that folds.
     const leads = shownParts.map((part) => {
       let lead = 0
@@ -286,6 +393,7 @@ export function foldTurns(
               text: first ? workingHeadline(say, { ...resumedOpts, elapsed: '{0}' }) : say('Continuing for {0}'),
             }
           : undefined
+      const lead = first
       if (folded.length) first = false
       return [
         ...(part.head ? [part.head] : []),
@@ -294,25 +402,32 @@ export function foldTurns(
           ? [
               {
                 kind: 'summary' as const,
-                id: `summary-${part.head?.id ?? (p > 0 ? part.items[0]?.id : undefined) ?? user?.id ?? index}`,
+                id: `summary-${partId(part, p)}`,
                 label,
                 ...(running ? { running } : {}),
-                items: folded,
+                ...(lead && going ? { live: wakeSteps[0] ? { from: wakeSteps[0].id } : {} } : {}),
+                items: folded.map(quietNote),
               },
             ]
           : []),
         ...kept,
-        ...answer,
+        ...(cutShort ? answer.map(quietNote) : answer),
         ...after,
       ]
     })
     return [...(user ? [user] : []), ...shown, ...wakeSteps, ...notes]
   }
   const segments = turns.map((turn, index) => {
-    if (index === turns.length - 1) return fold(turn, index)
+    if (index === turns.length - 1 || held.some((entry) => entry.turn === turn[0]!.id)) return fold(turn, index)
     // A turn with a turn after it is finished: its rows depend only on its own items and these, so an unchanged one
     // keeps the rows it folded to (and their objects) instead of folding again on every update of the last turn.
-    const key: FoldKey = { index, say, awaited, nextStart: startOf(turns[index + 1]) }
+    const key: FoldKey = {
+      index,
+      say,
+      awaited,
+      nextStart: startOf(turns[index + 1]),
+      nextMessage: messaged(turns[index + 1]),
+    }
     const known = foldedTurns.get(turn[0]!)
     if (known && sameFold(known, key, turn, resumes)) return known.rows
     const rows = fold(turn, index)
@@ -348,6 +463,7 @@ interface FoldKey {
   say: Say
   awaited: readonly AgentTask[]
   nextStart: number | undefined
+  nextMessage: boolean
 }
 const foldedTurns = new WeakMap<
   TranscriptItem,
@@ -366,6 +482,7 @@ function sameFold(
     known.say === key.say &&
     known.awaited === key.awaited &&
     known.nextStart === key.nextStart &&
+    known.nextMessage === key.nextMessage &&
     known.items.length === turn.length &&
     turn.every((item, at) => item === known.items[at] && resumes.has(item) === known.resumed[at])
   )

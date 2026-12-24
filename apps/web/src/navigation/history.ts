@@ -8,6 +8,8 @@ export interface NavLocation {
   host: string
   sidebar: WorkspaceUiState['sidebar']
   taskId: string | null
+  /** What New thread was starting in: a project, a chat, or null for no project. Not a place of its own. */
+  composing?: string | null
 }
 
 /** Enough to go back a long way without holding on to every thread ever opened. */
@@ -33,7 +35,10 @@ export function createNavHistory() {
   return {
     /** The window now shows `location`. Going somewhere new drops what Forward would have returned to. */
     record(location: NavLocation) {
-      if (sameLocation(entries[index], location)) return
+      if (sameLocation(entries[index], location)) {
+        entries[index] = location
+        return
+      }
       entries = [...entries.slice(0, index + 1), location].slice(-LIMIT)
       index = entries.length - 1
     },

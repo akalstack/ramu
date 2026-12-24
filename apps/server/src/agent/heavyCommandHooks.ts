@@ -1,6 +1,6 @@
 import type { HookCallback, Options } from '@anthropic-ai/claude-agent-sdk'
-import { heavyCommand } from '@ramu/shared/heavyCommands'
-import { waitedNote, type CommandQueue } from '../background/commandQueue'
+import type { HeavyKind } from '@ramu/shared/heavyCommands'
+import { laneOf, waitedNote, type CommandQueue } from '../background/commandQueue'
 
 /** How long a heavy command may wait its turn inside one call; the person can always choose Start now. */
 const LONGEST_WAIT_S = 6 * 60 * 60
@@ -13,12 +13,12 @@ const textOf = (input: unknown, field: 'command' | 'description'): string | null
 /**
  * Holds Claude's heavy Bash calls (installs, test suites, builds, whole-project typechecks) until the host has room for them, and gives the room
  * back when each call ends. A call that moves its command to the background keeps the room until that command ends.
- * `projectCommands` reads the project's own commands marked heavy, at the time of each call.
+ * `kindOf` says what a command run in a folder is, at the time of each call.
  */
 export function heavyCommandHooks(
   queue: CommandQueue,
   owner: { taskId: string; sessionId: string },
-  projectCommands: () => string[],
+  kindOf: (command: string, cwd?: string) => HeavyKind | null,
 ): NonNullable<Options['hooks']> {
   const ended: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PostToolUse' && input.hook_event_name !== 'PostToolUseFailure') return {}
@@ -43,12 +43,14 @@ export function heavyCommandHooks(
           async (input, _toolUseId, { signal }) => {
             if (input.hook_event_name !== 'PreToolUse') return {}
             const command = textOf(input.tool_input, 'command')
-            if (!command || !heavyCommand(command, projectCommands())) return {}
+            const kind = command ? kindOf(command, input.cwd) : null
+            if (!command || !kind) return {}
             const description = textOf(input.tool_input, 'description')?.trim().slice(0, 120)
             try {
               const room = await queue.acquire(
                 { ...owner, command, toolUseId: input.tool_use_id, ...(description ? { description } : {}) },
                 signal,
+                laneOf(kind),
               )
               const note = waitedNote(room)
               return note

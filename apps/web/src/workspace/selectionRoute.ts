@@ -76,7 +76,6 @@ export function applyDestination(ws: DestinationTarget, destination: HostDestina
       return true
     }
     case 'project':
-      ws.setSidebar('projects')
       ws.openProject(destination.projectId)
       return true
     case 'new':

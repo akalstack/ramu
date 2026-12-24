@@ -15,6 +15,7 @@ import { Field } from './RoutineFields'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Chip, Sheet, T, TextField } from './ui'
 import { afterDismissals } from '../runtime/presentation'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 /** How many templates sit beside **Blank** before the rest wait behind **All templates**. */
 const QUICK = 3
@@ -44,12 +45,14 @@ export function useRoutineStarts(computerId: string, online: boolean) {
 }
 
 export function TemplateField({
+  computerId,
   starts,
   states,
   connected,
   selected,
   onPick,
 }: {
+  computerId: string
   starts: RoutineStart[]
   states: Record<TriggerNeed, TriggerState> | null
   connected: InstalledConnector[] | null
@@ -58,6 +61,7 @@ export function TemplateField({
   onPick: (start: RoutineStart | null) => void
 }) {
   const say = useSay()
+  const store = useStore()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -129,9 +133,7 @@ export function TemplateField({
                 onPress={() => {
                   close()
                   if (standing.state === 'connect')
-                    afterDismissals(() =>
-                      router.push({ pathname: '/settings/[section]', params: { section: 'connectors' } }),
-                    )
+                    afterDismissals(() => router.push(hostSettingsLink(store, computerId, 'connectors')))
                   else onPick(start)
                 }}
               />

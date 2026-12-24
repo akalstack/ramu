@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TextInput, View } from 'react-native'
 import { ChevronDown, ChevronUp, Search, X } from '../icons'
-import { findInRows } from '../runtime/chatFind'
+import { findInRows, type FindMatch } from '../runtime/chatFind'
 import type { TranscriptItem } from '../runtime/types'
-import { font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Glass } from './Glass'
 import { IconButton, T } from './ui'
@@ -20,6 +20,7 @@ export function ChatFindBar({
   top,
   onJump,
   onClose,
+  onHeight,
 }: {
   /**
    * Where the bar sits in the transcript it searches, measured from the transcript's own top, which starts below the
@@ -27,10 +28,12 @@ export function ChatFindBar({
    */
   top: number
   rows: readonly (TranscriptItem | { kind: string; id: string })[]
-  onJump: (match: { id: string; index: number; folds: readonly string[] }, query: string) => void
+  onJump: (match: FindMatch, query: string) => void
   onClose: () => void
+  /** The bar grows with large text; a match is placed under its real height. */
+  onHeight: (height: number) => void
 }) {
-  const { c } = useTheme()
+  const { c, textSize } = useTheme()
   const say = useSay()
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(0)
@@ -52,8 +55,20 @@ export function ChatFindBar({
     if (matches.length) setCurrent((shown + delta + matches.length) % matches.length)
   }
   return (
-    <View style={{ position: 'absolute', left: space.m, right: space.m, top, zIndex: 5 }}>
-      <Glass radius={radius.full} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.m, gap: 2 }}>
+    <View
+      onLayout={(event) => onHeight(event.nativeEvent.layout.height)}
+      style={{ position: 'absolute', left: space.m, right: space.m, top, zIndex: 5 }}
+    >
+      <Glass
+        radius={radius.full}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          minHeight: FIND_BAR_HEIGHT,
+          paddingLeft: space.m,
+          gap: 2,
+        }}
+      >
         <Search size={15} color={c.text2} />
         <TextInput
           autoFocus
@@ -66,7 +81,20 @@ export function ChatFindBar({
           autoCorrect={false}
           returnKeyType="search"
           onSubmitEditing={() => step(-1)}
-          style={{ flex: 1, minHeight: FIND_BAR_HEIGHT, marginLeft: space.s, color: c.text, fontSize: font.control }}
+          // The whole height of the bar with no padding of the platform's own, so the words and the cursor sit on the
+          // icons' centre line; Android also adds room around its font and would sit them off it.
+          style={{
+            flex: 1,
+            minWidth: 0,
+            alignSelf: 'stretch',
+            padding: 0,
+            marginLeft: space.s,
+            marginRight: space.xs,
+            color: c.text,
+            fontSize: font.control * TEXT_SCALE[textSize],
+            textAlignVertical: 'center',
+            includeFontPadding: false,
+          }}
         />
         {query.trim() ? (
           <T
