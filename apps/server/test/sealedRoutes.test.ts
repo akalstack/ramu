@@ -8,7 +8,8 @@ import { connect, createServer as createTcp, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { encodePairLink, PAIR_NEEDS_LINK_MESSAGE } from '@ramu/contracts'
+import WebSocket from 'ws'
+import { encodePairLink, PAIR_NEEDS_LINK_MESSAGE, PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
 import { closeHostSockets, runtimeInvoke, runtimePair } from '@ramu/client-runtime'
 import { sealPublicKey } from '@ramu/shared/sealed'
 import type { HostCredentialStore } from '../src/credentials/store'
@@ -38,7 +39,7 @@ afterEach(async () => {
 })
 
 /** `old`: a host from before it could tell its key or refuse. */
-async function startHost({ old = false, pairingOpen = true } = {}) {
+async function startHost({ old = false, pairingOpen = true, browserOrigins = [] as string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-sealed-routes-'))
   const devices = new DeviceStore(join(dir, 'devices.json'))
   const secret = new Uint8Array(randomBytes(32))
@@ -46,11 +47,11 @@ async function startHost({ old = false, pairingOpen = true } = {}) {
   const routes: string[] = []
   const access = new RemoteAccess({
     devices,
-    browserOrigins: [],
+    browserOrigins,
     hostId: HOST_ID,
     routes: () => routes,
-    peer: (req) => ({ address: '203.0.113.5', tunneled: String(req.headers.host).startsWith(TUNNEL) }),
-    ...(old ? {} : { sealKey: () => key, sealedOnly: () => true, pairingOpen: () => pairingOpen }),
+    peer: (req) => ({ address: '203.0.113.5', tunneled: !old && String(req.headers.host).startsWith(TUNNEL) }),
+    ...(old ? {} : { sealKey: () => key, pairingOpen: () => pairingOpen }),
   })
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     if (await access.accept(req, res)) res.writeHead(404).end()
@@ -65,7 +66,7 @@ async function startHost({ old = false, pairingOpen = true } = {}) {
       ok: true,
       value: request.method === 'hostThreads.projects' ? { projects: [], hostName: 'Studio' } : request.args,
     }),
-    ...(old ? {} : { sealed: { secret: async () => secret, request: handle } }),
+    ...(old ? {} : { sealed: { secret: async () => secret, request: handle, browserOrigins } }),
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const seen: Buffer[] = []
@@ -226,6 +227,26 @@ it.each([
   },
 )
 
+it('slows down unsealed tries from outside without holding up a sealed device at the same address', async () => {
+  const host = await startHost()
+  const paired = await runtimePair(host.outside, host.devices.createCode().code, 'Laptop', undefined, host.key)
+  const statuses: number[] = []
+  for (let index = 0; index < 7; index++)
+    statuses.push((await unsealed(host.outside, '/renew', 'f'.repeat(64), { method: 'POST' })).status)
+  expect(statuses[0]).toBe(426)
+  expect(statuses.at(-1)).toBe(429)
+  // Nor its check of who answers, made before it connects.
+  const identity = `/identity?device=${paired.deviceId}&challenge=${'c'.repeat(32)}`
+  expect((await unsealed(host.outside, identity)).status).toBe(200)
+  // A code sent in the clear is over even when its sender was told to slow down.
+  const { code } = host.devices.createCode()
+  const sent = await unsealed(host.outside, '/pair', undefined, { method: 'POST', body: JSON.stringify({ code }) })
+  expect(sent.status).toBe(429)
+  await expect(runtimePair(host.outside, code, 'Laptop', undefined, host.key)).rejects.toThrow(/wrong, already used/)
+  const endpoint = { kind: 'http' as const, url: host.outside, token: paired.token, sealKey: host.key }
+  await expect(runtimeInvoke(endpoint, 'echo', ['hi'])).resolves.toEqual(['hi'])
+})
+
 it('fails as unreachable, so the next address is tried, when the host cannot be asked first', async () => {
   const host = await startHost()
   const { code } = host.devices.createCode()
@@ -279,4 +300,132 @@ it('keeps the token of a link without a key to itself outside, and says to link 
   move(host.home)
   await expect(service.invoke('link', 'echo', ['hi'])).resolves.toEqual(['hi'])
   expect(service.list()[0]?.refused).toBeUndefined()
+})
+
+/** What an app from before sealed connections sends, over plain HTTP or a tunnel's HTTPS. */
+const unsealed = (url: string, path: string, token?: string, init: RequestInit = {}) =>
+  fetch(`${url}${path}`, {
+    ...init,
+    headers: {
+      [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.headers as Record<string, string>),
+    },
+  })
+
+it.each(['home', 'outside'] as const)('lets an updated app in from %s, sealed', async (route) => {
+  const host = await startHost()
+  const paired = await runtimePair(host[route], host.devices.createCode().code, 'Laptop', undefined, host.key)
+  const endpoint = { kind: 'http' as const, url: host[route], token: paired.token, sealKey: host.key }
+  await expect(runtimeInvoke(endpoint, 'echo', ['hi'])).resolves.toEqual(['hi'])
+  expect(host.devices.list()[0]?.refused).toBeUndefined()
+})
+
+it('takes nothing unsealed from outside: no socket, no renewal, no code, and says what to do', async () => {
+  const host = await startHost()
+  const { token } = host.devices.redeem(host.devices.createCode().code, 'Old phone')!
+  // The desktop stops at 426 and says to update; a phone reads the same from the version `/session` names.
+  await expect(runtimeInvoke({ kind: 'http', url: host.outside, token }, 'echo', [])).rejects.toMatchObject({
+    status: 426,
+  })
+  expect(await (await unsealed(host.outside, '/session', token)).json()).toMatchObject({
+    protocol: PROTOCOL_VERSION + 1,
+  })
+  const renewed = await unsealed(host.outside, '/renew', token, { method: 'POST' })
+  expect(renewed.status).toBe(426)
+  expect(((await renewed.json()) as { error: string }).error).toMatch(/Update Ramu on this device.*link or QR code/)
+  expect(host.devices.list()[0]?.refused).toMatchObject({ why: 'outside' })
+
+  // A code that crossed the tunnel in the clear is over, even for someone who seals it afterwards.
+  const { code } = host.devices.createCode()
+  const answer = await unsealed(host.outside, '/pair', undefined, { method: 'POST', body: JSON.stringify({ code }) })
+  expect(answer.status).toBe(426)
+  await expect(runtimePair(host.outside, code, 'Laptop', undefined, host.key)).rejects.toThrow(/wrong, already used/)
+})
+
+it('lets an app that never sealed in at home, and holds it to sealing once it has', async () => {
+  const host = await startHost()
+  const { token } = host.devices.redeem(host.devices.createCode().code, 'Phone')!
+  const plain = { kind: 'http' as const, url: host.home, token }
+  await expect(runtimeInvoke(plain, 'echo', ['old'])).resolves.toEqual(['old'])
+  await expect(runtimeInvoke({ ...plain, sealKey: host.key }, 'echo', ['new'])).resolves.toEqual(['new'])
+  closeHostSockets()
+  await expect(runtimeInvoke(plain, 'echo', [])).rejects.toMatchObject({ status: 426 })
+  expect((await unsealed(host.home, '/renew', token, { method: 'POST' })).status).toBe(426)
+  expect(host.devices.list()[0]?.refused).toMatchObject({ why: 'unsealed' })
+  // Connecting sealed again clears the mark.
+  await runtimeInvoke({ ...plain, sealKey: host.key }, 'echo', [])
+  expect(host.devices.list()[0]?.refused).toBeUndefined()
+})
+
+it('does not say whether a token is known, or mark anyone, for one it does not know', async () => {
+  const host = await startHost()
+  host.devices.redeem(host.devices.createCode().code, 'Phone')
+  expect((await unsealed(host.outside, '/renew', 'f'.repeat(64), { method: 'POST' })).status).toBe(426)
+  expect(host.devices.list()[0]?.refused).toBeUndefined()
+})
+
+const PAGE = 'https://companion.example'
+const fromPage = { headers: { Origin: PAGE } }
+
+it('takes nothing unsealed from outside for naming a page the owner listed, which an app or a tunnel can do too', async () => {
+  const host = await startHost({ browserOrigins: [PAGE] })
+  const { token } = host.devices.redeem(host.devices.createCode().code, 'Old app')!
+  const socket = (headers: Record<string, string>) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      const ws = new WebSocket(`${host.outside.replace('http', 'ws')}/socket`, {
+        headers: { Authorization: `Bearer ${token}`, [PROTOCOL_HEADER]: String(PROTOCOL_VERSION), ...headers },
+      })
+      ws.on('open', () => reject(new Error('It opened')))
+      ws.on('unexpected-response', (_req, res) => resolve(res.statusCode))
+      ws.on('error', () => {})
+    })
+  expect(await socket({ Origin: PAGE })).toBe(426)
+  expect(await socket({ Referer: `${PAGE}/` })).toBe(426)
+  // And it is never told that it may go unsealed.
+  const health = await unsealed(host.outside, '/health', undefined, fromPage)
+  expect(await health.json()).toMatchObject({ sealedOnly: true })
+  expect((await unsealed(host.outside, '/renew', token, { method: 'POST', ...fromPage })).status).toBe(426)
+  for (const [origin, status] of [
+    [PAGE, 426],
+    ['https://other.example', 403],
+  ] as const) {
+    const { code } = host.devices.createCode()
+    const body = JSON.stringify({ code })
+    const sent = await unsealed(host.outside, '/pair', undefined, { method: 'POST', body, headers: { Origin: origin } })
+    expect(sent.status).toBe(status)
+    // Whoever it named, the code crossed the tunnel in the clear and is over.
+    await expect(runtimePair(host.outside, code, 'Laptop', undefined, host.key)).rejects.toThrow(/wrong, already used/)
+  }
+  // A page listed for this network still pairs there.
+  const near = await unsealed(host.home, '/pair', undefined, {
+    method: 'POST',
+    body: JSON.stringify({ code: host.devices.createCode().code }),
+    ...fromPage,
+  })
+  expect(near.status).toBe(200)
+})
+
+it('opens the sealed channel through a tunnel to a listed page and to an app, and to no other page', async () => {
+  const host = await startHost({ browserOrigins: [PAGE] })
+  const open = (headers: Record<string, string>) =>
+    new Promise<number>((resolve) => {
+      const ws = new WebSocket(`${host.outside.replace('http', 'ws')}/sealed`, { headers })
+      ws.on('open', () => (ws.terminate(), resolve(101)))
+      ws.on('unexpected-response', (_req, res) => resolve(res.statusCode!))
+      ws.on('error', () => {})
+    })
+  expect(await open({ Origin: PAGE })).toBe(101)
+  expect(await open({})).toBe(101)
+  expect(await open({ Origin: 'https://other.example' })).toBe(403)
+})
+
+it('carries a sealed device from the local network to the tunnel with the same key', async () => {
+  const host = await startHost()
+  const paired = await runtimePair(host.home, host.devices.createCode().code, 'Laptop')
+  const sealed = { kind: 'http' as const, token: paired.token, sealKey: host.key }
+  await runtimeInvoke({ ...sealed, url: host.home }, 'echo', [])
+  // The same device leaves home: the next connection goes through the tunnel.
+  await expect(runtimeInvoke({ ...sealed, url: host.outside }, 'echo', ['away'])).resolves.toEqual(['away'])
+  expect(host.seen()).not.toContain(paired.token)
 })

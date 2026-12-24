@@ -418,11 +418,9 @@ export default function Pair() {
                       <T size={font.caption} tone="text2" numberOfLines={2}>
                         {host.routes.map((item) => item.url.replace(/^https?:\/\//, '')).join(' · ')}
                       </T>
-                      {host.scheme === 'http' || host.pairedHostId ? (
+                      {host.pairedHostId ? (
                         <T size={font.caption} tone="text2" numberOfLines={1}>
-                          {[host.scheme === 'http' ? t.nearbyPlain : '', host.pairedHostId ? t.nearbyPaired : '']
-                            .filter(Boolean)
-                            .join(' · ')}
+                          {t.nearbyPaired}
                         </T>
                       ) : null}
                     </View>
