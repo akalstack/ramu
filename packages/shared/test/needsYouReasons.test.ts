@@ -52,8 +52,7 @@ const pr = (over: Partial<TaskPullRequest> = {}): TaskPullRequest => ({
   stage: 'conflicts',
   ...over,
 })
-const rowsOf = (...chats: NeedsYouChat[]) =>
-  briefRows(buildNeedsYou({ chats, now }), {}, { questions: true, approvals: true, goals: true } as never)
+const rowsOf = (...chats: NeedsYouChat[]) => briefRows(buildNeedsYou({ chats, now }))
 const threadRows = (...chats: NeedsYouChat[]) =>
   rowsOf(...chats).filter((row): row is ThreadBriefRow => !isHostRow(row))
 

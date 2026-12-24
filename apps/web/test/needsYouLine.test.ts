@@ -45,7 +45,11 @@ const pullRequest = {
   draft: false,
   stage: 'conflicts',
 } as TaskPullRequest
-const request = (kind: 'approval' | 'question' | 'connector', requestId = kind, sessionId = 's'): NeedsYouReason => ({
+const request = (
+  kind: 'approval' | 'question' | 'connector',
+  requestId: string = kind,
+  sessionId = 's',
+): NeedsYouReason => ({
   kind: 'request',
   blocker: { kind, count: 1 },
   request: { requestId, sessionId, kind, title: `the ${kind}` } as never,
