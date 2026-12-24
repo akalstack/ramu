@@ -10,7 +10,7 @@ Ask in a chat, or in New thread with **Choose for me** or **No project**. The ag
 
 ## 2. The project
 
-When the work needs its own project, the agent creates an empty one: a folder with a Git repository, beside your other repositories (or where you choose). The work continues there, in the same thread when it had no project; a chat offers to start a thread in it. The agent can run the dev server as a [background command](background-work.md#background-commands) and open the app in the [browser](browser-and-computer.md#browser) so you can watch. To have it keep going until something is done, give the thread a [goal](goals.md). Build, test and run commands in `ramu.json` ([Configuration](configuration.md#repository-settings)) tell later threads how to work on it.
+When the work needs its own project, the agent creates an empty one: a folder with a Git repository, beside your other repositories (or where you choose). The work continues there, in the same thread when it had no project; a chat offers to start a thread in it. The agent can run the dev server as a [background command](background-work.md#background-commands) and open the app in the [browser](browser-and-computer.md#browser) so you can watch. To have it keep going until something is done, give the thread a [goal](goals.md). Build, test and run commands in an optional `ramu.json` ([Configuration](configuration.md#repository-settings)) can tell later threads how to work on it; an agent may offer to add the file, and does so only when you say yes.
 
 When it needs something only you know, such as an API key, it asks with a masked card ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)).
 
