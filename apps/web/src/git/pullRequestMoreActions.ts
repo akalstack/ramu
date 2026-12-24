@@ -15,6 +15,8 @@ interface MoreActionHandlers {
   onClose: () => void
   /** An agent reviews it in a new thread. */
   onReview?: () => void
+  /** Hands the open conversations to an agent once more, though all are answered. */
+  onAddress?: () => void
   /** Marks a draft ready for review. */
   onReady?: () => void
   /** Merges the base branch in, or starts resolving the conflicts that would cause. */
@@ -52,6 +54,7 @@ export function moreActions({
     onSelect && when ? [{ key, label: t(label), onSelect }] : []
   const work = [
     ...entry('review', 'Review with agent', on.onReview, open),
+    ...entry('address', 'Address review comments again', on.onAddress, open),
     ...entry('ready', 'Ready for review', on.onReady, open && pr.draft),
     ...entry(
       'update',

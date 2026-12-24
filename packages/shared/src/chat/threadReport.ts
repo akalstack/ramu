@@ -1,4 +1,5 @@
 import type { ReportDelivery, TaskPullRequest, ThreadReportOrigin, ThreadReportOutcome } from '../types'
+import { repliedText } from '../pullRequestAnswers'
 import { PULL_REQUEST_STAGE_LABEL } from '../pullRequests'
 import type { TranslationValues } from '../i18n'
 import type { StatusKind } from '../tokens'
@@ -319,7 +320,7 @@ export function reportPullRequests(thread: { pullRequest?: TaskPullRequest | nul
     .filter((pr) => pr.state === 'open' && pr.role !== 'reviewer')
     .map((pr) => {
       const checks = pr.checks ? REPORT_CHECKS[pr.checks] : null
-      const stage = PULL_REQUEST_STAGE_LABEL[pr.stage]
+      const stage = pr.replied ? repliedText([]).label : PULL_REQUEST_STAGE_LABEL[pr.stage]
       return {
         repoId: pr.repoId,
         number: pr.number,

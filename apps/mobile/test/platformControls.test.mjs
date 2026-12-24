@@ -16801,8 +16801,9 @@ async function pullRequestScreen(given = {}) {
       review: 'Review with agent',
     },
     readinessStep: (step, outside) => (outside ? 'none' : step),
+    reviewersToAskAgain: () => [],
   }
-  const support = { supportsPullRequest: () => true, canWithdrawReview: () => false }
+  const support = { supportsPullRequest: () => true, canWithdrawReview: () => false, threadStatusChoices: () => [] }
   const calls = []
   const drafts = {}
   const host = { online: true, role: 'owner', headCommit: undefined, files: null }
@@ -16836,6 +16837,7 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestAnswers': sharedModule('pullRequestAnswers'),
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
       '@ramu/shared/forgeLinks': forgeLinks,
@@ -16852,7 +16854,8 @@ async function pullRequestScreen(given = {}) {
       '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
       '../../../runtime/pullRequestCopy': {
         pullRequestCopy: {
-          read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
+          read: (_c, method) =>
+            method === 'forge.pullRequests' ? keptList : method === 'forge.reviewThreads' ? host.threads : undefined,
           keep() {},
         },
       },
@@ -16876,6 +16879,7 @@ async function pullRequestScreen(given = {}) {
             calls.push([method, ...args])
             if (method === 'forge.pullRequests')
               return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
+            if (method === 'forge.reviewThreads') return host.threads ?? null
             if (method === 'forge.pullRequestFiles') return host.files
             if (method === 'forge.newCommits') return 2
             return null
@@ -16964,6 +16968,23 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   host.role = 'viewer'
   assert.equal(bar().props.trailingShortcut, null)
   hooks.dispose()
+})
+
+test('the phone offers Address review comments only until the author has answered them all', async () => {
+  const { hooks, host, prSummary, render } = await pullRequestScreen()
+  Object.assign(prSummary, { group: 'mine', reviewDecision: 'changes-requested', changesRequestedBy: ['ana'] })
+  const said = (author, createdAt) => ({ id: `${author}${createdAt}`, author, bot: false, body: 'Text', createdAt })
+  const thread = (id, ...comments) => ({ id, path: 'a.ts', line: 1, resolved: false, resolvable: true, comments })
+  host.threads = [thread('t1', said('ana', 1), said('bo', 2)), thread('t2', said('ana', 1))]
+  assert.equal(find(render(), 'PullRequestActionBar').props.primary.key, 'address-comments')
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { group: 'mine', reviewDecision: 'changes-requested', changesRequestedBy: ['ana'] })
+  after.host.threads = [thread('t1', said('ana', 1), said('bo', 2)), thread('t2', said('ana', 1), said('bo', 2))]
+  assert.notEqual(find(after.render(), 'PullRequestActionBar').props.primary?.key, 'address-comments')
+  assert.equal(find(after.render(), 'PullRequestHeadline').props.row.stage, 'review-required')
+  after.hooks.dispose()
 })
 
 test('Load on the phone keeps comments, viewed ticks, the open file and the place on the page', async () => {

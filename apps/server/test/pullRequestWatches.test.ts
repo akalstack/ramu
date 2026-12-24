@@ -247,6 +247,25 @@ describe('persistent PR watches', () => {
     expect(String(enqueue.mock.calls[0]![1])).toContain('Thread id: t2')
   })
 
+  it('starts no round for a conversation its author answered, in Ramu or on the service, until the reviewer returns', async () => {
+    pr.checks = []
+    pr.author = 'me'
+    threads = [thread('answered', [comment('c1', 'ana'), comment('c2', 'me')])]
+    await watch()
+    await service.tick(0)
+    await service.tick(60_000)
+    expect(enqueue).not.toHaveBeenCalled()
+    threads.push(thread('asked', [comment('c3', 'ana')]))
+    await service.tick(120_000)
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(String(enqueue.mock.calls[0]![1])).toContain('Thread id: asked')
+    expect(String(enqueue.mock.calls[0]![1])).not.toContain('Thread id: answered')
+    threads[0]!.comments.push(comment('c4', 'ana'))
+    await service.tick(180_000)
+    expect(enqueue).toHaveBeenCalledTimes(2)
+    expect(String(enqueue.mock.calls[1]![1])).toContain('Thread id: answered')
+  })
+
   it('never starts a round from comments outside the project', async () => {
     pr.checks = []
     threads = [thread('t1', [comment('c1', 'stranger', false)])]
@@ -552,7 +571,10 @@ describe('the reviewer’s side', () => {
       viewer: () => 'me',
       known: () => [{ repoId: 'repo', pr: { url: pr.url, group } }],
       link: vi.fn(),
+      reviewOf: () => undefined,
+      sawThreads,
     }) as never
+  const sawThreads = vi.fn()
   const begin = vi.fn()
   beforeEach(() => {
     pr.checks = []
@@ -575,6 +597,7 @@ describe('the reviewer’s side', () => {
     threads = [thread('mine', [comment('m1', 'me')]), thread('others', [comment('o1', 'bo')])]
     await watch()
     await service.tick(0)
+    expect(sawThreads).toHaveBeenCalledWith('repo', pr.url, threads, expect.any(Number), undefined)
     // The person's own comments are not news.
     expect(enqueue).not.toHaveBeenCalled()
     threads[0]!.comments.push(comment('m2', 'ana'))

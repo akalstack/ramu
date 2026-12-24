@@ -6,7 +6,9 @@ import type {
   TaskPullRequest,
   TaskPullRequestOther,
 } from './types'
+import { repliedText, reviewTurn } from './pullRequestAnswers'
 import {
+  holdsForReviewers,
   PULL_REQUEST_REVIEW_STAGE_LABEL,
   PULL_REQUEST_REVIEW_STAGE_TONE,
   pullRequestReviewFollowUp,
@@ -80,6 +82,7 @@ type PullRequestCause =
   | 'replies-ready'
   | 'agent-working'
   | 'review-waiting'
+  | 'replied'
   | 'review-requested'
   | 'changes-requested'
   | 'conversations'
@@ -130,6 +133,7 @@ export const PULL_REQUEST_BADGE: Record<
   'agent-working': { status: 'waiting', label: 'Agent working', icon: 'agent' },
   'checks-running': { status: 'waiting', label: 'Checks running', icon: 'running' },
   'review-waiting': { status: 'waiting', label: 'Waiting on review', icon: 'eye' },
+  replied: { status: 'waiting', label: 'Replied · waiting on {0}', icon: 'reply' },
   'waiting-on-author': { status: 'waiting', label: 'Waiting on author', icon: 'eye' },
   stacked: { status: 'waiting', label: 'Waiting on stack', icon: 'queued' },
   blocked: { status: 'waiting', label: 'Blocked', icon: 'blocked' },
@@ -186,6 +190,12 @@ function badge(key: PullRequestCause, count?: number): PullRequestBadge {
   return { ...made, values: { 0: count } }
 }
 
+/** The author answered every review comment and waits on these reviewers. */
+const repliedBadge = (waitingOn: readonly string[]): PullRequestBadge => ({
+  ...badge('replied'),
+  ...repliedText(waitingOn),
+})
+
 /** A pull request's one status, with the badge that says it. */
 export interface PullRequestStatus {
   key: PullRequestStatusKey
@@ -233,17 +243,25 @@ function statusBadge({ pr, stage, stacked }: PullRequestStatusRow): PullRequestB
   if (pr.draft && !mine) return badge('draft')
   if (pr.mergeable === 'conflicts') return badge('conflicts')
   if (pr.checks === 'failure') return badge('checks-failed')
-  if (pr.reviewDecision === 'changes-requested') return badge(mine ? 'changes-requested' : 'waiting-on-author')
+  const turn = reviewTurn(pr)
+  if (pr.reviewDecision === 'changes-requested') {
+    if (turn.waitingOn) return mine ? repliedBadge(turn.waitingOn) : badge('review-waiting')
+    return badge(mine ? 'changes-requested' : 'waiting-on-author')
+  }
   if (pr.draft) return badge('draft')
   if (pr.merging === 'queued') return badge('queued')
-  if (mine && pr.openThreads) return badge('conversations', pr.openThreads)
+  if (mine && turn.left) return badge('conversations', turn.left)
+  // Answered comments leave an approved pull request free to merge, unless the service wants them resolved first.
+  if (mine && turn.waitingOn && (pr.reviewDecision !== 'approved' || holdsForReviewers(pr)))
+    return repliedBadge(turn.waitingOn)
   if (pr.checks === 'pending') return badge('checks-running')
   // The person answered without approving and nothing is new since: the author moves next.
-  if (!mine && pr.viewerReview?.current && !isApproval(pr.viewerReview.verdict)) {
+  if (!mine && !turn.waitingOn && pr.viewerReview?.current && !isApproval(pr.viewerReview.verdict)) {
     return badge('waiting-on-author')
   }
   if (awaitsReview(pr)) return badge('review-waiting')
-  if (pr.openThreads) return badge('waiting-on-author')
+  if (!mine && turn.left) return badge('waiting-on-author')
+  if (!mine && turn.waitingOn && holdsForReviewers(pr)) return badge('review-waiting')
   if (stacked) return badge('stacked')
   if (pr.mergeable === 'behind') return badge(mine ? 'behind' : 'waiting-on-author')
   if (pr.mergeable === 'blocked') return badge('blocked')
@@ -293,7 +311,9 @@ export function pullRequestNextStep(row: PullRequestStatusRow): PullRequestNextS
       if (mine) return key === 'conflicts' ? 'resolve-conflicts' : 'fix-checks'
       return row.pr.viewerReview?.current ? 'wait-author' : 'review'
     case 'needs-changes':
-      return shown.key === 'behind' ? 'update-branch' : 'address-comments'
+      if (shown.key === 'behind') return 'update-branch'
+      // Changes requested without a word leave nothing to hand over.
+      return reviewTurn(row.pr).canAddress ? 'address-comments' : 'none'
     case 'ready':
       return 'merge'
     case 'draft':
@@ -302,6 +322,7 @@ export function pullRequestNextStep(row: PullRequestStatusRow): PullRequestNextS
       if (shown.key === 'agent-working') return 'wait-agent'
       if (shown.key === 'checks-running') return 'wait-checks'
       if (shown.key === 'waiting-on-author') return 'wait-author'
+      if (shown.key === 'replied') return 'wait-review'
       if (shown.key === 'review-waiting') return mine || row.pr.viewerReview?.current ? 'wait-review' : 'review'
       return 'none'
     default:
@@ -335,7 +356,7 @@ export function pullRequestStageBadge(stage: PullRequestStage): PullRequestBadge
  * reviewing someone else's reads the person's review stage.
  */
 export function taskPullRequestState(
-  pr: Pick<TaskPullRequest, 'stage' | 'reviewStage' | 'role' | 'waiting'>,
+  pr: Pick<TaskPullRequest, 'stage' | 'reviewStage' | 'role' | 'waiting' | 'replied'>,
 ): PullRequestBadge {
   if (pr.reviewStage && pr.stage !== 'merged' && pr.stage !== 'closed') {
     return {
@@ -347,6 +368,7 @@ export function taskPullRequestState(
     }
   }
   if (pr.role === 'reviewer' && pr.stage === 'changes-requested') return badge('waiting-on-author')
+  if (pr.replied && pr.stage === 'review-required') return repliedBadge(pr.replied)
   // Approved with conversations left: what it waits on is the author, not another review.
   if (pr.stage === 'review-required' && pr.waiting?.approvals === 0 && pr.waiting.conversations > 0) {
     return pr.role === 'reviewer' ? badge('waiting-on-author') : badge('conversations', pr.waiting.conversations)

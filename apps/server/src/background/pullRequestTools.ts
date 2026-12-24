@@ -182,6 +182,7 @@ export function registerPullRequestTools(
         const words = query?.toLowerCase()
         return Promise.all(
           bindings.map(async (binding) => {
+            const readAt = Date.now()
             const list = await forge.listPullRequests(binding.cwd, {
               includeClosed: (includeClosed ?? false) || (!!state && state !== 'open'),
             })
@@ -205,7 +206,7 @@ export function registerPullRequestTools(
                 url: pr.url,
                 author: pr.author,
                 role: pr.group === 'mine' ? 'author' : 'reviewer',
-                stage: pullRequestStage(pr),
+                stage: pullRequestStage(index.withAnswers(pr, readAt)),
                 base: pr.baseBranch,
                 head: pr.headBranch,
               })),

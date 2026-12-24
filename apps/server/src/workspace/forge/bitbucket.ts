@@ -1,6 +1,7 @@
 // Bitbucket Cloud pull requests, build statuses and issues through its REST API (2.0). There is no official CLI, so
 // the credential is the one saved in Settings or given in the environment (see bitbucketCredentials.ts). Like the
 // other adapters, Git runs with argument arrays only, and the credential is sent only to api.bitbucket.org.
+import { reviewAnswers } from '@ramu/shared/pullRequestAnswers'
 import { createHash } from 'node:crypto'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import type { CiJob } from '@ramu/shared/ciOutage'
@@ -971,6 +972,12 @@ export function parseListPullRequest(raw: RawListPullRequest, viewer: RawUser | 
     : own?.state === 'changes_requested'
       ? ('request-changes' as const)
       : null
+  const changesRequestedAt = Math.max(
+    0,
+    ...verdicts
+      .filter((entry) => entry.state === 'changes_requested')
+      .map((entry) => Date.parse(entry.participated_on ?? '') || 0),
+  )
   // Bitbucket's list says who approved and who asked for changes, not how many approvals a branch needs.
   return withPullRequestWaiting({
     ...parsePullRequest(raw, []),
@@ -987,6 +994,7 @@ export function parseListPullRequest(raw: RawListPullRequest, viewer: RawUser | 
           changesRequestedBy: named(verdicts.filter((entry) => entry.state === 'changes_requested')),
         }
       : {}),
+    ...(changesRequestedAt ? { changesRequestedAt } : {}),
     ...(ownVerdict ? { viewerReview: { verdict: ownVerdict, current: true } } : {}),
     group: same(raw.author) ? 'mine' : reviewers.some(same) ? 'review' : 'other',
     updatedAt: raw.updated_on ? Date.parse(raw.updated_on) || 0 : 0,
@@ -1209,6 +1217,7 @@ async function pullRequestRows(a: Access, viewer: RawUser | null, raws: RawListP
         checks: checksRollup(checks),
         // Top-level comments nobody resolved are the open threads, as the review threads read them.
         openThreads: comments.filter((comment) => !comment.parent && !comment.deleted && !comment.resolution).length,
+        ...(raw ? { answers: reviewAnswers(parseComments(comments, raw, viewer), pr.author) } : {}),
         ...(viewerReview ? { viewerReview } : {}),
       }
     },
