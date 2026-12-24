@@ -39,7 +39,13 @@ export function threadRows(
   )
   return withEventRuns(
     conversationRows(
-      withLearningLines(withChangeCards(turns, reviews, chat.sessionId, running), learningJobs, chat.sessionId),
+      withLearningLines(
+        withChangeCards(turns, reviews, chat.sessionId, running, chat.items),
+        learningJobs,
+        chat.sessionId,
+        running,
+        chat.items,
+      ),
       toolCalls,
       say,
     ),

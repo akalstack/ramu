@@ -1,7 +1,7 @@
 import type { AgentEvent, QueuedMessage, QueuedWait } from '../types'
 import { parseTaskReport } from './agentTasks'
 import { automaticCompactionOrigin } from './compaction'
-import { ramuMessageShown } from './ramuMessages'
+import { userMessageShown } from './messageShown'
 import { visibleMessage } from './visibleMessage'
 
 /** What the person just did with a queued message: steer it into the turn, send it now, or keep it for after the turn. */
@@ -39,8 +39,8 @@ export function queuedAsSent(message: QueuedMessage): Extract<AgentEvent, { kind
 }
 
 /** Whether the transcript will show a waiting message at all; some are news the person sees elsewhere. */
-export function queuedShows({ from }: QueuedMessage): boolean {
-  return !automaticCompactionOrigin(from) && (from?.kind !== 'ramu' || ramuMessageShown(from))
+export function queuedShows(message: QueuedMessage): boolean {
+  return !automaticCompactionOrigin(message.from) && userMessageShown(message)
 }
 
 /**

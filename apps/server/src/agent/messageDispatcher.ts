@@ -2,7 +2,7 @@ import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
 import { messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { agentReadable, splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import { agentReadable, isResumePrompt, splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import type { AgentSessionInfo, QueuedMessage, QueuedWait, Attachment, MessageOrigin } from '@ramu/shared/types'
 import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, withUpdates } from './inputQueue'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
@@ -621,6 +621,16 @@ export class MessageDispatcher {
     if (this.host.transitioning.has(id) && !this.startingSends.has(id))
       throw new Error('Provider switch in progress. Try again in a moment.')
     const session = this.host.get(id)
+    // Continue pressed again before the thread reads as working: what it asks for is already under way.
+    if (
+      isResumePrompt(text) &&
+      !attachments.length &&
+      !reviewId &&
+      (WRITING_STATES.includes(session.state) ||
+        this.startingSends.has(id) ||
+        this.host.queued(id).some((message) => isResumePrompt(message.text)))
+    )
+      return 'started'
     if (update) mode = 'queue'
     const entry = (how: 'queue' | 'steer'): QueuedMessage => ({
       id: messageId,

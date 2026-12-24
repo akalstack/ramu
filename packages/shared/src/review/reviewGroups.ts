@@ -42,7 +42,11 @@ export function reviewGroups(reviews: ChangeReview[]): { taskId: string; revisio
   return [...groups].map(([taskId, revisions]) => ({ taskId, revisions }))
 }
 
-/** Steering can create several transcript turns within one captured run. */
+/**
+ * The turn each review belongs to, by turn key: the last one with an event of its run, since steering can create several
+ * transcript turns within one captured run. A review whose events are gone (the conversation was cleared) or not read
+ * yet belongs to none.
+ */
 export function reviewsByTurn(
   reviews: ChangeReview[],
   sessionId: string,
@@ -50,9 +54,19 @@ export function reviewsByTurn(
 ): Map<number, ChangeReview[]> {
   const assigned = new Map<number, ChangeReview[]>()
   const ready = reviews.filter((r) => r.sessionId === sessionId && r.files.length > 0 && r.state === 'ready')
+  if (!ready.length) return assigned
+  // Each turn's reach, so a long thread's events are read once rather than once per review.
+  const reach = turns.map(({ key, sequences }) => ({
+    key,
+    sequences,
+    first: sequences.reduce((a, b) => Math.min(a, b), Infinity),
+    last: sequences.reduce((a, b) => Math.max(a, b), 0),
+  }))
   for (const review of distinctReviews(ready)) {
-    const target = turns.findLast((turn) =>
-      turn.sequences.some((seq) => seq > (review.startSeq ?? 0) && seq <= (review.endSeq ?? 0)),
+    const start = review.startSeq ?? 0
+    const end = review.endSeq ?? 0
+    const target = reach.findLast(
+      (turn) => turn.last > start && turn.first <= end && turn.sequences.some((seq) => seq > start && seq <= end),
     )
     if (target) assigned.set(target.key, [...(assigned.get(target.key) ?? []), review])
   }

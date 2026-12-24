@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, MessageOrigin, QueuedMessage } from '@ramu/shared/types'
 import { MessageDispatcher, type MessageDispatcherHost } from '../src/agent/messageDispatcher'
+import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { TurnEnded } from '../src/agent/agentRunner'
 
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
@@ -55,6 +56,25 @@ describe('what becomes of a message sent to a thread', () => {
     expect(await dispatcher.submit('session', 'Use cents', 'steer')).toBe('started')
     expect(send).toHaveBeenCalledOnce()
     expect(steer).not.toHaveBeenCalled()
+  })
+
+  it('takes Continue pressed several times as one request, and never leaves the person’s words behind it', async () => {
+    const again = `${RESUME_PROMPT}\n\n<ramu-context>\nRamu memories that may apply.\n</ramu-context>`
+    state = 'stopped'
+    let started!: () => void
+    send.mockImplementation(() => new Promise<void>((resolve) => (started = resolve)))
+    const first = dispatcher.submit('session', again, 'steer', [], undefined, true)
+    // The thread is still starting, and then works.
+    expect(await dispatcher.submit('session', again, 'steer', [], undefined, true)).toBe('started')
+    state = 'running'
+    started()
+    expect(await first).toBe('started')
+    for (let press = 0; press < 3; press++) await dispatcher.submit('session', again, 'steer', [], undefined, true)
+    expect(send).toHaveBeenCalledOnce()
+    expect(steer).not.toHaveBeenCalled()
+    expect(messages).toEqual([])
+    await dispatcher.submit('session', 'continue', 'queue', [], undefined, true)
+    expect(messages.map((message) => message.text)).toEqual(['continue'])
   })
 
   it('holds another agent’s message to a resting thread until there is room', async () => {

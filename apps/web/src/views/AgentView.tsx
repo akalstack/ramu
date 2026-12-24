@@ -91,7 +91,7 @@ import { useAccountLabel } from '../settings/accountNames'
 import { useAutoResume } from '../models/useAutoResume'
 import { useLimitRetry } from '../models/useLimitRetry'
 
-import { LIVE, RESUME_PROMPT } from './agent/constants'
+import { LIVE } from './agent/constants'
 import { savedChat, useChatPresentation } from './agent/hooks/useChatPresentation'
 import { useAgentStream } from './agent/hooks/useAgentStream'
 import { useTranscriptScroll } from './agent/hooks/useTranscriptScroll'
@@ -116,7 +116,7 @@ import { nextTurnDate, openingLanded, pageTurnDate, turnDatesOf, turnSequences }
 import { outboxFullError, visibleText } from './agent/lib/messages'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { useThreadViewing } from './agent/lib/threadViewing'
-import { withHiddenContext } from '@ramu/shared/chat/visibleMessage'
+import { RESUME_PROMPT, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { interactiveAttachmentBlock, type InteractiveAttachment } from '@ramu/shared/interactive'
 import {
   addInteractiveAttachment,

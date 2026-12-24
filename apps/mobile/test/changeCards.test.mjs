@@ -1,7 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changesItem, withChangeCards } from '../src/runtime/changeCards.ts'
+import { registerHooks } from 'node:module'
 
+// Runtime modules import their siblings without an extension, as the app's bundler resolves them.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier.startsWith('.') && !/\.\w+$/.test(specifier) && !context.parentURL?.includes('/node_modules/')
+      ? next(`${specifier}.ts`, context)
+      : next(specifier, context),
+})
+const { changesItem, withChangeCards: placeCards } = await import('../src/runtime/changeCards.ts')
+
+const withChangeCards = (items, reviews, sessionId, working = false) =>
+  placeCards(items, reviews, sessionId, working, items)
 const file = (id, path, oldContent, newContent, extra = {}) => ({
   id,
   repoId: 'r',
@@ -24,7 +35,7 @@ const review = (id, endSeq, files, extra = {}) => ({
   comments: [],
   aiState: 'idle',
   aiSummary: null,
-  startSeq: endSeq - 5,
+  startSeq: 0,
   endSeq,
   ...extra,
 })
@@ -50,7 +61,7 @@ test('a review card totals each file, counting lines from snapshots when the hos
 test('cards end the turn they recorded and skip other sessions, unfinished and empty reviews', () => {
   const items = [
     { kind: 'user', id: 'u1', text: 'one', at: 0, seq: 1 },
-    { kind: 'text', id: 't1', text: 'done' },
+    { kind: 'text', id: 't1', text: 'done', seq: 2 },
     { kind: 'user', id: 'u2', text: 'two', at: 0, seq: 20 },
     { kind: 'text', id: 't2', text: 'done' },
   ]
@@ -75,7 +86,7 @@ test('cards end the turn they recorded and skip other sessions, unfinished and e
 test('reviews that end the same turn share one card, each file once, opening in the newest review that changed it', () => {
   const items = [
     { kind: 'user', id: 'u1', text: 'one', at: 0, seq: 1 },
-    { kind: 'text', id: 't1', text: 'done' },
+    { kind: 'text', id: 't1', text: 'done', seq: 2 },
   ]
   const placed = withChangeCards(
     items,
@@ -115,9 +126,9 @@ test('reviews that end the same turn share one card, each file once, opening in 
 test('the last turn’s card waits until the thread stops working', () => {
   const items = [
     { kind: 'user', id: 'u1', text: 'one', at: 0, seq: 1 },
-    { kind: 'text', id: 't1', text: 'done' },
+    { kind: 'text', id: 't1', text: 'done', seq: 2 },
     { kind: 'user', id: 'u2', text: 'two', at: 0, seq: 20 },
-    { kind: 'text', id: 't2', text: 'still going' },
+    { kind: 'text', id: 't2', text: 'still going', seq: 21 },
   ]
   const reviews = [
     review('early', 10, [file('y', 'y.ts', 'a', 'b')]),
@@ -130,14 +141,17 @@ test('the last turn’s card waits until the thread stops working', () => {
   assert.deepEqual(withChangeCards(items, reviews, 's', false).at(-1).id, 'changes-late')
 })
 
-test('many reviews on a long thread land where reading each one against every row put them', () => {
-  // As each review was placed before: the first message numbered after it, the cards inserted from the end.
+test('many reviews on a long thread land where reading each one against every row puts them', () => {
+  // The last turn with an event of the run each review recorded, read one row at a time.
   const reference = (items, reviews, working) => {
+    const starts = items.flatMap((item, at) => (at === 0 || item.kind === 'user' ? [at] : []))
     const slots = new Map()
     for (const one of reviews) {
-      const next = items.findIndex((item) => item.kind === 'user' && item.seq !== undefined && item.seq > one.endSeq)
-      if (next < 0 && working) continue
-      const at = next < 0 ? items.length : next
+      const turn = starts.findLastIndex((from, n) =>
+        items.slice(from, starts[n + 1]).some((item) => item.seq > 0 && item.seq <= one.endSeq),
+      )
+      const at = turn < 0 ? undefined : (starts[turn + 1] ?? items.length)
+      if (at === undefined || (at === items.length && working)) continue
       slots.set(at, [...(slots.get(at) ?? []), one])
     }
     const out = [...items]
@@ -158,7 +172,7 @@ test('many reviews on a long thread land where reading each one against every ro
           ? { kind: 'user', id: `u${n}`, text: 'go', seq: pick() < 0.1 ? seq - 30 : seq }
           : r < 0.2
             ? { kind: 'user', id: `u${n}`, text: 'go' }
-            : { kind: 'text', id: `x${n}`, text: 'ok' },
+            : { kind: 'text', id: `x${n}`, text: 'ok', seq },
       )
     }
     const reviews = Array.from({ length: 1 + Math.floor(pick() * 30) }, (_, n) =>
@@ -167,4 +181,16 @@ test('many reviews on a long thread land where reading each one against every ro
     for (const working of [false, true])
       assert.deepEqual(withChangeCards(items, reviews, 's', working), reference(items, reviews, working))
   }
+})
+
+test('changes of a conversation that was cleared are not counted under the newest message', () => {
+  const items = [
+    { kind: 'user', id: 'event-1', text: 'one', at: 0, seq: 1 },
+    { kind: 'text', id: 'event-2', text: 'done', seq: 2 },
+  ]
+  const stale = Array.from({ length: 3 }, (_, at) =>
+    review(`old-${at}`, 800 + at * 10, [file(`f${at}`, `f${at}.ts`, 'a', 'b')], { startSeq: 790 + at * 10 }),
+  )
+  assert.equal(withChangeCards(items, stale, 's'), items)
+  assert.equal(withChangeCards(items, [review('cut', 0, stale[0].files)], 's'), items)
 })
