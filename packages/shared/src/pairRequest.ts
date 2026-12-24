@@ -3,12 +3,22 @@
 // before it sees the host's, so someone relaying between them cannot choose keys that make the codes agree (a relay
 // matches with probability one in a million per attempt, and every attempt needs the person to approve). Both sides
 // derive the device token from the exchange, so the token never crosses the network.
+//
+// Version 2 adds ML-KEM-768, so a recorded exchange does not give the token to a quantum computer later. The device
+// commits to an ML-KEM key together with its X25519 one, and the host answers the reveal with a ciphertext for it. The
+// number covers everything fixed before the reveal, both of the device's keys included. The ciphertext comes after it, so
+// it must stay out of the number: whoever chose it could try ciphertexts until two numbers agreed. It is bound instead
+// into the token and the key that checks the approval, which nobody without the X25519 secret can reproduce.
+//
+// Either side may be older, and then version 1 runs. A host that knows version 2 marks every request id it gives, and
+// the id is part of the number in both versions, so nobody in between can hide that the host could do better.
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
+import { KEM_CIPHERTEXT_BYTES, KEM_PUBLIC_BYTES, kemDecapsulate, kemEncapsulate, kemKeys } from './kem.ts'
 
 /** Each is a JSON `POST`, accepted only while the host has an unused pairing offer. */
 export const PAIR_REQUEST_PATH = '/pair/request'
@@ -19,6 +29,13 @@ export interface PairRequestAnswer {
   hostKey: string
   hostId: string
   expiresAt: number
+  /** Present when the exchange goes on in version 2, which the device offered. */
+  version?: 2
+}
+/** What the host answers to the reveal; `kem` is its ML-KEM ciphertext, in version 2. */
+export interface PairRevealAnswer {
+  ok: true
+  kem?: string
 }
 /** `mac` binds the approved fields to this exchange. */
 export type PairWaitAnswer =
@@ -46,6 +63,13 @@ export type PairWaitAnswer =
 export const PAIR_REQUEST_TTL_MS = 2 * 60_000
 const KEY = /^[0-9a-f]{64}$/
 export const isPairKey = (value: unknown): value is string => typeof value === 'string' && KEY.test(value)
+const isHex = (value: unknown, bytes: number): value is string =>
+  typeof value === 'string' && value.length === bytes * 2 && /^[0-9a-f]+$/.test(value)
+
+/** Starts every request id a host that knows version 2 gives, whichever version runs. Older devices take any id. */
+const HYBRID_ID = 'h2-'
+/** The id a host gives a request. */
+export const pairRequestId = (unique: string): string => `${HYBRID_ID}${unique}`
 
 export interface PairKeys {
   secret: Uint8Array
@@ -60,6 +84,10 @@ export function pairKeys(random: (bytes: number) => Uint8Array): PairKeys {
 
 export const pairCommit = (publicKey: string): string =>
   bytesToHex(sha256(utf8ToBytes(`ramu-pair-commit:1:${publicKey}`)))
+
+/** The device's commitment to both of its keys, sent beside `pairCommit`, which an older host checks instead. */
+export const pairHybridCommit = (publicKey: string, kemKey: string): string =>
+  bytesToHex(sha256(utf8ToBytes(`ramu-pair-commit:2:${publicKey}:${kemKey}`)))
 
 /** Everything both sides saw; the code, token and result check are all bound to it. */
 export interface PairTranscript {
@@ -78,7 +106,7 @@ export interface PairSecrets {
   macKey: Uint8Array
 }
 
-export function pairSecrets(secret: Uint8Array, peerKey: string, transcript: PairTranscript): PairSecrets {
+function agree(secret: Uint8Array, peerKey: string, transcript: PairTranscript): Uint8Array {
   if (!isPairKey(peerKey) || !isPairKey(transcript.deviceKey) || !isPairKey(transcript.hostKey))
     throw new Error('Invalid pairing key')
   let shared: Uint8Array
@@ -89,16 +117,67 @@ export function pairSecrets(secret: Uint8Array, peerKey: string, transcript: Pai
   }
   // A low-order peer key yields all zeros, which would make the result independent of this side's secret.
   if (shared.every((byte) => byte === 0)) throw new Error('Invalid pairing key')
+  return shared
+}
+
+const codeFrom = (okm: Uint8Array): string => {
+  const number = new DataView(okm.buffer, okm.byteOffset, 4).getUint32(0) % 1_000_000
+  const digits = String(number).padStart(6, '0')
+  return `${digits.slice(0, 3)} ${digits.slice(3)}`
+}
+
+/** Version 1, for a device or host that knows nothing newer. */
+export function pairSecrets(secret: Uint8Array, peerKey: string, transcript: PairTranscript): PairSecrets {
+  const shared = agree(secret, peerKey, transcript)
   const { requestId, hostId, commit, deviceKey, hostKey } = transcript
   const info = utf8ToBytes(`ramu-pair:1:${requestId}:${hostId}:${commit}:${deviceKey}:${hostKey}`)
   const okm = hkdf(sha256, shared, undefined, info, 4 + 32 + 32)
-  const number = new DataView(okm.buffer, okm.byteOffset, 4).getUint32(0) % 1_000_000
-  const digits = String(number).padStart(6, '0')
+  return { code: codeFrom(okm), token: bytesToHex(okm.slice(4, 36)), macKey: okm.slice(36) }
+}
+
+/** What version 2 adds to the transcript before the number is made. */
+export interface PairHybridTranscript extends PairTranscript {
+  hybridCommit: string
+  /** The device's ML-KEM key. */
+  kemKey: string
+}
+
+function hybridSecrets(
+  secret: Uint8Array,
+  peerKey: string,
+  transcript: PairHybridTranscript,
+  ciphertext: Uint8Array,
+  kemShared: Uint8Array,
+): PairSecrets {
+  const shared = agree(secret, peerKey, transcript)
+  const { requestId, hostId, commit, hybridCommit, deviceKey, kemKey, hostKey } = transcript
+  const said = bytesToHex(
+    sha256(utf8ToBytes(JSON.stringify([requestId, hostId, commit, hybridCommit, deviceKey, kemKey, hostKey]))),
+  )
+  const both = new Uint8Array([...kemShared, ...shared])
+  const okm = hkdf(
+    sha256,
+    both,
+    undefined,
+    utf8ToBytes(`ramu-pair-keys:2:${said}:${bytesToHex(sha256(ciphertext))}`),
+    64,
+  )
   return {
-    code: `${digits.slice(0, 3)} ${digits.slice(3)}`,
-    token: bytesToHex(okm.slice(4, 36)),
-    macKey: okm.slice(36),
+    code: codeFrom(hkdf(sha256, shared, undefined, utf8ToBytes(`ramu-pair-code:2:${said}`), 4)),
+    token: bytesToHex(okm.slice(0, 32)),
+    macKey: okm.slice(32),
   }
+}
+
+/** The host's side of version 2, once the device revealed its keys: its secrets, and the ciphertext to answer with. */
+export function pairHybridHost(
+  secret: Uint8Array,
+  transcript: PairHybridTranscript,
+  random: (bytes: number) => Uint8Array,
+): PairSecrets & { kem: string } {
+  if (!isHex(transcript.kemKey, KEM_PUBLIC_BYTES)) throw new Error('Invalid pairing key')
+  const { ciphertext, shared } = kemEncapsulate(hexToBytes(transcript.kemKey), random)
+  return { ...hybridSecrets(secret, transcript.deviceKey, transcript, ciphertext, shared), kem: bytesToHex(ciphertext) }
 }
 
 type Approved = Extract<PairWaitAnswer, { state: 'approved' }>
@@ -166,13 +245,16 @@ export async function requestPairing(input: {
 }): Promise<PairByRequestResult> {
   const keys = pairKeys(input.random)
   const commit = pairCommit(keys.publicKey)
+  const kem = kemKeys(input.random)
+  const kemKey = bytesToHex(kem.publicKey)
+  const hybridCommit = pairHybridCommit(keys.publicKey, kemKey)
   const failure = (answer: { status: number; body: unknown }) => {
     const message = (answer.body as { error?: unknown } | null)?.error
     return new Error(typeof message === 'string' ? message : `The host refused the request (${answer.status}).`)
   }
   const begun = await input.post(
     PAIR_REQUEST_PATH,
-    { name: input.name, commit, ...(input.kind ? { kind: input.kind } : {}) },
+    { name: input.name, commit, hybridCommit, ...(input.kind ? { kind: input.kind } : {}) },
     input.signal,
   )
   if (begun.status !== 200) throw failure(begun)
@@ -184,19 +266,39 @@ export async function requestPairing(input: {
     typeof answer.hostId !== 'string'
   )
     throw new Error('The host sent an invalid pairing answer.')
-  const secrets = pairSecrets(keys.secret, answer.hostKey, {
+  // The mark is in the number, so it is honest once the numbers match; without the rest of version 2 beside it, someone
+  // in between took that away.
+  const hybrid = answer.requestId.startsWith(HYBRID_ID)
+  if (hybrid !== (answer.version === 2))
+    throw new Error('Something between this device and the host changed the pairing. Try again on another network.')
+  const transcript = {
     requestId: answer.requestId,
     hostId: answer.hostId,
     commit,
     deviceKey: keys.publicKey,
     hostKey: answer.hostKey,
-  })
+  }
+  // Before the reveal, so a host key that is not one is refused without showing this device's.
+  const older = hybrid ? null : pairSecrets(keys.secret, answer.hostKey, transcript)
   const revealed = await input.post(
     PAIR_REVEAL_PATH,
-    { requestId: answer.requestId, key: keys.publicKey },
+    { requestId: answer.requestId, key: keys.publicKey, ...(hybrid ? { kemKey } : {}) },
     input.signal,
   )
   if (revealed.status !== 200) throw failure(revealed)
+  let secrets = older
+  if (!secrets) {
+    const ciphertext = (revealed.body as Partial<PairRevealAnswer> | null)?.kem
+    if (!isHex(ciphertext, KEM_CIPHERTEXT_BYTES)) throw new Error('The host sent an invalid pairing answer.')
+    const bytes = hexToBytes(ciphertext)
+    secrets = hybridSecrets(
+      keys.secret,
+      answer.hostKey,
+      { ...transcript, hybridCommit, kemKey },
+      bytes,
+      kemDecapsulate(bytes, kem.secret),
+    )
+  }
   input.onCode(secrets.code, answer.expiresAt)
   while (!input.signal.aborted) {
     const waited = await input.post(PAIR_WAIT_PATH, { requestId: answer.requestId }, input.signal)

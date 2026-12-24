@@ -2954,10 +2954,7 @@ const account: AccountService = new AccountService({
   pairing: async (peer, path, body) => {
     try {
       if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairingRequests.begin(peer, body) }
-      if (path === PAIR_REVEAL_PATH) {
-        pairingRequests.reveal(peer, body)
-        return { status: 200, body: { ok: true } }
-      }
+      if (path === PAIR_REVEAL_PATH) return { status: 200, body: pairingRequests.reveal(peer, body) }
       return { status: 200, body: await pairingRequests.wait(peer, body) }
     } catch (error) {
       return {

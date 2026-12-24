@@ -10,7 +10,7 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { z } from 'zod'
 import { MAX_REQUEST_BYTES, PROTOCOL_HEADER, RESUME_HEADER, SOCKET_PATH } from '@ramu/contracts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
-import { frameBytes, SEALED_DEFLATE, sealedHost, type SealedChannel } from '@ramu/shared/sealed'
+import { frameBytes, SEALED_DEFLATE, SEALED_VERSION, sealedHost, type SealedChannel } from '@ramu/shared/sealed'
 
 /** A hello and the first words after it; nobody has proved anything yet, so nothing larger is read. */
 const OPENING_BYTES = 8192
@@ -194,7 +194,10 @@ export function sealedUpgrades(host: SealedHost, routes: SealedRoutes, log: (mes
         settle()
         const inner = innerRequest(req, asked)
         const res = new RecordedResponse()
-        const answer = (value: unknown) => ws.send(channel!.seal(Buffer.from(JSON.stringify(value))))
+        // The version this host speaks goes with every answer. Nobody in between can change or remove it, so a device
+        // that had to try version 1 learns here whether the host is older or something on the way cut version 2 off.
+        const answer = (value: object) =>
+          ws.send(channel!.seal(Buffer.from(JSON.stringify({ ...value, sealed: SEALED_VERSION }))))
         const refuse = () => {
           answer({ status: res.statusCode, headers: res.headers, body: res.body })
           ws.close(1000)

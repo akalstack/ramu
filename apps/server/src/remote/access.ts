@@ -329,10 +329,8 @@ export class RemoteAccess {
           .end(JSON.stringify(value))
       try {
         if (path === PAIR_REQUEST_PATH) reply(pairing.begin(peer, body))
-        else if (path === PAIR_REVEAL_PATH) {
-          pairing.reveal(peer, body)
-          reply({ ok: true })
-        } else {
+        else if (path === PAIR_REVEAL_PATH) reply(pairing.reveal(peer, body))
+        else {
           const closed = new AbortController()
           res.once('close', () => closed.abort())
           reply(await pairing.wait(peer, body, closed.signal))

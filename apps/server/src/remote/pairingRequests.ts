@@ -8,12 +8,17 @@ import {
   PAIR_REQUEST_TTL_MS,
   isPairKey,
   pairCommit,
+  pairHybridCommit,
+  pairHybridHost,
   pairKeys,
+  pairRequestId,
   pairResultMac,
   pairSealMac,
   sealAddresses,
   pairSecrets,
   type PairRequestAnswer,
+  type PairRevealAnswer,
+  type PairSecrets,
   type PairWaitAnswer,
 } from '@ramu/shared/pairRequest'
 import type { DevicePermission } from '@ramu/shared/devicePermissions'
@@ -45,6 +50,8 @@ interface Request {
   peer: string
   name: string
   commit: string
+  /** The device's commitment to its ML-KEM key too; without one it is an older device and version 1 runs. */
+  hybridCommit?: string
   hostSecret: Uint8Array
   hostKey: string
   expiresAt: number
@@ -104,6 +111,8 @@ export class PairingRequests {
     },
   ) {}
 
+  private readonly random = (bytes: number) => this.options.random?.(bytes) ?? new Uint8Array(randomBytes(bytes))
+
   private now() {
     return this.options.now?.() ?? Date.now()
   }
@@ -123,8 +132,11 @@ export class PairingRequests {
 
   begin(peer: string, body: unknown): PairRequestAnswer {
     this.sweep()
-    const input = body as { name?: unknown; commit?: unknown; kind?: unknown } | null
+    const input = body as { name?: unknown; commit?: unknown; hybridCommit?: unknown; kind?: unknown } | null
     if (typeof input?.commit !== 'string' || !/^[0-9a-f]{64}$/.test(input.commit))
+      throw new PairingError(400, 'Invalid pairing request')
+    const { hybridCommit } = input
+    if (hybridCommit !== undefined && (typeof hybridCommit !== 'string' || !/^[0-9a-f]{64}$/.test(hybridCommit)))
       throw new PairingError(400, 'Invalid pairing request')
     if (input.kind !== undefined && input.kind !== 'host') throw new PairingError(400, 'Invalid pairing request')
     const kind = input.kind === 'host' ? ('host' as const) : undefined
@@ -159,12 +171,13 @@ export class PairingRequests {
     const fromSameRoute = [...this.requests.values()].filter((request) => fromAccount(request.peer)).length
     if (this.requests.size >= MAX_REQUESTS || (fromAccount(peer) && fromSameRoute >= MAX_ACCOUNT_REQUESTS))
       throw new PairingError(429, 'The host is busy with other requests.')
-    const keys = pairKeys(this.options.random ?? ((bytes) => new Uint8Array(randomBytes(bytes))))
+    const keys = pairKeys(this.random)
     const request: Request = {
-      id: randomUUID(),
+      id: pairRequestId(randomUUID()),
       peer,
       name: typeof input.name === 'string' ? plainName(input.name) : '',
       commit: input.commit,
+      ...(hybridCommit ? { hybridCommit } : {}),
       hostSecret: keys.secret,
       hostKey: keys.publicKey,
       expiresAt: this.now() + (fromAccount(peer) ? ACCOUNT_REQUEST_TTL_MS : PAIR_REQUEST_TTL_MS),
@@ -172,26 +185,26 @@ export class PairingRequests {
       ...(kind ? { kind } : {}),
     }
     this.requests.set(request.id, request)
-    return { requestId: request.id, hostKey: keys.publicKey, hostId: this.options.hostId, expiresAt: request.expiresAt }
+    return {
+      requestId: request.id,
+      hostKey: keys.publicKey,
+      hostId: this.options.hostId,
+      expiresAt: request.expiresAt,
+      ...(hybridCommit ? { version: 2 } : {}),
+    }
   }
 
-  reveal(peer: string, body: unknown): void {
+  reveal(peer: string, body: unknown): PairRevealAnswer {
     this.sweep()
-    const input = body as { requestId?: unknown; key?: unknown } | null
+    const input = body as { requestId?: unknown; key?: unknown; kemKey?: unknown } | null
     const request = typeof input?.requestId === 'string' ? this.requests.get(input.requestId) : undefined
     if (!request || request.peer !== peer) throw new PairingError(404, 'That request expired. Try again.')
-    // Exactly one reveal, matching the key committed to before the host's key was sent.
-    if (request.state !== 'committed' || !isPairKey(input?.key) || pairCommit(input.key) !== request.commit) {
+    // Exactly one reveal, matching the keys committed to before the host's key was sent.
+    const secrets = request.state === 'committed' ? this.exchange(request, input?.key, input?.kemKey) : null
+    if (!secrets) {
       this.requests.delete(request.id)
       throw new PairingError(401, 'The pairing request did not match.')
     }
-    const secrets = pairSecrets(request.hostSecret, input.key, {
-      requestId: request.id,
-      hostId: this.options.hostId,
-      commit: request.commit,
-      deviceKey: input.key,
-      hostKey: request.hostKey,
-    })
     request.state = 'revealed'
     request.code = secrets.code
     request.token = secrets.token
@@ -205,6 +218,28 @@ export class PairingRequests {
       }
     }
     this.options.changed?.()
+    return { ok: true, ...(secrets.kem ? { kem: secrets.kem } : {}) }
+  }
+
+  /** The secrets of an exchange whose revealed keys are the ones committed to, in the version the device asked for. */
+  private exchange(request: Request, key: unknown, kemKey: unknown): (PairSecrets & { kem?: string }) | null {
+    if (!isPairKey(key) || pairCommit(key) !== request.commit) return null
+    const transcript = {
+      requestId: request.id,
+      hostId: this.options.hostId,
+      commit: request.commit,
+      deviceKey: key,
+      hostKey: request.hostKey,
+    }
+    try {
+      const { hybridCommit } = request
+      if (!hybridCommit) return pairSecrets(request.hostSecret, key, transcript)
+      if (typeof kemKey !== 'string' || pairHybridCommit(key, kemKey) !== hybridCommit) return null
+      return pairHybridHost(request.hostSecret, { ...transcript, hybridCommit, kemKey }, this.random)
+    } catch {
+      // Committed to, but not keys an exchange can run with.
+      return null
+    }
   }
 
   private hostLinkRefusal(peer: string): string | null {
@@ -269,11 +304,7 @@ export class PairingRequests {
       ...this.seal(request.macKey!),
       ...(relayed
         ? {
-            addresses: sealAddresses(
-              request.macKey!,
-              this.options.addresses!(),
-              this.options.random ?? ((bytes) => new Uint8Array(randomBytes(bytes))),
-            ),
+            addresses: sealAddresses(request.macKey!, this.options.addresses!(), this.random),
           }
         : {}),
     }

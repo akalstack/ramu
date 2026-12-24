@@ -43,7 +43,12 @@ export function parseTunnelChoice(input: unknown): TunnelChoice | null {
   return { kind: 'ngrok', domain: domain.toLowerCase() }
 }
 
-/** The command that runs a tunnel to `target` (this host's listener), in the foreground. */
+/**
+ * The command that runs a tunnel to `target` (this host's listener), in the foreground. cloudflared prefers the hybrid
+ * post-quantum exchange with Cloudflare on its own: over QUIC since 2024.1.0, over HTTP/2 too since 2026.5.0. Its
+ * `--post-quantum` flag would only refuse anything else, and in older versions it needs QUIC, which fails where a network
+ * blocks UDP.
+ */
 export function tunnelCommand(choice: TunnelChoice, target: string): string[] {
   const https = target.startsWith('https:')
   // The relay set this tunnel's route to the listener; the token arrives in TUNNEL_TOKEN, out of the process list.

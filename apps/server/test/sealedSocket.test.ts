@@ -2,8 +2,15 @@ import { randomBytes } from 'node:crypto'
 import { createServer, request as httpRequest, type Server } from 'node:http'
 import { connect, createServer as createTcp, type AddressInfo } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
-import { closeHostSockets, nodeSealed, runtimeInvoke, sealedRequest } from '@ramu/client-runtime'
-import { sealPublicKey } from '@ramu/shared/sealed'
+import { WebSocketServer, type WebSocket } from 'ws'
+import {
+  closeHostSockets,
+  nodeSealed,
+  runtimeInvoke,
+  sealedRequest,
+  type ByteSocketFactory,
+} from '@ramu/client-runtime'
+import { sealedDevice, sealedHost, sealPublicKey } from '@ramu/shared/sealed'
 import { serveSockets, type SocketHost } from '../src/remote/socket'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -128,4 +135,147 @@ it('refuses a wrong token the way an ordinary socket does, and drops what is not
     req.end()
   })
   expect(closed).toBe(true)
+})
+
+const random = (bytes: number) => new Uint8Array(randomBytes(bytes))
+/** A key of its own for each test: what a device learnt about a host's age is kept by key. */
+const newKey = () => {
+  const own = random(32)
+  return { own, sealKey: sealPublicKey(own) }
+}
+
+/** A host from before version 2: it closes on a hello it does not know and names no version in its answers. */
+async function olderHost(own: Uint8Array) {
+  const asked: { path: string; authorization?: string }[] = []
+  const hellos: number[] = []
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1', path: '/sealed' })
+  await new Promise((resolve) => wss.once('listening', resolve))
+  wss.on('connection', (ws: WebSocket) => {
+    let channel: ReturnType<typeof sealedHost>['channel'] | null = null
+    ws.on('message', (data: Buffer) => {
+      if (!channel) {
+        hellos.push(data[0]!)
+        if (data.length !== 33 || data[0] !== 1) return ws.terminate()
+        const answer = sealedHost(own, data, random)
+        channel = answer.channel
+        return ws.send(answer.hello)
+      }
+      const request = JSON.parse(Buffer.from(channel.open(data).payload).toString())
+      asked.push({ path: request.path, authorization: request.headers.authorization })
+      ws.send(channel.seal(Buffer.from(JSON.stringify({ status: 200, headers: {}, body: '{"old":true}' }))))
+      ws.close(1000)
+    })
+  })
+  cleanup.push(
+    () => new Promise<void>((resolve) => (wss.clients.forEach((ws) => ws.terminate()), wss.close(() => resolve()))),
+  )
+  return { url: `http://127.0.0.1:${(wss.address() as AddressInfo).port}`, asked, hellos }
+}
+
+/** Byte sockets through someone who closes every connection whose hello is version 2, before the host sees it. */
+function cuttingV2(times = Infinity) {
+  const tried: number[] = []
+  const sockets: ByteSocketFactory = (url, handlers) => {
+    const socket = nodeSealed.sockets(url, handlers)
+    let first = true
+    return {
+      close: () => socket.close(),
+      send: (bytes) => {
+        if (first) tried.push(bytes[0]!)
+        if (first && bytes[0] === 2 && times-- > 0) return socket.close()
+        first = false
+        socket.send(bytes)
+      },
+    }
+  }
+  return { device: { ...nodeSealed, sockets }, tried }
+}
+
+it('connects to a host from before version 2, only after that host itself showed its age', async () => {
+  const { own, sealKey } = newKey()
+  const host = await olderHost(own)
+  const ask = () => sealedRequest(`${host.url}/renew`, sealKey, nodeSealed, { method: 'POST', token: TOKEN })
+  await expect(ask()).resolves.toMatchObject({ status: 200, body: '{"old":true}' })
+  // Version 2, then the question that names nobody, then the request.
+  expect(host.hellos).toEqual([2, 1, 1])
+  expect(host.asked).toEqual([
+    { path: '/health', authorization: undefined },
+    { path: '/renew', authorization: `Bearer ${TOKEN}` },
+  ])
+  // It is remembered for a while, so the next request needs one connection.
+  await ask()
+  expect(host.hellos).toEqual([2, 1, 1, 1])
+})
+
+it('answers a device from before version 2 as before', async () => {
+  const { port } = await start()
+  const { default: WebSocket } = await import('ws')
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/sealed`)
+  const exchange = sealedDevice(sealKey, random, 1)
+  const answer = await new Promise<Record<string, unknown>>((resolve, reject) => {
+    let channel: ReturnType<typeof exchange.finish> | null = null
+    ws.on('open', () => ws.send(exchange.hello))
+    ws.on('error', reject)
+    ws.on('message', (data: Buffer) => {
+      if (channel) return resolve(JSON.parse(Buffer.from(channel.open(data).payload).toString()))
+      channel = exchange.finish(data)
+      const asked = { method: 'POST', path: '/renew', headers: { authorization: `Bearer ${TOKEN}` }, body: '{}' }
+      ws.send(channel.seal(Buffer.from(JSON.stringify(asked))))
+    })
+  })
+  expect(answer).toMatchObject({ status: 200, sealed: 2 })
+})
+
+it('cannot be talked down to version 1: the host says it knows better, and no token leaves', async () => {
+  const { url, seen } = await start()
+  const cut = cuttingV2()
+  await expect(sealedRequest(`${url}/renew`, sealKey, cut.device, { method: 'POST', token: TOKEN })).rejects.toThrow(
+    /changed or blocked on the way/,
+  )
+  expect(cut.tried).toEqual([2, 1, 2])
+  // A host cut off only for a moment, as while it restarts, is reached in version 2.
+  const blink = cuttingV2(1)
+  await expect(
+    sealedRequest(`${url}/renew`, sealKey, blink.device, { method: 'POST', token: TOKEN }),
+  ).resolves.toMatchObject({ status: 200 })
+  expect(blink.tried).toEqual([2, 1, 2])
+  expect(seen()).not.toContain(TOKEN)
+})
+
+it('gives up when someone else answers the question of the host’s age', async () => {
+  const { url } = await start()
+  const { sealKey: other } = newKey()
+  const cut = cuttingV2()
+  await expect(sealedRequest(`${url}/renew`, other, cut.device, { method: 'POST', token: TOKEN })).rejects.toThrow()
+  expect(cut.tried).toEqual([2, 1])
+})
+
+it('moves to version 2 as soon as a host it knew as older was updated', async () => {
+  // The same key first on an older host, then on this one.
+  const host = await olderHost(secret)
+  await sealedRequest(`${host.url}/renew`, sealKey, nodeSealed, { method: 'POST', token: TOKEN })
+  expect(host.hellos).toEqual([2, 1, 1])
+  const { url } = await start()
+  const watched = cuttingV2(0)
+  // A read starts over in version 2; its answer in version 1 is dropped.
+  await sealedRequest(`${url}/identity`, sealKey, watched.device, { method: 'GET' })
+  expect(watched.tried).toEqual([1, 2])
+  await sealedRequest(`${url}/identity`, sealKey, watched.device, { method: 'GET' })
+  expect(watched.tried).toEqual([1, 2, 2])
+})
+
+it('drops hellos cut short or oversized, and still serves the next device', async () => {
+  const { url, port } = await start()
+  const { default: WebSocket } = await import('ws')
+  const { hello } = sealedDevice(sealKey, random)
+  for (const wrong of [hello.slice(0, 33), hello.slice(0, 1216), new Uint8Array(9000).fill(2), new Uint8Array()]) {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/sealed`)
+    ws.on('error', () => {})
+    let answers = 0
+    ws.on('message', () => answers++)
+    ws.on('open', () => ws.send(wrong))
+    await new Promise((resolve) => ws.on('close', resolve))
+    expect(answers).toBe(0)
+  }
+  await expect(runtimeInvoke({ kind: 'http', url, token: TOKEN, sealKey }, 'echo', ['ok'])).resolves.toEqual(['ok'])
 })

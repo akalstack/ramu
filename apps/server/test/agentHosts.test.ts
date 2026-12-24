@@ -115,10 +115,7 @@ function listedHost(allowed: () => boolean, person = { approves: true }) {
       const peer = 'account:this-host'
       try {
         if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin(peer, body) }
-        if (path === PAIR_REVEAL_PATH) {
-          pairing.reveal(peer, body)
-          return { status: 200, body: { ok: true } }
-        }
+        if (path === PAIR_REVEAL_PATH) return { status: 200, body: pairing.reveal(peer, body) }
         return { status: 200, body: await pairing.wait(peer, body, AbortSignal.timeout(200)) }
       } catch (error) {
         return {

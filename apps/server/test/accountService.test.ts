@@ -1,13 +1,13 @@
 import { DEFAULT_THEME } from '@ramu/shared/theme'
 import { randomBytes } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { exchangeCommit, exchangeKeys, exchangeSecrets, fromBase64, open } from '@ramu/shared/accountCrypto'
+import { fromBase64, KeyRequester } from '@ramu/shared/accountCrypto'
 import { HostCredentialStore } from '../src/credentials/store'
 import { AccountService } from '../src/account/service'
 import type { SettingsExport } from '@ramu/shared/settingsTransfer'
 
 /** An in-memory stand-in for the account service, enough for this host's side: it stores what it is sent, unread. */
-function fakeService() {
+function fakeService({ hybrid = true } = {}) {
   const backups = new Map<
     string,
     { label: string; versions: { id: string; ciphertext: string; createdAt: number }[] }
@@ -103,18 +103,24 @@ function fakeService() {
         name: body.name,
         commit: body.commit,
         requesterKey: null,
+        // A service from before the hybrid exchange drops what it does not know.
+        ...(hybrid ? { version: body.version ?? 1, requesterKem: null } : {}),
         approverKey: null,
         envelope: null,
         expiresAt: Date.now() + 600_000,
       })
-      return json({ id })
+      return json({ id, ...(hybrid && body.version ? { version: body.version } : {}) })
     }
     if (path === '/api/key-requests') return json([...requests.values()])
     const request = /^\/api\/key-requests\/([^/]+)(?:\/(offer|reveal|approve))?$/.exec(path)
     if (request) {
       const entry = requests.get(request[1]!)!
+      if (method === 'DELETE') return json({ deleted: requests.delete(request[1]!) })
       if (request[2] === 'offer') entry.approverKey = body.approverKey
-      if (request[2] === 'reveal') entry.requesterKey = body.requesterKey
+      if (request[2] === 'reveal') {
+        entry.requesterKey = body.requesterKey
+        if (hybrid) entry.requesterKem = body.requesterKem
+      }
       if (request[2] === 'approve') entry.envelope = body.envelope
       return json(entry)
     }
@@ -125,6 +131,7 @@ function fakeService() {
     holdMessages: (why: string) => {
       held = why
     },
+    requests,
     keyRequest: (id: string) => requests.get(id)!,
     tamper: (id: string, fields: Record<string, unknown>) => Object.assign(requests.get(id)!, fields),
     backups,
@@ -514,16 +521,22 @@ describe('refusals from the account service', () => {
 describe('handing the backup key to a new device', () => {
   const random = (bytes: number) => new Uint8Array(randomBytes(bytes))
 
-  /** A new device asking through the service, which shows the approving host this device’s key. */
-  async function asking(service: ReturnType<typeof fakeService>, id?: string) {
-    const keys = exchangeKeys(random)
-    const commit = exchangeCommit(keys.publicKey)
+  /** A new device asking through the service. */
+  async function asking(service: ReturnType<typeof fakeService>) {
+    const exchange = new KeyRequester(random)
     const post = async (path: string, body: unknown) =>
       (await (
         await service.fetcher(`https://account.test${path}`, { method: 'POST', body: JSON.stringify(body) })
-      ).json()) as { id: string; approverKey: string; envelope: string }
-    const requestId = id ?? (await post('/api/key-requests', { name: 'New phone', commit })).id
-    return { keys, commit, requestId, post }
+      ).json()) as { id: string; version?: number }
+    const requestId = exchange.begun(
+      await post('/api/key-requests', { name: 'New phone', commit: exchange.commit, version: 2 }),
+    )
+    const reveal = () =>
+      post(
+        `/api/key-requests/${requestId}/reveal`,
+        exchange.reveal(service.keyRequest(requestId).approverKey as string),
+      )
+    return { exchange, requestId, reveal }
   }
 
   it('seals the key to the device whose number the person saw, whatever the service says afterwards', async () => {
@@ -532,25 +545,58 @@ describe('handing the backup key to a new device', () => {
     await account.setBackup({ account: true })
     const phone = await asking(service)
     await account.answerKeyRequest(phone.requestId)
-    await phone.post(`/api/key-requests/${phone.requestId}/reveal`, { requesterKey: phone.keys.publicKey })
+    await phone.reveal()
     const [shown] = await account.keyRequests()
 
-    // The service now answers with its own key and a commitment to it, after the person compared the numbers.
-    const thief = await asking(service, phone.requestId)
-    service.tamper(phone.requestId, { requesterKey: thief.keys.publicKey, commit: thief.commit })
+    // The service now answers with its own keys and a commitment to them, after the person compared the numbers.
+    const thief = new KeyRequester(random)
+    thief.begun({ id: phone.requestId, version: 2 })
+    const stolen = thief.reveal(service.keyRequest(phone.requestId).approverKey as string)
+    service.tamper(phone.requestId, { ...stolen, commit: thief.commit })
     await account.approveKeyRequest(phone.requestId)
 
-    const sent = service.keyRequest(phone.requestId)
-    const secrets = (device: typeof phone) =>
-      exchangeSecrets(device.keys.secret, sent.approverKey as string, {
-        requestId: device.requestId,
-        commit: device.commit,
-        requesterKey: device.keys.publicKey,
-        approverKey: sent.approverKey as string,
+    const envelope = fromBase64(service.keyRequest(phone.requestId).envelope as string)
+    expect(shown!.code).toBe(phone.exchange.show())
+    expect(phone.exchange.open(envelope)).toHaveLength(32)
+    expect(() => thief.open(envelope)).toThrow()
+  })
+
+  it('never hands the key over in the older exchange, and says what to do instead', async () => {
+    // The service is not updated yet: this host is not told that its own Ramu is old, and no request is left behind.
+    const behind = fakeService({ hybrid: false })
+    const { account } = await signedIn(behind)
+    await expect(account.requestKey()).rejects.toThrow(/account service can’t.*recovery code/)
+    expect(behind.requests.size).toBe(0)
+    expect(account.keyRequestState()).toBeNull()
+
+    // An older app asks, through an old service and an updated one: neither gets this host's key to answer with.
+    for (const [service, words] of [
+      [behind, /account service can’t/],
+      [fakeService(), /new device’s Ramu can’t/],
+    ] as const) {
+      const approver = await signedIn(service)
+      await approver.account.setBackup({ account: true })
+      await service.fetcher('https://account.test/api/key-requests', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Old phone', commit: 'a'.repeat(64) }),
       })
-    const envelope = fromBase64(sent.envelope as string)
-    expect(shown!.code).toBe(secrets(phone).code)
-    expect(open(secrets(phone).key, envelope, `key:${phone.requestId}`).plaintext).toHaveLength(32)
-    expect(() => open(secrets(thief).key, envelope, `key:${phone.requestId}`)).toThrow()
+      const [request] = await approver.account.keyRequests()
+      await expect(approver.account.answerKeyRequest(request!.id)).rejects.toThrow(words)
+      expect(service.keyRequest(request!.id).approverKey).toBeNull()
+      await expect(approver.account.approveKeyRequest(request!.id)).rejects.toThrow()
+    }
+  })
+
+  it('sends nothing when the service drops the new device’s ML-KEM key on the way', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    await account.setBackup({ account: true })
+    const phone = await asking(service)
+    await account.answerKeyRequest(phone.requestId)
+    await phone.reveal()
+    service.tamper(phone.requestId, { requesterKem: null })
+    await expect(account.keyRequests()).rejects.toThrow('Invalid key')
+    await expect(account.approveKeyRequest(phone.requestId)).rejects.toThrow(/not shown its number/)
+    expect(service.keyRequest(phone.requestId).envelope).toBeNull()
   })
 })
