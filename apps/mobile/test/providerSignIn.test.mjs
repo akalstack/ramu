@@ -7,8 +7,8 @@ test('each provider signs in from the phone the way the phone can finish', () =>
   assert.equal(phoneSignInOf('codex'), 'terminal')
   assert.equal(phoneSignInOf('opencode'), 'terminal')
   assert.equal(phoneSignInOf('antigravity'), 'antigravity')
-  // Cursor's own sign-in opens a browser on the host, so the phone offers its key.
-  assert.equal(phoneSignInOf('cursor'), 'api-key')
+  // Its browser sign-in opens on the host, so the phone offers the grok command or a key.
+  assert.equal(phoneSignInOf('cursor'), 'grok-build')
 })
 
 test('a key goes in the provider’s own variables, named for who issues it', () => {

@@ -1,6 +1,11 @@
 import { administerBlockField, assertAdminister } from '../administer'
 import { z } from 'zod'
-import { shownPlanReadings, type ProviderConfiguration, type ProviderStatus } from '@ramu/shared/providers/providers'
+import {
+  shownPlanReadings,
+  type LoginMethod,
+  type ProviderConfiguration,
+  type ProviderStatus,
+} from '@ramu/shared/providers/providers'
 import { claudeAdvisorModel } from '../../agent/advisor'
 import { providerBinaries } from '../preferences'
 import { agentSettings, id, relPath } from '../schemas'
@@ -115,9 +120,18 @@ export const registerProviderHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'providers.loginCommand': {
-      args: z.tuple([agentSettings.shape.provider, providerBinaries.optional(), z.boolean().optional()]),
-      run: (provider: ProviderStatus['provider'], config?: ProviderConfiguration, remote?: boolean) =>
-        providers.loginCommand(provider, config, remote),
+      args: z.tuple([
+        agentSettings.shape.provider,
+        providerBinaries.optional(),
+        z.boolean().optional(),
+        z.literal('grok-command').optional(),
+      ]),
+      run: (
+        provider: ProviderStatus['provider'],
+        config?: ProviderConfiguration,
+        remote?: boolean,
+        method?: LoginMethod,
+      ) => providers.loginCommand(provider, config, remote, method),
     },
     'providers.update': {
       args: z.tuple([agentSettings.shape.provider, z.boolean().optional()]),
