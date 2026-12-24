@@ -9,7 +9,15 @@ import {
 } from './hostConnection'
 import { keepOpenRowsIn, TRANSCRIPT_FOLDS_KEY } from './openFolds'
 import { correlationId } from './correlationId'
-import { PROTOCOL_HEADER, PROTOCOL_VERSION, UPDATE_APP_MESSAGE, UPDATE_HOST_MESSAGE } from '@ramu/contracts'
+import {
+  KEY_MISSING_MESSAGE,
+  PAIR_NEEDS_LINK_MESSAGE,
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+  UPDATE_APP_MESSAGE,
+  UPDATE_HOST_MESSAGE,
+} from '@ramu/contracts'
+import { typedCodeKey } from '@ramu/client-runtime/sealed'
 import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
@@ -1294,6 +1302,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           items,
           queue: queue?.kind === 'queue' ? queue.messages : [],
           queuePaused: queue?.kind === 'queue' ? !!queue.paused : false,
+          queueStopped: queue?.kind === 'queue' && queue.stoppedAt !== undefined,
           goal,
           readMark: mark,
           // A worktree's own branch, or the branch its checkout has out; a current-checkout thread has none of its own.
@@ -1836,16 +1845,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   /**
-   * A host paired before this phone could know its key tells it from the person's own network; from there on it is only
-   * spoken to sealed. Its token may have been read on the way until now, so it is renewed at once.
+   * Has an address prove it is a saved host, before anything of this phone's is sent there. On the person's own
+   * network a host paired before this phone could know its key tells it now; from there on it is only spoken to sealed,
+   * and the token, which may have been read on the way until now, is renewed at the next connection. An address that
+   * takes only sealed connections is no use without that key: `needsKey` hears it, and the token stays here.
    */
-  async function learnSealKey(id: string, address: string, sealKey: string | undefined) {
-    const computer = ref.current.computers.find((c) => c.id === id)
-    if (!sealKey || !computer || computer.sealKey || !onOwnNetwork(address)) return
-    await saveRenewedAt(id, 0)
-    const sealed: Computer = { ...computer, sealKey }
-    change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === id ? sealed : c)) }))
-    void connect(sealed, true).catch(report)
+  async function proveHost(
+    computer: Computer,
+    token: string,
+    address: string,
+    signal: AbortSignal,
+    needsKey?: () => void,
+  ): Promise<Awaited<ReturnType<typeof verifyHost>>> {
+    const result = await verifyHost({
+      fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
+      baseUrl: address,
+      deviceId: computer.deviceId!,
+      token,
+      expectedHostId: computer.hostId,
+      challenge: operationKey(),
+      signal,
+    })
+    if (result.state !== 'verified') return result
+    const saved = () =>
+      ref.current.computers.find((c) => c.id === computer.id && c.deviceId === computer.deviceId) ?? null
+    if (result.sealKey && onOwnNetwork(address) && saved() && !saved()!.sealKey) {
+      await saveRenewedAt(computer.id, 0)
+      if (saved() && !saved()!.sealKey) {
+        const { sealKey } = result
+        holdSealKey(token, sealKey)
+        change((s) => ({
+          ...s,
+          computers: s.computers.map((c) => (c.id === computer.id ? { ...c, sealKey } : c)),
+        }))
+        // A connection opened before the key was known carries on unsealed, so it is replaced.
+        if (connections.current.get(computer.id)?.live) void connect(saved()!, true).catch(report)
+      }
+    }
+    if (result.sealedOnly && !saved()?.sealKey) {
+      needsKey?.()
+      return { state: 'unreachable' }
+    }
+    return result
   }
 
   /** While the host answers, keep the other addresses it names. Only a proven answer is believed. */
@@ -1857,17 +1898,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!due(`learn:${id}`, 60_000)) return void upgradeRoute(id)
     const token = await hostToken(id)
     if (!token) return
-    const result = await verifyHost({
-      fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
-      baseUrl: computer.address,
-      deviceId: computer.deviceId,
-      token,
-      expectedHostId: computer.hostId,
-      challenge: operationKey(),
-      signal: AbortSignal.timeout(8000),
-    }).catch(() => null)
+    const result = await proveHost(computer, token, computer.address, AbortSignal.timeout(8000)).catch(() => null)
     if (result?.state !== 'verified' || !active.current) return
-    await learnSealKey(id, computer.address, result.sealKey)
     change((s) => ({
       ...s,
       computers: shareRows(
@@ -1900,16 +1932,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       routes: candidates,
       prefer: (address) => routeSpeed(address) === best,
       signal: AbortSignal.timeout(6000),
-      verify: (address, signal) =>
-        verifyHost({
-          fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
-          baseUrl: address,
-          deviceId: computer.deviceId!,
-          token,
-          expectedHostId: computer.hostId,
-          challenge: operationKey(),
-          signal,
-        }),
+      verify: (address, signal) => proveHost(computer, token, address, signal),
       usable: (address, signal) => checkHostConnection(address, token, expoFetch as typeof globalThis.fetch, signal),
     }).catch(() => null)
     const current = ref.current.computers.find((c) => c.id === id)
@@ -1956,15 +1979,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const token = await hostToken(computer.id)
       if (!token || !active.current) continue
-      const answer = await verifyHost({
-        fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
-        baseUrl: computer.address,
-        deviceId: computer.deviceId,
-        token,
-        expectedHostId: computer.hostId,
-        challenge: operationKey(),
-        signal: AbortSignal.timeout(3000),
-      }).catch(() => null)
+      const answer = await proveHost(computer, token, computer.address, AbortSignal.timeout(3000)).catch(() => null)
       const current = ref.current.computers.find((c) => c.id === computer.id)
       if (!current || current.address !== computer.address || !active.current) continue
       if (answer?.state === 'verified') void upgradeRoute(computer.id)
@@ -2043,15 +2058,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       routes: [url],
       signal: signal ?? new AbortController().signal,
       verify: async (candidate, probeSignal) => {
-        const identity = await verifyHost({
-          fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
-          baseUrl: candidate,
-          deviceId: computer.deviceId!,
-          token,
-          expectedHostId: computer.hostId,
-          challenge: operationKey(),
-          signal: probeSignal,
-        })
+        const identity = await proveHost(computer, token, candidate, probeSignal)
         // A host that does not have this phone paired cannot confirm it is the saved one.
         if (identity.state !== 'verified') failure = identity.state === 'forgotten' ? 'mismatch' : identity.state
         return identity
@@ -2119,25 +2126,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       if (computer.deviceId) {
         const hint = developmentHostRoute(computer.address, developmentBundleUrl())
+        let needsKey = false
         const route = await chooseHostRoute({
           address: computer.address,
           routes: [...(hint ? [hint] : []), ...(computer.routes ?? [])],
           signal: connection.controller.signal,
           verify: (address, signal) =>
-            verifyHost({
-              fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
-              baseUrl: address,
-              deviceId: computer.deviceId!,
-              token,
-              expectedHostId: computer.hostId,
-              challenge: operationKey(),
-              signal,
+            proveHost(computer, token, address, signal, () => {
+              needsKey = true
             }),
           usable: (address, signal) =>
             checkHostConnection(address, token, expoFetch as typeof globalThis.fetch, signal),
         })
         if (!current()) return
         if (route === 'forgotten') throw new HostError('Pairing was revoked. Pair this host again.', 401)
+        if (!route && needsKey) {
+          // No timer: only another network or pairing again changes this, and both connect again by themselves.
+          connection.controller.abort()
+          connection.client.close()
+          connections.current.delete(computer.id)
+          status(computer.id, 'keyMissing', translate(ref.current.language, KEY_MISSING_MESSAGE))
+          return
+        }
         if (!route) throw new HostError('Host unreachable. Checking saved addresses again shortly.')
         const saved = ref.current.computers.find((c) => c.id === computer.id)
         if (!saved || saved.deviceId !== computer.deviceId) return
@@ -2290,6 +2300,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return
         }
         status(computer.id, 'revoked', error.message)
+        return
+      }
+      // Turned away for connecting without its key, by a host that could not be asked first.
+      if (error instanceof HostError && error.message === KEY_MISSING_MESSAGE) {
+        status(computer.id, 'keyMissing', translate(ref.current.language, KEY_MISSING_MESSAGE))
         return
       }
       // A host newer than this app: nothing helps until the app is updated, which restarts it and connects again.
@@ -2680,7 +2695,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 15_000)
       try {
-        const send = key ? (input: string, init: RequestInit) => phoneSealed.fetchSealed(input, key, init) : expoFetch
+        // A typed code brings no key: on the host's own network the host tells it first, so the code travels sealed.
+        const sealTo =
+          key ??
+          (await typedCodeKey(url, expoFetch).catch((error: unknown) => {
+            if (error instanceof Error && error.message === PAIR_NEEDS_LINK_MESSAGE)
+              throw new Error(translate(ref.current.language, PAIR_NEEDS_LINK_MESSAGE))
+            throw error
+          }))
+        const send = sealTo
+          ? (input: string, init: RequestInit) => phoneSealed.fetchSealed(input, sealTo, init)
+          : expoFetch
         const response = await send(`${url}/pair`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
@@ -2692,8 +2717,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           throw new Error('Too many pairing attempts. Wait a minute, then use a fresh code from the host.')
         if (!response.ok || !result.token || !result.deviceId)
           throw new Error(result.error || `Pairing failed (${response.status})`)
-        // The key from the link or code; one told in an unsealed answer is believed only on the person's own network.
-        const sealKey = key ?? (onOwnNetwork(url) ? result.sealKey : undefined)
+        // The key it was sealed to; one told in an unsealed answer is believed only on the person's own network.
+        const sealKey = sealTo ?? (onOwnNetwork(url) ? result.sealKey : undefined)
         return await savePairing(name, url, { ...result, sealKey })
       } finally {
         clearTimeout(timer)

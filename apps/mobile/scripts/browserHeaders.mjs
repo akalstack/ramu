@@ -33,6 +33,7 @@ export const policyText = (where) =>
 const FRAME_POLICY =
   "sandbox allow-scripts; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'self'"
 
+// `no-transform` keeps Cloudflare from adding its analytics script to the page and to the frame artifacts run in.
 export const browserHeaders = () => `/*
   Content-Security-Policy: ${policyText('header')}
   X-Frame-Options: DENY
@@ -42,7 +43,7 @@ export const browserHeaders = () => `/*
   Cross-Origin-Opener-Policy: same-origin
   Origin-Agent-Cluster: ?1
   Permissions-Policy: camera=(), geolocation=(), payment=(), usb=(), microphone=(self)
-  Cache-Control: no-cache
+  Cache-Control: no-cache, no-transform
 
 /_expo/static/*
   ! Cache-Control

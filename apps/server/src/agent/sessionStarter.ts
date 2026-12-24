@@ -74,7 +74,7 @@ export interface SessionStarterHost
   toolConnection(): AgentService['toolConnection']
   setupOmissions(): AgentService['setupOmissions']
   /** Moves a main thread that has compacted many times to a fresh provider session before its next turn. */
-  continueFreshIfDue(id: string): Promise<void>
+  continueFreshIfDue(id: string, request: string, attachments: Attachment[]): Promise<void>
   rulesInstructions(): AgentService['rulesInstructions']
   finishedWorkInstructions(): AgentService['finishedWorkInstructions']
   turnNote(): AgentService['turnNote']
@@ -258,10 +258,10 @@ export class SessionStarter {
       throw new Error('Files are being updated. Try again when the workspace operation finishes.')
     if (WRITING_STATES.includes(s.state)) throw new Error('Wait for the current turn to finish, or interrupt it first.')
     // A provider at its limit would only fail this message; continue with the next fallback instead.
-    if (await this.host.switchBeforeSend(id)) {
+    if (await this.host.switchBeforeSend(id, text, attachments)) {
       await this.host.finalizing.get(id)
     }
-    await this.host.continueFreshIfDue(id)
+    await this.host.continueFreshIfDue(id, text, attachments)
     await this.host.refreshProviderTools(id, text, from)
     s = this.host.get(id)
     // A person continuing a thread Ramu restored after a restart gets the same report as an automatic resume.

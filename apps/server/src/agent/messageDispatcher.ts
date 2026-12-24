@@ -6,7 +6,7 @@ import { agentReadable, splitHiddenContext, withHiddenContext } from '@ramu/shar
 import type { AgentSessionInfo, QueuedMessage, QueuedWait, Attachment, MessageOrigin } from '@ramu/shared/types'
 import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, withUpdates } from './inputQueue'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
-import { WRITING_STATES } from './constants'
+import { WRITING_STATES, type StopMark } from './constants'
 import { currentBranch, switchObstacle } from '../workspace/git'
 import type { GoalManager, GoalManagerHost } from './goalManager'
 import type { ProviderWaits } from './providerWait'
@@ -16,6 +16,7 @@ import type { SessionStarter } from './sessionStarter'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import { TurnEnded } from './agentRunner'
+import { MessageTooLarge, type SessionProcess } from './sessionProcess'
 
 /** How often feedback waiting for its branch checks whether the checkout is back on it. */
 const BRANCH_RECHECK_MS = 15_000
@@ -79,11 +80,15 @@ export interface MessageDispatcherHost
     Pick<SessionRecorder, 'activeTools' | 'record' | 'requestStop'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
     Pick<GoalManagerHost, 'admitStart'>,
+    Pick<SessionProcess, 'fail'>,
     Pick<SessionStarter, 'send'>,
-    Pick<SessionStore, 'get' | 'isRecoveryPending' | 'queuePaused' | 'queued' | 'threadDone'> {
+    Pick<SessionStore, 'get' | 'isRecoveryPending' | 'latestEvent' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
   /** The session rests after a turn the person stopped. */
   stoppedByPerson(id: string): boolean
+  /** The person's last Stop of the session, or the resume since; null when neither holds. */
+  stopMark(id: string): StopMark | null
+  markStop(id: string, mark: StopMark): void
   /** The session's thread is archived. */
   threadArchived?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
@@ -119,6 +124,9 @@ export class MessageDispatcher {
 
   /** Updates going out with a message, until it is recorded: one request, but each keeps its own row. */
   private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[]; brief?: string }>()
+
+  /** Queued messages found too large to start a session with, until another one of the queue gets through. */
+  private readonly refusedSizes = new Map<string, Set<string>>()
 
   workspaceReservations = new Set<string>()
 
@@ -344,7 +352,17 @@ export class MessageDispatcher {
   }
 
   updateQueue(id: string, messages: QueuedMessage[], paused = this.host.queuePaused(id)): void {
-    this.host.record(id, { kind: 'queue', messages, paused })
+    const stoppedAt = paused && messages.length ? this.stoppedAt(id) : undefined
+    this.host.record(id, { kind: 'queue', messages, paused, ...(stoppedAt === undefined ? {} : { stoppedAt }) })
+  }
+
+  /** When the person stopped what is now held, or undefined when no Stop of theirs holds it. */
+  private stoppedAt(id: string): number | undefined {
+    const mark = this.host.stopMark(id)
+    if (mark && !mark.resumed) return mark.at
+    const queue = this.host.latestEvent(id, 'queue')
+    // A thread stopped by an earlier release has no time for its Stop.
+    return queue?.stoppedAt ?? (this.host.stoppedByPerson(id) ? 0 : undefined)
   }
 
   /**
@@ -564,9 +582,18 @@ export class MessageDispatcher {
     if (this.host.queued(id).length) this.updateQueue(id, this.host.queued(id), true)
   }
 
-  resumeQueue(id: string): void {
+  /**
+   * Lifts the hold a Stop put on a thread, until it is stopped again. `by` is the thread that did it for the person:
+   * the transcript says so, and the thread waits for room like any work one thread hands another.
+   */
+  resumeQueue(id: string, by?: { taskId: string; title: string }): void {
     this.host.get(id)
+    if (by || this.host.stoppedByPerson(id))
+      this.host.markStop(id, { at: 0, resumed: true, ...(by ? { room: true as const } : {}) })
     this.updateQueue(id, this.host.queued(id), false)
+    if (by) this.host.record(id, { kind: 'queue-resumed', by })
+    // Its place in line is taken now, so whoever resumed it can be told which.
+    if (by && !WRITING_STATES.includes(this.host.get(id).state) && !this.hasRoom(id)) return
     void this.dispatchSteering(id)
     queueMicrotask(() => {
       void this.dispatchQueued(id, true)
@@ -637,6 +664,10 @@ export class MessageDispatcher {
       try {
         await this.sendMessage(id, { text, attachments, reviewId, from, messageId })
         return 'started'
+      } catch (error) {
+        if (!(error instanceof MessageTooLarge)) throw error
+        this.keepTooLarge(id, entry('queue'), error)
+        return 'queued'
       } finally {
         this.startingSends.delete(id)
         this.wakeAfterStart(id)
@@ -740,9 +771,10 @@ export class MessageDispatcher {
     }
   }
 
-  /** A wait that ends. Its chat may have been deleted meanwhile, which leaves nothing queued and no session to read. */
+  /** A wait that ends. Its chat may have been deleted meanwhile, which leaves nothing queued and no session to read, or
+   * the host closed with its database. */
   private dispatchLater(id: string): void {
-    if (this.host.queued(id).length) void this.dispatchQueued(id)
+    if (!this.host.shutdown() && this.host.queued(id).length) void this.dispatchQueued(id)
   }
 
   async dispatchQueued(id: string, resumeStopped = false): Promise<void> {
@@ -803,7 +835,7 @@ export class MessageDispatcher {
       return
     }
     this.workspaceQueue.delete(id)
-    if (first.from?.kind === 'thread-message' && !this.hasRoom(id)) return
+    if ((first.from?.kind === 'thread-message' || this.host.stopMark(id)?.room) && !this.hasRoom(id)) return
     // Like Codex and Claude Code, each queued message gets its own turn; the rest wait for that turn to finish.
     this.startingSends.add(id)
     let removed = false
@@ -822,6 +854,7 @@ export class MessageDispatcher {
       )
       removed = true
       await this.sendQueued(id, first, switchFrom)
+      this.refusedSizes.delete(id)
     } catch (error) {
       if (error instanceof BranchWait) {
         // Waiting for a branch is not a failure: what has to wait goes behind everything that can go now.
@@ -835,6 +868,30 @@ export class MessageDispatcher {
         this.recheckBranch(id)
         return
       }
+      if (error instanceof MessageTooLarge) {
+        const refused = (this.refusedSizes.get(id) ?? new Set<string>()).add(first.id)
+        const current = this.host.queued(id)
+        const heldAt = current.findIndex((message) => message.held)
+        const next = current
+          .slice(0, heldAt < 0 ? current.length : heldAt)
+          .filter((message) => !refused.has(message.id) && !message.waits && !joins(message))
+        const goOn = next.length > 0 && !this.host.queuePaused(id)
+        const ahead = goOn ? next : []
+        // Those refused before it came before it, and stay so.
+        const earlier = current.filter((message) => refused.has(message.id))
+        const rest = current.filter((message) => !ahead.includes(message) && !earlier.includes(message))
+        this.updateQueue(id, [...ahead, ...earlier, first, ...rest], !goOn)
+        if (goOn) {
+          // It never holds up what was sent after it: the next one that fits starts a session, which then takes this one.
+          this.refusedSizes.set(id, refused)
+          this.wokenWhileStarting.set(id, true)
+        } else {
+          this.refusedSizes.delete(id)
+          this.failTooLarge(id, error)
+        }
+        return
+      }
+      this.refusedSizes.delete(id)
       if (removed)
         this.updateQueue(
           id,
@@ -863,7 +920,9 @@ export class MessageDispatcher {
           return (
             !WRITING_STATES.includes(this.host.get(id).state) &&
             !this.host.queuePaused(id) &&
-            this.host.queued(id).some((message) => message.from?.kind === 'thread-message')
+            this.host
+              .queued(id)
+              .some((message) => message.from?.kind === 'thread-message' || !!this.host.stopMark(id)?.room)
           )
         } catch {
           // Its chat was deleted.
@@ -891,7 +950,8 @@ export class MessageDispatcher {
       // A stopped or failed thread keeps its queue for the person; a paused one is left alone by the dispatch itself.
       if (
         this.host.queued(id).length &&
-        !['stopped', 'failed'].includes(this.host.get(id).state) &&
+        // One a thread resumed still waits its turn, though its state reads as stopped until it runs.
+        (!['stopped', 'failed'].includes(this.host.get(id).state) || this.host.stopMark(id)?.resumed) &&
         !this.host.isRecoveryPending(id)
       )
         void this.dispatchQueued(id, true)
@@ -982,6 +1042,16 @@ export class MessageDispatcher {
       }
       throw error
     }
+  }
+
+  /** A message no session could take waits first in the held queue, where it can be edited, and the thread says why. */
+  private keepTooLarge(id: string, message: QueuedMessage, error: MessageTooLarge): void {
+    this.updateQueue(id, [message, ...this.host.queued(id)], true)
+    this.failTooLarge(id, error)
+  }
+
+  private failTooLarge(id: string, error: MessageTooLarge): void {
+    this.host.fail(id, new Error(`${error.message} It waits in the queue.`))
   }
 
   private sendMessage(

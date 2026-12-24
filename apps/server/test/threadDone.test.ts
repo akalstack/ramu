@@ -195,6 +195,7 @@ it('puts a thread whose next turn waited for room back in line when marking it d
   const agents = {
     list: vi.fn(() => [{ id: 'main', state: 'idle' }]),
     queuePaused: vi.fn(() => false),
+    pausedMessages: () => null,
     resumeQueue: vi.fn(),
     holdThread: vi.fn(),
     releaseIdle: vi.fn(),

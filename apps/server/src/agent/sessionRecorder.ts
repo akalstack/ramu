@@ -1,4 +1,5 @@
 import { automaticCompactionOrigin } from '@ramu/shared/chat/compaction'
+import { STOP_MARK } from './constants'
 import { eventWrites, type EventWrites } from './eventWrites'
 import { permissionKey, PermissionApprovals, commandPatterns } from './permissionApprovals'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
@@ -532,6 +533,9 @@ export class SessionRecorder {
       this.activeTools.delete(id)
     }
     this.db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(state, id)
+    // A turn that runs is past whatever Stop held the thread, or the resume that lifted it.
+    if (state === 'starting' || state === 'running')
+      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${STOP_MARK}${id}`)
     // A turn a restart interrupted is over once the session moves on: it resumed, was stopped or failed.
     if (state !== 'restored') this.db.prepare('DELETE FROM agent_interrupted_turns WHERE session_id = ?').run(id)
     // What a turn wrote is on disk before anything acts on its new state.

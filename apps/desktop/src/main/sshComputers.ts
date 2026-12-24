@@ -5,8 +5,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createConnection, createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { parseSshTarget } from '@ramu/contracts'
-import type { RemoteServers, SavedServer, SshRoute } from './remoteServers'
+import { parsePairInput, parseSshTarget } from '@ramu/contracts'
+import { isSealKey } from '@ramu/shared/sealed'
+import type { PairedIdentity, RemoteServers, SavedServer, SshRoute } from './remoteServers'
 
 export const REMOTE_PORT = 7788
 const OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
@@ -137,7 +138,10 @@ fi
 status=$(ramu status 2>/dev/null) || { echo '{"state":"failed"}'; exit 0; }
 listening=$(printf '%s' "$status" | sed -n 's/.*listening \\([^ ]*\\).*/\\1/p')
 [ -n "$listening" ] || { echo '{"state":"not-listening"}'; exit 0; }
-if [ "$mode" = "ensure" ]; then printf '{"state":"ready","listening":"%s"}\\n' "$listening"; exit 0; fi
+if [ "$mode" = "ensure" ]; then
+  key=$(ramu status --json 2>/dev/null | sed -n 's/.*"sealKey":"\\([0-9a-f]*\\)".*/\\1/p')
+  printf '{"state":"ready","listening":"%s","sealKey":"%s"}\\n' "$listening" "$key"; exit 0
+fi
 addr=$(printf '%s' "$listening" | sed 's/^0\\.0\\.0\\.0:/127.0.0.1:/; s/^\\[::\\]:/127.0.0.1:/')
 ramu pair --json --url "http://$addr" 2>/dev/null || echo '{"state":"failed"}'
 `
@@ -151,6 +155,10 @@ export interface RemoteReport {
   listening?: string
   code?: string
   urls?: string[]
+  /** Pairing links for `urls`; each carries the host's sealing key unless Ramu there is older than it. */
+  links?: string[]
+  /** That key, told over SSH for a computer saved before it was kept. */
+  sealKey?: string
 }
 
 /** The last JSON line, since login shells may print banners first. */
@@ -352,8 +360,20 @@ export class SshComputers {
   async connect(
     target: string,
     deviceName: string,
-    pair: (url: string, code: string, deviceName: string) => Promise<{ token: string }>,
-  ): Promise<{ token: string; url: string; route: SshRoute; release: (id: string) => void; discard: () => void }> {
+    pair: (
+      url: string,
+      code: string,
+      deviceName: string,
+      sealKey?: string,
+    ) => Promise<{ token: string; deviceId?: string; sealKey?: string }>,
+  ): Promise<{
+    token: string
+    identity: PairedIdentity
+    url: string
+    route: SshRoute
+    release: (id: string) => void
+    discard: () => void
+  }> {
     const safe = parseSshTarget(target)
     const report = await this.provision(safe, 'pair')
     if (!report.code || !report.listening) throw new Error(`${safe} did not create a pairing code`)
@@ -362,9 +382,12 @@ export class SshComputers {
     const port = await this.open(pending, safe, remote)
     const url = `http://127.0.0.1:${port}`
     try {
-      const { token } = await pair(url, report.code, deviceName)
+      // SSH already proved this computer, so the key it names is the host's own.
+      const key = report.links?.[0] ? parsePairInput(report.links[0]).key : undefined
+      const { token, deviceId, sealKey } = await pair(url, report.code, deviceName, ...(key ? [key] : []))
       return {
         token,
+        identity: { ...(deviceId ? { deviceId } : {}), ...(sealKey ? { sealKey } : {}) },
         url,
         route: { target: safe, remote },
         release: (id) => this.rename(pending, id),
@@ -390,6 +413,7 @@ export class SshComputers {
     const live = this.tunnels.get(id)
     if (live && !live.stopped && live.child?.exitCode === null && (await accepts(live.port))) return
     const report = await this.provision(saved.ssh.target, 'ensure')
+    if (isSealKey(report.sealKey)) this.servers.learnSealKey(id, report.sealKey)
     const port = await this.open(
       id,
       saved.ssh.target,

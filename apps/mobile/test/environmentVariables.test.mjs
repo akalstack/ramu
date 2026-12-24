@@ -17,7 +17,11 @@ function load(file, mocks) {
   runInNewContext(code, { module, exports: module.exports, require: (id) => mocks[id] ?? require(id) })
   return module.exports
 }
-const environment = load('../../../packages/shared/src/providers/environment.ts', { './providers': providers })
+const claudeCredentials = load('../../../packages/shared/src/providers/claudeCredentials.ts', {})
+const environment = load('../../../packages/shared/src/providers/environment.ts', {
+  './claudeCredentials': claudeCredentials,
+  './providers': providers,
+})
 const { environmentScopes, maskedValue, putVariable, removeVariable, variableProblem } = load(
   '../src/runtime/environmentVariables.ts',
   {

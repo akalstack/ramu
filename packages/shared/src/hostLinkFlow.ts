@@ -10,6 +10,7 @@ import {
   type KnownPeerHost,
   type LinkTarget,
 } from './hostLinks'
+import { encodePairLink } from '@ramu/contracts'
 import type { ListedHostInfo } from './account'
 import type { AgentHostSummary, NetworkDevice, NetworkStatus, PairingOffer } from './types'
 
@@ -113,7 +114,17 @@ export async function linkDirection({
     for (const address of addresses) {
       stopIfCancelled()
       try {
-        return await call<AgentHostSummary[]>(from.id, 'network.addAgentHost', address, offer.code, to.name)
+        const add = (target: string) =>
+          call<AgentHostSummary[]>(from.id, 'network.addAgentHost', target, offer.code, to.name)
+        if (!offer.sealKey) return await add(address)
+        // The link carries the host's key, so the code and every call after it travel sealed from any address.
+        return await add(
+          encodePairLink({ url: address, code: offer.code, expiresAt: offer.expiresAt, key: offer.sealKey }),
+        ).catch((error: unknown) => {
+          // A host from before links worked here reads only an address, and says so before using the code.
+          if (!/Enter the host.s address/i.test(error instanceof Error ? error.message : '')) throw error
+          return add(address)
+        })
       } catch (error) {
         // An address that does not answer leaves the code unused, so the next one may still work.
         if (!isOfflineError(error)) throw about(from.name, error)

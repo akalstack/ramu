@@ -170,6 +170,41 @@ export function resolveStep(step: FallbackStep, catalogs: ProviderCatalog[]): Fa
   }
 }
 
+/**
+ * The subscription login a thread uses on each provider: the only one a usage limit may bring it back to. A login billed
+ * per use is never kept, since those may take over at any time.
+ */
+export type ThreadLogins = Partial<Record<AgentProvider, string>>
+
+/**
+ * The logins kept after one change of a thread's settings. The first login seen on a provider is kept; only a change the
+ * person made (or one that followed from it, such as turning a login off) replaces it, never a usage limit's move.
+ */
+export function keepLogins(
+  kept: ThreadLogins,
+  change: {
+    previous?: Pick<AgentSettings, 'provider' | 'accountId'>
+    settings: Pick<AgentSettings, 'provider' | 'accountId'>
+    limitMove?: boolean
+  },
+  apiKeyLogins: ReadonlySet<string>,
+): ThreadLogins {
+  const logins = { ...kept }
+  const keep = ({ provider, accountId }: Pick<AgentSettings, 'provider' | 'accountId'>, replace: boolean) => {
+    if (apiKeyLogins.has(accountKey(provider, accountId))) return
+    if (replace || !logins[provider]) logins[provider] = accountId || 'default'
+  }
+  const { previous, settings, limitMove } = change
+  if (previous) keep(previous, false)
+  keep(
+    settings,
+    !limitMove &&
+      !!previous &&
+      accountKey(previous.provider, previous.accountId) !== accountKey(settings.provider, settings.accountId),
+  )
+  return logins
+}
+
 export interface RouteContext {
   usage: UsageReading[]
   catalogs: ProviderCatalog[]
@@ -188,6 +223,8 @@ export interface RouteContext {
   blocked?: ReadonlySet<AgentProvider>
   /** The login the chat runs on now; a step on the same provider stays on it unless another login runs on an API key. */
   from?: { provider: AgentProvider; accountId?: string; model?: string }
+  /** The thread's own login on each provider it has used. */
+  logins?: ThreadLogins
 }
 
 /** A step to move to. `pinned`: its row of the fallback order names the login. */
@@ -204,17 +241,28 @@ export const namesLogins = (order: FallbackStep[], provider: AgentProvider): boo
   order.some((step) => step.provider === provider && !!step.accountId)
 
 /**
- * The logins a step on `provider` may start on without the person choosing: their own login for it (the chat's when it
- * stays on its provider, otherwise the first enabled one) and any that runs on an API key. Moving to another
+ * The subscription logins a step on `provider` may take without the person choosing. A thread staying on its provider
+ * keeps its login (and, from a login billed per use, may go back to its own). One coming from another provider goes back
+ * only to the login it used there, even when that one is off or at its limit; a provider it has never used starts on the
+ * first login.
+ */
+function ownLogins(provider: AgentProvider, context: RouteContext): ReadonlySet<string> {
+  const order = providerAccountOrder(context.accounts?.configuration, provider)
+  const kept = context.logins?.[provider]
+  if (context.from?.provider !== provider) return new Set([kept ?? order[0]!])
+  const current = context.from.accountId || order[0]!
+  return new Set(kept && context.apiKeyLogins?.has(accountKey(provider, current)) ? [current, kept] : [current])
+}
+
+/**
+ * The logins a step on `provider` may start on: the thread's own and any that runs on an API key. Moving to another
  * subscription because one is limited works around the plan's limit; see `nextAccount`.
  */
 function automaticAccounts(provider: AgentProvider, context: RouteContext): string[] {
-  const order = providerAccountOrder(context.accounts?.configuration, provider)
-  const current = context.from?.provider === provider ? context.from.accountId || 'default' : undefined
-  const own = current && order.includes(current) ? current : order[0]
-  return order.filter((id) => {
+  const own = ownLogins(provider, context)
+  return providerAccountOrder(context.accounts?.configuration, provider).filter((id) => {
     const key = accountKey(provider, id)
-    return !context.signedOut?.has(key) && (id === own || context.apiKeyLogins?.has(key))
+    return !context.signedOut?.has(key) && (own.has(id) || context.apiKeyLogins?.has(key))
   })
 }
 
@@ -260,11 +308,12 @@ export function fallbackRowState(entry: FallbackStep, context: RouteContext): Fa
     // Turned off or removed since the row was saved.
     if (configuration && !providerAccountOrder(configuration, step.provider).includes(account)) return { state: 'off' }
     if (context.signedOut?.has(key)) return { state: 'signed-out' }
-    const own = from?.accountId || providerAccountOrder(configuration, step.provider)[0] || 'default'
     // A row is a choice of order, not leave to work around a limit: another subscription stays the person's to pick
     // (see `nextAccount`), so only the login a model would start on anyway, or one billed per use, is taken.
-    if (account !== own && !context.apiKeyLogins?.has(key)) return { state: 'subscription' }
-    if (ownModel && own === account) return { state: 'current' }
+    if (!ownLogins(step.provider, context).has(account) && !context.apiKeyLogins?.has(key))
+      return { state: 'subscription' }
+    if (ownModel && account === (from.accountId || providerAccountOrder(configuration, step.provider)[0]))
+      return { state: 'current' }
     const readings = readingsOf(account)
     if (context.attempted?.has(rowKey(step)) || over(readings)) return limitedState(readings, step, context, now)
     return { state: 'ready', step: { ...step, pinned: true } }
@@ -277,7 +326,14 @@ export function fallbackRowState(entry: FallbackStep, context: RouteContext): Fa
   }
   if (ownModel && context.attempted?.has(stepKey(step))) return { state: 'current' }
   const logins = automaticAccounts(step.provider, context)
-  if (!logins.length) return { state: 'signed-out' }
+  if (!logins.length) {
+    const signedOut = (id: string) => !!context.signedOut?.has(accountKey(step.provider, id))
+    // Its own login is off or removed and the rest are subscriptions, or every one that could take over is signed out.
+    return [...ownLogins(step.provider, context)].some(signedOut) ||
+      providerAccountOrder(configuration, step.provider).every(signedOut)
+      ? { state: 'signed-out' }
+      : { state: 'subscription' }
+  }
   const accountId = context.attempted?.has(stepKey(step)) ? undefined : logins.find((login) => !over(readingsOf(login)))
   if (accountId) return { state: 'ready', step: { ...step, accountId } }
   // The first login to have room again takes it.

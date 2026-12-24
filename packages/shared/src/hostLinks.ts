@@ -151,6 +151,7 @@ export function peerReachability(status: string | undefined): PeerReachability {
   if (status === 'hostOutdated' || status === 'appOutdated') return 'needs-update'
   if (
     status === 'offline' ||
+    status === 'keyMissing' ||
     status === 'connecting' ||
     status === 'paused' ||
     status === 'rejected' ||

@@ -64,6 +64,8 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   )
   // Loaded before threads resume; a locked credential store is reported in Settings and retried there.
   void environment.load().catch(() => {})
+  // A host built without the agent service (a test of the handlers) has no thread to tell.
+  if (agents) agents.takeHeldClaudeTokens = () => environment.takeHeldNotice()
   const apiKeys = new ProviderApiKeyStore(
     (key, fallback) => workspace.getAppState(key, fallback),
     (key, value) => workspace.setAppState(key, value),

@@ -152,7 +152,6 @@ export function NearbyHosts({
                     <span className="block truncate text-body font-medium">{host.label}</span>
                     <span className="block truncate text-caption text-muted-foreground">
                       {route ? shown(route.url) : ''}
-                      {host.scheme === 'http' ? ` · ${t('Not encrypted')}` : ''}
                       {host.pairedHostId ? ` · ${t('Already paired')}` : ''}
                     </span>
                   </span>

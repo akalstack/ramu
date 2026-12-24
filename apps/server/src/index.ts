@@ -244,7 +244,7 @@ import {
 } from './remote/access'
 import { PermissionRequests } from './remote/permissionRequests'
 import { DeviceChanges, RemoteDeviceManagement, othersOf } from './remote/deviceManagement'
-import { deviceChangeText } from '@ramu/shared/deviceChanges'
+import { deviceChangeText, deviceRefusalText } from '@ramu/shared/deviceChanges'
 import { translate } from '@ramu/shared/i18n'
 import { PairBackInvites } from './remote/pairBackInvites'
 import { deviceOsSchema, readHostOs } from './remote/hostOs'
@@ -493,7 +493,7 @@ const pairBackInvites = new PairBackInvites(Date.now, (invites) => {
 const remoteAccess = new RemoteAccess({
   devices,
   hostId,
-  sealedOnly: () => network.sealedOnly === true,
+  pairingOpen: () => network.discoverable || pairingOpen(),
   sealKey: sealKeys.publicKey,
   pairing: pairingRequests,
   paired: () => syncDiscovery(),
@@ -2971,6 +2971,7 @@ const account: AccountService = new AccountService({
 })
 account.start()
 resources.accountEndedAt = () => account.endedAt()
+resources.accountEndedByCopy = () => account.endedByCopy()
 ramuLink = new LinkClient({
   hostId,
   hostName: () => hostNames.display(),
@@ -3235,6 +3236,7 @@ const historyTrim = new HistoryTrim(db, {
   },
   learningOff: () => learning.preferences().learning === 'off',
   removeAttachment: (id) => attachmentStore.remove(id),
+  removingMessages: (sessionId) => agents.keepLoginRecord(sessionId),
   rewound: (sessionId) => agents.historyTrimmed(sessionId),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
@@ -3994,6 +3996,8 @@ async function performInvoke(
       access: accessOf(device),
       os: hostOs,
       ...(network.enabled ? { listening: `${network.host}:${network.port}`, tls: Boolean(config.tls) } : {}),
+      // For this computer's own command, which SSH runs here: whoever reads it is already signed in to this computer.
+      ...(!device && sealKeys.publicKey() ? { sealKey: sealKeys.publicKey()! } : {}),
     }
   // A paired phone may see how this host is reached from anywhere and turn on Ramu Link, and manage the devices paired
   // here (each with the settings permission); how the host is reached and what each device may do stay on the host.
@@ -4059,7 +4063,8 @@ async function performInvoke(
 const handle = () => async (req: import('node:http').IncomingMessage, res: ServerResponse) => {
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
-    if (serveAttachmentStream(req, res, attachmentStore)) return
+    // From outside, whoever carries it could read the address and the file, so apps ask for files over their sealed connection.
+    if (!clientAddress(req, publicTunnel()).tunneled && serveAttachmentStream(req, res, attachmentStore)) return
     if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
@@ -4967,7 +4972,7 @@ function networkStatus() {
     port: network.port,
     source: config.listen ? ('command-line' as const) : ('settings' as const),
     tls: Boolean(config.tls),
-    sealedOnly: network.sealedOnly === true,
+    sealedOnly: true,
     error: remoteError,
     errorHolder: remoteHolder,
     addresses: localAddresses(),
@@ -4993,6 +4998,11 @@ devices.agentsPaired = () => {
   // The earlier agent pairing it replaced must not keep an open connection.
   dropRevoked()
   send('agentHosts:changed', null)
+}
+devices.turnedAway = (device) => {
+  if (device.refused) console.log(translate('en', deviceRefusalText(device.refused), { 0: device.name }))
+  // The device lists on this host and its paired phones show it at once.
+  send('device:permissions', {})
 }
 /** Ends what lets another host's agents start threads here, and what they asked for. */
 function revokeIncoming(deviceId: string) {
@@ -5072,7 +5082,7 @@ async function networkMethod(method: string, args: unknown[]) {
   if (method === 'network.agentHosts') return agentHostsList()
   if (method === 'network.addAgentHost') {
     const [address, code, name] = z
-      .tuple([z.string().min(1).max(500), z.string().min(1).max(40), z.string().max(80).optional()])
+      .tuple([z.string().min(1).max(4096), z.string().max(40), z.string().max(80).optional()])
       .parse(args)
     await agentHosts.add(address, code, name)
     return agentHostsList()
@@ -5126,7 +5136,6 @@ async function networkMethod(method: string, args: unknown[]) {
             discoverable: input.discoverable ?? network.discoverable,
             publicUrl: input.publicUrl === undefined ? network.publicUrl : input.publicUrl,
             tunnel: input.tunnel === undefined ? network.tunnel : input.tunnel,
-            sealedOnly: (input as { sealedOnly?: unknown }).sealedOnly ?? network.sealedOnly,
           }
         : args[0],
       Boolean(config.tls),

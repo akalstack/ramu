@@ -10,9 +10,16 @@ export const deviceProofKey = (token: string): string => bytesToHex(sha256(utf8T
 export const hostProof = (key: string, hostId: string, challenge: string): string =>
   bytesToHex(hmac(sha256, utf8ToBytes(key), utf8ToBytes(`ramu-host-proof:1:${hostId}:${challenge}`)))
 
+/**
+ * The host's word for the key it seals with, in the same exchange. The identity proof does not name that key, so
+ * whoever relays the answer could put its own in; without this proof a key in the answer is ignored.
+ */
+export const hostSealProof = (key: string, hostId: string, challenge: string, sealKey: string): string =>
+  bytesToHex(hmac(sha256, utf8ToBytes(key), utf8ToBytes(`ramu-host-seal:1:${hostId}:${challenge}:${sealKey}`)))
+
 /** Constant-time comparison of a host's answer with the one this device expects. */
-export function verifyHostProof(key: string, hostId: string, challenge: string, proof: string): boolean {
-  const expected = hostProof(key, hostId, challenge)
+function sameProof(expected: string, proof: unknown): boolean {
+  if (typeof proof !== 'string') return false
   if (proof.length !== expected.length) return false
   let difference = 0
   for (let index = 0; index < expected.length; index++)
@@ -22,7 +29,7 @@ export function verifyHostProof(key: string, hostId: string, challenge: string, 
 
 export type HostVerification =
   /** `routes` are other addresses the host named in this same proven answer; each still has to prove itself before use. */
-  | { state: 'verified'; hostId: string; routes: string[]; sealKey?: string }
+  | { state: 'verified'; hostId: string; routes: string[]; sealKey?: string; sealedOnly?: boolean }
   /** The address answered, but not as the host this device paired with: do not send it the credential. */
   | { state: 'mismatch' }
   /** Continuity cannot be proven, so pairing again is explicit. */
@@ -66,6 +73,8 @@ export async function verifyHost(input: {
     alternates?: unknown
     routes?: unknown
     sealKey?: unknown
+    sealProofs?: unknown
+    sealedOnly?: unknown
   }
   try {
     body = (await response.json()) as typeof body
@@ -77,18 +86,23 @@ export async function verifyHost(input: {
   const key = deviceProofKey(input.token)
   // A host answers for the current token and, while one is pending, a renewed one; whichever this device holds proves it.
   const proofs = [body.proof, ...(Array.isArray(body.alternates) ? body.alternates.slice(0, 3) : [])]
-  if (
-    !proofs.some(
-      (proof) => typeof proof === 'string' && verifyHostProof(key, body.hostId as string, input.challenge, proof),
-    )
-  )
-    return { state: 'mismatch' }
+  const expected = hostProof(key, body.hostId, input.challenge)
+  if (!proofs.some((proof) => sameProof(expected, proof))) return { state: 'mismatch' }
+  const sealKey =
+    typeof body.sealKey === 'string' && /^[0-9a-f]{64}$/.test(body.sealKey) && Array.isArray(body.sealProofs)
+      ? body.sealKey
+      : null
+  const expectedSeal = sealKey && hostSealProof(key, body.hostId, input.challenge, sealKey)
+  const sealProven =
+    expectedSeal && (body.sealProofs as unknown[]).slice(0, 4).some((proof) => sameProof(expectedSeal, proof))
   return {
     state: 'verified',
     hostId: body.hostId,
     routes: learnedRoutes(body.routes),
     // For the caller to keep only when this address is on the person's own network (`onOwnNetwork`).
-    ...(typeof body.sealKey === 'string' && /^[0-9a-f]{64}$/.test(body.sealKey) ? { sealKey: body.sealKey } : {}),
+    ...(sealProven ? { sealKey } : {}),
+    // From here the host takes nothing unsealed, so a device without its key keeps its token to itself.
+    ...(body.sealedOnly === true ? { sealedOnly: true } : {}),
   }
 }
 

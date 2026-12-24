@@ -24,6 +24,7 @@ import Reanimated, {
   Easing as ReEasing,
   Extrapolation,
   interpolate,
+  LinearTransition,
   makeMutable,
   useAnimatedStyle,
   useSharedValue,
@@ -428,8 +429,12 @@ export function Disclosure({
   )
 }
 
-/** Keeps its child mounted while it fades and scales out, so floating buttons and toasts leave as smoothly as they arrive. */
-/** `fade={false}` scales only: iOS liquid glass draws nothing under a parent whose opacity is animating. */
+/**
+ * Keeps its child mounted while it fades and scales out, so floating buttons and toasts leave as smoothly as they
+ * arrive. It goes on drawing what it showed last, so a caller may drop the content in the same render that hides it.
+ * Beside others in a row it slides to its new place as one of them comes or goes. All of it runs on the UI thread.
+ * `fade={false}` scales only: iOS liquid glass draws nothing under a parent whose opacity is animating.
+ */
 export function Presence({
   visible,
   children,
@@ -444,6 +449,8 @@ export function Presence({
   const reduced = useReducedMotion()
   const [mounted, setMounted] = useState(visible)
   const progress = useSharedValue(visible ? 1 : 0)
+  const shown = useRef(children)
+  if (visible) shown.current = children
   useEffect(() => {
     if (visible) setMounted(true)
     // From wherever it is: shown again while leaving, it turns around instead of restarting.
@@ -462,8 +469,15 @@ export function Presence({
   }))
   if (!mounted) return null
   return (
-    <Reanimated.View pointerEvents={visible ? 'box-none' : 'none'} style={[style, animated]}>
-      {children}
+    // The move and the scale are on their own views: a layout transition and an animated style on one view fight.
+    <Reanimated.View
+      layout={reduced ? undefined : LinearTransition.duration(EXIT_MS)}
+      pointerEvents={visible ? 'box-none' : 'none'}
+      style={style}
+    >
+      <Reanimated.View pointerEvents="box-none" style={animated}>
+        {shown.current}
+      </Reanimated.View>
     </Reanimated.View>
   )
 }

@@ -33,3 +33,12 @@ test('a chat’s details sheet reads as a chat and lists the threads it started,
   assert.match(groups, /say\('Done \(\{0\}\)', \{ 0: done\.length \}\)/)
   assert.match(groups, /trailing=\{<LifecycleChip chat=\{other\} \/>\}/)
 })
+
+test('a thread with held messages says why, and Resume there sends them', () => {
+  const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
+  assert.match(read('components/ThreadInfo.tsx'), /action === 'resume-queue'[\s\S]{0,200}'agent\.resumeQueue'/)
+  assert.match(read('components/Composer.tsx'), /say\('Queue paused · you stopped this thread'\)/)
+  assert.match(read('app/chat/[id]/index.tsx'), /queueStopped=\{chat\.queueStopped\}/)
+  assert.match(read('components/ThreadActivity.tsx'), /stopped=\{chat\.queueStopped\}/)
+  assert.match(read('runtime/transcript.ts'), /'Messages resumed by “\{0\}”\.'/)
+})

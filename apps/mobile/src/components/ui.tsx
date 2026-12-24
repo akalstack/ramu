@@ -1088,6 +1088,7 @@ export function ConnectionDot({ status, size = 8 }: { status: ComputerStatus; si
     paused: c.text3,
     hostOutdated: c.need,
     appOutdated: c.need,
+    keyMissing: c.need,
   }[status]
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
 }

@@ -47,7 +47,9 @@ export class SavedCredential<T extends { token: string }> {
     if (this.cached !== undefined) return this.cached
     const index = this.index()
     if (!index.reference) return (this.cached = null)
-    return (this.cached = JSON.parse(await this.credentials.read(this.scope(index), index.reference)) as T)
+    const value = JSON.parse(await this.credentials.read(this.scope(index), index.reference)) as T
+    // Saved, replaced or removed while this read waited: that is the newer word.
+    return this.cached !== undefined ? this.cached : (this.cached = value)
   }
 
   async save(value: T): Promise<void> {
@@ -62,6 +64,17 @@ export class SavedCredential<T extends { token: string }> {
     })
     this.cached = value
     if (index.reference) await this.credentials.remove(this.scope(index), index.reference).catch(() => {})
+  }
+
+  /**
+   * Replaces the saved value in place and resolves once the store has it. Ordinary state does not change, so a crash
+   * or power loss cannot leave it pointing at another value.
+   */
+  async update(value: T): Promise<void> {
+    const index = this.index()
+    if (!index.reference) throw new Error('There is no saved credential to replace.')
+    await this.credentials.update(this.scope(index), index.reference, JSON.stringify(value))
+    this.cached = value
   }
 
   async remove(): Promise<void> {

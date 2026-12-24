@@ -221,3 +221,43 @@ it('keeps the single-account calls working beside the new ones: they save and re
       .success,
   ).toBe(false)
 })
+
+it('a slow read of a saved credential never brings back the one replaced meanwhile', async () => {
+  const state = new Map<string, unknown>()
+  const vault = new Map<string, string>()
+  let slow: Promise<void> | null = null
+  const credentials = new HostCredentialStore(async (_service, key) => ({
+    setPassword: async (value) => void vault.set(key, value),
+    getPassword: async () => {
+      const value = vault.get(key) ?? null
+      const wait = slow
+      slow = null
+      await wait
+      return value
+    },
+    deletePassword: async () => vault.delete(key),
+  }))
+  const open = () =>
+    new SavedCredential<{ token: string }>(
+      { key: 'k', connectionId: 'k' },
+      (key, fallback) => (state.get(key) as typeof fallback) ?? fallback,
+      (key, value) => void state.set(key, value),
+      credentials,
+    )
+  await open().save({ token: 'old' })
+  for (const [change, after] of [
+    [(saved: ReturnType<typeof open>) => saved.update({ token: 'new' }), { token: 'new' }],
+    [(saved: ReturnType<typeof open>) => saved.remove(), null],
+  ] as const) {
+    // As after a restart, with nothing read yet.
+    const saved = open()
+    let answer = () => {}
+    slow = new Promise((resolve) => (answer = resolve))
+    const late = saved.read()
+    await Promise.resolve()
+    await change(saved)
+    answer()
+    expect(await late).toEqual(after)
+    expect(await saved.read()).toEqual(after)
+  }
+})

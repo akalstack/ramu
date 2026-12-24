@@ -57,6 +57,8 @@ Opening a pull request shows its title, its [status](#pull-request-status), auth
 
 On the desktop, clicking a pull request link anywhere in Ramu opens it on this page, and tapping one in a thread on the phone opens its pull request view. **Settings → Browser → Pull request links** can open the service instead; right-click offers the other.
 
+A thread's own pull request opens beside its conversation instead, as a tab of the thread's panel: from its row in the thread summary, **Open PR** in the header, a link or chip to it in the thread, a review drafted on it, the row shown after creating it, and **Pull requests…** in its menu. Pressing it again goes to the same tab. **More actions → Open in Pull requests** in the tab shows it on the page. One whose repository the thread doesn't have opens on the page straight away.
+
 A thread is linked to the pull requests it works on. Right-click the thread and choose **Pull requests…** to link or remove one. Agents use `pull_request_link` and `pull_request_unlink`. A connected deploy platform such as Vercel or Netlify ([Deploying an app](deploy.md)) reports its preview as a check.
 
 #### Pull request status

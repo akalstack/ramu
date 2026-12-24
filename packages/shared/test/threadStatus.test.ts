@@ -17,6 +17,7 @@ import {
   type ThreadStatus,
 } from '../src/chat/threadStatus'
 import type { Task } from '../src/types/workspace'
+import { lifecycleChip, nextAction, NEXT_ACTION_LABELS, threadLifecycle } from '../src/chat/threadLifecycle'
 
 const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
   status: 'idle' as never,
@@ -145,8 +146,8 @@ describe('threadStatus', () => {
     expect(threadStatus(task(held), true)).toMatchObject({ kind: 'paused' })
     const pullRequest = { number: 1, state: 'open', url: 'u', stage: 'checks-failing' } as Task['pullRequest']
     expect(threadStatus(task({ ...held, pullRequest }), false)).toMatchObject({ short: 'Paused' })
-    // Stopped, failed, working and done keep their own words.
-    expect(threadStatus(task({ ...held, executionState: 'stopped' }), false)).toMatchObject({ kind: 'stopped' })
+    expect(threadStatus(task({ ...held, executionState: 'stopped' }), false)).toMatchObject({ kind: 'paused' })
+    // Failed, working and done keep their own words.
     expect(threadStatus(task({ ...held, status: 'failed' }), false)).toMatchObject({ kind: 'failed' })
     expect(threadStatus(task({ ...held, status: 'running' }), false)).toMatchObject({ kind: 'working' })
     expect(threadStatus(task({ ...held, doneAt: 1 }), false)).toBeNull()
@@ -494,4 +495,35 @@ describe('a thread waiting on remote work', () => {
     expect(threadStatus(waiting(1000), false, null, 1000 + 75 * 60_000)?.values).toEqual({ 0: '1h 15m' })
     expect(threadStatus(waiting(), false, null, 5000)).toMatchObject({ kind: 'waiting', short: 'Waiting for CI' })
   })
+})
+
+describe('a thread with paused messages', () => {
+  const held = { queueHeld: true, queueStopped: true, executionState: 'stopped' as const }
+
+  it('reads as paused and why, not as waiting for room, a turn or another thread', () => {
+    for (const patch of [
+      held,
+      { ...held, hold: { kind: 'room' as const, host: 'mac' as const, position: 1 } },
+      { ...held, waitsOn: { threadId: 'a', title: 'A' } },
+    ])
+      expect(threadStatus(task(patch), false, { status: 'paused', pausedBy: 'user' })).toMatchObject({
+        kind: 'paused',
+        full: 'Messages paused: you stopped this thread',
+      })
+  })
+
+  it('leaves the reason out when no Stop paused it, and keeps a running turn as working', () => {
+    expect(threadStatus(task({ ...held, queueStopped: false }), false)).toMatchObject({
+      full: 'Queued messages paused',
+    })
+    expect(threadStatus(task({ ...held, status: 'running' }), false)).toMatchObject({ kind: 'working' })
+  })
+})
+
+it('says why on the details chip, and offers to resume the messages rather than a goal', () => {
+  const lifecycle = threadLifecycle(task({ queueHeld: true, queueStopped: true, executionState: 'stopped' }))
+  expect(lifecycleChip(lifecycle).label).toBe('Messages paused: you stopped this thread')
+  expect(lifecycleChip(threadLifecycle(task({ queueHeld: true }))).label).toBe('Messages paused')
+  expect(nextAction(lifecycle, false)).toBe('resume-queue')
+  expect(NEXT_ACTION_LABELS['resume-queue']).toBe('Resume messages')
 })

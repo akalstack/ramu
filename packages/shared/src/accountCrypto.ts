@@ -289,7 +289,13 @@ export const toBase64 = (bytes: Uint8Array): string => {
   return btoa(binary)
 }
 
-export const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(text)
+  // A plain loop: a callback for each byte is many times slower, which whole files read in parts would feel.
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  return bytes
+}
 
 /** A theme picture's id: the SHA-256 of its bytes, so the same picture is one file wherever it is kept. */
 export const pictureId = (bytes: Uint8Array): string => bytesToHex(sha256(bytes))

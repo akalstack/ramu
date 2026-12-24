@@ -86,7 +86,7 @@ export const pairCommand = leaf('pair', {
     console.log(`\nOr open this link on a device that has Ramu:\n  ${links[0]}`)
     if (browserLink) console.log(`\nOr open this link in a browser, with nothing to install:\n  ${browserLink}`)
     console.log(
-      `\nOn that device, send the code to <address>/pair, which returns its own token:\n  curl -s -X POST <address>/pair -H 'Content-Type: application/json' -d '{"code":"${code}","name":"My laptop"}'`,
+      `\nA script on this host’s own network can send the code to <address>/pair, which returns its own token:\n  curl -s -X POST <address>/pair -H 'Content-Type: application/json' -d '{"code":"${code}","name":"My laptop"}'`,
     )
     if (running && interactive()) await answerNearby(offerId, args.role)
   },

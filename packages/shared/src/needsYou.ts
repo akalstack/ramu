@@ -310,6 +310,8 @@ export interface NeedsYouAccountEnded {
   computerId: string
   /** When the account signed the host out. */
   at: number
+  /** Another copy of the sign-in had renewed it. */
+  byCopy?: boolean
 }
 
 /** A host whose processor stays busy; `title` names the thread that keeps it busy, when one does, as the device knows it. */

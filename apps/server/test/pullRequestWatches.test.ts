@@ -101,6 +101,7 @@ beforeEach(() => {
     list: () => [session],
     get: () => session,
     queuePaused: () => paused,
+    pausedMessages: () => null,
     queued: () =>
       (queued() as Array<{ id: string; messageId?: string }>).map((entry) => ({
         ...entry,

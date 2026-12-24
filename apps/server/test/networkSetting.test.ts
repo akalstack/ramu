@@ -104,3 +104,11 @@ it('lists this host’s addresses without loopback or link-local', () => {
     expect(entry.address).not.toMatch(/^127\.|^fe80:|^169\.254\./i)
   }
 })
+
+it('ignores the encryption choice an earlier Ramu saved, on or off', () => {
+  for (const sealedOnly of [true, false]) {
+    const path = file()
+    writeFileSync(path, JSON.stringify({ ...on, sealedOnly }))
+    expect(readNetworkSetting(path, false)).toEqual(on)
+  }
+})

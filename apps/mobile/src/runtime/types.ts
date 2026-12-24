@@ -6,9 +6,11 @@ import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Ta
 /**
  * `paused`: the person turned this connection off; nothing connects or retries until it is turned on again.
  * `hostOutdated`: the host runs an older Ramu and is reached only to update it. `appOutdated`: the host runs a newer
- * Ramu, so this app has to be updated to connect.
+ * Ramu, so this app has to be updated to connect. `keyMissing`: reached only from outside its network, where it takes
+ * only encrypted connections, and this phone never got its key; looked for again when the network changes.
  */
-export type ComputerStatus = 'online' | 'connecting' | 'offline' | 'revoked' | 'paused' | 'hostOutdated' | 'appOutdated'
+export type ComputerStatus =
+  'online' | 'connecting' | 'offline' | 'revoked' | 'paused' | 'hostOutdated' | 'appOutdated' | 'keyMissing'
 
 export interface Computer {
   id: string
@@ -452,6 +454,8 @@ export interface Chat extends Task {
   queue: QueuedMessage[]
   /** The host holds queued messages until resumed (after a stop or an error), as on the desktop. */
   queuePaused?: boolean
+  /** The person's Stop is what paused it. */
+  queueStopped?: boolean
   goal: ChatGoal | null
   /** How far its transcript was when the phone last read it (`transcriptMark`); absent until read, and from older hosts. */
   readMark?: string

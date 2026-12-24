@@ -1,8 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { forgetHostSocket, runtimeInvoke, runtimePair, runtimeRenew } from '@ramu/client-runtime'
+import { fetchHost, forgetHostSocket, runtimeInvoke, runtimePair, runtimeRenew } from '@ramu/client-runtime'
+import { findPairLink, parsePairInput } from '@ramu/contracts'
 import type { ListedHostInfo } from '@ramu/shared/account'
 import { findLinkedHost, normalizeHostName } from '@ramu/shared/hostLinks'
+import { verifyHost } from '@ramu/shared/hostProof'
 import { requestPairing } from '@ramu/shared/pairRequest'
+import { onOwnNetwork } from '@ramu/shared/sealed'
 import type { AgentHostSummary } from '@ramu/shared/types'
 import { HostCredentialStore, type HostCredentialScope } from '../credentials/store'
 import type { Workspace } from '../workspace/workspace'
@@ -27,7 +30,9 @@ interface AgentHost {
   listedId?: string
   /** Its durable id, from the pairing or, for an older pairing, from what it said since. */
   hostId?: string
-  /** That host turned this link away since: its pairing was removed there. */
+  /** That host's key: every call to it is sealed to this, and never falls back. Absent until it is known. */
+  sealKey?: string
+  /** That host turned this link away since: its pairing was removed there, or it needs a key this host never got. */
   refused?: true
 }
 
@@ -43,8 +48,18 @@ const ACCOUNT_LINK_MS = 6 * 60_000
 /** How long an agent's own call waits for that answer before it is told the number to have approved. */
 const AGENT_WAIT_MS = 20_000
 
+/** How often a host whose key is not known is asked for it, while calls to it work without. */
+const KEY_RETRY_MS = 10 * 60_000
+
 const NAME_MAX = 80
 const FORMER_NAMES_KEPT = 5
+
+const endpointOf = (host: Pick<AgentHost, 'address' | 'sealKey'>, token: string) => ({
+  kind: 'http' as const,
+  url: host.address,
+  token,
+  ...(host.sealKey ? { sealKey: host.sealKey } : {}),
+})
 
 interface Index {
   /** Scopes this host's credentials; created once. */
@@ -172,7 +187,7 @@ export class AgentHostService {
   /** Closes the connection still open with a link's token, then drops the token itself. */
   private async dropCredential(index: Index, host: AgentHost) {
     const token = await this.credentials.read(this.scope(index, host), host.credential).catch(() => null)
-    if (token) forgetHostSocket({ kind: 'http', url: host.address, token })
+    if (token) forgetHostSocket(endpointOf(host, token))
     await this.credentials.remove(this.scope(index, host), host.credential).catch(() => {})
   }
 
@@ -212,7 +227,7 @@ export class AgentHostService {
       const host = index.hosts.find((entry) => entry.id === id)
       if (!host) return
       const token = await this.credentials.read(this.scope(index, host), host.credential)
-      const answer = await runtimeInvoke({ kind: 'http', url: host.address, token }, 'hostThreads.projects', [], {
+      const answer = await runtimeInvoke(endpointOf(host, token), 'hostThreads.projects', [], {
         timeoutMs: 5_000,
       })
       if (answer && typeof answer === 'object') {
@@ -226,10 +241,14 @@ export class AgentHostService {
   }
 
   async add(address: string, code: string, name?: string): Promise<AgentHostSummary> {
-    const trimmed = address.trim()
+    // A pairing link brings the host's key, so the code is sealed to it from anywhere.
+    const link = findPairLink(address) ? parsePairInput(address) : null
+    const trimmed = link?.url ?? address.trim()
     if (!/^https?:\/\//i.test(trimmed)) throw new Error('Enter the host’s address, such as http://100.64.0.2:7788.')
+    const spoken = code.trim() || link?.code
+    if (!spoken) throw new Error('Enter the pairing code from ramu pair on that host.')
     const label = name?.trim().slice(0, 80) || new URL(trimmed).hostname
-    const paired = await runtimePair(trimmed, code.trim(), `${hostDisplayName()} (agents)`, 'host')
+    const paired = await runtimePair(trimmed, spoken, `${hostDisplayName()} (agents)`, 'host', link?.key)
     return this.save(
       {
         name: label,
@@ -237,6 +256,7 @@ export class AgentHostService {
         deviceId: paired.deviceId,
         expiresAt: paired.expiresAt ?? null,
         ...(paired.hostId ? { hostId: paired.hostId } : {}),
+        ...(paired.sealKey ? { sealKey: paired.sealKey } : {}),
       },
       paired.token,
     )
@@ -333,7 +353,7 @@ export class AgentHostService {
       // An older host paired this as a device instead. It is not used as one: it removes itself there.
       if (addresses[0])
         await runtimeInvoke(
-          { kind: 'http', url: addresses[0], token: paired.token },
+          endpointOf({ address: addresses[0], sealKey: paired.sealKey }, paired.token),
           'network.revoke',
           [paired.deviceId],
           { timeoutMs: 10_000 },
@@ -361,9 +381,85 @@ export class AgentHostService {
         expiresAt: paired.expiresAt ?? null,
         listedId: listed.id,
         hostId: paired.hostId,
+        ...(paired.sealKey ? { sealKey: paired.sealKey } : {}),
       },
       paired.token,
     )
+  }
+
+  private readonly keyAsked = new Map<string, number>()
+
+  /**
+   * The link with its host's key, asked for first when it is not known yet. The key is taken only from an address on
+   * this host's own network that proves itself, tried beside the saved one when that is a tunnel's. The token goes
+   * unsealed only to a host that just proved itself and did not say it takes nothing unsealed there.
+   */
+  private async sealed(host: AgentHost, token: string): Promise<AgentHost> {
+    if (host.sealKey) return host
+    const now = Date.now()
+    if (!host.refused && now - (this.keyAsked.get(host.id) ?? -Infinity) < KEY_RETRY_MS) return host
+    const ask = (address: string) =>
+      verifyHost({
+        fetch: fetchHost,
+        baseUrl: address,
+        deviceId: host.deviceId,
+        token,
+        ...(host.hostId ? { expectedHostId: host.hostId } : {}),
+        challenge: randomBytes(16).toString('hex'),
+        signal: AbortSignal.timeout(4000),
+      })
+    const first = await ask(host.address)
+    if (first.state === 'mismatch')
+      throw new Error(`Another host answers at the address of ${host.name}. Link it again; only a person can.`)
+    if (first.state === 'forgotten') {
+      this.setRefused(host.id, true)
+      throw this.notAccepted(host)
+    }
+    // Only a link from before hosts had an id is one whose host may be too old to prove itself.
+    if (first.state === 'unsupported' && !host.hostId) return host
+    if (first.state !== 'verified')
+      throw new Error(`${host.name} did not answer. Check that it is on and reachable, then try again.`)
+    for (const address of new Set([host.address, ...first.routes])) {
+      if (!onOwnNetwork(address)) continue
+      const answer = address === host.address ? first : await ask(address)
+      if (answer.state !== 'verified' || !answer.sealKey) continue
+      return this.keepKey(host, token, answer.sealKey)
+    }
+    if (first.sealedOnly) {
+      this.setRefused(host.id, true)
+      throw Object.assign(
+        new Error(
+          `${host.name} takes only encrypted connections from outside its network, and this link has no key for it. Link it again; only a person can.`,
+        ),
+        { status: 401 },
+      )
+    }
+    this.keyAsked.set(host.id, now)
+    return host
+  }
+
+  private notAccepted(host: AgentHost): Error {
+    return Object.assign(
+      new Error(`${host.name} no longer accepts this link. The person needs to link it again; only they can.`),
+      { status: 401 },
+    )
+  }
+
+  /** Keeps a link's first key, never another, and has its token replaced: until now it could be read on the way. */
+  private async keepKey(host: AgentHost, token: string, sealKey: string): Promise<AgentHost> {
+    const index = this.index()
+    const known = index.hosts.find((entry) => entry.id === host.id)
+    if (!known || known.credential !== host.credential) return host
+    if (known.sealKey) return known
+    forgetHostSocket(endpointOf(host, token))
+    const kept: AgentHost = { ...known, sealKey }
+    this.workspace.setAppState(KEY, {
+      ...index,
+      hosts: index.hosts.map((entry) => (entry.id === host.id ? kept : entry)),
+    })
+    await this.renewOne(kept).catch(() => {})
+    this.onChanged?.()
+    return this.index().hosts.find((entry) => entry.id === host.id) ?? kept
   }
 
   /** Records the durable id an added host reported for itself, for a pairing made before hosts sent it. */
@@ -389,19 +485,20 @@ export class AgentHostService {
   /** Calls a method the other host allows a host pairing to make. Its answers and refusals are returned as they are. */
   async invoke(id: string, method: string, args: unknown[], operationKey?: string): Promise<unknown> {
     const index = this.index()
-    const host = index.hosts.find((entry) => entry.id === id)
-    if (!host) throw new Error('That host is no longer added for agents.')
+    const saved = index.hosts.find((entry) => entry.id === id)
+    if (!saved) throw new Error('That host is no longer added for agents.')
+    const host = await this.sealed(saved, await this.credentials.read(this.scope(index, saved), saved.credential))
     const token = await this.credentials.read(this.scope(index, host), host.credential)
-    const answer = await runtimeInvoke({ kind: 'http', url: host.address, token }, method, args, {
+    const answer = await runtimeInvoke(endpointOf(host, token), method, args, {
       timeoutMs: 30_000,
       ...(operationKey ? { operationKey } : {}),
     }).catch((error: unknown) => {
-      if ((error as { status?: number } | null)?.status !== 401) throw error
+      const status = (error as { status?: number } | null)?.status
+      // The host was updated since it was last asked: ask again before the next call.
+      if (status === 426) this.keyAsked.delete(id)
+      if (status !== 401) throw error
       this.setRefused(id, true)
-      throw Object.assign(
-        new Error(`${host.name} no longer accepts this link. The person needs to link it again; only they can.`),
-        { status: 401 },
-      )
+      throw this.notAccepted(host)
     })
     this.setRefused(id, false)
     // The host names itself in its project list; an older host does not, and keeps the name it was added under.
@@ -415,21 +512,26 @@ export class AgentHostService {
     for (const host of this.index().hosts) {
       if (host.expiresAt === null || host.expiresAt - now > RENEW_BEFORE_MS) continue
       try {
-        const index = this.index()
-        const token = await this.credentials.read(this.scope(index, host), host.credential)
-        const renewed = await runtimeRenew(host.address, token)
-        if (!renewed) continue
-        await this.credentials.update(this.scope(index, host), host.credential, renewed.token)
-        const latest = this.index()
-        this.workspace.setAppState(KEY, {
-          ...latest,
-          hosts: latest.hosts.map((entry) =>
-            entry.id === host.id ? { ...entry, expiresAt: renewed.expiresAt } : entry,
-          ),
-        })
+        const token = await this.credentials.read(this.scope(this.index(), host), host.credential)
+        const sealed = await this.sealed(host, token)
+        // Learning the key renews the token already.
+        if (sealed.expiresAt === host.expiresAt) await this.renewOne(sealed)
       } catch {
         // Offline or refused: the next renewal pass tries again, and a revoked pairing simply stops working.
       }
     }
+  }
+
+  private async renewOne(host: AgentHost): Promise<void> {
+    const index = this.index()
+    const token = await this.credentials.read(this.scope(index, host), host.credential)
+    const renewed = await runtimeRenew(host.address, token, host.sealKey)
+    if (!renewed) return
+    await this.credentials.update(this.scope(index, host), host.credential, renewed.token)
+    const latest = this.index()
+    this.workspace.setAppState(KEY, {
+      ...latest,
+      hosts: latest.hosts.map((entry) => (entry.id === host.id ? { ...entry, expiresAt: renewed.expiresAt } : entry)),
+    })
   }
 }

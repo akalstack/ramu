@@ -18,6 +18,7 @@ const hosts: Record<string, ComputerStatus> = {
   pending: 'connecting',
   stale: 'hostOutdated',
   newer: 'appOutdated',
+  keyless: 'keyMissing',
 }
 const routing = (self = 'local') => ({
   self,
@@ -63,6 +64,10 @@ describe('routeInvoke', () => {
   it('tells this device to update when the host runs a newer Ramu', () => {
     for (const method of ['tasks.list', 'updates.apply'])
       expect(() => routeInvoke('newer', method, routing())).toThrow('Update Ramu to connect')
+  })
+
+  it('says how to give this device the key when a host takes only encrypted connections', () => {
+    expect(() => routeInvoke('keyless', 'tasks.list', routing())).toThrow('pair again with its link or QR code')
   })
 
   it('refuses methods outside the allow-list on another host', () => {

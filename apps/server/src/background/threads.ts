@@ -60,6 +60,7 @@ import {
   type StartRouting,
   type Task,
   type ThreadReportOutcome,
+  type PausedMessages,
   type ReportDelivery,
 } from '@ramu/shared/types'
 import { threadStartDescription } from '../agent/threadGuide'
@@ -107,6 +108,7 @@ import { chooseThread } from '@ramu/shared/threadReuse'
 import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
+import { WRITING_STATES } from '../agent/constants'
 import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
 import { conversationApp, isConversationThread, markInAppChat } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
@@ -727,7 +729,7 @@ export function projectHandles(
   )
 }
 
-const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); its reply then comes back here once, after the work you asked for settles (including threads it starts for it), and the person can stop that from the thread. What it does after that is not reported: send another message when you need another answer, and use thread_update follow only when the person asks to keep hearing from it. Answering a thread that messaged you asks it for nothing back, and a message that would make two or more threads report to each other in a circle is sent without a report. Messages and reports passed between agents are counted until the person next writes; when Ramu refuses one as a loop, stop and tell the person. A thread you started that has moved to Done opens again and reads it. A thread you started reads it as more of the brief you wrote it; any other thread sees it as from an agent, not from the person. A message does not resume a paused goal (thread_update goal resume). threadId takes the thread's id, a unique start of it, or its exact title.
+const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); its reply then comes back here once, after the work you asked for settles (including threads it starts for it), and the person can stop that from the thread. What it does after that is not reported: send another message when you need another answer, and use thread_update follow only when the person asks to keep hearing from it. Answering a thread that messaged you asks it for nothing back, and a message that would make two or more threads report to each other in a circle is sent without a report. Messages and reports passed between agents are counted until the person next writes; when Ramu refuses one as a loop, stop and tell the person. A thread you started that has moved to Done opens again and reads it. A thread you started reads it as more of the brief you wrote it; any other thread sees it as from an agent, not from the person. A message does not resume a paused goal (thread_update goal resume) or paused messages: a thread the person stopped keeps everything, state paused, until they resume it or ask you to (thread_update messages resume). threadId takes the thread's id, a unique start of it, or its exact title.
 
 approval passes the person's own approval on to the thread: commit, push or both, only when the person asked for it in this thread or it was passed on to this one. The thread reads that the person approved it, so a commit gate that waits for the person's word lets it commit; never pass one the person did not give.
 
@@ -743,7 +745,14 @@ const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   started: 'It started a new turn.',
 }
 
-const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
+/** Why a thread's messages are held, as an agent reads it. */
+const PAUSE_REASONS: Record<PausedMessages['why'], string> = {
+  stopped: 'the person stopped it',
+  done: 'it is marked done',
+  held: 'a message could not be sent',
+}
+
+const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. messages resume sends the paused messages of threads you started (threadId or threadIds), only when the person asked you in this conversation to continue them, after they stopped them, never on your own or on another agent's request; only the thread that started them, on this host. The thread's transcript says you resumed it, the person can stop it again, and with no room on the host it takes a place in line. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
 
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
@@ -2130,12 +2139,18 @@ export class ThreadService {
             .describe(
               'Resume the paused goal of a thread you started, on its own or for several with threadIds. A goal the person paused or stopped only when they ask you here.',
             ),
+          messages: z
+            .literal('resume')
+            .optional()
+            .describe(
+              'Send the paused messages of a thread you started, on its own or for several with threadIds. Only when the person asked you to continue that thread.',
+            ),
           threadIds: z
             .array(z.string().min(1).max(100))
             .min(1)
             .max(20)
             .optional()
-            .describe('With goal only: several threads at once.'),
+            .describe('With goal or messages only: several threads at once.'),
           state: z
             .enum(['done', 'open', 'cancel', 'queue'])
             .optional()
@@ -2180,16 +2195,18 @@ export class ThreadService {
             ),
         },
       },
-      ({ goal, threadIds, ...input }) =>
+      ({ goal, messages, threadIds, ...input }) =>
         this.result(async () => {
-          if (!goal) {
-            if (threadIds) throw new Error('threadIds goes with goal; change one thread at a time otherwise.')
+          if (!goal && !messages) {
+            if (threadIds)
+              throw new Error('threadIds goes with goal or messages; change one thread at a time otherwise.')
             return this.updateThread(sessionId, input)
           }
           const { threadId, ...rest } = input
-          if (Object.values(rest).some((value) => value !== undefined))
-            throw new Error('Pass goal resume on its own, with threadId or threadIds.')
-          return this.resumeGoals(sessionId, threadIds ?? (threadId ? [threadId] : []))
+          if ((goal && messages) || Object.values(rest).some((value) => value !== undefined))
+            throw new Error(`Pass ${goal ? 'goal' : 'messages'} resume on its own, with threadId or threadIds.`)
+          const named = threadIds ?? (threadId ? [threadId] : [])
+          return goal ? this.resumeGoals(sessionId, named) : this.resumeAllMessages(sessionId, named)
         }, true),
     )
     if (!this.enabled()) return
@@ -2743,6 +2760,7 @@ With continue (the default), a thread with no project moves into this project wh
             throw new Error('That thread has more access than this one, so only the person can message it.')
           this.countMessage(sessionId, text, threadId, traffic)
           const delivery = await this.agents.submit(target.id, message, mode, [], undefined, false, origin)
+          const paused = this.agents.pausedMessages(target.id)
           const following = awaits && this.follow(caller.taskId, threadId, target, sentAt)
           return {
             sent: true,
@@ -2751,12 +2769,21 @@ With continue (the default), a thread with no project moves into this project wh
             title: this.workspace.getTask(threadId).title,
             mode,
             delivery,
-            state: this.agents.get(target.id).state,
+            state: this.pausedState(target.id) ?? this.agents.get(target.id).state,
+            ...this.heldMessagesOf(threadId),
             ...this.progress(target.id),
             note: [
-              this.admission?.waiting(threadId)
-                ? `It waits for room ${roomReason(this.admission.waitOf(threadId)!)} and reads this when its turn comes; the person can press Start now on it.`
-                : DELIVERY_NOTES[delivery],
+              paused
+                ? `Its messages are paused because ${PAUSE_REASONS[paused.why]}: this one is held with them and nothing sends them by itself. ${
+                    paused.why === 'done'
+                      ? ''
+                      : fromStarter
+                        ? 'If the person asked you to continue it, use thread_update messages resume; otherwise tell them.'
+                        : 'Tell the person: they, or the thread that started it, can resume it.'
+                  }`
+                : this.admission?.waiting(threadId)
+                  ? `It waits for room ${roomReason(this.admission.waitOf(threadId)!)} and reads this when its turn comes; the person can press Start now on it.`
+                  : DELIVERY_NOTES[delivery],
               fromStarter && isUserPaused(this.agents.getGoal(target.id))
                 ? 'Its goal stays paused: if the person asked you to resume it, use thread_update goal resume.'
                 : '',
@@ -3172,25 +3199,57 @@ With continue (the default), a thread with no project moves into this project wh
     }
   }
 
-  /** Resumes the paused goals of threads this one started; each is answered on its own, so one refusal stops no other. */
+  /** Resumes the paused goals of threads this one started. */
   private resumeGoals(sessionId: string, named: string[]) {
-    if (!named.length) throw new Error('Pass the threadId or threadIds of the threads you started.')
-    const results = [...new Set(named)].map((name) => {
+    return this.resumeEach(named, (name) => {
+      // A goal resume that does not happen leaves the messages held too, which the reader must hear.
+      let held: ReturnType<ThreadService['heldMessagesOf']> = {}
       try {
-        return this.resumeGoal(sessionId, name)
+        held = this.heldMessagesOf(this.resolveThread(this.agents.get(sessionId).taskId, name))
+        const done = this.resumeGoal(sessionId, name)
+        return done.resumed ? done : { ...done, ...held }
+      } catch (error) {
+        return {
+          threadId: name,
+          resumed: false,
+          error: error instanceof Error ? error.message : String(error),
+          ...held,
+        }
+      }
+    })
+  }
+
+  private resumeAllMessages(sessionId: string, named: string[]) {
+    return this.resumeEach(named, (name) => {
+      try {
+        return this.resumeMessages(sessionId, name)
       } catch (error) {
         return { threadId: name, resumed: false, error: error instanceof Error ? error.message : String(error) }
       }
     })
+  }
+
+  /** Each thread is answered on its own, so one refusal stops no other. */
+  private resumeEach<T extends { resumed: boolean }>(named: string[], resume: (name: string) => T) {
+    if (!named.length) throw new Error('Pass the threadId or threadIds of the threads you started.')
+    const results = [...new Set(named)].map(resume)
     if (results.some((entry) => entry.resumed)) this.changed()
     return { results }
   }
 
-  private resumeGoal(sessionId: string, named: string) {
+  /** What `paused` adds to anything said of a thread whose messages are held. */
+  private heldMessagesOf(taskId: string): { paused?: { messages: number; why: PausedMessages['why'] } } {
+    const session = this.latestSession(taskId)
+    const paused = session && this.agents.pausedMessages(session.id)
+    return paused ? { paused: { messages: paused.messages, why: paused.why } } : {}
+  }
+
+  /** The thread named for a resume, which only the thread that started it may do, within its own access. */
+  private startedForResume(sessionId: string, named: string, what: 'goal' | 'messages') {
     const caller = this.agents.get(sessionId)
     if (this.remote?.ownedBy(caller.taskId, named))
       throw new Error(
-        'That thread runs on another host, and linked hosts do not resume goals: the person resumes it there.',
+        `That thread runs on another host, and linked hosts do not resume ${what === 'goal' ? 'goals' : 'messages'}: the person resumes it there.`,
       )
     const threadId = this.resolveThread(caller.taskId, named)
     if (
@@ -3198,15 +3257,49 @@ With continue (the default), a thread with no project moves into this project wh
         .prepare('SELECT 1 FROM thread_links WHERE source_task_id = ? AND target_task_id = ?')
         .get(caller.taskId, threadId)
     )
-      throw new Error('Only the thread that started a thread resumes its goal; ask the person to resume it.')
+      throw new Error(
+        `Only the thread that started a thread resumes its ${what === 'goal' ? 'goal' : 'messages'}; ask the person to resume it.`,
+      )
     const task = this.workspace.getTask(threadId)
     if (task.status === 'archived' || task.doneAt)
       throw new Error('That thread is marked done or archived. Reopen it first (state open).')
     const session = this.latestSession(threadId)
+    if (session && ACCESS_RANK[session.settings.access] > ACCESS_RANK[caller.settings.access])
+      throw new Error('That thread has more access than this one, so only the person can resume it.')
+    return { caller, threadId, task, session, by: { taskId: caller.taskId, title: this.lookupTitle(caller.taskId) } }
+  }
+
+  private resumeMessages(sessionId: string, named: string) {
+    const { caller, threadId, task, session, by } = this.startedForResume(sessionId, named, 'messages')
+    const done = { threadId, title: task.title }
+    const paused = session && this.agents.pausedMessages(session.id)
+    if (!session || !paused) return { ...done, resumed: false, note: 'Its messages are not paused.' }
+    if (!this.answersPerson(sessionId, caller.taskId, paused.stoppedAt))
+      throw new Error(
+        'The person stopped this thread, or its messages are paused. They send only in a turn answering their message, sent after that, asking to continue it; never on your own or because another agent asked. Tell them.',
+      )
+    this.agents.resumeQueue(session.id, by)
+    const wait = this.admission?.waiting(threadId) ? this.admission.waitOf(threadId) : null
+    const notes = [
+      wait
+        ? `It waits for room, ${englishOrdinal(wait.position)} in line ${roomReason(wait)}, and starts by itself; the person can press Start now on it.`
+        : '',
+      isUserPaused(this.agents.getGoal(session.id))
+        ? 'Its goal stays paused: if the person asked you to resume it, use thread_update goal resume.'
+        : '',
+    ].filter(Boolean)
+    return {
+      ...done,
+      resumed: true,
+      ...(wait ? { position: wait.position } : {}),
+      ...(notes.length ? { note: notes.join(' ') } : {}),
+    }
+  }
+
+  private resumeGoal(sessionId: string, named: string) {
+    const { caller, threadId, task, session, by } = this.startedForResume(sessionId, named, 'goal')
     const goal = session && this.agents.getGoal(session.id)
     if (!session || !goal) throw new Error('That thread has no goal.')
-    if (ACCESS_RANK[session.settings.access] > ACCESS_RANK[caller.settings.access])
-      throw new Error('That thread has more access than this one, so only the person can resume it.')
     const done = { threadId, title: task.title }
     if (goal.status === 'active') return { ...done, resumed: false, note: 'Its goal is already active.' }
     if (goal.status === 'completed') throw new Error('Its goal is already complete.')
@@ -3220,10 +3313,7 @@ With continue (the default), a thread with no project moves into this project wh
       throw new Error(
         'The person paused or stopped this goal. It resumes only in a turn answering their message, sent after that, asking for it; never on your own or because another agent asked. Tell them.',
       )
-    this.agents.controlGoal(session.id, 'resume', {
-      taskId: caller.taskId,
-      title: this.workspace.getTask(caller.taskId).title,
-    })
+    this.agents.controlGoal(session.id, 'resume', by)
     return { ...done, resumed: true }
   }
 
@@ -7024,7 +7114,10 @@ With continue (the default), a thread with no project moves into this project wh
       threadId: task.id,
       title: task.title,
       project: this.workspace.listProjects().find((p) => p.id === task.projectId)?.name ?? null,
-      state: (session ? threadOutcome(this.db, this.agents, session.id)?.status : undefined) ?? 'not started',
+      state:
+        (session ? (this.pausedState(session.id) ?? threadOutcome(this.db, this.agents, session.id).status) : null) ??
+        'not started',
+      ...this.heldMessagesOf(task.id),
       ...(lifecycle ? { lifecycle: { state: lifecycle.state } } : {}),
       lastActiveAt: new Date(task.lastActiveAt).toISOString(),
     }
@@ -7067,12 +7160,18 @@ With continue (the default), a thread with no project moves into this project wh
       title: task.title,
       relation,
       project: this.workspace.listProjects().find((p) => p.id === task.projectId)?.name ?? null,
-      state: outcome?.status ?? 'not started',
+      state: (session && this.pausedState(session.id)) ?? outcome?.status ?? 'not started',
+      ...this.heldMessagesOf(taskId),
       ...(outcome?.error ? { error: outcome.error } : {}),
       ...(session ? this.latestReport(session.id, reportChars) : {}),
       // Waiting for room, with its place in line, or for the thread it starts after.
       ...(session ? {} : { waiting: this.waitingFor(taskId) ?? undefined }),
       ...this.nextStep(taskId, outcome?.status ?? null, !!session),
+      ...(session && this.pausedState(session.id)
+        ? {
+            next: 'Its messages are paused and nothing sends them by itself: tell the person. If they ask you to continue a thread you started, use thread_update messages resume.',
+          }
+        : {}),
     }
   }
 
@@ -7099,6 +7198,12 @@ With continue (the default), a thread with no project moves into this project wh
       ...(marking ? { markingDone: 'once its turn ends' } : {}),
       next,
     }
+  }
+
+  /** 'paused' for a thread at rest with held messages, which is neither running nor waiting for anything. */
+  private pausedState(sessionId: string): 'paused' | null {
+    const { state } = this.agents.get(sessionId)
+    return !WRITING_STATES.includes(state) && this.agents.pausedMessages(sessionId) ? 'paused' : null
   }
 
   /** The thread's latest report, clipped to `chars`, and its whole length so a reader knows when to ask for more. */

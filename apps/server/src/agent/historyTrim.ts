@@ -45,6 +45,8 @@ export interface HistoryTrimHost {
   learningOff(): boolean
   /** Deletes an attachment no message uses any more. */
   removeAttachment(id: string): void
+  /** Called before a chat's old messages are deleted, to keep what only they record. */
+  removingMessages(sessionId: string): void
   /** Rows of a session were deleted or cut down, so readers and devices read it again. */
   rewound(sessionId: string): void
   getState<T>(key: string, fallback: T): T
@@ -236,6 +238,7 @@ export class HistoryTrim {
       ).get(sessionId, bound) as { seq: number | null }
     ).seq
     if (!cut || cut <= 1) return 0
+    this.host.removingMessages(sessionId)
     const select = this.prepare(
       'SELECT seq, event FROM agent_events WHERE session_id = ? AND seq >= ? AND seq < ? ORDER BY seq LIMIT ?',
     )
