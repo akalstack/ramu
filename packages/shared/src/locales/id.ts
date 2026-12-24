@@ -13,6 +13,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Sampai Anda masuk lagi, cadangan ke akun, sinkronisasi tema, dan Host Anda berhenti. Ramu Link berhenti saat Ramu dimulai lagi di host itu.',
   'Until you sign in again, this phone’s backup, theme sync and Your hosts are stopped. Hosts it is paired with keep working.':
     'Sampai Anda masuk lagi, cadangan ponsel ini, sinkronisasi tema, dan Host Anda berhenti. Host yang sudah dipasangkan tetap berfungsi.',
+  'The account was used from a copy of this sign-in, as a restored or cloned device has. If you don’t know of one, check your sign-ins at account.akalstack.com/devices.':
+    'Akun dipakai dari salinan sesi masuk ini, seperti pada perangkat yang dipulihkan atau digandakan. Jika Anda tidak mengenalinya, periksa sesi masuk Anda di account.akalstack.com/devices.',
+  'Check sign-ins': 'Periksa sesi masuk',
   'Can’t reach the Ramu account': 'Akun Ramu tidak dapat dihubungi',
   'This phone is still signed in. Check the connection.': 'Ponsel ini masih masuk. Periksa koneksinya.',
   'Check the code matches, then choose Approve.': 'Periksa kodenya cocok, lalu pilih Approve.',

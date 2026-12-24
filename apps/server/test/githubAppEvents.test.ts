@@ -28,11 +28,14 @@ class FakeSocket extends EventTarget {
   }
 }
 
-const setup = (bearer: string | null = 'ramu-session') => {
+const setup = (bearer: string | null | Error = 'ramu-session') => {
   const sockets: FakeSocket[] = []
   const host = {
     relay: () => 'https://ramu-link.akalstack.com',
-    bearer: async () => bearer,
+    bearer: async () => {
+      if (bearer instanceof Error) throw bearer
+      return bearer
+    },
     watched: async () => [{ token: 'gh-token', repos: ['acme/app'] }],
     stateChanged: vi.fn(),
     changed: vi.fn(),
@@ -115,5 +118,15 @@ it('watches again only when the repositories change, so the relay’s answer can
   // A dropped connection says nothing about any repository.
   sockets[0]!.close()
   expect(events.repoState('acme/app')).toBeUndefined()
+  events.stop()
+})
+
+it('tries again, rather than reading as signed out, when the session cannot be told just now', async () => {
+  const { events, sockets } = setup(new Error('unreachable'))
+  events.start()
+  sockets[0]!.open()
+  await settle()
+  expect(events.state()).toBe('unavailable')
+  expect(sockets[0]!.messages()).toEqual([])
   events.stop()
 })

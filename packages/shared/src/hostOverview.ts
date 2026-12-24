@@ -131,7 +131,7 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
     }),
     accountEnded: hosts.flatMap(({ id, data }) => {
       const at = data?.resources?.accountEndedAt
-      return at ? [{ computerId: id, at }] : []
+      return at ? [{ computerId: id, at, byCopy: data?.resources?.accountEndedByCopy }] : []
     }),
     overloaded: hosts.flatMap(({ id, data }) => {
       const overload = hostCpuCause(data?.resources)
