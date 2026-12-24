@@ -34,7 +34,9 @@ function useGroupAttention(group: SettingsMenuGroup, section: SettingsMenuId): S
                 (status) =>
                   status.installed &&
                   providerEnabled(preferences.providerBinaries, status.provider) &&
-                  status.signIn?.default?.signedIn === false,
+                  status.signIn?.default?.signedIn === false &&
+                  // Bundled with Ramu, it is there whether or not the person uses it: only a login that ended needs them.
+                  (!status.bundled || !!status.signIn.default.detail),
               )
               .map((status) => providerName(status.provider)),
           ),

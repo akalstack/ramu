@@ -1,16 +1,23 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { providerName } from '@ramu/shared/providers/providers'
+import { connectedCount, providerName } from '@ramu/shared/providers/providers'
+import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import { settingsSchema } from '../src/background/routines'
 import { openDb } from '../src/db'
 import { SessionStore } from '../src/agent/sessionStore'
 import { choiceFrom } from '../src/cli/print'
 import { agentSettings } from '../src/ipc/schemas'
+import { providerAdapter } from '../src/providers/adapters'
 import { cursorApiKey } from '../src/providers/cursor'
 import { configureProviderAccounts, configureProviderBinaries } from '../src/providers/providerBinaries'
+import { ProviderService } from '../src/providers/providers'
 import { SettingsStore } from '../src/settings/settingsStore'
+
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+  dependencies: Record<string, string>
+}
 
 let dir: string
 beforeEach(() => {
@@ -22,7 +29,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-// What 1.1.0-rc.8 wrote while the provider was called Cursor. It keeps the id `cursor`, so nothing is migrated.
+// What 1.1.0-rc.8 wrote. The provider keeps the id `cursor`, so nothing is migrated.
 const step = { id: 's', name: 'Fast', provider: 'cursor', model: 'composer-2.5', effort: null, accountId: 'work' }
 const threadSettings = {
   provider: 'cursor',
@@ -94,4 +101,40 @@ it('opens rc.8 threads and routines, and takes the id older phones and hosts sen
   expect(settingsSchema.parse(threadSettings).provider).toBe('cursor')
   expect(choiceFrom({ provider: 'cursor' })).toEqual({ provider: 'cursor' })
   expect(choiceFrom({ provider: 'grok-build' })).toEqual({ provider: 'cursor' })
+})
+
+it('needs no program: a saved CLI path and update choice from rc.8 change nothing', async () => {
+  const saved = { cursor: { binary: '/opt/cursor-agent', autoUpdate: true } }
+  const releases = { cursor: { version: '2026.12.23-045d656', checkedAt: new Date().toISOString() } }
+  const service = new ProviderService(
+    () => ({ ...DEFAULT_APP_PREFERENCES, providerBinaries: saved }),
+    <T>(key: string, fallback: T) => (key === 'provider-releases' ? (releases as T) : fallback),
+    () => {},
+    () => {},
+  )
+  vi.spyOn(providerAdapter('cursor'), 'signInState').mockResolvedValue({ signedIn: false })
+  const network = vi.fn()
+  vi.stubGlobal('fetch', network)
+  try {
+    const status = await service.statusOf('cursor')
+    expect(status).toMatchObject({
+      installed: true,
+      bundled: true,
+      binary: '',
+      version: manifest.dependencies['@cursor/sdk'],
+      updateAvailable: false,
+      updateCommand: null,
+      signIn: { default: { signedIn: false } },
+    })
+    expect(status.compatibility).toBeUndefined()
+    await expect(service.update('cursor')).rejects.toThrow('part of Ramu')
+    expect(network).not.toHaveBeenCalled()
+    // Being there is not the same as being used, so setup still asks for an agent.
+    expect(connectedCount([status])).toBe(0)
+    expect(connectedCount([{ ...status, signIn: undefined }])).toBe(0)
+  } finally {
+    service.close()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
 })
