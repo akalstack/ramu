@@ -104,6 +104,7 @@ it('reads only the kinds asked for, in order', () => {
   expect(svc.eventsOfKinds('s', ['request-resolved', 'question'])).toEqual([events[0], events[2], events[3]])
   expect(svc.eventsOfKinds('other', ['question'])).toEqual([])
   expect(svc.eventCount('s')).toBe(6)
+  expect([svc.lastSeq('s'), svc.lastSeq('other')]).toEqual([6, 0])
   // What is read is enough for each use of it.
   const brief = svc.eventsOfKinds('s', NEXT_MESSAGE_KINDS)
   expect(requestOutcomes(brief)).toEqual(requestOutcomes(events))
