@@ -131,7 +131,7 @@ export default function ReportScreen() {
         </View>
         {computer && !host ? (
           <T tone="text2" style={{ paddingHorizontal: space.l }}>
-            {viewerOnly ? say('This phone has view-only access to this host.') : say('Host is offline')}
+            {viewerOnly ? say('This device has view-only access to this host.') : say('Host is offline')}
           </T>
         ) : null}
         <Chips<ProblemCategory>

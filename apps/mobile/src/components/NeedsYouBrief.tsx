@@ -16,11 +16,14 @@ import {
   MessageCircleQuestion,
   ShieldCheck,
   Target,
+  UserRound,
 } from '../icons'
 import { briefRowHost, briefRowLook, isHostRow, type BriefMark, type BriefRow } from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { cpuCauseDetail, lowMemoryDetail, stopThreadResources, type CpuCause } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
+import { HOST_SIGN_IN_ENDED } from '@ramu/shared/account'
+import { openLink } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { approvalSheetText } from '../runtime/needsYouItems'
@@ -46,10 +49,24 @@ const MARK: Record<BriefMark, typeof CircleAlert> = {
   goal: Target,
   memory: MemoryStick,
   disk: HardDrive,
+  account: UserRound,
   processor: Cpu,
 }
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
+
+/** Signs a host in from here: the phone opens the page, and the person checks it shows the host's code. */
+async function signHostIn(store: ReturnType<typeof useStore>, say: ReturnType<typeof useSay>, hostId: string) {
+  const started = await store.invoke(hostId, 'account.signIn')
+  Alert.alert(say('Code: {code}', { code: started.userCode }), say('Check the code matches, then choose Approve.'), [
+    {
+      text: say('Cancel'),
+      style: 'cancel',
+      onPress: () => void store.invoke(hostId, 'account.cancelSignIn').catch(() => {}),
+    },
+    { text: say('Open'), onPress: () => void openLink(started.verificationUri) },
+  ])
+}
 
 /** Stopping the thread that keeps the host busy may end a turn in progress, so it asks first. */
 function confirmStop(say: ReturnType<typeof useSay>, title: string, stop: () => void) {
@@ -129,9 +146,11 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
       ? say('{0} is low on memory', { 0: shortHostName(computer?.name ?? '') })
       : row.kind === 'low-disk'
         ? say('{0} is almost out of disk space', { 0: shortHostName(computer?.name ?? '') })
-        : row.kind === 'overloaded'
-          ? say('{0} is overloaded', { 0: shortHostName(computer?.name ?? '') })
-          : (chat?.title ?? '')
+        : row.kind === 'account-ended'
+          ? say('The Ramu account signed {0} out', { 0: shortHostName(computer?.name ?? '') })
+          : row.kind === 'overloaded'
+            ? say('{0} is overloaded', { 0: shortHostName(computer?.name ?? '') })
+            : (chat?.title ?? '')
   const detail =
     row.kind === 'low-memory'
       ? lowMemoryDetail(row.memory.low)
@@ -141,9 +160,11 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
         ? lowDiskDetail(row.disk.low)
             .map((line) => say(line.text, line.values))
             .join(' · ')
-        : row.kind === 'overloaded'
-          ? busyDetail(row.busy.overload)
-          : reasonText(rowReasons(row)[0]!, say)
+        : row.kind === 'account-ended'
+          ? `${new Date(row.account.at).toLocaleDateString()} · ${say(HOST_SIGN_IN_ENDED)}`
+          : row.kind === 'overloaded'
+            ? busyDetail(row.busy.overload)
+            : reasonText(rowReasons(row)[0]!, say)
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
   // What waits on the person is marked in the primary accent, as the desktop and the tab badge do.
@@ -200,6 +221,8 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
   )
   const actions = viewOnly ? null : row.kind === 'failure' ? (
     failureActions
+  ) : row.kind === 'account-ended' ? (
+    <Button title={say('Sign in')} disabled={off} onPress={() => run(() => signHostIn(store, say, hostId))} />
   ) : goalKind === 'turn-limit' ? (
     turnLimitActions
   ) : row.kind === 'overloaded' ? (

@@ -7,6 +7,7 @@ import { briefRowHost, briefRowLook, briefRows, isHostRow, type BriefRow } from 
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { cpuCauseDetail, lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
+import { HOST_SIGN_IN_ENDED } from '@ramu/shared/account'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
@@ -113,6 +114,16 @@ function BriefRowView({
     ) : row.kind === 'low-disk' ? (
       <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
         {t('Free up space')}
+      </Button>
+    ) : row.kind === 'account-ended' ? (
+      <Button
+        size="xs"
+        disabled={!online}
+        onClick={() =>
+          window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'account', host: hostId } }))
+        }
+      >
+        {t('Sign in')}
       </Button>
     ) : row.kind === 'overloaded' ? (
       <>
@@ -263,6 +274,13 @@ export function useBriefRows() {
         detail: lowDiskDetail(low)
           .map((line) => t(line.text, line.values))
           .join(' · '),
+      }
+    }
+    if (row.kind === 'account-ended') {
+      const { computerId, at } = row.account
+      return {
+        title: t('The Ramu account signed {0} out', { 0: pc(computerId)?.name ?? '' }),
+        detail: `${new Date(at).toLocaleDateString()} · ${t(HOST_SIGN_IN_ENDED)}`,
       }
     }
     if (row.kind === 'overloaded') {

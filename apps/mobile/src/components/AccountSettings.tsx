@@ -85,17 +85,24 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
   const theme = useTheme()
   const t = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const [user, setUser] = useState<AccountUser | null | undefined>(undefined)
+  // Signed in, but the account has not answered yet, so who that is stays unknown.
+  const [unreachable, setUnreachable] = useState(false)
+  const [endedAt, setEndedAt] = useState<number | null>(null)
   const [signIn, setSignIn] = useState<{ userCode: string; url: string } | null>(null)
   const [requests, setRequests] = useState<{ id: string; name: string; code: string | null }[]>([])
   const [hasKey, setHasKey] = useState(false)
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const refresh = async () => {
-    setUser(await account.accountUser())
+    const read = await account.accountUser().catch(() => undefined)
+    setUnreachable(read === undefined)
+    setUser(read ?? null)
+    setEndedAt(await account.accountEndedAt())
     setHasKey(await account.hasBackupKey())
   }
   useEffect(() => {
     void refresh()
+    return account.onAccountChanged(() => void refresh())
   }, [])
   useEffect(() => {
     if (!user) return
@@ -161,10 +168,29 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
             />
             <Button title={t('Open')} onPress={() => void openLink(signIn.url)} />
           </Row>
+        ) : unreachable ? (
+          <Row style={{ paddingVertical: space.m }}>
+            <RowLabel
+              title={t('Can’t reach the Ramu account')}
+              help={t('This phone is still signed in. Check the connection.')}
+            />
+            <Button kind="secondary" title={t('Try again')} disabled={busy} onPress={() => void act(refresh)} />
+          </Row>
         ) : (
           <Row style={{ paddingVertical: space.m }}>
             <SignInMarks />
-            <RowLabel title={t('Not signed in')} help={t('With GitHub, Google or a passkey.')} />
+            {endedAt ? (
+              <RowLabel
+                title={t('The Ramu account signed this phone out on {0}', {
+                  0: new Date(endedAt).toLocaleDateString(),
+                })}
+                help={t(
+                  'Until you sign in again, this phone’s backup, theme sync and Your hosts are stopped. Hosts it is paired with keep working.',
+                )}
+              />
+            ) : (
+              <RowLabel title={t('Not signed in')} help={t('With GitHub, Google or a passkey.')} />
+            )}
             <Button
               title={t('Sign in')}
               disabled={busy}

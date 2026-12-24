@@ -1872,7 +1872,7 @@ export function Composer({
       {viewOnly ? (
         <T tone="text2" size={font.caption} style={{ paddingTop: space.s }} accessibilityRole="alert">
           {say(
-            'This phone can view threads and answer requests, but not send messages. Ask the host owner to pair it with full access.',
+            'This device can view threads and answer requests, but not send messages. Ask the host owner to pair it with full access.',
           )}
         </T>
       ) : null}
