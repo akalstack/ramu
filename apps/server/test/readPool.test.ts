@@ -309,7 +309,7 @@ describe('what changes during a read', () => {
 
   it('never brings back messages removed by an edit of an earlier one, though their numbers are used again', async () => {
     const store = setup(() => {
-      store.rewinds++
+      store.rowsRemoved('s')
       db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq >= ?').run('s', 2)
       add(text('Instead'))
     })
