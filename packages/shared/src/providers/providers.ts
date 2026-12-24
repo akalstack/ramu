@@ -35,6 +35,8 @@ export interface ProviderSignIn {
    * none is named.
    */
   autoModelOnly?: boolean
+  /** The other way this login connects, when it does not use the provider's usual one. */
+  method?: LoginMethod
   /** Where the provider offers a bigger plan, when it says. */
   upgradeUrl?: string
   /** The login uses an API key (billed per use) rather than a subscription. */
@@ -321,6 +323,8 @@ export function accountDisplayName(
   return { name: '', fallback: 'numbered', number: accounts.findIndex((account) => account.id === id) + 2 }
 }
 
+/** Another way to connect than the provider's usual one: Grok Build through its `grok` command instead of its SDK. */
+export type LoginMethod = 'grok-command'
 /** What a login reports about itself for naming it: its sign-in email, and whether it runs on an API key. */
 export interface AccountLogin {
   email?: string

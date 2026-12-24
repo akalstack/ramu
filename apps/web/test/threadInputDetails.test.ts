@@ -33,6 +33,10 @@ vi.mock('@/components/desktop-button', () => ({
     return createElement('button', props)
   },
 }))
+vi.mock('@/components/project-icon', () => ({
+  ProjectIcon: ({ project }: { project: { id: string } }) =>
+    createElement('i', { 'aria-hidden': true, 'data-project-icon': project.id }),
+}))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
 vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...args: unknown[]) => args, cachedDataOn: () => undefined }))
 vi.mock('../src/git/hostQuery', () => ({
@@ -162,6 +166,28 @@ it('lists what the row leaves out as named facts, each label beside its value', 
   )
   expect(markup).toMatch(/<dt[^>]*>Branch<\/dt><dd[^>]*>Branch unavailable while offline<\/dd>/)
   expect(markup).toMatch(/<dt[^>]*>Agents<\/dt>/)
+})
+
+it('names the project first, with its icon, and leaves the row out for a thread outside any project', () => {
+  const name = 'an-extremely-long-project-name-that-cannot-fit-on-one-line-of-the-card'
+  const card = (project: { projectName?: string; projectIcon?: { id: string; name: string } }) =>
+    renderToStaticMarkup(
+      createElement(ThreadHoverCard, {
+        task: { ...task, inputSummary: undefined, providers: ['claude-code'] },
+        status: threadStatus(task, false),
+        ...project,
+        hostName: 'Studio',
+        sharedWorkspace: false,
+        offline: true,
+      }),
+    )
+  const markup = card({ projectName: name, projectIcon: { id: 'project', name } })
+  expect(markup).toMatch(
+    new RegExp(
+      `<dl[^>]*><dt[^>]*>Project</dt><dd[^>]*><span[^>]*title="${name}"[^>]*><i[^>]*data-project-icon="project"[^>]*></i><span[^>]*truncate[^>]*>${name}</span></span></dd><dt[^>]*>Agents</dt>`,
+    ),
+  )
+  expect(card({})).not.toContain('>Project</dt>')
 })
 
 it('stacks the pull request stage chip under the title and bounds worst-case fact values', () => {

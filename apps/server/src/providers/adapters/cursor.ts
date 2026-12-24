@@ -1,7 +1,10 @@
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { realpathSync, statSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { defineAdapter } from '../adapter'
 import { cursorPlanRefused, cursorSdkVersion, loadCursorSdk } from '../cursor'
 import { storedCursorKey } from '../cursorAuth'
+import { grokLogin, usesGrokCommand } from '../grokCommand'
 
 /**
  * What Grok Build says about a key when asked who it belongs to. On some plans it answers no account question
@@ -25,6 +28,35 @@ const updatesWithRamu = (): never => {
   throw new Error('Grok Build is part of Ramu and updates with it.')
 }
 
+const unifiedClis = new Map<string, { stamp: string; unified: boolean }>()
+/**
+ * Whether a program found by name is the unified Grok Build command (2.x, from x.ai/cli/unified), the one with
+ * `grok login` and `grok agent stdio`. Cursor's older CLI and xAI's standalone one (1.x) also go by `agent`, and `grok`
+ * is other people's command name too, so the program itself is asked, once per file change.
+ */
+export function isUnifiedGrokCli(binary: string): boolean {
+  let file: string
+  let stamp: string
+  try {
+    file = realpathSync(binary)
+    const info = statSync(file)
+    stamp = `${info.size}:${info.mtimeMs}`
+  } catch {
+    return false
+  }
+  // The installer keeps the program under its own name behind the links, so this needs no process.
+  if (basename(file).startsWith('agent-host')) return true
+  const known = unifiedClis.get(binary)
+  if (known?.stamp === stamp) return known.unified
+  let says = ''
+  try {
+    says = execFileSync(binary, ['--version'], { timeout: 5000, encoding: 'utf8', windowsHide: true, stdio: 'pipe' })
+  } catch {}
+  const unified = /\[unified\]/.test(says)
+  unifiedClis.set(binary, { stamp, unified })
+  return unified
+}
+
 export const cursorAdapter = defineAdapter({
   id: 'cursor',
   browser: { integratedTools: true, providerBrowser: true, canSuppressNative: false },
@@ -39,8 +71,10 @@ export const cursorAdapter = defineAdapter({
     XDG_CONFIG_HOME: join(root, 'config'),
     XDG_DATA_HOME: join(root, 'data'),
     AGENT_CLI_CREDENTIAL_STORE: 'file',
+    // Where `grok login` keeps this account.
+    GROK_HOME: join(root, 'grok'),
   }),
-  accountClearedEnv: ['CURSOR_API_KEY', 'CURSOR_AUTH_TOKEN'],
+  accountClearedEnv: ['CURSOR_API_KEY', 'CURSOR_AUTH_TOKEN', 'XAI_API_KEY'],
   // Logins are saved in files, never the macOS Keychain, so Ramu never needs Keychain permission.
   extendEnvironment: (env) => ({ AGENT_CLI_CREDENTIAL_STORE: 'file', ...env }),
   bundledVersion: cursorSdkVersion,
@@ -49,11 +83,15 @@ export const cursorAdapter = defineAdapter({
     installCommand: null,
     updateCommand: null,
     setupCommand: null,
-    setupNote: 'Included with Ramu. Sign in with Login (opens your browser) or set CURSOR_API_KEY.',
+    setupNote:
+      'Included with Ramu. Choose Login to sign in with your browser, or with the grok command, or set CURSOR_API_KEY.',
   }),
   latestRelease: async () => updatesWithRamu(),
-  // The SDK takes an API key or its own stored login. A sign-in made in Grok Build's own apps does not carry over.
+  // The SDK takes an API key or its own stored login. A sign-in made in Grok Build's own apps does not carry over; a
+  // login the person signed in with the `grok` command here answers for itself.
   async signInState(_binary, env) {
+    const grok = usesGrokCommand(env) && grokLogin(env)
+    if (grok) return { signedIn: true, detail: grok.email ?? 'grok login', method: 'grok-command', ...grok }
     try {
       const { Cursor, FileCredentialStore } = await loadCursorSdk()
       const check = (apiKey: string) => cursorKeyState(() => Cursor.me({ apiKey }))
