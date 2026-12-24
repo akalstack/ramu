@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { PullRequestCandidates } from '@ramu/shared/types'
-import { createPullRequest, pullRequestCandidates, updatePullRequest } from '../src/workspace/forge'
+import { openPullRequest, pullRequestCandidates, setUpPullRequest, updatePullRequest } from '../src/workspace/forge'
 import { adapterFor } from '../src/workspace/forge/route'
 
 vi.mock('../src/workspace/forge/route', () => ({ adapterFor: vi.fn(), adapterForOrigin: vi.fn() }))
@@ -14,7 +14,7 @@ const empty: PullRequestCandidates = {
 }
 const adapter = {
   pullRequestCandidates: vi.fn(async () => empty),
-  createPullRequest: vi.fn(async () => ({ pullRequest: { url: 'https://x/pull/1' } })),
+  createPullRequest: vi.fn(async () => ({ url: 'https://x/pull/1', number: 1 })),
   requestReviews: vi.fn(async () => {}),
   updatePullRequest: vi.fn(async () => {}),
 }
@@ -41,7 +41,7 @@ it('asks the service once a minute per pull request, again when forced or after 
 
 it('opens the pull request first, then asks its reviewers and sets the rest, saying what was refused', async () => {
   adapter.updatePullRequest.mockRejectedValueOnce(new Error('Bitbucket has no labels.'))
-  const status = await createPullRequest('/a', {
+  const input = {
     title: 'Search',
     body: '',
     base: 'main',
@@ -49,7 +49,9 @@ it('opens the pull request first, then asks its reviewers and sets the rest, say
     reviewers: ['ana'],
     labels: ['bug'],
     milestone: '3',
-  })
+  }
+  const opened = await openPullRequest('/a', input)
+  const setupError = await setUpPullRequest('/a', opened.url, input)
   expect(adapter.createPullRequest).toHaveBeenCalledWith('/a', {
     title: 'Search',
     body: '',
@@ -61,7 +63,7 @@ it('opens the pull request first, then asks its reviewers and sets the rest, say
     labels: { add: ['bug'], remove: [] },
     milestone: '3',
   })
-  expect(status).toMatchObject({ pullRequest: { url: 'https://x/pull/1' }, setupError: 'Bitbucket has no labels.' })
-  await createPullRequest('/a', { title: 'Plain', body: '', base: 'main', draft: false })
+  expect(setupError).toBe('Bitbucket has no labels.')
+  await setUpPullRequest('/a', opened.url, { title: 'Plain', body: '', base: 'main', draft: false })
   expect(adapter.requestReviews).toHaveBeenCalledTimes(1)
 })

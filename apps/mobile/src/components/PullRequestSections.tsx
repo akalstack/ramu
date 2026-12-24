@@ -20,6 +20,9 @@ import type { Chat } from '../runtime/types'
 import { Button, Card, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { CreatePullRequest } from './CreatePullRequest'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
+import { usePullRequestCreations } from '../runtime/pullRequestCreations'
+import { PullRequestCreationCard } from './PullRequestCreationCard'
 import { WatchSwitches } from './WatchSwitches'
 import { ChecksLine, PullRequestGlyph, StateBadge } from './PullRequestParts'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
@@ -106,6 +109,13 @@ export function CurrentPullRequest({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
   }, [computerId, taskId, repoId])
   const openUrl = status?.pullRequest?.state === 'open' ? status.pullRequest.url : null
+  const [creations, reloadCreations] = usePullRequestCreations(computerId)
+  const creation = creationFor(creations, taskId, repoId)
+  // Opened while this is shown: the branch has a pull request now.
+  const created = creation?.state === 'done' ? creation.id : null
+  useEffect(() => {
+    if (created) void read().catch(() => {})
+  }, [created, read])
   useEffect(() => {
     // Read again when the branch changes, since that changes which pull request it has.
     // A failed read (an offline host) keeps this branch's last known pull request; another branch's is cleared.
@@ -170,14 +180,24 @@ export function CurrentPullRequest({
     )
   // As on the desktop: a branch without a pull request can open one, drafted from its commits.
   if (!pr)
-    return readOnly || !status ? null : (
+    return !status || (readOnly && !creation) ? null : (
       <>
-        <Button
-          kind="secondary"
-          icon={GitPullRequest}
-          title={say('Create pull request')}
-          onPress={() => setCreating(true)}
-        />
+        {creation && creation.state !== 'done' ? (
+          <PullRequestCreationCard
+            computerId={computerId}
+            creation={creation}
+            readOnly={readOnly}
+            onRetry={() => setCreating(true)}
+            onChanged={reloadCreations}
+          />
+        ) : readOnly ? null : (
+          <Button
+            kind="secondary"
+            icon={GitPullRequest}
+            title={say('Create pull request')}
+            onPress={() => setCreating(true)}
+          />
+        )}
         <CreatePullRequest
           computerId={computerId}
           taskId={taskId}
@@ -186,7 +206,7 @@ export function CurrentPullRequest({
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false)
-            void read().catch(() => {})
+            reloadCreations()
           }}
         />
       </>

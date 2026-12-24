@@ -437,12 +437,17 @@ export async function createPull(
   access: ApiAccess,
   input: { title: string; body: string; head: string; base: string; draft: boolean },
   fetchImpl?: ApiFetch,
-): Promise<void> {
-  await apiRequest(access, `/repos/${access.owner}/${access.repo}/pulls`, {
-    method: 'POST',
-    body: { title: input.title, body: input.body, head: input.head, base: input.base, draft: input.draft },
-    fetch: fetchImpl,
-  })
+): Promise<{ url: string; number: number }> {
+  const created = await apiRequest<{ html_url: string; number: number }>(
+    access,
+    `/repos/${access.owner}/${access.repo}/pulls`,
+    {
+      method: 'POST',
+      body: { title: input.title, body: input.body, head: input.head, base: input.base, draft: input.draft },
+      fetch: fetchImpl,
+    },
+  )
+  return { url: created.html_url, number: created.number }
 }
 
 interface RestIssue {

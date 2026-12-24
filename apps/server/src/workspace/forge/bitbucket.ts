@@ -31,7 +31,6 @@ import type {
   ReviewCommentDraft,
   ReviewVerdict,
   PullRequestInfo,
-  PullRequestInput,
   PullRequestReviewDecision,
   PullRequestThreadStatus,
   PullRequestUpdate,
@@ -53,6 +52,8 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  type OpenedPullRequest,
+  type PullRequestCreateInput,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -383,28 +384,47 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
 }
 
-export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
-  const branch = await currentBranch(cwd)
+interface CreatedPull {
+  id: number
+  links: { html: { href: string } }
+}
+const openedPull = (raw: CreatedPull): OpenedPullRequest => ({ url: raw.links.html.href, number: raw.id })
+
+/** The open pull request from `branch` into `base`, or null. */
+export async function findOpenPullRequest(
+  cwd: string,
+  branch: string,
+  base: string,
+): Promise<OpenedPullRequest | null> {
+  const quoted = (value: string) => `"${value.replace(/["\\]/g, '\\$&')}"`
+  const q = `source.branch.name=${quoted(branch)} AND destination.branch.name=${quoted(base)} AND state="OPEN"`
+  const found = await repoApi<{ values: CreatedPull[] }>(await access(cwd), `/pullrequests?q=${encodeURIComponent(q)}`)
+  return found.values[0] ? openedPull(found.values[0]) : null
+}
+
+export async function createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest> {
+  const branch = input.sourceBranch ?? (await currentBranch(cwd))
   if (!branch) throw new Error('Switch to a branch before opening a pull request.')
   const a = await access(cwd)
   try {
-    await repoApi(a, '/pullrequests', {
-      method: 'POST',
-      body: {
-        title: input.title,
-        description: input.body,
-        source: { branch: { name: branch } },
-        destination: { branch: { name: input.base } },
-        ...(input.draft ? { draft: true } : {}),
-      },
-    })
+    return openedPull(
+      await repoApi<CreatedPull>(a, '/pullrequests', {
+        method: 'POST',
+        body: {
+          title: input.title,
+          description: input.body,
+          source: { branch: { name: branch } },
+          destination: { branch: { name: input.base } },
+          ...(input.draft ? { draft: true } : {}),
+        },
+      }),
+    )
   } catch (error) {
     // A lost reply does not say whether it was created; look before reporting, so a retry never opens a duplicate.
-    const existing = await pullRequestStatus(cwd).catch(() => null)
-    if (existing?.pullRequest?.state === 'open' && existing.pullRequest.baseBranch === input.base) return existing
+    const existing = await findOpenPullRequest(cwd, branch, input.base).catch(() => null)
+    if (existing) return existing
     throw error
   }
-  return pullRequestStatus(cwd)
 }
 
 /** The build number of a Bitbucket Pipelines result, from the link its build status carries. */
@@ -2196,6 +2216,7 @@ registerForgeAdapter({
   pullRequestStatus,
   pullRequestDraft,
   createPullRequest,
+  findOpenPullRequest,
   checksFeedback,
   branchCiRuns,
   ciRunLogs,

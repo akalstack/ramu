@@ -50,6 +50,7 @@ const METHOD_FEATURES: Record<string, (args: unknown[]) => TelemetryFeature[]> =
   'git.commit': () => ['commit'],
   'git.push': () => ['push'],
   'forge.createPullRequest': () => ['pr_created'],
+  'forge.startPullRequest': () => ['pr_created'],
   // A new routine has no id; saving an existing one edits it.
   'routines.save': (args) => (args[1] === undefined ? ['routine_created'] : []),
   'skills.confirm': () => ['skill_installed'],

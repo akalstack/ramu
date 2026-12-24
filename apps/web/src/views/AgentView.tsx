@@ -1,6 +1,9 @@
 import { archivedByText } from '../work/archivedThreads'
 import { useViewOnly } from '../composer/useViewOnly'
 import { PullRequestReady } from './agent/components/PullRequestReady'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
+import { PullRequestCreationRow } from '../git/PullRequestCreationRow'
+import { usePullRequestCreations } from '../git/pullRequestCreations'
 import { useAsideMark } from './agent/hooks/useAsideMark'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { nextMessagePoint } from '@ramu/shared/chat/nextMessage'
@@ -618,6 +621,16 @@ export const AgentView = memo(function AgentView({
   const readyRepo =
     thread && !viewOnly && !session?.parentId && !busyAgent && !shownSubmissions.length
       ? pullRequestRepo(threadLifecycle(thread, thread.goalState, thread.lifecycle))
+      : null
+  // The same place while one is being created, when it failed, and once it exists, until the thread moves on.
+  const asked = creationFor(usePullRequestCreations(), thread?.id ?? '')
+  const creation =
+    asked &&
+    !viewOnly &&
+    !session?.parentId &&
+    (asked.state !== 'done' ||
+      (!busyAgent && !shownSubmissions.length && (thread?.lastActiveAt ?? 0) <= asked.startedAt))
+      ? asked
       : null
   // At a usage limit the thread is idle but not stopped: the composer queues messages and offers Try again.
   const limitView =
@@ -1540,9 +1553,11 @@ export const AgentView = memo(function AgentView({
           key: `${SENT_ROW}${row.key}`,
           render: () => <div className="turn flex flex-col gap-3.5 min-w-0">{row.node}</div>,
         }))),
-    ...(readyRepo && thread
-      ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
-      : []),
+    ...(creation
+      ? [{ key: 'pull-request-ready:', render: () => <PullRequestCreationRow creation={creation} /> }]
+      : readyRepo && thread
+        ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
+        : []),
   ]
   // While the history is still on its way the loading shape stands: the status line alone would be drawn before it.
   const transcriptRows = withStatusRow(turnRows, hydrating && !turnRows.length ? null : turnStatus, () => (

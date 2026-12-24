@@ -43,6 +43,7 @@ registerForgeAdapter({
   pullRequestStatus: github.pullRequestStatus,
   pullRequestDraft: github.pullRequestDraft,
   createPullRequest: github.createPullRequest,
+  findOpenPullRequest: github.findOpenPullRequest,
   checksFeedback: github.checksFeedback,
   commitChecks: github.commitChecks,
   commitChecksFeedback: github.commitChecksFeedback,

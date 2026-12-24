@@ -7,6 +7,7 @@ export const PUSH_CALL_TIMEOUT_MS = 15 * 60_000
 /** The calls that push from a checkout, and so may wait on its pre-push hook. */
 export const PUSHING_METHODS: ReadonlySet<string> = new Set([
   'forge.createPullRequest',
+  'forge.startPullRequest',
   'forge.publishRepository',
   'forge.sendReplies',
   'forge.updateBranch',

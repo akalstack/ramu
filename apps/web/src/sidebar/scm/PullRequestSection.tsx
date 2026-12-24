@@ -23,6 +23,9 @@ import { useModelSets } from '../../models/ModelSets'
 import { errorText } from '../../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../../workspace/workspace'
 import { CreatePullRequestDialog } from './CreatePullRequestDialog'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
+import { PullRequestCreationRow } from '../../git/PullRequestCreationRow'
+import { usePullRequestCreations } from '../../git/pullRequestCreations'
 import { ForgeAccessPanel } from './ForgeAccessPanel'
 import { startCheckoutChat } from './startCheckoutChat'
 import { useHost } from '../../workspace/HostProvider'
@@ -103,6 +106,7 @@ export function PullRequestSection({
     enabled: !!status?.remote,
   })
   const pr = query.data?.pullRequest ?? null
+  const creation = creationFor(usePullRequestCreations(), taskId, binding.repoId)
   const watchQuery = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.watchStatus', taskId, binding.repoId, pr?.url ?? ''),
     queryFn: () => call('forge.watchStatus', taskId, binding.repoId, pr!.url),
@@ -123,6 +127,11 @@ export function PullRequestSection({
     })
   }, [on, refreshWatch, refreshDrafts, pr?.state])
   const { refetch } = query
+  // Opened while this is shown: the branch has a pull request now.
+  const created = creation?.state === 'done' ? creation.id : null
+  useEffect(() => {
+    if (created) void refetch()
+  }, [created, refetch])
 
   // A git action in this window (push, pull, commit) may change the pull request; opted-in feedback delivery belongs
   // to the background service.
@@ -282,7 +291,8 @@ export function PullRequestSection({
               {serviceLink}
             </span>
           )}
-          {canCreate && (
+          {creation && creation.state !== 'done' && <PullRequestCreationRow creation={creation} />}
+          {canCreate && creation?.state !== 'running' && creation?.state !== 'failed' && (
             <Button
               variant="outline"
               size="sm"
