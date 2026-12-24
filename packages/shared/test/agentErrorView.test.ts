@@ -23,7 +23,7 @@ it('sends a provider with no login on to Providers, not to the model picker', ()
 it('says Grok Build refused the plan, without claiming a paying person has none', () => {
   expect(agentErrorView('[plan_required] Cloud Agent is not available for free users. Please upgrade to Pro.')).toEqual(
     {
-      title: 'This plan isn’t accepted in other apps',
+      title: 'This plan doesn’t include this',
       action: 'providers',
     },
   )

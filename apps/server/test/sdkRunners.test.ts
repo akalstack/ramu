@@ -407,6 +407,45 @@ describe('Cursor SDK runner', () => {
     expect(await run(['turn-ended'])).toBe(false)
   })
 
+  it('runs Auto on a login whose plan has only that, and does not wait for a model it leaves out', async () => {
+    const refused = Object.assign(new Error('Cloud Agent is not available for free users.'), { code: 'plan_required' })
+    const list = { Cursor: { models: { list: () => Promise.reject(refused) } } } as any
+    expect(await cursorModels(undefined, list)).toMatchObject([{ id: 'auto-smart', name: 'Auto', isDefault: true }])
+
+    for (const resume of [null, 'agent-1']) {
+      const asked: string[] = []
+      const open = async ({ model }: { model: { id: string } }) => {
+        asked.push(model.id)
+        if (model.id !== 'default')
+          throw new Error(`Cannot use this model: ${model.id}. Available models: default, grok-4.7.`)
+        return { agentId: 'agent-1', close: () => {}, send: () => Promise.reject(outside) }
+      }
+      const outside = Object.assign(new Error('Model unavailable on Free Free includes Auto. Switch to continue.'), {
+        code: 'RATE_LIMITED_CHANGEABLE',
+      })
+      const sdk = { Agent: { create: open, resume: (_: string, options: any) => open(options) } } as any
+      const events: AgentEvent[] = []
+      const limits: unknown[] = []
+      const start = (model: string) =>
+        new CursorSession(
+          scope,
+          { ...DEFAULT_AGENT_SETTINGS, provider: 'cursor', access: 'full', model },
+          (e, limit) => (events.push(e), limit && limits.push(limit)),
+          false,
+          sdk,
+        ).start('hi', resume)
+      await start('auto-smart')
+      expect(asked).toEqual(['auto-smart', 'default'])
+      // Reported as a model to change, not as a usage limit to wait out.
+      expect(results(events)).toMatchObject([{ isError: true, text: expect.stringContaining('Choose Auto') }])
+      expect(events.some((e) => e.kind === 'usage')).toBe(false)
+      expect(limits).toEqual([])
+      expect(agentErrorView((results(events)[0] as { text: string }).text).action).toBe('model')
+      // Any other model is the person's own choice, so it is never swapped.
+      await expect(start('composer-2.5')).rejects.toThrow('Cannot use this model: composer-2.5')
+    }
+  })
+
   it('says what to do when Grok Build refuses the plan or cannot start its sandbox', async () => {
     const refused = Object.assign(new Error('Cloud Agent is not available for free users. Please upgrade to Pro.'), {
       code: 'plan_required',
@@ -415,10 +454,7 @@ describe('Cursor SDK runner', () => {
     await runner.start('hi', null)
     const text = String((results(events)[0] as { text: string }).text)
     expect(text).toContain('use another login or an API key')
-    expect(agentErrorView(text)).toMatchObject({ title: 'This plan isn’t accepted in other apps', action: 'providers' })
-    await expect(
-      cursorModels(undefined, { Cursor: { models: { list: () => Promise.reject(refused) } } } as any),
-    ).rejects.toThrow(/Sign in|use another login/)
+    expect(agentErrorView(text)).toMatchObject({ action: 'providers' })
 
     const sandbox = new Error('Could not start', {
       cause: new Error('Local SDK sandboxing was requested, but sandboxing is not supported in this environment.'),

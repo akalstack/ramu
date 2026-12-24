@@ -92,7 +92,7 @@ it('reads Claude, Cursor and OpenCode login state', async () => {
   }
   expect(await signInState('cursor', cli('exit 1'), { ...process.env, CURSOR_API_KEY: 'key' })).toMatchObject({
     signedIn: true,
-    planRefused: true,
+    autoModelOnly: true,
     upgradeUrl: 'https://grok.com/pricing',
   })
   cursorMe.answer = async () => {

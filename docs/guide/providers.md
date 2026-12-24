@@ -18,7 +18,7 @@ Everything else is in **Settings → Providers**, on the desktop and the phone. 
 
 Grok Build comes with Ramu, so there is nothing to install or update: turn it on, sign in and start a thread. Its card shows the version included. A sign-in made in Grok Build's own apps or command line isn't used; sign in once in Ramu, or add an API key.
 
-Grok Build doesn't accept every plan in other apps. Such a login shows **Plan not accepted in other apps**, and its threads stop with that reason. Use another login, or a key from an account whose plan is accepted.
+On some plans, such as the free one, Grok Build runs only its Auto model in Ramu. Such a login shows **Auto model only**. A thread on another model stops and says so: choose **Auto**, or another login.
 
 A command a Grok Build thread starts in the background, such as a dev server, keeps running after the turn ends or you press Stop. It stops when Ramu closes the thread's session.
 

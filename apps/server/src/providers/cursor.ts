@@ -61,7 +61,7 @@ export function cursorSdkVersion(): string | null {
   }
 }
 
-/** Whether Grok Build refused the login's plan. It accepts only some plans outside its own apps. */
+/** Whether Grok Build refused a request because of the login's plan. */
 export const cursorPlanRefused = (error: unknown) => (error as { code?: unknown } | null)?.code === 'plan_required'
 
 /** Whether Grok Build turned the login away. A run reports it by message alone. */
@@ -87,10 +87,18 @@ function sandboxUnsupported(error: unknown): boolean {
   return false
 }
 
+/** The login's plan leaves the chosen model out. Grok Build sends it with a rate limit's code, though no wait helps. */
+const modelOutsidePlan = (error: unknown) => {
+  const message = (error as { message?: unknown } | null)?.message
+  return typeof message === 'string' && /\bmodel unavailable on\b/i.test(message)
+}
+
 /** What an SDK failure means for the person and what to do about it; its own message when that is already plain. */
 export function cursorErrorText(error: unknown, platform: NodeJS.Platform = process.platform): string {
   if (cursorPlanRefused(error))
-    return 'Grok Build does not accept this login’s plan in other apps. In Settings → Providers, use another login or an API key from an account whose plan is accepted.'
+    return 'Grok Build does not accept this login’s plan for this. In Settings → Providers, use another login or an API key from another account.'
+  if (modelOutsidePlan(error))
+    return 'This model is not available on this login’s Grok Build plan. Choose Auto, or use another login.'
   if (signInRejected(error)) return SIGNED_OUT
   if (sandboxUnsupported(error))
     return platform === 'win32'
@@ -123,7 +131,7 @@ const USAGE_LIMIT_CODE =
 
 /** Whether an SDK error is a usage or rate limit by its type, status or code, whatever its message says. */
 export function cursorUsageLimit(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false
+  if (typeof error !== 'object' || error === null || modelOutsidePlan(error)) return false
   const { name, status, code } = error as { name?: unknown; status?: unknown; code?: unknown }
   return name === 'RateLimitError' || status === 429 || (typeof code === 'string' && USAGE_LIMIT_CODE.test(code))
 }
@@ -207,15 +215,25 @@ export function cursorModel(id: string | undefined, effort?: ReasoningEffort | n
   return params.length ? { id, params } : { id }
 }
 
-/** The account's model catalog from Cursor's API, with each model's effort levels and whether it has Fast. */
+/** Cursor's own router, and the name it goes by for a login whose plan has only that model. */
+const AUTO = 'auto-smart'
+const PLAIN_AUTO: ModelSelection = { id: 'default' }
+
+/**
+ * The account's model catalog from Cursor's API, with each model's effort levels and whether it has Fast. A plan the API
+ * does not answer still runs Auto, so that is what it lists.
+ */
 export async function cursorModels(accountId?: string, sdk?: Sdk): Promise<AgentModel[]> {
   const { Cursor } = sdk ?? (await loadCursorSdk())
   const apiKey = cursorApiKey(accountId)
   const models = await Cursor.models.list(apiKey ? { apiKey } : {}).catch((error: unknown) => {
+    if (cursorPlanRefused(error)) return null
     if (signInRejected(error) || !(apiKey ?? storedCursorKey(process.env)))
       throw new Error('Sign in to Grok Build to see its models.')
     throw plainError(error)
   })
+  if (!models)
+    return [{ provider: 'cursor', id: AUTO, name: 'Auto', efforts: [], defaultEffort: null, isDefault: true }]
   return models.map((m, index) => {
     const effortParameter = m.parameters?.find((p) => p.id === 'effort' || p.id === 'reasoning')
     const efforts = (effortParameter?.values ?? []).map((v) => v.value.trim().toLowerCase()).filter(isEffort)
@@ -416,16 +434,24 @@ export class CursorSession implements AgentRunner {
     signal: AbortSignal,
   ): Promise<void> {
     const { Agent } = this.sdk ?? (await loadCursorSdk())
+    /** A login with only the plain Auto model refuses the router by name; ask again for the one it has. */
+    const withAuto = (run: (options: AgentOptions) => Promise<SDKAgent>): Promise<SDKAgent> => {
+      const options = this.options()
+      return run(options).catch((e: unknown) => {
+        if (!(e instanceof Error) || !e.message.startsWith(`Cannot use this model: ${AUTO}.`)) throw e
+        return run({ ...options, model: PLAIN_AUTO })
+      })
+    }
     if (resume) {
       try {
-        this.agent = await Agent.resume(resume, this.options())
+        this.agent = await withAuto((options) => Agent.resume(resume, options))
       } catch (e) {
         // Only a missing agent starts over; a network or sign-in failure keeps the thread's Cursor history.
         if (agentMissing(e)) throw new ResumeUnavailable(`Grok Build no longer has this agent: ${(e as Error).message}`)
         throw plainError(e)
       }
     } else
-      this.agent = await Agent.create(this.options()).catch((e: unknown) => {
+      this.agent = await withAuto((options) => Agent.create(options)).catch((e: unknown) => {
         throw plainError(e)
       })
     // Stopped while the agent was opening: close it, or the commands it starts would outlive the thread.

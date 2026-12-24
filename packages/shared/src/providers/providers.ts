@@ -31,10 +31,10 @@ export interface ProviderSignIn {
   /** The plan the login is on as the provider reports it now (`pro`, `max`, `plus`, a tier name), read at every check. */
   plan?: string
   /**
-   * The provider signs this login in but refuses its plan in other apps, such as Ramu. It does not say which plan that
-   * is, so none is named.
+   * This login's plan runs only the provider's automatic model in Ramu. The provider does not say which plan that is, so
+   * none is named.
    */
-  planRefused?: boolean
+  autoModelOnly?: boolean
   /** Where the provider offers a bigger plan, when it says. */
   upgradeUrl?: string
   /** The login uses an API key (billed per use) rather than a subscription. */

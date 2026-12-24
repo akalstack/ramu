@@ -63,9 +63,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Summarize the conversation to free up context': 'Ringkas percakapan untuk mengosongkan konteks',
   'Sign-in needed': 'Perlu masuk',
   'A login is turned off': 'Akun masuk dimatikan',
-  'Plan not accepted in other apps': 'Paket tidak diterima di aplikasi lain',
+  'Auto model only': 'Hanya model Auto',
   'Included with Ramu': 'Termasuk dalam Ramu',
-  'This plan isn’t accepted in other apps': 'Paket ini tidak diterima di aplikasi lain',
+  'This plan doesn’t include this': 'Paket ini tidak mencakup ini',
   'Sign-in expired': 'Login kedaluwarsa',
   'Offline · last known routines. They run on {0} once it is back.':
     'Offline · rutinitas terakhir yang diketahui. Rutinitas berjalan di {0} setelah online lagi.',

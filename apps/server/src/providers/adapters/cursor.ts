@@ -4,17 +4,17 @@ import { cursorPlanRefused, cursorSdkVersion, loadCursorSdk } from '../cursor'
 import { storedCursorKey } from '../cursorAuth'
 
 /**
- * What Grok Build says about a key when asked who it belongs to. It refuses some plans in other apps, even locally, with
- * `plan_required` ("not available for free users", whatever the plan); an expired or revoked key is rejected. Any other
+ * What Grok Build says about a key when asked who it belongs to. On some plans it answers no account question
+ * (`plan_required`), though threads still run on its Auto model; an expired or revoked key is rejected. Any other
  * failure (offline, a team key without a user) says nothing about the login, so it is left as it is.
  */
-export async function cursorKeyState(me: () => Promise<unknown>): Promise<'ok' | 'refused' | 'rejected' | 'unknown'> {
+export async function cursorKeyState(me: () => Promise<unknown>): Promise<'ok' | 'limited' | 'rejected' | 'unknown'> {
   try {
     await me()
     return 'ok'
   } catch (error) {
     const { name, status } = error as { name?: unknown; status?: unknown }
-    if (cursorPlanRefused(error)) return 'refused'
+    if (cursorPlanRefused(error)) return 'limited'
     if (name === 'AuthenticationError' || status === 401) return 'rejected'
     return 'unknown'
   }
@@ -57,11 +57,11 @@ export const cursorAdapter = defineAdapter({
     try {
       const { Cursor, FileCredentialStore } = await loadCursorSdk()
       const check = (apiKey: string) => cursorKeyState(() => Cursor.me({ apiKey }))
-      const unpaid = { planRefused: true, upgradeUrl: PRICING }
+      const limited = { autoModelOnly: true, upgradeUrl: PRICING }
       if (env.CURSOR_API_KEY) {
         const state = await check(env.CURSOR_API_KEY)
         if (state === 'rejected') return { signedIn: false, detail: 'API key rejected' }
-        return { signedIn: true, detail: 'API key', apiKey: true, ...(state === 'refused' ? unpaid : {}) }
+        return { signedIn: true, detail: 'API key', apiKey: true, ...(state === 'limited' ? limited : {}) }
       }
       const status = await Cursor.auth.status(
         env.RAMU_CURSOR_SDK_DIR ? { store: new FileCredentialStore(join(env.RAMU_CURSOR_SDK_DIR, 'auth.json')) } : {},
@@ -74,7 +74,7 @@ export const cursorAdapter = defineAdapter({
       return {
         signedIn: true,
         ...(status.email ? { detail: status.email, email: String(status.email) } : {}),
-        ...(state === 'refused' ? unpaid : {}),
+        ...(state === 'limited' ? limited : {}),
       }
     } catch {
       return env.CURSOR_API_KEY ? { signedIn: true, detail: 'API key', apiKey: true } : { signedIn: false }
