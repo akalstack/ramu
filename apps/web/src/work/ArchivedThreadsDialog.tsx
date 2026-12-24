@@ -1,7 +1,15 @@
 import { deletingHere } from '../navigation/findThread'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Archive, ArchiveRestore, Trash2 } from '@/icons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
+import {
+  createDeletionTracker,
+  deletionLines,
+  deletionNotes,
+  deletionTitle,
+  planArchivedDeletion,
+  type DeletionPlan,
+} from '@ramu/shared/archivedDeletion'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { LoadingLine } from '@/components/loading-line'
@@ -10,7 +18,7 @@ import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
-import { timeAgo } from '../Menu'
+import { Dialog as ConfirmDialog, timeAgo } from '../Menu'
 import { invokerFor } from '../ipc'
 import { ownHostId } from '../hosts'
 import { useLoadState } from '../lib/useLoadState'
@@ -39,9 +47,15 @@ import {
 /** Deletions waiting out their Undo; kept outside the page, so closing it does not cancel or lose one. */
 const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>()
 
+const deletions = createDeletionTracker()
+let pageOpen = false
+const invokeOn = (host: string, method: string, ...args: unknown[]) =>
+  (invokerFor(host) as (method: string, ...args: unknown[]) => Promise<unknown>)(method, ...args)
+
 /**
  * Every paired host's archived chats and threads in one list, newest first, read a page at a time: each with its
- * project, host and who archived it, and Unarchive and Delete, both with Undo. Opening a row opens it read-only.
+ * project, host and who archived it, and Unarchive and Delete, both with Undo. Opening a row opens it read-only. **Delete
+ * all** deletes the rest after a confirmation, with no Undo.
  */
 export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
@@ -92,6 +106,58 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     void read(connectedKey ? connectedKey.split(',') : [], true)
   }, [connectedKey, read])
+
+  const run = useSyncExternalStore(deletions.subscribe, deletions.get)
+  const [plan, setPlan] = useState<DeletionPlan | null>(null)
+  const [planning, setPlanning] = useState(false)
+  useEffect(() => {
+    for (const host of hosts)
+      if (host.status === 'connected') void deletions.attach({ id: host.id, name: host.name }, invokeOn)
+    // Only when the hosts that answer change, not on each render of their list.
+  }, [connectedKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A finished run's threads are gone: read the list again. Its result has been seen once the page closes.
+  const running = !!run?.running
+  const wasRunning = useRef(running)
+  useEffect(() => {
+    if (wasRunning.current && !running) void read(connectedKey ? connectedKey.split(',') : [], true)
+    wasRunning.current = running
+  }, [running, connectedKey, read])
+  useEffect(() => {
+    pageOpen = true
+    return () => {
+      pageOpen = false
+      deletions.clear()
+    }
+  }, [])
+
+  const confirmDeleteAll = async () => {
+    setPlanning(true)
+    try {
+      setPlan(
+        await planArchivedDeletion(
+          hosts.map((host) => ({
+            id: host.id,
+            name: host.name,
+            state: host.status === 'connected' ? 'online' : 'offline',
+          })),
+          invokeOn,
+          (host, taskId) => pendingDeletes.has(archivedRowKey(host, taskId)),
+        ),
+      )
+    } finally {
+      setPlanning(false)
+    }
+  }
+  const deleteAll = (confirmed: DeletionPlan) => {
+    setPlan(null)
+    if (!confirmed.total) return
+    for (const host of confirmed.hosts) if (host.id === own) for (const ref of host.refs) deletingHere(ref.id)
+    void deletions.start(confirmed, invokeOn).then(() => {
+      // The page was left while it ran: say what happened where the person is now.
+      const done = deletions.get()
+      if (!pageOpen && done) notify.add({ timeout: TOAST_MS.info, title: deletionLines(done, t).join(' ') })
+    })
+  }
 
   const rows = archivedRows(archives, hidden)
   const load = useLoadState({
@@ -195,7 +261,39 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
           <Archive size={16} className="text-muted-foreground" />
           <DialogTitle className="m-0! pr-0 text-control! font-semibold">{t('Archived')}</DialogTitle>
           <span className="truncate text-caption text-muted-foreground">{t('Chats and threads you archived')}</span>
+          {(rows.length > 0 || moreArchived(archives)) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mr-7 ml-auto flex-none"
+              disabled={running || planning || !connected.length}
+              onClick={() => void confirmDeleteAll()}
+            >
+              <Trash2 size={14} />
+              {t('Delete all')}
+            </Button>
+          )}
         </div>
+        {run && (
+          <div role="status" className="flex-none border-b border-(--line) px-5 py-2 text-caption">
+            {deletionLines(run, t).join(' ')}
+          </div>
+        )}
+        {plan && (
+          <ConfirmDialog
+            title={plan.total ? deletionTitle(plan.total, t) : t('Delete all')}
+            confirmLabel={plan.total ? t('Delete all') : t('Close')}
+            cancellable={!!plan.total}
+            danger={!!plan.total}
+            initialFocus={plan.total ? 'cancel' : 'confirm'}
+            onConfirm={() => deleteAll(plan)}
+            onCancel={() => setPlan(null)}
+          >
+            {deletionNotes(plan, many, t).map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </ConfirmDialog>
+        )}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" role="list" aria-label={t('Archived')}>
           {load.state === 'first-load' ? (
             <LoadingLine label={t('Loading archived chats and threads')} />

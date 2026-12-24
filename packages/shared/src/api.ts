@@ -1697,6 +1697,17 @@ export interface RamuMethods extends ArtifactMethods {
     limit: number,
     query?: string,
   ): { tasks: Task[]; remaining: number }
+  /** Every archived thread and when it was archived: what **Delete all** asks the person to confirm. */
+  'tasks.archivedRefs'(): import('./archivedDeletion').ArchivedRef[]
+  /**
+   * Deletes, on the host and without force, those of `refs` still archived as they were; it answers at once and the job
+   * goes on by itself. A call during a job adds to it.
+   */
+  'tasks.deleteArchived'(
+    refs: import('./archivedDeletion').ArchivedRef[],
+  ): import('./archivedDeletion').ArchivedDeletion
+  /** The host's running or latest **Delete all**, or null since the host started. */
+  'tasks.archivedDeletion'(): import('./archivedDeletion').ArchivedDeletion | null
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void

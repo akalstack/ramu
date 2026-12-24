@@ -273,6 +273,10 @@ export class ThreadCleanup {
       throw new Error('Cleanup is not holding this thread. Open it to push or delete its work.')
   }
 
+  isKept(taskId: string): boolean {
+    return this.state().kept.includes(taskId)
+  }
+
   /** **Keep**: cleanup never touches this thread again. */
   keep(taskId: string): void {
     this.settle(taskId, true)
