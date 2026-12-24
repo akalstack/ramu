@@ -42,6 +42,26 @@ it("lists a pull request's files with their patches, cutting a huge one and nami
   expect(files[3]!.status).toBe('changed')
 })
 
+it('names the head the files were made for, asking for the files and the viewed ticks together', async () => {
+  const sha = 'a'.repeat(40)
+  const file = (filename: string, ref: string, status = 'modified') => ({
+    filename,
+    status,
+    additions: 1,
+    deletions: 0,
+    contents_url: `https://api.github.com/repos/o/r/contents/${filename}?ref=${ref}`,
+  })
+  let answerFiles = (_files: unknown) => {}
+  vi.mocked(githubRest).mockReturnValue(new Promise((resolve) => (answerFiles = resolve)) as never)
+  vi.mocked(githubGraphql).mockClear()
+  const reading = pullRequestFiles('/repo', 'https://github.com/o/r/pull/7')
+  await vi.waitFor(() => expect(githubGraphql).toHaveBeenCalled())
+  answerFiles([file('a.ts', sha), file('gone.ts', 'b'.repeat(40), 'removed')])
+  expect((await reading).head).toBe(sha)
+  vi.mocked(githubRest).mockResolvedValue([file('a.ts', sha), file('b.ts', 'b'.repeat(40))])
+  expect((await pullRequestFiles('/repo', 'https://github.com/o/r/pull/7')).head).toBeUndefined()
+})
+
 it('says when there are more files than one page', async () => {
   vi.mocked(githubRest).mockResolvedValue(
     Array.from({ length: 100 }, (_, i) => ({ filename: `f${i}`, status: 'added', additions: 1, deletions: 0 })),

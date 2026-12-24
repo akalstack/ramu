@@ -28,6 +28,8 @@ The watch hears of a merge conflict with the base once per head commit (again af
 
 Ramu reads pull requests with your sign-in and shares each read across views for a few seconds. It reads again after a push or a `gh pr` command, when you return to the app, and every 30 seconds while an open one is on screen.
 
+A list or pull request you opened before opens at once on what this device last read, then updates in place. Each repository fills in as its service answers, and the page names the ones still being read, so a slow or failing one never holds up the others. Comments, replies, resolved threads and other small changes show at once; if the service refuses one, it goes away again with the reason, and your words are back in the box. A merge shows only once the service confirms it, and whether merging is allowed is always asked afresh.
+
 **Live pull request updates** (**Settings → Git**) makes reviews, checks and merges show at once. Each repository uses the best source available:
 
 - **The Ramu GitHub App** ([Ramu by Akalstack](https://github.com/apps/ramu-by-akalstack)), installed on the repository or its organization. Events reach your computer through Ramu Link with a signed-in Ramu account, so it needs no admin rights or public address. Ramu Link passes on only which repository and pull request changed, never titles or comments, and only to computers whose GitHub account can read that repository.

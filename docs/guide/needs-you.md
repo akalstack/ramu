@@ -65,7 +65,7 @@ When it can't tell, it asks, offering **No project**, **Ask in a chat** (your me
 - **GitLab:** open issues in your projects' repositories, and those assigned to you.
 - **Jira** and **Linear:** open issues assigned to you (also your teams' on Linear; reported or watched on Jira), once you [sign in](connectors.md#jira-and-linear). Each is matched to a Ramu project by name, alias or key.
 
-Filter by state, tracker, project and identity. Each row shows the key, status, **Yours** when assigned to you, the project and linked threads and pull requests. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
+Filter by state, tracker, project and identity. Each row shows the key, status, **Yours** when assigned to you, the project and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
 
 **Search** (`/` on desktop) filters the loaded issues as you type and, once you pause, asks each service's own search, so it also finds older issues the list has not loaded, within the state shown. A number finds that issue. GitHub and GitLab search the same places the list reads; Jira and Linear search the issues the list covers, with no age limit on closed ones. A host that is offline, or runs an older Ramu, is searched only in the issues already loaded, and the page says so.
 

@@ -15,7 +15,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empt
 import { ListDetail } from '@/components/list-detail'
 import { Pill } from '@/components/tone'
 import { useEffect, useRef, useState } from 'react'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, type QueryKey } from '@tanstack/react-query'
 import {
   issueProgress,
   issuesByOwner,
@@ -39,6 +39,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { LoadingLine } from '@/components/loading-line'
+import { StillReading } from '@/components/still-reading'
 import { LoadMoreRow } from '@/components/load-more-row'
 import { useLoadState } from '../lib/useLoadState'
 import { Row } from '@/components/list-row'
@@ -57,6 +58,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
+import { readIssueList } from '../git/arrivingLists'
 import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage'
 import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
@@ -86,7 +88,8 @@ function useHostsIssues(computers: Computer[], state: IssueState | 'all', pages:
     queries: computers.map((host) => ({
       queryKey:
         pages > 1 ? ipcQueryKeyOn(host.id, 'issues.list', state, limit) : ipcQueryKeyOn(host.id, 'issues.list', state),
-      queryFn: () => queryInvokerFor(host.id)('issues.list', { state, limit }, forced.current.delete(host.id)),
+      queryFn: (query: { queryKey: QueryKey; signal: AbortSignal }) =>
+        readIssueList(host.id, query, { state, limit }, forced.current.delete(host.id)),
       placeholderData: (previous: IssueList | undefined) => previous,
       // Opens on the list this device last read, after a restart too, so the Issues tab does not vanish while reading.
       ...(pages > 1 ? {} : keptPullRequestRead(host.id, 'issues.list', state)),
@@ -230,6 +233,7 @@ export function IssuesPage() {
         .map((error) => [error.key, error]),
     ).values(),
   ]
+  const reading = [...new Set(answered.flatMap(({ list }) => list.reading?.map((entry) => entry.name) ?? []))]
   const loading = lists.some(({ query }) => query.isLoading)
   const refresh = async () => {
     setRefreshing(true)
@@ -247,7 +251,7 @@ export function IssuesPage() {
   const open = rows.find((row) => row.issue.url === selected)
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
   const groups = issuesByOwner(shown)
-  const load = useLoadState({ hasData: shown.length > 0, loading: loading || remote.searching })
+  const load = useLoadState({ hasData: shown.length > 0, loading: loading || reading.length > 0 || remote.searching })
   const root = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLDivElement>(null)
   // `/` searches from anywhere on the page when focus is not typing, as on Pull requests.
@@ -433,7 +437,7 @@ export function IssuesPage() {
                   {t('Searching…')}
                 </p>
               )}
-              {load.state === 'first-load' && !remote.searching && <LoadingLine />}
+              {load.state === 'first-load' && !remote.searching && !reading.length && <LoadingLine />}
               {groups.map((group) => (
                 <RowSection
                   key={group.group}
@@ -484,6 +488,7 @@ export function IssuesPage() {
                   </EmptyHeader>
                 </Empty>
               )}
+              <StillReading names={reading} />
               {noTracker && <ConnectTrackers />}
             </div>
           </>

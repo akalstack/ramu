@@ -10,6 +10,9 @@ import { azureRepositoryOf } from './azure'
 
 /** The service an origin belongs to, recognising self-managed GitLab servers the person has signed in to. */
 export async function kindOfOrigin(origin: string): Promise<ForgeKind> {
+  // GitLab's own sign-ins are read (which can start `glab`) only for a server its address does not settle.
+  const known = forgeKind(origin)
+  if (known !== 'github' || /^github\.com(?::\d+)?$/i.test(origin)) return known
   return forgeKind(origin, await knownGitlabHosts())
 }
 

@@ -45,6 +45,11 @@ export function useFoldChoice(name: string): [FoldChoice, (open: boolean) => voi
 const kept = new Map<string, unknown>()
 const KEPT = 500
 
+/** Changes what `useKeptState` opens on, for something that ends after the component showing it is gone. */
+export function changeKept<T>(key: string, initial: T, change: (value: T) => T): void {
+  kept.set(key, change(kept.has(key) ? (kept.get(key) as T) : initial))
+}
+
 /**
  * State that outlives the component drawing it, for as long as the window runs: what is open in a page, a tab or a row
  * that comes and goes while the thing it shows stays. `key` names that thing, never its place in a list.
