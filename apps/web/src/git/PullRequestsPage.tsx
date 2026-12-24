@@ -17,7 +17,7 @@ import { usePullRequestPages } from './pullRequestPages'
 import { LoadMoreRow } from '@/components/load-more-row'
 import { cappedPullRequestLists, hasMorePullRequests } from '@ramu/shared/pullRequestPages'
 import { PullRequestViewsMenu } from './PullRequestViews'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, type QueryKey } from '@tanstack/react-query'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
@@ -44,6 +44,7 @@ import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
 import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { LoadingLine } from '@/components/loading-line'
+import { StillReading } from '@/components/still-reading'
 import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -95,7 +96,9 @@ import { ownHostId } from '../hosts'
 import { DeviceIcon } from '@/components/device-icon'
 import { RepositoryAccessNotices } from './RepositoryAccessNotices'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
-import { queryInvokerFor } from './hostQuery'
+import { readPullRequestLists } from './arrivingLists'
+import { useShownWrites } from './shownWrites'
+import { listsWithWrites } from '@ramu/shared/shownWrites'
 import { errorText } from '../lib/errors'
 import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { CommentAvatar } from './CommentAvatar'
@@ -171,19 +174,20 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
   const results = useQueries({
     queries: hosts.map((host) => ({
       queryKey: ipcQueryKeyOn(host.id, 'forge.allPullRequests', includeClosed),
-      queryFn: () => {
-        const force = forced.current.delete(host.id)
-        return queryInvokerFor(host.id)('forge.allPullRequests', includeClosed, force)
-      },
+      queryFn: (query: { queryKey: QueryKey; signal: AbortSignal }) =>
+        readPullRequestLists(host.id, query, includeClosed, forced.current.delete(host.id)),
       ...keptPullRequestRead(host.id, 'forge.allPullRequests', includeClosed),
       // An offline host is named on the page instead; it lists again once it is back.
       enabled: enabled && host.status === 'connected',
       refetchInterval: () => (document.hasFocus() ? 300_000 : false),
     })),
   })
+  const shown = useShownWrites()
   return hosts.map((host, index) => ({
     host,
     query: results[index]!,
+    /** The host's lists with what was just done here on them. */
+    data: results[index]!.data && listsWithWrites(results[index]!.data, shown, host.id),
     refresh: () => {
       forced.current.add(host.id)
       return results[index]!.refetch()
@@ -312,7 +316,8 @@ export function PullRequestsPage() {
   const stackPlace = new Map(repositories.flatMap((repo) => [...stackPlaces(repo.pullRequests)]))
 
   // A pull request opened from a link shows once the list that holds it has arrived.
-  const listsArrived = lists.length > 0 && lists.every(({ query }) => !query.isLoading)
+  const listsArrived =
+    lists.length > 0 && lists.every(({ query, data }) => !query.isLoading && !data?.some((repo) => repo.reading))
   const wantedKey = wanted ? pullRequestLinkKey(wanted.url) : null
   const wantedRow = wantedKey ? allRows.find((row) => pullRequestLinkKey(row.pr.url) === wantedKey) : undefined
   useEffect(() => {
@@ -376,10 +381,13 @@ export function PullRequestsPage() {
   const spansHosts = new Set(sorted.flatMap((row) => row.sources.map((source) => source.host))).size > 1
   const attention = repositories.filter((repo) => inScope(repo) && needsAccess(repo))
   const reachable = repositories.filter((repo) => repo.availability === 'ready' && !repo.error)
+  const reading = [
+    ...new Set(repositories.filter((repo) => repo.reading && inScope(repo)).map((repo) => repo.repoName)),
+  ]
   const loading = lists.some(({ query }) => query.isLoading)
   const fetching = lists.some(({ query }) => query.isFetching)
   const settled = (lists.some(({ query }) => query.isSuccess) || rows.length > 0) && !loading
-  const load = useLoadState({ hasData: rows.length > 0, loading })
+  const load = useLoadState({ hasData: rows.length > 0, loading: loading || reading.length > 0 })
   // A host that is offline or could not answer has a notice above the list; the other hosts' pull requests still show.
   const unreachable = lists.filter(({ host, query }) => host.status !== 'connected' || query.isError)
   const updatedAt = Math.max(0, ...lists.map(({ query }) => query.dataUpdatedAt))
@@ -662,7 +670,7 @@ export function PullRequestsPage() {
     })),
   ]
 
-  const empty = settled && !rows.length && (
+  const empty = settled && !reading.length && !rows.length && (
     <Empty className={PAGE_EMPTY_CLASS}>
       <EmptyHeader>
         <EmptyMedia variant="icon">
@@ -872,7 +880,7 @@ export function PullRequestsPage() {
                   retrying={refreshing}
                 />
               </div>
-              {load.state === 'first-load' && <LoadingLine />}
+              {load.state === 'first-load' && !reading.length && <LoadingLine />}
               {groups.map((entry, index) => {
                 if (entry.kind === 'all') {
                   return (
@@ -915,6 +923,7 @@ export function PullRequestsPage() {
                   onLoadMore={() => void pages.loadMore()}
                 />
               )}
+              <StillReading names={reading} />
             </div>
           </>
         }

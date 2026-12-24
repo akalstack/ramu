@@ -29,6 +29,7 @@ import type {
   AgentScope,
   AgentSessionInfo,
   AgentSettings,
+  Attachment,
   PausedMessages,
   AgentProvider,
   ProviderCatalog,
@@ -303,6 +304,9 @@ export class AgentService {
       eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
       requestEvents: (...a) => parts.store.requestEvents(...a),
       eventCount: (...a) => parts.store.eventCount(...a),
+      eventsUpTo: (...a) => parts.store.eventsUpTo(...a),
+      lastSeq: (...a) => parts.store.lastSeq(...a),
+      rowsOfKinds: (...a) => parts.store.rowsOfKinds(...a),
       latestEvent: (...a) => parts.store.latestEvent(...a),
       fail: (...a) => parts.process.fail(...a),
       fallback: (...a) => parts.router.fallback(...a),
@@ -352,6 +356,7 @@ export class AgentService {
       unsent: (...a) => parts.process.unsent(...a),
       startRoute: (...a) => parts.router.startRoute(...a),
       knownCatalogs: () => parts.catalogs.knownCatalogs(),
+      crowdsOutHandoff: (...a) => parts.process.crowdsOutHandoff(...a),
       planTransition: (...a) => parts.process.planTransition(...a),
       pendingEditors: (...a) => parts.registry.pendingEditors(...a),
       policyOf: (...a) => parts.router.policyOf(...a),
@@ -473,7 +478,7 @@ export class AgentService {
       },
       submit: (...a) => parts.dispatcher.submit(...a),
       switchBeforeSend: (...a) => parts.router.switchBeforeSend(...a),
-      continueFreshIfDue: (id) => this.continueFreshIfDue(id),
+      continueFreshIfDue: (...a) => this.continueFreshIfDue(...a),
       continuationSummary: (id, budget) =>
         continuationSummary(this.db, {
           taskId: parts.store.get(id).taskId,
@@ -1159,6 +1164,9 @@ export class AgentService {
     return this.parts.store.currentStep(...args)
   }
 
+  failureReason(...args: Parameters<SessionStore['failureReason']>) {
+    return this.parts.store.failureReason(...args)
+  }
   lastMessagePreview(...args: Parameters<SessionStore['lastMessagePreview']>) {
     return this.parts.store.lastMessagePreview(...args)
   }
@@ -1261,6 +1269,10 @@ export class AgentService {
 
   eventsStamp(...args: Parameters<SessionStore['eventsStamp']>) {
     return this.parts.store.eventsStamp(...args)
+  }
+
+  lastSeq(...args: Parameters<SessionStore['lastSeq']>) {
+    return this.parts.store.lastSeq(...args)
   }
 
   eventCount(...args: Parameters<SessionStore['eventCount']>) {
@@ -1729,7 +1741,7 @@ export class AgentService {
     await this.stopAndWait(id)
     this.db.exec('BEGIN')
     try {
-      this.parts.store.rewinds++
+      this.parts.store.rowsRemoved(id)
       this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq >= ?').run(id, userSeq)
       this.parts.goals.forgetGoal(id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
@@ -1869,14 +1881,18 @@ export class AgentService {
    * provider process closes and the turn starts a fresh session handed a summary of the record and the last few
    * exchanges, instead of the session compacting again. The thread, its transcript and its goal stay as they are; the
    * transcript shows one line saying so. Works for every provider: a launch without a native session is handed the
-   * conversation the same way.
+   * conversation the same way. When not even the shortest handoff fits beside the message, the working session stays and
+   * compacts once more.
    */
-  private async continueFreshIfDue(id: string): Promise<void> {
+  private async continueFreshIfDue(id: string, request: string, attachments: Attachment[]): Promise<void> {
     const s = this.get(id)
     if (s.parentId || WRITING_STATES.includes(s.state)) return
     const { store, process } = this.parts
     if (store.hasNativeWork(id) || store.isRecoveryPending(id)) return
     if (!freshContinuationDue(store.eventsOfKinds(id, ['compaction', 'settings']))) return
+    const asked = this.userMessageSeqs(id)
+    const fromSeq = asked.at(-CONTINUATION_EXCHANGES) ?? asked[0] ?? 1
+    if (!process.canContinueFresh(id, fromSeq, request, attachments)) return
     process.halt(id)
     await this.parts.registry.draining.get(id)
     await this.parts.registry.finalizing.get(id)
@@ -1889,7 +1905,6 @@ export class AgentService {
       this.db.exec('ROLLBACK')
       throw error
     }
-    const asked = this.userMessageSeqs(id)
     this.record(id, {
       kind: 'settings',
       settings: s.settings,
@@ -1900,7 +1915,7 @@ export class AgentService {
         cause: 'continued',
         mode: 'full',
         from: s.provider,
-        fromSeq: asked.at(-CONTINUATION_EXCHANGES) ?? asked[0] ?? 1,
+        fromSeq,
       },
     })
   }
@@ -1920,7 +1935,8 @@ export class AgentService {
     await this.stopAndWait(id)
     this.db.exec('BEGIN')
     try {
-      this.parts.store.rewinds++
+      this.parts.store.rowsRemoved(id)
+      this.parts.store.rowsRemoved(archiveId)
       this.db.prepare('UPDATE agent_events SET session_id = ? WHERE session_id = ?').run(archiveId, id)
       this.db.prepare('UPDATE session_checkpoints SET session_id = ? WHERE session_id = ?').run(archiveId, id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
@@ -1947,7 +1963,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
-    this.parts.store.rewinds++
+    this.parts.store.rowsRemoved(id)
     const unused = deleteConversation(this.db, id)
     this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
     this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
@@ -1958,7 +1974,7 @@ export class AgentService {
 
   /** Old rows of a session were deleted or cut down (see historyTrim.ts): caches and devices read it again. */
   historyTrimmed(id: string): void {
-    this.parts.store.rewinds++
+    this.parts.store.rowsRemoved(id)
     this.onRewound?.(id, 1)
   }
 
@@ -1974,7 +1990,7 @@ export class AgentService {
       )
       .get(id) as { seq: number; text: string | null } | undefined
     if (!row || !isQuietReply(row.text ?? '')) return false
-    this.parts.store.rewinds++
+    this.parts.store.rowsRemoved(id)
     this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq = ?').run(id, row.seq)
     this.onRewound?.(id, row.seq)
     return true

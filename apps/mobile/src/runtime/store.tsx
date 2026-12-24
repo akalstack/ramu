@@ -64,7 +64,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { Alert, AppState, NativeModules } from 'react-native'
+import { Alert, AppState, NativeModules, Platform } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
@@ -72,9 +72,8 @@ import { shareFields, shareHostRows, shareRows } from './shareRows'
 import { sameFields } from './storeFields'
 import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
 import { createSource, type Source } from './storeSource'
-import * as Device from 'expo-device'
 import * as Network from 'expo-network'
-import { thisDeviceOs } from './deviceOs'
+import { thisDeviceName, thisDeviceOs } from './deviceOs'
 import Constants from 'expo-constants'
 import type { PushEvents, RamuMethods } from '@ramu/shared/api'
 import type { PushArgs } from '@ramu/shared/pushChannels'
@@ -95,6 +94,8 @@ import type {
 } from '@ramu/shared/types'
 import {
   deleteToken,
+  onOtherTab,
+  oneTabAtATime,
   readLocal,
   readKeyBound,
   readRenewedAt,
@@ -128,7 +129,7 @@ import {
 } from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
 import { SCROLL_HOLD_MS, SCROLL_RECHECK_MS, scrollBusy } from './scrollBusy'
-import { ensurePhoneProver } from './deviceKey'
+import { ensurePhoneProver, forgetDeviceKey } from './deviceKey'
 import {
   HostClient,
   HostError,
@@ -1843,10 +1844,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   ): Promise<string> {
     // The host's own id says which computer this is, so pairing it again at a new address keeps its entry (and the
     // drafts, unread state and queued messages keyed to it). The address decides only for a host without an id.
-    const known =
+    const saved =
       (typeof result.hostId === 'string' ? ref.current.computers.find((c) => c.hostId === result.hostId) : undefined) ??
       ref.current.computers.find((c) => c.address === url)
+    // The id is not a secret and an address can be answered by whoever carries it. A host with another key is therefore
+    // a new entry, and never gets the drafts and queued messages meant for the one saved here.
+    const another =
+      !!saved?.sealKey && (result.sealKey ? saved.sealKey !== result.sealKey : saved.hostId !== result.hostId)
+    const known = another ? undefined : saved
     const id = known?.id ?? uid()
+    // A browser reaches a host only from outside its network, so it never speaks to one it cannot seal to.
+    if (Platform.OS === 'web' && !result.sealKey)
+      throw new Error(translate(ref.current.language, 'This host is too old for Ramu in a browser. Update Ramu there.'))
     await saveIssuedCredential(() => saveToken(id, result.token)).catch((error: unknown) => {
       throw error instanceof Error && error.message === CREDENTIAL_NOT_SAVED
         ? new Error(translate(ref.current.language, CREDENTIAL_NOT_SAVED))
@@ -2038,30 +2047,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void connection.client.invoke('device.describe', thisDeviceOs()).catch(() => {})
       // Rotate the device token weekly, and at once when it is not bound to this phone's key yet; a failure only
       // retries next connect.
-      void Promise.all([readRenewedAt(computer.id), readKeyBound(computer.id), ensurePhoneProver()])
-        .then(([renewedAt, bound, prover]) =>
-          renewalDue(Date.now(), renewedAt, !!prover && !bound)
-            ? renewCredential(
-                {
-                  address: connection.client.address,
-                  token: () => connection.client.currentToken(),
-                  useToken: (next) => connection.client.useToken(next),
-                },
-                connection.client.fetch,
-                (next) => {
-                  holdSealKey(next, ref.current.computers.find((c) => c.id === computer.id)?.sealKey)
-                  return saveToken(computer.id, next)
-                },
-                async (at, nowBound) => {
-                  await saveRenewedAt(computer.id, at)
-                  await saveKeyBound(computer.id, nowBound)
-                },
-                Date.now(),
-                prover,
-              )
-            : false,
-        )
-        .catch(() => {})
+      void oneTabAtATime(`ramu-renew-${computer.id}`, async () => {
+        const [renewedAt, bound, prover, held] = await Promise.all([
+          readRenewedAt(computer.id),
+          readKeyBound(computer.id),
+          ensurePhoneProver(),
+          readToken(computer.id),
+        ])
+        // Another tab renewed it while this one waited its turn; its token arrives through `onOtherTab`.
+        if (held !== connection.client.currentToken()) return false
+        return renewalDue(Date.now(), renewedAt, !!prover && !bound)
+          ? renewCredential(
+              {
+                address: connection.client.address,
+                token: () => connection.client.currentToken(),
+                useToken: (next) => connection.client.useToken(next),
+              },
+              connection.client.fetch,
+              (next) => {
+                holdSealKey(next, ref.current.computers.find((c) => c.id === computer.id)?.sealKey)
+                return saveToken(computer.id, next)
+              },
+              async (at, nowBound) => {
+                await saveRenewedAt(computer.id, at)
+                await saveKeyBound(computer.id, nowBound)
+              },
+              Date.now(),
+              prover,
+            )
+          : false
+      }).catch(() => {})
       await connection.client.stream(
         (...args) => {
           if (current()) receive(computer.id, ...args)
@@ -2123,6 +2138,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       connection.live = false
       if (!current()) return
       if (error instanceof HostError && error.status === 401) {
+        // Another tab of this browser may have renewed the token meanwhile; the new one still works.
+        const held = await readToken(computer.id)
+        if (!current()) return
+        if (held && held !== token && held !== connection.client.currentToken()) {
+          void connect(computer, true).catch(report)
+          return
+        }
         status(computer.id, 'revoked', error.message)
         return
       }
@@ -2223,6 +2245,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (changed && active.current && state.isConnected) void recheckRoutes()
         })
     })
+    const otherTab = onOtherTab({
+      token: (id, next) => {
+        const computer = ref.current.computers.find((c) => c.id === id)
+        if (!computer) return
+        if (next) {
+          holdSealKey(next, computer.sealKey)
+          connections.current.get(id)?.client.useToken(next)
+        } else void forgetLatest.current(id).catch(report)
+      },
+      // A host paired in another tab. Its token is saved before the list that names it.
+      profile: (text) => {
+        const saved = (JSON.parse(text) as Partial<State>).computers ?? []
+        const known = new Set(ref.current.computers.map((c) => c.id))
+        for (const computer of saved.filter((c) => !known.has(c.id)))
+          void readToken(computer.id).then((token) => {
+            if (!token || ref.current.computers.some((c) => c.id === computer.id)) return
+            change((s) => ({ ...s, computers: [...s.computers, computer], selected: s.selected || computer.id }))
+            void connect(computer).catch(report)
+          })
+      },
+    })
     const poll = setInterval(() => {
       if (active.current)
         for (const computer of ref.current.computers)
@@ -2234,6 +2277,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // missed, so this only catches what slipped past both. Once a minute keeps the radio and the host quiet.
     }, 60_000)
     return () => {
+      otherTab()
       app.remove()
       networkChange.remove()
       clearInterval(poll)
@@ -2366,6 +2410,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // a thread streams is several times a second, they made those effects fetch and re-subscribe each time, and the phone
   // ran warm. They keep one identity and always call the current function.
   const latestCalls = useRef({ invoke, refresh, readRequests })
+  const forgetLatest = useRef<Store['forget']>(async () => {})
   latestCalls.current = { invoke, refresh, readRequests }
   const stableCalls = useRef({
     invoke: ((...args: unknown[]) =>
@@ -2466,7 +2511,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const response = await send(`${url}/pair`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
-          body: JSON.stringify({ name: Device.deviceName || Device.modelName || 'Ramu phone', code }),
+          body: JSON.stringify({ name: thisDeviceName(), code }),
           signal: controller.signal,
         })
         const result = await response.json().catch(() => ({}))
@@ -2486,7 +2531,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!random) throw new SecureRandomUnavailable()
       const result = await requestPairing({
         post: (path, body, aborted) => relayToHost(listedId, path, body, aborted),
-        name: Device.deviceName || Device.modelName || 'Ramu phone',
+        name: thisDeviceName(),
         random,
         onCode,
         signal,
@@ -2541,7 +2586,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           } catch {}
           return { status: response.status, body: parsed }
         },
-        name: Device.deviceName || Device.modelName || 'Ramu phone',
+        name: thisDeviceName(),
         random,
         onCode,
         signal,
@@ -2701,6 +2746,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         { replaceBackups: true },
       )
       await deleteToken(id)
+      if (!ref.current.computers.length) await forgetDeviceKey()
     },
     retry: (id) => {
       const computer = ref.current.computers.find((c) => c.id === id)
@@ -3122,6 +3168,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dismissError: () => change((s) => ({ ...s, error: null })),
     dismissNotification: (index) => setNotifications((n) => n.filter((_, i) => i !== index)),
   }
+  forgetLatest.current = store.forget
   return <ProvideStore store={store}>{children}</ProvideStore>
 }
 /**

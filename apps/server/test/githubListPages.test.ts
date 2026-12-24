@@ -233,3 +233,56 @@ it('batches multiple GitHub repositories into one cross-repository GraphQL searc
   expect(batched.get('o/a')?.more?.open).toMatchObject({ state: 'open', before: BASE + 1_000 })
   expect(batched.get('o/b')?.more?.open).toMatchObject({ state: 'open', before: BASE + 1_000, seen: [22] })
 })
+
+const waitingOnReview = (repo: string) => ({
+  number: 1,
+  title: `PR in ${repo}`,
+  url: `https://github.com/${repo}/pull/1`,
+  state: 'OPEN',
+  isDraft: false,
+  baseRefName: 'main',
+  headRefName: 'feature',
+  updatedAt: iso(BASE),
+  isCrossRepository: false,
+  reviewDecision: 'REVIEW_REQUIRED',
+  mergeStateStatus: 'BLOCKED',
+  author: { login: 'ana' },
+  repository: { nameWithOwner: repo },
+})
+const page = (...repos: string[]) => ({
+  viewer: { login: 'ana' },
+  open: { nodes: repos.map(waitingOnReview), pageInfo: { hasNextPage: false } },
+  review: { nodes: [] },
+})
+
+it('shows the rows before the branch rules, and a later list does not wait for the rules again', async () => {
+  vi.mocked(forgeRemoteOf).mockResolvedValue({ origin: 'github.com', protocol: 'https', owner: 'rules', repo: 'one' })
+  vi.mocked(githubGraphql).mockResolvedValue(page('rules/one') as never)
+  let answerRules = (_rules: unknown) => {}
+  vi.mocked(githubRest).mockReset()
+  vi.mocked(githubRest).mockReturnValue(new Promise((resolve) => (answerRules = resolve)) as never)
+  const rows = vi.fn()
+  const listing = listPullRequests('/repo', { includeClosed: false, onRows: rows })
+  await vi.waitFor(() => expect(rows).toHaveBeenCalledTimes(1))
+  expect(rows.mock.calls[0]![0].pullRequests.map((pr: { number: number }) => pr.number)).toEqual([1])
+  await vi.waitFor(() => expect(githubRest).toHaveBeenCalledTimes(1))
+  answerRules([])
+  await listing
+  // Past the few minutes rules are kept: read again behind a list that is already here.
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60 * 60_000)
+  vi.mocked(githubRest).mockReturnValue(new Promise(() => {}) as never)
+  expect((await listPullRequests('/repo', { includeClosed: false })).pullRequests).toHaveLength(1)
+  expect(githubRest).toHaveBeenCalledTimes(2)
+  now.mockRestore()
+})
+
+it('reads the rules of every repository in a batch together', async () => {
+  vi.mocked(githubGraphql).mockResolvedValue(page('batch/a', 'batch/b', 'batch/c') as never)
+  vi.mocked(githubRest).mockReset()
+  const answers: ((rules: unknown) => void)[] = []
+  vi.mocked(githubRest).mockImplementation((() => new Promise((resolve) => answers.push(resolve))) as never)
+  const listing = listPullRequestsAcross('/repo', ['batch/a', 'batch/b', 'batch/c'], { includeClosed: false })
+  await vi.waitFor(() => expect(answers).toHaveLength(3))
+  for (const answer of answers) answer([])
+  expect([...(await listing).keys()]).toEqual(['batch/a', 'batch/b', 'batch/c'])
+})

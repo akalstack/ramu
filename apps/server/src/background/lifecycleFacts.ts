@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import type { LifecycleFacts } from '@ramu/shared/chat/threadLifecycle'
 import type { AgentEvent, AgentSessionInfo, ForgeStatus, Task } from '@ramu/shared/types'
 import { observedChecks } from '@ramu/shared/workCards'
@@ -13,7 +14,7 @@ const RECHECK_MS = 10 * 60_000
 
 export interface LifecycleFactsHost {
   workspace: Pick<Workspace, 'listBindings'>
-  agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventCount'>
+  agents: Pick<AgentService, 'list' | 'checkTrail' | 'lastSeq'>
   /** The pull request of a checkout's branch, as its hosting service says. */
   pullRequest: (cwd: string) => Promise<ForgeStatus>
   /** Told once facts changed after a list was answered, so clients read the list again. */
@@ -66,6 +67,8 @@ export class LifecycleFactsService {
     this.refreshing = (async () => {
       let changed = false
       for (const { task, mains, key, verdict } of read) {
+        // A thread's checks are read from its whole transcript the first time: calls are answered between threads.
+        await nextTurn()
         const facts = await this.observe(task, mains, verdict).catch((): LifecycleFacts => ({}))
         if (JSON.stringify(this.facts.get(task.id)?.facts ?? {}) !== JSON.stringify(facts)) changed = true
         this.facts.set(task.id, { key, checked: key, at: Date.now(), facts })
@@ -87,7 +90,7 @@ export class LifecycleFactsService {
   }
 
   private keyOf(mains: readonly AgentSessionInfo[]): string {
-    return mains.map((session) => `${session.id}:${session.state}:${this.host.agents.eventCount(session.id)}`).join(',')
+    return mains.map((session) => `${session.id}:${session.state}:${this.host.agents.lastSeq(session.id)}`).join(',')
   }
 
   /** Reads the facts now, for one thread. */

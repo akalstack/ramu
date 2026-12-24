@@ -31,7 +31,6 @@ import type {
   ReviewCommentDraft,
   ReviewVerdict,
   PullRequestInfo,
-  PullRequestInput,
   PullRequestReviewDecision,
   PullRequestReaction,
   PullRequestThreadStatus,
@@ -52,6 +51,9 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  type ListOptions,
+  type OpenedPullRequest,
+  type PullRequestCreateInput,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -382,12 +384,25 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
 }
 
-export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
-  const branch = await currentBranch(cwd)
+/** The open pull request from `branch` into `base`, or null. */
+export async function findOpenPullRequest(
+  cwd: string,
+  branch: string,
+  base: string,
+): Promise<OpenedPullRequest | null> {
+  const a = await access(cwd)
+  const query = `searchCriteria.sourceRefName=${q(`refs/heads/${branch}`)}&searchCriteria.targetRefName=${q(`refs/heads/${base}`)}&searchCriteria.status=active`
+  const found = await repoApi<{ value: { pullRequestId: number }[] }>(a, `/pullrequests?${query}`)
+  const id = found.value[0]?.pullRequestId
+  return id ? { url: `${webBase(a.repo)}/pullrequest/${id}`, number: id } : null
+}
+
+export async function createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest> {
+  const branch = input.sourceBranch ?? (await currentBranch(cwd))
   if (!branch) throw new Error('Switch to a branch before opening a pull request.')
   const a = await access(cwd)
   try {
-    await repoApi(a, '/pullrequests', {
+    const opened = await repoApi<{ pullRequestId: number }>(a, '/pullrequests', {
       method: 'POST',
       body: {
         title: input.title,
@@ -397,13 +412,13 @@ export async function createPullRequest(cwd: string, input: PullRequestInput): P
         ...(input.draft ? { isDraft: true } : {}),
       },
     })
+    return { url: `${webBase(a.repo)}/pullrequest/${opened.pullRequestId}`, number: opened.pullRequestId }
   } catch (error) {
     // A lost reply does not say whether it was created; look before reporting, so a retry never opens a duplicate.
-    const existing = await pullRequestStatus(cwd).catch(() => null)
-    if (existing?.pullRequest?.state === 'open' && existing.pullRequest.baseBranch === input.base) return existing
+    const existing = await findOpenPullRequest(cwd, branch, input.base).catch(() => null)
+    if (existing) return existing
     throw error
   }
-  return pullRequestStatus(cwd)
 }
 
 interface RawTimeline {
@@ -1043,7 +1058,7 @@ export function azureViewerReview(
   }
 }
 
-export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
+export async function listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList> {
   try {
     const a = await access(cwd)
     const [viewer, open, completed, abandoned] = await Promise.all([
@@ -1064,14 +1079,16 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
     )
     const closedCapped =
       completed.length >= COMPLETED_PAGE || abandoned.length >= ABANDONED_PAGE ? completed.length + abandoned.length : 0
-    return {
+    const listed: PullRequestList = {
       availability: 'ready',
       service: 'azure',
       viewer: viewer?.providerDisplayName ?? null,
-      pullRequests: await pullRequestRows(a, viewerId, [...open, ...completed, ...abandoned]),
+      pullRequests: [...open, ...completed, ...abandoned].map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
       ...(openCursor ? { more: { open: openCursor } } : {}),
       ...(closedCapped ? { capped: { closed: closedCapped } } : {}),
     }
+    options.onRows?.(listed)
+    return { ...listed, pullRequests: await pullRequestRows(a, viewerId, listed.pullRequests) }
   } catch (error) {
     if (error instanceof ForgeError && error.availability)
       return { availability: error.availability, service: 'azure', viewer: null, pullRequests: [] }
@@ -1089,25 +1106,22 @@ const listPage = (a: Access, status: string, top: number, skip = 0) =>
   ).then((page) => page.value)
 
 /** List rows with their checks, open threads and the account's own review read for the newest open ones. */
-const pullRequestRows = (a: Access, viewerId: string | null, raws: RawListPullRequest[]) =>
-  enrichOpen(
-    raws.map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
-    async (pr) => {
-      const [statuses, threads] = await Promise.all([
-        repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${pr.number}/statuses`).then((page) => page.value),
-        repoApi<{ value: RawThread[] }>(a, `/pullrequests/${pr.number}/threads`).then((page) => page.value),
-      ])
-      const viewerReview =
-        pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
-      return {
-        checks: checksRollup(
-          statuses.map((status) => ({ state: statusState(status.state) })).filter((check) => check.state !== 'skipped'),
-        ),
-        openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
-        ...(viewerReview ? { viewerReview } : {}),
-      }
-    },
-  )
+const pullRequestRows = (a: Access, viewerId: string | null, rows: PullRequestSummary[]) =>
+  enrichOpen(rows, async (pr) => {
+    const [statuses, threads] = await Promise.all([
+      repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${pr.number}/statuses`).then((page) => page.value),
+      repoApi<{ value: RawThread[] }>(a, `/pullrequests/${pr.number}/threads`).then((page) => page.value),
+    ])
+    const viewerReview =
+      pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
+    return {
+      checks: checksRollup(
+        statuses.map((status) => ({ state: statusState(status.state) })).filter((check) => check.state !== 'skipped'),
+      ),
+      openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
+      ...(viewerReview ? { viewerReview } : {}),
+    }
+  })
 
 /** The active pull requests after `cursor`, in Azure DevOps' own order (newest created first), by offset. */
 export async function pullRequestPage(
@@ -1127,14 +1141,9 @@ export async function pullRequestPage(
     },
     'native',
   )
-  const wanted = new Set(next.rows.map((pr) => pr.number))
   return {
     viewer: viewer?.providerDisplayName ?? null,
-    pullRequests: await pullRequestRows(
-      a,
-      viewerId,
-      raws.filter((raw) => wanted.has(raw.pullRequestId)),
-    ),
+    pullRequests: await pullRequestRows(a, viewerId, next.rows),
     cursor: next.cursor,
   }
 }
@@ -2090,6 +2099,7 @@ registerForgeAdapter({
   pullRequestStatus,
   pullRequestDraft,
   createPullRequest,
+  findOpenPullRequest,
   checksFeedback,
   branchCiRuns,
   ciRunLogs,

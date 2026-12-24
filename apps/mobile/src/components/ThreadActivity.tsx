@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { failed } from '../runtime/feedback'
@@ -45,6 +45,7 @@ export function ThreadActivity({
   onEditQueued,
   onShowRequest,
   onShowGoal,
+  openRequests = false,
 }: {
   chat: Chat
   /**
@@ -52,6 +53,8 @@ export function ThreadActivity({
    * request is answered, so the pill points at it instead of opening a second copy; without a card it opens the sheet.
    */
   onShowRequest?: () => boolean
+  /** The thread was opened to answer its questions: they come up by themselves, once. */
+  openRequests?: boolean
   /**
    * Opens the thread's goal sheet, as the desktop's goal strip opens its details, and says whether it did. Without it the goal opens in this row's own sheet.
    */
@@ -77,6 +80,13 @@ export function ThreadActivity({
   const [opened, setOpened] = useState<ActivityKind | 'more' | null>(null)
   // Reached from the "N more" list, so the sheet has a way back to it instead of only closing.
   const [fromMore, setFromMore] = useState(false)
+  const showRequests = useRef(openRequests)
+  const waitingAnswer = activity.requests.length > 0
+  useEffect(() => {
+    if (!waitingAnswer || !showRequests.current) return
+    showRequests.current = false
+    setOpened('input')
+  }, [waitingAnswer])
   const runningAgents = activity.helpers.filter(helperActive).length
   // Every sub-agent the thread has had, listed and counted as the desktop's agents chip does.
   const everyHelper = activity.groups.flatMap((group) => group.agents)

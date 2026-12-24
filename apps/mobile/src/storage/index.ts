@@ -136,6 +136,26 @@ export const saveThemeSyncText = (text: string) => writeSmall('ramu-theme-sync',
 /** The kept theme this phone shows; empty means Ramu Default. */
 export const readSelectedThemeId = () => readSmall(themeSelectedKey) ?? ''
 export const saveSelectedThemeId = (id: string) => writeSmall(themeSelectedKey, id)
+/** What another tab of this browser changed: a token it renewed or removed, and the profile it saved. */
+export interface OtherTabChanges {
+  token(id: string, token: string | null): void
+  profile(text: string): void
+}
+/** An app has one window and hears nothing. */
+export function onOtherTab(changes: OtherTabChanges): () => void {
+  if (Platform.OS !== 'web') return () => {}
+  const changed = (event: StorageEvent) => {
+    if (event.key === key && event.newValue) changes.profile(event.newValue)
+    else if (event.key?.startsWith(TOKEN)) changes.token(event.key.slice(TOKEN.length), event.newValue)
+  }
+  window.addEventListener('storage', changed)
+  return () => window.removeEventListener('storage', changed)
+}
+/** Runs `work` while no other tab of this browser runs work of the same name. An app has no other tab. */
+export async function oneTabAtATime<T>(name: string, work: () => Promise<T>): Promise<T> {
+  if (Platform.OS !== 'web' || !navigator.locks) return work()
+  return (await navigator.locks.request(name, work)) as T
+}
 /** Serialize writes so a slower save cannot overwrite a newer draft or computer list. */
 export function readLocal<T>(fallback: T): T {
   try {
@@ -177,8 +197,8 @@ export function writeLocal<T extends { id: string; items?: readonly unknown[] }>
   let snapshot: string
   let plan: ReturnType<typeof copies.plan<T>> | undefined
   try {
-    if (Platform.OS === 'web')
-      snapshot = JSON.stringify({ ...value, chats: value.chats.map((chat) => ({ ...chat, items: rowsOf(chat) })) })
+    // A browser keeps no conversation: it may be someone else's computer, its storage is small, and the host has it all.
+    if (Platform.OS === 'web') snapshot = JSON.stringify({ ...value, chats: [] })
     else {
       plan = copies.plan(value.chats, rowsOf)
       snapshot = JSON.stringify({ ...value, chats: plan.chats })
@@ -202,7 +222,8 @@ export function writeLocal<T extends { id: string; items?: readonly unknown[] }>
   return run
 }
 
-const tokenKey = (id: string) => `ramu.token.${id}`
+const TOKEN = 'ramu.token.'
+const tokenKey = (id: string) => `${TOKEN}${id}`
 export async function readToken(id: string): Promise<string | null> {
   return Platform.OS === 'web' ? localStorage.getItem(tokenKey(id)) : SecureStore.getItemAsync(tokenKey(id))
 }
@@ -227,17 +248,22 @@ export async function saveRenewedAt(id: string, at: number) {
 const boundKey = (id: string) => `ramu.keyBound.${id}`
 /** Whether a host bound this phone's token to its device key at the last renewal. */
 export async function readKeyBound(id: string): Promise<boolean> {
-  return Platform.OS === 'web' ? false : (await SecureStore.getItemAsync(boundKey(id))) === '1'
+  return (
+    (Platform.OS === 'web' ? localStorage.getItem(boundKey(id)) : await SecureStore.getItemAsync(boundKey(id))) === '1'
+  )
 }
 export async function saveKeyBound(id: string, bound: boolean) {
-  if (Platform.OS === 'web') return
-  if (bound) await SecureStore.setItemAsync(boundKey(id), '1')
+  if (Platform.OS === 'web') {
+    if (bound) localStorage.setItem(boundKey(id), '1')
+    else localStorage.removeItem(boundKey(id))
+  } else if (bound) await SecureStore.setItemAsync(boundKey(id), '1')
   else await SecureStore.deleteItemAsync(boundKey(id))
 }
 export async function deleteToken(id: string) {
   if (Platform.OS === 'web') {
     localStorage.removeItem(tokenKey(id))
     localStorage.removeItem(renewedKey(id))
+    localStorage.removeItem(boundKey(id))
   } else {
     await SecureStore.deleteItemAsync(tokenKey(id))
     await SecureStore.deleteItemAsync(renewedKey(id))
@@ -341,19 +367,23 @@ export function saveLastPlace(path: string) {
   }
 }
 
-/** A separate, bounded content cache; never rewrites account/draft storage. */
+const inMemory = new Map<string, string>()
+/**
+ * A separate, bounded content cache; never rewrites account/draft storage. A browser may be someone else's computer, so
+ * there it lasts only as long as the page.
+ */
 export const contentStorage = {
   getItem(key: string): string | null {
     try {
       return Platform.OS === 'web'
-        ? localStorage.getItem(key)
+        ? (inMemory.get(key) ?? null)
         : new File(/\.states$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).textSync()
     } catch {
       return null
     }
   },
   setItem(key: string, value: string) {
-    if (Platform.OS === 'web') localStorage.setItem(key, value)
+    if (Platform.OS === 'web') inMemory.set(key, value)
     else new File(/\.states$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).writeSync(value)
   },
 }

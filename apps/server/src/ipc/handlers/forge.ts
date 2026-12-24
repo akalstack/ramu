@@ -36,6 +36,7 @@ import type {
 import { reviewRequestPrompt } from '../../workspace/forge/reviewPrompt'
 import type { DraftEdit, PullRequestDrafts } from '../../background/pullRequestDrafts'
 import { performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
+import { PullRequestCreations, type CreationProgress } from '../../background/pullRequestCreations'
 import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import { mergeNoteText } from '@ramu/shared/mergeWait'
 import * as forge from '../../workspace/forge'
@@ -55,7 +56,7 @@ import { bitbucketApi, bitbucketSummary } from '../../workspace/forge/bitbucket'
 import { azureSummary, verifyAzureToken } from '../../workspace/forge/azure'
 import * as git from '../../workspace/git'
 import { gitExclusive, withoutAgentCredits, writingSettings } from '../helpers'
-import { id } from '../schemas'
+import { id, partId } from '../schemas'
 import { LIST_DEPTH } from '@ramu/shared/listPages'
 import type { HandlerContext, RegisterHandlers } from '../types'
 
@@ -76,6 +77,11 @@ const pullRequestInput = z.object({
   base: z.string().min(1).max(200),
   draft: z.boolean(),
   branch: z.string().min(1).max(200).optional(),
+  head: z
+    .string()
+    .regex(/^[a-f0-9]{40,64}$/)
+    .optional(),
+  from: z.string().min(1).max(200).optional(),
   reviewers: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
   assignees: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
   labels: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
@@ -321,6 +327,82 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     if (!administrator()) throw new Error(administerRefusal(ctx.host.administerBlock?.()))
   }
   /** Provider and store errors reach the client only after secrets are stripped. */
+  /**
+   * Publishes the branch and opens the pull request. The checkout is held only while it is pushed, so the person can
+   * go on committing and switching while the service is asked.
+   */
+  const openFromCheckout = async (
+    request: { taskId: string; repoId: string; input: PullRequestInput },
+    progress: CreationProgress,
+  ): Promise<string | undefined> => {
+    const { taskId, repoId, input } = request
+    const title = withoutAgentCredits(ctx, input.title)
+    const { cwd, branch, head, existing } = await gitExclusive(ctx, taskId, repoId, async (cwd) => {
+      const current = await git.currentBranch(cwd)
+      // On the base branch the commits move to a new branch first; the base branch itself is left alone. A second try
+      // finds them already there.
+      if (input.branch && current !== input.branch) {
+        if (current !== input.base) throw new Error(`Switch to ${input.base} to open a pull request from its commits.`)
+        await git.branchFromHere(cwd, input.branch)
+      } else if (!input.branch && input.from && current !== input.from)
+        throw new Error(`The checkout is no longer on ${input.from}. Switch back to it, then try again.`)
+      const branch = input.branch ?? current
+      if (!branch) throw new Error('Switch to a branch before opening a pull request.')
+      await guardForge(ctx, taskId, cwd, 'Opening this pull request')
+      const head = input.head ?? (await git.headOid(cwd)) ?? undefined
+      // Looked up while the push runs: neither waits for the other. A lookup that fails leaves the service to refuse
+      // a second one, which is then read back.
+      const [existing] = await Promise.all([
+        forge.findOpenPullRequest(cwd, branch, input.base).catch(() => null),
+        // The branch must be on the remote first; this publishes it when it has no upstream yet.
+        git.pushUpTo(cwd, branch, head),
+      ])
+      return { cwd, branch, head, existing }
+    })
+    forge.forgetPullRequestStatus(cwd)
+    progress.step('opening')
+    const opened =
+      existing ??
+      (await forge.openPullRequest(cwd, {
+        ...input,
+        title,
+        body: withoutAgentCredits(ctx, input.body),
+        sourceBranch: branch,
+      }))
+    // The thread that opened it shows it on its row; a project or worktree view has no thread to link.
+    if (workspace.hasTask(taskId))
+      ctx.pullRequestIndex?.link(taskId, repoId, {
+        url: opened.url,
+        number: opened.number,
+        ...(existing ? {} : { title, state: 'open', draft: input.draft, ...(head ? { headCommit: head } : {}) }),
+        role: 'author',
+      })
+    ctx.pullRequestIndex?.invalidate(repoId)
+    progress.opened(opened, !!existing)
+    const setupError = await forge.setUpPullRequest(cwd, opened.url, input)
+    // The pull request stands even if watch setup fails; never encourage retrying the create action.
+    await forge
+      .pullRequestStatus(cwd, opened.url)
+      .then((status) => ctx.pullRequestWatches?.watchCreated(taskId, cwd, repoId, status.pullRequest))
+      .catch((error) => console.error('Could not start pull request watch:', error))
+    return setupError
+  }
+  const creations = new PullRequestCreations(
+    workspace,
+    {
+      run: (creation, progress) =>
+        ctx.activity.run('Opening pull request', creation.input.title, () => openFromCheckout(creation, progress)),
+      find: async ({ taskId, repoId, input }) => {
+        const cwd = gitCwdOf(taskId, repoId)
+        const branch = input.branch ?? input.from ?? (await git.currentBranch(cwd))
+        return branch ? forge.findOpenPullRequest(cwd, branch, input.base) : null
+      },
+      describe: (error) => forgeAccounts.describe(error),
+    },
+    () => ctx.host.send('pullRequestCreations:changed', null),
+  )
+  // Tests build handlers over a partial workspace, which has nothing to recover.
+  void creations.recover().catch(() => {})
   const redacted = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work()
@@ -661,40 +743,30 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     'forge.createPullRequest': {
       args: z.tuple([id, id, pullRequestInput]),
       run: async (taskId: string, repoId: string, input: PullRequestInput) => {
-        return gitExclusive(ctx, taskId, repoId, async (cwd) => {
-          // On the base branch the commits move to a new branch first; the base branch itself is left alone.
-          if (input.branch) {
-            if ((await git.currentBranch(cwd)) !== input.base)
-              throw new Error(`Switch to ${input.base} to open a pull request from its commits.`)
-            await git.branchFromHere(cwd, input.branch)
-          }
-          await guardForge(ctx, taskId, cwd, 'Opening this pull request')
-          // The branch must be on the remote first; push publishes it when it has no upstream yet.
-          await git.push(cwd)
-          const status = await forge.createPullRequest(cwd, {
-            ...input,
-            title: withoutAgentCredits(ctx, input.title),
-            body: withoutAgentCredits(ctx, input.body),
-          })
-          // The thread that opened it shows it on its row; a project or worktree view has no thread to link.
-          if (status.pullRequest && workspace.hasTask(taskId))
-            ctx.pullRequestIndex?.link(taskId, repoId, {
-              url: status.pullRequest.url,
-              number: status.pullRequest.number,
-              title: status.pullRequest.title,
-              state: status.pullRequest.state,
-              draft: status.pullRequest.draft,
-              role: 'author',
-              ...(status.pullRequest.headCommit ? { headCommit: status.pullRequest.headCommit } : {}),
-            })
-          ctx.pullRequestIndex?.invalidate(repoId)
-          // PR creation succeeded even if watch setup fails; never encourage retrying the create action.
-          await ctx.pullRequestWatches?.watchCreated(taskId, cwd, repoId, status.pullRequest).catch((error) => {
-            console.error('Could not start pull request watch:', error)
-          })
-          return status
-        })
+        const cwd = gitCwdOf(taskId, repoId)
+        const found: { url?: string } = {}
+        const setupError = await openFromCheckout(
+          { taskId, repoId, input },
+          { step: () => {}, opened: (pr) => void (found.url = pr.url) },
+        )
+        const status = await forge.pullRequestStatus(cwd, found.url)
+        return setupError ? { ...status, setupError } : status
       },
+    },
+    'forge.startPullRequest': {
+      args: z.tuple([id, id, pullRequestInput]),
+      run: (taskId: string, repoId: string, input: PullRequestInput) => {
+        // Only what can be refused at once; everything that reads Git or the service happens after the answer.
+        if (input.branch === input.base) throw new Error(`Give the new branch a name other than ${input.base}.`)
+        if (!input.branch && input.from === input.base)
+          throw new Error(`${input.base} cannot open a pull request into itself.`)
+        return creations.start(taskId, repoId, gitCwdOf(taskId, repoId), input)
+      },
+    },
+    'forge.pullRequestCreations': { args: z.tuple([]), run: () => creations.list() },
+    'forge.dismissPullRequestCreation': {
+      args: z.tuple([id]),
+      run: (creationId: string) => creations.dismiss(creationId),
     },
     'forge.pullRequestFeedback': {
       args: z.tuple([id, id, z.enum(['checks', 'reviews'])]),
@@ -860,6 +932,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: (includeClosed: boolean, force: boolean) => {
         if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable on this host.')
         return ctx.pullRequestIndex.overview({ includeClosed, force })
+      },
+    },
+    'forge.allPullRequestsPart': {
+      args: z.tuple([z.boolean(), z.boolean(), partId.nullable()]),
+      run: (includeClosed: boolean, force: boolean, after: string | null) => {
+        if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable on this host.')
+        return ctx.pullRequestIndex.overviewPart({ includeClosed, force, after })
       },
     },
     'forge.pullRequestPage': {

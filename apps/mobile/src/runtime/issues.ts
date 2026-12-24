@@ -7,6 +7,7 @@ import {
   issueSearchTerm,
   type IssueList,
 } from '@ramu/shared/issues'
+import { followIssueList } from '@ramu/shared/listParts'
 import { contentStorage } from '../storage'
 import { ISSUE_LIMIT, issueLists, type IssueListState } from './issueLists'
 import { useStore } from './store'
@@ -36,13 +37,14 @@ export function useHostIssues(state: IssueListState) {
       issues.read(
         online.split(',').filter(Boolean),
         state,
-        (host, skipCache) =>
-          store.invoke(
-            host,
-            'issues.list',
-            { state, limit: issueListLimit(ISSUE_LIMIT, pages.get(state) ?? 1) },
-            skipCache,
-          ),
+        (host, skipCache, arriving) => {
+          const filter = { state, limit: issueListLimit(ISSUE_LIMIT, pages.get(state) ?? 1) }
+          return followIssueList({
+            ...arriving,
+            part: (after) => store.invoke(host, 'issues.listPart', filter, skipCache && after === null, after),
+            whole: () => store.invoke(host, 'issues.list', filter, skipCache),
+          })
+        },
         force,
         due,
       ),
@@ -74,6 +76,8 @@ export function useHostIssues(state: IssueListState) {
     /** Whether a host has issues past what it sent: Load more asks every host for a larger page. */
     more: limit < ISSUE_PAGE_MAX && lists.some(({ list, stale }) => !stale && list.more),
     loadingMore,
+    /** Trackers still being read, by name. */
+    reading: [...new Set(lists.flatMap(({ list }) => list.reading?.map((tracker) => tracker.name) ?? []))],
     /** Trackers whose lists hold only their first issues. */
     capped: [...new Set(lists.flatMap(({ list }) => list.capped ?? []))],
     loadMore: async () => {

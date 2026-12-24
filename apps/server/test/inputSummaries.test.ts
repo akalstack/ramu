@@ -427,3 +427,23 @@ it('lists a thread whose agent has not started with what it starts on, never the
     dispatcher.close()
   }
 })
+
+it('lists a secret an agent asks for until it is given, so the waiting thread can say why', () => {
+  add('main', { kind: 'secret-request', requestId: 'secret', label: 'Vercel token' } as AgentEvent)
+  expect(store.list('t').find(({ id }) => id === 'main')!.inputSummary).toMatchObject({
+    count: 1,
+    requests: [{ requestId: 'secret', kind: 'question', title: 'Vercel token' }],
+  })
+  add('main', { kind: 'request-resolved', requestId: 'secret' } as AgentEvent)
+  expect(store.list('t').find(({ id }) => id === 'main')!.inputSummary?.count ?? 0).toBe(0)
+})
+
+it('says in one line why a session stopped, from its last word only', () => {
+  expect(store.failureReason('main')).toBeNull()
+  add('main', { kind: 'error', message: 'Out of credit\nat provider.ts:1' } as AgentEvent)
+  expect(store.failureReason('main')).toBe('Out of credit')
+  add('main', { kind: 'result', isError: true, text: 'y'.repeat(500) } as AgentEvent)
+  expect(store.failureReason('main')!.length).toBeLessThanOrEqual(161)
+  add('main', { kind: 'result', isError: false, text: 'Done' } as AgentEvent)
+  expect(store.failureReason('main')).toBeNull()
+})

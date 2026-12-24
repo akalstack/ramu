@@ -4,8 +4,8 @@ import codex from '../assets/providers/openai.svg'
 import codexDark from '../assets/providers/openai-dark.svg'
 import opencode from '../assets/providers/opencode.svg'
 import opencodeDark from '../assets/providers/opencode-dark.svg'
-import cursor from '../assets/providers/cursor.svg'
-import cursorDark from '../assets/providers/cursor-dark.svg'
+import grokBuild from '../assets/providers/grok-build.svg'
+import grokBuildDark from '../assets/providers/grok-build-dark.svg'
 import antigravity from '../assets/providers/antigravity.svg'
 import { useResolvedAppearance } from '../appearance'
 
@@ -14,7 +14,7 @@ const LOGOS: Record<AgentProvider, { light: string; dark?: string }> = {
   'claude-code': { light: claude },
   codex: { light: codex, dark: codexDark },
   opencode: { light: opencode, dark: opencodeDark },
-  cursor: { light: cursor, dark: cursorDark },
+  cursor: { light: grokBuild, dark: grokBuildDark },
   antigravity: { light: antigravity },
 }
 

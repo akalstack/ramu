@@ -28,9 +28,17 @@ import type {
   PullRequestThreadStatus,
   PullRequestUpdate,
   PullRequestCandidates,
+  PullRequestDraft,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { forgeAdapter, type CiRun, type InvolvedPullRequest } from './forge/adapter'
+import {
+  forgeAdapter,
+  type CiRun,
+  type InvolvedPullRequest,
+  type ListOptions,
+  type OpenedPullRequest,
+  type PullRequestCreateInput,
+} from './forge/adapter'
 import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
 import { problemSentence } from './forge/problems'
@@ -38,7 +46,7 @@ import { azureInvolvedPullRequests } from './forge/azure'
 import { adapterFor, adapterForOrigin } from './forge/route'
 import { reviewThreadsPrompt } from './forge/reviewPrompt'
 import { PullRequestStatusCache } from './forge/statusCache'
-import { currentBranch } from './git'
+import { currentBranch, headOid } from './git'
 
 export * from './forge/github'
 export { githubPullRequestsAcross as listGithubPullRequestsAcross }
@@ -101,35 +109,52 @@ export async function searchPeople(cwd: string, url: string | null, query: strin
   const adapter = await adapterFor(cwd)
   return adapter.searchPeople ? adapter.searchPeople(cwd, url, query) : []
 }
-export const pullRequestDraft = async (cwd: string, issue: IssueLink | null) =>
-  (await adapterFor(cwd)).pullRequestDraft(cwd, issue)
+/** The draft, with the branch and commit it was written from, so what opens is what the person was shown. */
+export const pullRequestDraft = async (cwd: string, issue: IssueLink | null): Promise<PullRequestDraft> => {
+  const [draft, head, from] = await Promise.all([
+    adapterFor(cwd).then((adapter) => adapter.pullRequestDraft(cwd, issue)),
+    headOid(cwd),
+    currentBranch(cwd),
+  ])
+  return { ...draft, ...(head ? { head } : {}), ...(from ? { from } : {}) }
+}
+export const findOpenPullRequest = async (cwd: string, branch: string, base: string) =>
+  (await adapterFor(cwd)).findOpenPullRequest(cwd, branch, base)
+/** Opens a pull request and answers as soon as the service does; `setUpPullRequest` asks for the rest. */
+export async function openPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest> {
+  const {
+    reviewers: _reviewers,
+    assignees: _assignees,
+    labels: _labels,
+    milestone: _milestone,
+    branch: _branch,
+    head: _head,
+    from: _from,
+    ...open
+  } = input
+  return changing(cwd, (await adapterFor(cwd)).createPullRequest(cwd, open))
+}
 /**
- * Opens a pull request, then asks its reviewers and sets its assignees, labels and milestone where given. The pull
- * request stands even when one of those is refused; the refusal is returned for the person to see.
+ * Asks a new pull request's reviewers and sets its assignees, labels and milestone where given. The pull request
+ * stands even when one of those is refused; the refusals are returned for the person to see.
  */
-export async function createPullRequest(
-  cwd: string,
-  input: PullRequestInput,
-): Promise<ForgeStatus & { setupError?: string }> {
-  const { reviewers, assignees, labels, milestone, ...open } = input
-  const status = await changing(cwd, (await adapterFor(cwd)).createPullRequest(cwd, open))
-  const url = status.pullRequest?.url
-  if (!url) return status
+export async function setUpPullRequest(cwd: string, url: string, input: PullRequestInput): Promise<string | undefined> {
+  const { reviewers, assignees, labels, milestone } = input
   const update: PullRequestUpdate = {
     ...(labels?.length ? { labels: { add: labels, remove: [] } } : {}),
     ...(assignees?.length ? { assignees: { add: assignees, remove: [] } } : {}),
     ...(milestone ? { milestone } : {}),
   }
-  const errors: string[] = []
-  if (reviewers?.length)
-    await requestReviews(cwd, url, reviewers).catch((e: unknown) =>
-      errors.push(String(e instanceof Error ? e.message : e)),
-    )
-  if (Object.keys(update).length)
-    await updatePullRequest(cwd, url, update).catch((e: unknown) =>
-      errors.push(String(e instanceof Error ? e.message : e)),
-    )
-  return errors.length ? { ...status, setupError: errors.join('\n') } : status
+  const asked = await Promise.allSettled([
+    reviewers?.length ? requestReviews(cwd, url, reviewers) : null,
+    Object.keys(update).length ? updatePullRequest(cwd, url, update) : null,
+  ])
+  const errors = asked.flatMap((result) =>
+    result.status === 'rejected'
+      ? [String(result.reason instanceof Error ? result.reason.message : result.reason)]
+      : [],
+  )
+  return errors.length ? errors.join('\n') : undefined
 }
 /**
  * The prompt that hands a pull request's failing checks or open review threads to an agent. Review threads read the
@@ -177,7 +202,7 @@ export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Pr
   const adapter = await adapterFor(cwd)
   return adapter.hasConflicts ? adapter.hasConflicts(cwd, pr.url) : false
 }
-export const listPullRequests = async (cwd: string, options: { includeClosed: boolean }) =>
+export const listPullRequests = async (cwd: string, options: ListOptions) =>
   (await adapterFor(cwd)).listPullRequests(cwd, options)
 /** The pull requests after a list's cursor; `elsewhere` (`owner/repo`) reads another GitHub repository. */
 export const pullRequestPage = async (cwd: string, cursor: ListCursor, elsewhere?: string) =>
@@ -190,8 +215,8 @@ export const pullRequestTimeline = async (cwd: string, url: string) =>
   (await adapterFor(cwd)).pullRequestTimeline(cwd, url)
 /**
  * The files a pull request changes, with the head commit they were read at, or null where its service is not supported
- * yet. The head is read first: a push landing between the two reads leaves the files newer than the head they name,
- * never older, so the reviewer is offered the push again instead of approving a head they did not see.
+ * yet. Where the files do not name their head it is read first: a push landing between the two reads leaves the files
+ * newer than the head they name, never older, so the reviewer is offered the push again instead of approving a head they did not see.
  */
 export const pullRequestFiles = async (
   cwd: string,
@@ -199,6 +224,10 @@ export const pullRequestFiles = async (
 ): Promise<{ files: PullRequestFile[]; more: boolean; head?: string } | null> => {
   const adapter = await adapterFor(cwd)
   if (!adapter.pullRequestFiles) return null
+  if (adapter.filesNameHead) {
+    const read = await adapter.pullRequestFiles(cwd, url)
+    if (read.head) return read
+  }
   const head = (await pullRequestStatus(cwd, url, true).catch(() => null))?.pullRequest?.headCommit
   const read = await adapter.pullRequestFiles(cwd, url)
   return head ? { ...read, head } : read

@@ -294,6 +294,9 @@ export class ResourceService {
   /** The disk's state while it is low, from the storage measurements; reported with the memory reading. */
   lowDisk: () => LowDisk | null = () => null
 
+  /** When the Ramu account signed this host out; reported with the memory reading, which every app already follows. */
+  accountEndedAt: () => number | null = () => null
+
   /** How promptly the service has answered lately, from its loop watch. */
   responsiveness: () => ServiceResponsiveness | null = () => null
 
@@ -328,6 +331,7 @@ export class ResourceService {
   host(): HostResources {
     const pressure = this.pressure()
     const lowDisk = this.lowDisk()
+    const accountEndedAt = this.accountEndedAt()
     return {
       ...this.latest,
       ...(pressure ? { pressure } : {}),
@@ -335,6 +339,7 @@ export class ResourceService {
       ...(this.cpuReading ? { cpu: { used: this.cpuReading.used, cores: this.cores() } } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
+      ...(accountEndedAt ? { accountEndedAt } : {}),
       ...this.responsive(),
       automaticAgents: this.automaticLimits().agents,
       automaticHeavyCommands: this.automaticLimits().heavyCommands,

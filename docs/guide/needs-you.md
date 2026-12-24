@@ -3,13 +3,13 @@
 On the desktop, one sidebar runs down the left edge:
 
 - At the top: **Search** (⌘K, [below](#search)).
-- Rows: **New chat** (**New thread** while chats are off), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
+- Rows: **New chat**, with a **New thread** button at its end (while chats are off, the row itself is **New thread**), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
 - Your [chats and threads](#chats-and-threads).
 - At the foot: the [hosts footer](#hosts-footer).
 
 Opening a place leaves the sidebar as it is, with your threads one click away. **Customize** lists its sections in a column beside the sidebar; drag its edge to resize it (double-click makes it follow the window again). In a narrow window the sections are tabs above the content. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** hides the sidebar, leaving New, Search and the bell in the window's title bar; narrow windows start hidden. Back and Forward (the arrows in the title bar, ⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
 
-A thread opens beside the sidebar, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. While other threads wait on you, a button above the message box, such as **2 need you · Next** (**Next: 2 threads need you** on the phone), opens the next one, across hosts, in the order **Needs you** lists them; ⌥⌘N does the same.
+A thread opens beside the sidebar, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. While other threads wait on you, a button above the message box says what comes next, such as **Next: question in Fix login** (**2 need you · Next** in a narrow window). It opens that thread at what it needs, across hosts, in the order **Needs you** lists them; ⌥⌘N does the same.
 
 In the message box, **Enter** sends and **Shift+Enter** starts a new line. ⌘⇧Enter sends your reply and then opens the next waiting thread. While the agent is working, ⌘Enter steers or queues ([Messages while an agent works](background-work.md#messages-while-an-agent-works)). On a tablet or phone with a hardware keyboard, ⌘Enter (Ctrl+Enter on Android) does both: it sends and moves on, or steers or queues while the agent works.
 
@@ -39,7 +39,7 @@ The foot of the sidebar shows who is signed in, or the host, with a dot for whet
 
 ## Starting a thread yourself
 
-**New thread** (⌘N) opens a message box with the project's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
+**New thread** (⌘N, the button at the end of the **New chat** row, or **+** on the **Threads** heading) opens a message box with the project's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
 
 **Choose for me** reads your first message and picks where to start:
 
@@ -65,7 +65,7 @@ When it can't tell, it asks, offering **No project**, **Ask in a chat** (your me
 - **GitLab:** open issues in your projects' repositories, and those assigned to you.
 - **Jira** and **Linear:** open issues assigned to you (also your teams' on Linear; reported or watched on Jira), once you [sign in](connectors.md#jira-and-linear). Each is matched to a Ramu project by name, alias or key.
 
-Filter by state, tracker, project and identity. Each row shows the key, status, **Yours** when assigned to you, the project and linked threads and pull requests. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
+Filter by state, tracker, project and identity. Each row shows the key, status, **Yours** when assigned to you, the project and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
 
 **Search** (`/` on desktop) filters the loaded issues as you type and, once you pause, asks each service's own search, so it also finds older issues the list has not loaded, within the state shown. A number finds that issue. GitHub and GitLab search the same places the list reads; Jira and Linear search the issues the list covers, with no age limit on closed ones. A host that is offline, or runs an older Ramu, is searched only in the issues already loaded, and the page says so.
 
@@ -77,7 +77,7 @@ Choosing an issue shows its details. **Start thread** (**New thread** on the pho
 
 Items are grouped most urgent first:
 
-- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, and due reminders.
+- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), and due reminders.
 - **Failed:** failed threads you haven't opened, and threads stuck on an offline host.
 - **Ready for review:** pull requests waiting on you.
 
@@ -102,7 +102,9 @@ Each item's next step is usually one tap: **Allow once**, an answer option, **Re
 
 A question may mark one option **Recommended** and, for a reversible choice, say when it goes ahead with it if nobody answers. If it did, tell the thread if you want otherwise and it undoes that. Threads that start threads make product and design choices themselves, and ask only what the [autonomy policy](../security-model.md#autonomy-policy) requires.
 
-Each thread takes one row for its most urgent reason, with **+N more**. **Open thread** goes straight to the request, review or error. Viewer devices see items without buttons.
+Each thread takes one row for its most urgent reason, with **+N more**. **Open thread** and [**Next**](#threads-and-needs-you) go straight to the request, review or error. A question is ready for your answer; an approval keeps the keyboard in the message box, so a key you were typing can't allow it. Viewer devices see items without buttons.
+
+In the thread itself, one line above the message box says why it needs you, with the same words and first step as its row: **Goal reached its turn limit** with **Continue**, **Stopped by an error** with **Retry**, **Held by cleanup** with **Push** or **Keep**, a reminder with **Done** and **Snooze**. A question or approval whose card is in view needs no line; when its card is out of view, or a helper asked, **Show**, **Answer** or **Sign in** takes you to it. On the phone it stays a chip above the message box, and **Next** opens it for you. The line goes when the need is settled on any device. Opening a failed thread takes it off the count, but its line stays until you retry, send a message, close it or leave the thread.
 
 ### Phone notifications and Live Activity
 
@@ -117,7 +119,7 @@ A row goes as soon as its state changes on any device.
 | Row | Appears when | Goes when |
 | --- | --- | --- |
 | Approval, sign-in or question | An agent asks and waits | You answer anywhere, the turn stops, or the thread is archived, done or deleted |
-| Failed | A turn stops with an error you haven't opened | You open or retry it, or the thread is archived, done or deleted |
+| Failed | A turn stops with an error you haven't opened. The row says the error in short | You open or retry it, or the thread is archived, done or deleted |
 | Pull request | The thread's pull request has replies to send, is ready to merge, has conflicts or has no reviewer | Its next step isn't yours, it's merged or closed, or the thread is archived, done or deleted |
 | Host low on memory or disk | The host reports too little | It has room again |
 | Host overloaded | The processor stays busy. The row says what uses it, measured over every process on the host: a thread by name, with **Stop**, when it uses at least half of the CPU in use and more than any other app; the other apps by name when Ramu's part is under a quarter; otherwise both parts in percent. Helper processes count as their app | The processor has room again |

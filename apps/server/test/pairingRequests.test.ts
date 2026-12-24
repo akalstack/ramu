@@ -9,13 +9,23 @@ import { DeviceStore } from '../src/remote/devices'
 import { RemoteAccess } from '../src/remote/access'
 import { PairingRequests } from '../src/remote/pairingRequests'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
-import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, pairCommit, pairKeys, requestPairing } from '@ramu/shared/pairRequest'
+import { kemKeys } from '@ramu/shared/kem'
+import {
+  PAIR_REQUEST_PATH,
+  PAIR_REVEAL_PATH,
+  pairCommit,
+  pairHybridCommit,
+  pairKeys,
+  requestPairing,
+} from '@ramu/shared/pairRequest'
 
 const random = (bytes: number) => new Uint8Array(randomBytes(bytes))
 const cleanup: (() => Promise<void> | void)[] = []
 afterEach(async () => {
   for (const close of cleanup.splice(0)) await close()
 })
+
+const PAGE = 'https://app.example'
 
 async function fixture(discoverable = true, tunneled = false) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-pairing-'))
@@ -26,7 +36,7 @@ async function fixture(discoverable = true, tunneled = false) {
     devices,
     hostId: 'host-1',
     pairing,
-    browserOrigins: [],
+    browserOrigins: [PAGE],
     ...(tunneled ? { peer: () => ({ address: '192.168.1.23', tunneled: true }) } : {}),
   })
   const server: Server = createServer(async (req, res) => {
@@ -43,10 +53,10 @@ async function fixture(discoverable = true, tunneled = false) {
       }),
   )
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
-  const post = async (path: string, body: unknown, signal?: AbortSignal) => {
+  const post = async (path: string, body: unknown, signal?: AbortSignal, origin?: string) => {
     const response = await fetch(base + path, {
       method: 'POST',
-      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
+      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION), ...(origin ? { Origin: origin } : {}) },
       body: JSON.stringify(body),
       signal,
     })
@@ -62,6 +72,9 @@ it('refuses pairing requests that arrive through the public address, so nobody o
   const response = await post(PAIR_REQUEST_PATH, { name: 'Not nearby', commit: pairCommit(keys.publicKey) })
   expect(response.status).toBe(401)
   expect(response.body.error).toMatch(/nearby/)
+  // Anyone can name the browser page's origin, so it opens nothing.
+  const ask = { name: 'Safari on iOS', commit: pairCommit(keys.publicKey) }
+  expect((await post(PAIR_REQUEST_PATH, ask, undefined, PAGE)).status).toBe(401)
   expect(pairing.list()).toEqual([])
 })
 
@@ -161,9 +174,9 @@ it('a request the account relayed gets the host’s addresses sealed to that dev
       seen.push(body)
       if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin(peer, body) }
       if (path === PAIR_REVEAL_PATH) {
-        pairing.reveal(peer, body)
-        setTimeout(() => pairing.approve(pairing.list()[0]!.id, 'owner'), 10)
-        return { status: 200, body: { ok: true } }
+        const revealed = pairing.reveal(peer, body)
+        void answerAtHost(pairing, (id) => pairing.approve(id, 'owner'))
+        return { status: 200, body: revealed }
       }
       const waited = await pairing.wait(peer, body)
       seen.push(waited)
@@ -278,10 +291,7 @@ it('links a host on the same account for its agents only while allowed here, as 
     const relay = (peer: string) => async (path: string, body: unknown) => {
       try {
         if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin(peer, body) }
-        if (path === PAIR_REVEAL_PATH) {
-          pairing.reveal(peer, body)
-          return { status: 200, body: { ok: true } }
-        }
+        if (path === PAIR_REVEAL_PATH) return { status: 200, body: pairing.reveal(peer, body) }
         return { status: 200, body: await pairing.wait(peer, body, AbortSignal.timeout(200)) }
       } catch (error) {
         return { status: (error as { status?: number }).status ?? 400, body: { error: (error as Error).message } }
@@ -316,4 +326,83 @@ it('links a host on the same account for its agents only while allowed here, as 
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('runs version 2 with a device that offers it, version 1 with an older one, and marks both', () => {
+  const { pairing } = relayedHost()
+  const keys = pairKeys(random)
+  const commit = pairCommit(keys.publicKey)
+  const older = pairing.begin('account:old', { name: 'Old', commit })
+  expect(older).not.toHaveProperty('version')
+  expect(older.requestId).toMatch(/^h2-/)
+  expect(pairing.reveal('account:old', { requestId: older.requestId, key: keys.publicKey })).toEqual({ ok: true })
+  expect(pairing.list()).toMatchObject([{ name: 'Old', code: expect.stringMatching(/^\d{3} \d{3}$/) }])
+
+  const kemKey = Buffer.from(kemKeys(random).publicKey).toString('hex')
+  const offer = { name: 'New', commit, hybridCommit: pairHybridCommit(keys.publicKey, kemKey) }
+  const newer = pairing.begin('account:new', offer)
+  expect(newer).toMatchObject({ version: 2, requestId: expect.stringMatching(/^h2-/) })
+  const { kem } = pairing.reveal('account:new', { requestId: newer.requestId, key: keys.publicKey, kemKey })
+  expect(kem).toHaveLength(1088 * 2)
+})
+
+it('refuses a reveal without, or with other than, the ML-KEM key committed to, and never goes on in version 1', () => {
+  const [mine, other] = [kemKeys(random), kemKeys(random)].map((kem) => Buffer.from(kem.publicKey).toString('hex'))
+  // The right length and committed to, but no ML-KEM key.
+  const invalid = 'f'.repeat(mine!.length)
+  for (const [committed, revealed] of [
+    [mine, undefined],
+    [mine, other],
+    [mine, mine!.slice(2)],
+    [mine, { length: 1 }],
+    [invalid, invalid],
+  ]) {
+    const { pairing } = relayedHost()
+    const keys = pairKeys(random)
+    const { requestId } = pairing.begin('account:phone', {
+      commit: pairCommit(keys.publicKey),
+      hybridCommit: pairHybridCommit(keys.publicKey, committed as string),
+    })
+    expect(() => pairing.reveal('account:phone', { requestId, key: keys.publicKey, kemKey: revealed })).toThrow(
+      'did not match',
+    )
+    expect(pairing.list()).toEqual([])
+    expect(() => pairing.reveal('account:phone', { requestId, key: keys.publicKey, kemKey: mine })).toThrow('expired')
+  }
+  const { pairing } = relayedHost()
+  for (const hybridCommit of ['zz', 7, null, 'a'.repeat(65)])
+    expect(() => pairing.begin('account:phone', { commit: 'a'.repeat(64), hybridCommit })).toThrow(
+      'Invalid pairing request',
+    )
+})
+
+it('never shows a request whose ML-KEM ciphertext was changed on the way, so no stray device is left', async () => {
+  const { devices, pairing } = relayedHost()
+  const pair = (change: (kem: string) => string) =>
+    requestPairing({
+      post: async (path, body) => {
+        try {
+          if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin('account:phone', body) }
+          if (path === PAIR_REVEAL_PATH) {
+            const { kem } = pairing.reveal('account:phone', body)
+            // Nothing to approve until the device proved its side.
+            expect(pairing.list()).toEqual([])
+            return { status: 200, body: { ok: true, kem: change(kem!) } }
+          }
+          const waiting = pairing.wait('account:phone', body)
+          if (pairing.list()[0]) pairing.approve(pairing.list()[0]!.id, 'viewer')
+          return { status: 200, body: await waiting }
+        } catch (error) {
+          return { status: 401, body: { error: (error as Error).message } }
+        }
+      },
+      name: 'Phone',
+      random,
+      onCode() {},
+      signal: AbortSignal.timeout(2_000),
+    })
+  await expect(pair((kem) => (kem.startsWith('0') ? '1' : '0') + kem.slice(1))).rejects.toThrow('did not match')
+  expect(devices.list()).toEqual([])
+  await expect(pair((kem) => kem)).resolves.toMatchObject({ role: 'viewer' })
+  expect(devices.list()).toHaveLength(1)
 })

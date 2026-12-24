@@ -1,4 +1,8 @@
 import { listOrder, type ThreadSort } from '@ramu/shared/chat/threadOrder'
+import type { NeedsYouReason } from '@ramu/shared/needsYouReasons'
+import { pullRequestNeedsReviewer } from '@ramu/shared/pullRequests'
+import type { TaskPullRequest } from '@ramu/shared/types'
+
 /**
  * A window this wide shows a thread beside the thread list instead of on its own: an iPad in landscape, a 13-inch iPad
  * either way, an Android tablet in landscape. Narrower windows (an iPad in portrait or in a Split View half) keep one
@@ -54,4 +58,22 @@ export type ThreadOrigin = 'threads' | 'needs-you'
 /** A thread's route, remembering a list other than the thread list so the thread opens beside it. */
 export function threadRoute(id: string, origin: ThreadOrigin) {
   return { pathname: '/chat/[id]' as const, params: origin === 'threads' ? { id } : { id, from: origin } }
+}
+
+/** A thread's pull request in its review, at its reviewers when nobody was asked. */
+export const pullRequestRoute = (id: string, pr: TaskPullRequest) => ({
+  pathname: '/chat/[id]/pull-request' as const,
+  params: {
+    id,
+    repoId: pr.repoId,
+    url: pr.url,
+    ...(pullRequestNeedsReviewer(pr) ? { ask: 'reviewers' } : {}),
+  },
+})
+
+/** A waiting thread's route, opened with its approval or its questions up when that is what waits. */
+export function waitingRoute(id: string, origin: ThreadOrigin, reason: NeedsYouReason | undefined) {
+  const { pathname, params } = threadRoute(id, origin)
+  if (reason?.kind !== 'request') return { pathname, params }
+  return { pathname, params: { ...params, ...(reason.blocker.kind === 'approval' ? { approve: '1' } : { asks: '1' }) } }
 }

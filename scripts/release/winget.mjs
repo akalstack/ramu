@@ -71,7 +71,7 @@ PackageUrl: https://getramu.dev
 License: MIT
 LicenseUrl: https://github.com/${repo}/blob/main/LICENSE
 ShortDescription: Open-source workspace for coding with AI agents
-Description: Ramu puts Claude Code, Codex, OpenCode, Cursor and Antigravity in one window with an editor, terminals, Git and review. When one plan runs out, the thread moves to the next with its context, and the phone app keeps you with the work.
+Description: Ramu puts Claude Code, Codex, OpenCode, Grok Build and Antigravity in one window with an editor, terminals, Git and review. When one plan runs out, the thread moves to the next with its context, and the phone app keeps you with the work.
 Moniker: ramu
 Tags:
   - ai

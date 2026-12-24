@@ -19,7 +19,7 @@ import {
   type LoginChange,
 } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AppPreferences } from '@ramu/shared/types'
-import type { ProviderStatus } from '@ramu/shared/providers/providers'
+import type { LoginMethod, ProviderStatus } from '@ramu/shared/providers/providers'
 import { followSignIn, reportsIdentity } from './followSignIn'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
 import { useAccountUsage } from './Usage'
@@ -36,6 +36,7 @@ import {
   type KnownStatuses,
 } from './providerStatusQuery'
 import { AntigravitySignIn } from './AntigravitySignIn'
+import { GrokBuildSignIn } from './GrokBuildSignIn'
 import { ApiKeySignIn } from './ApiKeySignIn'
 import { supportsApiKey } from '@ramu/shared/providers/apiKeys'
 import { antigravityKeyName } from '@ramu/shared/providers/environment'
@@ -60,6 +61,8 @@ export function ProviderSettings({
   const [updating, setUpdating] = useState<AgentProvider | null>(null)
   const [signingIn, setSigningIn] = useState<AgentProvider | null>(null)
   // Antigravity offers several sign-in methods; the account being signed in and the key names the host keeps.
+  /** The Grok Build login being signed in, while the person picks how. */
+  const [grokBuild, setGrokBuild] = useState<string | null>(null)
   const [antigravity, setAntigravity] = useState<{
     accountId: string
     keys: string[]
@@ -315,7 +318,11 @@ export function ProviderSettings({
     )
     if (signing.current === target) setLoginPhase(settled ? null : { ...target, phase: 'unsettled' })
   })
-  const login = async (provider: AgentProvider, accountId = config[provider]?.accountId || 'default') => {
+  const login = async (
+    provider: AgentProvider,
+    accountId = config[provider]?.accountId || 'default',
+    method?: LoginMethod,
+  ) => {
     if (!allowed()) return
     const target =
       accountId === (config[provider]?.accountId || 'default')
@@ -323,7 +330,9 @@ export function ProviderSettings({
         : { ...config, [provider]: { binary: '', ...config[provider], accountId } }
     setError(null)
     try {
-      const command = await invoke('providers.loginCommand', provider, target)
+      const command = await (method
+        ? invoke('providers.loginCommand', provider, target, false, method)
+        : invoke('providers.loginCommand', provider, target))
       if (!allowed()) return
       if (command) {
         loginPending.current = provider
@@ -349,7 +358,7 @@ export function ProviderSettings({
         if (allowed()) setAntigravity({ accountId, keys: environment?.keys.antigravity ?? [], method })
         return
       }
-      // Cursor signs in inside Ramu: the browser opens, and the call returns once sign-in completes.
+      // Grok Build's SDK signs in inside Ramu: the browser opens, and the call returns once sign-in completes.
       setSigningIn(provider)
       try {
         await invoke('providers.signIn', provider, accountId)
@@ -478,7 +487,10 @@ export function ProviderSettings({
               }}
               updating={updating}
               onChange={(patch) => change(provider, patch)}
-              onLogin={(accountId) => void login(provider, accountId)}
+              onLogin={(accountId) => {
+                if (provider !== 'cursor') void login(provider, accountId)
+                else if (allowed()) setGrokBuild(accountId)
+              }}
               onApiKey={
                 canShare && supportsApiKey(provider)
                   ? (accountId, name) => {
@@ -536,6 +548,16 @@ export function ProviderSettings({
           onSubmit={async (variable, key) => {
             await invoke('providers.setApiKey', apiKey.provider, apiKey.accountId, variable, key)
             void refresh(false, false, [apiKey.provider])
+          }}
+        />
+      )}
+      {grokBuild && (
+        <GrokBuildSignIn
+          current={statuses.find((item) => item.provider === 'cursor')?.signIn?.[grokBuild]?.method}
+          onClose={() => setGrokBuild(null)}
+          onSubmit={(method) => {
+            setGrokBuild(null)
+            void login('cursor', grokBuild, method)
           }}
         />
       )}

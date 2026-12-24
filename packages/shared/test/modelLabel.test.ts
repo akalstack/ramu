@@ -73,3 +73,9 @@ it('shortens a model name beside its provider mark without losing the model', ()
   expect(shortModelName('Claude (test)')).toBe('Claude (test)')
   expect(shortModelName('GPT-5.2 Codex')).toBe('GPT-5.2 Codex')
 })
+
+it('finds Grok Build models by the provider’s new and old names', () => {
+  const text = modelSearchText({ provider: 'cursor', id: 'composer-2.5', name: 'Composer 2.5' })
+  expect(matchesWords(text, 'grok build')).toBe(true)
+  expect(matchesWords(text, 'Cursor')).toBe(true)
+})

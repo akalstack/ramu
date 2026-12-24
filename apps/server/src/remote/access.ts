@@ -227,6 +227,8 @@ export class RemoteAccess {
       res.setHeader('Vary', 'Origin')
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Ramu-Protocol, X-Ramu-Proof')
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      // A browser hides an answer's time from a page unless told: a device whose clock is off corrects itself by it.
+      res.setHeader('Access-Control-Expose-Headers', 'Date')
     }
     if (req.method === 'OPTIONS') {
       res.writeHead(origin ? 204 : 403).end()
@@ -313,7 +315,8 @@ export class RemoteAccess {
       [PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, PAIR_WAIT_PATH].includes(path)
     ) {
       // Pairing by request is for a nearby device. Through a public address anyone on the internet could put a request
-      // in front of the person, so a device out there types a code or asks through the Ramu account instead.
+      // in front of the person, and whoever carries the tunnel could show them a copy of Ramu's page with the right
+      // number, so a device out there uses a pairing link or code, or asks through the Ramu account instead.
       if (from.tunneled) {
         rejected('Pairing requests are accepted only from nearby devices. Enter a pairing code instead.')
         return
@@ -329,10 +332,8 @@ export class RemoteAccess {
           .end(JSON.stringify(value))
       try {
         if (path === PAIR_REQUEST_PATH) reply(pairing.begin(peer, body))
-        else if (path === PAIR_REVEAL_PATH) {
-          pairing.reveal(peer, body)
-          reply({ ok: true })
-        } else {
+        else if (path === PAIR_REVEAL_PATH) reply(pairing.reveal(peer, body))
+        else {
           const closed = new AbortController()
           res.once('close', () => closed.abort())
           reply(await pairing.wait(peer, body, closed.signal))

@@ -2,6 +2,12 @@
 // keeps the secret in its own secure storage and gives the host the public half when it renews its token. From then on
 // the host accepts that token only with a fresh signature, so a token copied out of a backup, a log or a relay is
 // useless on its own. Devices paired before this keep working with the token alone until their next renewal.
+//
+// Another kind of key can be added without pairing again, because a renewal is already proven with the bound key and
+// both sides ignore fields they don't know. The device goes on sending `key` and offers the other kind in a field of its
+// own; a host that knows it says so in its answer and binds it. Three rules keep that safe: a bound key that is not
+// plain Ed25519 hex is stored as `kind:key`, which this version never accepts a proof for; the kind of a proof comes from
+// the bound key, never from the proof; and a host never binds a weaker kind over a stronger one.
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
@@ -17,6 +23,12 @@ export interface DeviceKey {
   /** Never leaves the device. */
   secret: string
   publicKey: string
+}
+
+/** A key whose secret this code never holds, such as one a browser made and will only sign with. */
+export interface SigningKey {
+  publicKey: string
+  sign(message: Uint8Array): Promise<Uint8Array>
 }
 
 const KEY = /^[0-9a-f]{64}$/
@@ -45,6 +57,18 @@ export function signProof(
   const nonce = bytesToHex(random(12))
   const signature = ed25519.sign(message(token, purpose, at, nonce), hexToBytes(secret))
   return `1.${at}.${nonce}.${bytesToHex(signature)}`
+}
+
+/** `signProof` with a key that signs elsewhere. */
+export async function signProofWith(
+  key: SigningKey,
+  token: string,
+  purpose: ProofPurpose,
+  at: number,
+  random: (bytes: number) => Uint8Array,
+): Promise<string> {
+  const nonce = bytesToHex(random(12))
+  return `1.${at}.${nonce}.${bytesToHex(await key.sign(message(token, purpose, at, nonce)))}`
 }
 
 export type ProofCheck =

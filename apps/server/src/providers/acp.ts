@@ -13,7 +13,8 @@ import { acpMcpServers, sessionMcpServers, configuredMcpStatus } from './discove
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { SelectionTransition } from './selectionTransition'
-import { providerBinary, providerEnvironment } from './providerBinaries'
+import { grokExecutable, providerBinary, providerEnvironment } from './providerBinaries'
+import { grokContext, grokGoalReport, grokToolCall, grokTurnTokens, usesGrokCommand } from './grokCommand'
 import { providerAdapter } from './adapters'
 import { createInterface } from 'node:readline'
 import { whenRoom, type CommandGate } from '../agent/commandGate'
@@ -117,6 +118,8 @@ function acpMcpCall(
 }
 
 export function acpCommand(provider: AcpProvider, env: NodeJS.ProcessEnv): { command: string; args: string[] } {
+  if (provider === 'cursor' && usesGrokCommand(env))
+    return { command: grokExecutable(), args: ['agent', '--no-leader', 'stdio'] }
   const command = providerBinary(provider)
   return { command, args: providerAdapter(provider).launchArgs?.(command, env) ?? ['acp'] }
 }
@@ -138,6 +141,8 @@ export class AcpRpc {
   >()
   private readonly output: { last(): string }
   readonly exited: Promise<void>
+  /** Grok Build's `grok` command, which signs in with `grok login` beforehand. */
+  readonly grok: boolean
   onMessage: (message: Wire) => void = () => {}
   onExit: (error: Error) => void = () => {}
   constructor(
@@ -146,6 +151,7 @@ export class AcpRpc {
     accountId?: string,
   ) {
     const env = ownedEnvironment(providerEnvironment(provider, undefined, accountId, cwd))
+    this.grok = provider === 'cursor' && usesGrokCommand(env)
     const { command, args } = acpCommand(provider, env)
     const start = runnable(command, args)
     this.child = trackProcess(spawnProvider(start.file, start.args, { cwd, env, windowsHide: true, stderr: true }))
@@ -250,7 +256,8 @@ export class AcpRpc {
       this.provider === 'antigravity' ? 5 * 60_000 : undefined,
     )
     if (result.protocolVersion !== 1) throw new Error('Unsupported ACP protocol version')
-    if (signIn && this.provider === 'cursor') await this.request('authenticate', { methodId: 'cursor_login' })
+    if (signIn && this.provider === 'cursor' && !this.grok)
+      await this.request('authenticate', { methodId: 'cursor_login' })
     return result
   }
   async close(): Promise<void> {
@@ -469,8 +476,10 @@ class AcpSession implements AgentRunner {
   private session: Wire = {}
   private prompts?: { image?: boolean }
   private readonly goalReports = new GoalReports()
-  /** The objective of the run Antigravity's own `/goal` loop drives now. */
+  /** The objective of the run the provider's own `/goal` loop drives now. */
   private goalRun?: string
+  /** Ramu dropped the goal: what the `grok` command still says about it must not bring it back. */
+  private goalDropped = false
   /** Antigravity's own `/goal`, sent as a slash command; its marker at the end of the run is the verdict. */
   readonly goal?: NativeGoalControl
   constructor(
@@ -480,7 +489,37 @@ class AcpSession implements AgentRunner {
     private readOnly = false,
     private onTitle?: (title: string) => void,
   ) {
-    this.events = new AcpEvents(settings.provider === 'antigravity' ? ['invoke_subagent'] : ['task', 'subagent'])
+    this.events = new AcpEvents(
+      settings.provider === 'antigravity' ? ['invoke_subagent'] : ['task', 'subagent', 'spawn_subagent'],
+    )
+    if (settings.provider === 'cursor') {
+      this.goal = {
+        set: async ({ objective, active, tokenBudget }) => {
+          if (!active) return
+          this.goalDropped = false
+          this.goalRun = objective
+          this.goalReports.send({ objective, status: 'active' })
+          const budget = tokenBudget ? ` --budget ${tokenBudget}` : ''
+          await this.send(`/goal ${objective.replace(/\s+/g, ' ').trim()}${budget}`)
+        },
+        clear: async () => {
+          const open = this.goalRun
+          this.goalRun = undefined
+          if (!open) return
+          this.goalDropped = true
+          this.goalReports.send(null)
+          await this.interrupt()
+          // The command keeps a goal between turns, and would go on with it in the next one.
+          if (this.rpc && !this.stopped)
+            await this.rpc.request('session/prompt', {
+              sessionId: this.sessionId,
+              prompt: [{ type: 'text', text: '/goal clear' }],
+            })
+        },
+        onReport: (listener) => this.goalReports.add(listener),
+      }
+      return
+    }
     if (settings.provider !== 'antigravity') return
     this.goal = {
       set: async ({ objective, active }) => {
@@ -587,6 +626,8 @@ class AcpSession implements AgentRunner {
     this.loading = true
     try {
       this.session = await this.rpc.request(method, {
+        // Ramu decides every approval, whatever the person's own `grok` settings allow by themselves.
+        ...(this.rpc.grok ? { _meta: { yoloMode: false } } : {}),
         ...(resume ? { sessionId: resume } : {}),
         cwd: this.scope.cwd,
         additionalDirectories: reachableDirectories(this.settings, this.scope.additionalDirs, this.readOnly),
@@ -760,7 +801,9 @@ class AcpSession implements AgentRunner {
             : null)
         if (match) this.markLimited(reply, match.confidence)
         this.endGoalRun(!!match || r.stopReason !== 'end_turn')
-        const tokens = acpTurnTokens(r.usage)
+        const tokens = acpTurnTokens(r.usage) ?? grokTurnTokens(r._meta?.usage)
+        const context = grokContext(this.session, r)
+        if (context) this.emit({ kind: 'context', ...context })
         this.emit(
           {
             kind: 'result',
@@ -971,9 +1014,18 @@ class AcpSession implements AgentRunner {
   private handle(m: Wire): void {
     if (this.stopped || !m.method) return
     const p = m.params ?? {}
+    if (m.method === '_x.ai/session_notification') {
+      const report =
+        p.sessionId === this.sessionId && !this.loading && !this.goalDropped ? grokGoalReport(p.update ?? {}) : null
+      if (!report || (!this.goalRun && report.status !== 'active')) return
+      this.goalRun = report.status === 'active' ? report.objective : undefined
+      this.goalReports.send(report)
+      return
+    }
+    if (p.toolCall) p.toolCall = grokToolCall(p.toolCall)
     if (m.method === 'session/update') {
       if (p.sessionId !== this.sessionId) return
-      const u = p.update ?? {}
+      const u = grokToolCall(p.update ?? {})
       // Session metadata: a title the runtime chose. History replay while loading is ignored above, so only live updates count.
       // The runtime's full option set changed (its model list after a plan change, or the model's thinking levels).
       if (u.sessionUpdate === 'config_option_update' && Array.isArray(u.configOptions)) {
@@ -1077,7 +1129,7 @@ class AcpSession implements AgentRunner {
               ]
             : (p.questions ?? []).map((q: Wire) => ({
                 question: q.prompt,
-                header: p.title || 'Cursor',
+                header: p.title || 'Grok Build',
                 multiSelect: !!q.allowMultiple,
                 options: (q.options ?? []).map((o: Wire) => ({ label: o.label, description: '' })),
               })),

@@ -4,6 +4,8 @@
 // dependency graph, including when both apps share a hoisted version. Every `react`/`react-dom` import in the bundle resolves here so
 // Metro ships a single React copy.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS Metro config
+const fs = require('node:fs')
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS Metro config
 const path = require('node:path')
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS Metro config
 const { execFileSync } = require('node:child_process')
@@ -28,6 +30,17 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   // lib0, which Yjs uses, imports this on React Native without installing it; it only needs random numbers.
   if (moduleName === 'isomorphic-webcrypto/src/react-native') {
     return { type: 'sourceFile', filePath: path.join(__dirname, 'src', 'runtime', 'isomorphicWebcrypto.ts') }
+  }
+  // Expo and Reanimated still name react-native-web's CommonJS files, which it no longer ships beside its modules.
+  const webFile = /^react-native-web\/dist\/cjs\/(.+?)(?:\.js)?$/
+    .exec(moduleName)?.[1]
+    ?.replace('modules/normalizeColor', 'exports/StyleSheet/compiler/normalizeColor')
+  if (webFile) {
+    const root = path.dirname(require.resolve('react-native-web/package.json'))
+    const filePath = [`${webFile}.js`, `${webFile}/index.js`]
+      .map((file) => path.join(root, 'dist', file))
+      .find((file) => fs.existsSync(file))
+    if (filePath) return { type: 'sourceFile', filePath }
   }
   if (pinned.has(name)) {
     return context.resolveRequest({ ...context, originModulePath: path.join(local, 'index.js') }, moduleName, platform)

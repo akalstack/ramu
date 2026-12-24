@@ -107,6 +107,8 @@ import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTimi
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { ThreadChips } from '../../../components/ThreadChips'
+import { NeedsYouLine } from '../../../components/NeedsYouLine'
+import { isOpenRequest } from '../../../runtime/threadActivity'
 import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
 import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
@@ -278,12 +280,14 @@ const OPENED_SETTLE_MS = 250
 const TYPING_MS = 220
 
 export default function ChatScreen() {
-  const { id, from, started, approve, view, tab } = useLocalSearchParams<{
+  const { id, from, started, approve, asks, view, tab } = useLocalSearchParams<{
     id: string
     from?: string
     started?: ThreadArrival
     /** Opened to answer an approval (a notification, Needs you): its sheet comes up over the thread. */
     approve?: string
+    /** Opened to answer its questions or a sign-in (Next): they come up over the thread. */
+    asks?: string
     /** Opened for a place a thread asked the person to go (Needs you): this viewer comes up over the thread. */
     view?: string
     /** The browser tab that viewer opens on. */
@@ -297,6 +301,7 @@ export default function ChatScreen() {
         id={id}
         started={started}
         approve={approve === '1'}
+        asks={asks === '1'}
         view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
       />
     </ThreadSplit>
@@ -307,11 +312,13 @@ function ChatView({
   id,
   started,
   approve = false,
+  asks = false,
   view,
 }: {
   id: string
   started?: ThreadArrival
   approve?: boolean
+  asks?: boolean
   view?: { viewer: ThreadViewer; tabId?: string }
 }) {
   const [approving, setApproving] = useState(approve)
@@ -342,7 +349,12 @@ function ChatView({
   const lookup = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
   const archivedBy = chat?.status === 'archived' ? archivedByText(chat.archivedBy, tr) : null
   const hostIdentities = useHostIdentities(chat?.computerId)
-  const { seeFailure } = useBackgroundWork()
+  const { seeFailure, failureSeen } = useBackgroundWork()
+  // The failure this thread was opened with. Seeing it takes it off the count, so the line above the message box keeps
+  // saying it here until the person retries, sends something, closes it or leaves.
+  const [openedFailure, setOpenedFailure] = useState<number | null>(null)
+  const latestSeen = useRef(failureSeen)
+  latestSeen.current = failureSeen
   const [continueHost, setContinueHost] = useState<string | null>(null)
   // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
   const [startFrom, setStartFrom] = useState<string | null>(null)
@@ -357,7 +369,9 @@ function ChatView({
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
   useFocusEffect(
     useCallback(() => {
-      if (failedAt !== null) seeFailure({ id, lastActiveAt: failedAt })
+      if (failedAt === null) return
+      if (!latestSeen.current({ id, lastActiveAt: failedAt })) setOpenedFailure(failedAt)
+      seeFailure({ id, lastActiveAt: failedAt })
     }, [failedAt, id, seeFailure]),
   )
   const { c } = useTheme()
@@ -1674,6 +1688,17 @@ function ChatView({
       router.push({ pathname: '/chat/[id]', params: { id: `${host}:${task.id}` } })
       return tr('Continued in {0}', { 0: task.title })
     })
+  const confirmContinue = () =>
+    Alert.alert(
+      isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
+      isConversation(chat)
+        ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
+        : tr('Start a new thread in this checkout using the current conversation as context.'),
+      [
+        { text: tr('Cancel'), style: 'cancel' },
+        { text: tr('Continue'), onPress: () => void continueInNewThread() },
+      ],
+    )
   // Fork from here on a reply, as on the desktop: the host starts the fork in this checkout, and it opens.
   const forkFromReply = (seq: number) =>
     act(async () => {
@@ -1863,17 +1888,7 @@ function ChatView({
             label: isConversation(chat) ? tr('Continue in new chat') : tr('Continue in new thread'),
             symbol: 'plus.bubble' as const,
             group: 'continue' as const,
-            onPress: () =>
-              Alert.alert(
-                isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
-                isConversation(chat)
-                  ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
-                  : tr('Start a new thread in this checkout using the current conversation as context.'),
-                [
-                  { text: tr('Cancel'), style: 'cancel' },
-                  { text: tr('Continue'), onPress: () => void continueInNewThread() },
-                ],
-              ),
+            onPress: confirmContinue,
           },
         ]
       : []),
@@ -2156,6 +2171,7 @@ function ChatView({
               showQuote: findQuote,
               ...(chat.goal ? { openGoal: () => setGoalOpen(true) } : {}),
               fork: (seq) => void forkFromReply(seq),
+              continueElsewhere: confirmContinue,
               // A chat has no branch to fork: its replies start threads in a project instead.
               ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),
               goTo: (itemId) => {
@@ -2463,7 +2479,12 @@ function ChatView({
                                 // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
                                 // a reply and back.
                                 <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                                  {readyRepo ? <PullRequestReady chat={chat} repoId={readyRepo} /> : null}
+                                  <PullRequestReady
+                                    chat={chat}
+                                    repoId={readyRepo}
+                                    linked={openRequest}
+                                    viewOnly={viewOnly}
+                                  />
                                   {openRequest ? <PullRequestOpen chat={chat} /> : null}
                                   {lastShowsWork ? (
                                     <View style={{ height: WORKING_LINE_HEIGHT }} />
@@ -2560,10 +2581,22 @@ function ChatView({
                                     {startSwitch}
                                   </T>
                                 ) : null}
+                                {!chat.pending && !offline ? (
+                                  <NeedsYouLine
+                                    chat={chat}
+                                    asked={loadState === 'loading' || chat.items.some(isOpenRequest)}
+                                    opened={
+                                      openedFailure !== null && chat.status === 'failed' && !chat.doneAt ? chat : null
+                                    }
+                                    onCloseFailure={() => setOpenedFailure(null)}
+                                    onContinue={followSend}
+                                  />
+                                ) : null}
                                 <ThreadChips
                                   key={`${chat.computerId}:${chat.taskId}`}
                                   inlineStatus
                                   onShowRequest={showRequest}
+                                  openRequests={asks}
                                   // The goal chip opens the goal's own sheet.
                                   onShowGoal={() => {
                                     setGoalOpen(true)

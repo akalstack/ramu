@@ -61,6 +61,17 @@ it('names the head the files were read at, read before the files so a push betwe
   expect(order).toEqual(['status', 'files'])
 })
 
+it('takes the head the files name themselves without asking for the status as well', async () => {
+  const files = { files: [], more: false, head: 'ccc3333' }
+  const naming = { ...adapter, filesNameHead: true, pullRequestFiles: vi.fn(async () => files) }
+  vi.mocked(adapterFor).mockResolvedValue(naming as never)
+  expect(await pullRequestFiles('/repo', URL)).toEqual(files)
+  expect(adapter.pullRequestStatus).not.toHaveBeenCalled()
+  // Files that name none, such as only removed ones, are read again after the head, so it is never newer than them.
+  naming.pullRequestFiles.mockResolvedValue({ files: [], more: false } as never)
+  expect(await pullRequestFiles('/repo', URL)).toEqual({ files: [], more: false, head: 'aaa1111' })
+})
+
 it('refuses a review of a head the pull request has moved past, and passes the head on otherwise', async () => {
   const review = { verdict: 'approve' as const, body: '', comments: [] }
   head = 'bbb2222'

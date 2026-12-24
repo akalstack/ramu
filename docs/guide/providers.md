@@ -9,12 +9,45 @@ Ramu runs the agent tools you already use, with your own accounts. It stores no 
 | Claude Code | Install Claude Code and sign in                                                                                                            |
 | Codex       | Install Codex and sign in                                                                                                                  |
 | OpenCode    | Install OpenCode 2 and configure a model provider                                                                                          |
-| Cursor      | **Login** in Settings (browser sign-in), or set `CURSOR_API_KEY`                                                                           |
+| Grok Build      | **Login** in Settings (browser, or the `grok` command), or set `CURSOR_API_KEY`                                                                           |
 | Antigravity | Install the Antigravity CLI (`agy` 1.5 or newer), or **Settings → Providers → Antigravity → Install runtime**; then **Login** |
 
 A new host opens [Getting started](getting-started.md). Its first step finds installed tools, counts the ones already signed in as connected, turns each on or off and picks the **Default agent** for new threads. [Review before pull requests](working-with-agents.md#review-before-pull-requests), the **Default access** for new threads (**Full access** unless you choose another) and the features that spend tokens keep their defaults until you change them in Settings.
 
-Everything else is in **Settings → Providers**, on the desktop and the phone. Each provider has one card: its switch and version, then its logins (sign-in, names, order, which are on), then updates and, on the desktop, its executable path (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_CURSOR_BIN`, `RAMU_ANTIGRAVITY_BIN`). The phone's Providers page also shows each login's plan usage. Your own Ramu account is separate, under **Settings → Ramu account** ([Ramu account](account.md)).
+Everything else is in **Settings → Providers**, on the desktop and the phone. Each provider has one card: its switch and version, then its logins (sign-in, names, order, which are on), then updates and, on the desktop, its executable path (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_ANTIGRAVITY_BIN`). The phone's Providers page also shows each login's plan usage. Your own Ramu account is separate, under **Settings → Ramu account** ([Ramu account](account.md)).
+
+Grok Build comes with Ramu, so there is nothing to install or update: turn it on, sign in and start a thread. Its card shows the version included. A sign-in made in Grok Build's own apps or command line isn't used; sign in once in Ramu, or add an API key. The one exception is the `grok` command below.
+
+On some plans, such as the free one, Grok Build runs only its Auto model in Ramu. Such a login shows **Auto model only**. A thread on another model stops and says so: choose **Auto**, or another login.
+
+**Login** on a Grok Build account asks how to sign in. **In your browser** connects through the SDK. **With the grok command** runs `grok login` in a terminal and connects that account's threads through the command, so Ramu asks before commands and edits, and a free account gets Grok 4.7. It needs Grok Build 2 or newer (the unified `grok`) on the host. Each account keeps its own choice, and signing in again changes it; a thread that moves between the two starts a new Grok Build session with its conversation carried over. Through the command:
+
+- Approvals, questions, plans, images, MCP connectors, token use, resuming a thread and `/goal` work. Ramu asks before commands and edits, which the SDK can't do.
+- **Steer** stops the turn and continues with your message, where the SDK adds it to the running turn.
+- You choose from the models the command lists, which on a free account can be a single one, without effort levels or Fast.
+- Ramu doesn't show how much of the plan is left, as with the SDK. A limit appears once a thread reaches it.
+
+Without the `grok` command, a command a Grok Build thread starts in the background, such as a dev server, keeps running after the turn ends or you press Stop. It stops when Ramu closes the thread's session.
+
+#### Grok Build's sandbox on Ubuntu
+
+Outside **Full access**, Grok Build runs commands in its own sandbox. Ubuntu 23.10 and later block that sandbox with AppArmor, and turns stop with "could not start its command sandbox". Allow it once on the host:
+
+1. Save this as `/etc/apparmor.d/ramu-grok-build`:
+
+   ```text
+   abi <abi/4.0>,
+   include <tunables/global>
+
+   profile ramu-grok-build /**/node_modules/@cursor/sdk-linux-*/bin/cursorsandbox flags=(unconfined) {
+     userns,
+   }
+   ```
+
+2. Run `sudo apparmor_parser -r /etc/apparmor.d/ramu-grok-build`.
+3. Restart Ramu.
+
+The rule matches by path, so any program saved at a matching path is allowed too. Without it, use **Full access**, which runs commands without the sandbox. Windows has no such sandbox, so Grok Build threads there need **Full access**.
 
 A sign-in that runs in a terminal (a provider login, `gh auth login`, `glab auth login`) opens on the host with its sign-in page, and closes once it succeeds. Ramu finds your tools the way your terminal does, even when opened from the Dock, so CLIs installed with fnm, nvm, Volta, mise, asdf or npm are found.
 
@@ -48,7 +81,7 @@ Threads an AI agent starts follow the chat as it is at that moment: its login al
 
 ### API keys
 
-Claude Code, Codex, Cursor and OpenCode logins can use an API key instead of a subscription: choose the key button on a login, or **Use an API key** beside a signed-out one. Usage is billed to the key, and a key login gives threads somewhere to go when your plan runs out. Keys stay in the host's OS credential store (Codex keeps its own). **Remove key** returns the login to its subscription.
+Claude Code, Codex, Grok Build and OpenCode logins can use an API key instead of a subscription: choose the key button on a login, or **Use an API key** beside a signed-out one. Usage is billed to the key, and a key login gives threads somewhere to go when your plan runs out. Keys stay in the host's OS credential store (Codex keeps its own). **Remove key** returns the login to its subscription.
 
 Antigravity takes Gemini and Agent Platform keys in its **Login** dialog. Without your own `agy`, **Install runtime** downloads the CLI (about 85 MB) into Ramu's folder and checks it against Google's checksum. To sign in with a Google account, **Login** opens Google's page; paste the code it shows into Ramu.
 
@@ -76,7 +109,7 @@ An approval for something that leaves your computer (a message, mail, comment, p
 
 Open **Usage** from **Usage and limits** under **More** in the sidebar, the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. Narrow it by period, host, provider or login.
 
-- **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show account**. Claude, Codex and Antigravity report their own usage. OpenCode and Cursor show a limit only once it is reached.
+- **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show account**. Claude, Codex and Antigravity report their own usage. OpenCode and Grok Build show a limit only once it is reached.
 - **Cost & tokens:** what agents and Ramu's own model calls would cost at public API prices, beside what API keys were really billed, with tokens and cost by model. Models with no published price count in tokens only.
 
 ## Advisor
@@ -91,4 +124,4 @@ An artifact you allow to use AI calls the host's signed-in providers, never its 
 
 - OpenCode 1 is not supported; **Update** in its card upgrades to OpenCode 2. Ramu runs one `opencode serve` per thread.
 - Antigravity uses ACP and lists the models your Google plan offers. Ramu identifies itself to it as Zed, since Google offers some models only to allowed ACP clients.
-- ACP runtimes can't take input mid-turn, so **Steer** cancels the turn and continues with your message. Cursor steers within the turn.
+- ACP runtimes can't take input mid-turn, so **Steer** cancels the turn and continues with your message. Grok Build steers within the turn, except on a login that uses the `grok` command.

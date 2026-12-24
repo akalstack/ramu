@@ -279,6 +279,7 @@ export function threadOps({
         ...(heldAt ? { heldAt } : {}),
         ...(startMove ? { startMove } : {}),
         inputSummary,
+        failure: main && task.status === 'failed' && !task.doneAt ? agents.failureReason(main.id) : null,
         executionState,
         ...heldQueue(main && !task.doneAt ? agents.pausedMessages(main.id) : null),
         helperSummary: helpers.get(task.id) ?? null,

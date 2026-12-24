@@ -23,10 +23,9 @@ import {
 import {
   SEALED_DEFLATE,
   SealError,
-  exchangeCode,
-  exchangeCommit,
-  exchangeKey,
-  exchangeKeys,
+  KEY_EXCHANGE_VERSION,
+  KeyApprover,
+  KeyRequester,
   fromBase64,
   newBackupKey,
   newRecoveryCode,
@@ -34,7 +33,6 @@ import {
   recoveryKey,
   seal,
   toBase64,
-  type KeyExchange,
 } from '@ramu/shared/accountCrypto'
 import { settingsExportSchema, type SettingsExport } from '@ramu/shared/settingsTransfer'
 import {
@@ -86,6 +84,12 @@ interface State {
   trust: 'ask' | 'viewer' | 'owner'
   /** Whether hosts signed in to the same account may ask to link here for their agents. On by default. */
   hostLinks: boolean
+  /** When the last backup to the person's GitHub was made, which can go on while the account's cannot. */
+  githubBackupAt: number | null
+  /** When the account ended this host's sign-in, until the next one; never set by signing out here. */
+  endedAt: number | null
+  /** The account to list this host in again once it is signed in there: it was listed when that sign-in ended. */
+  relistFor: string | null
 }
 
 export interface AccountHost {
@@ -115,35 +119,46 @@ class ServiceRefusal extends Error {
   }
 }
 
+/** What signing out here leaves: nothing of the sign-in, and nothing to say about it. */
+const SIGNED_OUT = {
+  user: null,
+  providers: [],
+  listedId: null,
+  endedAt: null,
+  relistFor: null,
+} satisfies Partial<State>
+
 export class AccountService {
+  private closed = false
   private readonly session: SavedCredential<{ token: string }>
   private readonly key: SavedCredential<{ token: string }>
   private readonly fetcher: typeof fetch
   private readonly url: string
   private signing: { started: AccountSignIn; deviceCode: string; interval: number; client: string } | null = null
   private backupTimer: ReturnType<typeof setTimeout> | null = null
+  private relistTimer: ReturnType<typeof setTimeout> | null = null
   /** The running check loop; a new one replaces it. */
   private polling: { stop: boolean } | null = null
   /** Relayed messages being answered, so a check while one waits does not answer it twice. */
   private inFlight = new Set<string>()
   /** This host asking another device for the backup key. */
   private listingError: string | null = null
-  private asking: { exchange: KeyExchange; done: boolean; error: string | null } | null = null
+  private asking: { id: string; exchange: KeyRequester; done: boolean; error: string | null } | null = null
   /** Requests this host is answering, with its half of each exchange. */
-  private answering = new Map<string, KeyExchange>()
+  private answering = new Map<string, KeyApprover>()
 
   constructor(private readonly host: AccountHost) {
     const credentials = host.credentials ?? new HostCredentialStore()
     const get = (key: string, fallback: unknown) => host.getState(key, fallback) as never
     const set = (key: string, value: unknown) => host.setState(key, value)
     this.session = new SavedCredential(
-      { key: 'account-session', connectionId: 'account-session', shown: 'token' },
+      { key: 'account-session', connectionId: 'account-session' },
       get,
       set,
       credentials,
     )
     this.key = new SavedCredential(
-      { key: 'account-backup-key', connectionId: 'account-backup-key', shown: 'token' },
+      { key: 'account-backup-key', connectionId: 'account-backup-key' },
       get,
       set,
       credentials,
@@ -167,6 +182,9 @@ export class AccountService {
       listedName: saved?.listedName ?? null,
       trust: saved?.trust ?? 'ask',
       hostLinks: saved?.hostLinks ?? true,
+      githubBackupAt: saved?.githubBackupAt ?? null,
+      endedAt: saved?.endedAt ?? null,
+      relistFor: saved?.relistFor ?? null,
     }
     if (!saved?.slot) this.host.setState(STATE_KEY, state)
     return state
@@ -183,10 +201,12 @@ export class AccountService {
       signedIn: !!state.user,
       user: state.user,
       providers: state.user ? state.providers : [],
+      endedAt: this.endedAt(),
       backup: {
         account: state.account,
         github: state.github,
         lastBackupAt: state.lastBackupAt,
+        githubBackupAt: state.githubBackupAt,
         error: state.error,
         hasKey: !!this.key.savedField(),
       },
@@ -196,6 +216,12 @@ export class AccountService {
       hostAgents: state.hostLinks,
       pendingSignIn: this.signing?.started ?? null,
     }
+  }
+
+  /** When the account signed this host out, until it is signed in again; null after signing out here. */
+  endedAt(): number | null {
+    const state = this.state()
+    return state.user ? null : state.endedAt
   }
 
   /** The account session, for Ramu Link's relay, which checks it with the account service; null when signed out. */
@@ -216,9 +242,11 @@ export class AccountService {
     })
     const parsed = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
     if (response.status === 401 && bearer) {
-      await this.session.remove()
-      this.save({ user: null, listedId: null })
-      throw new Error('The Ramu account signed this host out. Sign in again.')
+      if (await this.confirmEnded(bearer)) {
+        await this.endSession(bearer)
+        throw new Error('The Ramu account signed this host out. Sign in again.')
+      }
+      throw new ServiceRefusal(401, 'The Ramu account did not accept this request. Try again in a moment.')
     }
     if (!response.ok)
       throw new ServiceRefusal(
@@ -226,6 +254,38 @@ export class AccountService {
         parsed.error ?? parsed.message ?? `The account service answered ${response.status}.`,
       )
     return parsed as T
+  }
+
+  /**
+   * Whether the account no longer knows this session, asked again before anything is deleted: one 401 can be a fault of
+   * one route. No answer, or any other, is not an end.
+   */
+  private async confirmEnded(bearer: string): Promise<boolean> {
+    return this.fetcher(`${this.url}/api/me`, {
+      headers: { Authorization: `Bearer ${bearer}` },
+      signal: AbortSignal.timeout(20_000),
+    }).then(
+      (response) => response.status === 401,
+      () => false,
+    )
+  }
+
+  /** Forgets a session the account ended and keeps when, for the notice. A late answer to an older session does nothing. */
+  private async endSession(bearer: string) {
+    if ((await this.session.read().catch(() => null))?.token !== bearer) return
+    const state = this.state()
+    const removed = this.session.remove()
+    if (state.user) {
+      this.stopPolling()
+      this.save({
+        user: null,
+        providers: [],
+        listedId: null,
+        endedAt: Date.now(),
+        relistFor: state.listedId ? state.user.id : state.relistFor,
+      })
+    }
+    await removed
   }
 
   // ---- Sign-in ----
@@ -283,7 +343,7 @@ export class AccountService {
           profile = await this.profile().catch(() => null)
         }
         this.signing = null
-        if (profile) this.save(profile)
+        if (profile) this.signedIn(profile)
         else {
           // Back to Sign in, which starts over, rather than a session the host cannot name.
           await this.session.remove().catch(() => {})
@@ -295,6 +355,31 @@ export class AccountService {
     }
     if (this.signing === pending) this.signing = null
     this.host.changed()
+  }
+
+  /** Takes a finished sign-in: the notice goes, and what the ended one had here goes on, for the same account only. */
+  private signedIn(profile: { user: AccountUser; providers: AccountProvider[] }) {
+    const { relistFor, account } = this.state()
+    this.save({ ...profile, endedAt: null, relistFor: relistFor === profile.user.id ? relistFor : null })
+    void this.relist()
+    if (account) void this.backupNow().catch(() => {})
+  }
+
+  /** Lists this host again after its sign-in ended while it was listed; tried again until the account answers. */
+  private async relist() {
+    if (this.relistTimer) clearTimeout(this.relistTimer)
+    this.relistTimer = null
+    const { user, relistFor } = this.state()
+    if (!user || relistFor !== user.id) return
+    try {
+      await this.setListed(true)
+    } catch (error) {
+      // Refused outright: asked again on the next start, not every half minute.
+      const refused = error instanceof ServiceRefusal && [400, 403, 404].includes(error.status)
+      if (this.closed || refused) return
+      this.relistTimer = setTimeout(() => void this.relist(), ACCOUNT_LIMITS.hostRetryMs)
+      this.relistTimer.unref?.()
+    }
   }
 
   /** Who is signed in and with which providers; a failed provider list leaves the providers unknown, not the user. */
@@ -321,11 +406,13 @@ export class AccountService {
 
   /** Signs this host out: its session and, unless GitHub backups use it, its copy of the backup key go. */
   async signOut() {
-    await this.call('POST', '/api/auth/sign-out', {}).catch(() => {})
+    const token = (await this.session.read().catch(() => null))?.token
+    // Forgotten here first, so a request refused meanwhile is not taken for the account ending the sign-in.
     await this.session.remove()
     await this.forgetKeyUnlessGithub()
     this.stopPolling()
-    this.save({ user: null, providers: [], account: false, listedId: null })
+    this.save({ ...SIGNED_OUT, account: false })
+    if (token) await this.call('POST', '/api/auth/sign-out', {}, token).catch(() => {})
   }
 
   async deleteAccount() {
@@ -333,7 +420,7 @@ export class AccountService {
     await this.session.remove()
     await this.forgetKeyUnlessGithub()
     this.stopPolling()
-    this.save({ user: null, providers: [], account: false, listedId: null, lastBackupAt: null })
+    this.save({ ...SIGNED_OUT, account: false, lastBackupAt: null })
   }
 
   // ---- Backups ----
@@ -420,11 +507,16 @@ export class AccountService {
     const state = this.state()
     if (!state.account && !state.github) return
     if (this.backupTimer) clearTimeout(this.backupTimer)
-    const wait = Math.max(5_000, (state.lastBackupAt ?? 0) + ACCOUNT_LIMITS.uploadEveryMs - Date.now())
+    const last = Math.max(state.lastBackupAt ?? 0, state.githubBackupAt ?? 0)
+    const wait = Math.max(5_000, last + ACCOUNT_LIMITS.uploadEveryMs - Date.now())
     this.backupTimer = setTimeout(() => void this.backupNow().catch(() => {}), wait)
     this.backupTimer.unref?.()
   }
 
+  /**
+   * Backs up to each chosen destination. It counts as a backup only when every one of them has it; otherwise the reason
+   * is kept, with what was still made, so a signed-out host never reports the account as up to date.
+   */
   async backupNow() {
     const state = this.state()
     const key = await this.backupKey()
@@ -433,15 +525,27 @@ export class AccountService {
       const file = await this.host.exportSettings()
       const plain = deflateRawSync(Buffer.from(JSON.stringify(file)))
       const sealed = seal(key, plain, random, state.slot, SEALED_DEFLATE)
-      if (state.account && state.user) {
+      let missing: string | null = null
+      if (state.account && !state.user)
+        missing = 'Not backed up to your Ramu account: this host is signed out of it. Sign in again.'
+      else if (state.account) {
         const label = seal(key, new TextEncoder().encode(this.host.hostName()), random, `${state.slot}:label`)
         await this.call('PUT', `/api/backups/${state.slot}`, {
           kind: 'host',
           label: toBase64(label),
           ciphertext: toBase64(sealed),
+        }).catch((error: unknown) => {
+          missing = `Not backed up to your Ramu account: ${(error as Error).message}`
         })
       }
-      if (state.github) await this.gist({ [GIST_FILE]: `${state.slot}\n${toBase64(sealed)}` })
+      if (state.github) {
+        await this.gist({ [GIST_FILE]: `${state.slot}\n${toBase64(sealed)}` }).catch((error: unknown) => {
+          throw missing ? new Error(`${missing} ${(error as Error).message}`, { cause: error }) : error
+        })
+        this.save({ githubBackupAt: Date.now() })
+        if (missing) missing += ' Your GitHub has this backup.'
+      }
+      if (missing) throw new Error(missing)
       this.save({ lastBackupAt: Date.now(), error: null })
     } catch (error) {
       this.save({ error: (error as Error).message.slice(0, 300) })
@@ -648,13 +752,20 @@ export class AccountService {
 
   /** This host asks the person's other devices for the backup key. */
   async requestKey() {
-    const keys = exchangeKeys(random)
-    const commit = exchangeCommit(keys.publicKey)
-    const { id } = await this.call<{ id: string }>('POST', '/api/key-requests', {
+    const exchange = new KeyRequester(random)
+    const answer = await this.call<{ id: string; version?: number }>('POST', '/api/key-requests', {
       name: this.host.hostName().slice(0, 60),
-      commit,
+      commit: exchange.commit,
+      version: KEY_EXCHANGE_VERSION,
     })
-    this.asking = { exchange: { keys, requestId: id, commit }, done: false, error: null }
+    try {
+      exchange.begun(answer)
+    } catch (error) {
+      await this.call('DELETE', `/api/key-requests/${answer.id}`).catch(() => {})
+      throw error
+    }
+    const { id } = answer
+    this.asking = { id, exchange, done: false, error: null }
     this.host.changed()
     void this.followRequest()
     return { id }
@@ -662,7 +773,7 @@ export class AccountService {
 
   keyRequestState() {
     const asking = this.asking
-    return asking ? { code: asking.exchange.code ?? null, done: asking.done, error: asking.error } : null
+    return asking ? { code: asking.exchange.code, done: asking.done, error: asking.error } : null
   }
 
   private async followRequest() {
@@ -671,22 +782,15 @@ export class AccountService {
     while (asking && this.asking === asking && !asking.done && Date.now() < until) {
       await new Promise((resolve) => setTimeout(resolve, 1_000))
       try {
-        const { exchange } = asking
-        const request = await this.call<KeyRequestInfo>('GET', `/api/key-requests/${exchange.requestId}`)
-        if (request.approverKey && !exchange.peerKey) {
-          await this.call('POST', `/api/key-requests/${exchange.requestId}/reveal`, {
-            requesterKey: exchange.keys.publicKey,
-          })
-          exchangeCode(exchange, request.approverKey, false)
+        const { id, exchange } = asking
+        const request = await this.call<KeyRequestInfo>('GET', `/api/key-requests/${id}`)
+        if (request.approverKey && !exchange.code) {
+          await this.call('POST', `/api/key-requests/${id}/reveal`, exchange.reveal(request.approverKey))
+          exchange.show()
           this.host.changed()
         }
-        if (request.envelope && exchange.peerKey) {
-          const backup = open(
-            exchangeKey(exchange, false),
-            fromBase64(request.envelope),
-            `key:${exchange.requestId}`,
-          ).plaintext
-          await this.key.save({ token: toBase64(backup) })
+        if (request.envelope && exchange.code) {
+          await this.key.save({ token: toBase64(exchange.open(fromBase64(request.envelope))) })
           asking.done = true
           this.host.changed()
         }
@@ -702,21 +806,30 @@ export class AccountService {
   async keyRequests(): Promise<{ id: string; name: string; code: string | null; expiresAt: number }[]> {
     if (!(await this.backupKey())) return []
     const requests = await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')
-    return requests.map((request) => {
+    return requests.flatMap((request) => {
       const exchange = this.answering.get(request.id)
-      const code = exchange ? exchangeCode(exchange, request.requesterKey, true) : null
-      return { id: request.id, name: request.name, code, expiresAt: request.expiresAt }
+      try {
+        const code = exchange ? exchange.code(request) : null
+        return [{ id: request.id, name: request.name, code, expiresAt: request.expiresAt }]
+      } catch {
+        // Changed on the way: it is turned down, and the other requests still show.
+        this.answering.delete(request.id)
+        void this.denyKeyRequest(request.id).catch(() => {})
+        return []
+      }
     })
   }
 
   /** Begins answering a request; both screens then show the same number. */
   async answerKeyRequest(id: string) {
-    // The new device's commitment is taken before this host shows its key, so no key can be chosen to fit it.
     const request = (await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')).find((entry) => entry.id === id)
     if (!request) throw new Error('That request expired. Ask again from the new device.')
-    const keys = exchangeKeys(random)
-    this.answering.set(id, { keys, requestId: id, commit: request.commit })
-    await this.call('POST', `/api/key-requests/${id}/offer`, { approverKey: keys.publicKey })
+    const exchange = new KeyApprover(request, random)
+    this.answering.set(id, exchange)
+    await this.call('POST', `/api/key-requests/${id}/offer`, {
+      approverKey: exchange.publicKey,
+      version: KEY_EXCHANGE_VERSION,
+    })
   }
 
   /** Sends the backup key, sealed to the new device, once the person saw the numbers match. */
@@ -725,7 +838,7 @@ export class AccountService {
     const backup = await this.backupKey()
     if (!exchange || !backup) throw new Error('Start answering this request first.')
     await this.call('POST', `/api/key-requests/${id}/approve`, {
-      envelope: toBase64(seal(exchangeKey(exchange, true), backup, random, `key:${id}`)),
+      envelope: toBase64(exchange.seal(backup, random)),
     })
     this.answering.delete(id)
   }
@@ -747,12 +860,12 @@ export class AccountService {
       if (!state.user) throw new Error('Sign in to the Ramu account first.')
       const name = this.host.hostName().slice(0, 80)
       const { id } = await this.list(name)
-      this.save({ listedId: id, listedName: name, trust: 'ask' })
+      this.save({ listedId: id, listedName: name, trust: 'ask', relistFor: null })
       this.startPolling()
     } else {
       if (state.listedId) await this.call('DELETE', `/api/hosts/${state.listedId}`).catch(() => {})
       this.stopPolling()
-      this.save({ listedId: null })
+      this.save({ listedId: null, relistFor: null })
     }
   }
 
@@ -789,6 +902,8 @@ export class AccountService {
 
   /** Checks for relayed pairing requests while it runs, and refreshes who is signed in. */
   start() {
+    this.closed = false
+    void this.relist()
     if (this.state().listedId && this.state().user) {
       this.startPolling()
       // Listed under another name, such as one a VPN gave this computer, or as connecting devices without asking.
@@ -907,7 +1022,9 @@ export class AccountService {
   }
 
   close() {
+    this.closed = true
     this.stopPolling()
+    if (this.relistTimer) clearTimeout(this.relistTimer)
     if (this.backupTimer) clearTimeout(this.backupTimer)
   }
 }

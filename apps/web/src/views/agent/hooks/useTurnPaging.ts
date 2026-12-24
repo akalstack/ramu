@@ -18,6 +18,18 @@ import { turnRowKey } from '../lib/transcriptRows'
 import type { TranscriptReach } from './useTranscriptReach'
 import type { AgentViewDesc, Turn } from '../types'
 
+/**
+ * Puts the keyboard where a request is answered: the first field of a form, or the message box for an approval. An
+ * approval's own keys work only outside the message box, so landing on one never lets a key already on its way allow it.
+ */
+function focusAnswer(list: HTMLElement | null, source: AgentEvent, card: HTMLElement) {
+  const field =
+    source.kind === 'permission-request'
+      ? list?.closest('.agent-view')?.querySelector<HTMLElement>('[data-composer-input]')
+      : card.querySelector<HTMLElement>('input:not(:disabled), textarea:not(:disabled), select:not(:disabled)')
+  field?.focus({ preventScroll: true })
+}
+
 /** A quote being led back to: it came from before `before`, the block that quotes it, at sequence `beforeSeq`. */
 type QuoteAsked = { id: number; quote: string; before: number; beforeSeq: number | undefined }
 
@@ -77,7 +89,7 @@ export function useTurnPaging({
   /** What folds draw their hidden part for, so a message inside one is in the page to be scrolled to. */
   const [jumpNeedle, setJumpNeedle] = useState('')
   const linked =
-    view.sourceSeq || view.focusRequestId
+    view.sourceSeq || view.focusRequestId || view.focusFailure
       ? (view.sourceRequestId ?? `${view.sessionId}:${view.sourceSeq}:${view.focusRequestId}`)
       : null
   // A link followed after a quote was asked for takes its place.
@@ -128,6 +140,7 @@ export function useTurnPaging({
             return
           }
           if (source?.kind === 'question') onOpenQuestion(source.requestId)
+          else if (source && 'requestId' in source) focusAnswer(scroller.current, source, node)
           // A nearby message glides into view, as on the phone; a far one jumps, since a long glide over turns not
           // laid out yet lands on estimated heights.
           const viewport = scroller.current
@@ -153,6 +166,14 @@ export function useTurnPaging({
     }
     // A request for an answer arrives with the live thread; it is waited for, never reported missing.
     if (!asked && view.focusRequestId) return
+    // An error is the last thing a failed thread said, so what was read holds it; without one its end is the place.
+    if (!asked && view.focusFailure) {
+      if (events.length) {
+        handled.current = request
+        if (taskId) ws.consumeSourceNavigation(taskId, view.id, view.sourceRequestId)
+      }
+      return
+    }
     // Given up on: the link is dropped, so it is not tried again when the thread is next drawn.
     const done = () => {
       handled.current = request
@@ -208,6 +229,26 @@ export function useTurnPaging({
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the request, what has been read or the rows drawn change; the values it reads beyond these are current as of that run
   }, [request, progress, events, eventSequences, visible, taskId, hiddenTurns])
+
+  // A request still on its way must not pull back a reader who has started scrolling meanwhile.
+  const drawn = turns.length > 0
+  const awaited = visible && !asked && view.focusRequestId ? linked : null
+  useEffect(() => {
+    const list = scroller.current
+    if (!list || !awaited) return
+    const leave = () => {
+      if (handled.current === awaited) return
+      handled.current = awaited
+      if (taskId) ws.consumeSourceNavigation(taskId, view.id, view.sourceRequestId)
+    }
+    list.addEventListener('wheel', leave, { passive: true })
+    list.addEventListener('touchmove', leave, { passive: true })
+    return () => {
+      list.removeEventListener('wheel', leave)
+      list.removeEventListener('touchmove', leave)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `awaited` names the view and its request; the list is there once rows are drawn
+  }, [awaited, taskId, ws, drawn])
 
   /**
    * Leads a quote back to where it was said. A quote in a sent message (`from`) came from before it, and what other

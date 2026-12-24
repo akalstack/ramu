@@ -27,6 +27,7 @@ import { Chip, GroupLabel, Row, Sheet, T } from './ui'
 import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadMoreRow } from './LoadMoreRow'
+import { StillReading } from './StillReading'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { PullRefresh } from './PullRefresh'
 import { ListSearch } from './ListSearch'
@@ -53,8 +54,10 @@ export function WorkIssues() {
   const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState('')
   // Whether a host has a tracker connected; until one does, the page says how to connect one.
-  const { lists, loaded, available, reload, more, loadingMore, capped, loadMore } = useHostIssues(state)
-  const load = useLoadState({ hasData: lists.length > 0, loading: !loaded })
+  const { lists, loaded, available, reload, more, loadingMore, capped, reading, loadMore } = useHostIssues(state)
+  // Trackers still being read may have the first issues, so nothing says there are none yet.
+  const waiting = reading.length > 0 && !lists.some(({ list }) => list.issues.length)
+  const load = useLoadState({ hasData: lists.length > 0 && !waiting, loading: !loaded || waiting })
   const actions = useTabActions()
   const multi = store.computers.length > 1
   const remote = useIssueSearch(search, state)
@@ -83,7 +86,7 @@ export function WorkIssues() {
       ? [
           {
             key: `offline:${host}`,
-            text: `${multi ? say('{0} is offline', { 0: hostName(host) }) : say('Host is offline')}. ${searching ? loadedOnly : say('Showing the issues this phone last read. They update when it is back.')}`,
+            text: `${multi ? say('{0} is offline', { 0: hostName(host) }) : say('Host is offline')}. ${searching ? loadedOnly : say('Showing the issues this device last read. They update when it is back.')}`,
           },
         ]
       : [],
@@ -322,6 +325,7 @@ export function WorkIssues() {
             onLoadMore={() => void loadMore()}
           />
         ) : null}
+        <StillReading names={reading} />
         {loaded && available && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') ? (
           // Jira and Linear keys are kept only on the host, so signing in to them happens on its computer.
           <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>

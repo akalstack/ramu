@@ -37,7 +37,6 @@ import type {
   ReviewCommentDraft,
   ReviewVerdict,
   PullRequestInfo,
-  PullRequestInput,
   PullRequestReviewDecision,
   PullRequestReaction,
   PullRequestSide,
@@ -60,6 +59,9 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  type ListOptions,
+  type OpenedPullRequest,
+  type PullRequestCreateInput,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -689,23 +691,36 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
 }
 
-export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
-  const branch = await currentBranch(cwd)
+/** The open merge request from `branch` into `base`, or null. */
+export async function findOpenPullRequest(
+  cwd: string,
+  branch: string,
+  base: string,
+): Promise<OpenedPullRequest | null> {
+  const [found] = await projectApi<{ iid: number; web_url: string }[]>(
+    await access(cwd),
+    `/merge_requests?state=opened&source_branch=${encodeURIComponent(branch)}&target_branch=${encodeURIComponent(base)}`,
+  )
+  return found ? { url: found.web_url, number: found.iid } : null
+}
+
+export async function createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest> {
+  const branch = input.sourceBranch ?? (await currentBranch(cwd))
   if (!branch) throw new Error('Switch to a branch before opening a merge request.')
   const a = await access(cwd)
   const title = input.draft && !/^draft:/i.test(input.title) ? `Draft: ${input.title}` : input.title
   try {
-    await gitlabApi({ ...a, origin: a.project.origin }, `/projects/${encode(a.project.path)}/merge_requests`, {
+    const opened = await projectApi<{ iid: number; web_url: string }>(a, '/merge_requests', {
       method: 'POST',
       body: { source_branch: branch, target_branch: input.base, title, description: input.body },
     })
+    return { url: opened.web_url, number: opened.iid }
   } catch (error) {
     // A lost reply does not say whether it was created; look before reporting, so a retry never opens a duplicate.
-    const existing = await pullRequestStatus(cwd).catch(() => null)
-    if (existing?.pullRequest?.state === 'open' && existing.pullRequest.baseBranch === input.base) return existing
+    const existing = await findOpenPullRequest(cwd, branch, input.base).catch(() => null)
+    if (existing) return existing
     throw error
   }
-  return pullRequestStatus(cwd)
 }
 
 /**
@@ -1430,7 +1445,7 @@ export function withViewerReview(pr: PullRequestSummary, viewer: string | null):
 const viewerOf = (a: Access) =>
   gitlabApi<{ id?: number; username?: string }>({ ...a, origin: a.project.origin }, '/user').catch(() => null)
 
-export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
+export async function listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList> {
   const unavailable = (availability: ForgeAvailability): PullRequestList => ({
     availability,
     service: 'gitlab',
@@ -1468,15 +1483,17 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
         },
         'updated',
       )
-    return {
+    const listed: PullRequestList = {
       availability: 'ready',
       service: 'gitlab',
       viewer,
-      pullRequests: await mergeRequestRows(a, viewer, [...open, ...done]),
+      pullRequests: parsed([...open, ...done]),
       ...(openCursor || closedCursor
         ? { more: { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) } }
         : {}),
     }
+    options.onRows?.(listed)
+    return { ...listed, pullRequests: await mergeRequestRows(a, viewer, listed.pullRequests) }
   } catch (error) {
     if (error instanceof ForgeError && error.availability) return unavailable(error.availability)
     throw error
@@ -1486,13 +1503,10 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
 /** Merged and closed merge requests the first page of that list holds. */
 const CLOSED_PAGE = 30
 
-const mergeRequestRows = async (a: Access, viewer: string | null, raws: RawListMergeRequest[]) =>
-  (
-    await enrichOpen(
-      raws.map((raw) => parseListMergeRequest(raw, viewer)),
-      (pr) => mergeRequestDetails(a, pr.number, pr, viewer),
-    )
-  ).map((pr) => withViewerReview(pr, viewer))
+const mergeRequestRows = async (a: Access, viewer: string | null, rows: PullRequestSummary[]) =>
+  (await enrichOpen(rows, (pr) => mergeRequestDetails(a, pr.number, pr, viewer))).map((pr) =>
+    withViewerReview(pr, viewer),
+  )
 
 /**
  * The merge requests after `cursor`, newest change first: a fresh query up to the cursor's time, or the next page of
@@ -1528,14 +1542,9 @@ export async function pullRequestPage(
     },
     'updated',
   )
-  const wanted = new Set(next.rows.map((pr) => pr.number))
   return {
     viewer,
-    pullRequests: await mergeRequestRows(
-      a,
-      viewer,
-      kept.filter((raw) => wanted.has(raw.iid)),
-    ),
+    pullRequests: await mergeRequestRows(a, viewer, next.rows),
     cursor: next.cursor,
   }
 }
@@ -2445,6 +2454,7 @@ registerForgeAdapter({
   pullRequestStatus,
   pullRequestDraft,
   createPullRequest,
+  findOpenPullRequest,
   checksFeedback,
   commitChecks,
   commitChecksFeedback,

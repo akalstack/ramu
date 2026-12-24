@@ -21,6 +21,7 @@ import {
   type NextMessageRoute,
   type SetupOmission,
   type AgentEvent,
+  Attachment,
 } from '@ramu/shared/types'
 import {
   defaultOrder,
@@ -68,7 +69,10 @@ import type { Db } from '../db'
 export interface FallbackRouterHost
   extends
     Pick<CatalogService, 'knownCatalogs' | 'validateLaunch' | 'validateSettings'>,
-    Pick<SessionProcess, 'fail' | 'halt' | 'launch' | 'planSwitch' | 'planTransition' | 'rememberSession' | 'unsent'>,
+    Pick<
+      SessionProcess,
+      'crowdsOutHandoff' | 'fail' | 'halt' | 'launch' | 'planSwitch' | 'planTransition' | 'rememberSession' | 'unsent'
+    >,
     Pick<ProviderWaits, 'providerWait' | 'retryLimitNow' | 'waitForGoalProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'draining' | 'revisions' | 'transitioning'>,
@@ -843,8 +847,20 @@ export class FallbackRouter {
     })
   }
 
-  /** Before sending, fall back only at the usage threshold, respecting explicit composer holds. */
-  async switchBeforeSend(id: string): Promise<boolean> {
+  private async crowdsOut(id: string, settings: AgentSettings, request: string, attachments: Attachment[]) {
+    // A login already at its limit would only fail the message, so there is nothing to stay for.
+    const s = this.host.get(id)
+    if (this.choiceLimited(s, s.settings)) return false
+    // Validating is what tells the host the model's context size.
+    await this.host.validateSettings(settings)
+    return this.host.crowdsOutHandoff(id, settings, request, attachments)
+  }
+
+  /**
+   * Before sending, fall back only at the usage threshold, respecting explicit composer holds. A move that would leave
+   * no room to carry the conversation beside this message is not made: the working session takes it.
+   */
+  async switchBeforeSend(id: string, request: string, attachments: Attachment[]): Promise<boolean> {
     await this.applyWaiting(id)
     if (await this.leaveLoginTurnedOff(id)) return true
     const s = this.host.get(id)
@@ -880,7 +896,7 @@ export class FallbackRouter {
     const hold = this.holds.get(id)
     if (!decision && !hold && s.settings.autoFallback) {
       const back = await this.returnStep(s, routing, catalogs, policy.switchAt, true)
-      if (back) {
+      if (back && !(await this.crowdsOut(id, back.settings, request, attachments))) {
         this.attempted.delete(id)
         this.attemptedAccounts.delete(id)
         await this.applySettings(id, back.settings, back.reason)
@@ -896,6 +912,7 @@ export class FallbackRouter {
       return false
     }
     if (hold === 'chat') return false
+    if (await this.crowdsOut(id, this.withStep(s.settings, decision.step), request, attachments)) return false
     if (decision.step.accountId)
       this.attemptedAccounts.get(id)?.add(accountKey(decision.step.provider, decision.step.accountId))
     await this.applySettings(

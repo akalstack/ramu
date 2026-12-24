@@ -20,6 +20,8 @@ export interface NeedsYouChat {
   goalState?: (Pick<ChatGoal, 'status' | 'pausedBy'> & { reason?: string }) | null
   /** Independently running helpers; the phone has them in its helper groups, the desktop in `tasks.list`. */
   helperSummary?: { active: number } | null
+  /** Why a failed thread stopped, in one line, when the host says. */
+  failure?: string | null
   lastActiveAt: number
   sessionId: string | null
   doneAt?: number | null
@@ -43,11 +45,17 @@ export interface NeedsYouBlocker {
   connector?: string
 }
 
+/** Whether the thread's goal stopped at its turn limit; one closed with its done thread asks nothing of the person. */
+export function atTurnLimit(chat: Pick<NeedsYouChat, 'goal' | 'goalState'>): boolean {
+  const goal = chat.goal === undefined ? chat.goalState : chat.goal
+  return !goalClosed(goal) && goal?.status === 'turn-limit'
+}
+
 /**
  * What a waiting thread needs from the person: the first of an open request (approval before connector sign-in before a
  * question) or the turn limit. Null when nothing is asked of them; a goal that is paused or blocked with no
  * open question asks nothing either.
- * Derived from the same fields `buildNeedsYou` uses to decide a thread is waiting, so a row never says "waiting" without a reason.
+ * `buildNeedsYou` counts a thread as waiting only when this names why, so a row never says "waiting" without a reason.
  */
 export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
   const input = chat.inputSummary
@@ -59,10 +67,7 @@ export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
     }
     return { kind: 'question', count: input.count }
   }
-  const shown = chat.goal === undefined ? chat.goalState : chat.goal
-  // A goal closed with its done thread asks nothing of the person.
-  const goal = goalClosed(shown) ? null : shown
-  if (goal?.status === 'turn-limit') return { kind: 'turn-limit' }
+  if (atTurnLimit(chat)) return { kind: 'turn-limit' }
   return chat.status === 'needs-input' ? { kind: 'question', count: 1 } : null
 }
 
@@ -149,6 +154,8 @@ export function buildNeedsYou(input: {
   lowMemory?: NeedsYouLowMemory[]
   /** Hosts whose disk is low. */
   lowDisk?: NeedsYouLowDisk[]
+  /** Hosts the Ramu account signed out. */
+  accountEnded?: NeedsYouAccountEnded[]
   /** Hosts whose processor stays busy, with the thread using the most of it. */
   overloaded?: NeedsYouOverload[]
   /**
@@ -173,10 +180,8 @@ export function buildNeedsYou(input: {
     if (goalClosed(goal)) return false
     return !!goal && goal.status !== 'completed'
   }
-  const needsInput = (chat: NeedsYouChat) => {
-    const goal = goalOf(chat)
-    return chat.status === 'needs-input' || !!chat.inputSummary?.count || goal?.status === 'turn-limit'
-  }
+  // Waiting is having a reason to: a thread counted without one would open with nothing to do.
+  const needsInput = (chat: NeedsYouChat) => needsYouBlocker(chat) !== null
   const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt
   const waitingOf = (chats: NeedsYouChat[]) => chats.filter((chat) => needsInput(chat)).sort(newestFirst)
   const waiting = waitingOf(live)
@@ -207,6 +212,9 @@ export function buildNeedsYou(input: {
   // A memory reading is only true while the host answers.
   const lowMemory = (input.lowMemory ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
   const lowDisk = (input.lowDisk ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
+  const accountEnded = (input.accountEnded ?? []).filter(
+    (entry) => inScope(entry.computerId) && online(entry.computerId),
+  )
   const overloaded = (input.overloaded ?? []).filter((entry) => inScope(entry.computerId) && online(entry.computerId))
   const scopedReviews = (input.reviews ?? []).filter(
     (review) => inScope(review.computerId) && online(review.computerId),
@@ -245,6 +253,7 @@ export function buildNeedsYou(input: {
     pullRequests: pullRequestsOf(lastSeen),
     lowMemory: [] as NeedsYouLowMemory[],
     lowDisk: [] as NeedsYouLowDisk[],
+    accountEnded: [] as NeedsYouAccountEnded[],
     overloaded: [] as NeedsYouOverload[],
   }
   return {
@@ -253,6 +262,7 @@ export function buildNeedsYou(input: {
     pullRequests,
     lowMemory,
     lowDisk,
+    accountEnded,
     overloaded,
     running,
     learningReviews,
@@ -265,15 +275,16 @@ export function buildNeedsYou(input: {
     offline,
     /**
      * What the badge counts: each thread that needs you once, whatever the reasons (waiting, a failure not yet looked
-     * at, a pull request), and each host resource alert.
+     * at, a pull request), and each host alert.
      */
-    needsYou: rowThreads.size + lowMemory.length + lowDisk.length + overloaded.length,
+    needsYou: rowThreads.size + lowMemory.length + lowDisk.length + accountEnded.length + overloaded.length,
     empty:
       !waiting.length &&
       !failed.length &&
       !pullRequests.length &&
       !lowMemory.length &&
       !lowDisk.length &&
+      !accountEnded.length &&
       !overloaded.length &&
       !running.length &&
       !learningReviews.length &&
@@ -295,6 +306,12 @@ export interface NeedsYouLowDisk {
   low: LowDisk
 }
 
+export interface NeedsYouAccountEnded {
+  computerId: string
+  /** When the account signed the host out. */
+  at: number
+}
+
 /** A host whose processor stays busy; `title` names the thread that keeps it busy, when one does, as the device knows it. */
 export interface NeedsYouOverload {
   computerId: string
@@ -302,21 +319,22 @@ export interface NeedsYouOverload {
   title: string
 }
 
-/** `more` counts the thread's other reasons, shown behind its most urgent one. */
+/** `more` counts the thread's other reasons, shown behind its most urgent one, and `rest` holds their rows. */
 export type BriefRow = (
   | { kind: 'failure'; chat: NeedsYouChat }
   | { kind: 'pull-request'; chat: NeedsYouChat }
   | { kind: 'blocker'; chat: NeedsYouChat; blocker: NeedsYouBlocker }
   | { kind: 'low-memory'; memory: NeedsYouLowMemory }
   | { kind: 'low-disk'; disk: NeedsYouLowDisk }
+  | { kind: 'account-ended'; account: NeedsYouAccountEnded }
   | { kind: 'overloaded'; busy: NeedsYouOverload }
-) & { more?: number }
+) & { more?: number; rest?: ThreadBriefRow[] }
 
-/** A row about a host rather than a thread: low memory, a low disk or a busy processor. */
-export type HostBriefRow = Extract<BriefRow, { kind: 'low-memory' | 'low-disk' | 'overloaded' }>
+/** A row about a host rather than a thread: low memory, a low disk, a busy processor or an ended sign-in. */
+export type HostBriefRow = Extract<BriefRow, { kind: 'low-memory' | 'low-disk' | 'account-ended' | 'overloaded' }>
 export type ThreadBriefRow = Exclude<BriefRow, HostBriefRow>
 export const isHostRow = (row: BriefRow): row is HostBriefRow =>
-  row.kind === 'low-memory' || row.kind === 'low-disk' || row.kind === 'overloaded'
+  row.kind === 'low-memory' || row.kind === 'low-disk' || row.kind === 'account-ended' || row.kind === 'overloaded'
 
 /** The thread a Brief row is about, so one thread takes one row. */
 const briefThread = (row: BriefRow): string | null =>
@@ -337,7 +355,7 @@ const briefRank = (row: BriefRow) =>
  */
 export function briefRows(
   model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'> &
-    Partial<Pick<NeedsYouModel, 'lowDisk' | 'overloaded'>>,
+    Partial<Pick<NeedsYouModel, 'lowDisk' | 'accountEnded' | 'overloaded'>>,
 ): BriefRow[] {
   const rows: BriefRow[] = [
     ...model.waiting.flatMap((chat): BriefRow[] => {
@@ -348,6 +366,7 @@ export function briefRows(
     ...model.pullRequests.map((chat): BriefRow => ({ kind: 'pull-request', chat })),
     ...model.lowMemory.map((memory): BriefRow => ({ kind: 'low-memory', memory })),
     ...(model.lowDisk ?? []).map((disk): BriefRow => ({ kind: 'low-disk', disk })),
+    ...(model.accountEnded ?? []).map((account): BriefRow => ({ kind: 'account-ended', account })),
     ...(model.overloaded ?? []).map((busy): BriefRow => ({ kind: 'overloaded', busy })),
   ]
   // Array sorting is stable, so each kind keeps its newest-first order. Each thread then keeps only its most urgent
@@ -361,6 +380,7 @@ export function briefRows(
       const first = shown.get(thread)
       if (first) {
         first.more = (first.more ?? 0) + 1
+        if (!isHostRow(row)) first.rest = [...(first.rest ?? []), row]
         return []
       }
       const own = { ...row }
@@ -381,6 +401,7 @@ export type BriefMark =
   | 'goal'
   | 'memory'
   | 'disk'
+  | 'account'
   | 'processor'
 
 export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone } {
@@ -395,6 +416,8 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
       return { mark: 'memory', tone: 'warn' }
     case 'low-disk':
       return { mark: 'disk', tone: row.disk.low.critical ? 'bad' : 'warn' }
+    case 'account-ended':
+      return { mark: 'account', tone: 'warn' }
     case 'overloaded':
       return { mark: 'processor', tone: 'warn' }
     case 'blocker':
@@ -414,9 +437,11 @@ export const briefRowHost = (row: BriefRow) =>
     ? row.memory.computerId
     : row.kind === 'low-disk'
       ? row.disk.computerId
-      : row.kind === 'overloaded'
-        ? row.busy.computerId
-        : row.chat.computerId
+      : row.kind === 'account-ended'
+        ? row.account.computerId
+        : row.kind === 'overloaded'
+          ? row.busy.computerId
+          : row.chat.computerId
 
 /** Threads finished since the last visit, for the Brief's one summary line. */
 export const finishedSince = (model: Pick<NeedsYouModel, 'completed'>, visit: number) =>

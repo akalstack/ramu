@@ -25,7 +25,7 @@ import type { RamuTheme, ThemeIssue, ThemeRole } from './theme'
 import type { AppUpdateStatus } from './updates'
 import type { NearbyHostsState } from './discovery/tracker'
 import type { AgentSetupSnapshot } from './agentSetup'
-import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './providers/providers'
+import type { AccountLogin, LoginMethod, ProviderConfiguration, ProviderStatus } from './providers/providers'
 import type {
   ChannelInfo,
   ChannelKind,
@@ -1858,11 +1858,15 @@ export interface RamuMethods extends ArtifactMethods {
   'mcpConnectors.share'(key: string, shared: boolean | null, projectId?: string): void
   /** Copy a skill from the person's own provider folder to every provider and account. Applies to new threads. */
   'skills.share'(name: string, shared: boolean | null, projectId?: string): void
-  /** The terminal command that signs a login in; `remote` for a person on another device, whose browser cannot reach this host. */
+  /**
+   * The terminal command that signs a login in; `remote` for a person on another device, whose browser cannot reach this
+   * host; `method` for a provider with another way to connect, which the login then uses once it is signed in.
+   */
   'providers.loginCommand'(
     provider: ProviderStatus['provider'],
     configuration?: ProviderConfiguration,
     remote?: boolean,
+    method?: LoginMethod,
   ): Promise<string | null>
   /**
    * In-app sign-in for runtimes without a login command. Resolves once signed in, or, for a browser sign-in that ends
@@ -2237,6 +2241,19 @@ export interface RamuMethods extends ArtifactMethods {
     repoId: string,
     input: PullRequestInput,
   ): ForgeStatus & { setupError?: string }
+  /**
+   * Create pull request: answers at once and the host publishes and opens it, following
+   * `pullRequestCreations:changed`. A second call for the same checkout answers with the one already running.
+   */
+  'forge.startPullRequest'(
+    taskId: string,
+    repoId: string,
+    input: PullRequestInput,
+  ): import('./types').PullRequestCreation
+  /** The host's pull requests being created, failed ones with what the person typed, and those opened lately. */
+  'forge.pullRequestCreations'(): import('./types').PullRequestCreation[]
+  /** Forgets a failed or opened one. */
+  'forge.dismissPullRequestCreation'(id: string): void
   /** An opening message that hands failing checks or open review comments to an agent. */
   'forge.pullRequestFeedback'(taskId: string, repoId: string, kind: PullRequestFeedbackKind): string
   /** The repository's pull requests in groups for the account in use; `force` skips the host's short cache. */
@@ -2251,6 +2268,15 @@ export interface RamuMethods extends ArtifactMethods {
    * reachable from two projects is listed once, under the first.
    */
   'forge.allPullRequests'(includeClosed: boolean, force: boolean): import('./types').RepositoryPullRequests[]
+  /**
+   * The same page in parts as each repository answers, so a slow one holds up no other: ask first with `after` null,
+   * then with each part's `next` until it is null.
+   */
+  'forge.allPullRequestsPart'(
+    includeClosed: boolean,
+    force: boolean,
+    after: string | null,
+  ): import('./types').PullRequestListsPart
   /** Load more on the Pull requests page: the next page of each repository's list after the cursor it gave. */
   'forge.pullRequestPage'(requests: import('./types').PullRequestPageRequest[]): import('./types').PullRequestPage[]
   /** The pull request's description as Markdown, for its full view. */
@@ -2479,6 +2505,12 @@ export interface RamuMethods extends ArtifactMethods {
    * list, read with no model call. `force` skips the host's short cache.
    */
   'issues.list'(filter: import('./issues').IssueFilter, force?: boolean): import('./issues').IssueList
+  /** The same list in parts as each tracker answers: ask first with `after` null, then with each part's `next`. */
+  'issues.listPart'(
+    filter: import('./issues').IssueFilter,
+    force: boolean,
+    after: string | null,
+  ): import('./issues').IssueListPart
   /**
    * The trackers' own search for issues matching `query`, past what `issues.list` has read: each service is asked
    * once, and the answer is kept a minute unless `force` asks again.
@@ -2976,6 +3008,7 @@ export type PushEvents = {
   'git:state': import('./types/git').GitStateChange
   /** A pull request of the checkout at `cwd` may have changed (the agent pushed or ran a `gh pr` command): read it again. */
   'forge:changed': { cwd: string }
+  'pullRequestCreations:changed': null
   /** Another window changed a device-wide UI value (`value` null means removed). */
   'device-state:changed': { key: string; value: string | null }
 }

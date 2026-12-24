@@ -31,7 +31,7 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor, type ListState } from '@ramu/shared/listPages'
 import { ForgeError, forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from './github'
-import { FILES_PAGE, boundedPatch, restartEach, type RerunReport } from './adapter'
+import { FILES_PAGE, boundedPatch, restartEach, type ListOptions, type RerunReport } from './adapter'
 import { asCandidates, attempt, recentPeople, RECENT_PULL_REQUESTS, type RecentPerson } from './problems'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 
@@ -393,7 +393,7 @@ async function repository(cwd: string) {
  */
 export async function listPullRequests(
   cwd: string,
-  options: { includeClosed: boolean },
+  options: ListOptions,
   elsewhere?: string,
 ): Promise<PullRequestList> {
   const availability = await githubAvailability(cwd)
@@ -429,12 +429,14 @@ export async function listPullRequests(
     )
   const open = cursorOf('open', raw.open)
   const closed = cursorOf('closed', raw.closed)
-  return {
+  const list: PullRequestList = {
     availability,
     viewer,
-    pullRequests: await withWaiting(cwd, named, pullRequests),
+    pullRequests,
     ...(open || closed ? { more: { ...(open ? { open } : {}), ...(closed ? { closed } : {}) } } : {}),
   }
+  options.onRows?.(list)
+  return { ...list, pullRequests: await withWaiting(cwd, named, pullRequests) }
 }
 
 interface RawBatchSearch {
@@ -529,24 +531,21 @@ export async function listPullRequestsAcross(
     return { state, before: boundary, seen: atBoundary, delivered: repoRows.length, token: null }
   }
 
-  for (const slug of repositories) {
+  const listed = async (slug: string): Promise<[string, PullRequestList]> => {
     const key = slug.toLowerCase()
     const rows = byRepo.get(key) ?? []
     const openRows = rows.filter((pr) => pr.state === 'open')
     const closedRows = rows.filter((pr) => pr.state !== 'open')
     const openCursor = cursorFor('open', openRows, openBoundary)
     const closedCursor = cursorFor('closed', closedRows, closedBoundary)
-    result.set(key, {
-      availability,
-      service: 'github',
-      viewer,
-      pullRequests: await withWaiting(cwd, slug, rows),
-      ...(openCursor || closedCursor
-        ? { more: { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) } }
-        : {}),
-    })
+    const more = { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) }
+    const pullRequests = await withWaiting(cwd, slug, rows)
+    return [
+      key,
+      { availability, service: 'github', viewer, pullRequests, ...(openCursor || closedCursor ? { more } : {}) },
+    ]
   }
-  return result
+  return new Map(await Promise.all(repositories.map(listed)))
 }
 
 const nextOf = (search: RawSearch) => (search.pageInfo?.hasNextPage ? (search.pageInfo.endCursor ?? '') : null)
@@ -607,20 +606,25 @@ export function parseBranchRules(raw: RawBranchRule[]): MergeRules {
 }
 
 /**
- * The rules of one branch, read once every few minutes. Null when GitHub does not say: an older server, a repository
- * that uses classic branch protection (readable only by its admins), or an account that cannot read rules. The pull
- * request then says only that it waits on review.
+ * The rules of one branch, read again every few minutes behind the rules read before, so a list waits for them only
+ * the first time; whether a merge is allowed is always asked afresh (`mergeOptions`). Null when GitHub does not say: an
+ * older server, a repository that uses classic branch protection (readable only by its admins), or an account that
+ * cannot read rules. The pull request then says only that it waits on review.
  */
 function branchRules(cwd: string, named: string, branch: string): Promise<MergeRules | null> {
   const key = `${named}\n${branch}`
   const cached = rulesCache.get(key)
   if (cached && Date.now() - cached.at < RULES_TTL) return cached.rules
-  const rules = githubRest<RawBranchRule[]>(cwd, 'GET', `/repos/${named}/rules/branches/${encodeURIComponent(branch)}`)
+  const rules: Promise<MergeRules | null> = githubRest<RawBranchRule[]>(
+    cwd,
+    'GET',
+    `/repos/${named}/rules/branches/${encodeURIComponent(branch)}`,
+  )
     .then((raw) => (Array.isArray(raw) && raw.length ? parseBranchRules(raw) : null))
     .catch(() => null)
   rulesCache.set(key, { at: Date.now(), rules })
   if (rulesCache.size > 200) rulesCache.delete(rulesCache.keys().next().value!)
-  return rules
+  return cached?.rules ?? rules
 }
 
 /** Adds what each open pull request waits on people for, reading each base branch's rules once. */
@@ -719,25 +723,26 @@ export function mergeOptionsOf(raw: Omit<RawOne['repository'], 'pullRequest'>, p
 }
 
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
-  const { repository: raw, pr } = await readOne(cwd, url)
+  const [{ repository: raw, pr }, queue] = await Promise.all([readOne(cwd, url), mergesThroughQueue(cwd, url)])
   const options = mergeOptionsOf(raw, pr)
   // The queue picks the method and removes the branch, and takes a pull request whose checks have not finished.
-  return (await mergesThroughQueue(cwd, pr.id))
-    ? { ...options, methods: [], canDeleteBranch: false, queue: true }
-    : options
+  return queue ? { ...options, methods: [], canDeleteBranch: false, queue: true } : options
 }
 
 /**
  * Whether the base branch merges through a queue. Asked on its own, so a GitHub Enterprise Server too old to know the
  * field still lists and reads pull requests; there, nothing merges through a queue.
  */
-async function mergesThroughQueue(cwd: string, id: string): Promise<boolean> {
-  const raw = await githubGraphql<{ node: { isMergeQueueEnabled?: boolean } | null }>(
+async function mergesThroughQueue(cwd: string, url: string): Promise<boolean> {
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const raw = await githubGraphql<{ repository: { pullRequest: { isMergeQueueEnabled?: boolean } | null } | null }>(
     cwd,
-    'query($id: ID!) { node(id: $id) { ... on PullRequest { isMergeQueueEnabled } } }',
-    { id },
+    `query($owner: String!, $repo: String!, $number: Int!) {
+      repository(owner: $owner, name: $repo) { pullRequest(number: $number) { isMergeQueueEnabled } }
+    }`,
+    { owner, repo, number },
   ).catch(() => null)
-  return raw?.node?.isMergeQueueEnabled === true
+  return raw?.repository?.pullRequest?.isMergeQueueEnabled === true
 }
 
 /** Leaves the merge to GitHub: once its requirements are met, or in its turn where the branch has a merge queue. */
@@ -755,12 +760,15 @@ const MERGE_METHOD: Record<MergeMethod, string> = { merge: 'MERGE', squash: 'SQU
 
 /** Merge, close, reopen, mark ready or update the branch. A merge whose reply is lost is checked before it fails. */
 export async function pullRequestAction(cwd: string, url: string, action: PullRequestAction): Promise<void> {
-  const { owner, repo, pr } = await readOne(cwd, url)
+  const [{ owner, repo, pr }, queue] = await Promise.all([
+    readOne(cwd, url),
+    action.kind === 'merge' && mergesThroughQueue(cwd, url),
+  ])
   const id = pr.id
   switch (action.kind) {
     case 'merge': {
       // A branch with a merge queue refuses a direct merge; joining the queue is how it merges.
-      if (await mergesThroughQueue(cwd, id)) return enableAutoMerge(cwd, id, null)
+      if (queue) return enableAutoMerge(cwd, id, null)
       try {
         await githubGraphql(
           cwd,
@@ -1811,20 +1819,20 @@ const FILE_STATUS: PullRequestFile['status'][] = [
 ]
 
 /** The first page of files `url` changes, with their patches cut at Ramu's limit. */
-export async function pullRequestFiles(cwd: string, url: string): Promise<{ files: PullRequestFile[]; more: boolean }> {
+export async function pullRequestFiles(
+  cwd: string,
+  url: string,
+): Promise<{ files: PullRequestFile[]; more: boolean; head?: string }> {
   const { owner, repo, number } = await pullRequestTarget(cwd, url)
-  const raw = await githubRest<
-    {
-      filename: string
-      previous_filename?: string
-      status: string
-      additions: number
-      deletions: number
-      patch?: string
-    }[]
-  >(cwd, 'GET', `/repos/${owner}/${repo}/pulls/${number}/files?per_page=${FILES_PAGE}`)
-  // The viewed ticks are the account's own on GitHub; a read that fails leaves them to Ramu, as on other services.
-  const viewed = await viewedStates(cwd, owner, repo, number).catch(() => null)
+  const [raw, viewed] = await Promise.all([
+    githubRest<RawPullRequestFile[]>(
+      cwd,
+      'GET',
+      `/repos/${owner}/${repo}/pulls/${number}/files?per_page=${FILES_PAGE}`,
+    ),
+    // The viewed ticks are the account's own on GitHub; a read that fails leaves them to Ramu, as on other services.
+    viewedStates(cwd, owner, repo, number).catch(() => null),
+  ])
   const files = (raw ?? []).map((file): PullRequestFile => ({
     path: file.filename,
     ...(file.previous_filename ? { previousPath: file.previous_filename } : {}),
@@ -1836,7 +1844,33 @@ export async function pullRequestFiles(cwd: string, url: string): Promise<{ file
     ...boundedPatch(typeof file.patch === 'string' ? file.patch : null),
     ...(viewed ? { viewed: viewed.get(file.filename) === 'VIEWED' } : {}),
   }))
-  return { files, more: files.length >= FILES_PAGE }
+  const head = filesHead(raw ?? [])
+  return { files, more: files.length >= FILES_PAGE, ...(head ? { head } : {}) }
+}
+
+interface RawPullRequestFile {
+  filename: string
+  previous_filename?: string
+  status: string
+  additions: number
+  deletions: number
+  patch?: string
+  /** Where the file's text is read, at the commit the diff was made for (`?ref=<sha>`). */
+  contents_url?: string
+}
+
+/**
+ * The head a list of files was made for, as its own answer names it, so a review never names a head the files are
+ * older than. Undefined when the files name none or do not agree.
+ */
+function filesHead(files: readonly RawPullRequestFile[]): string | undefined {
+  // A removed file has no text at the head, so its address is not relied on.
+  const heads = new Set(
+    files
+      .filter((file) => file.status !== 'removed')
+      .map((file) => /[?&]ref=([0-9a-f]{40,64})$/.exec(file.contents_url ?? '')?.[1]),
+  )
+  return heads.size === 1 ? [...heads][0] : undefined
 }
 
 interface RawMergedPull {

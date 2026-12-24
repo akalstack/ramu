@@ -75,7 +75,7 @@ import {
   mountedHosts,
   type HostRuntime,
 } from './hostRuntime'
-import { markFailureSeen } from '../needs-you/failureSeen'
+import { dropFailureLine, markFailureSeen } from '../needs-you/failureSeen'
 import { commitUnread, needsYouUnread, loadUnread, statusUnread } from './unread'
 import { createUiPersistence } from './uiPersistence'
 import { keepsOfflineCopy, readOfflineCopy, saveOfflineCopy } from './offlineCopy'
@@ -900,10 +900,16 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
 
   // A failure on screen has been seen, so it stops asking for the person in the Brief and the badge.
   useEffect(() => {
-    if (!active) return
+    if (!active || composing || !showsThread(ui, false)) return
     const task = tasks.find((entry) => entry.id === ui.activeTaskId)
     if (task?.status === 'failed') markFailureSeen(hostId, task.id, task.lastActiveAt)
-  }, [tasks, ui.activeTaskId, active, hostId])
+  }, [tasks, ui, composing, active, hostId])
+  // Leaving the thread is moving on from its failure; it says why it stopped only while it stays open.
+  const openedTask = active ? ui.activeTaskId : null
+  useEffect(() => {
+    if (!openedTask) return
+    return () => dropFailureLine(hostId, openedTask)
+  }, [openedTask, hostId])
 
   // Unread follows the computer's Needs you too: a chat that finished while this window was closed is marked, and opening it
   // on a paired phone clears the mark here.
@@ -1047,7 +1053,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         ...state,
         views: state.views.map((view) => {
           if (view.id !== viewId || view.kind !== 'agent' || view.sourceRequestId !== requestId) return view
-          const { sourceSeq: _seq, sourceRequestId: _request, focusRequestId: _focus, ...rest } = view
+          const {
+            sourceSeq: _seq,
+            sourceRequestId: _request,
+            focusRequestId: _focus,
+            focusFailure: _failure,
+            ...rest
+          } = view
           return rest
         }),
       }))
@@ -1281,7 +1293,11 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       consumeSourceNavigation,
       openView(taskId, view) {
         if (view.kind === 'agent')
-          view = { ...view, sourceRequestId: view.sourceSeq || view.focusRequestId ? crypto.randomUUID() : undefined }
+          view = {
+            ...view,
+            sourceRequestId:
+              view.sourceSeq || view.focusRequestId || view.focusFailure ? crypto.randomUUID() : undefined,
+          }
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
         if (view.kind !== 'agent') settleThreadAsked(owner)
         // A thread has one Changes tab: its own changes open there, at the file or run asked for. A chat's Changes
@@ -1333,6 +1349,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
                       sourceSeq: view.sourceSeq,
                       sourceRequestId: view.sourceRequestId,
                       focusRequestId: view.focusRequestId,
+                      focusFailure: view.focusFailure,
                     }
                   : previous && previous.kind === 'file' && view.kind === 'file'
                     ? {

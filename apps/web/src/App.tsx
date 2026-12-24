@@ -71,7 +71,7 @@ import type { SettingsSection } from './settings/SettingsPage'
 import { PageNotices } from './pages/PageNotices'
 import { nextWaiting } from '@ramu/shared/needsYouOrder'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
-import { waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
+import { waitingDestination, waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { ArchivedThreadsDialog } from './work/ArchivedThreadsDialog'
@@ -530,7 +530,7 @@ function Shell() {
         : null
     const lastIndex = activeThreadKey && lastWaiting.current?.key === activeThreadKey ? lastWaiting.current.index : null
     const { next } = nextWaiting(waitingOrder, current, lastIndex)
-    if (next) select(next.host, { kind: 'task', taskId: next.taskId })
+    if (next) select(next.host, waitingDestination(next))
   }
   const builtCommands = useMemo(
     () => [
@@ -802,6 +802,8 @@ function Shell() {
         const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
         const target = event.target as HTMLElement
         if (!step || target.getAttribute('aria-haspopup') || target.closest('[role=menu]')) return
+        // What a button opens (the thread's summary) is drawn elsewhere but reports its keys here.
+        if (!event.currentTarget.contains(target)) return
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
         const next = buttons[buttons.indexOf(target as HTMLButtonElement) + step]
         if (!next) return
@@ -811,7 +813,7 @@ function Shell() {
     >
       <NavigationMemory key={shownHost} />
       <OpenProjectActions />
-      {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} panelOpen={rightShown} />}
+      {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} />}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -853,7 +855,9 @@ function Shell() {
   const renderSidebar = () => (
     <AppSidebar
       current={section}
-      starting={section === 'threads' && threadShown && (landing || chatStarting || !!startProject)}
+      starting={
+        section === 'threads' && threadShown && (chatStarting ? 'chat' : (landing || !!startProject) && 'thread')
+      }
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()

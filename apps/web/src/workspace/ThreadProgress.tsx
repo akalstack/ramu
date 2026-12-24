@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
 import {
   NEXT_ACTION_LABELS,
   nextAction,
@@ -11,6 +12,7 @@ import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../chat/Notifications'
 import { openCreatePullRequest } from '../git/CreatePullRequestHost'
+import { usePullRequestCreations } from '../git/pullRequestCreations'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -38,6 +40,7 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
+  const creating = creationFor(usePullRequestCreations(), task.id)?.state === 'running'
   const lifecycle = threadLifecycle(task, task.goalState, task.lifecycle)
   const current = progressStep(lifecycle)
   if (!current) return null
@@ -45,7 +48,8 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
     ? null
     : nextAction(lifecycle, !!task.branch || !!task.lifecycle?.verified || !!task.pullRequest)
   // Changes has its own button beside this one.
-  const action = next === 'review' ? null : next
+  // The thread's own row says one is being created; offering it again would only answer the same.
+  const action = next === 'review' || (next === 'create-pr' && creating) ? null : next
   const run = (label: string, work: () => Promise<unknown>) => {
     setBusy(true)
     void work()

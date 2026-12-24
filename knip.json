@@ -5,7 +5,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/**/*.mjs"],
-      "ignoreBinaries": ["swift"],
+      "ignoreBinaries": ["openssl", "swift"],
       "ignoreDependencies": ["node-pty"]
     },
     "apps/desktop": {
@@ -38,9 +38,17 @@
         "expo-updates",
         "escape-string-regexp",
         "babel-plugin-react-compiler",
-        "babel-preset-expo"
+        "babel-preset-expo",
+        "@expo/metro-config",
+        "lightningcss"
       ],
-      "entry": ["plugins/*.cjs", "src/runtime/isomorphicWebcrypto.ts", "src/components/ListRow.tsx"]
+      "entry": [
+        "plugins/*.cjs",
+        "public/*.js",
+        "scripts/stable-css.cjs",
+        "src/runtime/isomorphicWebcrypto.ts",
+        "src/components/ListRow.tsx"
+      ]
     },
     "apps/site": {
       "entry": ["worker/index.ts", "src/layouts/*.astro"]
@@ -49,7 +57,7 @@
       "entry": ["src/worker.ts"]
     },
     "apps/server": {
-      "ignoreBinaries": ["ffprobe"]
+      "ignoreBinaries": ["ffprobe", "gpg", "gpgconf"]
     }
   },
   "ignoreIssues": {

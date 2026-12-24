@@ -38,7 +38,7 @@ const svgs = {
     ...mark('claude-code', 'apps/web/src/assets/providers/claude.svg'),
     ...mark('codex', 'apps/web/src/assets/providers/openai.svg'),
     ...mark('opencode', 'apps/web/src/assets/providers/opencode.svg'),
-    ...mark('cursor', 'apps/web/src/assets/providers/cursor.svg'),
+    ...mark('cursor', 'apps/web/src/assets/providers/grok-build.svg'),
     ...mark('antigravity', 'apps/web/src/assets/providers/antigravity.svg'),
   ]),
   // Operating system marks shared with the desktop's device icons (Simple Icons, CC0).

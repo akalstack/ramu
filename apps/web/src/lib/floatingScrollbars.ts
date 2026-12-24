@@ -100,6 +100,13 @@ export const elementsShownAt = (x: number, y: number) =>
   })
 
 /**
+ * Tells a container that a thumb, which sits outside it, is about to scroll it, as the wheel that would do the same: the
+ * transcript follows its end until the reader's hand says otherwise, not wherever the scroll happens to land.
+ */
+const tellTurned = (el: HTMLElement | null, wheel: WheelEventInit) =>
+  el?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: wheel.deltaX, deltaY: wheel.deltaY }))
+
+/**
  * Draws the app's one scrollbar for every natively scrolling element: a thin thumb per axis that floats over the
  * container being scrolled or pointed at, taking no layout width. Native scrollbars are hidden in styles.css.
  */
@@ -307,7 +314,9 @@ export function installFloatingScrollbars(): void {
     const { thumb } = slots[axis]
     thumb.addEventListener('pointermove', (event) => {
       if (drag?.pointerId !== event.pointerId) return
-      drag.current = axis === 'y' ? event.clientY : event.clientX
+      const at = axis === 'y' ? event.clientY : event.clientX
+      if (axis === 'y' && at !== drag.current) tellTurned(drag.el, { deltaY: at - drag.current })
+      drag.current = at
       schedule()
     })
     const release = (event: PointerEvent) => {
@@ -324,7 +333,11 @@ export function installFloatingScrollbars(): void {
     // The thumb is not inside its container, so a wheel turned over it would otherwise scroll nothing.
     thumb.addEventListener(
       'wheel',
-      (event) => slots[axis].shown?.scrollBy({ left: event.deltaX, top: event.deltaY, behavior: 'instant' }),
+      (event) => {
+        const el = slots[axis].shown
+        if (axis === 'y') tellTurned(el, event)
+        el?.scrollBy({ left: event.deltaX, top: event.deltaY, behavior: 'instant' })
+      },
       { passive: true },
     )
   }

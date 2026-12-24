@@ -24,6 +24,12 @@ type RowProps = {
   /** Right-aligned meta: a time, a count, a host. Times use tabular numbers. */
   meta?: ReactNode
   /**
+   * One icon button (`icon-xs`) for a two-line row that opens something. It takes the meta's place at the end of the
+   * first line while the row is pointed at or has keyboard focus. The place is always wide enough for either, so the
+   * title never moves and the two never meet.
+   */
+  action?: ReactNode
+  /**
    * `nav` is 30px (sidebar and other navigation), `content` 36px (lists in a pane), `dense` 28px (a long section list
    * that must fit without scrolling, such as Settings').
    */
@@ -36,6 +42,16 @@ type RowProps = {
   choice?: { group: string; key: string; className?: string }
   className?: string
 }
+
+/** The meta of a row with an action: as wide as the button at least, and away while the button shows. */
+const META_BEHIND_ACTION =
+  'min-w-6 text-right group-hover/list-row:opacity-0 group-has-focus-visible/list-row:opacity-0'
+/**
+ * The button over the meta, 24px on the 20px first line and clear of the second. It lies beside the row's own button, since one
+ * button can't hold another, and swaps with the meta at once: a fade would draw one over the other.
+ */
+const ACTION_CLASS =
+  'row-action pointer-events-none absolute top-[3px] right-2 flex size-6 opacity-0 group-hover/list-row:pointer-events-auto group-hover/list-row:opacity-100 group-has-focus-visible/list-row:pointer-events-auto group-has-focus-visible/list-row:opacity-100'
 
 /**
  * The one list row (docs/contributing/ui.md "One row everywhere"): lead, title, quiet reason and right-aligned meta.
@@ -53,6 +69,7 @@ export function Row({
   lines = 1,
   aside,
   meta,
+  action,
   height = 'content',
   selected: open = false,
   choice,
@@ -77,10 +94,11 @@ export function Row({
     <span className="row-aside flex flex-none items-center gap-2.5 text-caption text-muted-foreground">{aside}</span>
   )
   // On two lines the time has the title line's end to itself, so it shows whole ("Dec 5"), never cut.
-  const metaSpan = has(meta) && (
+  const metaSpan = (has(meta) || has(action)) && (
     <span
       className={cn(
         'row-meta text-caption text-(--text-3) tabular-nums',
+        has(action) && META_BEHIND_ACTION,
         // Text truncates; a mark (a needs-you glyph, a dot) keeps its whole shape, halo included.
         lines === 2
           ? 'flex-none whitespace-nowrap'
@@ -155,17 +173,30 @@ export function Row({
         {body}
       </div>
     )
-  return (
+  const button = (
     <RowButton
       {...buttonProps}
       onClick={choice ? (event) => pickThen(choice.group, choice.key, () => onClick(event)) : onClick}
       title={tooltip}
       aria-current={selected || undefined}
-      className={cn(shape, 'whitespace-nowrap', choice && selected && 'hover:bg-transparent')}
+      className={cn(
+        shape,
+        'whitespace-nowrap',
+        choice && selected && 'hover:bg-transparent',
+        // The row stays lit while the pointer is on its button.
+        has(action) && !selected && 'group-hover/list-row:bg-hover',
+      )}
     >
       {choice && selected && <SelectionGlide group={choice.group} className={choice.className ?? 'bg-(--selected)'} />}
       {body}
     </RowButton>
+  )
+  if (!has(action)) return button
+  return (
+    <div className="group/list-row relative flex-none">
+      {button}
+      <span className={ACTION_CLASS}>{action}</span>
+    </div>
   )
 }
 

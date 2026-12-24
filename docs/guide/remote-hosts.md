@@ -175,13 +175,35 @@ A private network (Tailscale, NetBird, ZeroTier or WireGuard) is the simplest ch
 
 ### Encrypted end to end
 
-The desktop and phone apps encrypt what they send to the host's own key, so Ramu Link, Cloudflare or another tunnel only passes it along. A device gets the key when it pairs by scanning the code, opening the link or asking to pair. A device paired earlier gets it the next time it connects on your network or VPN; one that only ever connects from outside should be paired again with a new link. The host's connection details say **Encrypted end to end** once it is.
+The desktop and phone apps and [Ramu in a browser](#in-a-browser) encrypt what they send to the host's own key, so Ramu Link, Cloudflare or another tunnel only passes it along. A device gets the key when it pairs by scanning the code, opening the link or asking to pair. A device paired earlier gets it the next time it connects on your network or VPN; one that only ever connects from outside should be paired again with a new link. The host's connection details say **Encrypted end to end** once it is.
 
-Once your apps are updated, turn on **Require end-to-end encryption from outside** under **Reachable from** to refuse anything else that connects through a tunnel. A browser can't be encrypted this way, so it then works only on your network. [What it doesn't cover](../security-model.md#sealed-connections).
+Update Ramu on the host and on your devices: when both are current, the encryption is also made to hold against a quantum computer that opens recorded traffic later. An older app or host still connects, without that. [What is and isn't protected](../security-model.md#quantum-computers).
+
+Once your apps are updated, turn on **Require end-to-end encryption from outside** under **Reachable from** to refuse anything else that connects through a tunnel. [What it doesn't cover](../security-model.md#sealed-connections).
+
+### In a browser
+
+Without the app, open your computer from any browser at `https://ramu.akalstack.com`, on a phone or a computer. It is the phone app as a page, encrypted end to end. The host needs an `https://` address: [Ramu Link](#ramu-link), [your own tunnel](#your-own-tunnel) or Tailscale with HTTPS. The page can't reach plain `http://` addresses on your network, because browsers don't allow it; use the apps there.
+
+1. On the computer, open **Connect a device** and choose **Copy browser link** (`ramu pair` prints it too).
+2. Open the link in the browser and choose **Pair**.
+
+On a phone, scan the code under **Connect a device** and choose **Use Ramu in this browser**. Once paired, open `https://ramu.akalstack.com`, or the host's own address, which leads there. Paste a pairing link only when the address bar shows exactly `ramu.akalstack.com`, or the address where you [publish the page yourself](#publish-the-page-yourself). An address like `ramu-3f9c2a1b0d.akalstack.com` is someone's computer, not this page.
+
+The browser stays paired after a reload and is listed with your devices, such as **Safari on iOS**; remove it there, or choose **Forget** on the page to delete what the browser keeps. In a private window the pairing ends with the window. Notifications, dictation, live video of the computer's screen, the Ramu account and reading threads offline need an app. After an update, reloading the page brings the new version. [What it protects and what you trust](../security-model.md#ramu-in-a-browser).
+
+#### Publish the page yourself
+
+The page is a folder of files, so any HTTPS server can carry it. Give it an address of its own that serves nothing else, never the host's own address.
+
+1. In a checkout of the Ramu release you run, `pnpm install` and `pnpm --filter @ramu/mobile build:browser`. The files are in `apps/mobile/dist/browser`.
+2. Serve them, answering any path that isn't a file with `index.html`, and send the headers listed in `_headers` (Cloudflare and Netlify read that file themselves).
+3. Start each host with `RAMU_BROWSER_ORIGINS=https://ramu.example.com`. The first address listed is the one its browser links use.
+4. `pnpm release:check-page https://ramu.example.com --built apps/mobile/dist/browser` checks the files and headers.
 
 ### Ramu Link
 
-Ramu Link gives a host a free `https://ramu-….akalstack.com` address that stays the same and works from any network, with nothing to install but what Ramu runs for you. Choose **Anywhere** under **Settings → Hosts and phones → Reachable from**, or run `ramu tunnel link` on a headless host. It needs the [Ramu account](account.md) on that host and `cloudflared` (Settings shows how to install it).
+Ramu Link gives a host a free `https://ramu-….akalstack.com` address that stays the same and works from any network, with nothing to install but what Ramu runs for you. Choose **Anywhere** under **Settings → Hosts and phones → Reachable from**, or run `ramu tunnel link` on a headless host. It needs the [Ramu account](account.md) on that host and `cloudflared` (Settings shows how to install it; keep it updated, since from 2026.5.0 its own connection to Cloudflare also uses the [hybrid exchange](../security-model.md#quantum-computers) on every network).
 
 - **Three computers per account,** each with its own address. Your phones and other devices that connect don't count. A fourth computer lists the three that hold one, each with **Give back and use here**: that computer keeps working on your network and VPN, and this one takes the link. **Give the slot back** on a computer (or `ramu tunnel release`) frees its own.
 - **While it's on:** the address shows under the choice, with this month's traffic and how many devices are connected through it. Pairing links and the addresses paired devices learn put it first. At home, devices still use the network or VPN address when it answers.

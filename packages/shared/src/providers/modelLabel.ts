@@ -1,6 +1,6 @@
 // How pickers on the desktop and the phone name a model: a clean name, and the route it runs through when it has one.
 import type { AgentModel } from '../types'
-import { providerName } from '@ramu/shared/providers/providers'
+import { providerSearchText } from '@ramu/shared/providers/providers'
 
 /** A model's name as Ramu shows it: GPT names capitalized as OpenAI writes them, and no provider said twice. */
 export const modelDisplayName = (name: string) =>
@@ -92,7 +92,7 @@ export function modelLabel(model: Pick<AgentModel, 'provider' | 'id' | 'name'>):
 /** Everything a person might type to find a model: its names, its route, its provider and its id. */
 export function modelSearchText(model: Pick<AgentModel, 'provider' | 'id' | 'name'>): string {
   const label = modelLabel(model)
-  return [label.name, label.route ?? '', providerName(model.provider), model.name, model.id].join(' ')
+  return [label.name, label.route ?? '', providerSearchText(model.provider), model.name, model.id].join(' ')
 }
 
 /**

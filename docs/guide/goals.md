@@ -11,7 +11,7 @@ A goal keeps a thread working toward an objective across turns, even when the pr
 
 A goal runs on the provider's own goal mode, which keeps the agent working until it says the goal is met. Ramu sets the goal, shows it, pauses or clears it, and reports what the provider says; it starts no follow-up turns of its own and sets no turn limit.
 
-Codex, Claude Code (2.1.139 or later), OpenCode (2.2.5 or later), Antigravity and Cursor each have one. Cursor reports no goal state of its own, so its goal counts as met when its run ends without failing or being stopped. An older provider version that refuses the goal shows it as **Goal blocked** with the reason.
+Codex, Claude Code (2.1.139 or later), OpenCode (2.2.5 or later), Antigravity and Grok Build each have one. Grok Build's SDK reports no goal state, so its goal counts as met when its run ends without failing or being stopped; a login that uses the `grok` command reports it. An older provider version that refuses the goal shows it as **Goal blocked** with the reason.
 
 A thread's goal is a row in its summary, with its state: **Active**, **Blocked**, **Paused** or **Done**. It opens the whole objective, the provider's last reason, **Pause goal** (or **Resume goal**) and **Clear goal**, like the goal's sheet on the phone. **Clear goal** asks first: a turn already running finishes, then the thread stops working toward the goal. **Stop** interrupts the turn and pauses the goal. Threads it started keep working; see [waiting for started threads](working-with-agents.md#waiting-for-started-threads). A met goal shows in the transcript as **Goal completed**.
 

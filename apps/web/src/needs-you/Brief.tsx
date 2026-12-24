@@ -1,17 +1,13 @@
 import { useContext, useMemo, useState } from 'react'
 import { finishThreads } from '../chat/FinishThreadDialog'
-import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import {
-  briefRowHost,
-  briefRowLook,
-  briefRows,
-  isHostRow,
-  type BriefRow,
-  type NeedsYouBlocker,
-} from '@ramu/shared/needsYou'
-import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
+import { pullRequestNeedsReviewer } from '@ramu/shared/pullRequests'
+import type { HostDestination } from '@ramu/shared/hostOverview'
+import { reasonDestination, reasonText, rowReasons } from '@ramu/shared/needsYouReasons'
+import { briefRowHost, briefRowLook, briefRows, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { cpuCauseDetail, lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
+import { HOST_SIGN_IN_ENDED } from '@ramu/shared/account'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
@@ -25,35 +21,16 @@ import { errorText } from '../lib/errors'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
-import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
+import { continueGoal, openReview, retryFailed } from './reasonSteps'
 import { useNeedsYouModel } from './useNeedsYou'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
-export function blockerLabel(blocker: NeedsYouBlocker): string {
-  const count = blocker.count ?? 1
-  switch (blocker.kind) {
-    case 'approval':
-      return t(count === 1 ? '1 approval needed' : '{0} approvals needed', { 0: count })
-    case 'connector':
-      return t(count === 1 ? 'Sign in to 1 connector' : 'Sign in to {0} connectors', { 0: count })
-    case 'question':
-      return t(count === 1 ? '1 question to answer' : '{0} questions to answer', { 0: count })
-    case 'turn-limit':
-      return t('Goal reached its turn limit')
-  }
-}
-
 export interface RowContent {
   taskId?: string
-  sessionId?: string | null
-  /** The request Open scrolls to, in `sessionId`. */
-  requestId?: string
-  /** The place in `sessionId`'s transcript Open scrolls to, when the row is about one turn. */
-  sourceSeq?: number
-  /** A pull request whose next step is yours opens in its own review, not in the thread. */
-  pullRequest?: { url: string; closed: boolean; askReviewers: boolean }
+  /** Where the row opens: the request, the error or the thread's pull request. */
+  destination?: HostDestination
   title: string
   detail: string
   /** When it last changed, for the row's age. */
@@ -90,22 +67,10 @@ function BriefRowView({
       .then(onDone, (error) => notifyError(errorText(error)))
       .finally(() => setBusy(false))
   }
-  // A row opens where its next step is: the request or the pull request's review. A failure
-  // opens its thread, which ends on the error with Retry beside it; a row about no one thread opens Work's threads.
-  const open = () =>
-    content.pullRequest
-      ? showPullRequest(ws, content.pullRequest.url, content.pullRequest.closed, content.pullRequest.askReviewers)
-      : content.taskId
-        ? select(hostId, {
-            kind: 'task',
-            taskId: content.taskId,
-            ...(content.sessionId ? { sessionId: content.sessionId } : {}),
-            ...(content.sessionId && content.requestId ? { requestId: content.requestId } : {}),
-            ...(content.sessionId && content.sourceSeq !== undefined && !content.requestId
-              ? { sourceSeq: content.sourceSeq }
-              : {}),
-          })
-        : ws.setSidebar('work')
+  // A row opens where its next step is; one about no thread opens Work's threads.
+  const open = () => (content.destination ? select(hostId, content.destination) : ws.setSidebar('work'))
+  // A pull request's own step is taken in its review, where the reviewers or the drafts come up first.
+  const review = () => row.kind === 'pull-request' && row.chat.pullRequest && openReview(ws, row.chat.pullRequest)
   const request =
     row.kind === 'blocker' && (row.blocker.kind === 'approval' || row.blocker.kind === 'question')
       ? row.chat.inputSummary?.requests[0]
@@ -124,11 +89,7 @@ function BriefRowView({
   const actions =
     viewOnly || answering ? null : row.kind === 'failure' ? (
       <>
-        <Button
-          size="xs"
-          disabled={disabled}
-          onClick={() => run(() => retryThread(invokeOn as unknown as Invoke, { hostId, taskId: row.chat.taskId }))}
-        >
+        <Button size="xs" disabled={disabled} onClick={() => run(() => retryFailed(hostId, row.chat.taskId))}>
           {t('Retry')}
         </Button>
         <Button
@@ -153,6 +114,16 @@ function BriefRowView({
     ) : row.kind === 'low-disk' ? (
       <Button size="xs" disabled={!online} onClick={() => openResources(hostId)}>
         {t('Free up space')}
+      </Button>
+    ) : row.kind === 'account-ended' ? (
+      <Button
+        size="xs"
+        disabled={!online}
+        onClick={() =>
+          window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'account', host: hostId } }))
+        }
+      >
+        {t('Sign in')}
       </Button>
     ) : row.kind === 'overloaded' ? (
       <>
@@ -179,20 +150,16 @@ function BriefRowView({
       </>
     ) : row.kind === 'pull-request' && row.chat.pullRequest?.prepared ? (
       // Drafts are checked where they are, never sent from here unseen.
-      <Button size="xs" disabled={!online} onClick={open}>
+      <Button size="xs" disabled={!online} onClick={review}>
         {t('Review and send')}
       </Button>
     ) : row.kind === 'pull-request' && row.chat.pullRequest && pullRequestNeedsReviewer(row.chat.pullRequest) ? (
-      <Button size="xs" disabled={!online} onClick={open}>
+      <Button size="xs" disabled={!online} onClick={review}>
         {t('Request review')}
       </Button>
     ) : goal && atTurnLimit ? (
       <>
-        <Button
-          size="xs"
-          disabled={disabled}
-          onClick={() => run(() => invoke('agent.goal.control', goal.sessionId, 'resume'))}
-        >
+        <Button size="xs" disabled={disabled} onClick={() => run(() => continueGoal(hostId, goal.sessionId))}>
           {t('Continue')}
         </Button>
         <Button
@@ -309,38 +276,33 @@ export function useBriefRows() {
           .join(' · '),
       }
     }
+    if (row.kind === 'account-ended') {
+      const { computerId, at } = row.account
+      return {
+        title: t('The Ramu account signed {0} out', { 0: pc(computerId)?.name ?? '' }),
+        detail: `${new Date(at).toLocaleDateString()} · ${t(HOST_SIGN_IN_ENDED)}`,
+      }
+    }
     if (row.kind === 'overloaded') {
       const { computerId, overload, title } = row.busy
       const detail = cpuCauseDetail(overload, title || t('A thread'))
       return {
-        ...(overload.thread ? { taskId: overload.thread.taskId } : {}),
+        ...(overload.thread
+          ? { taskId: overload.thread.taskId, destination: reasonDestination(overload.thread.taskId, undefined) }
+          : {}),
         title: t('{0} is overloaded', { 0: pc(computerId)?.name ?? '' }),
         detail: t(detail.text, detail.values),
       }
     }
     const thread = task(row.chat.computerId, row.chat.taskId)
     const title = thread?.title ?? ''
-    const base = {
+    const reason = rowReasons(row)[0]!
+    return {
       taskId: row.chat.taskId,
-      sessionId: row.chat.sessionId,
+      destination: reasonDestination(row.chat.taskId, reason),
       title,
       at: row.chat.lastActiveAt,
-    }
-    if (row.kind === 'failure') return { ...base, detail: t('Failed') }
-    if (row.kind === 'pull-request') {
-      const pr = row.chat.pullRequest!
-      return {
-        ...base,
-        detail: pullRequestRowDetail(pr, t),
-        pullRequest: { url: pr.url, closed: pr.state !== 'open', askReviewers: pullRequestNeedsReviewer(pr) },
-      }
-    }
-    const request = row.chat.inputSummary?.requests[0]
-    // A helper's request belongs to the helper's session; Open goes there and to the request itself.
-    return {
-      ...base,
-      ...(request ? { sessionId: request.sessionId, requestId: request.requestId } : {}),
-      detail: request?.title || blockerLabel(row.blocker),
+      detail: reasonText(reason, t),
     }
   }
   const refetch = (hostId: string) => () => void hosts.find((entry) => entry.id === hostId)?.refetch()

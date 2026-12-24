@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { issueLists } from '../src/runtime/issueLists.ts'
+import { appModule } from './tsModule.mjs'
+
+const { issueLists } = appModule('runtime/issueLists.ts')
 
 const memory = () => {
   const items = new Map()
@@ -81,4 +83,26 @@ test('the chip and the list share one read, and a fresh read is not asked again 
   assert.equal(lists.settled('a', 'open'), true)
   await lists.read(['a'], 'open', ask, true)
   assert.equal(asked, 2, 'Refresh always asks')
+})
+
+test('a list shows as it arrives, and one that stops part way keeps what came without still saying it is read', async () => {
+  const lists = issueLists(memory())
+  await lists.read(['a'], 'open', async () => list('Before'))
+  let fail
+  const reading = lists.read(
+    ['a'],
+    'open',
+    (_host, _force, { kept, show }) => {
+      assert.equal(kept.issues[0].title, 'Before')
+      show({ ...list('Arrived'), reading: [{ id: 'jira', kind: 'jira', name: 'Jira' }] })
+      return new Promise((_resolve, reject) => (fail = reject))
+    },
+    true,
+  )
+  assert.equal(lists.get('a', 'open').issues[0].title, 'Arrived')
+  assert.equal(lists.get('a', 'open').reading.length, 1)
+  fail(new Error('offline'))
+  await reading
+  assert.equal(lists.get('a', 'open').issues[0].title, 'Arrived')
+  assert.equal(lists.get('a', 'open').reading, undefined)
 })

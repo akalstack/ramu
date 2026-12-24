@@ -1,6 +1,9 @@
 import { archivedByText } from '../work/archivedThreads'
 import { useViewOnly } from '../composer/useViewOnly'
 import { PullRequestReady } from './agent/components/PullRequestReady'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
+import { PullRequestCreationRow } from '../git/PullRequestCreationRow'
+import { usePullRequestCreations } from '../git/pullRequestCreations'
 import { useAsideMark } from './agent/hooks/useAsideMark'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { nextMessagePoint } from '@ramu/shared/chat/nextMessage'
@@ -182,6 +185,9 @@ import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/componen
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
 import { NextWaitingPill, sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
+import { dropFailureLine } from '../needs-you/failureSeen'
+import { NeedsYouLine } from '../needs-you/NeedsYouLine'
+import { useLineReasons, type OpenCard } from '../needs-you/useLineReasons'
 import {
   placeSubmissions,
   sentId,
@@ -495,6 +501,28 @@ export const AgentView = memo(function AgentView({
   const pageShown = useSyncExternalStore(subscribePageVisibility, pageVisible, () => true)
   // A chat that stays open is not read again, so a card can outlive a request whose closing rows this window missed.
   // Coming back to one that still waits on the person reads what it missed.
+  const openCards: OpenCard[] = [
+    ...pendingApprovals.map(({ requestId }) => ({ requestId, place: 'approval' as const })),
+    ...pendingQuestions.map(({ kind, requestId }) => ({
+      requestId,
+      place: kind === 'question' ? ('questions' as const) : ('transcript' as const),
+    })),
+  ]
+  const lineReasons = useLineReasons({
+    hostId: host.id,
+    taskId: session && !session.parentId ? session.taskId : null,
+    failed:
+      session && thread?.status === 'failed' && !threadDoneAt
+        ? { sessionId: session.id, ...(thread.failure ? { error: thread.failure } : {}) }
+        : null,
+    root,
+    scroller,
+    visible,
+    sessionId: view.sessionId,
+    cards: openCards,
+    settled: (requestId) => outcomes.has(requestId),
+    loading: hydrating || catchingUp,
+  })
   const cardsInView = visible && pageShown && pendingQuestions.length + pendingApprovals.length > 0
   useEffect(() => {
     if (!cardsInView) return
@@ -619,6 +647,16 @@ export const AgentView = memo(function AgentView({
   const readyRepo =
     thread && !viewOnly && !session?.parentId && !busyAgent && !shownSubmissions.length
       ? pullRequestRepo(threadLifecycle(thread, thread.goalState, thread.lifecycle))
+      : null
+  // The same place while one is being created, when it failed, and once it exists, until the thread moves on.
+  const asked = creationFor(usePullRequestCreations(), thread?.id ?? '')
+  const creation =
+    asked &&
+    !viewOnly &&
+    !session?.parentId &&
+    (asked.state !== 'done' ||
+      (!busyAgent && !shownSubmissions.length && (thread?.lastActiveAt ?? 0) <= asked.startedAt))
+      ? asked
       : null
   // At a usage limit the thread is idle but not stopped: the composer queues messages and offers Try again.
   const limitView =
@@ -1128,6 +1166,7 @@ export const AgentView = memo(function AgentView({
         },
       }
       // Kept before the draft is cleared, so there is always a copy.
+      if (session) dropFailureLine(host.id, session.taskId)
       submissionsRef.current = [...submissionsRef.current, item]
       saveUnsentSubmissions(draftStore(host.id), view.sessionId, submissionsRef.current)
       const consumed = consume()
@@ -1284,6 +1323,7 @@ export const AgentView = memo(function AgentView({
     stick.current = true
     resume()
   })
+  const onContinue = useHandler(() => setConfirmContinue(true))
   const waitingOn = useMemo(() => {
     const list = allTasks
       .filter(holdsTurn)
@@ -1345,6 +1385,7 @@ export const AgentView = memo(function AgentView({
     onReviewAccess,
     // While a usage limit holds the thread, the tray above the composer owns trying again; a second button here would race it.
     onRetry: viewOnly || providerWait || hostOffline ? undefined : onRetry,
+    onContinue: viewOnly || hostOffline || !session || session.parentId ? undefined : onContinue,
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : onEditMessage,
     canFork: !viewOnly && !hostOffline && !!session && !session.parentId,
@@ -1541,9 +1582,11 @@ export const AgentView = memo(function AgentView({
           key: `${SENT_ROW}${row.key}`,
           render: () => <div className="turn flex flex-col gap-3.5 min-w-0">{row.node}</div>,
         }))),
-    ...(readyRepo && thread
-      ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
-      : []),
+    ...(creation
+      ? [{ key: 'pull-request-ready:', render: () => <PullRequestCreationRow creation={creation} /> }]
+      : readyRepo && thread
+        ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
+        : []),
   ]
   // While the history is still on its way the loading shape stands: the status line alone would be drawn before it.
   const transcriptRows = withStatusRow(turnRows, hydrating && !turnRows.length ? null : turnStatus, () => (
@@ -1807,7 +1850,7 @@ export const AgentView = memo(function AgentView({
                   <div
                     ref={setScrollButtonSlot}
                     data-scroll-to-latest-slot=""
-                    className="pointer-events-none! relative mx-auto h-0 w-full max-w-(--chat-column-width)"
+                    className="@container/next pointer-events-none! relative mx-auto h-0 w-full max-w-(--chat-column-width)"
                   >
                     {session && !session.parentId && <NextWaitingPill taskId={session.taskId} />}
                   </div>
@@ -1907,6 +1950,7 @@ export const AgentView = memo(function AgentView({
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
                     agentsChip ||
+                    lineReasons.length > 0 ||
                     dockQuestions.length > 0 ? (
                       <ComposerTray className="chat-tray">
                         {dockQuestions.length > 0 && (
@@ -1947,6 +1991,18 @@ export const AgentView = memo(function AgentView({
                         )}
                         {waiting && session && (
                           <WaitingThreadsRow taskId={session.taskId} movedWith={movedWith} readOnly={viewOnly} />
+                        )}
+                        {session && lineReasons.length > 0 && (
+                          <NeedsYouLine
+                            hostId={host.id}
+                            taskId={session.taskId}
+                            reasons={lineReasons}
+                            readOnly={viewOnly}
+                            onContinue={() => {
+                              stick.current = true
+                              scrollToEnd.current?.()
+                            }}
+                          />
                         )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>

@@ -2,10 +2,13 @@
  * Whether the reader let go of the latest output, decided from what they did rather than from where the transcript
  * is. The browser moves the view up by itself: rows above fold while a large block arrives below, and the scroll is
  * clamped in the same frame. Following stopped on such a move would not start again until the reader scrolled back
- * down, so only an upward move the reader caused counts here.
+ * down, so only an upward move the reader caused counts here. Coming back is theirs too: the list's own scroll to the
+ * end is heard a frame after it was made, by when the reader may have let go, so being at the end proves nothing.
  */
 export type FollowIntent = {
   released: boolean
+  /** Since letting go, the reader has turned back toward the end or taken hold again: only then does reaching it count. */
+  returning: boolean
   lastTop: number
   pointerDown: boolean
   /** When the reader last pressed, clicked or used a key outside a text field: what they start scrolls with. */
@@ -24,6 +27,7 @@ const MOVED_PX = 0.5
 
 export const newFollowIntent = (top = 0): FollowIntent => ({
   released: false,
+  returning: false,
   lastTop: top,
   pointerDown: false,
   inputAt: -Infinity,
@@ -31,24 +35,29 @@ export const newFollowIntent = (top = 0): FollowIntent => ({
   headingToEnd: false,
 })
 
+function letGo(intent: FollowIntent) {
+  intent.released = true
+  intent.returning = false
+}
+
 /**
- * A wheel turned or a finger moved over the transcript. `releaseFollow` sends the same wheel. Up lets go. Down at the
- * end (`gap` is what is left below the view) follows again: nothing scrolls there, so no scroll would say it, and a
- * reader who opened a disclosure at the end has no other way back to following until more arrives.
+ * A wheel turned or a finger moved over the transcript, by `deltaY` as a wheel counts it. `releaseFollow` and the
+ * scrollbar's thumb send the same wheel. Up lets go. Down turns back toward the end, and at it (`gap` is what is left below the view) follows
+ * again: nothing scrolls there, so no scroll would say it, and a reader who opened a disclosure at the end has no other
+ * way back to following until more arrives.
  */
-export function gestured(
-  intent: FollowIntent,
-  gesture: { kind: 'wheel'; deltaY: number } | { kind: 'touch' },
-  gap?: number,
-) {
-  if (gesture.kind === 'touch' || gesture.deltaY < 0) {
-    intent.released = true
-  } else if (gesture.deltaY > 0 && gap !== undefined && gap <= END_PX) wentToEnd(intent)
+export function gestured(intent: FollowIntent, deltaY: number, gap: number) {
+  if (deltaY < 0) letGo(intent)
+  else if (deltaY > 0) {
+    if (gap <= END_PX) wentToEnd(intent)
+    else intent.returning = true
+  }
 }
 
 /** A press, a release of one, or a key outside a text field. */
 export function pressed(intent: FollowIntent, now: number, pointer?: 'down' | 'up') {
   intent.inputAt = now
+  if (pointer !== 'up') intent.returning = true
   if (pointer) intent.pointerDown = pointer === 'down'
 }
 
@@ -68,13 +77,11 @@ export function scrolled(intent: FollowIntent, top: number, gap: number, now: nu
   const up = top < intent.lastTop - MOVED_PX
   intent.lastTop = top
   if (up) {
-    // Dragging the scrollbar or a selection, or a click or key that brings something above into view. A move that still
+    // Dragging a selection, or a click or key that brings something above into view. A move that still
     // ends at the end is not leaving it: Send's own click shrinks the message box, which shifts the view up.
     if (gap <= END_PX) return
-    if (intent.pointerDown || now - intent.inputAt < INPUT_SCROLL_MS) {
-      intent.released = true
-    }
-  } else if (gap <= END_PX) {
+    if (intent.pointerDown || now - intent.inputAt < INPUT_SCROLL_MS) letGo(intent)
+  } else if (gap <= END_PX && intent.returning) {
     intent.released = false
   }
 }
@@ -104,7 +111,7 @@ export function resized(intent: FollowIntent, previous: number, room: number, co
  * (see `closedAt`).
  */
 export function disclosed(intent: FollowIntent, opening: boolean) {
-  if (opening) intent.released = true
+  if (opening) letGo(intent)
 }
 
 /** A disclosure was closed, with `gap` left below the view: with the end back in view, the reader is at it again. */

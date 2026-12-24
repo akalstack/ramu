@@ -107,6 +107,9 @@ export interface PullRequestDraft {
   branch: string | null
   /** The issue this checkout's chats were started from, which the body closes. */
   issue: IssueLink | null
+  /** The commit and branch the draft was written from; absent from older hosts. */
+  head?: string
+  from?: string
 }
 
 export interface PublishRepositoryInput {
@@ -122,11 +125,38 @@ export interface PullRequestInput {
   draft: boolean
   /** Required on the base branch: the branch created at HEAD to hold the commits. */
   branch?: string
+  /** The draft's `head` and `from`: commits made after them are not pushed, and another branch is refused. */
+  head?: string
+  from?: string
   /** Asked once it is open, where the service has them; see `PullRequestCandidates`. */
   reviewers?: string[]
   assignees?: string[]
   labels?: string[]
   milestone?: string
+}
+
+/**
+ * A pull request a host is opening for a person who pressed Create, kept with everything they typed until it opens or
+ * they dismiss it.
+ */
+export interface PullRequestCreation {
+  id: string
+  taskId: string
+  repoId: string
+  input: PullRequestInput
+  state: 'running' | 'failed' | 'done'
+  /** What a running one is doing: publishing the branch (with the person's git hooks), or asking the service. */
+  step: 'publishing' | 'opening'
+  startedAt: number
+  /** Why it failed. */
+  error?: string
+  /** Where it is, once it exists. */
+  url?: string
+  number?: number
+  /** One was already open for the branch, so nothing new was made. */
+  existed?: boolean
+  /** The pull request is open, but the service refused its reviewers, assignees, labels or milestone. */
+  setupError?: string
 }
 
 /**
@@ -272,6 +302,18 @@ export interface RepositoryPullRequests extends PullRequestList {
    * account that found them.
    */
   outside?: boolean
+  /** Still being read: its rows are the ones kept from the last read, or none yet. */
+  reading?: boolean
+}
+
+/** What of the Pull requests page arrived since the part asked after; each repository settles on its own. */
+export interface PullRequestListsPart {
+  /** Every repository listed so far, in the page's order. */
+  order: string[]
+  /** The repositories that changed since that part. */
+  repositories: RepositoryPullRequests[]
+  /** Asks for the next part; null once every repository has answered. */
+  next: string | null
 }
 
 /** The next page of one repository's list on the Pull requests page: its cursor as the last page left it. */

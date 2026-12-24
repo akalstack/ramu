@@ -68,11 +68,25 @@ export interface CiRun {
 /** The hosting services with an adapter. */
 export type ForgeProviderId = import('@ramu/shared/types').ForgeService
 
+/** A pull request as the service names it the moment it exists. */
+export interface OpenedPullRequest {
+  url: string
+  number: number
+}
+/** `sourceBranch` is the branch that was pushed; the checkout's own where it is left out. */
+export type PullRequestCreateInput = PullRequestInput & { sourceBranch?: string }
+
 /**
  * What a hosting provider must do for a checkout (`cwd`). Everything provider-specific lives behind this: how the
  * account is found, which API or CLI is called, how a pull request and its checks are read. Callers pass a checkout
  * and get the shared shapes back, so a second provider does not change them.
  */
+export interface ListOptions {
+  includeClosed: boolean
+  /** Told the rows as soon as they are here, when details of each (checks, open threads, rules) still take a while. */
+  onRows?: (list: PullRequestList) => void
+}
+
 export interface ForgeAdapter {
   readonly id: ForgeProviderId
   /** The account this checkout's pull requests, issues and publishing use, and why. */
@@ -81,7 +95,10 @@ export interface ForgeAdapter {
   checkAccess(cwd: string): Promise<ForgeAccessReport>
   pullRequestStatus(cwd: string, url?: string): Promise<ForgeStatus>
   pullRequestDraft(cwd: string, issue: IssueLink | null): Promise<PullRequestDraft>
-  createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus>
+  /** Opens one and answers as soon as the service does; the caller reads its status when it wants it. */
+  createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest>
+  /** The open pull request from `branch` into `base`, or null. */
+  findOpenPullRequest(cwd: string, branch: string, base: string): Promise<OpenedPullRequest | null>
   /** The prompt for fixing failing checks, with the end of each failed job's log where the service has one. */
   checksFeedback(cwd: string, url?: string): Promise<string>
   /** The checks on one commit, for a push to the default branch; absent where the service is not followed. */
@@ -96,7 +113,7 @@ export interface ForgeAdapter {
   /** The end of each failed job's log in one run from `branchCiRuns`, bounded, as fenced sections. */
   ciRunLogs?(cwd: string, run: CiRun): Promise<string[]>
   /** The repository's open pull requests, and the latest closed and merged ones when asked. */
-  listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList>
+  listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList>
   /**
    * The pull requests after `cursor`, which a list read here gave, and where that list continues; null at its end.
    * `elsewhere` names another repository on the same server (`owner/repo`), read as the checkout's account.
@@ -145,8 +162,13 @@ export interface ForgeAdapter {
   commitsBetween?(cwd: string, url: string, base: string, head: string): Promise<number | null>
   /** The latest history of `url`, oldest first, for its full view. */
   pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]>
-  /** The files `url` changes with their diffs, for its full view; absent where not supported yet. */
-  pullRequestFiles?(cwd: string, url: string): Promise<{ files: PullRequestFile[]; more: boolean }>
+  /**
+   * The files `url` changes with their diffs, for its full view; absent where not supported yet. `head` is the commit
+   * the diff was made for, where the service's answer names it.
+   */
+  pullRequestFiles?(cwd: string, url: string): Promise<{ files: PullRequestFile[]; more: boolean; head?: string }>
+  /** `pullRequestFiles` names its head itself, so the pull request is not read for it first. */
+  filesNameHead?: boolean
   /** Every review thread of `url`, resolved ones included, in one shape across services. */
   reviewThreads(cwd: string, url: string): Promise<PullRequestThread[]>
   /** Posts a reply under a thread and returns the new comment's id. */

@@ -6,7 +6,7 @@ description: Install Ramu on macOS, Windows or Linux, connect a coding agent and
 
 # Getting started
 
-Install Ramu on the computer where your agents should run. You also need one coding agent there, signed in with your own account: Claude Code, Codex, OpenCode, Cursor or Antigravity.
+Install Ramu on the computer where your agents should run. You also need one coding agent there, signed in with your own account: Claude Code, Codex, OpenCode, Grok Build or Antigravity.
 
 ## 1. Install
 

@@ -21,7 +21,7 @@ import { WorkspaceSplit } from './WorkspaceSplit'
 import { glideColumn } from './paneMotion'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { setNarrowForSummary, useSummaryPane } from './summaryPane'
+import { setNarrowForSummary, useSummaryCard, useSummaryStepsAside } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -122,7 +122,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
-  const summaryOpen = useSummaryPane()
+  const summaryWanted = useSummaryCard()
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
@@ -378,18 +378,20 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // The summary floats over the chat's right edge, which keeps the transcript's scrollbar at the window's edge, and the
   // conversation stays clear of it where both have room.
   const [summaryFits, measureChat] = useRoom(SUMMARY_ROOM)
-  const clearOfSummary = summaryOpen && !editorOpen && summaryFits
-  // Not mounted when a narrow chat leaves it no room, so the chat knows its rows are not on screen. Beside the panel it
-  // covers the conversation, as it is asked for there by hand.
-  const summaryAway = !editorOpen && !summaryFits
+  // With less room, the workspace panel open or not, there is no card and its button opens a popover (summaryPane.ts).
+  const summaryStepsAside = useSummaryStepsAside(editorOpen, visible)
+  const summaryOpen = summaryWanted && !summaryStepsAside
+  const summaryAway = !summaryFits || chatAway
+  const clearOfSummary = summaryOpen && !summaryAway
   useLayoutEffect(() => {
     if (visible) setNarrowForSummary(summaryAway)
   }, [visible, summaryAway])
-  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !summaryAway)
+  // Not mounted without room, so the chat knows its rows are not on screen; a card that just closed may still leave.
+  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && (!summaryAway || !summaryOpen))
   const summaryPhase = summary.props['data-appear']
   useLayoutEffect(() => {
-    // The card takes room from the chat's right side, unless the workspace panel is there and glides the column itself.
-    if (editorOpen || (summaryPhase !== 'arriving' && summaryPhase !== 'leaving')) return
+    // The card takes room from the chat's right side; when it steps aside for the panel, that glides the column itself.
+    if (summaryStepsAside || (summaryPhase !== 'arriving' && summaryPhase !== 'leaving')) return
     const width = listWidth('summary', chatHost.clientWidth)
     glideColumn(((summaryPhase === 'arriving' ? 1 : -1) * width) / 2)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the card opens or closes; the panel's own toggle is WorkspaceSplit's to move
@@ -424,6 +426,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   useLayoutEffect(() => {
     if (!visible || (!chatView && !showLauncherMain)) return
     const frame = requestAnimationFrame(() => {
+      // Opened at a request, the keyboard is already where it is answered.
+      if (body.current?.contains(document.activeElement?.closest('[data-question-request]') ?? null)) return
       const input = Array.from(
         body.current?.querySelectorAll<HTMLElement>('.main-chat [data-composer-input]') ?? [],
       ).find((element) => element.checkVisibility())

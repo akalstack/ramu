@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ForgeError, githubGraphql, githubRest } from '../src/workspace/forge/github'
+import { ForgeError, githubGraphql, githubRest, issueDetails } from '../src/workspace/forge/github'
 
 let dir: string, repo: string, marker: string
 let path: string | undefined
@@ -71,4 +71,19 @@ it('never sends a write again through gh after it got no answer, since it may ha
   expect(existsSync(marker)).toBe(false)
   // A read that got no answer is asked through gh.
   expect(await githubRest(repo, 'GET', '/repos/example/app')).toMatchObject({ via: 'gh' })
+})
+
+it('reads an issue over HTTP, its comments included, without starting gh', async () => {
+  const fetcher = vi.fn(async (url: string) =>
+    Response.json(
+      url.includes('/comments')
+        ? [{ user: { login: 'ana' }, body: 'Same here' }]
+        : { number: 12, title: 'Crash', html_url: 'https://github.com/example/app/issues/12', body: 'It crashes' },
+    ),
+  )
+  vi.stubGlobal('fetch', fetcher)
+  const issue = await issueDetails(repo, 12)
+  expect(issue).toMatchObject({ title: 'Crash', url: 'https://github.com/example/app/issues/12' })
+  expect(issue.prompt).toContain('It crashes')
+  expect(existsSync(marker)).toBe(false)
 })

@@ -2,7 +2,7 @@
 // takes each mark's version for dark surfaces.
 import antigravityLogo from '../../../web/src/assets/providers/antigravity.svg?url'
 import claudeLogo from '../../../web/src/assets/providers/claude.svg?url'
-import cursorLogo from '../../../web/src/assets/providers/cursor-dark.svg?url'
+import grokBuildLogo from '../../../web/src/assets/providers/grok-build-dark.svg?url'
 import openaiLogo from '../../../web/src/assets/providers/openai-dark.svg?url'
 import opencodeLogo from '../../../web/src/assets/providers/opencode-dark.svg?url'
 
@@ -40,7 +40,7 @@ export const PROVIDERS: Provider[] = [
   { id: 'claude', name: 'Claude Code', logo: claudeLogo, signIn: 'Install Claude Code and sign in' },
   { id: 'codex', name: 'Codex', logo: openaiLogo, signIn: 'Install Codex and sign in' },
   { id: 'opencode', name: 'OpenCode', logo: opencodeLogo, signIn: 'Connect your model provider' },
-  { id: 'cursor', name: 'Cursor', logo: cursorLogo, signIn: 'Log in, or use a Cursor API key' },
+  { id: 'cursor', name: 'Grok Build', logo: grokBuildLogo, signIn: 'Log in, or use a Grok Build API key' },
   {
     id: 'antigravity',
     name: 'Antigravity',

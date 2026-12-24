@@ -850,6 +850,8 @@ export function TaskRow({
         <ThreadHoverCard
           task={task}
           status={status}
+          projectName={task.projectId === NO_PROJECT ? undefined : projectName}
+          projectIcon={projectIcon}
           hostName={hostName || undefined}
           workspaceName={workspaceName}
           sharedWorkspace={sharedWorktree}

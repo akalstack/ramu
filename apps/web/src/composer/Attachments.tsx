@@ -6,19 +6,18 @@ import {
   Attachment as AttachmentCard,
   AttachmentAction,
   AttachmentActions,
-  AttachmentContent,
-  AttachmentDescription,
   AttachmentGroup,
   AttachmentMedia,
-  AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment'
 import { Box, CircleAlert, Copy, Download, FolderOpen, Image as ImageIcon, RotateCcw, X } from '@/icons'
+import { MiddleCut } from '@/components/middle-cut'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { FileIcon } from '../editor/FileIcon'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import type { Attachment } from '@ramu/shared/types'
+import { formatSize } from '@ramu/shared/formatSize'
 import { glimpsedFile } from '@ramu/shared/chat/queueActions'
 // Copying, saving and revealing happen on this computer (main process); what is copied or saved comes from the host.
 import { copyText, invoke } from '../ipc'
@@ -30,7 +29,6 @@ import { ViewerAction, ViewerDialog, ViewerNavButton, ViewerToolbar } from '../c
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { attachmentImage, forgetAttachmentImage, loadAttachmentImage } from './attachmentImages'
 import { showInWindow } from '../chat/windowViewer'
-import { useComputers } from '../workspace/computers'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { notifyError } from '../chat/Notifications'
 import { isModelFile, ModelViewer } from '../interactive/ModelViewer'
@@ -49,7 +47,6 @@ const documentKind = (file: Attachment): DocumentKind | null => {
  * images and refuses `blob:` ones, which showed the browser's broken-image icon with its alt text.
  */
 const drawable = (source: string | null | undefined): source is string => !!source && source.startsWith('data:image/')
-const kb = (file: Attachment) => `${Math.max(1, Math.ceil(file.size / 1024))} KB`
 
 /** Text longer than this comes from the host cut short, so it is saved rather than copied. */
 const WHOLE_TEXT = 400 * 1024
@@ -97,7 +94,6 @@ function AttachmentPreview({
     const image = kept()
     return image ? { image } : null
   })
-  const computers = useComputers()
   const [loadError, setLoadError] = useState(false)
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const actions = useAttachmentActions(file)
@@ -116,13 +112,16 @@ function AttachmentPreview({
       : isModelFile(file)
         ? Promise.resolve({ model: true as const })
         : playableMedia(file.mimeType)
-          ? // Streamed from its host by a short-lived address for this one file, so seeking works without a download.
-            host.invoke('attachments.stream', file.id).then(({ path, local }) => {
-              const remote = computers?.computers.find((entry) => entry.id === host.id)?.url
-              const media = host.isLocal && local ? local : remote ? `${remote.replace(/\/+$/, '')}${path}` : local
-              if (!media) throw new Error('No address for this host')
-              return { media }
-            })
+          ? // Streamed, so seeking works without a download: another host's file through this app, which reads it over
+            // that host's own encrypted connection, and this computer's from its service.
+            host.isLocal
+            ? host.invoke('attachments.stream', file.id).then(({ local }) => {
+                if (!local) throw new Error('No address for this host')
+                return { media: local }
+              })
+            : Promise.resolve({
+                media: `ramu-media://attachment/${encodeURIComponent(host.id)}/${file.id}?type=${encodeURIComponent(file.mimeType)}`,
+              })
           : isImage(file)
             ? loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id)).then(
                 (image) => ({
@@ -169,7 +168,7 @@ function AttachmentPreview({
   const facts = [
     size ? `${size.width} × ${size.height}` : '',
     text != null ? t('{0} lines', { '0': text.split('\n').length.toLocaleString() }) : '',
-    kb(file),
+    formatSize(file.size),
     files.length > 1 ? `${index + 1} / ${files.length}` : '',
   ]
     .filter(Boolean)
@@ -328,18 +327,66 @@ function useThumbnail(file: Attachment) {
   return { thumb, loading, broken, setBroken }
 }
 
+/** A picture's square thumbnail. A focus ring is drawn inside it, as the row it stands in may scroll and clip. */
+const TILE_CLASS = 'w-14 gap-0 overflow-hidden focus-within:ring-0'
+
+/** Shown under the pointer and on keyboard focus, and always where nothing hovers. */
+const REVEAL_CLASS =
+  'opacity-0 group-hover/attachment:opacity-100 group-has-[:focus-visible]/attachment:opacity-100 [@media(hover:none)]:opacity-100'
+
+/** A round action on an attachment: a plain mark on a chip, a solid disc over a picture. */
+function RoundAction({ className, ...props }: ComponentProps<typeof AttachmentAction>) {
+  return (
+    <AttachmentAction size="icon-xs" className={cn('size-5 rounded-full p-0 [&_svg]:size-3', className)} {...props} />
+  )
+}
+
+/**
+ * A file as one low chip, like the pinned files and terminal output it stands beside: its icon, its name cut in the
+ * middle, and a quiet note (its size, or how adding it goes).
+ */
+function FileChip({
+  icon,
+  name,
+  note,
+  noteClassName,
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof AttachmentCard>, 'size' | 'orientation'> & {
+  icon: ReactNode
+  name: string
+  note: string
+  noteClassName?: string
+}) {
+  return (
+    <AttachmentCard
+      size="xs"
+      className={cn(
+        'h-6 max-w-[min(240px,100%)] min-w-0 flex-nowrap gap-1.5 rounded-(--radius-s) border-0 bg-hover px-2 text-caption transition-none focus-within:ring-0 has-[>a,>button]:hover:bg-fill-hover',
+        className,
+      )}
+      {...props}
+    >
+      <span className="flex size-3.5 flex-none items-center justify-center text-muted-foreground" aria-hidden>
+        {icon}
+      </span>
+      <MiddleCut text={name} />
+      <span className={cn('min-w-5 flex-none text-right text-(--text-3) tabular-nums', noteClassName)}>{note}</span>
+      {children}
+    </AttachmentCard>
+  )
+}
+
 function AttachmentItem({
   file,
   onRemove,
   size,
-  names,
   onPreview,
 }: {
   file: Attachment
   onRemove?: () => void
   size: 'normal' | 'small'
-  /** Show the file name under an image (files always show it). */
-  names: boolean
   onPreview: (opener: HTMLElement) => void
 }) {
   useLanguage()
@@ -370,77 +417,95 @@ function AttachmentItem({
   ])
   const image = isImage(file)
   const showThumb = image && drawable(thumb) && !broken
-  const tile = image && size === 'normal'
+  const picture = showThumb ? (
+    <img
+      src={thumb!}
+      alt=""
+      onError={() => {
+        forgetAttachmentImage(host.id, file.id)
+        setBroken(true)
+      }}
+    />
+  ) : null
+  const trigger = (
+    <AttachmentTrigger
+      aria-label={t('Preview {0}', { '0': file.name })}
+      title={`${file.name} · ${formatSize(file.size)}`}
+      aria-haspopup="dialog"
+      data-attachment-id={file.id}
+      className="rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+      onClick={(event) => onPreview(event.currentTarget)}
+    />
+  )
+  const remove = onRemove && {
+    'aria-label': t('Remove attachment {0}', { '0': file.name }),
+    title: t('Remove'),
+    onClick: (event: { stopPropagation: () => void }) => {
+      event.stopPropagation()
+      onRemove()
+    },
+    children: <X />,
+  }
   return (
     <>
-      <AttachmentCard
-        ref={card}
-        size={size === 'small' ? 'xs' : 'default'}
-        orientation={tile ? 'vertical' : 'horizontal'}
-        className={
-          // A small thumbnail strip, so a few pictures leave the message box room for the words.
-          tile ? 'w-14 gap-0 overflow-hidden has-data-[slot=attachment-content]:w-24' : 'max-w-60 flex-nowrap'
-        }
-        style={tile ? { padding: 0 } : undefined}
-        onContextMenu={context.onContextMenu}
-        onKeyDown={context.onKeyDown}
-      >
-        <AttachmentMedia variant={showThumb ? 'image' : 'icon'} className={tile ? 'rounded-[inherit]' : undefined}>
-          {showThumb ? (
-            <img
-              src={thumb!}
-              alt=""
-              onError={() => {
-                forgetAttachmentImage(host.id, file.id)
-                setBroken(true)
-              }}
-            />
-          ) : image && loading && !broken ? (
-            <Skeleton className="size-full rounded-none bg-fill" aria-hidden />
-          ) : image ? (
-            <ImageIcon />
-          ) : isModelFile(file) ? (
-            <Box />
-          ) : (
-            // Its type at a glance (a spreadsheet, a PDF, code), drawn as the file tree draws it.
-            <FileIcon path={file.name} size={size === 'small' ? 14 : 16} />
+      {image && size === 'normal' ? (
+        <AttachmentCard
+          ref={card}
+          orientation="vertical"
+          className={TILE_CLASS}
+          style={{ padding: 0 }}
+          onContextMenu={context.onContextMenu}
+          onKeyDown={context.onKeyDown}
+        >
+          <AttachmentMedia variant={showThumb ? 'image' : 'icon'} className="rounded-[inherit]">
+            {picture ??
+              (loading && !broken ? (
+                <Skeleton className="size-full rounded-none bg-fill" aria-hidden />
+              ) : (
+                <ImageIcon />
+              ))}
+          </AttachmentMedia>
+          {trigger}
+          {remove && (
+            <AttachmentActions style={{ top: 4, right: 4 }}>
+              <RoundAction variant="secondary" className={cn('border border-(--line-2)', REVEAL_CLASS)} {...remove} />
+            </AttachmentActions>
           )}
-        </AttachmentMedia>
-        {(!image || size === 'small' || names) && (
-          <AttachmentContent className={tile ? 'px-2 py-1.5' : undefined}>
-            <AttachmentTitle>{file.name}</AttachmentTitle>
-            {size === 'normal' && <AttachmentDescription>{kb(file)}</AttachmentDescription>}
-          </AttachmentContent>
-        )}
-        <AttachmentTrigger
-          aria-label={t('Preview {0}', { '0': file.name })}
-          title={`${file.name} · ${kb(file)}`}
-          aria-haspopup="dialog"
-          data-attachment-id={file.id}
-          className="rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring/50"
-          onClick={(event) => onPreview(event.currentTarget)}
-        />
-        {onRemove && (
-          <AttachmentActions style={tile ? { top: 4, right: 4 } : undefined}>
-            <AttachmentAction
-              variant="secondary"
-              size="icon-xs"
-              aria-label={t('Remove attachment {0}', { '0': file.name })}
-              title={t('Remove')}
-              className={cn(
-                'rounded-full border border-(--line-2) p-0 opacity-0 transition-opacity group-focus-within/attachment:opacity-100 group-hover/attachment:opacity-100',
-                tile && 'size-5 [&_svg]:size-3',
-              )}
-              onClick={(event) => {
-                event.stopPropagation()
-                onRemove()
-              }}
-            >
-              <X />
-            </AttachmentAction>
-          </AttachmentActions>
-        )}
-      </AttachmentCard>
+        </AttachmentCard>
+      ) : (
+        <FileChip
+          ref={card}
+          icon={
+            picture ? (
+              <span className="size-full overflow-hidden rounded-(--radius-xs) [&>img]:size-full [&>img]:object-cover">
+                {picture}
+              </span>
+            ) : image ? (
+              <ImageIcon size={13} />
+            ) : isModelFile(file) ? (
+              <Box size={13} />
+            ) : (
+              // Its type at a glance (a spreadsheet, a PDF, code), drawn as the file tree draws it.
+              <FileIcon path={file.name} size={13} />
+            )
+          }
+          name={file.name}
+          note={formatSize(file.size)}
+          // The remove button takes the size's place, so the chip keeps its width.
+          noteClassName={remove && 'group-hover/attachment:opacity-0 group-has-[:focus-visible]/attachment:opacity-0'}
+          // Under a sent message, on the page rather than in the message box.
+          className={remove ? undefined : 'bg-raised'}
+          onContextMenu={context.onContextMenu}
+          onKeyDown={context.onKeyDown}
+        >
+          {trigger}
+          {remove && (
+            <AttachmentActions className="absolute right-0.5 [@media(hover:none)]:static [@media(hover:none)]:-mr-1.5">
+              <RoundAction className={REVEAL_CLASS} {...remove} />
+            </AttachmentActions>
+          )}
+        </FileChip>
+      )}
       {context.menu}
     </>
   )
@@ -450,14 +515,13 @@ export function Attachments({
   files,
   onRemove,
   size = 'normal',
-  names = false,
   className,
   trailing,
 }: {
   files: Attachment[]
   onRemove?: (id: string) => void
+  /** `small` draws a picture as a chip with its name, like any other file, instead of a thumbnail. */
   size?: 'normal' | 'small'
-  names?: boolean
   className?: string
   /** Files still on their way, after the attached ones in the same row, so a new one lands at the end. */
   trailing?: ReactNode
@@ -469,7 +533,7 @@ export function Attachments({
   const index = files.findIndex((file) => file.id === previewId)
   return (
     <AttachmentGroup
-      className={cn('flex-wrap items-start gap-2 overflow-visible py-0 pt-1 [mask-image:none]', className)}
+      className={cn('snap-none flex-wrap items-end gap-1.5 overflow-visible py-0 [mask-image:none]', className)}
       role="group"
       aria-label={t('Attachments')}
     >
@@ -478,7 +542,6 @@ export function Attachments({
           key={file.id}
           file={file}
           size={size}
-          names={names}
           onRemove={onRemove ? () => onRemove(file.id) : undefined}
           onPreview={(element) => {
             const shown = showInWindow(element, (close) => (
@@ -608,7 +671,8 @@ export interface ArrivingFile {
 
 /**
  * A file being added to the message, drawn as it will look once attached: a picture as a tile with a placeholder, then
- * its own preview read on this device, under a spinner; any other file as its row. A failed one says so, with Retry.
+ * its own preview read on this device, under a spinner; any other file as its chip. A failed one, a picture too, is a
+ * chip that names the file and says so, with Retry.
  */
 export function ArrivingAttachment({
   file,
@@ -621,88 +685,66 @@ export function ArrivingAttachment({
 }) {
   useLanguage()
   const [broken, setBroken] = useState(false)
-  const failed = !!file.error
-  const tile = file.isImage
+  if (file.error)
+    return (
+      <FileChip
+        state="error"
+        role="alert"
+        aria-label={`${file.name}: ${file.error}`}
+        title={file.error}
+        data-arriving="failed"
+        icon={<CircleAlert size={13} className="text-bad" />}
+        name={file.name}
+        note={t('Not attached')}
+        noteClassName="text-bad"
+        className={onRetry || onRemove ? 'pr-0.5' : undefined}
+      >
+        {(onRetry || onRemove) && (
+          <AttachmentActions>
+            {onRetry && (
+              <RoundAction aria-label={t('Retry adding {0}', { 0: file.name })} title={t('Retry')} onClick={onRetry}>
+                <RotateCcw />
+              </RoundAction>
+            )}
+            {onRemove && (
+              <RoundAction
+                aria-label={t('Remove attachment {0}', { '0': file.name })}
+                title={t('Remove')}
+                onClick={onRemove}
+              >
+                <X />
+              </RoundAction>
+            )}
+          </AttachmentActions>
+        )}
+      </FileChip>
+    )
+  const status = {
+    state: 'uploading' as const,
+    role: 'status',
+    'aria-busy': true,
+    'aria-label': t('Adding {0}…', { 0: file.name }),
+    title: file.name,
+    'data-arriving': 'uploading',
+  }
+  const spinner = <Spinner aria-hidden role={undefined} aria-label={undefined} className="size-3.5!" />
+  if (!file.isImage) return <FileChip {...status} icon={spinner} name={file.name} note={t('Adding…')} />
   const thumb = drawable(file.preview) && !broken ? file.preview : null
   return (
-    <AttachmentCard
-      size="default"
-      orientation={tile ? 'vertical' : 'horizontal'}
-      state={failed ? 'error' : 'uploading'}
-      // An uploading picture is the very tile it becomes, so nothing moves when it lands; a failed one makes room to
-      // say which file did not.
-      className={cn(
-        tile ? 'w-14 gap-0 overflow-hidden has-data-[slot=attachment-content]:w-24' : 'max-w-60 flex-nowrap',
-      )}
-      style={tile ? { padding: 0 } : undefined}
-      role={failed ? 'alert' : 'status'}
-      aria-busy={!failed}
-      aria-label={failed ? `${file.name}: ${file.error}` : t('Adding {0}…', { 0: file.name })}
-      title={failed ? file.error : file.name}
-      data-arriving={failed ? 'failed' : 'uploading'}
-    >
-      <AttachmentMedia
-        variant={thumb ? 'image' : 'icon'}
-        className={cn(tile && 'rounded-[inherit]', tile && failed && 'rounded-b-none', !thumb && !failed && 'bg-fill')}
-      >
+    // The very tile it becomes, so nothing moves when it lands.
+    <AttachmentCard {...status} orientation="vertical" className={TILE_CLASS} style={{ padding: 0 }}>
+      <AttachmentMedia variant={thumb ? 'image' : 'icon'} className={cn('rounded-[inherit]', !thumb && 'bg-fill')}>
         {thumb ? (
           <img src={thumb} alt="" onError={() => setBroken(true)} />
-        ) : tile && !failed ? (
-          <Skeleton className="absolute inset-0 size-full rounded-none bg-fill" aria-hidden />
-        ) : !failed ? (
-          <FileIcon path={file.name} size={16} />
-        ) : null}
-        {failed ? (
-          <CircleAlert aria-hidden />
         ) : (
-          tile && (
-            <span className="absolute inset-0 flex items-center justify-center">
-              <span className="flex size-7 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--raised)_80%,transparent)]">
-                <Spinner
-                  aria-hidden
-                  role={undefined}
-                  aria-label={undefined}
-                  className="size-4! text-muted-foreground"
-                />
-              </span>
-            </span>
-          )
+          <Skeleton className="absolute inset-0 size-full rounded-none bg-fill" aria-hidden />
         )}
+        <span className="absolute inset-0 flex items-center justify-center">
+          <span className="flex size-7 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--raised)_80%,transparent)] text-muted-foreground">
+            {spinner}
+          </span>
+        </span>
       </AttachmentMedia>
-      {(!tile || failed) && (
-        <AttachmentContent className={tile ? 'px-2 py-1.5' : undefined}>
-          <AttachmentTitle className="text-caption">{file.name}</AttachmentTitle>
-          <AttachmentDescription>{failed ? t('Not attached') : t('Adding…')}</AttachmentDescription>
-        </AttachmentContent>
-      )}
-      {failed && (onRetry || onRemove) && (
-        <AttachmentActions style={tile ? { top: 4, right: 4 } : undefined} className="gap-1">
-          {onRetry && (
-            <AttachmentAction
-              variant="secondary"
-              size="icon-xs"
-              aria-label={t('Retry adding {0}', { 0: file.name })}
-              title={t('Retry')}
-              className={cn('rounded-full border border-(--line-2) p-0', tile && 'size-5 [&_svg]:size-3')}
-              onClick={onRetry}
-            >
-              <RotateCcw />
-            </AttachmentAction>
-          )}
-          {onRemove && (
-            <AttachmentAction
-              variant="secondary"
-              size="icon-xs"
-              aria-label={t('Remove attachment {0}', { '0': file.name })}
-              title={t('Remove')}
-              className={cn('rounded-full border border-(--line-2) p-0', tile && 'size-5 [&_svg]:size-3')}
-              onClick={onRemove}
-            >
-              <X />
-            </AttachmentAction>
-          )}
-        </AttachmentActions>
-      )}
     </AttachmentCard>
   )
 }

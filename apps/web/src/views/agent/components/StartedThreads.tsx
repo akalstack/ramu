@@ -64,6 +64,8 @@ import { useHostSelection } from '../../../workspace/HostSelection'
 import { useComputers } from '../../../workspace/computers'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
+import { usePullRequestCreations } from '../../../git/pullRequestCreations'
 import { ChecksChip } from '../../../git/PullRequestIcon'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
@@ -477,12 +479,7 @@ export function ThreadRow({
         {task && (
           <div className="-ml-0.5 flex flex-wrap items-center gap-1 empty:hidden" data-row-foot="">
             <ReviewChangesButton taskId={task.id} filled />
-            {createRepo && (
-              <Button variant="secondary" size="xs" onClick={() => void openCreatePullRequest(task.id, createRepo)}>
-                <GitPullRequest data-icon="inline-start" />
-                {t('Create pull request')}
-              </Button>
-            )}
+            {createRepo && <CreatePullRequestRowButton taskId={task.id} repoId={createRepo} />}
             {foot}
           </div>
         )}
@@ -493,6 +490,22 @@ export function ThreadRow({
         </Suspense>
       )}
     </>
+  )
+}
+
+/** Its own component, so only a row that offers one reads what is being created. */
+function CreatePullRequestRowButton({ taskId, repoId }: { taskId: string; repoId: string }) {
+  const creating = creationFor(usePullRequestCreations(), taskId)?.state === 'running'
+  return (
+    <Button
+      variant="secondary"
+      size="xs"
+      disabled={creating}
+      onClick={() => void openCreatePullRequest(taskId, repoId)}
+    >
+      <GitPullRequest data-icon="inline-start" />
+      {creating ? t('Creating pull request…') : t('Create pull request')}
+    </Button>
   )
 }
 

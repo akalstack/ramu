@@ -17,6 +17,8 @@ import { supportsProviderAccounts, usableAccountId } from '@ramu/shared/provider
 import { scopedEnvironment, type ProviderEnvironmentValues } from '@ramu/shared/providers/environment'
 import { managedAntigravityAt } from './adapters/antigravity'
 import { providerAdapter } from './adapters'
+import { isUnifiedGrokCli } from './adapters/cursor'
+import { chooseGrokCommand, GROK_COMMAND_ENV, grokCommandChosen, grokLogin, usesGrokCommand } from './grokCommand'
 import { userEnvironment } from '../userEnvironment'
 import { launcherTarget } from './windowsCommand'
 import { redactableValue } from '@ramu/shared/agentSecrets'
@@ -372,8 +374,37 @@ export function providerBinary(provider: AgentProvider, overrides = configuratio
       .flatMap((dir) => names.flatMap((name) => executableFiles(dir, name)))
       .find((path) => existsSync(path) && usable(path)) ??
     names.map(findExecutable).find(usable) ??
-    names[0]!
+    names[0] ??
+    ''
   )
+}
+
+/** Records that a Grok Build login signs in with the `grok` command, or (false) through the SDK again. */
+export const setGrokCommand = (accountId: string, on: boolean) => chooseGrokCommand(accountsRoot, accountId, on)
+/** Whether threads on this Grok Build login run through the `grok` command instead of the SDK. */
+export function grokCommandLogin(accountId = providerAccountId('cursor')): boolean {
+  try {
+    return usesGrokCommand(providerEnvironment('cursor', undefined, accountId))
+  } catch {
+    // A removed account: starting the thread says so.
+    return false
+  }
+}
+/** The unified `grok` on this host. It can sit beside an older `cursor-agent`, which stays the CLI Ramu updates. */
+export function grokExecutable(overrides = configuration): string {
+  const names = ['grok', 'agent', 'cursor-agent']
+  const found = [
+    providerBinary('cursor', overrides),
+    ...providerAdapter('cursor')
+      .searchDirs(homedir())
+      .flatMap((dir) => names.flatMap((name) => executableFiles(dir, name))),
+    ...names.map(findExecutable),
+  ].find((path): path is string => !!path && existsSync(path) && isUnifiedGrokCli(path))
+  if (!found)
+    throw new Error(
+      'The grok command is not installed on this computer. Install Grok Build 2 or newer from docs.grok.com/build, then sign in again.',
+    )
+  return found
 }
 
 /** Claude Code CLI executable for the Agent SDK, unwrapping npm `.cmd` launchers on Windows. */
@@ -416,5 +447,7 @@ export function providerEnvironment(
   // session into its default permission mode, so each access level would ask about every action: drop it even when
   // the host's environment sets it.
   if (provider === 'claude-code') delete extended.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
+  if (provider === 'cursor' && grokCommandChosen(accountsRoot, accountId) && grokLogin(extended))
+    extended[GROK_COMMAND_ENV] = '1'
   return extended
 }

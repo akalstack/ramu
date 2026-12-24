@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { routineReminder } from '@ramu/shared/reminders'
@@ -14,7 +14,7 @@ import { showRoutine } from '../routines/routineLinks'
 import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
-import { onHostEvent, useWorkspace } from '../workspace/workspace'
+import { useWorkspace } from '../workspace/workspace'
 import { NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 import { finishReminder, snoozeChoices, snoozeReminder } from './reminderActions'
 
@@ -31,21 +31,10 @@ export function Reminders({ only }: { only: string }) {
     queries: hosts.map((host) => ({
       queryKey: ipcQueryKeyOn(host, 'notices.list'),
       queryFn: () => queryInvokerFor(host)('notices.list'),
-      // Each host says when its notices change; reading again now and then covers an event missed in a reconnect.
+      // `useNeedsYouItems` puts each change here; reading again now and then covers an event missed in a reconnect.
       refetchInterval: 60_000,
     })),
   })
-  const hostKey = hosts.join('\0')
-  useEffect(() => {
-    // Each list lands under the host that sent it, whichever host the window shows.
-    const offs = hostKey
-      .split('\0')
-      .filter(Boolean)
-      .map((host) =>
-        onHostEvent(host, 'notices:changed', (list) => queries.setQueryData(ipcQueryKeyOn(host, 'notices.list'), list)),
-      )
-    return () => offs.forEach((off) => off())
-  }, [hostKey, queries])
   const [busy, setBusy] = useState<string | null>(null)
   const reminders = hosts
     .flatMap((host, index) =>

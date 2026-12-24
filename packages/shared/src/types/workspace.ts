@@ -284,6 +284,8 @@ export interface Task {
   startMove?: import('../chat/startLimit').StartMove
   /** Unresolved requests from main sessions, including forwarded helper input. */
   inputSummary?: ThreadInputSummary | null
+  /** Why a failed thread stopped, in one line. Null for any other thread; older hosts send none. */
+  failure?: string | null
   /** Independent helper work after the parent goes idle. Null means none. */
   helperSummary?: ThreadHelperSummary | null
   /**

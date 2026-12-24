@@ -5,7 +5,7 @@ import { providerAccountOrder, providerName, type ProviderConfiguration } from '
 import type { AgentModel, AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { acpModels } from '../providers/acp'
 import { providerAdapter } from '../providers/adapters'
-import { providerAccountId, providerEnvironment } from '../providers/providerBinaries'
+import { grokCommandLogin, providerAccountId, providerEnvironment } from '../providers/providerBinaries'
 import { cursorModels } from '../providers/cursor'
 import { codexModels } from '../providers/codex'
 import { InputQueue } from './inputQueue'
@@ -32,6 +32,12 @@ async function signedInAcpModels(provider: 'antigravity') {
   if (!state.signedIn) throw new Error(`Sign in to ${providerName(provider)} to see its models.`)
   return acpModels(provider)
 }
+
+/**
+ * Grok Build's models for one login: the SDK's, or the `grok` command's for a login that connects through it.
+ */
+export const grokBuildModels = (accountId = providerAccountId('cursor')) =>
+  grokCommandLogin(accountId) ? acpModels('cursor', accountId) : cursorModels(accountId)
 
 /** Fixed catalogs for the fake-agent test mode. */
 export function fakeCatalogs(): ProviderCatalog[] {
@@ -141,8 +147,7 @@ export function discoverCatalogs({
       }
       return { provider: 'claude-code', models: [], error: errorMessage(lastError) }
     })(),
-    // Cursor chats run on the SDK, so its catalog is the SDK's; before an SDK sign-in, the CLI's list stands in.
-    (providerOff('cursor') ? Promise.resolve([]) : cursorModels().catch(() => acpModels('cursor'))).then(
+    (providerOff('cursor') ? Promise.resolve([]) : grokBuildModels()).then(
       (models): ProviderCatalog => ({ provider: 'cursor', models }),
       (e): ProviderCatalog => ({ provider: 'cursor', models: [], error: errorMessage(e) }),
     ),

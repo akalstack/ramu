@@ -9,6 +9,7 @@ import {
   type AgentProvider,
   type AgentSessionState,
   type AgentSettings,
+  type MessageOrigin,
   type ProviderCatalog,
 } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
@@ -141,6 +142,10 @@ const smallCatalog = () =>
     models: entry.models.map((model) => ({ ...model, contextWindow: 32_000 })),
   }))
 
+/** Models with less room than even the shortest handoff needs. */
+const tinyCatalog = () =>
+  catalog.map((entry) => ({ ...entry, models: entry.models.map((model) => ({ ...model, contextWindow: 1024 })) }))
+
 beforeEach(() => {
   db = openDb(':memory:')
   starts = []
@@ -237,6 +242,37 @@ describe('what a switch carries', () => {
     )
   })
 
+  it('stays on the working session when a move before sending would leave no room beside the message', async () => {
+    nativeContext = { used: 1000, max: 400_000 }
+    const svc = make(smallCatalog())
+    svc.preferences = () => ({
+      ...DEFAULT_APP_PREFERENCES,
+      fallback: {
+        ...DEFAULT_APP_PREFERENCES.fallback,
+        switchAt: 90,
+        order: [
+          { id: 'a', provider: 'codex', model: 'codex-m', effort: null },
+          { id: 'b', provider: 'cursor', model: 'cursor-m', effort: null },
+        ],
+      },
+    })
+    let usedPercent = 10
+    svc.usage = {
+      list: () => [{ provider: 'codex', window: 'five_hour', usedPercent, status: 'ok', updatedAt: Date.now() }],
+      update: () => {},
+    }
+    const s = svc.start('t', scopeOf(cwd), 'plan', { ...codex, autoFallback: true })
+    await until(() => idle(svc, s.id))
+    usedPercent = 99
+    const large = `LARGE ${'x'.repeat(80_000)}`
+    const stayed = await say(svc, s.id, large)
+    expect(stayed).toMatchObject({ provider: 'codex', prompt: expect.stringContaining(large) })
+    expect(stopped).toBe(0)
+    expect(settingsEvents(svc, s.id)).toHaveLength(0)
+    // A message that leaves room moves as before.
+    expect((await say(svc, s.id, 'short')).provider).toBe('cursor')
+  })
+
   it("uses a fresh handoff instead of assuming an unknown model has the outgoing model's capacity", async () => {
     nativeContext = { used: 150_000, max: 1_000_000 }
     const svc = make()
@@ -251,9 +287,7 @@ describe('what a switch carries', () => {
 
   it('preserves the live session when a tiny destination cannot fit even the required handoff', async () => {
     nativeContext = { used: 150_000, max: 200_000 }
-    const svc = make(
-      catalog.map((entry) => ({ ...entry, models: entry.models.map((model) => ({ ...model, contextWindow: 2048 })) })),
-    )
+    const svc = make(tinyCatalog())
     const s = svc.start('t', scopeOf(cwd), 'remember plum', codex)
     await until(() => idle(svc, s.id))
     await svc.configure(s.id, { ...codex, model: 'codex-next' })
@@ -377,7 +411,7 @@ describe('what a switch carries', () => {
   })
 
   it('refuses a same-provider fresh-session change before stopping when its history cannot fit', async () => {
-    const svc = make()
+    const svc = make(tinyCatalog())
     const s = svc.start('t', scopeOf(cwd), 'x'.repeat(150_000), codex)
     await until(() => idle(svc, s.id))
     transition = { type: 'handoff' }
@@ -727,6 +761,20 @@ describe('a thread that has compacted many times', () => {
 })
 
 describe('the checkpoint', () => {
+  it('is still carried after old rows before it were cleared', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'plan it', codex)
+    await until(() => idle(svc, s.id))
+    answer = 'long answer '.repeat(12_000)
+    await say(svc, s.id, 'do it')
+    answer = ''
+    const seq = svc.lastSeq(s.id)
+    svc.sessionCheckpoint = () => ({ seq, summary: 'CHECKPOINT-MARKER' })
+    db.prepare("DELETE FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'thinking'").run(s.id)
+    await svc.configure(s.id, cursor)
+    expect((await say(svc, s.id, 'go on')).prompt).toContain('CHECKPOINT-MARKER')
+  })
+
   it('goes out once, with a compacted handoff, and not when the provider resumes its own session', async () => {
     const svc = make()
     svc.toolConnection = () => ({ url: 'http://127.0.0.1:1', token: 't' })
@@ -745,15 +793,28 @@ describe('the checkpoint', () => {
   })
 })
 
-describe('a conversation that does not fit', () => {
+describe('a conversation that does not fit whole', () => {
   const huge = 'x'.repeat(130_000)
 
-  it('refuses a model switch before changing anything', async () => {
+  it('is shortened for a model switch, saying what was left out', async () => {
     const svc = make()
     const s = svc.start('t', scopeOf(cwd), huge, codex)
     await until(() => idle(svc, s.id))
     await svc.configure(s.id, cursor)
-    expect(refusal(svc, s.id)).toMatch(/too large to carry to Cursor/)
+    expect(svc.get(s.id).provider).toBe('cursor')
+    const sent = await say(svc, s.id, 'carry on')
+    expect(sent.provider).toBe('cursor')
+    expect(Buffer.byteLength(sent.prompt, 'utf8')).toBeLessThan(33_000)
+    expect(sent.prompt).toMatch(/characters left out here to fit\. Read event 1 whole/)
+    expect(sent.prompt).toContain('Next request: carry on')
+  })
+
+  it('refuses a model with no room for any handoff before changing anything', async () => {
+    const svc = make(tinyCatalog())
+    const s = svc.start('t', scopeOf(cwd), huge, codex)
+    await until(() => idle(svc, s.id))
+    await svc.configure(s.id, cursor)
+    expect(refusal(svc, s.id)).toMatch(/too large to carry to Grok Build/)
     expect(svc.get(s.id).provider).toBe('codex')
     expect(settingsEvents(svc, s.id)).toHaveLength(0)
     expect(starts).toHaveLength(1)
@@ -773,8 +834,8 @@ describe('a conversation that does not fit', () => {
     expect(sent.prompt.length).toBeLessThan(120_000)
   })
 
-  it('holds a thread at its limit with the reason instead of sending a truncated handoff', async () => {
-    const svc = make()
+  it('holds a thread at its limit with the reason when no other model has room for any handoff', async () => {
+    const svc = make(tinyCatalog())
     svc.preferences = () => ({
       ...DEFAULT_APP_PREFERENCES,
       fallback: {
@@ -792,22 +853,213 @@ describe('a conversation that does not fit', () => {
     await svc.send(s.id, 'next')
     await until(() => !!svc.providerWait(s.id))
     expect(starts.every((entry) => entry.provider === 'codex')).toBe(true)
-    expect(svc.providerWait(s.id)?.reason).toMatch(/too large to carry to Cursor/)
+    expect(svc.providerWait(s.id)?.reason).toMatch(/too large to carry to Grok Build/)
     expect(svc.get(s.id).state).toBe('idle')
     expect(svc.get(s.id).provider).toBe('codex')
   })
 
-  it('refuses a rewound or lost-session launch rather than sending a truncated prompt', async () => {
+  it('is shortened after a rewind or a lost session', async () => {
     nativeIds = false
     const svc = make()
     const s = svc.start('t', scopeOf(cwd), huge, codex)
     await until(() => idle(svc, s.id))
     await svc.stopAndWait(s.id)
-    await svc.send(s.id, 'again')
-    await until(() => svc.get(s.id).state === 'failed')
-    expect(svc.events(s.id).some((e) => e.kind === 'error' && /too large to carry/.test(e.message))).toBe(true)
-    // The message the user typed is still in the thread.
-    expect(svc.events(s.id).some((e) => e.kind === 'user' && e.text === 'again')).toBe(true)
-    expect(starts).toHaveLength(1)
+    const lost = await say(svc, s.id, 'again')
+    expect(lost.resume).toBeNull()
+    expect(lost.prompt).toContain('Next request: again')
+    const again = svc.changes(s.id, 0, 0).events.find((e) => e.event.kind === 'user' && e.event.text === 'again')!
+    await svc.rewind(s.id, again.seq)
+    const rewound = await say(svc, s.id, 'instead')
+    expect(rewound.prompt).toContain('rewound')
+    expect(rewound.prompt).toContain('Next request: instead')
+    expect(refusal(svc, s.id)).toBeNull()
+  })
+
+  it('gives a message sent as its session is found lost only once', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA plan', codex)
+    await until(() => idle(svc, s.id))
+    await svc.stopAndWait(s.id)
+    unresumable.add('codex-1')
+    await svc.send(s.id, 'BRAVO-ONCE do it')
+    await until(() => starts.length === 3 && idle(svc, s.id))
+    expect(starts[2]!.prompt).toContain('ALPHA plan')
+    expect(starts[2]!.prompt.split('BRAVO-ONCE')).toHaveLength(2)
+    expect(svc.events(s.id).filter((e) => e.kind === 'user')).toHaveLength(2)
+  })
+})
+
+describe('a fresh session Ramu starts by itself', () => {
+  const FROM: MessageOrigin = { kind: 'thread-message', taskId: 'parent', title: 'Parent' }
+  const script = (n: number) => `python3 - <<'E'\n${`edit ${n};`.repeat(2000)}`
+  /** A thread due to continue fresh whose newest turn ran shell commands with scripts of about 15 KB each. */
+  const longThread = async (window = 400_000) => {
+    nativeContext = { used: window * 0.5, max: window }
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA the first request', codex)
+    await until(() => idle(svc, s.id))
+    compactions = 4
+    await say(svc, s.id, 'BRAVO the long work')
+    compactions = 0
+    for (let n = 0; n < 12; n++)
+      svc['record'](s.id, {
+        kind: 'agent',
+        agentId: `c${n}`,
+        name: script(n),
+        summary: script(n),
+        status: 'completed',
+        taskType: 'local_bash',
+      })
+    return { svc, id: s.id }
+  }
+  const delivered = (text: string) => starts.filter((start) => start.prompt.includes(text)).length
+  const recorded = (svc: AgentService, id: string, text: string) =>
+    svc.events(id).filter((e) => e.kind === 'user' && e.text.includes(text)).length
+
+  it('fits after a turn of long shell scripts, and gives it the waiting message once', async () => {
+    const { svc, id } = await longThread()
+    expect(await svc.submit(id, 'CHARLIE from the other thread', 'queue', [], undefined, false, FROM)).toBe('started')
+    await until(() => starts.length === 3 && idle(svc, id))
+    expect(refusal(svc, id)).toBeNull()
+    expect(starts[2]!.resume).toBeNull()
+    expect(starts[2]!.prompt).toContain('compacted many times')
+    expect(Buffer.byteLength(starts[2]!.prompt, 'utf8')).toBeLessThan(101_000)
+    expect(delivered('CHARLIE')).toBe(1)
+    expect(recorded(svc, id, 'CHARLIE')).toBe(1)
+    expect(svc.queued(id)).toHaveLength(0)
+  })
+
+  it('stays in the working session when nothing fits beside the message', async () => {
+    const { svc, id } = await longThread(32_000)
+    const before = stopped
+    const message = `DELTA ${'d'.repeat(60_000)}`
+    await svc.submit(id, message, 'queue', [], undefined, true)
+    await until(() => starts.length === 3 && idle(svc, id))
+    expect(stopped).toBe(before)
+    // The live session got the message itself, with no handoff and no line saying it started over.
+    expect(starts[2]!.prompt).not.toContain('<ramu-handoff>')
+    expect(starts[2]!.prompt).toContain(message)
+    expect(settingsEvents(svc, id)).toHaveLength(0)
+    expect(refusal(svc, id)).toBeNull()
+    // The next message that leaves room starts fresh.
+    const next = await say(svc, id, 'ECHO short')
+    expect(next.prompt).toContain('compacted many times')
+  })
+
+  it('goes on with the next message after an older version stopped there', async () => {
+    const { svc, id } = await longThread()
+    await svc.stopAndWait(id)
+    db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
+    const settings = svc.get(id).settings
+    svc['record'](id, {
+      kind: 'settings',
+      settings,
+      reason: 'Continued in a fresh session',
+      handoff: true,
+      previous: settings,
+      handoffInfo: { cause: 'continued', mode: 'full', from: 'codex', fromSeq: 1 },
+    })
+    svc['record'](id, { kind: 'user', text: 'LOST by the error', from: FROM })
+    svc['record'](id, { kind: 'error', message: 'The conversation is too large to carry to Claude in one handoff.' })
+    db.prepare("UPDATE agent_sessions SET state = 'failed' WHERE id = ?").run(id)
+    const sent = await say(svc, id, 'go on')
+    expect(sent.prompt).toContain('USER: LOST by the error')
+    expect(sent.prompt).toContain('Next request: go on')
+  })
+
+  it('carries the last exchanges and marks its own event after old rows were cleared', async () => {
+    const { svc, id } = await longThread()
+    // What clearing old tool details does: numbers keep their gaps.
+    db.prepare(
+      "DELETE FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') IN ('thinking', 'init', 'state')",
+    ).run(id)
+    const sent = await say(svc, id, 'GOLF next')
+    expect(sent.prompt).toContain('USER: ALPHA the first request')
+    expect(sent.prompt).toContain('USER: BRAVO the long work')
+    expect(settingsEvents(svc, id)).toMatchObject([{ handoffInfo: { cause: 'continued', toSeq: expect.any(Number) } }])
+    expect(recorded(svc, id, 'GOLF')).toBe(1)
+    // Nothing else was written over.
+    expect(svc.events(id).filter((e) => e.kind === 'agent')).toHaveLength(12)
+    expect(svc.events(id).filter((e) => e.kind === 'user')).toHaveLength(3)
+    expect(svc.events(id).filter((e) => e.kind === 'text')).toHaveLength(3)
+  })
+
+  it('lets a later short message past one too large to start a session with, and gives each once', async () => {
+    nativeIds = false
+    const { svc, id } = await longThread(32_000)
+    await svc.stopAndWait(id)
+    const count = starts.length
+    const large = `HOTEL ${'h'.repeat(80_000)}`
+    await svc.submit(id, large, 'queue', [], undefined, false, FROM)
+    expect(svc.get(id).state).toBe('failed')
+    await svc.submit(id, 'INDIA short', 'queue', [], undefined, true)
+    await until(() => starts.length === count + 2 && idle(svc, id))
+    expect(starts[count]!.prompt).toContain('Next request: INDIA short')
+    expect(starts[count + 1]!.prompt).toContain(large)
+    expect(recorded(svc, id, 'HOTEL')).toBe(1)
+    expect(recorded(svc, id, 'INDIA')).toBe(1)
+    expect(svc.queued(id)).toHaveLength(0)
+  })
+
+  it('sends nothing past a message the person is editing', async () => {
+    nativeIds = false
+    const { svc, id } = await longThread(32_000)
+    await svc.stopAndWait(id)
+    const count = starts.length
+    await svc.submit(id, `NOVEMBER ${'n'.repeat(80_000)}`, 'queue', [], undefined, true)
+    const edited = { id: 'edited', text: 'OSCAR', held: true }
+    svc['updateQueue'](id, [...svc.queued(id), edited, { id: 'later', text: 'PAPA' }], true)
+    svc.resumeQueue(id)
+    await until(() => svc.queuePaused(id))
+    expect(starts).toHaveLength(count)
+    expect(svc.queued(id).map((message) => message.text.split(' ')[0])).toEqual(['NOVEMBER', 'OSCAR', 'PAPA'])
+  })
+
+  it('holds the queue, each message once, when none of several can go out', async () => {
+    nativeIds = false
+    const { svc, id } = await longThread(32_000)
+    await svc.stopAndWait(id)
+    const count = starts.length
+    for (const name of ['JULIET', 'KILO', 'LIMA'])
+      await svc.submit(id, `${name} ${'j'.repeat(80_000)}`, 'queue', [], undefined, true)
+    await until(() => svc.queuePaused(id) && svc.get(id).state === 'failed' && svc.queued(id).length === 3)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(starts).toHaveLength(count)
+    const order = () => svc.queued(id).map((message) => message.text.split(' ')[0])
+    expect(order()).toEqual(['JULIET', 'KILO', 'LIMA'])
+    // A short one goes first; the others follow in the order they were sent.
+    await svc.submit(id, 'MIKE', 'queue', [], undefined, true)
+    await until(() => starts.length === count + 4 && idle(svc, id))
+    const sent = svc.events(id).flatMap((e) => (e.kind === 'user' ? [e.text.split(' ')[0]] : []))
+    expect(sent.slice(-4)).toEqual(['MIKE', 'JULIET', 'KILO', 'LIMA'])
+  })
+
+  it('keeps a message no session can take waiting, for a person and for another thread', async () => {
+    for (const from of [undefined, FROM]) {
+      nativeIds = false
+      const { svc, id } = await longThread(32_000)
+      await svc.stopAndWait(id)
+      const count = starts.length
+      const message = `FOXTROT ${'f'.repeat(80_000)}`
+      expect(await svc.submit(id, message, 'queue', [], undefined, !from, from)).toBe('queued')
+      expect(starts).toHaveLength(count)
+      expect(svc.get(id).state).toBe('failed')
+      expect(refusal(svc, id)).toMatch(/This message is too large.*waits in the queue/)
+      expect(recorded(svc, id, 'FOXTROT')).toBe(0)
+      expect(svc.queued(id)).toMatchObject([{ text: message, ...(from ? { from } : {}) }])
+      expect(svc.queuePaused(id)).toBe(true)
+      // Shortened in the queue, it goes out once.
+      const waiting = svc.queued(id)[0]!
+      svc.holdQueued(id, waiting.id, true)
+      svc.editQueued(id, waiting.id, 'FOXTROT short')
+      svc.resumeQueue(id)
+      await until(() => starts.length === count + 1 && idle(svc, id))
+      expect(starts.at(-1)!.prompt.split('FOXTROT')).toHaveLength(2)
+      expect(recorded(svc, id, 'FOXTROT')).toBe(1)
+      expect(svc.queued(id)).toHaveLength(0)
+      svc.stopAll()
+      starts = []
+      db.exec('DELETE FROM agent_events; DELETE FROM agent_sessions')
+    }
   })
 })

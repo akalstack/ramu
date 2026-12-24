@@ -26,6 +26,8 @@ import { copyText } from '../runtime/feedback'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { CreatePullRequest } from './CreatePullRequest'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
+import { usePullRequestCreations } from '../runtime/pullRequestCreations'
 import { BulkModelSheet } from './BulkModelSheet'
 import { NEXT_ACTION_LABELS, nextAction, pullRequestRepo, type NextAction } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
@@ -124,6 +126,9 @@ export function ThreadInfoSheet({
   const [creating, setCreating] = useState(false)
   const [changingModel, setChangingModel] = useState(false)
   const createRepo = pullRequestRepo(lifecycle)
+  const [creations] = usePullRequestCreations(open && createRepo ? chat.computerId : '')
+  // One being created shows in the thread; offering it again would only answer the same.
+  const offered = next === 'create-pr' && creationFor(creations, chat.taskId)?.state === 'running' ? null : next
   const cost = useThreadCost(chat, open)
   const currency = useCurrency(store.language === 'id' ? 'id-ID' : 'en-US', chat.computerId)
   const costWords = cost && threadCostShown(store.drafts[THREAD_COST_KEY]) && threadCostWords(cost, currency.local)
@@ -182,13 +187,13 @@ export function ThreadInfoSheet({
           ) : null}
         </View>
         {focus === 'threads' ? started : null}
-        {next ? (
+        {offered ? (
           <SheetGroup>
             <SheetOption
               key="next"
-              icon={NEXT_ICONS[next]}
-              title={say(NEXT_ACTION_LABELS[next])}
-              onPress={then(() => act(next))}
+              icon={NEXT_ICONS[offered]}
+              title={say(NEXT_ACTION_LABELS[offered])}
+              onPress={then(() => act(offered))}
             />
           </SheetGroup>
         ) : null}

@@ -16,10 +16,11 @@ const AGENT_EMAILS = new Set([
 ])
 
 const AGENT_NAMES =
-  'claude(?: code)?|codex|cursor(?: agent)?|github copilot|copilot|opencode|grok|antigravity|gemini(?: cli)?|ramu'
+  'claude(?: code)?|codex|cursor(?: agent)?|github copilot|copilot|opencode|grok(?: build)?|antigravity|gemini(?: cli)?|ramu'
 
 const AGENT_NAME = new RegExp(`^(?:${AGENT_NAMES})(?:\\s+[\\w.-]+)*$`, 'i')
-const AGENT_DOMAIN = /@(?:[\w-]+\.)*(?:anthropic\.com|openai\.com|cursor\.com|google\.com|opencode\.ai|x\.ai)$/i
+const AGENT_DOMAIN =
+  /@(?:[\w-]+\.)*(?:anthropic\.com|openai\.com|cursor\.com|google\.com|opencode\.ai|x\.ai|grok\.com)$/i
 
 const GENERATED_BY_AGENT = new RegExp(
   `^(?:🤖\\s*)?(?:generated|written|created) (?:with|by|using)\\s+(?:${AGENT_NAMES})[.!]?$`,
@@ -28,7 +29,7 @@ const GENERATED_BY_AGENT = new RegExp(
 
 /** Links in a footer, reduced to their words, so "[Claude Code](https://claude.com/…)" reads as "Claude Code". */
 const AGENT_LINK =
-  /\[([^\]]+)\]\(https:\/\/(?:claude\.ai|claude\.com|www\.anthropic\.com|chatgpt\.com|openai\.com|cursor\.com|github\.com|opencode\.ai|x\.ai|antigravity\.google|ramu\.dev|getramu\.dev)(?:\/[^\s)]*)?\)/gi
+  /\[([^\]]+)\]\(https:\/\/(?:claude\.ai|claude\.com|www\.anthropic\.com|chatgpt\.com|openai\.com|cursor\.com|github\.com|opencode\.ai|x\.ai|grok\.com|antigravity\.google|ramu\.dev|getramu\.dev)(?:\/[^\s)]*)?\)/gi
 
 /**
  * The message without agent credits: agent co-author trailers and "Generated with <agent>" footers. Fenced and indented

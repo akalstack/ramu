@@ -1,11 +1,17 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { adapterFor, adapterForOrigin } from '../src/workspace/forge/route'
+import { adapterFor, adapterForOrigin, kindOfOrigin } from '../src/workspace/forge/route'
 import { azureRepositoryOf } from '../src/workspace/forge/azure'
 import { forgetForgeRemote } from '../src/workspace/forge/github'
+import { knownGitlabHosts } from '../src/workspace/forge/gitlab'
+
+vi.mock('../src/workspace/forge/gitlab', async (load) => ({
+  ...(await load<typeof import('../src/workspace/forge/gitlab')>()),
+  knownGitlabHosts: vi.fn(async () => new Set(['git.example.org'])),
+}))
 
 const dirs: string[] = []
 afterEach(() => {
@@ -38,4 +44,12 @@ it('finds the service and then its repository from one read of the remote, until
   expect((await azureRepositoryOf(dir))?.repo).toBe('app')
   forgetForgeRemote(dir)
   expect((await azureRepositoryOf(dir))?.repo).toBe('other')
+})
+
+it('reads the GitLab sign-ins, which can start glab, only for a server its address does not settle', async () => {
+  vi.mocked(knownGitlabHosts).mockClear()
+  for (const origin of ['github.com', 'gitlab.com', 'bitbucket.org', 'dev.azure.com']) await kindOfOrigin(origin)
+  expect(knownGitlabHosts).not.toHaveBeenCalled()
+  expect(await kindOfOrigin('git.example.org')).toBe('gitlab')
+  expect(knownGitlabHosts).toHaveBeenCalledTimes(1)
 })

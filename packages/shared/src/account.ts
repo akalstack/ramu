@@ -55,6 +55,10 @@ export interface KeyRequestInfo {
   name: string
   commit: string
   requesterKey: string | null
+  /** Which exchange the new device asked for; absent from a service that knows only the first. */
+  version?: number
+  /** The new device's ML-KEM key, revealed with `requesterKey`. */
+  requesterKem?: string | null
   approverKey: string | null
   envelope: string | null
   createdAt: number
@@ -91,13 +95,18 @@ export interface AccountSignIn {
 export interface AccountStatus {
   signedIn: boolean
   user: AccountUser | null
+  /** When the account signed this host out; null once signed in again or signed out here. Absent from older hosts. */
+  endedAt?: number | null
   /** The providers linked to the account, the one it was made with first. */
   providers: AccountProvider[]
   /** Settings backup to the Ramu account and to the person's own GitHub. */
   backup: {
     account: boolean
     github: boolean
+    /** The last time every chosen destination got the backup. */
     lastBackupAt: number | null
+    /** The last backup to GitHub, which goes on while the account's cannot. Absent from older hosts. */
+    githubBackupAt?: number | null
     error: string | null
     /** Whether this host holds the backup key. */
     hasKey: boolean
@@ -116,6 +125,10 @@ export interface AccountStatus {
   /** A sign-in waiting for the person to confirm its code. */
   pendingSignIn: AccountSignIn | null
 }
+
+/** What a host's ended sign-in stops, said with every notice of it. */
+export const HOST_SIGN_IN_ENDED =
+  'Until you sign in again, backups to the account, theme sync and Your hosts are stopped. Ramu Link stops when Ramu next starts on that host.'
 
 /** A backup another host or phone made, as Restore lists it. */
 export interface RestoreChoice {

@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import { sharedModule } from './tsModule.mjs'
 
 const require = createRequire(import.meta.url)
+const shared = sharedModule('shownWrites.ts')
 const names = new Proxy({}, { get: (_, key) => String(key) })
 
 /** The comments list with its hooks run once and its children left as plain elements to inspect. */
@@ -15,6 +17,8 @@ function renderComments(comments, invoke, props = {}) {
     { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } },
   ).outputText
   const module = { exports: {} }
+  const shownWrites = shared.shownWriteStore()
+  const store = { invoke, drafts: {}, setDraft() {} }
   const mocks = {
     react: {
       useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
@@ -28,12 +32,15 @@ function renderComments(comments, invoke, props = {}) {
     '@ramu/shared/pullRequestWriteText': { REACTION_EMOJI: {} },
     '../theme': { font: names, radius: names, space: names, useTheme: () => ({ c: names }) },
     '../i18n': { useSay: () => (text) => text },
-    '../runtime/store': { useStore: () => ({ invoke }) },
+    '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
+    '../runtime/shownWrites': { shownWrites, useShownWrites: () => shownWrites.all() },
+    '@ramu/shared/shownWrites': shared,
     '../runtime/pullRequestCopy': { pullRequestCopy: { read: () => comments, keep() {} } },
   }
   runInNewContext(code, { exports: module.exports, require: (id) => mocks[id] ?? names })
   const tree = module.exports.PullRequestComments({
     computerId: 'host',
+    viewer: 'me',
     taskId: 'project:p',
     repoId: 'r',
     url: 'https://github.com/o/r/pull/7',

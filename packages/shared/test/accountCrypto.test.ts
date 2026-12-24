@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
+  KeyApprover,
+  KeyRequester,
   SealError,
-  exchangeCommit,
-  exchangeKeys,
-  exchangeSecrets,
   newBackupKey,
   newRecoveryCode,
   normalizeRecoveryCode,
@@ -46,34 +45,85 @@ describe('recovery codes', () => {
 })
 
 describe('approving a new device', () => {
+  const backup = newBackupKey(random)
+  /** Both sides after the reveal, with what the service passed between them. */
+  function exchange() {
+    const requester = new KeyRequester(random)
+    requester.begun({ id: 'r1', version: 2 })
+    const approver = new KeyApprover({ id: 'r1', commit: requester.commit, version: 2 }, random)
+    return { requester, approver, revealed: requester.reveal(approver.publicKey) }
+  }
+
   it('shows the same number on both sides and hands over the key', () => {
-    const requester = exchangeKeys(random)
-    const approver = exchangeKeys(random)
-    const transcript = {
-      requestId: 'r1',
-      commit: exchangeCommit(requester.publicKey),
-      requesterKey: requester.publicKey,
-      approverKey: approver.publicKey,
-    }
-    const mine = exchangeSecrets(requester.secret, approver.publicKey, transcript)
-    const theirs = exchangeSecrets(approver.secret, requester.publicKey, transcript)
-    expect(mine.code).toMatch(/^\d{3} \d{3}$/)
-    expect(mine).toEqual(theirs)
-    const backup = newBackupKey(random)
-    expect(open(mine.key, seal(theirs.key, backup, random, 'key:r1'), 'key:r1').plaintext).toEqual(backup)
+    const { requester, approver, revealed } = exchange()
+    expect(approver.code({ requesterKey: null })).toBeNull()
+    expect(() => approver.seal(backup, random)).toThrow(/not shown its number/)
+    const code = approver.code(revealed)
+    expect(code).toMatch(/^\d{3} \d{3}$/)
+    expect(requester.show()).toBe(code)
+    const envelope = approver.seal(backup, random)
+    expect(requester.open(envelope)).toEqual(backup)
+    expect(Buffer.from(envelope).includes(Buffer.from(backup))).toBe(false)
   })
 
-  it('refuses a key that was not the one committed to', () => {
-    const requester = exchangeKeys(random)
-    const swapped = exchangeKeys(random)
-    const approver = exchangeKeys(random)
-    expect(() =>
-      exchangeSecrets(approver.secret, swapped.publicKey, {
-        requestId: 'r1',
-        commit: exchangeCommit(requester.publicKey),
-        requesterKey: swapped.publicKey,
-        approverKey: approver.publicKey,
-      }),
-    ).toThrow(/changed after it was made/)
+  it('refuses either key when it was not the one committed to, or is missing', () => {
+    const other = exchange()
+    for (const change of [
+      { requesterKey: other.revealed.requesterKey },
+      { requesterKem: other.revealed.requesterKem },
+      other.revealed,
+    ]) {
+      const { approver, revealed } = exchange()
+      expect(() => approver.code({ ...revealed, ...change })).toThrow(/changed after it was made/)
+      expect(() => approver.seal(backup, random)).toThrow(/not shown its number/)
+    }
+    for (const requesterKem of [null, undefined, '', 'zz', other.revealed.requesterKem.slice(2)]) {
+      const { approver, revealed } = exchange()
+      expect(() => approver.code({ ...revealed, requesterKem })).toThrow('Invalid key')
+    }
+  })
+
+  it('shows different numbers when the service puts itself in between', () => {
+    const { requester, approver } = exchange()
+    const service = new KeyRequester(random)
+    service.begun({ id: 'r1', version: 2 })
+    const tricked = new KeyApprover({ id: 'r1', commit: service.commit, version: 2 }, random)
+    const code = tricked.code(service.reveal(tricked.publicKey))
+    requester.reveal(approver.publicKey)
+    expect(requester.show()).not.toBe(code)
+  })
+
+  it('keeps the first keys it saw, whatever the service says later', () => {
+    const { requester, approver, revealed } = exchange()
+    const code = approver.code(revealed)
+    expect(approver.code(exchange().revealed)).toBe(code)
+    requester.reveal(exchange().approver.publicKey)
+    expect(requester.show()).toBe(code)
+    expect(requester.open(approver.seal(backup, random))).toEqual(backup)
+  })
+
+  it('opens nothing from a changed, cut or older envelope', () => {
+    const { requester, approver, revealed } = exchange()
+    approver.code(revealed)
+    const envelope = approver.seal(backup, random)
+    // In the ciphertext, at its end, in the nonce and in the sealed key.
+    for (const at of [1, 700, 1088, 1095, envelope.length - 1]) {
+      const changed = envelope.slice()
+      changed[at]! ^= 1
+      expect(() => requester.open(changed), String(at)).toThrow(SealError)
+    }
+    for (const wrong of [new Uint8Array(), envelope.slice(1089), envelope.slice(0, 1088), envelope.slice(0, 1100)])
+      expect(() => requester.open(wrong)).toThrow(SealError)
+  })
+
+  it('never goes on in the older exchange, and says whose turn it is to update', () => {
+    // A service that does not know the new exchange yet: this app is not the old one.
+    expect(() => new KeyRequester(random).begun({ id: 'r1' })).toThrow(/account service can’t.*recovery code/)
+    expect(() => new KeyRequester(random).begun({ id: 'r1', version: 1 })).toThrow(/account service can’t/)
+    expect(() => new KeyApprover({ id: 'r1', commit: 'c' }, random)).toThrow(/account service can’t/)
+    // A service that does, passing on a request from an older app.
+    expect(() => new KeyApprover({ id: 'r1', commit: 'c', version: 1 }, random)).toThrow(/new device’s Ramu can’t/)
+    // Nothing can be revealed before the service took the request.
+    expect(() => new KeyRequester(random).reveal(exchange().approver.publicKey)).toThrow('Invalid key')
   })
 })

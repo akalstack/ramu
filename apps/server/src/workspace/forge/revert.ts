@@ -116,10 +116,7 @@ export async function revertPullRequest(cwd: string, url: string, given?: ForgeA
       pushing = true
       await git(dir, ['push', '--quiet', '--no-verify', remote, `HEAD:refs/heads/${branch}`])
       pushing = false
-      const status = await adapter.createPullRequest(dir, { title, body, base, draft: false })
-      const opened = status.pullRequest
-      if (!opened)
-        throw new Error(`The revert was pushed to ${branch}, but the service did not return its pull request.`)
+      const opened = await adapter.createPullRequest(dir, { title, body, base, draft: false })
       return { kind: 'opened', url: opened.url, number: opened.number, title, branch, native: false }
     } finally {
       await git(cwd, ['worktree', 'remove', '--force', dir]).catch(() => {})

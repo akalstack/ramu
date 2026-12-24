@@ -3,6 +3,7 @@ import type { SourceCall, SourceCallDetail } from '@ramu/shared/chat/threadSourc
 import { CONTEXT_MARKER, splitHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { PREVIEW_EVENT_KINDS, newestPreview, type LastMessagePreview } from '@ramu/shared/chat/lastMessagePreview'
 import { CONTINUE_GAP_MS } from '@ramu/shared/chat/turnResult'
+import { clipText } from '@ramu/shared/text'
 import { coversPath } from './covers'
 import { providerAccountId } from '../providers/providerBinaries'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
@@ -33,7 +34,7 @@ import {
 } from './transcriptQueries'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { checkCallCommand } from '@ramu/shared/workCards'
-import { latestTasks } from '@ramu/shared/chat/agentTasks'
+import { isStaleProgress, latestTasks } from '@ramu/shared/chat/agentTasks'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { titleOf, toInfo, TITLE_SQL, type SessionRow } from './sessionRow'
 import { excerpt } from './text'
@@ -59,10 +60,21 @@ type RevisedRow = Omit<SessionRow, 'first_event'> & { revision: number | null }
 /** What lists show of one session's transcript, and the revision and state it was read at. */
 interface SessionDigest extends Pick<AgentSessionInfo, 'title'> {
   revision: number | null
+  rewinds: number
   state: AgentSessionState
   inputSummary: ThreadInputSummary | null
 }
 type ToolCall = Extract<AgentEvent, { kind: 'tool-use' }>
+/** A session's helpers as their cards say, and each card's row with whether it is its helper's only one. */
+interface HelperCards {
+  revision: number | null
+  rewinds: number
+  tasks: Map<string, AgentTask>
+  rows: Map<number, { agentId: string; only: boolean }>
+  /** The last of those rows. */
+  newest: number
+}
+
 /** The checks and edits found in a session up to `revision`, and its newest result with a diff. */
 interface CheckTrail {
   revision: number
@@ -99,8 +111,17 @@ export class SessionStore {
   /** Runs long reads on worker threads; without them they are read here. */
   reads: Pick<ReadPool, 'run'> | null = null
 
-  /** How often rows have been removed, which their revisions alone do not show. */
-  rewinds = 0
+  /** How often rows of each session were removed, which their revisions alone do not show. */
+  private readonly rewinds = new Map<string, number>()
+
+  /** Rows of this session were removed: what was kept of it is read again, and of no other. */
+  rowsRemoved(id: string): void {
+    this.rewinds.set(id, this.rewindsOf(id) + 1)
+  }
+
+  private rewindsOf(id: string): number {
+    return this.rewinds.get(id) ?? 0
+  }
 
   constructor(
     private readonly host: SessionStoreHost,
@@ -225,19 +246,16 @@ export class SessionStore {
 
   /** What lists show of each session's transcript, kept while its rows stay as they were (`digestsOf`). */
   private readonly digests = new Map<string, SessionDigest>()
-  private digestRewinds = 0
 
   /**
    * The title and open requests of these sessions, read again only for those whose transcript or state changed since
    * the last list: the lists are read several times a turn, and all but the working threads are as they were.
    */
   private digestsOf(rows: readonly RevisedRow[]): Map<string, SessionDigest> {
-    // Removed rows do not move a session's revision.
-    if (this.digestRewinds !== this.rewinds || this.digests.size > rows.length + 1000) this.digests.clear()
-    this.digestRewinds = this.rewinds
+    if (this.digests.size > rows.length + 1000) this.digests.clear()
     const stale = rows.filter((row) => {
       const kept = this.digests.get(row.id)
-      return kept?.revision !== row.revision || kept.state !== row.state
+      return kept?.revision !== row.revision || kept.state !== row.state || kept.rewinds !== this.rewindsOf(row.id)
     })
     if (stale.length) {
       const tasks = new Set(stale.map((row) => row.task_id))
@@ -250,6 +268,7 @@ export class SessionStore {
         const opening = first.get(row.id) as { event: string } | undefined
         this.digests.set(row.id, {
           revision: row.revision,
+          rewinds: this.rewindsOf(row.id),
           state: row.state,
           title: titleOf(opening?.event ?? null),
           inputSummary: summaries.get(row.id) ?? null,
@@ -259,30 +278,69 @@ export class SessionStore {
     return this.digests
   }
 
-  private readonly helperTasks = new Map<string, { revision: number | null; tasks: AgentTask[] }>()
-  private helperRewinds = 0
+  private readonly helperCards = new Map<string, HelperCards>()
 
-  /** Each session's own helpers as their newest cards say, parsed again only for sessions whose transcript changed. */
+  /** Each session's own helpers as their newest cards say, reading only the cards written since the last look. */
   helpersBySession(): Map<string, AgentTask[]> {
     const rows = this.db.prepare(`SELECT s.id, ${REVISION_SQL} FROM agent_sessions s`).all() as {
       id: string
       revision: number | null
     }[]
-    if (this.helperRewinds !== this.rewinds || this.helperTasks.size > rows.length + 1000) this.helperTasks.clear()
-    this.helperRewinds = this.rewinds
-    const cards = this.db.prepare(
-      "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' ORDER BY seq",
-    )
+    if (this.helperCards.size > rows.length + 1000) this.helperCards.clear()
     const found = new Map<string, AgentTask[]>()
     for (const { id, revision } of rows) {
-      let kept = this.helperTasks.get(id)
+      let kept = this.helperCards.get(id)
+      if (kept?.rewinds !== this.rewindsOf(id)) kept = undefined
       if (kept?.revision !== revision) {
-        const events = (cards.all(id) as { event: string }[]).map((row) => JSON.parse(row.event) as AgentEvent)
-        this.helperTasks.set(id, (kept = { revision, tasks: latestTasks(events) }))
+        const after = kept?.revision ?? null
+        if (!kept || after === null || !this.addCards(id, kept, after)) this.addCards(id, (kept = this.noCards(id)))
+        kept.revision = revision
+        this.helperCards.set(id, kept)
       }
-      if (kept!.tasks.length) found.set(id, kept!.tasks)
+      if (kept!.tasks.size) found.set(id, [...kept!.tasks.values()])
     }
     return found
+  }
+
+  private noCards(id: string): HelperCards {
+    return { revision: null, rewinds: this.rewindsOf(id), tasks: new Map(), rows: new Map(), newest: 0 }
+  }
+
+  /**
+   * Takes in the cards written after `after`, or all of them. False when only all of them give the right answer: an
+   * earlier row became a card or stopped being one, or a card changed that is not its helper's only one.
+   */
+  private addCards(id: string, kept: HelperCards, after?: number): boolean {
+    const cards = (
+      after === undefined
+        ? this.db
+            .prepare(
+              "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' ORDER BY seq",
+            )
+            .all(id)
+        : this.db
+            .prepare(
+              `SELECT seq, CASE json_extract(event, '$.kind') WHEN 'agent' THEN event END AS event
+               FROM agent_events INDEXED BY agent_events_rev WHERE session_id = ? AND rev > ? ORDER BY seq`,
+            )
+            .all(id, after)
+    ) as { seq: number; event: string | null }[]
+    for (const { seq, event } of cards) {
+      const held = kept.rows.get(seq)
+      if (event === null) {
+        if (held) return false
+        continue
+      }
+      const card = JSON.parse(event) as Extract<AgentEvent, { kind: 'agent' }>
+      const previous = kept.tasks.get(card.agentId)
+      if (held ? held.agentId !== card.agentId || !held.only : seq < kept.newest) return false
+      if (held || !isStaleProgress(previous, card)) kept.tasks.set(card.agentId, latestTasks([card])[0]!)
+      if (held) continue
+      if (previous) for (const row of kept.rows.values()) if (row.agentId === card.agentId) row.only = false
+      kept.rows.set(seq, { agentId: card.agentId, only: !previous })
+      kept.newest = seq
+    }
+    return true
   }
 
   /**
@@ -436,10 +494,10 @@ export class SessionStore {
     this.get(id)
     // Counted before the read: an event it missed then still has a higher number, and the client applies it again.
     const revision = this.eventRevision
-    const rewinds = this.rewinds
+    const rewinds = this.rewindsOf(id)
     const read = await this.reads?.run({ kind: 'transcript', job }).catch(() => null)
     this.get(id)
-    const newer = read && rewinds === this.rewinds ? this.rowsAfter(id, read.head.rev, job.later) : null
+    const newer = read && rewinds === this.rewindsOf(id) ? this.rowsAfter(id, read.head.rev, job.later) : null
     if (!read || !newer) return { read: readTranscript(this.db, job), revision: this.eventRevision }
     return { read: withNewer(read, newer), revision }
   }
@@ -523,6 +581,15 @@ export class SessionStore {
     return this.db
       .prepare(`${kinds.map(() => one).join(' UNION ALL ')} ORDER BY seq DESC LIMIT ?`)
       .all(...kinds.flatMap((kind) => [id, kind, limit]), limit) as { event: string }[]
+  }
+
+  /** Why a failed session stopped, in one line for a list; null when its last word was not an error. */
+  failureReason(id: string): string | null {
+    const row = this.newest(id, ['result', 'error'], 1, true)[0]
+    const event = row && (JSON.parse(row.event) as AgentEvent)
+    const text = event?.kind === 'error' ? event.message : event?.kind === 'result' && event.isError ? event.text : null
+    const line = text?.trim().split('\n')[0]?.replace(/\s+/g, ' ')
+    return line ? clipText(line, 160) : null
   }
 
   /** The newest event of these kinds, read without parsing the transcript. */
@@ -652,8 +719,8 @@ export class SessionStore {
       revision: number | null
     }
     let trail = this.trails.get(id)
-    if (!trail || trail.rewinds !== this.rewinds)
-      trail = { revision: -1, rewinds: this.rewinds, calls: new Map(), edited: null }
+    if (!trail || trail.rewinds !== this.rewindsOf(id))
+      trail = { revision: -1, rewinds: this.rewindsOf(id), calls: new Map(), edited: null }
     if (revision !== null && revision > trail.revision) {
       // The first read seeks by kind; later ones by revision, which passes over everything already read.
       const changed = trail.revision < 0 ? '' : 'INDEXED BY agent_events_rev'
@@ -755,6 +822,21 @@ export class SessionStore {
     return (
       this.db.prepare('SELECT count(*) AS count FROM agent_events WHERE session_id = ?').get(id) as { count: number }
     ).count
+  }
+
+  /** How many stored events come up to event `seq`: its position once older rows were cleared and numbers have gaps. */
+  eventsUpTo(id: string, seq: number): number {
+    return (
+      this.db.prepare('SELECT count(*) AS count FROM agent_events WHERE session_id = ? AND seq <= ?').get(id, seq) as {
+        count: number
+      }
+    ).count
+  }
+
+  /** The number of the newest event, for telling whether a transcript grew: a seek, where `eventCount` reads every row. */
+  lastSeq(id: string): number {
+    const row = this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(id)
+    return (row as { seq: number | null }).seq ?? 0
   }
 
   /** When the stretch of work now running began: `turnStartedAt` over the transcript, found by its turns' edges alone. */
@@ -957,7 +1039,7 @@ export class SessionStore {
   hasRunningTasks(id: string): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
+        "SELECT 1 FROM agent_events INDEXED BY agent_events_running WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
       )
       .get(id)
   }
@@ -973,7 +1055,7 @@ export class SessionStore {
   hasRunningEditors(id: string): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' AND COALESCE(json_extract(event, '$.taskType'), '') != 'local_bash' LIMIT 1",
+        "SELECT 1 FROM agent_events INDEXED BY agent_events_running WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' AND COALESCE(json_extract(event, '$.taskType'), '') != 'local_bash' LIMIT 1",
       )
       .get(id)
   }
@@ -981,7 +1063,7 @@ export class SessionStore {
   hasNativeWork(id: string): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
+        "SELECT 1 FROM agent_events INDEXED BY agent_events_running WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
       )
       .get(id)
   }

@@ -48,6 +48,7 @@ export function useMergeForm({
   threadTaskId,
   enabled,
   onMerged,
+  onFailed,
 }: {
   taskId: string
   repoId: string
@@ -61,6 +62,8 @@ export function useMergeForm({
   threadTaskId: string | null
   enabled: boolean
   onMerged: () => void
+  /** Also told why it failed, for a caller whose form may be gone by then. */
+  onFailed?: (message: string) => void
 }) {
   const host = useHost()
   const call = queryInvokerFor(host.id)
@@ -110,6 +113,7 @@ export function useMergeForm({
       onMerged()
     } catch (e) {
       setError(t(errorText(e)))
+      onFailed?.(t(errorText(e)))
     } finally {
       setBusy(false)
     }

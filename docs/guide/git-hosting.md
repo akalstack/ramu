@@ -7,6 +7,7 @@ Ramu uses your existing [GitHub CLI](https://cli.github.com) sign-in (`gh auth l
 - **Start a thread from an issue:** **Start thread** (**New thread** on the phone) on an issue in [Issues](needs-you.md#issues), or pick one on the new-thread screen. A pull request from that checkout closes it.
 - **Commit on the default branch:** **Commit & Push** or **Commit & Sync** there asks first, offering **Create feature branch**. **Settings → Git → Commit from default branch** sets which comes first.
 - **Open a pull request:** **Create pull request** drafts the title and description from the branch's commits, and pushes the branch first. A thread whose branch has commits its base lacks offers it beside its title, at the end of its conversation, in its opened row in the thread that started it and in the command palette, on desktop and phone; **Changes** has it too. Once the branch has an open pull request, **Open PR** takes its place.
+- **While it is created:** the dialog closes as soon as you press **Create pull request**, and the host publishes the branch (with your Git hooks) and opens it by itself, even if you close the window or the phone loses its connection. The end of the thread and **Changes** show where it is, then the pull request. What goes in is what the dialog showed: commits made after it opened stay local until the next push. If it fails, the same place says why, and **Try again** opens the dialog with everything you typed, also after a restart. Pressing twice, or from two devices, makes one pull request; a branch that already has an open one gets that one back.
 - **Follow it:** **Changes** shows the pull request's checks, draft state and review decision. **Fix failing checks** and **Address review comments** send the details to a thread. A watched pull request's thread follows [the watch's switches](#the-pull-request-watch); a thread that isn't watching commits fixes but doesn't push.
 - **Watch in a thread:** a thread watches every pull request it opens until it is merged or closed. See [The pull request watch](#the-pull-request-watch).
 
@@ -26,6 +27,8 @@ The watch hears of a merge conflict with the base once per head commit (again af
 ### Keeping pull requests current
 
 Ramu reads pull requests with your sign-in and shares each read across views for a few seconds. It reads again after a push or a `gh pr` command, when you return to the app, and every 30 seconds while an open one is on screen.
+
+A list or pull request you opened before opens at once on what this device last read, then updates in place. Each repository fills in as its service answers, and the page names the ones still being read, so a slow or failing one never holds up the others. Comments, replies, resolved threads and other small changes show at once; if the service refuses one, it goes away again with the reason, and your words are back in the box. A merge shows only once the service confirms it, and whether merging is allowed is always asked afresh.
 
 **Live pull request updates** (**Settings → Git**) makes reviews, checks and merges show at once. Each repository uses the best source available:
 

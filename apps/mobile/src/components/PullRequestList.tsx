@@ -1,5 +1,5 @@
 import type { LegendListRef } from '@legendapp/list/react-native'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -80,6 +80,10 @@ import {
   type PullRequestViewState,
 } from '@ramu/shared/pullRequestViews'
 import { PullRefresh } from './PullRefresh'
+import { StillReading } from './StillReading'
+import { useShownWrites } from '../runtime/shownWrites'
+import { listsWithWrites } from '@ramu/shared/shownWrites'
+import { followPullRequestLists, settledPullRequestLists } from '@ramu/shared/listParts'
 import { afterDismissals } from '../runtime/presentation'
 import { useHostChanges } from '../runtime/useHostChanges'
 
@@ -169,14 +173,41 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const onlineKey = online.map((pc) => pc.id).join(',')
   const closed = filter === 'closed'
 
+  const latestLists = useRef(lists)
+  const turns = useRef(new Map<string, number>())
   const load = useCallback(
     async (computerId: string, force: boolean) => {
+      const which = closed ? 'closed' : 'open'
+      const key = `${computerId} ${which}`
+      const turn = (turns.current.get(key) ?? 0) + 1
+      turns.current.set(key, turn)
+      // A read a newer one replaced shows nothing more.
+      const stopped = () => turns.current.get(key) !== turn
+      const show = (next: RepositoryPullRequests[]) => {
+        if (stopped()) return
+        latestLists.current = {
+          ...latestLists.current,
+          [computerId]: { ...latestLists.current[computerId], [which]: next },
+        }
+        setLists(latestLists.current)
+      }
       try {
-        const next = await store.invoke(computerId, 'forge.allPullRequests', closed, force)
+        const next = await followPullRequestLists({
+          kept: latestLists.current[computerId]?.[which],
+          show,
+          stopped,
+          part: (after) =>
+            store.invoke(computerId, 'forge.allPullRequestsPart', closed, force && after === null, after),
+          whole: () => store.invoke(computerId, 'forge.allPullRequests', closed, force),
+        })
+        if (stopped()) return
         pullRequestCopy.keep(computerId, 'forge.allPullRequests', next, closed, false)
-        setLists((all) => ({ ...all, [computerId]: { ...all[computerId], [closed ? 'closed' : 'open']: next } }))
+        show(next)
         setFailed(({ [computerId]: _gone, ...rest }) => rest)
       } catch (error) {
+        if (stopped()) return
+        const partial = latestLists.current[computerId]?.[which]
+        if (partial) show(settledPullRequestLists(partial))
         // An offline host keeps what it last gave and says why.
         setFailed((all) => ({ ...all, [computerId]: error instanceof Error ? error.message : String(error) }))
       }
@@ -200,13 +231,18 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // Load more reads past each repository's first page; the pages read stay through a refresh.
   const readPages = (host: string, requests: PullRequestPageRequest[]) =>
     store.invoke(host, 'forge.pullRequestPage', requests)
+  const shown = useShownWrites()
   const openPages = usePullRequestPages(
-    Object.fromEntries(Object.entries(lists).map(([host, entry]) => [host, entry.open])),
+    Object.fromEntries(
+      Object.entries(lists).map(([host, entry]) => [host, entry.open && listsWithWrites(entry.open, shown, host)]),
+    ),
     false,
     readPages,
   )
   const closedPages = usePullRequestPages(
-    Object.fromEntries(Object.entries(lists).map(([host, entry]) => [host, entry.closed])),
+    Object.fromEntries(
+      Object.entries(lists).map(([host, entry]) => [host, entry.closed && listsWithWrites(entry.closed, shown, host)]),
+    ),
     true,
     readPages,
   )
@@ -292,8 +328,10 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   )
   const failedOnline = Object.fromEntries(Object.entries(failed).filter(([id]) => online.some((pc) => pc.id === id)))
   // Only a page with nothing kept waits on a spinner; kept lists show while every host reads again.
+  const reading = [...new Set(shownRepositories.filter((item) => item.reading).map((item) => item.repoName))]
   const waiting =
-    !Object.values(lists).some((entry) => entry[closed ? 'closed' : 'open']) && online.some((pc) => !failed[pc.id])
+    (!Object.values(lists).some((entry) => entry[closed ? 'closed' : 'open']) && online.some((pc) => !failed[pc.id])) ||
+    (!rows.length && reading.length > 0)
   const anyReachable = repositories.some((item) => item.availability === 'ready' && !item.error)
 
   // Every pull request opens in full here, as on the desktop; one from a repository in no project is read and acted
@@ -536,16 +574,21 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     estimatedItemSize: 60,
     keyboardShouldPersistTaps: 'handled' as const,
     ListEmptyComponent: empty,
-    ListFooterComponent: !waiting ? (
-      <LoadMoreRow
-        label={say('Load more pull requests')}
-        more={moreToLoad}
-        loading={pages.loading}
-        error={pages.error}
-        notes={cappedNotes}
-        onLoadMore={() => void pages.loadMore()}
-      />
-    ) : null,
+    ListFooterComponent: (
+      <>
+        {waiting ? null : (
+          <LoadMoreRow
+            label={say('Load more pull requests')}
+            more={moreToLoad}
+            loading={pages.loading}
+            error={pages.error}
+            notes={cappedNotes}
+            onLoadMore={() => void pages.loadMore()}
+          />
+        )}
+        <StillReading names={reading} />
+      </>
+    ),
     refreshControl,
   }
   const sheets = (

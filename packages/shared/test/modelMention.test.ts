@@ -8,6 +8,7 @@ it('tells a model handle from a file name, though both can have a dot', () => {
   expect(modelMentionProvider('gpt-5.6-sol')).toBe('codex')
   expect(modelMentionProvider('o3')).toBe('codex')
   expect(modelMentionProvider('gemini-3-pro')).toBe('antigravity')
+  expect(modelMentionProvider('grok-4.7')).toBe('cursor')
   expect(modelMentionProvider('gpt.ts')).toBeNull()
   expect(modelMentionProvider('src/opus-5.5')).toBeNull()
   expect(modelMentionProvider('notes.md')).toBeNull()

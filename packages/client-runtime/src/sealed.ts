@@ -2,8 +2,13 @@
 // a secure random source; the socket and the few HTTP requests a device makes then travel inside, and nothing of them,
 // the token included, is readable on the way. There is no falling back: a host whose key a device holds is only ever
 // spoken to sealed, so whoever carries the connection cannot talk a device out of it.
+//
+// Nor out of version 2, which a host from before it closes the connection on, as anyone in between could. So a device
+// whose version 2 was cut off asks the host itself, in a version 1 channel that carries nothing private: only the holder
+// of the host's key can answer, and every host that speaks version 2 says so in its answers. Version 1 is used only
+// after a host's own answer did not.
 import { AUTH_SCHEME, MAX_REQUEST_BYTES, PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
-import { inflateFrame, SEALED_DEFLATE, SEALED_PATH, sealedDevice, type SealedChannel } from '@ramu/shared/sealed'
+import { messageJoiner, SEALED_PATH, sealedDevice, type SealedChannel, type SealedVersion } from '@ramu/shared/sealed'
 import type { SocketFactory } from './socket'
 
 /** A WebSocket that carries bytes, as each platform opens one. */
@@ -29,6 +34,8 @@ interface Opening {
 }
 
 interface Answer {
+  /** The newest version the host speaks; absent from a host that knows only version 1. */
+  sealed?: number
   status: number
   headers?: Record<string, string>
   body?: string
@@ -45,51 +52,174 @@ function split(url: string): { sealed: string; path: string } {
   return { sealed: `${scheme!.replace('http', 'ws')}://${host}${SEALED_PATH}`, path: rest || '/' }
 }
 
-/** Opens the channel, says `asked`, and hands each frame that answers to `receive`. */
+interface Handlers {
+  answer(answer: Answer): void
+  frame(kind: number, payload: Uint8Array): void
+  /** `cut`: the connection opened and ended before the host answered the hello. */
+  closed(info: { status?: number; code?: string }, cut: boolean): void
+}
+
+/** Opens one channel in one version, says `asked`, and hands each frame that answers to `receive`. */
+function open(
+  sealed: string,
+  hostKey: string,
+  device: SealedDevice,
+  version: SealedVersion,
+  asked: Opening,
+  handlers: Handlers,
+) {
+  const exchange = sealedDevice(hostKey, device.random, version)
+  let channel: SealedChannel | null = null
+  let opened = false
+  let answered = false
+  let failed: string | undefined
+  /** Set once this side ends the connection. A phone still hands over what arrives until the close is through. */
+  let over = false
+  const end = () => {
+    over = true
+    socket.close()
+  }
+  const socket = device.sockets(sealed, {
+    onopen: () => {
+      opened = true
+      socket.send(exchange.hello)
+    },
+    onbytes: (bytes) => {
+      if (over) return
+      let frame: { kind: number; payload: Uint8Array }
+      let answer: Answer | null = null
+      try {
+        if (!channel) {
+          channel = exchange.finish(bytes)
+          socket.send(channel.seal(encode(JSON.stringify({ ...asked, inflate: true, parts: true }))))
+          return
+        }
+        frame = channel.open(bytes)
+        if (!answered) answer = JSON.parse(decode(frame.payload)) as Answer
+      } catch {
+        // Not the host this device knows, or something changed on the way.
+        failed = 'ESEALED'
+        end()
+        return
+      }
+      try {
+        if (!answer) return handlers.frame(frame.kind, frame.payload)
+        answered = true
+        handlers.answer(answer)
+      } catch {
+        // The app failed on a frame: this connection ends, as any lost one does, and nothing calls it tampering.
+        end()
+      }
+    },
+    onclose: (info) => handlers.closed(failed ? { code: failed } : info, opened && !channel && !failed),
+  })
+  return {
+    send: (text: string) => {
+      if (channel) socket.send(channel.seal(encode(text)))
+    },
+    close: end,
+  }
+}
+
+/** How long a host that proved it knows only version 1 is read from in it straight away. */
+const OLDER_HOST_MS = 10 * 60_000
+/** Those hosts by key, with when they last proved it. A restart of this app asks again. */
+const olderHosts = new Map<string, number>()
+
+const speaksV2 = (answer: Answer) => typeof answer.sealed === 'number' && answer.sealed >= 2
+
+/** `open` in the version the host speaks: version 2, unless the host itself showed it knows only version 1. */
 function connect(
   url: string,
   hostKey: string,
   device: SealedDevice,
   asked: Omit<Opening, 'path'>,
   handlers: {
-    answer(answer: Answer): void
-    frame(kind: number, payload: Uint8Array): void
-    closed(info: { status?: number; code?: string }): void
+    answer: Handlers['answer']
+    frame: Handlers['frame']
+    closed(info: Parameters<Handlers['closed']>[0]): void
   },
 ) {
   const { sealed, path } = split(url)
-  const exchange = sealedDevice(hostKey, device.random)
-  let channel: SealedChannel | null = null
-  let answered = false
-  let failed: string | undefined
-  const socket = device.sockets(sealed, {
-    onopen: () => socket.send(exchange.hello),
-    onbytes: (bytes) => {
-      try {
-        if (!channel) {
-          channel = exchange.finish(bytes)
-          socket.send(channel.seal(encode(JSON.stringify({ ...asked, path, inflate: true }))))
-          return
-        }
-        const { kind, payload } = channel.open(bytes)
-        if (answered) handlers.frame(kind, payload)
-        else {
-          answered = true
-          handlers.answer(JSON.parse(decode(payload)) as Answer)
-        }
-      } catch {
-        // Not the host this device knows, or something changed on the way.
-        failed = 'ESEALED'
-        socket.close()
-      }
-    },
-    onclose: (info) => handlers.closed(failed ? { code: failed } : info),
-  })
+  let current: ReturnType<typeof open> | null = null
+  let ended = false
+  /** Each try replaces the one before; what a replaced one still says is ignored. */
+  const start = (version: SealedVersion, asking: Opening, steps: Handlers) => {
+    if (ended) return
+    let mine: ReturnType<typeof open> | null = null
+    const live = () => !mine || current === mine
+    mine = open(sealed, hostKey, device, version, asking, {
+      answer: (answer) => live() && steps.answer(answer),
+      frame: (kind, payload) => live() && steps.frame(kind, payload),
+      closed: (info, cut) => live() && steps.closed(info, cut),
+    })
+    current = mine
+  }
+  const finish = (info: { status?: number; code?: string }) => {
+    ended = true
+    handlers.closed(info)
+  }
+  const v2 = (mayAsk: boolean) =>
+    start(
+      2,
+      { ...asked, path },
+      {
+        ...handlers,
+        closed: (info, cut) => {
+          if (!cut || ended) finish(info)
+          else if (mayAsk) ask()
+          // The host speaks version 2, yet it never gets through: something on the way stops it.
+          else finish({ code: 'ESEALED' })
+        },
+      },
+    )
+  const ask = () =>
+    start(
+      1,
+      { method: 'GET', path: '/health', headers: {} },
+      {
+        answer: (answer) => {
+          const before = current
+          if (speaksV2(answer)) v2(false)
+          else {
+            olderHosts.set(hostKey, Date.now())
+            v1()
+          }
+          before?.close()
+        },
+        frame: () => {},
+        closed: finish,
+      },
+    )
+  const v1 = () =>
+    start(
+      1,
+      { ...asked, path },
+      {
+        ...handlers,
+        answer: (answer) => {
+          if (speaksV2(answer)) olderHosts.delete(hostKey)
+          if (!speaksV2(answer) || answer.status !== 101) return handlers.answer(answer)
+          // The host was updated since it showed its age, and a socket would go on in version 1: it ends here, and the
+          // caller connects again, with a fresh proof of its device key.
+          const before = current
+          current = null
+          before?.close()
+          finish({})
+        },
+        closed: finish,
+      },
+    )
+  // A change hands over a code or a new token, so the host's age is asked again each time.
+  const older = asked.method === 'GET' && Date.now() - (olderHosts.get(hostKey) ?? -Infinity) < OLDER_HOST_MS
+  if (older) v1()
+  else v2(true)
   return {
-    send: (text: string) => {
-      if (channel) socket.send(channel.seal(encode(text)))
+    send: (text: string) => current?.send(text),
+    close: () => {
+      ended = true
+      current?.close()
     },
-    close: () => socket.close(),
   }
 }
 
@@ -97,6 +227,7 @@ function connect(
 export function sealedSocketFactory(hostKey: string, device: SealedDevice): SocketFactory {
   return (url, headers, handlers) => {
     let status: number | undefined
+    const join = messageJoiner(MAX_REQUEST_BYTES)
     const socket = connect(
       url,
       hostKey,
@@ -108,8 +239,16 @@ export function sealedSocketFactory(hostKey: string, device: SealedDevice): Sock
           status = answer.status
           socket.close()
         },
-        frame: (kind, payload) =>
-          handlers.onmessage(decode(kind === SEALED_DEFLATE ? inflateFrame(payload, MAX_REQUEST_BYTES) : payload)),
+        frame: (kind, payload) => {
+          let text: string | null
+          try {
+            const message = join(kind, payload)
+            text = message && decode(message)
+          } catch {
+            return socket.close()
+          }
+          if (text !== null) handlers.onmessage(text)
+        },
         closed: (info) => handlers.onclose(status ? { status } : info),
       },
     )
@@ -170,8 +309,13 @@ export function sealedRequest(
           resolve({ status: answer.status, headers: answer.headers ?? {}, body: answer.body ?? '' })
         },
         frame: () => {},
-        closed: () => {
-          if (!done) fail('The host closed the sealed connection')
+        closed: ({ code }) => {
+          if (done) return
+          fail(
+            code === 'ESEALED'
+              ? 'The encrypted connection to the host was changed or blocked on the way. Try another network.'
+              : 'The host closed the sealed connection',
+          )
         },
       },
     )

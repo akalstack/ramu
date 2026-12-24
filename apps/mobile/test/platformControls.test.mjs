@@ -89,6 +89,7 @@ import * as explorerDrafts from '../src/runtime/composerDrafts.ts'
 import * as routingChoices from '../src/runtime/routingChoices.ts'
 import * as localCommitStorage from '../src/storage/localCommit.ts'
 import * as fileContextKeys from '../../../packages/shared/src/chat/fileContext.ts'
+import * as formatSizes from '../../../packages/shared/src/formatSize.ts'
 import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.ts'
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
@@ -563,6 +564,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/otherHostTargets')) return otherHostTargets
       if (id.endsWith('/correlationId')) return correlation
       if (id === '@ramu/shared/chat/fileContext') return fileContextKeys
+      if (id === '@ramu/shared/formatSize') return formatSizes
       if (id === '@ramu/shared/chat/replyPreview' || id === './replyPreview') return replyPreviews
       // A work row's icon, title and tag are the rules both apps share, used as they are.
       if (id === '@ramu/shared/chat/workRow') return sharedModule('chat/workRow')
@@ -5089,6 +5091,11 @@ for (const scenario of ['offline', 'missing', 'available', 'changed-owner']) {
     }
     const render = () => hooks.render(() => Composer(props))
     let tree = render()
+    // The file's chip carries its size, and the room around the words is outside what scrolls, in whole lines.
+    assert.match(nodes(tree).find((node) => node.props?.label === 'shot.png').props.note, /^4 ?(B|byte)/)
+    const field = find(tree, 'TextInput').props.style
+    assert.deepEqual([field.paddingTop, field.paddingBottom, field.marginVertical], [0, 0, 6])
+    assert.equal(field.maxHeight % field.lineHeight, 0)
     let nativeClears = 0
     find(tree, 'TextInput').props.ref.current = {
       clear() {
@@ -5674,6 +5681,8 @@ for (const ambiguous of [false, true]) {
         },
         readOutbox: () => null,
         writeOutbox() {},
+        onOtherTab: () => () => {},
+        oneTabAtATime: (_name, work) => work(),
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -9170,6 +9179,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
     'chat/threadReports',
     'chat/threadRow',
     'chat/threadRowView',
+    'pullRequestCreation',
     'workspace/followTargets',
   ])
     real[`@ramu/shared/${path}`] = realSharedModule(path)
@@ -9209,6 +9219,8 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       '../i18n': { useSay: () => (text) => text },
       '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
       '../runtime/accountNames': { useAccountLabel: () => () => '' },
+      '../runtime/pullRequestCreations': { usePullRequestCreations: () => [[], () => {}] },
+      './CreatePullRequest': { CreatePullRequest: 'CreatePullRequest' },
       './ui': { T: 'T', tap() {} },
       './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({ place: {} }) },
       './TranscriptRow': {
@@ -10086,6 +10098,7 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
           more: false,
           loadingMore: false,
           capped: [],
+          reading: [],
           loadMore: async () => {},
           ...issues,
           reload: async () => {},
@@ -10212,6 +10225,13 @@ for (const os of ['ios', 'android']) {
 }
 
 /** A shared module and what it imports beside it, as they are. */
+/** What a phone just did on a pull request, as the app keeps it, without React's subscription. */
+function writesShown() {
+  const shared = sharedModule('shownWrites')
+  const shownWrites = shared.shownWriteStore()
+  return { shared, runtime: { shownWrites, useShownWrites: () => shownWrites.all() } }
+}
+
 function sharedModule(path) {
   const url = new URL(`../../../packages/shared/src/${path}.ts`, import.meta.url)
   const module = { exports: {} }
@@ -10608,6 +10628,8 @@ for (const os of ['ios', 'android']) {
         writeLocal() {},
         readOutbox: () => null,
         writeOutbox() {},
+        onOtherTab: () => () => {},
+        oneTabAtATime: (_name, work) => work(),
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -10691,6 +10713,8 @@ for (const os of ['ios', 'android']) {
         writeLocal() {},
         readOutbox: () => null,
         writeOutbox() {},
+        onOtherTab: () => () => {},
+        oneTabAtATime: (_name, work) => work(),
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: (drafts) => written.push({ ...drafts }),
@@ -10740,6 +10764,8 @@ for (const os of ['ios', 'android']) {
         writeLocal() {},
         readOutbox: () => null,
         writeOutbox() {},
+        onOtherTab: () => () => {},
+        oneTabAtATime: (_name, work) => work(),
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -10800,6 +10826,8 @@ test('a chat’s first message carries the model picked for it to the agent it s
       writeLocal() {},
       readOutbox: () => null,
       writeOutbox() {},
+      onOtherTab: () => () => {},
+      oneTabAtATime: (_name, work) => work(),
       readSendJournal: () => [],
       readDrafts: () => null,
       writeDrafts: () => {},
@@ -10882,6 +10910,8 @@ for (const os of ['ios', 'android']) {
           writeLocal() {},
           readOutbox: () => null,
           writeOutbox() {},
+          onOtherTab: () => () => {},
+          oneTabAtATime: (_name, work) => work(),
           readSendJournal: () => [],
           readDrafts: () => null,
           writeDrafts: () => {},
@@ -10977,6 +11007,8 @@ for (const os of ['ios', 'android']) {
           writeLocal() {},
           readOutbox: () => null,
           writeOutbox() {},
+          onOtherTab: () => () => {},
+          oneTabAtATime: (_name, work) => work(),
           readSendJournal: () => [],
           readDrafts: () => null,
           writeDrafts: () => {},
@@ -12927,6 +12959,8 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
         writeLocal: async () => {},
         readOutbox: () => null,
         writeOutbox() {},
+        onOtherTab: () => () => {},
+        oneTabAtATime: (_name, work) => work(),
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -12948,7 +12982,10 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
         }
       })(),
       ...(client
-        ? { './deviceOs': { thisDeviceOs: () => null }, './deviceKey': { ensurePhoneProver: async () => null } }
+        ? {
+            './deviceOs': { thisDeviceOs: () => null, thisDeviceName: () => 'Phone' },
+            './deviceKey': { ensurePhoneProver: async () => null },
+          }
         : {}),
       './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
@@ -16623,6 +16660,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
     },
   ]
   let status = 'online'
+  const writes = writesShown()
   const { PullRequestList: Pulls } = load('components/PullRequestList.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/pullRequests': pullRequests,
@@ -16631,6 +16669,8 @@ test('every pull request row opens in full on the phone, a repository in no proj
     '@ramu/shared/pullRequestViews': sharedModule('pullRequestViews'),
     '@ramu/shared/pullRequestStacks': sharedModule('pullRequestStacks'),
     '../runtime/pullRequestList': list,
+    '@ramu/shared/shownWrites': writes.shared,
+    '../runtime/shownWrites': writes.runtime,
     '@ramu/shared/pullRequestPages': sharedModule('pullRequestPages'),
     '../runtime/pullRequestPages': {
       usePullRequestPages: (lists) => ({ repositories: lists, loading: false, error: null, loadMore: async () => {} }),
@@ -16783,11 +16823,14 @@ async function pullRequestScreen(given = {}) {
     updatedAt: 1000,
   }
   const keptList = { service: 'github', pullRequests: [prSummary], threads: {} }
+  const writes = writesShown()
   const PullRequestScreen = load(
     'app/chat/[id]/pull-request.tsx',
     'ios',
     {
       react: hooks.react,
+      '@ramu/shared/shownWrites': writes.shared,
+      '../../../runtime/shownWrites': writes.runtime,
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
@@ -17369,6 +17412,7 @@ test('the phone review offers each service’s own verdicts, Azure DevOps’s vo
   const threadHooks = hookHarness()
   const { ThreadReply } = load('components/ThreadReply.tsx', 'ios', {
     react: threadHooks.react,
+    '../runtime/store': { useStore: () => ({ drafts: {}, setDraft() {} }) },
     '../i18n': { useSay: () => english },
     './PullRequestComments': { CommentField: 'CommentField' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },

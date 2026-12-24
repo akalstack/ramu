@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createElement, Fragment } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChatGoal } from '@ramu/shared/types'
@@ -205,6 +205,19 @@ it('folds the sources to their count, with the way to add one inside', async () 
   expect(text('sources')).toBe('Sources · 2')
   fireEvent.click(screen.getByRole('button', { name: /^Sources/ }))
   expect(text('sources')).toBe('Sources · 2Linear3Figma2Add a source')
+})
+
+it('sets every row in the size of the controls, a step under the conversation', async () => {
+  everything()
+  await show(goal(), true)
+  for (const name of [/^View all.*4$/, /^View all.*done$/, /^Sources/])
+    fireEvent.click(screen.getByRole('button', { name }))
+  const card = document.querySelector('aside')!
+  for (const words of ['Labels print', '1 of 2', 'pull-request-views', '#241 Tidy', 'Page 1', 'Finished', 'Linear']) {
+    const row = within(card).getByText(words).closest('.h-8')
+    expect(row?.classList.contains('text-control'), words).toBe(true)
+  }
+  expect(card.innerHTML).not.toMatch(/--font-chat|text-chat|text-body/)
 })
 
 it('keeps a paused goal in its place with its state', async () => {

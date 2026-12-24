@@ -446,7 +446,6 @@ export function ContinueOnHostDialog({
             <Attachments
               files={files.map((file) => file.attachment)}
               size="small"
-              names
               onRemove={(id) => setFiles((current) => current.filter((file) => file.attachment.id !== id))}
             />
           )}

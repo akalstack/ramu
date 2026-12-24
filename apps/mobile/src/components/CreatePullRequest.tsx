@@ -2,6 +2,10 @@ import { Spinner } from './Spinner'
 import { useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { PullRequestInput } from '@ramu/shared/types'
+import { creationFor, dialogInput } from '@ramu/shared/pullRequestCreation'
+import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
+import { followCreation } from '../runtime/followPullRequestCreation'
+import { plainErrorText } from '../runtime/plainError'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -59,19 +63,32 @@ export function CreatePullRequest({
     setError(null)
     setPicks({ reviewers: [], assignees: [], labels: [], milestone: null })
     setPicking(null)
-    store.invoke(computerId, 'forge.pullRequestDraft', taskId, repoId).then(
-      (draft) => {
-        if (!cancelled)
-          setInput({
-            title: draft.title,
-            body: draft.body,
-            base: draft.base,
-            draft: false,
-            ...(draft.branch ? { branch: draft.branch } : {}),
-          })
+    // What a failed try was asked with comes back, from this phone or any other device, so nothing typed is lost.
+    const kept = store.invoke(computerId, 'forge.pullRequestCreations').then(
+      (creations) => {
+        const found = creationFor(creations, taskId, repoId)
+        return found?.state === 'failed' ? found.input : undefined
       },
-      (reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
+      () => undefined,
+    )
+    const restore = (input: PullRequestInput, typed: PullRequestInput | undefined) => {
+      setInput(input)
+      setPicks({
+        reviewers: typed?.reviewers ?? [],
+        assignees: typed?.assignees ?? [],
+        labels: typed?.labels ?? [],
+        milestone: typed?.milestone ?? null,
+      })
+    }
+    void Promise.all([store.invoke(computerId, 'forge.pullRequestDraft', taskId, repoId), kept]).then(
+      ([draft, typed]) => {
+        if (!cancelled) restore(dialogInput(draft, typed), typed)
+      },
+      async (reason: unknown) => {
+        const typed = await kept
+        if (cancelled) return
+        if (typed) restore(typed, typed)
+        setError(plainErrorText(reason instanceof Error ? reason.message : String(reason), say))
       },
     )
     return () => {
@@ -79,24 +96,39 @@ export function CreatePullRequest({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drafts again each time the sheet opens
   }, [open, computerId, taskId, repoId])
+  const failure = (reason: unknown) => plainErrorText(reason instanceof Error ? reason.message : String(reason), say)
+  // The host answers at once and goes on by itself, so the sheet closes and the phone is free.
   const create = async () => {
     if (!input || busy) return
     setBusy(true)
     setError(null)
+    const request: PullRequestInput = {
+      title: input.title,
+      body: input.body,
+      base: input.base,
+      draft: input.draft,
+      ...(input.branch !== undefined ? { branch: input.branch } : {}),
+      ...(input.head ? { head: input.head } : {}),
+      ...(input.from ? { from: input.from } : {}),
+      ...(picks.reviewers.length ? { reviewers: picks.reviewers } : {}),
+      ...(picks.assignees.length ? { assignees: picks.assignees } : {}),
+      ...(picks.labels.length ? { labels: picks.labels } : {}),
+      ...(picks.milestone ? { milestone: picks.milestone } : {}),
+    }
     try {
-      const status = await store.invoke(computerId, 'forge.createPullRequest', taskId, repoId, {
-        ...input,
-        ...(picks.reviewers.length ? { reviewers: picks.reviewers } : {}),
-        ...(picks.assignees.length ? { assignees: picks.assignees } : {}),
-        ...(picks.labels.length ? { labels: picks.labels } : {}),
-        ...(picks.milestone ? { milestone: picks.milestone } : {}),
-      })
-      // The pull request is open either way; what the service refused can be set again from its page.
-      if (status.setupError)
-        Alert.alert(say('Pull request created'), say('The pull request is open, but: {0}', { 0: status.setupError }))
+      try {
+        const creation = await store.invoke(computerId, 'forge.startPullRequest', taskId, repoId, request)
+        followCreation(store, computerId, creation.id, say)
+      } catch (reason) {
+        if (!isUnknownMethodError(reason)) throw reason
+        // A host from before it could go on by itself: the sheet stays until the pull request is open.
+        const status = await store.invoke(computerId, 'forge.createPullRequest', taskId, repoId, request)
+        if (status.setupError)
+          Alert.alert(say('Pull request created'), say('The pull request is open, but: {0}', { 0: status.setupError }))
+      }
       onCreated()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason))
+      setError(failure(reason))
     } finally {
       setBusy(false)
     }
@@ -207,7 +239,12 @@ export function CreatePullRequest({
         {error ? <T tone="bad">{error}</T> : null}
         <Button
           title={busy ? say('Creating…') : say('Create pull request')}
-          disabled={busy || !input || !input.title.trim() || (input.branch !== undefined && !input.branch.trim())}
+          disabled={
+            busy ||
+            !input ||
+            !input.title.trim() ||
+            (input.branch !== undefined && (!input.branch.trim() || input.branch.trim() === input.base))
+          }
           onPress={() => void create()}
         />
       </View>

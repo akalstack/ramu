@@ -1,6 +1,6 @@
 import { createElement, memo, useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Task } from '@ramu/shared/types'
+import { NO_PROJECT, type Task } from '@ramu/shared/types'
 import { mountFake } from './fakeDom'
 
 // The host's store as the rows read it: `useRowSelect` follows it as the real hook follows the published store.
@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   store: null as null | Record<string, unknown>,
   listeners: new Set<() => void>(),
   renders: new Map<string, number>(),
+  card: {} as { projectName?: string },
 }))
 const publish = (store: Record<string, unknown>) => {
   state.store = store
@@ -52,7 +53,12 @@ vi.mock('@/components/ui/hover-card', () => ({
   HoverCard: ({ children }: { children: ReactNode }) => children,
   HoverCardTrigger: ({ children }: { children: ReactNode }) => children,
 }))
-vi.mock('../src/sidebar/projects/ThreadHoverCard', () => ({ ThreadHoverCard: () => null }))
+vi.mock('../src/sidebar/projects/ThreadHoverCard', () => ({
+  ThreadHoverCard: (props: { projectName?: string }) => {
+    state.card = props
+    return null
+  },
+}))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
   useStateIconIsPullRequest: () => false,
   TaskEnd: ({ children }: { children: ReactNode | ((time: ReactNode) => ReactNode) }) =>
@@ -159,4 +165,16 @@ it('keeps a thread that reads the same, and never takes an older read over a new
   expect(renamed[1]).toBe(held[1])
   // A thread the host no longer lists leaves the list.
   expect(keepNewerTasks(renamed, [thread(2, 8)])).toEqual([held[1]])
+})
+
+it("gives the hover card the project's name, and none for a thread outside any project", () => {
+  const cardProject = (task: Task, projectName: string) => {
+    publish(storeOf([task]))
+    const dom = mountFake()
+    dom.render(createElement(TaskRow, { task, projectName, wide: true }))
+    dom.unmount()
+    return state.card.projectName
+  }
+  expect(cardProject({ ...thread(1, 1), projectId: 'ramu' }, 'Ramu')).toBe('Ramu')
+  expect(cardProject({ ...thread(1, 1), projectId: NO_PROJECT }, 'No project')).toBeUndefined()
 })

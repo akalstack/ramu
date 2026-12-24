@@ -254,6 +254,9 @@ describe('pull request drafts', () => {
       base: 'main',
       branch: null,
       issue,
+      // What the draft was written from, so what opens is what was shown.
+      head: expect.stringMatching(/^[a-f0-9]{40}$/),
+      from: expect.any(String),
     })
   })
 
