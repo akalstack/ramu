@@ -1322,6 +1322,7 @@ export const AgentView = memo(function AgentView({
     stick.current = true
     resume()
   })
+  const onContinue = useHandler(() => setConfirmContinue(true))
   const waitingOn = useMemo(() => {
     const list = allTasks
       .filter(holdsTurn)
@@ -1383,6 +1384,7 @@ export const AgentView = memo(function AgentView({
     onReviewAccess,
     // While a usage limit holds the thread, the tray above the composer owns trying again; a second button here would race it.
     onRetry: viewOnly || providerWait || hostOffline ? undefined : onRetry,
+    onContinue: viewOnly || hostOffline || !session || session.parentId ? undefined : onContinue,
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : onEditMessage,
     canFork: !viewOnly && !hostOffline && !!session && !session.parentId,

@@ -80,6 +80,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That didn’t work': 'Tidak berhasil',
   'This model isn’t available': 'Model ini tidak tersedia',
   'Model not changed': 'Model tidak diganti',
+  'Message too large': 'Pesan terlalu besar',
   'Summarize the conversation to free up context': 'Ringkas percakapan untuk mengosongkan konteks',
   'Sign-in needed': 'Perlu masuk',
   'A login is turned off': 'Akun masuk dimatikan',

@@ -184,6 +184,7 @@ function TranscriptBlock({
             readOnly={ctx.readOnly}
             repeats={b.repeats}
             onRetry={!ctx.busyAgent && !ctx.needsInput && !movedOn(index, ctx.blocks) ? ctx.onRetry : undefined}
+            onContinue={ctx.onContinue}
           />
         ))}
     </div>

@@ -824,6 +824,15 @@ export class SessionStore {
     ).count
   }
 
+  /** How many stored events come up to event `seq`: its position once older rows were cleared and numbers have gaps. */
+  eventsUpTo(id: string, seq: number): number {
+    return (
+      this.db.prepare('SELECT count(*) AS count FROM agent_events WHERE session_id = ? AND seq <= ?').get(id, seq) as {
+        count: number
+      }
+    ).count
+  }
+
   /** The number of the newest event, for telling whether a transcript grew: a seek, where `eventCount` reads every row. */
   lastSeq(id: string): number {
     const row = this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(id)
