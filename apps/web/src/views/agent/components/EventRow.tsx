@@ -201,7 +201,7 @@ export function EventRow({
     case 'pull-request-writes':
       return <PullRequestWritesCard cardId={e.cardId} />
     case 'review-draft':
-      return <ReviewDraftCard url={e.url} number={e.number} drafts={e.drafts} />
+      return <ReviewDraftCard taskId={taskId} url={e.url} number={e.number} drafts={e.drafts} />
     case 'test-device-wait':
       return null
     case 'recording':
