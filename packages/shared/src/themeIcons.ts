@@ -194,6 +194,7 @@ export const THEMEABLE_ICONS = [
   'MessageSquareShare',
   'MessageSquareText',
   'MessagesSquare',
+  'MessagesSquarePlus',
   'Mic',
   'Milestone',
   'Minimize2',

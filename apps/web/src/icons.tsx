@@ -269,10 +269,31 @@ import {
   X as BaseX,
   XCircle as BaseXCircle,
   Zap as BaseZap,
+  createLucideIcon,
 } from 'lucide-react'
 import { themed } from './theme/ThemedIcon'
 
 export type { LucideIcon } from 'lucide-react'
+
+/** A new thread: the icon set has no MessagesSquare with a plus, so this is its MessagesSquare with one in the free corner. */
+const BaseMessagesSquarePlus = createLucideIcon('messages-square-plus', [
+  [
+    'path',
+    {
+      d: 'M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
+      key: 'back',
+    },
+  ],
+  [
+    'path',
+    {
+      d: 'M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1',
+      key: 'front',
+    },
+  ],
+  ['path', { d: 'M21 2v4', key: 'plus-v' }],
+  ['path', { d: 'M19 4h4', key: 'plus-h' }],
+])
 
 export const AlertTriangle = themed('TriangleAlert', BaseAlertTriangle)
 export const AppWindow = themed('AppWindow', BaseAppWindow)
@@ -436,6 +457,7 @@ export const MessageSquareReply = themed('MessageSquareReply', BaseMessageSquare
 export const MessageSquareShare = themed('MessageSquareShare', BaseMessageSquareShare)
 export const MessageSquareText = themed('MessageSquareText', BaseMessageSquareText)
 export const MessagesSquare = themed('MessagesSquare', BaseMessagesSquare)
+export const MessagesSquarePlus = themed('MessagesSquarePlus', BaseMessagesSquarePlus)
 export const Mic = themed('Mic', BaseMic)
 export const Minimize2 = themed('Minimize2', BaseMinimize2)
 export const Minus = themed('Minus', BaseMinus)
