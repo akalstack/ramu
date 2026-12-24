@@ -21,6 +21,8 @@ interface MoreActionHandlers {
   onUpdate?: () => void
   onRevert?: () => void
   onReopen?: () => void
+  /** Shows it on the Pull requests page, where it is not there already. */
+  onOpenPage?: () => void
 }
 
 const PEOPLE: [PullRequestPickerKind, string][] = [
@@ -66,7 +68,11 @@ export function moreActions({
     ...entry('reopen', 'Reopen', on.onReopen, pr.state === 'closed'),
   ]
   const people = PEOPLE.flatMap(([kind, label]) => entry(kind, label, () => on.onPeople(kind), open && has(kind)))
-  const page = [...entry('copy-link', 'Copy link', on.onCopyLink), ...entry('refresh', 'Refresh', on.onRefresh)]
+  const page = [
+    ...entry('open-page', 'Open in Pull requests', on.onOpenPage),
+    ...entry('copy-link', 'Copy link', on.onCopyLink),
+    ...entry('refresh', 'Refresh', on.onRefresh),
+  ]
   const close: MenuEntry[] = open
     ? [{ key: 'close', label: t('Close pull request'), danger: true, onSelect: on.onClose }]
     : []

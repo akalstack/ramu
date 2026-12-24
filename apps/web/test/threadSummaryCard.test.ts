@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   viewOnly: false,
   openTask: vi.fn(),
   openView: vi.fn(),
+  showPullRequest: vi.fn(),
 }))
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
@@ -30,7 +31,7 @@ vi.mock('../src/workspace/workspace', () => ({
   },
 }))
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
-vi.mock('../src/git/PullRequestsPage', () => ({ showPullRequest: vi.fn() }))
+vi.mock('../src/git/PullRequestsPage', () => ({ showPullRequest: state.showPullRequest }))
 vi.mock('../src/git/CommitPushButton', () => ({
   CommitPushButton: () => (state.changes.count ? createElement('button', null, 'Commit & Push') : null),
 }))
@@ -111,6 +112,7 @@ beforeEach(() => {
   })
   state.openTask.mockReset()
   state.openView.mockReset()
+  state.showPullRequest.mockReset()
 })
 afterEach(cleanup)
 
@@ -175,6 +177,21 @@ it('says how many checks failed as the pull request’s one status, and any othe
   Object.assign(state.task.pullRequest as object, { stage: 'conflicts' })
   await show()
   expect(text('pull-request')).toBe('#241 TidyHas conflicts')
+})
+
+it('opens the thread’s pull request as a tab beside the conversation, not on the page', async () => {
+  everything()
+  await show()
+  fireEvent.click(screen.getByRole('button', { name: /#241 Tidy/ }))
+  expect(state.openView).toHaveBeenCalledWith('t', {
+    kind: 'pull-request',
+    repoId: 'r',
+    url: 'u',
+    number: 241,
+    title: 'Tidy',
+  })
+  expect(state.showPullRequest).not.toHaveBeenCalled()
+  expect(state.openTask).not.toHaveBeenCalled()
 })
 
 it('lists the latest three results of this thread, and the rest behind View all', async () => {

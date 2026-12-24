@@ -90,3 +90,8 @@ it('offers to take back the person’s standing verdict in the service’s words
   expect(labels('bitbucket', { ...approved, group: 'mine' })).not.toContain('Take back your approval')
   expect(labels('github', { viewerReview: { verdict: 'comment', current: true } }).join()).not.toContain('Take back')
 })
+
+it('offers the Pull requests page only where it is shown somewhere else', () => {
+  expect(labels('github')).not.toContain('Open in Pull requests')
+  expect(labels('github', {}, { onOpenPage() {} })).toContain('Open in Pull requests')
+})

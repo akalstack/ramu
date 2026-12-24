@@ -4950,6 +4950,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Merged and closed': 'Di-merge dan ditutup',
   'No open review threads.': 'Tidak ada thread review terbuka.',
   'Open in thread': 'Buka di thread',
+  'Open in Pull requests': 'Buka di Pull request',
   'Open on the hosting service': 'Buka di layanan hosting',
   'Open pull request': 'Buka pull request',
   'Pull request': 'Pull request',
