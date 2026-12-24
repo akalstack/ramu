@@ -59,6 +59,7 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
   restartEach,
@@ -1444,7 +1445,7 @@ export function withViewerReview(pr: PullRequestSummary, viewer: string | null):
 const viewerOf = (a: Access) =>
   gitlabApi<{ id?: number; username?: string }>({ ...a, origin: a.project.origin }, '/user').catch(() => null)
 
-export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
+export async function listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList> {
   const unavailable = (availability: ForgeAvailability): PullRequestList => ({
     availability,
     service: 'gitlab',
@@ -1482,15 +1483,17 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
         },
         'updated',
       )
-    return {
+    const listed: PullRequestList = {
       availability: 'ready',
       service: 'gitlab',
       viewer,
-      pullRequests: await mergeRequestRows(a, viewer, [...open, ...done]),
+      pullRequests: parsed([...open, ...done]),
       ...(openCursor || closedCursor
         ? { more: { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) } }
         : {}),
     }
+    options.onRows?.(listed)
+    return { ...listed, pullRequests: await mergeRequestRows(a, viewer, listed.pullRequests) }
   } catch (error) {
     if (error instanceof ForgeError && error.availability) return unavailable(error.availability)
     throw error
@@ -1500,13 +1503,10 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
 /** Merged and closed merge requests the first page of that list holds. */
 const CLOSED_PAGE = 30
 
-const mergeRequestRows = async (a: Access, viewer: string | null, raws: RawListMergeRequest[]) =>
-  (
-    await enrichOpen(
-      raws.map((raw) => parseListMergeRequest(raw, viewer)),
-      (pr) => mergeRequestDetails(a, pr.number, pr, viewer),
-    )
-  ).map((pr) => withViewerReview(pr, viewer))
+const mergeRequestRows = async (a: Access, viewer: string | null, rows: PullRequestSummary[]) =>
+  (await enrichOpen(rows, (pr) => mergeRequestDetails(a, pr.number, pr, viewer))).map((pr) =>
+    withViewerReview(pr, viewer),
+  )
 
 /**
  * The merge requests after `cursor`, newest change first: a fresh query up to the cursor's time, or the next page of
@@ -1542,14 +1542,9 @@ export async function pullRequestPage(
     },
     'updated',
   )
-  const wanted = new Set(next.rows.map((pr) => pr.number))
   return {
     viewer,
-    pullRequests: await mergeRequestRows(
-      a,
-      viewer,
-      kept.filter((raw) => wanted.has(raw.iid)),
-    ),
+    pullRequests: await mergeRequestRows(a, viewer, next.rows),
     cursor: next.cursor,
   }
 }

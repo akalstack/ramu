@@ -33,7 +33,7 @@ function pagerFor(host: string, includeClosed: boolean): Pager {
  * reads the pages reached again behind what is shown.
  */
 export function usePullRequestPages(
-  lists: readonly { host: { id: string }; query: { data?: RepositoryPullRequests[] } }[],
+  lists: readonly { host: { id: string }; data?: RepositoryPullRequests[] }[],
   includeClosed: boolean,
 ) {
   const hostKey = lists.map(({ host }) => host.id).join('\n')
@@ -47,22 +47,22 @@ export function usePullRequestPages(
     return () => stops.forEach((stop) => stop())
   }, [hostKey, includeClosed])
   // Each new first page reads the pages reached again; the same page asks nothing. Skip rebasing while a refresh
-  // returned repository errors (such as a rate limit) so extra pages are not re-requested into the same limit.
+  // returned repository errors (such as a rate limit) so extra pages are not re-requested into the same limit, and
+  // while repositories are still being read.
   useEffect(() => {
-    lists.forEach(({ query }, index) => {
-      if (query.data && !query.data.some((repo) => repo.error)) void listed[index]!.rebase(query.data)
+    lists.forEach(({ data }, index) => {
+      if (data && !data.some((repo) => repo.error || repo.reading)) void listed[index]!.rebase(data)
     })
   })
   const states = listed.map((pager) => pager.getState())
   const state = pageState(includeClosed)
   return {
     /** Each host's repositories with what Load more added, in the order of `lists`. */
-    repositories: lists.map(({ query }, index) =>
-      query.data ? withMorePullRequests(query.data, states[index]!.extra, state) : undefined,
+    repositories: lists.map(({ data }, index) =>
+      data ? withMorePullRequests(data, states[index]!.extra, state) : undefined,
     ),
     loading: states.some((entry) => entry.loading),
     error: states.find((entry) => entry.error)?.error ?? null,
-    loadMore: () =>
-      Promise.all(lists.map(({ query }, index) => (query.data ? listed[index]!.more(query.data) : Promise.resolve()))),
+    loadMore: () => Promise.all(lists.map(({ data }, index) => (data ? listed[index]!.more(data) : Promise.resolve()))),
   }
 }

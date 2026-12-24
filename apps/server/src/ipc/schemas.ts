@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 /** Validation primitives shared by every handler group. */
 export const id = z.string().min(1).max(100)
+/** Where a list that arrives in parts continues: the read's id and how far it was followed. */
+export const partId = z.string().regex(/^[0-9a-f-]{36}:\d{1,15}$/)
 export const relPath = z.string().max(4096)
 export const text = z.string().max(1_000_000)
 /** A Git object id (SHA-1 or SHA-256), as a commit, stash or blob reference. */

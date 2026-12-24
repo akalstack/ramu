@@ -10089,6 +10089,7 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
           more: false,
           loadingMore: false,
           capped: [],
+          reading: [],
           loadMore: async () => {},
           ...issues,
           reload: async () => {},
@@ -10215,6 +10216,13 @@ for (const os of ['ios', 'android']) {
 }
 
 /** A shared module and what it imports beside it, as they are. */
+/** What a phone just did on a pull request, as the app keeps it, without React's subscription. */
+function writesShown() {
+  const shared = sharedModule('shownWrites')
+  const shownWrites = shared.shownWriteStore()
+  return { shared, runtime: { shownWrites, useShownWrites: () => shownWrites.all() } }
+}
+
 function sharedModule(path) {
   const url = new URL(`../../../packages/shared/src/${path}.ts`, import.meta.url)
   const module = { exports: {} }
@@ -16626,6 +16634,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
     },
   ]
   let status = 'online'
+  const writes = writesShown()
   const { PullRequestList: Pulls } = load('components/PullRequestList.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/pullRequests': pullRequests,
@@ -16634,6 +16643,8 @@ test('every pull request row opens in full on the phone, a repository in no proj
     '@ramu/shared/pullRequestViews': sharedModule('pullRequestViews'),
     '@ramu/shared/pullRequestStacks': sharedModule('pullRequestStacks'),
     '../runtime/pullRequestList': list,
+    '@ramu/shared/shownWrites': writes.shared,
+    '../runtime/shownWrites': writes.runtime,
     '@ramu/shared/pullRequestPages': sharedModule('pullRequestPages'),
     '../runtime/pullRequestPages': {
       usePullRequestPages: (lists) => ({ repositories: lists, loading: false, error: null, loadMore: async () => {} }),
@@ -16786,11 +16797,14 @@ async function pullRequestScreen(given = {}) {
     updatedAt: 1000,
   }
   const keptList = { service: 'github', pullRequests: [prSummary], threads: {} }
+  const writes = writesShown()
   const PullRequestScreen = load(
     'app/chat/[id]/pull-request.tsx',
     'ios',
     {
       react: hooks.react,
+      '@ramu/shared/shownWrites': writes.shared,
+      '../../../runtime/shownWrites': writes.runtime,
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
@@ -17372,6 +17386,7 @@ test('the phone review offers each service’s own verdicts, Azure DevOps’s vo
   const threadHooks = hookHarness()
   const { ThreadReply } = load('components/ThreadReply.tsx', 'ios', {
     react: threadHooks.react,
+    '../runtime/store': { useStore: () => ({ drafts: {}, setDraft() {} }) },
     '../i18n': { useSay: () => english },
     './PullRequestComments': { CommentField: 'CommentField' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },

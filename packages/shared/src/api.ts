@@ -2264,6 +2264,15 @@ export interface RamuMethods extends ArtifactMethods {
    * reachable from two projects is listed once, under the first.
    */
   'forge.allPullRequests'(includeClosed: boolean, force: boolean): import('./types').RepositoryPullRequests[]
+  /**
+   * The same page in parts as each repository answers, so a slow one holds up no other: ask first with `after` null,
+   * then with each part's `next` until it is null.
+   */
+  'forge.allPullRequestsPart'(
+    includeClosed: boolean,
+    force: boolean,
+    after: string | null,
+  ): import('./types').PullRequestListsPart
   /** Load more on the Pull requests page: the next page of each repository's list after the cursor it gave. */
   'forge.pullRequestPage'(requests: import('./types').PullRequestPageRequest[]): import('./types').PullRequestPage[]
   /** The pull request's description as Markdown, for its full view. */
@@ -2492,6 +2501,12 @@ export interface RamuMethods extends ArtifactMethods {
    * list, read with no model call. `force` skips the host's short cache.
    */
   'issues.list'(filter: import('./issues').IssueFilter, force?: boolean): import('./issues').IssueList
+  /** The same list in parts as each tracker answers: ask first with `after` null, then with each part's `next`. */
+  'issues.listPart'(
+    filter: import('./issues').IssueFilter,
+    force: boolean,
+    after: string | null,
+  ): import('./issues').IssueListPart
   /**
    * The trackers' own search for issues matching `query`, past what `issues.list` has read: each service is asked
    * once, and the answer is kept a minute unless `force` asks again.

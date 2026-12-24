@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useSay } from '../i18n'
+import { useLatestStore, useStore } from '../runtime/store'
 import { font, space } from '../theme'
 import { CommentField } from './PullRequestComments'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -13,6 +14,7 @@ import { SheetSlot } from './SheetSlot'
  * itself is answered with the same box, named for what it answers and saying where the reply goes.
  */
 export function ThreadReply({
+  draftKey,
   resolved,
   resolvable,
   disabled,
@@ -22,6 +24,8 @@ export function ThreadReply({
   note,
   closeAs = [],
 }: {
+  /** Where the typed reply is kept until it is posted. */
+  draftKey: string
   resolved: boolean
   resolvable: boolean
   disabled: boolean
@@ -35,16 +39,24 @@ export function ThreadReply({
   note?: string
 }) {
   const say = useSay()
-  const [open, setOpen] = useState(false)
-  const [body, setBody] = useState('')
+  const store = useStore()
+  const latestStore = useLatestStore()
+  const body = store.drafts[draftKey] ?? ''
+  const setBody = (text: string) => store.setDraft(draftKey, text)
+  const [open, setOpen] = useState(!!body.trim())
   const [choosing, setChoosing] = useState(false)
   const send = async (andResolve: boolean) => {
-    const posted = await onReply(body.trim())
-    if (posted && andResolve) await onStatus?.(true)
-    if (posted) {
-      setBody('')
-      setOpen(false)
+    // The reply shows under the thread at once; the words come back, before anything typed since, if it is refused.
+    const text = body.trim()
+    setBody('')
+    setOpen(false)
+    if (await onReply(text)) {
+      if (andResolve) await onStatus?.(true)
+      return
     }
+    const now = latestStore().drafts[draftKey] ?? ''
+    latestStore().setDraft(draftKey, now.trim() ? `${text}\n\n${now}` : text)
+    setOpen(true)
   }
   if (!open)
     return (

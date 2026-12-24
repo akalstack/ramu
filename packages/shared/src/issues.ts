@@ -71,6 +71,14 @@ export interface IssueList {
   more?: boolean
   /** Trackers whose list shows only its first issues, because the service cannot page or the host holds no more. */
   capped?: string[]
+  /** Trackers still being read: their issues here may be missing or incomplete. Absent once all have answered. */
+  reading?: IssueTracker[]
+}
+
+/** The issue list so far, and what to ask for the next part; null once it is whole. */
+export interface IssueListPart {
+  list: IssueList
+  next: string | null
 }
 
 export interface IssueFilter {
@@ -149,9 +157,16 @@ export function mentionsIssue(
   if (!text) return false
   if (text.includes(issue.url)) return true
   const key = issue.key.includes('#') ? null : issue.key
-  if (key && new RegExp(`(^|[^A-Za-z0-9])${escape(key)}($|[^A-Za-z0-9])`, 'i').test(text)) return true
+  // Each issue is compared with every thread and pull request, so an expression is built only where it could match.
+  if (
+    key &&
+    text.toLowerCase().includes(key.toLowerCase()) &&
+    new RegExp(`(^|[^A-Za-z0-9])${escape(key)}($|[^A-Za-z0-9])`, 'i').test(text)
+  )
+    return true
   if (issue.number === null || !options.sameRepository) return false
   const n = issue.number
+  if (!text.includes(String(n))) return false
   return new RegExp(`#${n}\\b|(^|/)(issue-?)?${n}-|(^|/)issue-?${n}$`, 'i').test(text)
 }
 

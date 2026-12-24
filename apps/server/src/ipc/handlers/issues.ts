@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ISSUE_PAGE_MAX, ISSUE_SEARCH_MAX, type IssueFilter, type IssueState } from '@ramu/shared/issues'
-import { id } from '../schemas'
+import { id, partId } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
 const filter = z.strictObject({
@@ -25,6 +25,10 @@ export const registerIssueHandlers: RegisterHandlers = (ctx) => {
     'issues.list': {
       args: z.tuple([filter, z.boolean().optional()]),
       run: (input: IssueFilter, force?: boolean) => index().list(input, force === true),
+    },
+    'issues.listPart': {
+      args: z.tuple([filter, z.boolean(), partId.nullable()]),
+      run: (input: IssueFilter, force: boolean, after: string | null) => index().listPart(input, force, after),
     },
     'issues.search': {
       args: z.tuple([query, state, z.boolean().optional()]),

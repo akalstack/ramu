@@ -92,18 +92,11 @@ describe('withPullRequestWrite', () => {
   it('shows a state change the moment it is made', () => {
     expect(withPullRequestWrite(pr, { kind: 'action', action: { kind: 'ready' } }).draft).toBe(false)
     expect(withPullRequestWrite(pr, { kind: 'action', action: { kind: 'close' } }).state).toBe('closed')
-    const merged = withPullRequestWrite(pr, {
-      kind: 'action',
-      action: { kind: 'merge', method: 'squash', deleteBranch: true },
-    })
-    expect(merged.state).toBe('merged')
-    // Auto-merge waits on checks, so nothing about the pull request changes yet.
-    expect(
-      withPullRequestWrite(pr, {
-        kind: 'action',
-        action: { kind: 'auto-merge', method: 'squash', deleteBranch: true },
-      }),
-    ).toBe(pr)
+    // A merge shows once it happened, never on the word of a press.
+    for (const kind of ['merge', 'auto-merge'] as const)
+      expect(withPullRequestWrite(pr, { kind: 'action', action: { kind, method: 'squash', deleteBranch: true } })).toBe(
+        pr,
+      )
   })
 
   it('applies edits, label and reviewer changes without duplicating names', () => {

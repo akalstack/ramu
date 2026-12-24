@@ -202,6 +202,44 @@ describe('Work → Issues', () => {
     expect(list.issues.map((issue) => issue.key)).toContain('ENG-4')
   })
 
+  it('sends what has answered while a slow tracker is still read, then the rest, asking each tracker once', async () => {
+    let answerLinear = () => {}
+    const linear = sources.connectorIssues.getMockImplementation() as (...args: unknown[]) => Promise<unknown>
+    sources.connectorIssues.mockImplementation(async (...args: unknown[]) => {
+      await new Promise<void>((resolve) => (answerLinear = resolve))
+      return linear(...args)
+    })
+    const issues = index()
+    let part = await issues.listPart({ state: 'all' }, false, null)
+    while (part.list.issues.length < 2) part = await issues.listPart({ state: 'all' }, false, part.next)
+    expect(part.list.issues.map((issue) => issue.key)).toEqual(['acme/api#12', 'other/lib#7'])
+    expect(part.list.reading?.map((tracker) => tracker.name)).toEqual(['Linear'])
+    answerLinear()
+    while (part.next) part = await issues.listPart({ state: 'all' }, false, part.next)
+    expect(part.list.issues.map((issue) => issue.key)).toContain('ENG-4')
+    expect(part.list.reading).toBeUndefined()
+    for (const source of [sources.repository, sources.involved, sources.connectorIssues])
+      expect(source).toHaveBeenCalledTimes(1)
+  })
+
+  it('searches an account it knows beside the repositories instead of after them', async () => {
+    const issues = index()
+    await issues.list({ state: 'all' })
+    sources.involved.mockClear()
+    let answerRepository = () => {}
+    const answered = new Promise<void>((resolve) => (answerRepository = resolve))
+    const repository = sources.repository.getMockImplementation() as (...args: unknown[]) => Promise<unknown>
+    sources.repository.mockImplementation(async (...args: unknown[]) => {
+      await answered
+      return repository(...args)
+    })
+    const list = issues.list({ state: 'all' }, true)
+    await vi.waitFor(() => expect(sources.involved).toHaveBeenCalledTimes(1))
+    answerRepository()
+    expect((await list).issues.map((issue) => issue.key)).toContain('other/lib#7')
+    expect(sources.involved).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps listing the other trackers when one fails, and says which', async () => {
     sources.connectorIssues = vi.fn(async () => {
       throw new Error('Tracker token for Linear is not saved on this host.')

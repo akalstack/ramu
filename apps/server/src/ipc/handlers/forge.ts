@@ -56,7 +56,7 @@ import { bitbucketApi, bitbucketSummary } from '../../workspace/forge/bitbucket'
 import { azureSummary, verifyAzureToken } from '../../workspace/forge/azure'
 import * as git from '../../workspace/git'
 import { gitExclusive, withoutAgentCredits, writingSettings } from '../helpers'
-import { id } from '../schemas'
+import { id, partId } from '../schemas'
 import { LIST_DEPTH } from '@ramu/shared/listPages'
 import type { HandlerContext, RegisterHandlers } from '../types'
 
@@ -932,6 +932,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: (includeClosed: boolean, force: boolean) => {
         if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable on this host.')
         return ctx.pullRequestIndex.overview({ includeClosed, force })
+      },
+    },
+    'forge.allPullRequestsPart': {
+      args: z.tuple([z.boolean(), z.boolean(), partId.nullable()]),
+      run: (includeClosed: boolean, force: boolean, after: string | null) => {
+        if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable on this host.')
+        return ctx.pullRequestIndex.overviewPart({ includeClosed, force, after })
       },
     },
     'forge.pullRequestPage': {

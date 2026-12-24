@@ -79,8 +79,7 @@ export function withPullRequestWrite(pr: PullRequestSummary, write: PullRequestW
           return { ...pr, state: 'closed' }
         case 'reopen':
           return { ...pr, state: 'open' }
-        case 'merge':
-          return { ...pr, state: 'merged' }
+        // A merge cannot be taken back, so it shows only once the service says it happened.
         default:
           return pr
       }

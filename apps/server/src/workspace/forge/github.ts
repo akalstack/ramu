@@ -1473,11 +1473,17 @@ export async function issueDetails(
   number: number,
 ): Promise<{ title: string; url: string; prompt: string }> {
   const direct = await directAccess(cwd)
-  const raw = direct
-    ? ((await issueDirect(direct, number).catch(directFailure)) as RawIssue)
-    : (JSON.parse(
+  const read = async (): Promise<RawIssue> => {
+    if (direct) return issueDirect(direct, number).catch(directFailure)
+    const fast = await withCliToken(cwd, false, (access) => issueDirect(access, number))
+    return (
+      fast?.value ??
+      (JSON.parse(
         await gh(cwd, ['issue', 'view', String(number), '--json', 'number,title,url,body,labels,comments']),
       ) as RawIssue)
+    )
+  }
+  const raw = await read()
   return { title: raw.title, url: raw.url, prompt: issuePrompt(raw) }
 }
 

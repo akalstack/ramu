@@ -52,7 +52,7 @@ export function usePullRequestPages(
   // returned repository errors (such as a rate limit) so extra pages are not re-requested into the same limit.
   useEffect(() => {
     for (const [host, base] of Object.entries(lists))
-      if (base && !base.some((repo) => repo.error)) void pagerFor(host, closed, read).rebase(base)
+      if (base && !base.some((repo) => repo.error || repo.reading)) void pagerFor(host, closed, read).rebase(base)
   })
   const state = pageState(closed)
   const states = hosts.map((host) => pagerFor(host, closed, read).getState())

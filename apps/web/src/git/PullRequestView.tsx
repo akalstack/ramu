@@ -3,7 +3,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { carryComments } from '@ramu/shared/review/carryComments'
 import { CountBadge } from '@/components/count-badge'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
-import { threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
+import { threadWrite } from '@ramu/shared/pullRequestThreadWrites'
+import {
+  pullRequestWithWrites,
+  readHasWrite,
+  threadsWithWrites,
+  untilListed,
+  writePlace,
+} from '@ramu/shared/shownWrites'
+import { shownWrites, useShownWrites } from './shownWrites'
+import { overviewRow } from './overviewRow'
 import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -40,7 +49,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { LoadingLine } from '@/components/loading-line'
 import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
-import type { PullRequestAction, PullRequestFeedbackKind, PullRequestSummary, ViewDescriptor } from '@ramu/shared/types'
+import type { PullRequestAction, PullRequestFeedbackKind, ViewDescriptor } from '@ramu/shared/types'
 import {
   FORGE_NAMES,
   outsideCloneUrl,
@@ -64,7 +73,7 @@ import { afterMenuCloses, Dialog, Menu, timeAgo } from '../Menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
-import type { PullRequestList, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
+import type { PullRequestWrite } from '@ramu/shared/types'
 import { ChipMenu } from '@/components/chip-menu'
 import { PullRequestConversation, ReactionMenu } from './PullRequestConversation'
 import { formatCount, t, useLanguage } from '../i18n'
@@ -160,14 +169,20 @@ export function PullRequestView({
     refetchInterval: () => (document.hasFocus() ? 60_000 : false),
   })
   const inOpen = list.data?.pullRequests.find((pr) => pr.url === view.url)
+  // The page it was opened from already lists it, so its header is here while its repository's own list is read.
+  const listed = inOpen ? undefined : overviewRow(host.id, view.url)
   const closedList = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, view.repoId, true),
     queryFn: () => call('forge.pullRequests', taskId, view.repoId, true, false),
     ...keptPullRequestRead(host.id, 'forge.pullRequests', taskId, view.repoId, true),
-    enabled: list.isSuccess && !inOpen,
+    enabled: !inOpen && (list.isSuccess || (!!listed && listed.pr.state !== 'open')),
   })
-  const pr: PullRequestSummary | undefined =
-    inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
+  const listsRead = !list.isPending && !closedList.isPending
+  const found = inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
+  const overlaid = writePlace(host.id, view.url)
+  const shown = useShownWrites()
+  const asRead = found ?? (listsRead ? undefined : listed?.pr)
+  const pr = asRead && pullRequestWithWrites(asRead, shown, overlaid)
   // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
   const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
   // Comments not sent yet stay on the code they were written on when a newer diff replaces it.
@@ -179,9 +194,9 @@ export function PullRequestView({
     if (before && diff && before !== diff)
       setPending((current) => (current.length ? carryComments(before.files, diff.files, current) : current))
   }, [diff])
-  const linked = (list.data?.threads ?? closedList.data?.threads ?? {})[view.url] ?? []
+  const linked = (list.data?.threads ?? closedList.data?.threads ?? listed?.repository.threads ?? {})[view.url] ?? []
   // A list without a service is GitHub's.
-  const service = list.data?.service ?? closedList.data?.service ?? 'github'
+  const service = list.data?.service ?? closedList.data?.service ?? listed?.repository.service ?? 'github'
   const drafts = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.drafts', view.url),
     queryFn: () => call('forge.drafts', view.url),
@@ -198,8 +213,9 @@ export function PullRequestView({
     queryKey: threadsKey,
     queryFn: () => call('forge.reviewThreads', taskId, view.repoId, view.url),
     ...keptPullRequestRead(host.id, 'forge.reviewThreads', taskId, view.repoId, view.url),
-    enabled: !!pr,
   })
+  const viewer = list.data?.viewer ?? closedList.data?.viewer ?? listed?.repository.viewer ?? null
+  const reviewThreads = threads.data && threadsWithWrites(threads.data, shown, overlaid, viewer)
   const { refetch: refetchDrafts } = drafts
   const { on } = useHostRuntime()
   useEffect(
@@ -214,42 +230,35 @@ export function PullRequestView({
   /** Reads the pull request again; `force` skips the host's cache, which a write through the host already cleared. */
   const refresh = async (force = true) => {
     forceNext.current = force
-    const fresh = await list.refetch()
-    // The host's list now carries the change; the closed view reads that same list.
-    await Promise.all([
+    const [read] = await Promise.all([
+      list.refetch().then(async (fresh) => {
+        // The closed list says how it ended once the open one no longer has it.
+        if (!fresh.data?.pullRequests.some((entry) => entry.url === view.url)) await closedList.refetch()
+        return fresh
+      }),
       threads.refetch(),
       drafts.refetch(),
-      ...(fresh.data?.pullRequests.some((entry) => entry.url === view.url) ? [] : [closedList.refetch()]),
     ])
     window.dispatchEvent(new Event('ramu:git-updated'))
+    return read
   }
 
   const latestRefresh = useRef(refresh)
   latestRefresh.current = refresh
   useEffect(() => {
-    const again = () => void latestRefresh.current()
+    // The page's Refresh has just read the repositories again, so the host's list is new.
+    const again = () => {
+      void latestRefresh.current(false)
+      for (const method of [
+        'forge.pullRequestDescription',
+        'forge.pullRequestTimeline',
+        'forge.pullRequestConversation',
+      ])
+        void queryClient.invalidateQueries({ queryKey: ipcQueryKeyOn(host.id, method, taskId, view.repoId, view.url) })
+    }
     window.addEventListener(PULL_REQUEST_REFRESH, again)
     return () => window.removeEventListener(PULL_REQUEST_REFRESH, again)
-  }, [])
-
-  /** Shows a write on the pull request at once; gives back how to undo that when the service refuses it. */
-  const showWrite = (change: PullRequestWrite) => {
-    const keys = [false, true].map((closed) =>
-      ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, view.repoId, closed),
-    )
-    const before = keys.map((key) => queryClient.getQueryData<PullRequestList>(key))
-    keys.forEach((key, index) => {
-      const data = before[index]
-      if (data)
-        queryClient.setQueryData<PullRequestList>(key, {
-          ...data,
-          pullRequests: data.pullRequests.map((entry) =>
-            entry.url === view.url ? withPullRequestWrite(entry, change) : entry,
-          ),
-        })
-    })
-    return () => keys.forEach((key, index) => before[index] && queryClient.setQueryData(key, before[index]))
-  }
+  }, [queryClient, host.id, taskId, view.repoId, view.url])
 
   /** Whether the work went through, so a dialog that started it stays open on its error instead of losing its input. */
   const run = async (
@@ -259,14 +268,21 @@ export function PullRequestView({
   ) => {
     setBusy(label)
     setError(null)
-    const undo = typeof changes === 'object' ? showWrite(changes) : null
+    const undo = typeof changes === 'object' ? shownWrites.show(overlaid, changes) : null
     try {
       await work()
       // Starting or briefing a thread changes nothing on the service: the host's list, which links the thread, is read
       // again behind it instead of the service's. A write already shows; the host cleared its cache, so the read behind
       // it needs no force.
       if (changes === 'threads') void list.refetch()
-      else if (undo) void refresh(false)
+      // It stays shown until the service's list has it, which can take some seconds longer than the write itself.
+      else if (undo && typeof changes === 'object')
+        void untilListed(async (again) => {
+          forceNext.current = again
+          const { data } = again ? await list.refetch() : await refresh(false)
+          const row = data?.pullRequests.find((entry) => entry.url === view.url)
+          return !!data && readHasWrite(row, changes)
+        }).finally(undo)
       else await refresh()
       return true
     } catch (e) {
@@ -313,22 +329,21 @@ export function PullRequestView({
    * pull request list, which waits on many more of the service's calls, catches up on its own.
    */
   const writeThread = async (change: PullRequestWrite) => {
-    const before = queryClient.getQueryData<PullRequestThread[]>(threadsKey)
-    if (before) queryClient.setQueryData(threadsKey, withThreadWrite(before, change))
+    const hide = shownWrites.show(overlaid, change)
     try {
       await invoke('forge.pullRequestWrite', taskId, view.repoId, view.url, change)
     } catch (e) {
-      if (before) queryClient.setQueryData(threadsKey, before)
+      hide()
       throw e
     }
-    void threads.refetch()
+    // It stays shown until the threads read after it are here.
+    void threads.refetch().finally(hide)
     if (change.kind === 'reply' || change.kind === 'replies') void drafts.refetch()
   }
   /** The person's own actions go through the call an agent's card posts with. */
   const write = async (label: string, change: PullRequestWrite) => {
     if (!threadWrite(change))
       return run(label, () => invoke('forge.pullRequestWrite', taskId, view.repoId, view.url, change), change)
-    setBusy(label)
     setError(null)
     try {
       await writeThread(change)
@@ -336,8 +351,6 @@ export function PullRequestView({
     } catch (e) {
       setError(errorText(e))
       return false
-    } finally {
-      setBusy(null)
     }
   }
 
@@ -420,7 +433,7 @@ export function PullRequestView({
     onMerged: () => void refresh(),
   })
 
-  if (list.isPending || (!inOpen && closedList.isPending && list.isSuccess))
+  if (!pr && (list.isPending || (closedList.isPending && list.isSuccess)))
     return (
       <div className="flex-1 p-6">
         <LoadingLine />
@@ -451,7 +464,7 @@ export function PullRequestView({
   const batch = drafts.data ?? null
   const open = pr.state === 'open'
   const mine = pr.group === 'mine'
-  const openThreads = (threads.data ?? []).filter((thread) => !thread.resolved)
+  const openThreads = (reviewThreads ?? []).filter((thread) => !thread.resolved)
   // The threads were read after the list, so their count is the newer one.
   const current = threads.data ? { ...pr, openThreads: openThreads.length } : pr
   const row = {
@@ -474,7 +487,7 @@ export function PullRequestView({
       void sendFeedbackToAgent(linked.at(-1)?.taskId ?? null, next === 'fix-checks' ? 'checks' : 'reviews')
     }
   }
-  const shownThreads = shownReviewThreads(threads.data ?? [], threadFilter, threadOrder, threadSearch)
+  const shownThreads = shownReviewThreads(reviewThreads ?? [], threadFilter, threadOrder, threadSearch)
   // Threads Ramu drafted a reply to that is not sent yet, marked where the thread is read.
   const drafted = new Set(unsentReplies(batch).map((draft) => draft.threadId))
   const repoName = forgeRepoOf(view.url)?.repo
@@ -919,6 +932,7 @@ export function PullRequestView({
               ))}
             </section>
 
+            {description.isPending && <LoadingLine label={t('Loading the description…')} />}
             {!!description.data?.trim() && (
               <section className="flex flex-col gap-1">
                 <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">
@@ -937,6 +951,7 @@ export function PullRequestView({
               url={view.url}
               service={service}
               open={open}
+              viewer={viewer}
             />
           </TabsContent>
           <TabsContent value="files">
@@ -945,7 +960,7 @@ export function PullRequestView({
                 taskId={taskId}
                 repoId={view.repoId}
                 url={view.url}
-                threads={threads.data ?? []}
+                threads={reviewThreads ?? []}
                 canReview={open}
                 pending={pending}
                 setPending={setPending}
