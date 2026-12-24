@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { MEDIA_CHUNK_BYTES } from '@ramu/shared/mediaFile'
+import { mediaResponse } from '@ramu/client-runtime/hostFiles'
 import { saveParts } from '../src/main/attachmentActions'
-import { mediaResponse, parseMediaUrl } from '../src/main/hostFiles'
+import { parseMediaUrl } from '../src/main/hostFiles'
 
 let dir: string
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'ramu-host-files-'))))

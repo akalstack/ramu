@@ -12,7 +12,9 @@ import { networkInterfaces } from 'node:os'
 
 export const LOCAL = 'local'
 const COUNT_DELAY_MS = 800
-const SSH_RETRY_MS = 20_000
+const RETRY_MS = 20_000
+/** After a few tries a host that does not answer is asked this rarely; a network change asks at once. */
+const QUIET_RETRY_MS = 300_000
 /** Rotate a paired computer's token weekly, well inside the host's default 30-day window. */
 export const RENEW_EVERY_MS = 7 * 24 * 60 * 60_000
 
@@ -29,6 +31,8 @@ interface Live {
   status: ComputerStatus
   waiting?: 'network' | 'computer'
   retryAt?: number
+  /** How often a host without its key did not answer in a row. */
+  tries?: number
   running: number
   needsInput: number
   stop: () => void
@@ -106,6 +110,11 @@ export class ComputerRegistry {
       for (const id of this.live.keys()) {
         this.routeTimes.delete(`upgrade:${id}`)
         this.upgradeMisses.delete(id)
+        // This device may have come home, where the host tells its key, or a host waiting for its next try may answer now.
+        if (this.live.get(id)?.status === 'keyMissing' || this.timers.has(`retry:${id}`)) {
+          this.routeTimes.delete(`try:${id}`)
+          this.connect(id)
+        }
       }
       this.upgradeConnected()
     }, 2_000)
@@ -133,8 +142,8 @@ export class ComputerRegistry {
   private connect(id: string, retry = false) {
     const previous = this.live.get(id)
     this.clearCount(id)
-    clearTimeout(this.timers.get(`ssh:${id}`))
-    this.timers.delete(`ssh:${id}`)
+    clearTimeout(this.timers.get(`retry:${id}`))
+    this.timers.delete(`retry:${id}`)
     this.live.get(id)?.stop()
     const saved = this.deps.servers.get(id)
     if (saved && !saved.enabled) {
@@ -162,23 +171,7 @@ export class ComputerRegistry {
         },
         (error) => {
           if (cancelled || this.live.get(id) !== live || this.stopped) return
-          live.status = 'offline'
-          live.waiting = 'computer'
-          live.retryAt = Date.now() + SSH_RETRY_MS
-          this.deps.deliver(id, 'background:connection', {
-            connected: false,
-            waiting: 'computer',
-            retryAt: live.retryAt,
-            error: error instanceof Error ? error.message : String(error),
-          })
-          this.deps.changed()
-          this.timers.set(
-            `ssh:${id}`,
-            setTimeout(() => {
-              this.timers.delete(`ssh:${id}`)
-              if (!cancelled && !this.stopped && this.live.get(id) === live) this.connect(id, true)
-            }, SSH_RETRY_MS),
-          )
+          this.retryLater(id, live, RETRY_MS, error instanceof Error ? error.message : String(error))
         },
       )
       return
@@ -188,9 +181,101 @@ export class ComputerRegistry {
       this.live.set(id, { status: 'rejected', running: 0, needsInput: 0, stop: () => {} })
       return
     }
-    const live: Live = { status: 'connecting', running: 0, needsInput: 0, stop: () => {} }
+    const live: Live = {
+      status: retry && previous?.status === 'offline' ? 'offline' : 'connecting',
+      running: 0,
+      needsInput: 0,
+      stop: () => {},
+    }
     this.live.set(id, live)
-    live.stop = this.attach(id, live, saved)
+    if (!saved || endpoint.sealKey || !this.deps.servers.deviceIdOf(id)) {
+      live.stop = this.attach(id, live, saved)
+      return
+    }
+    // Without its key the token would travel readable, so the host is asked first who it is and what it takes.
+    let cancelled = false,
+      detach = () => {}
+    live.stop = () => {
+      cancelled = true
+      detach()
+    }
+    void this.askKey(id, saved).then((answer) => {
+      if (cancelled || this.stopped || this.live.get(id) !== live) return
+      if (answer === 'ready') {
+        detach = this.attach(id, live, this.deps.servers.get(id) ?? saved)
+        return
+      }
+      if (answer === 'keyMissing') return this.needsKey(id, live)
+      if (answer === 'rejected') {
+        live.status = 'rejected'
+        this.deps.deliver(id, 'background:connection', { connected: false, rejected: true })
+        this.deps.changed()
+      } else {
+        live.tries = (retry ? (previous?.tries ?? 0) : 0) + 1
+        this.retryLater(id, live, live.tries > 3 ? QUIET_RETRY_MS : RETRY_MS)
+      }
+      // The host may have moved, and another one may answer at its old address.
+      this.routeWork('try', id, 3_000, (host) => this.tryRoutes(host))
+    })
+  }
+
+  /** Shows a host as offline and tries it again shortly, for a connection no socket is retrying. */
+  private retryLater(id: string, live: Live, wait: number, error?: string) {
+    live.status = 'offline'
+    live.waiting = 'computer'
+    live.retryAt = Date.now() + wait
+    this.deps.deliver(id, 'background:connection', {
+      connected: false,
+      waiting: 'computer',
+      retryAt: live.retryAt,
+      ...(error ? { error } : {}),
+    })
+    this.deps.changed()
+    clearTimeout(this.timers.get(`retry:${id}`))
+    this.timers.set(
+      `retry:${id}`,
+      setTimeout(() => {
+        this.timers.delete(`retry:${id}`)
+        if (!this.stopped && this.live.get(id) === live) this.connect(id, true)
+      }, wait),
+    )
+  }
+
+  /**
+   * Asks a host whose key is not held to prove itself and tell it. The token is sent only on `ready`; `keyMissing` is a
+   * host that takes only sealed connections where it was reached, with no key to take from there.
+   */
+  private async askKey(id: string, saved: SavedServer): Promise<'ready' | 'keyMissing' | 'rejected' | 'offline'> {
+    const endpoint = this.deps.servers.endpoint(id)
+    const deviceId = this.deps.servers.deviceIdOf(id)
+    if (!endpoint || !deviceId) return 'ready'
+    const result = await this.verify(saved.url, deviceId, endpoint.token, saved.hostId).catch(() => null)
+    if (result?.state === 'forgotten') return 'rejected'
+    // Only a pairing from before hosts had an id is one whose host may be too old to prove itself.
+    if (result?.state === 'unsupported' && !saved.hostId) return 'ready'
+    if (result?.state !== 'verified') return 'offline'
+    if (saved.hostId) this.deps.servers.setRoutes(id, result.routes)
+    return (await this.learnSealKey(id, saved.url, result.sealKey)) || !result.sealedOnly ? 'ready' : 'keyMissing'
+  }
+
+  /** Stops at a host that needs a key this device never got, and looks for it on the host's own network. */
+  private needsKey(id: string, live: Live) {
+    live.status = 'keyMissing'
+    live.waiting = undefined
+    live.retryAt = undefined
+    this.unverified.delete(id)
+    this.routeWork('try', id, 3_000, (host) => this.tryRoutes(host))
+    this.deps.deliver(id, 'background:connection', { connected: false })
+    this.deps.changed()
+  }
+
+  /** A host that turned this app away as too old may only be asking for the key, which its health says. */
+  private async refusedUnsealed(id: string, live: Live, url: string) {
+    const { fetchHost, hostSealing } = await import('@ramu/client-runtime')
+    const { sealedOnly } = await hostSealing(url, fetchHost, 4000).catch(() => ({ sealedOnly: false }))
+    if (!sealedOnly || this.stopped || this.live.get(id) !== live) return
+    live.stop()
+    this.needsKey(id, live)
   }
 
   /** Subscribes to a computer's events; the returned function unsubscribes. */
@@ -233,6 +318,7 @@ export class ComputerRegistry {
             void this.renewIfDue(id)
             void this.readName(id, current)
           } else if (!payload.connected) {
+            if (payload.outdated === 'app' && !endpoint.sealKey) void this.refusedUnsealed(id, live, endpoint.url)
             // A host that answered on another protocol is reachable where it is; only an update changes it.
             if (!payload.rejected && !payload.paused && !payload.outdated)
               this.routeWork('try', id, 3_000, (host) => this.tryRoutes(host))
@@ -630,8 +716,15 @@ export class ComputerRegistry {
     const opened = await this.deps.ssh.connect(target, this.deps.deviceName, this.deps.pair)
     let status: { hostname?: string } | undefined
     try {
-      status = (await this.deps.invoke({ kind: 'http', url: opened.url, token: opened.token }, 'background.status')) as
-        { hostname?: string } | undefined
+      status = (await this.deps.invoke(
+        {
+          kind: 'http',
+          url: opened.url,
+          token: opened.token,
+          ...(opened.identity.sealKey ? { sealKey: opened.identity.sealKey } : {}),
+        },
+        'background.status',
+      )) as { hostname?: string } | undefined
     } catch (error) {
       opened.discard()
       throw error
@@ -642,7 +735,7 @@ export class ComputerRegistry {
       opened.token,
       Date.now(),
       opened.route,
-      {},
+      opened.identity,
       this.chosenHere(label, status?.hostname),
     )
     opened.release(saved.id)
@@ -699,7 +792,7 @@ export class ComputerRegistry {
     return 'moved'
   }
 
-  private async verify(url: string, deviceId: string, token: string, hostId: string, timeout = 8000) {
+  private async verify(url: string, deviceId: string, token: string, hostId?: string, timeout = 8000) {
     const { verifyHost } = await import('@ramu/shared/hostProof')
     const { randomBytes } = await import('node:crypto')
     return verifyHost({
@@ -707,7 +800,7 @@ export class ComputerRegistry {
       baseUrl: url,
       deviceId,
       token,
-      expectedHostId: hostId,
+      ...(hostId ? { expectedHostId: hostId } : {}),
       challenge: randomBytes(16).toString('hex'),
     })
   }
@@ -792,8 +885,8 @@ export class ComputerRegistry {
   forget(id: string) {
     if (id === LOCAL) throw new Error('This host cannot be removed')
     this.deps.ssh.close(id)
-    clearTimeout(this.timers.get(`ssh:${id}`))
-    this.timers.delete(`ssh:${id}`)
+    clearTimeout(this.timers.get(`retry:${id}`))
+    this.timers.delete(`retry:${id}`)
     this.clearCount(id)
     this.live.get(id)?.stop()
     this.live.delete(id)

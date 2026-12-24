@@ -6,9 +6,11 @@ import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Ta
 /**
  * `paused`: the person turned this connection off; nothing connects or retries until it is turned on again.
  * `hostOutdated`: the host runs an older Ramu and is reached only to update it. `appOutdated`: the host runs a newer
- * Ramu, so this app has to be updated to connect.
+ * Ramu, so this app has to be updated to connect. `keyMissing`: reached only from outside its network, where it takes
+ * only encrypted connections, and this phone never got its key; looked for again when the network changes.
  */
-export type ComputerStatus = 'online' | 'connecting' | 'offline' | 'revoked' | 'paused' | 'hostOutdated' | 'appOutdated'
+export type ComputerStatus =
+  'online' | 'connecting' | 'offline' | 'revoked' | 'paused' | 'hostOutdated' | 'appOutdated' | 'keyMissing'
 
 export interface Computer {
   id: string

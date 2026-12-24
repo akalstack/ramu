@@ -84,6 +84,7 @@ const STATE_LABEL: Record<ConnectionState, string> = {
   rejected: 'Pair again',
   hostOutdated: 'Runs an older Ramu',
   appOutdated: 'Update Ramu to connect',
+  keyMissing: 'Needs its encryption key',
 }
 
 /** `syncing`: the host is connected and this window is still reading what changed while it was away. */
@@ -94,7 +95,7 @@ export function StatusDot({ status, className = '' }: { status: ComputerStatus; 
   return (
     <span
       aria-hidden
-      className={`size-1.5 flex-none rounded-full ${status === 'connected' ? 'bg-(--ok)' : status === 'rejected' ? 'bg-bad' : status === 'hostOutdated' || status === 'appOutdated' ? 'bg-need' : 'bg-muted-foreground'} ${status === 'connecting' ? 'animate-pulse' : ''} ${className}`}
+      className={`size-1.5 flex-none rounded-full ${status === 'connected' ? 'bg-(--ok)' : status === 'rejected' ? 'bg-bad' : status === 'hostOutdated' || status === 'appOutdated' || status === 'keyMissing' ? 'bg-need' : 'bg-muted-foreground'} ${status === 'connecting' ? 'animate-pulse' : ''} ${className}`}
     />
   )
 }

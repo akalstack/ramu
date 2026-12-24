@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream } from 'node:stream/web'
-import { fileParts, type ReadPart } from './hostFiles'
+import { fileParts, type ReadPart } from '@ramu/client-runtime/hostFiles'
 
 /** The most a picture from the window may hold, as base64: about 75 MB of image. */
 export const MAX_IMAGE_DATA = 100_000_000

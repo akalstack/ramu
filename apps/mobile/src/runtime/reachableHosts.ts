@@ -41,7 +41,12 @@ export async function probeReachableHosts(input: {
             expectedHostId: computer.hostId,
             challenge: operationKey(),
             signal,
-          })
+          }).then((result) =>
+            // Without its key this phone cannot use the host there, and its token is not sent to find out.
+            result.state === 'verified' && result.sealedOnly && !computer.sealKey
+              ? { state: 'unreachable' as const }
+              : result,
+          )
         const usable = (address: string, signal: AbortSignal) =>
           input.usable ? input.usable(address, token, signal) : checkHostConnection(address, token, input.fetch, signal)
         const candidates = [...(hint ? [hint] : []), computer.address, ...(computer.routes ?? [])]

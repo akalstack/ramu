@@ -199,6 +199,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update this host': 'Perbarui host ini',
   'Runs an older Ramu': 'Menjalankan Ramu lama',
   'Update Ramu to connect': 'Perbarui Ramu untuk terhubung',
+  'Needs its encryption key': 'Butuh kunci enkripsinya',
+  'This host takes only encrypted connections from outside its network, and this device does not have its key. Connect once on its network or VPN, or pair again with its link or QR code.':
+    'Host ini hanya menerima koneksi terenkripsi dari luar jaringannya, dan perangkat ini belum punya kuncinya. Hubungkan sekali di jaringan atau VPN host, atau pasangkan lagi dengan tautan atau kode QR-nya.',
+  'From outside its network, pair this host with a link or QR code from an up-to-date Ramu. A typed code works on its own network or VPN, at the host’s IP address.':
+    'Dari luar jaringannya, pasangkan host ini dengan tautan atau kode QR dari Ramu versi terbaru. Kode yang diketik berfungsi di jaringan atau VPN host itu, dengan alamat IP host.',
   'This host runs an older Ramu. Update this host to connect.':
     'Host ini menjalankan Ramu lama. Perbarui host ini untuk terhubung.',
   'Update all': 'Perbarui semua',

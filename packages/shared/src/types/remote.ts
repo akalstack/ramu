@@ -36,6 +36,8 @@ export interface BackgroundStatus {
   listening?: string
   /** Whether that listener serves HTTPS. */
   tls?: boolean
+  /** This host's sealing key, told only on this computer (`ramu status --json`), for a device that signs in over SSH. */
+  sealKey?: string
   /** What this host runs on. */
   os: DeviceOs
 }
@@ -282,11 +284,12 @@ export interface PairingOffer {
 /**
  * `connecting`: reaching it now. `offline`: not answering; it keeps retrying. `rejected`: it no longer accepts this
  * device (revoked), so it has to be paired again. `hostOutdated`: it runs an older Ramu and can only be updated.
- * `appOutdated`: it runs a newer Ramu than this app, which has to be updated to connect. This computer is always
- * `connected`.
+ * `appOutdated`: it runs a newer Ramu than this app, which has to be updated to connect. `keyMissing`: reached from
+ * outside its network, where it takes only encrypted connections, and this device never got its key. This computer is
+ * always `connected`.
  */
 export type ComputerStatus =
-  'connecting' | 'connected' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated'
+  'connecting' | 'connected' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated' | 'keyMissing'
 /** A computer whose Ramu this app is connected to: this one, or one it was paired with. Tokens stay in the main process. */
 export interface Computer {
   /** `local` for the computer running this app. */

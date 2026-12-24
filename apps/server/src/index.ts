@@ -494,6 +494,7 @@ const remoteAccess = new RemoteAccess({
   devices,
   hostId,
   sealedOnly: () => network.sealedOnly === true,
+  pairingOpen: () => network.discoverable || pairingOpen(),
   sealKey: sealKeys.publicKey,
   pairing: pairingRequests,
   paired: () => syncDiscovery(),
@@ -3994,6 +3995,8 @@ async function performInvoke(
       access: accessOf(device),
       os: hostOs,
       ...(network.enabled ? { listening: `${network.host}:${network.port}`, tls: Boolean(config.tls) } : {}),
+      // For this computer's own command, which SSH runs here: whoever reads it is already signed in to this computer.
+      ...(!device && sealKeys.publicKey() ? { sealKey: sealKeys.publicKey()! } : {}),
     }
   // A paired phone may see how this host is reached from anywhere and turn on Ramu Link, and manage the devices paired
   // here (each with the settings permission); how the host is reached and what each device may do stay on the host.
@@ -5072,7 +5075,7 @@ async function networkMethod(method: string, args: unknown[]) {
   if (method === 'network.agentHosts') return agentHostsList()
   if (method === 'network.addAgentHost') {
     const [address, code, name] = z
-      .tuple([z.string().min(1).max(500), z.string().min(1).max(40), z.string().max(80).optional()])
+      .tuple([z.string().min(1).max(4096), z.string().max(40), z.string().max(80).optional()])
       .parse(args)
     await agentHosts.add(address, code, name)
     return agentHostsList()
