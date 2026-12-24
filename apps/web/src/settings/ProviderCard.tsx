@@ -13,6 +13,7 @@ import {
   accountCustomName,
   providerAccountRows,
   providerName,
+  providerShipsWithRamu,
   SUBSCRIPTION_TERMS,
   supportsProviderAccounts,
   type ProviderStatus,
@@ -149,6 +150,7 @@ export function ProviderCard({
     installing = updating === provider || !!status?.updating,
     canUpdate = !((provider === 'codex' || provider === 'antigravity') && preferences?.binary?.trim()),
     plan = compatibilityPlan(status, { customBinary: !!preferences?.binary?.trim(), canUpdate })
+  const bundled = status ? !!status.bundled : providerShipsWithRamu(provider)
   const incompatible = status?.compatibility?.status === 'incompatible'
   const statusText = !enabled
     ? t('Off. Hidden from model pickers and never started.')
@@ -160,7 +162,9 @@ export function ProviderCard({
           ? t('Cannot be used with this Ramu release')
           : status.updateAvailable
             ? t('Update available')
-            : t('Installed')
+            : bundled
+              ? t('Included with Ramu')
+              : t('Installed')
   return (
     <section
       role="region"
@@ -299,6 +303,7 @@ export function ProviderCard({
         </SettingsRow>
       )}
       {enabled &&
+        !bundled &&
         (canUpdate ? (
           <SettingsRow setting={`providerBinaries.${provider}.autoUpdate`}>
             <SettingsLabel
@@ -424,7 +429,7 @@ export function ProviderCard({
           </Notice>
         </SettingsRow>
       )}
-      {enabled && (
+      {enabled && !bundled && (
         <SettingsRow className="settings-stack">
           <label className="provider-binary-label block text-caption" htmlFor={`provider-${provider}`}>
             {t(provider === 'antigravity' ? 'Runtime path' : 'Binary path')}

@@ -148,7 +148,7 @@ export function AgentsStep({
                     : status.installed
                       ? status.signIn?.default?.signedIn
                         ? t('Signed in')
-                        : t('Installed')
+                        : t(status.bundled ? 'Included with Ramu' : 'Installed')
                       : t('Not installed')
                 }
               >
