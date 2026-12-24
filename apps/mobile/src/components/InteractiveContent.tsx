@@ -25,10 +25,13 @@ import { claimInteractive } from '@ramu/shared/interactiveLease'
 import { contentStorage } from '../storage'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
+import { SheetSlot } from './SheetSlot'
+import { InteractiveCompare } from './InteractiveCompare'
 import { Button, Card, IconButton, Row, Sheet, T } from './ui'
 import { useRememberedOpen } from './openRows'
 import InteractiveFrame from './InteractiveFrame'
 import { afterDismissals } from '../runtime/presentation'
+import { useRowResize } from './useRowResize'
 /** An action in the content menu, drawn as a settings row. */
 function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0]) {
   return (
@@ -127,6 +130,7 @@ export function InteractiveDocumentCard({
   const [mode, setMode] = useState<'preview' | 'code'>('preview')
   const [file, setFile] = useState(0)
   const [actionsOpen, setActionsOpen] = useState(false)
+  const [comparing, setComparing] = useState(false)
   const router = useRouter()
   // Whether this document is kept as a page, asked when the actions open rather than for every card.
   const [kept, setKept] = useState<boolean | null>(null)
@@ -421,6 +425,17 @@ export function InteractiveDocumentCard({
         <View style={{ height, backgroundColor: c.window }} />
       ) : null}
       {!expanded && content}
+      <SheetSlot>
+        {comparing && previous ? (
+          <InteractiveCompare
+            computerId={chat.computerId}
+            previous={previous}
+            current={reference}
+            document={document}
+            onClose={() => setComparing(false)}
+          />
+        ) : null}
+      </SheetSlot>
       <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} presentation="screen" title={reference.title}>
         <View style={{ padding: space.l, gap: space.m }}>
           <Card>
@@ -448,6 +463,16 @@ export function InteractiveDocumentCard({
             />
           </Card>
           <Card>
+            {previous ? (
+              <ContentAction
+                title={t('Compare')}
+                disabled={!document}
+                onPress={() => {
+                  setActionsOpen(false)
+                  setComparing(true)
+                }}
+              />
+            ) : null}
             <ContentAction
               title={mode === 'preview' ? t('View code') : t('View preview')}
               disabled={!document}
@@ -631,6 +656,7 @@ export function InteractiveOlderVersion({
   const t = (text: string) => translate(store.language, text)
   const [open, setOpen] = useRememberedOpen(`version:${reference.id}:${reference.version}`)
   const [preview, setPreview] = useState<string | null>(null)
+  useRowResize(`${open}:${!!preview}`)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {

@@ -432,6 +432,7 @@ export default function RoutineEdit() {
             {!existing && !existingThread ? (
               <>
                 <TemplateField
+                  computerId={computerId}
                   starts={starts}
                   states={triggerStates}
                   connected={connected}

@@ -16,6 +16,7 @@ import {
   SKILL_SCHEME,
   THREAD_SCHEME,
 } from '../runtime/nativeMarkdownSource'
+import { FIND_SCHEME } from '../runtime/textMark'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { radius, useTheme } from '../theme'
 import type { PhoneProse } from '../runtime/prose'
@@ -92,6 +93,8 @@ export function referencePills(source: string, folderTint: string): Record<strin
 /** What a selection inside a message can do, beside the system's Copy. Provided by the message around the text. */
 export interface MessageSelectionMenu {
   quote(text: string): void
+  /** In a chat, quoting elsewhere starts another chat rather than a thread. */
+  inChat?: boolean
   quoteNew(text: string): void
   aside?(text: string): void
   /** The whole message's actions: copy all, edit or undo from here. */
@@ -243,6 +246,7 @@ export function NativeMarkdown({
       highlight: { color: c.text, backgroundColor: c.mark },
       // References and quotes are one unit each, an icon and a short name, as the desktop draws them.
       linkVariants: {
+        [`^${FIND_SCHEME}`]: { color: c.page, backgroundColor: c.accent, underline: false },
         [`^${FILE_SCHEME}`]: {
           color: c.accent,
           backgroundColor: 'transparent',
@@ -279,7 +283,7 @@ export function NativeMarkdown({
             // Copy first, as every iOS selection menu starts; the system's own Copy follows the custom items.
             { text: say('Copy'), onPress: ({ text }) => void copyText(text) },
             { text: say('Quote'), onPress: ({ text }) => menu.quote(text) },
-            { text: say('New thread'), onPress: ({ text }) => menu.quoteNew(text) },
+            { text: say(menu.inChat ? 'New chat' : 'New thread'), onPress: ({ text }) => menu.quoteNew(text) },
             ...(menu.aside
               ? [{ text: say('Ask aside'), onPress: ({ text }: { text: string }) => menu.aside!(text) }]
               : []),
@@ -310,6 +314,7 @@ export function NativeMarkdown({
           if (written !== text) void copyText(written)
         }}
         onLinkPress={({ url }) => {
+          if (url === FIND_SCHEME) return
           if (url.startsWith(SKILL_SCHEME))
             return actions.openSkill?.(decodeURIComponent(url.slice(SKILL_SCHEME.length)))
           if (url.startsWith(FILE_SCHEME)) return actions.openFile(decodeURIComponent(url.slice(FILE_SCHEME.length)))

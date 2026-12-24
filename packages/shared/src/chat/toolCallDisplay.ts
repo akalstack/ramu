@@ -48,12 +48,12 @@ export type TranscriptRowRole =
   | 'thinking'
 
 /** The agent's work: what hiding tool calls takes out of the transcript. */
-const WORK: ReadonlySet<TranscriptRowRole> = new Set(['tool', 'working', 'helper', 'thinking'])
+const WORK: ReadonlySet<TranscriptRowRole> = new Set(['tool', 'helper', 'thinking'])
 
 /**
  * Whether a row is drawn. With tool calls hidden only the agent's work goes, failed calls with it, since the agent deals
- * with those itself; what needs the person and errors stay. While a turn runs with its work hidden, the thread's one live
- * status line names its latest call.
+ * with those itself; what needs the person and errors stay. While a turn runs with its work hidden, its line at the top
+ * still counts, and the thread's one live status line names its latest call.
  */
 export const transcriptRowShown = (role: TranscriptRowRole, display: ToolCallDisplay): boolean =>
   display === 'shown' || !WORK.has(role)

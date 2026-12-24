@@ -26,8 +26,8 @@ export interface StackedSection {
   size: number
   /** Whether it is folded until the person folds or opens it; only what they do is remembered. */
   folded?: boolean
-  /** The height below its heading when it needs no more than that, such as one line saying it is empty. */
-  fit?: number
+  /** Has nothing to list: only the heading's line, whatever was folded, with no divider below it. */
+  quiet?: boolean
   /** Rests on the pane's bottom edge even when every section is folded. */
   bottom?: boolean
   /** Draws a `SectionFrame`, which gives the heading and the room below it. */
@@ -88,9 +88,8 @@ export function StackedSections({
     const share = layout.defaultLayout[section.id]
     return {
       id: section.id,
-      folded: saved[section.id] ?? section.folded ?? false,
+      folded: section.quiet || (saved[section.id] ?? section.folded ?? false),
       share: share && share > 0 ? share : defaults[section.id]!,
-      fit: section.fit,
       bottom: section.bottom,
     }
   })
@@ -139,7 +138,15 @@ export function StackedSections({
           folded={stack[index]!.folded}
           limits={limits[index]!}
           setFolded={(folded) => setFolded(section.id, folded)}
-          divider={index > 0 ? { disabled: !canDrag(stack, index), onReset: () => save(initial()) } : undefined}
+          divider={
+            index > 0
+              ? {
+                  disabled: !canDrag(stack, index),
+                  hidden: sections[index - 1]!.quiet,
+                  onReset: () => save(initial()),
+                }
+              : undefined
+          }
         />
       ))}
     </ResizablePanelGroup>
@@ -157,7 +164,7 @@ function StackedPanel({
   folded: boolean
   limits: { min: number; max: number | '100%' }
   setFolded: (folded: boolean) => void
-  divider?: { disabled: boolean; onReset: () => void }
+  divider?: { disabled: boolean; hidden?: boolean; onReset: () => void }
 }) {
   const toggle = useCallback(() => setFolded(!folded), [folded, setFolded])
   return (
@@ -165,6 +172,7 @@ function StackedPanel({
       {divider && (
         <ResizableHandle
           disabled={divider.disabled}
+          className={divider.hidden ? 'opacity-0' : undefined}
           aria-label={t('Resize sections')}
           onDoubleClick={divider.onReset}
         />
@@ -176,12 +184,28 @@ function StackedPanel({
   )
 }
 
+/** A `quiet` section: one muted line where its heading would be. */
+export function SectionLine({ label, actions, children }: { label: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section
+      className="flex items-center gap-0.5 px-2 text-control text-muted-foreground"
+      style={{ height: HEADER_PX }}
+      aria-label={label}
+    >
+      <p className="m-0 min-w-0 flex-1 truncate px-2">{children}</p>
+      {actions}
+    </section>
+  )
+}
+
 /** A stacked section's heading and the room below it, which scrolls on its own. Used inside `StackedSections`. */
 export function SectionFrame({
   label,
   icon,
   meta,
+  total,
   actions,
+  hoverActions,
   title,
   onContextMenu,
   children,
@@ -190,31 +214,42 @@ export function SectionFrame({
   icon?: ReactNode
   /** Counts or sizes beside the label. */
   meta?: ReactNode
+  /** Totals at the heading's end. */
+  total?: ReactNode
   /** Buttons at the heading's end that stay while it is folded. */
   actions?: ReactNode
+  /** Buttons that show while the open section is pointed at or has the keyboard. */
+  hoverActions?: ReactNode
   title?: string
   onContextMenu?: (event: MouseEvent<HTMLElement>) => void
   children: ReactNode
 }) {
   const { folded, toggle } = useContext(SectionContext)
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden" aria-label={label}>
-      <div className="flex flex-none items-center gap-0.5 px-1" style={{ height: HEADER_PX }}>
+    <section className="group/section flex h-full min-h-0 min-w-0 flex-col overflow-hidden" aria-label={label}>
+      <div className="flex flex-none items-center gap-0.5 px-2" style={{ height: HEADER_PX }}>
         <Button
           variant="ghost"
           size="sm"
-          className="min-w-0 flex-1 justify-start gap-1.5 px-1.5 font-medium text-muted-foreground hover:text-foreground aria-expanded:bg-transparent"
+          // The arrow and label stand in the columns of the rows' arrows and icons.
+          className="min-w-0 flex-1 justify-start gap-1.5 px-2 font-medium text-muted-foreground hover:text-foreground aria-expanded:bg-transparent"
           aria-expanded={!folded}
           title={title}
           onClick={toggle}
           onContextMenu={onContextMenu}
         >
-          {folded ? <ChevronRight data-icon="inline-start" /> : <ChevronDown data-icon="inline-start" />}
+          {folded ? <ChevronRight className="size-3!" /> : <ChevronDown className="size-3!" />}
           {icon}
           <span className="truncate">{label}</span>
           {meta}
         </Button>
         {actions}
+        {!folded && hoverActions && (
+          <div className="flex flex-none items-center opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 [@media(hover:none)]:opacity-100">
+            {hoverActions}
+          </div>
+        )}
+        {total}
       </div>
       {!folded && <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>}
     </section>

@@ -16,6 +16,7 @@ export function readReviewDraft(text: string | undefined): PendingComment[] {
             typeof entry.path === 'string' &&
             Number.isInteger(entry.line) &&
             (entry.startLine === undefined || Number.isInteger(entry.startLine)) &&
+            (entry.unplaced === undefined || typeof entry.unplaced === 'string') &&
             typeof entry.body === 'string',
         )
       : []

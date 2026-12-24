@@ -187,16 +187,20 @@ it('follows again when the disclosure that stopped it is closed back at the end,
   closedAt(intent, 0)
   expect(intent.released).toBe(false)
 
-  // The reader scrolled up while it was open: closing it leaves them where they are.
+  // Closing a tall one brings the end back into view for a reader who had scrolled up: they are at it again.
   disclosed(intent, true)
   gestured(intent, { kind: 'wheel', deltaY: -40 })
-  closedAt(intent, 0)
+  closedAt(intent, 300)
   expect(intent.released).toBe(true)
+  closedAt(intent, 0)
+  expect(intent.released).toBe(false)
+})
 
-  // They had already let go before opening it.
-  const away = newFollowIntent(1000)
-  gestured(away, { kind: 'wheel', deltaY: -40 })
-  disclosed(away, true)
-  closedAt(away, 0)
-  expect(away.released).toBe(true)
+it('offers no way back while a disclosure pressed at the end glides there', () => {
+  const intent = newFollowIntent(1000)
+  disclosed(intent, true)
+  intent.headingToEnd = true
+  expect(awayFromEnd(intent, 300)).toBe(false)
+  wentToEnd(intent)
+  expect(intent).toMatchObject({ released: false, headingToEnd: false })
 })

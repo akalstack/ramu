@@ -1,3 +1,4 @@
+import { canMoveCommands } from '@ramu/shared/chat/workRow'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import {
   helperActions,
@@ -134,6 +135,7 @@ export function AgentTaskPanel({
   onOpenNewTab,
   onClose,
   onStop,
+  onBackground,
   readOnly = false,
   sessionId,
   onMessage,
@@ -155,6 +157,7 @@ export function AgentTaskPanel({
   onClose: () => void
   readOnly?: boolean
   onStop: (task: AgentTask) => void
+  onBackground?: (toolUseId: string) => void | Promise<void>
   sessionId: string
   /** Rejects when the message was not sent, so it goes back into its box. */
   onMessage: (task: AgentTask, text: string) => Promise<void>
@@ -237,7 +240,9 @@ export function AgentTaskPanel({
       helpersWorking: false,
       latestAssistant: own.findLast((block) => block.kind === 'event' && block.event.kind === 'text'),
       hasSourceSeq: false,
-      onBackground: undefined,
+      onBackground: canMoveCommands({ provider, running, viewOnly: readOnly, online: !offline })
+        ? onBackground
+        : undefined,
       onOpenAgent: (id) => onSelect(id, task?.agentId),
       onOpenAgentInNewTab: onOpenNewTab,
       readOnly,
@@ -264,6 +269,8 @@ export function AgentTaskPanel({
       task?.agentId,
       readOnly,
       onStop,
+      onBackground,
+      provider,
     ],
   )
   // Each turn is a row of the list, so only those near the view are drawn; it opens at the end and follows the

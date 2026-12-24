@@ -1,4 +1,6 @@
 import { newChatHost, type NewChatHost } from '@ramu/shared/chat/newChatHost'
+import { prefillPrompt } from '@ramu/shared/promptLink'
+import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { NEW_CHAT_HOST_KEY, newComposerKey } from './composerDrafts'
 import type { useStore } from './store'
 
@@ -16,6 +18,20 @@ export const openedChat = (): NewChatHost | null => opened
 export function noteOpenedChat(store: Pick<Store, 'drafts'>, next: NewChatHost): void {
   if (opened?.host === next.host && store.drafts?.[newChatDraftKey(next.host)]?.trim()) return
   opened = next
+}
+
+/** Puts `text` in New chat's message box on `host`, after anything unsent there, for the person to send. */
+export function draftNewChat(store: Pick<Store, 'drafts' | 'setDraft'>, host: string, text: string): void {
+  const key = newChatDraftKey(host)
+  store.setDraft(key, prefillPrompt(store.drafts[key] ?? '', text))
+  noteOpenedChat(store, { host, missed: null, standIn: false })
+}
+
+/** Quotes `text` in New chat's message box on `host`, after anything unsent there. */
+export function quoteInNewChat(store: Pick<Store, 'drafts' | 'setDraft'>, host: string, text: string): void {
+  const key = newChatDraftKey(host)
+  store.setDraft(key, withQuote(store.drafts[key] ?? '', text))
+  noteOpenedChat(store, { host, missed: null, standIn: false })
 }
 
 /** Where a new chat starts on this phone (`newChatHost`); null while no host keeps chats in the app. */

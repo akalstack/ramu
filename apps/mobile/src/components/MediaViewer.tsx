@@ -261,7 +261,8 @@ export function MediaModal({
   const { state, retry, share } = useOpenedMedia(computerId, request, kind !== null)
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <SafeAreaProvider>
+      {/* Its own fill: until the insets are known it draws nothing else, and the bare native modal is white. */}
+      <SafeAreaProvider style={{ backgroundColor: c.window }}>
         <ModalContent
           title={request.name}
           onClose={onClose}

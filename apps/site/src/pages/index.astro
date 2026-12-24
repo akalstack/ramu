@@ -9,14 +9,14 @@ import Stems from '@/components/home/stems.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
 import Base from '@/layouts/base.astro'
-import { DOWNLOADS, downloadPath, latestRelease, type Release } from '@/lib/downloads'
+import { DOWNLOADS, downloadPath, fetchReleases, hasStableRelease, latestRelease } from '@/lib/downloads'
 import { AKALSTACK, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO } from '@/lib/site'
 
-// The release the page names when it was built; the script below refreshes it, and /download/* always serves the newest.
-const latest = await fetch('https://api.github.com/repos/akalstack/ramu/releases?per_page=10', {
-  headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'getramu.dev' },
-})
-  .then((response) => (response.ok ? (response.json() as Promise<Release[]>) : []))
+// The release the page names when it was built; the script below refreshes it, and /download/* reads GitHub itself.
+const latest = await fetchReleases(
+  (url) => fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'getramu.dev' } }),
+  hasStableRelease,
+)
   .then(latestRelease)
   .catch(() => null)
 

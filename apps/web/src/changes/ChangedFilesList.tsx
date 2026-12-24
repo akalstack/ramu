@@ -10,6 +10,7 @@ import { copyText } from '../ipc'
 import { errorText } from '../lib/errors'
 import { useContextMenu } from '../Menu'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
+import { COLUMN_SCROLL } from '../sidebar/explorer/constants'
 import { TreeRow } from '../sidebar/explorer/TreeRow'
 import { fileEntry, sharedNames } from '../sidebar/FileRow'
 import { CHANGE_ROW, ICON_BUTTON } from '../sidebar/scm/classes'
@@ -18,17 +19,15 @@ import { useWorkspace } from '../workspace/workspace'
 import { changeRows, pathsOf, selectRows, type ChangeRow } from './changeRows'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
 
-type Item = { key: string; row: ChangeRow } | { key: string; header: 'staged' | 'unstaged'; count: number }
+type Item =
+  | { key: string; row: ChangeRow }
+  | { key: string; conflict: GitStatusEntry }
+  | { key: string; header: 'staged' | 'unstaged'; count: number }
 
 /** Where the changed files sit in their section: `explorer-panel` gives their rows the look of All files below. */
-export const CHANGED_LIST = 'explorer-panel px-2 pb-1'
-
-/** The height of `NoChanges`, all an open section with nothing to list needs. */
-export const NO_CHANGES_PX = 28
-
-export const NoChanges = () => (
-  <p className="m-0 flex h-7 flex-none items-center px-3 text-caption text-muted-foreground">{t('No changes')}</p>
-)
+// The virtual list keeps the widest width it had as its least one, which would leave the rows cut after the column
+// narrows.
+export const CHANGED_LIST = "explorer-panel px-2 pb-1 [&_[style*='min-width']]:min-w-0!"
 
 /**
  * The uncommitted files of one repository. A click shows a file's diff; ⌘-click and ⇧-click pick several, which the
@@ -44,6 +43,7 @@ export function ChangedFilesList({
   busy,
   stashBlocked,
   onShow,
+  onConflict,
   onStage,
   onDiscard,
   onStash,
@@ -60,7 +60,9 @@ export function ChangedFilesList({
   busy: boolean
   /** Why changes can't be stashed now; null when they can. */
   stashBlocked: string | null
-  onShow: (key: string) => void
+  onShow: (row: ChangeRow) => void
+  /** Conflicted files are settled in the Changes tab, so a click goes there. */
+  onConflict: () => void
   onStage: (paths: string[], stage: boolean) => void
   onDiscard: (paths: string[]) => void
   onStash: (paths: string[]) => void
@@ -176,7 +178,7 @@ export function ChangedFilesList({
     })
     if (!event.shiftKey) anchor.current = row.key
     setPicked(next)
-    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) onShow(row.key)
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) onShow(row)
   }
   const openMenuFor = (row: ChangeRow) => {
     if (picked.has(row.key)) return setMenuRows(selection)
@@ -190,8 +192,11 @@ export function ChangedFilesList({
   const unstaged = rows.filter((row) => !row.staged)
   const shownRows = (group: ChangeRow[], name: keyof typeof folded) =>
     folded[name] ? [] : group.map((row) => ({ key: row.key, row }))
+  const conflicts: Item[] = entries
+    .filter((entry) => entry.staged === 'unmerged' || entry.unstaged === 'unmerged')
+    .map((conflict) => ({ key: `c:${conflict.path}`, conflict }))
   // Nothing staged is the usual case: the files then need no group headings, unless one says they are folded away.
-  const items: Item[] =
+  const changed: Item[] =
     staged.length || folded.unstaged
       ? [
           ...(staged.length ? [{ key: 'h:staged', header: 'staged' as const, count: staged.length }] : []),
@@ -200,6 +205,7 @@ export function ChangedFilesList({
           ...shownRows(unstaged, 'unstaged'),
         ]
       : unstaged.map((row) => ({ key: row.key, row }))
+  const items = [...conflicts, ...changed]
 
   const renderRow = (row: ChangeRow) => {
     const { entry } = row
@@ -208,7 +214,7 @@ export function ChangedFilesList({
       <div className={`${CHANGE_ROW} relative rounded-(--radius-s)`}>
         <TreeRow
           entry={fileEntry(entry.path)}
-          depth={1}
+          depth={0}
           repoId={binding.repoId}
           isOpen={false}
           isSelected={picked.size <= 1 && shown === row.key}
@@ -242,7 +248,7 @@ export function ChangedFilesList({
             },
           }}
         />
-        <span className="change-actions absolute inset-y-0 right-6 hidden items-center gap-0.5">
+        <span className="change-actions absolute inset-y-0 right-7 hidden items-center gap-0.5">
           {!row.staged && (
             <Button
               variant="ghost"
@@ -272,7 +278,6 @@ export function ChangedFilesList({
     )
   }
 
-  if (!rows.length) return <NoChanges />
   return (
     <div className="flex h-full min-h-0 flex-col">
       {menu.menu}
@@ -297,7 +302,11 @@ export function ChangedFilesList({
           ))}
         </div>
       )}
-      <OverlayScrollArea className="min-h-0 flex-1" contentClassName={CHANGED_LIST} viewportRef={setScroller}>
+      <OverlayScrollArea
+        className={`min-h-0 flex-1 ${COLUMN_SCROLL}`}
+        contentClassName={CHANGED_LIST}
+        viewportRef={setScroller}
+      >
         <LegendList<Item>
           scrollElement={scroller}
           data={items}
@@ -307,6 +316,18 @@ export function ChangedFilesList({
           renderItem={({ item }) =>
             'row' in item ? (
               renderRow(item.row)
+            ) : 'conflict' in item ? (
+              <TreeRow
+                entry={fileEntry(item.conflict.path)}
+                depth={0}
+                repoId={binding.repoId}
+                isOpen={false}
+                isSelected={false}
+                isPicked={false}
+                isDropTarget={false}
+                mark={gitStateMark('unmerged')}
+                handlers={{ onClick: onConflict }}
+              />
             ) : (
               <ChangeGroupHeader
                 label={item.header === 'staged' ? t('Staged') : t('Unstaged')}
@@ -316,6 +337,7 @@ export function ChangedFilesList({
                 actionLabel={item.header === 'staged' ? t('Unstage all') : t('Stage all')}
                 actionIcon={item.header === 'staged' ? <Minus size={13} /> : <Plus size={13} />}
                 busy={readOnly || busy}
+                quiet
                 onAction={() =>
                   onStage(pathsOf(item.header === 'staged' ? staged : unstaged), item.header !== 'staged')
                 }

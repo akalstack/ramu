@@ -714,6 +714,15 @@ button.chat-activity-row:hover {
   flex: none;
   white-space: nowrap;
 }
+/* The notes and calls of a turn at work read as one block. The gap is the same whether a note is quiet yet, so nothing
+   moves when it becomes one. */
+.turn > [data-step] + [data-step] {
+  margin-top: -8px;
+}
+/* A note the agent has moved on from: the quieter text colour, and nothing else about it. */
+[data-quiet] .ramu-prose {
+  --text: var(--text-2);
+}
 /* One-line rows (goals, questions, tools) stack tightly instead of taking a full block gap each. */
 .turn
   > [data-block-index]:has(:is(.chat-activity-row, .tool-group, [data-transcript-card])):not(
@@ -775,19 +784,10 @@ button.chat-activity-row:hover {
 
 /* While the thread summary floats over the chat's right edge (see TaskPane), the transcript's scroller spans the whole
    width, so its scrollbar sits at the window's edge, and everything else in the chat keeps clear of the card by the
-   same amount, which leaves the reading column and the message box where they were when the card had its own column. */
-.task-pane[data-summary-overlay] {
-  --summary-inset: 332px;
-}
+   same amount (`--summary-inset`, which TaskPane sets while both have room). */
 .task-pane[data-summary-overlay] .agent-view > :not(.agent-split),
 .task-pane[data-summary-overlay] .agent-main > :not(.transcript-frame) {
   margin-right: var(--summary-inset);
-}
-/* Too narrow for the card beside a readable column: TaskPane leaves it out and the chat keeps the whole width. */
-@media (max-width: 900px) {
-  .task-pane[data-summary-overlay] {
-    --summary-inset: 0px;
-  }
 }
 
 /* The chat's title bar floats over the top of a transcript (see TaskPane); anything else in the column starts below it. */

@@ -2,7 +2,7 @@ import { SEARCH_RESULT_LIMIT } from '@ramu/shared/search/searchLimits'
 import { cn } from 'cn'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command, CommandInput, CommandShortcut } from '@/components/ui/command'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { Pill } from '@/components/tone'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
@@ -66,11 +66,14 @@ export function Palette({
   ws,
   commands,
   mode,
+  onShowThread,
   onClose,
 }: {
   ws: WorkspaceApi
   commands: PaletteCommand[]
   mode: PaletteMode
+  /** Brings the open thread in front of the page over it, before a result opens in it. */
+  onShowThread: () => void
   onClose: () => void
 }) {
   const { invoke, id: hostId } = useHost()
@@ -108,7 +111,20 @@ export function Palette({
 
   const wsRef = useRef(ws)
   wsRef.current = ws
+  const showThread = useRef(onShowThread)
+  showThread.current = onShowThread
   const sources = useMemo(() => {
+    const inThread: WorkspaceApi = {
+      ...ws,
+      openView: (...view) => {
+        showThread.current()
+        ws.openView(...view)
+      },
+      activateView: (...view) => {
+        showThread.current()
+        ws.activateView(...view)
+      },
+    }
     const remember = (id: string) => {
       const next = [id, ...recent.filter((key) => key !== id)].slice(0, 20)
       setRecent(next)
@@ -120,7 +136,7 @@ export function Palette({
     }
     const list: PaletteSource[] = [
       commandsSource(commands, recent, remember),
-      filesSource(ws, taskId, files),
+      filesSource(inThread, taskId, files),
       projectsSource(ws),
       everyHostThreadsSource(everywhere.hosts, (host, id) =>
         host === hostId ? openThread(wsRef.current, id) : select(host, { kind: 'task', taskId: id }),
@@ -140,7 +156,8 @@ export function Palette({
           limit: SEARCH_RESULT_LIMIT,
           search: (id, options) => invoke('files.search', id, options),
           // Read through the ref so a workspace update does not make this source a new one mid-search.
-          open: (match) =>
+          open: (match) => {
+            showThread.current()
             wsRef.current.openView(taskId, {
               kind: 'file',
               repoId: match.repoId,
@@ -152,13 +169,14 @@ export function Palette({
                 endColumn: match.endColumn,
                 requestId: crypto.randomUUID(),
               },
-            }),
+            })
+          },
           repoName: (repoId) =>
             (wsRef.current.bindings[taskId] ?? []).length > 1
               ? wsRef.current.binding(taskId, repoId)?.repoName
               : undefined,
         }),
-        agentSource(ws, taskId, initialSettings, {
+        agentSource(inThread, taskId, initialSettings, {
           call: invoke,
           send: (sessionId, text) => sendToThread(hostId, hostName, sessionId, text, taskId),
           // The palette is closed by then, so the words wait in the new thread's message box.

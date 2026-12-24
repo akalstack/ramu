@@ -4,14 +4,18 @@
  */
 const PROTECTED = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\]\([^)\n]*\)|<[^>\n]+>)/g
 
+/** The link the current match is drawn as, so it takes its own colours. */
+export const FIND_SCHEME = 'ramu-find:'
+
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * The Markdown source with every occurrence of the needles wrapped in `==` highlight markers, so the words a search or
  * quote led to light up rather than the whole message. Case is ignored and any run of spaces in a needle matches any
- * run in the text. Null when nothing could be marked, so the caller can light up the whole row instead.
+ * run in the text. `current` is the occurrence a find is on, counted from 0 as `findInRows` counts them; it is marked
+ * apart from the others. Null when nothing could be marked, so the caller can light up the whole row instead.
  */
-export function markSource(source: string, needles: readonly string[]): string | null {
+export function markSource(source: string, needles: readonly string[], current?: number): string | null {
   const patterns = needles
     .map((needle) => needle.trim())
     .filter((needle) => needle.length > 0)
@@ -21,18 +25,23 @@ export function markSource(source: string, needles: readonly string[]): string |
   patterns.sort((a, b) => b.length - a.length)
   const match = new RegExp(`(?:${patterns.join('|')})`, 'gi')
   let marked = false
+  const target = current === undefined ? undefined : [...source.matchAll(match)][current]?.index
+  let start = 0
   const result = source
     .split(PROTECTED)
-    .map((part, index) =>
+    .map((part, index) => {
+      const from = start
+      start += part.length
       // `split` with a capturing group puts the protected parts at odd indices.
-      index % 2
-        ? part
-        : part.replace(match, (found) => {
-            if (/\n\s*\n/.test(found)) return found
-            marked = true
-            return `==${found}==`
-          }),
-    )
+      if (index % 2) return part
+      return part.replace(match, (found: string, offset: number) => {
+        if (/\n\s*\n/.test(found)) return found
+        marked = true
+        // A link cannot hold another, so the current match inside a link's words is marked as the others are.
+        const inLink = /^[^[\]]*\]\(/.test(source.slice(from + offset + found.length))
+        return from + offset === target && !inLink ? `==[${found}](${FIND_SCHEME})==` : `==${found}==`
+      })
+    })
     .join('')
   return marked ? result : null
 }

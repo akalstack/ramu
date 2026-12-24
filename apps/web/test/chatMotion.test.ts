@@ -79,7 +79,7 @@ it('keeps a stable polite live region whose text swaps in place, with no fade th
   expect(after.props.role).toBe('status')
   expect(after.props['aria-live']).toBe('polite')
   const identity = (element: ReactElement) =>
-    (element as ReactElement<{ children: ReactElement<{ identity: string }> }>).props.children.props.identity
+    (element as ReactElement<{ children: [ReactElement<{ identity: string }>] }>).props.children[0].props.identity
   expect(identity(after)).toBe(identity(before))
 })
 

@@ -19,6 +19,7 @@ import { useComputers } from './computers'
 import { applyDestination, needsRefresh, routeSelection } from './selectionRoute'
 import { hasOfflineCopy, openWithoutCopy } from './offlineCopy'
 import { publishedStore, requestHostStore, subscribePublished } from './workspace'
+import { closeOverlays } from './navigateEvent'
 import { stableContext } from '../lib/stableContext'
 
 interface HostSelection {
@@ -65,6 +66,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
   latest.current = { activeHost: effectiveActiveHost, computers }
 
   const select = useCallback((host: string, destination: HostDestination) => {
+    if (destination.kind !== 'host') closeOverlays()
     const current = latest.current
     const status = current.computers?.computers.find((computer) => computer.id === host)?.status ?? null
     const route = routeSelection({

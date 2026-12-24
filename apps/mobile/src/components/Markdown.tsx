@@ -1,4 +1,13 @@
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native'
 import { openLink } from '../runtime/feedback'
 import { openLinkMenu, openWebLink } from '../runtime/linkMenu'
@@ -19,6 +28,8 @@ import { knownRatio, rememberRatio } from '../runtime/imageRatio'
 import { ImagePreview } from './ImagePreview'
 import { NativeMarkdown, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
+import { useFindLine, useFindTarget } from './FindTarget'
+import { partHolding, sourceThrough } from '../runtime/findPlace'
 import { QUOTE_SCHEME, markdownFileHrefs, nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
 import { SmoothImage } from './SmoothImage'
 
@@ -494,6 +505,50 @@ export function closePartial(text: string): string {
 }
 
 /**
+ * Says where the line of a find's match is: the message up to that word is drawn once more, unseen, at the same width,
+ * and its height is where the line ends. The native view tells no positions of its own.
+ */
+function FindProbe({
+  through,
+  prose,
+  actions,
+  children,
+}: {
+  through: string | null
+  prose: PhoneProse
+  actions: ReferenceActions
+  children: ReactNode
+}) {
+  // Kept with the words it was measured for, so stepping to another match never places it by the last one's height.
+  const measured = useRef({ through, height: 0 })
+  const { ref, measure } = useFindLine(through !== null, () =>
+    measured.current.through === through && measured.current.height
+      ? { top: Math.max(0, measured.current.height - prose.lineHeight), height: prose.lineHeight }
+      : null,
+  )
+  return (
+    <View ref={ref} collapsable={false}>
+      {children}
+      {through === null ? null : (
+        <View
+          key={through}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 }}
+          onLayout={(event) => {
+            measured.current = { through, height: event.nativeEvent.layout.height }
+            measure()
+          }}
+        >
+          <NativeMarkdown source={closePartial(through)} prose={prose} actions={actions} />
+        </View>
+      )}
+    </View>
+  )
+}
+
+/**
  * A reply in the native text view, with its closed code fences drawn as code blocks and its images as tappable images
  * between the text, so a long code line scrolls sideways and an image opens larger. Highlights from a find mark each text part.
  */
@@ -512,9 +567,23 @@ function NativeParts({
 }) {
   const prose = useProse()
   const parts = useMemo(() => splitCodeFences(source), [source])
+  const target = useFindTarget()
+  // The part of this message holding the match a find is on, and which occurrence it is there.
+  const holding = useMemo(
+    () =>
+      target
+        ? partHolding(
+            parts.length ? parts.map((part) => (part.kind === 'image' ? '' : part.source)) : [source],
+            target.query,
+            target.nth,
+          )
+        : null,
+    [target, parts, source],
+  )
   const draw = (text: string, key: number) => {
-    const marked = marks?.length ? markSource(text, marks) : null
-    return (
+    const at = holding?.part === key ? holding.nth : undefined
+    const marked = marks?.length ? markSource(text, marks, at) : null
+    const words = (
       <NativeMarkdown
         key={key}
         source={marked ?? text}
@@ -524,6 +593,16 @@ function NativeParts({
         prose={prose}
         actions={actions}
       />
+    )
+    return (
+      <FindProbe
+        key={key}
+        through={at === undefined ? null : sourceThrough(text, target!.query, at)}
+        prose={prose}
+        actions={actions}
+      >
+        {words}
+      </FindProbe>
     )
   }
   // One frame however many parts there are, so a code block arriving does not mount the words above it again.
@@ -535,6 +614,7 @@ function NativeParts({
             part.kind === 'code' ? (
               <CodeBlock
                 key={index}
+                find={holding?.part === index ? { query: target!.query, nth: holding.nth } : undefined}
                 source={part.source}
                 hint={part.lang}
                 size={prose.code}

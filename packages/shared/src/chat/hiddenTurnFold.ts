@@ -11,8 +11,8 @@ export function asksPerson(text: string): boolean {
 /**
  * With tool calls hidden, the replies the agent wrote between its calls ("I'll check the branch first") fold under the
  * turn's "Worked for" row with the work, and only the final answer shows after it, the same on the desktop and the
- * phone. Returns those notes. Nothing folds while the turn still runs (its latest text stays where it is), in a turn
- * that made no calls, or for a reply that asks the person something: that one stays visible where it was.
+ * phone. Returns those notes, however the turn ended: one cut short keeps its last replies. Nothing folds while the turn
+ * still runs (`runningNotes` decides then), in a turn that made no calls, or for a reply that asks the person something: that one stays visible where it was.
  * `items` is the whole turn in order, with its calls; the answer is the last run of replies.
  */
 export function foldedNotes<T>(

@@ -305,7 +305,6 @@ export function ReviewFileCard({
           disabled={file.status === 'deleted'}
           onClick={() => {
             if (file.status !== 'deleted') {
-              ws.openTask(review.taskId)
               ws.openView(review.taskId, { kind: 'file', repoId: file.repoId, path: file.path })
             }
           }}

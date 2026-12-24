@@ -15,6 +15,7 @@ import {
   type AppUpdateStatus,
   type InstalledApp,
 } from '@ramu/shared/updates'
+import { releaseChannel } from '@ramu/shared/releaseChannel'
 import type { AppPreferences } from '@ramu/shared/types'
 
 export const RAMU_RELEASES = 'https://github.com/akalstack/ramu/releases'
@@ -37,9 +38,8 @@ const RELEASE_TAG = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 /** How settled a release line is: alpha, then beta, then release candidate, then stable. */
 function stability(version: string): number {
-  if (!version.includes('-')) return 3
-  const label = /-([A-Za-z]+)/.exec(version)?.[1]?.toLowerCase()
-  return label === 'rc' ? 2 : label === 'beta' ? 1 : 0
+  const channel = releaseChannel(version)
+  return channel === 'stable' ? 3 : channel === 'rc' ? 2 : channel === 'beta' ? 1 : 0
 }
 /**
  * The newest release an install of `currentVersion` follows: a stable install takes stable releases only, and a

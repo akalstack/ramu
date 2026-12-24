@@ -116,6 +116,8 @@ const button = (time, place, { viewerHere = true } = {}) => {
     'react-native': { Alert: { alert: (text) => alerts.push(text) }, Linking: {}, View: 'View' },
     'expo-router': { useRouter: () => ({ push: (to) => opened.push(to), navigate: (to) => opened.push(to) }) },
     '../i18n': { useSay: () => (text) => text },
+    '../runtime/store': { useStore: () => ({}) },
+    '../runtime/hostSettingsLink': { hostSettingsLink: (_store, host, section) => ({ host, section }) },
     './ui': { Button: 'Button', SHEET_SETTLE_MS: 400 },
   })
   if (viewerHere) view.exports.OpenThreadViewer.value = (viewer, tabId) => opened.push({ viewer, tabId })
@@ -147,6 +149,13 @@ for (const place of [
     assert.equal(opened.length, 1)
   })
 
+test('a Settings place opens for the host of the thread that asks', () => {
+  const place = { kind: 'settings', section: 'git', label: 'Open' }
+  const { view, opened } = button(clock(), place)
+  find(view.draw({ place, computerId: 'server' }), 'Button').props.onPress()
+  assert.deepEqual(opened, [{ host: 'server', section: 'git' }])
+})
+
 test('a press still opens when the system never reports the sheet gone', () => {
   const time = clock()
   const place = { kind: 'browser', label: 'Open' }
@@ -168,6 +177,7 @@ test('a viewer asked for while a sheet is leaving is not presented until it has 
   const time = clock()
   const view = mount(time, '../src/components/ViewerChrome.tsx', 'ViewerScreen', {
     'react-native': { Modal: 'Modal', Platform: { OS: 'ios' }, StyleSheet: {} },
+    '../theme': { useTheme: () => ({ c: {} }) },
   })
   const sheet = view.presentation.presentSurface('sheet')
   const props = { open: true, onClose() {}, children: null }
@@ -199,6 +209,7 @@ test('a sheet that takes over from another appears only after that one has gone'
   const view = mount(time, '../src/components/ui.tsx', 'Sheet', {
     'react-native': { Platform: { OS: 'ios' }, StyleSheet: { create: (styles) => styles, hairlineWidth: 1 } },
     './NativeSheet': { NativeSheet: 'NativeSheet' },
+    './SheetSlot': { KEEP_CLOSED_SHEET_MS: 700, useSheetContent: (props) => props },
   })
   const previous = view.presentation.presentSurface('sheet')
   const props = { open: true, onClose() {}, children: null }

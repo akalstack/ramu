@@ -3,124 +3,134 @@ import { LIST_FILTER_INPUT, SearchField } from '@/components/search-field'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ArrowLeft } from '@/icons'
 import { fuzzy } from '@ramu/shared/fuzzy'
-import type { ChangeReview, ViewDescriptor } from '@ramu/shared/types'
-import { gitStateMark, type GitMark } from '@ramu/shared/workspace/gitMarks'
-import { CHANGED_LIST, NO_CHANGES_PX, NoChanges } from '../changes/ChangedFilesList'
-import { openReview, useReviews } from '../git/reviews'
-import { useGitChanges } from '../git/useGitChangeCount'
+import type { ChangeReview, GitStatus, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
+import { CHANGED_LIST, ChangedFilesList } from '../changes/ChangedFilesList'
+import type { ChangeRow } from '../changes/changeRows'
+import type { ChangesChoice } from '../changes/changesChoice'
+import { RepositoryPicker } from '../changes/RepositoryPicker'
+import { stashBlockedBy, useChangedFileActions } from '../changes/useChangedFileActions'
+import {
+  useCheckoutChanges,
+  usePanelCheckout,
+  type ChangesTarget,
+  type PanelCheckout,
+} from '../changes/useCheckoutChanges'
+import { notifyError } from '../chat/Notifications'
 import { LineStats } from '../git/LineStats'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { t, useLanguage } from '../i18n'
+import { useGitChanges } from '../git/useGitChangeCount'
+import type { useAppear } from '../lib/appear'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { formatCount, t, useLanguage } from '../i18n'
 import { rankTop } from '../palette/sources'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
+import { COLUMN_SCROLL } from '../sidebar/explorer/constants'
+import { ExplorerActions } from '../sidebar/explorer/ExplorerActions'
 import { ScratchpadSection, useScratchpad } from '../sidebar/explorer/ScratchpadTree'
-import { SectionFrame, StackedSections } from '@/components/stacked-sections'
+import { SectionFrame, SectionLine, StackedSections } from '@/components/stacked-sections'
 import { TreeRow } from '../sidebar/explorer/TreeRow'
 import { fileEntry, sharedNames } from '../sidebar/FileRow'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
+import { listCss, listRange } from './paneSizes'
+import { useListSize } from './panelLayout'
 import { useWorkspace } from './workspace'
-import { deviceStorage } from '../deviceStorage'
+import { BorrowedCheckout } from './BorrowedCheckout'
 import { ChatProjectPicker } from './ChatProjectPicker'
-import { terminalTargetTitle, useChatPanelTarget } from './panelTarget'
 
-function usePanelTreeTarget() {
-  const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
-  const picker = useChatPanelTarget(taskId)
-  const targetTaskId = picker.showPicker ? picker.target.contextId : taskId
-  const readOnly = picker.showPicker && picker.target.kind === 'worktree' && picker.target.running
-  const terminalTitle = picker.showPicker ? terminalTargetTitle(picker.target) : undefined
-  return { ws, taskId, picker, targetTaskId, readOnly, terminalTitle }
-}
-
-/** The picker row and tree shared by the Files tab and the column beside an open file or change. */
-function PanelPickerRow({ picker }: { picker: ReturnType<typeof useChatPanelTarget> }) {
-  if (!picker.showPicker) return null
-  return (
-    <div className="flex-none px-2 pt-2">
-      <ChatProjectPicker picker={picker} />
-    </div>
-  )
-}
-
-/** The column beside a file or a change: the chat's picker (if any), a filter, the changed files and all files. */
-function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
+/**
+ * What the file column lists: a filter, the changed files and all files of the checkout a tab shows, or the search in
+ * them. Files, an open file and Changes share one, which stays mounted while the tabs beside it change, so its
+ * filter, open folders and scroll place never move.
+ */
+export function FileColumn({
+  taskId,
+  target,
+  shown,
+  visible,
+  onPicked,
+}: {
+  taskId: string
+  /** Another thread whose changes the tab shows. */
+  target?: ChangesTarget
+  /** The tab it is beside. */
+  shown: ViewDescriptor | null
+  /** Whether its pane is on screen: search takes the keyboard as it opens. */
+  visible: boolean
+  /** Runs when a changed file was picked, also the one already shown. */
+  onPicked: () => void
+}) {
   useLanguage()
-  const { ws, taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
+  const ws = useWorkspace()
+  const checkout = usePanelCheckout(taskId, target)
+  const { picker, checkoutId } = checkout
+  const { readOnly } = useCheckoutChanges(checkout, target)
+  const searching = visible && !target && ws.ui.sidebar === 'search'
+  const key = ws.workspaceOf(checkoutId)
+  // Another checkout starts with no filter.
+  const [filter, setFilter] = useState({ key, text: '' })
+  const query = filter.key === key ? filter.text : ''
   return (
     <aside
-      className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
-      aria-label={tool === 'scm' ? t('Changes') : t('Files')}
+      className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden"
+      aria-label={t('Files')}
     >
-      <PanelPickerRow picker={picker} />
-      <CachedTool active>
-        {taskId && targetTaskId && (
-          <CheckoutTree
-            key={ws.workspaceOf(targetTaskId)}
-            taskId={targetTaskId}
-            viewTaskId={taskId}
-            readOnly={readOnly}
-            terminalTitle={terminalTitle}
-            tab={tool === 'scm' ? 'changes' : 'files'}
-            shown={shown}
+      <header className="flex h-10 flex-none items-center gap-1 px-2">
+        {picker.showPicker && picker.options.length > 1 && <ChatProjectPicker picker={picker} />}
+        {searching ? (
+          <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
+            <ArrowLeft data-icon="inline-start" />
+            {t('Files')}
+          </Button>
+        ) : (
+          <SearchField
+            size="sm"
+            className="file-filter flex-1"
+            value={query}
+            onChange={(text) => setFilter({ key, text })}
+            label={t('Filter files')}
+            placeholder={t('Filter files…')}
+            inputClassName={LIST_FILTER_INPUT}
           />
         )}
+      </header>
+      <CachedTool active={!searching}>
+        <BorrowedCheckout owner={checkoutId} pane={taskId} readOnly={readOnly}>
+          <CheckoutTree
+            key={key}
+            filter={query}
+            taskId={taskId}
+            checkout={checkout}
+            target={target}
+            shown={shown}
+            onPicked={onPicked}
+          />
+        </BorrowedCheckout>
+      </CachedTool>
+      <CachedTool active={searching}>
+        <BorrowedCheckout owner={checkoutId} pane={taskId} readOnly={readOnly}>
+          <SearchPanel key={key} taskId={checkoutId} readOnly={readOnly} />
+        </BorrowedCheckout>
       </CachedTool>
     </aside>
   )
 }
 
-/** The Files tab: the file tree, with search in files as a mode of the same tab. */
-export function ExplorerTab() {
-  useLanguage()
-  const { ws, taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
-  const searching = ws.ui.sidebar === 'search'
-  return (
-    <div className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden">
-      <PanelPickerRow picker={picker} />
-      {searching && (
-        <header className="flex flex-none px-2 pt-2">
-          <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
-            <ArrowLeft data-icon="inline-start" />
-            {t('Files')}
-          </Button>
-        </header>
-      )}
-      <CachedTool active={!searching}>
-        {taskId && targetTaskId && (
-          <CheckoutTree
-            key={ws.workspaceOf(targetTaskId)}
-            taskId={targetTaskId}
-            viewTaskId={taskId}
-            readOnly={readOnly}
-            terminalTitle={terminalTitle}
-            tab="files"
-            shown={null}
-          />
-        )}
-      </CachedTool>
-      <CachedTool active={searching}>
-        <SearchPanel key={targetTaskId ? ws.workspaceOf(targetTaskId) : 'empty'} />
-      </CachedTool>
-    </div>
-  )
-}
-
-/**
- * The tree beside Files and Changes: a filter over every file, the changed files, then all files. It is the same with a
- * file or a diff open as without one.
- */
+/** The file column's list: a filter over every file, the changed files, then all files. */
 export function FileTree({
+  filter,
   taskId,
   viewTaskId = taskId,
   readOnly = false,
   terminalTitle,
   hasRepo = true,
-  tab,
   unchanged,
   changed,
+  changedMeta,
+  changedTotal,
+  changedActions,
 }: {
+  /** What is typed over the list: it shows the matching files instead of the sections. */
+  filter: string
   taskId: string
   /** Where opened file tabs live (differs from `taskId` when browsing another checkout from a chat). */
   viewTaskId?: string
@@ -128,12 +138,15 @@ export function FileTree({
   terminalTitle?: string
   /** False when inspecting a folder with no Git repository (e.g. a chat): omits the empty Changed files section. */
   hasRepo?: boolean
-  /** Files starts with the changed files folded; each tab remembers its own folds and sizes. */
-  tab: 'files' | 'changes'
   /** Whether there is nothing to list as changed; undefined while that is not read yet. */
   unchanged: boolean | undefined
   /** The Changed files section's list. */
   changed: ReactNode
+  /** Which changes they are, beside the heading, and what picks others. */
+  changedMeta?: ReactNode
+  /** How many lines they are, at the heading's end. */
+  changedTotal?: ReactNode
+  changedActions?: ReactNode
 }) {
   useLanguage()
   // Reading the changes again keeps the section as the last reading left it.
@@ -141,7 +154,6 @@ export function FileTree({
   if (unchanged !== undefined && unchanged !== clean) setClean(unchanged)
   const ws = useWorkspace()
   const { invoke } = useHost()
-  const [filter, setFilter] = useState('')
   const [files, setFiles] = useState<{ repoId: string; path: string }[] | null>(null)
   const query = filter.trim()
   useEffect(() => {
@@ -156,23 +168,25 @@ export function FileTree({
     }
   }, [query, files, invoke, taskId])
   const scratchpad = useScratchpad(taskId)
-  const many = (ws.bindings[taskId] ?? []).length > 1
+  const bindings = ws.bindings[taskId] ?? []
+  const many = bindings.length > 1
+  // With one folder its heading stands in for the folder's own row, which is left out.
+  const only = bindings.length === 1 ? bindings[0] : undefined
   const borrowed = viewTaskId !== taskId
+  const openFile = (file: { repoId: string; path: string }, preview: boolean) =>
+    ws.openView(viewTaskId, {
+      kind: 'file',
+      repoId: file.repoId,
+      path: file.path,
+      preview,
+      ...(borrowed ? { taskId } : {}),
+      ...(readOnly ? { readOnly: true } : {}),
+    })
   const matches = query ? rankTop(files ?? [], (file) => fuzzy(query, file.path)?.score ?? null, 200).items : []
   return (
     <div className="panel-tree flex flex-col flex-1 min-h-0 min-w-0">
-      <div className="flex-none px-2 pt-2 pb-1">
-        <SearchField
-          size="sm"
-          value={filter}
-          onChange={setFilter}
-          label={t('Filter files')}
-          placeholder={t('Filter files…')}
-          inputClassName={LIST_FILTER_INPUT}
-        />
-      </div>
       {query ? (
-        <OverlayScrollArea className="flex-1 min-h-0" contentClassName="explorer-panel px-2 pb-3">
+        <OverlayScrollArea className={`flex-1 min-h-0 ${COLUMN_SCROLL}`} contentClassName="explorer-panel px-2 pb-3">
           <ul className="m-0 list-none p-0" aria-label={t('Matching files')}>
             {matches.map((file) => (
               <li key={`${file.repoId}:${file.path}`}>
@@ -180,16 +194,8 @@ export function FileTree({
                   repoId={file.repoId}
                   path={file.path}
                   detail={many ? ws.binding(taskId, file.repoId)?.repoName : undefined}
-                  onClick={() =>
-                    ws.openView(viewTaskId, {
-                      kind: 'file',
-                      repoId: file.repoId,
-                      path: file.path,
-                      preview: true,
-                      ...(borrowed ? { taskId } : {}),
-                      ...(readOnly ? { readOnly: true } : {}),
-                    })
-                  }
+                  onClick={() => openFile(file, true)}
+                  onOpenPinned={() => openFile(file, false)}
                 />
               </li>
             ))}
@@ -201,17 +207,29 @@ export function FileTree({
       ) : (
         <>
           <StackedSections
-            id={tab === 'files' ? 'tree-files' : 'tree-changes-tab'}
-            formerId={tab === 'files' ? undefined : 'tree-changes'}
+            id="tree-changes-tab"
+            formerId="tree-changes"
             sections={[
               ...(hasRepo
                 ? [
                     {
                       id: 'changed',
                       size: 30,
-                      folded: tab === 'files' || clean,
-                      fit: clean ? NO_CHANGES_PX : undefined,
-                      node: <SectionFrame label={t('Changed files')}>{changed}</SectionFrame>,
+                      quiet: clean,
+                      node: clean ? (
+                        <SectionLine label={t('Changed files')} actions={changedActions}>
+                          {t('No changes')}
+                        </SectionLine>
+                      ) : (
+                        <SectionFrame
+                          label={t('Changed files')}
+                          meta={changedMeta}
+                          total={changedTotal}
+                          actions={changedActions}
+                        >
+                          {changed}
+                        </SectionFrame>
+                      ),
                     },
                   ]
                 : []),
@@ -219,7 +237,11 @@ export function FileTree({
                 id: 'all',
                 size: hasRepo ? 50 : 80,
                 node: (
-                  <SectionFrame label={t('All files')}>
+                  <SectionFrame
+                    label={t('All files')}
+                    title={only?.cwd}
+                    hoverActions={<ExplorerActions readOnly={readOnly} />}
+                  >
                     <ExplorerPanel
                       targetTaskId={taskId}
                       viewTaskId={viewTaskId}
@@ -239,7 +261,7 @@ export function FileTree({
                       node: (
                         <ScratchpadSection
                           taskId={taskId}
-                          bindings={ws.bindings[taskId] ?? []}
+                          bindings={bindings}
                           listing={scratchpad.listing}
                           refresh={scratchpad.refresh}
                         />
@@ -262,7 +284,7 @@ function TreeFileButton({
   showDir = true,
   active = false,
   onClick,
-  mark,
+  onOpenPinned,
   meta,
 }: {
   repoId: string
@@ -272,23 +294,23 @@ function TreeFileButton({
   showDir?: boolean
   active?: boolean
   onClick: () => void
-  mark?: GitMark
+  /** Opens it in a tab of its own (⌘-click, middle click, double click). */
+  onOpenPinned?: () => void
   meta?: ReactNode
 }) {
   const slash = path.lastIndexOf('/')
   return (
     <TreeRow
       entry={fileEntry(path)}
-      depth={1}
+      depth={0}
       repoId={repoId}
       isOpen={false}
       isSelected={active}
       isPicked={false}
       isDropTarget={false}
-      mark={mark}
       meta={meta}
       dir={showDir ? (slash > 0 ? path.slice(0, slash) : detail) : undefined}
-      handlers={{ onClick }}
+      handlers={{ onClick, onOpenPinned }}
     />
   )
 }
@@ -309,7 +331,7 @@ export function ReviewFiles({
   const many = (ws.bindings[taskId] ?? []).length > 1
   const shared = sharedNames(review.files.map((file) => file.path))
   return (
-    <OverlayScrollArea className="min-h-0" contentClassName={CHANGED_LIST}>
+    <OverlayScrollArea className={`min-h-0 ${COLUMN_SCROLL}`} contentClassName={CHANGED_LIST}>
       <ul className="m-0 list-none p-0">
         {review.files.map((file) => (
           <li key={file.id}>
@@ -328,99 +350,164 @@ export function ReviewFiles({
   )
 }
 
-/**
- * The tree with what changed as the shown change counts it: the files of the turn shown with their line counts,
- * otherwise the checkout's uncommitted files with their state letter. Picking one opens its change.
- */
-function CheckoutTree({
-  taskId,
-  viewTaskId = taskId,
-  readOnly = false,
-  terminalTitle,
-  tab,
-  shown,
-}: {
-  taskId: string
-  viewTaskId?: string
-  readOnly?: boolean
-  terminalTitle?: string
-  tab: 'files' | 'changes'
-  shown: ViewDescriptor | null
-}) {
-  useLanguage()
-  const ws = useWorkspace()
-  const { reviews } = useReviews()
-  const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
-  const { statuses } = useGitChanges(taskId, bindings)
-  const review = shown?.kind === 'review' ? reviews.find((entry) => entry.id === shown.reviewId) : undefined
-  const many = bindings.length > 1
-  if (review)
-    return (
-      <FileTree
-        taskId={taskId}
-        viewTaskId={viewTaskId}
-        readOnly={readOnly}
-        terminalTitle={terminalTitle}
-        hasRepo
-        tab={tab}
-        unchanged={!review.files.length}
-        changed={
-          <ReviewFiles
-            taskId={taskId}
-            review={review}
-            active={shown?.kind === 'review' ? shown.fileId : undefined}
-            onPick={(fileId) => openReview(ws, { id: review.id, taskId: review.taskId, fileId })}
-          />
-        }
-      />
-    )
-  const shared = sharedNames(statuses.flatMap(({ status }) => status.entries.map((entry) => entry.path)))
-  const rows = statuses.flatMap(({ repoId, status }) =>
-    status.entries.map((entry) => {
-      const change = entry.unstaged ?? entry.staged
-      return (
-        <li key={`${repoId}:${entry.path}`}>
-          <TreeFileButton
-            repoId={repoId}
-            path={many ? `${ws.binding(taskId, repoId)?.repoName ?? ''}/${entry.path}` : entry.path}
-            showDir={shared.has(entry.path.slice(entry.path.lastIndexOf('/') + 1))}
-            active={shown?.kind === 'diff' && shown.repoId === repoId && shown.path === entry.path}
-            onClick={() =>
-              ws.openView(viewTaskId, {
-                kind: 'diff',
-                repoId,
-                path: entry.path,
-                staged: !entry.unstaged,
-                preview: true,
-              })
-            }
-            mark={change ? gitStateMark(change) : undefined}
-          />
-        </li>
-      )
-    }),
+/** The changed lines, at the end of the Changed files heading. */
+function LineTotals({ added, removed }: { added: number; removed: number }) {
+  if (!added && !removed) return null
+  return (
+    <span
+      className="flex flex-none items-center gap-1 pr-2 text-caption tabular-nums"
+      role="note"
+      aria-label={t('{0} lines added, {1} lines removed', { 0: added, 1: removed })}
+    >
+      {added > 0 && <span className="text-ok">+{formatCount(added)}</span>}
+      {removed > 0 && <span className="text-bad">−{formatCount(removed)}</span>}
+    </span>
   )
-  // One repository read as changed is enough to know; that nothing changed takes all of them.
-  const unchanged = rows.length ? false : statuses.length === bindings.length ? true : undefined
+}
+
+/** The files of a checkout, with the changes chosen in it. Picking one of those shows it in the Changes tab. */
+function CheckoutTree({
+  filter,
+  taskId: viewTaskId,
+  checkout,
+  target,
+  shown,
+  onPicked,
+}: {
+  filter: string
+  taskId: string
+  checkout: PanelCheckout
+  target?: ChangesTarget
+  shown: ViewDescriptor | null
+  onPicked: () => void
+}) {
+  const ws = useWorkspace()
+  const { checkoutId: taskId, terminalTitle } = checkout
+  const changes = useCheckoutChanges(checkout, target)
+  const { binding, bindings, status, review, pinned, scope, choice, choose, shownRow, readOnly } = changes
+  const lines = useGitChanges(taskId, binding ? [binding] : [], true)
+  const inChanges = !!target || shown?.kind === 'scm'
+  // The tab comes first: opening it without naming a run would let go of the one picked in.
+  const show = (patch: Partial<ChangesChoice>) => {
+    if (!inChanges) ws.openView(viewTaskId, { kind: 'scm' })
+    choose({ commit: null, ...patch })
+    onPicked()
+  }
+  const turn = scope === 'turn' && review ? review : null
+  // A diff an older version left open as its own tab still shows which file it is of.
+  const diffTab =
+    shown?.kind === 'diff' && !shown.oid && shown.repoId === binding?.repoId
+      ? `${shown.staged === true ? 's' : 'u'}:${shown.path}`
+      : null
   return (
     <FileTree
+      filter={filter}
       taskId={taskId}
       viewTaskId={viewTaskId}
       readOnly={readOnly}
       terminalTitle={terminalTitle}
-      hasRepo={bindings.length > 0}
-      tab={tab}
-      unchanged={unchanged}
+      hasRepo={bindings.length > 0 || !!turn}
+      unchanged={turn ? !turn.files.length : status ? !status.entries.length : undefined}
+      changedMeta={
+        <>
+          <span className="font-normal text-caption tabular-nums">
+            {formatCount(turn ? turn.files.length : lines.count)}
+          </span>
+          {turn && <span className="truncate font-normal text-caption">{t('Last turn')}</span>}
+        </>
+      }
+      changedTotal={
+        turn ? (
+          <LineTotals
+            added={turn.files.reduce((sum, file) => sum + (file.addedLines ?? 0), 0)}
+            removed={turn.files.reduce((sum, file) => sum + (file.removedLines ?? 0), 0)}
+          />
+        ) : (
+          // With several repositories the picker takes this room; the Changes toolbar has the lines.
+          bindings.length < 2 && <LineTotals added={lines.added} removed={lines.removed} />
+        )
+      }
+      changedActions={
+        bindings.length > 1 && !turn ? (
+          <RepositoryPicker changes={changes} className="max-w-[45%] flex-none" />
+        ) : undefined
+      }
       changed={
-        rows.length ? (
-          <OverlayScrollArea className="min-h-0" contentClassName={CHANGED_LIST}>
-            <ul className="m-0 list-none p-0">{rows}</ul>
-          </OverlayScrollArea>
-        ) : unchanged ? (
-          <NoChanges />
+        turn ? (
+          <ReviewFiles
+            taskId={taskId}
+            review={turn}
+            active={inChanges ? (choice.reviewFile?.id ?? pinned?.fileId) : undefined}
+            onPick={(id) =>
+              show({
+                scope: 'turn',
+                ...(target ? {} : { review: choice.review }),
+                reviewFile: { id, request: crypto.randomUUID() },
+              })
+            }
+          />
+        ) : binding && status ? (
+          <UncommittedFiles
+            key={binding.repoId}
+            taskId={taskId}
+            viewTaskId={viewTaskId}
+            readOnly={readOnly}
+            binding={binding}
+            status={status}
+            shown={inChanges ? (scope === 'uncommitted' ? (shownRow?.key ?? null) : null) : diffTab}
+            onShow={(row) => show({ scope: 'uncommitted', file: { path: row.entry.path, staged: row.staged } })}
+            onConflict={() => show({ scope: 'uncommitted' })}
+          />
         ) : null
       }
     />
+  )
+}
+
+function UncommittedFiles({
+  taskId,
+  viewTaskId,
+  readOnly,
+  binding,
+  status,
+  shown,
+  onShow,
+  onConflict,
+}: {
+  taskId: string
+  viewTaskId: string
+  readOnly: boolean
+  binding: RepositoryBinding
+  status: GitStatus
+  shown: string | null
+  onShow: (row: ChangeRow) => void
+  onConflict: () => void
+}) {
+  const reportError = useCallback(
+    (message: string) => notifyError(message, `Git · ${binding.repoName}`),
+    [binding.repoName],
+  )
+  const git = useChangedFileActions({ taskId, binding, reportError })
+  return (
+    <>
+      {git.dialog}
+      <ChangedFilesList
+        taskId={taskId}
+        viewTaskId={viewTaskId}
+        readOnly={readOnly}
+        binding={binding}
+        entries={status.entries}
+        shown={shown}
+        busy={git.busy}
+        stashBlocked={stashBlockedBy(status)}
+        onShow={onShow}
+        onConflict={onConflict}
+        onStage={git.stage}
+        onDiscard={git.discard}
+        onStash={git.stash}
+        reportError={reportError}
+      />
+    </>
   )
 }
 
@@ -441,38 +528,46 @@ function CachedTool({ active, children }: { active: boolean; children: ReactNode
   )
 }
 
-const RAIL_WIDTH = { key: 'ramu.layout.tools-rail', min: 220, max: 480, fallback: 280 }
-const savedRailWidth = () =>
-  Math.min(
-    RAIL_WIDTH.max,
-    Math.max(RAIL_WIDTH.min, Number(deviceStorage.getItem(RAIL_WIDTH.key)) || RAIL_WIDTH.fallback),
-  )
+const RAIL = listRange('files')
+/** What the column was before its width was automatic. */
+const FORMER_RAIL_DEFAULT = 280
 
-/** The panel's tree column, beside a file or a change. */
-export function WorkspaceColumn({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
-  return (
-    <ColumnRail>
-      <WorkspaceTools tool={tool} shown={shown} />
-    </ColumnRail>
-  )
-}
-
-/** A file column with a draggable inner edge. The width is written straight to the element while dragging and saved on release. */
-export function ColumnRail({ children }: { children: ReactNode }) {
+/**
+ * The file column with a draggable inner edge. It hangs over the tab in a narrow panel, at the same place, and stays
+ * mounted while hidden. The width is written straight to the element while dragging and saved on release.
+ */
+export function ColumnRail({
+  over,
+  whole = false,
+  beside,
+  shown,
+  appear,
+  onClose,
+  children,
+}: {
+  over: boolean
+  /** While it hangs over a tab with nothing to show, it takes the whole panel. */
+  whole?: boolean
+  /** The least it leaves the tab while it stands beside it. */
+  beside: number
+  shown: boolean
+  /** Moves it in and out while it hangs over the tab. */
+  appear?: ReturnType<typeof useAppear<HTMLDivElement>>['props']
+  /** Closes it while it hangs over the tab; Escape does so too. */
+  onClose?: () => void
+  children: ReactNode
+}) {
   const rail = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(savedRailWidth)
-  // Another host's window dragged the rail: this one follows.
-  useEffect(
-    () =>
-      deviceStorage.subscribe((key) => {
-        if (key === RAIL_WIDTH.key) setWidth(savedRailWidth())
-      }),
-    [],
-  )
+  const [chosen, setChosen] = useListSize('tools-rail', FORMER_RAIL_DEFAULT)
+  const width = chosen === null ? listCss('files') : Math.max(RAIL.min, Math.min(RAIL.max, chosen))
+  // What it measures, for a screen reader on its divider.
+  const [measured, setMeasured] = useState<number>(RAIL.min)
   const drag = (event: React.PointerEvent<HTMLDivElement>) => {
     const handle = event.currentTarget,
       startX = event.clientX,
-      start = rail.current!.offsetWidth
+      start = rail.current!.offsetWidth,
+      // Beside the tab it stops where the file or diff would get less than it needs.
+      most = over ? RAIL.max : Math.min(RAIL.max, rail.current!.parentElement!.clientWidth - beside)
     handle.setPointerCapture(event.pointerId)
     document.documentElement.dataset.railDragging = ''
     handle.dataset.sashActive = ''
@@ -480,7 +575,7 @@ export function ColumnRail({ children }: { children: ReactNode }) {
     // One style write per frame, however many pointer events arrive in it.
     let frame = 0
     const move = (e: PointerEvent) => {
-      next = Math.round(Math.min(RAIL_WIDTH.max, Math.max(RAIL_WIDTH.min, start + startX - e.clientX)))
+      next = Math.round(Math.max(RAIL.min, Math.min(most, start + startX - e.clientX)))
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
@@ -489,14 +584,16 @@ export function ColumnRail({ children }: { children: ReactNode }) {
     }
     const end = () => {
       cancelAnimationFrame(frame)
-      if (rail.current) rail.current.style.width = `${next}px`
       handle.removeEventListener('pointermove', move)
       handle.removeEventListener('pointerup', end)
       handle.removeEventListener('pointercancel', end)
       delete document.documentElement.dataset.railDragging
       delete handle.dataset.sashActive
-      deviceStorage.setItem(RAIL_WIDTH.key, String(next))
-      setWidth(next)
+      // The width kept for a wider panel stays when nothing was dragged.
+      if (next === start) return
+      if (rail.current) rail.current.style.width = `${next}px`
+      setChosen(next)
+      setMeasured(next)
     }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('pointerup', end)
@@ -506,30 +603,41 @@ export function ColumnRail({ children }: { children: ReactNode }) {
     const step = event.key === 'ArrowLeft' ? 16 : event.key === 'ArrowRight' ? -16 : 0
     if (!step) return
     event.preventDefault()
-    const next = Math.min(RAIL_WIDTH.max, Math.max(RAIL_WIDTH.min, width + step))
-    deviceStorage.setItem(RAIL_WIDTH.key, String(next))
-    setWidth(next)
+    const next = Math.min(RAIL.max, Math.max(RAIL.min, rail.current!.offsetWidth + step))
+    setChosen(next)
+    setMeasured(next)
   }
   return (
     <div
-      ref={rail}
-      className="workspace-rail relative flex-none h-full min-w-0 [border-left:1px_solid_var(--pane-border-color)]"
-      style={{ width }}
+      {...(over ? appear : {})}
+      ref={(element) => {
+        rail.current = element
+        if (appear) appear.ref.current = element
+      }}
+      data-appear-edge={over ? '' : undefined}
+      className={`workspace-rail isolate h-full min-w-0 flex-none flex-col bg-surface [border-left:1px_solid_var(--pane-border-color)] ${over ? `absolute inset-y-0 right-0 z-20 ${whole ? '' : 'max-w-[85%] shadow-(--shadow-float)'}` : 'relative'}`}
+      style={{
+        width: over && whole ? '100%' : width,
+        maxWidth: over ? undefined : `calc(100% - ${beside}px)`,
+        display: shown ? 'flex' : 'none',
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) onClose?.()
+      }}
     >
       <div
         role="separator"
         aria-orientation="vertical"
         aria-label={t('Resize tools panel')}
-        aria-valuemin={RAIL_WIDTH.min}
-        aria-valuemax={RAIL_WIDTH.max}
-        aria-valuenow={width}
+        aria-valuemin={RAIL.min}
+        aria-valuemax={RAIL.max}
+        aria-valuenow={measured}
+        onFocus={() => setMeasured(rail.current!.offsetWidth)}
         tabIndex={0}
         onPointerDown={drag}
         onKeyDown={keyboard}
-        onDoubleClick={() => {
-          deviceStorage.setItem(RAIL_WIDTH.key, String(RAIL_WIDTH.fallback))
-          setWidth(RAIL_WIDTH.fallback)
-        }}
+        // Back to the automatic width.
+        onDoubleClick={() => setChosen(null)}
         className="pane-sash absolute inset-y-0 -left-[3px] z-10 w-[5px] cursor-col-resize outline-none touch-none"
       />
       {children}

@@ -27,7 +27,7 @@ import { projectWorkspaces } from '@ramu/shared/workspace/explorer'
 import { readWorkspaceChoice, type WorkspaceChoice } from '../runtime/workspaces'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { useAgentDraft } from '../runtime/useAgentDraft'
-import { newChatDraftKey, noteOpenedChat } from '../runtime/newChat'
+import { draftNewChat } from '../runtime/newChat'
 import { useInAppChat } from '../components/ChatsSection'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { routingChoiceLabels } from '../runtime/routingChoices'
@@ -83,6 +83,7 @@ import { ChatDateLabel } from '../components/Transcript'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { Composer, type ModelChoice } from '../components/Composer'
 import { IconButton, Row, Sheet, T, tap } from '../components/ui'
+import { SheetSlot } from '../components/SheetSlot'
 import { ProjectActionsSheet } from '../components/ChatActions'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { otherHostTargets } from '../runtime/otherHostTargets'
@@ -131,7 +132,7 @@ export default function NewChat() {
           promptLinkFrom({ project: named }).project,
           (p) => p.id.slice(p.id.indexOf(':') + 1),
         )?.id
-  // "Quote in new chat" hands the passage over once: it goes into the box, then leaves the route, so removing it there
+  // "Quote in new thread" hands the passage over once: it goes into the box, then leaves the route, so removing it there
   // (or coming back to this tab later) does not bring it back.
   const [quoted, setQuoted] = useState<{ text: string; n: number } | undefined>()
   useEffect(() => {
@@ -517,13 +518,11 @@ export default function NewChat() {
   /** Takes the message to a new chat on this host, with anything already waiting there; the person sends it. */
   const askInChat = () => {
     const text = pending.current?.text ?? ''
-    const key = newChatDraftKey(selected)
-    storeRef.current.setDraft(key, prefillPrompt(storeRef.current.drafts[key] ?? '', text))
+    draftNewChat(storeRef.current, selected, text)
     clearChosen()
     setPicker(null)
     setChoices(null)
     storeRef.current.setDraft(routeChoiceKey, '')
-    noteOpenedChat(storeRef.current, { host: selected, missed: null, standIn: false })
     afterDismissals(() => router.replace({ pathname: '/new-chat', params: { host: selected } }))
   }
   const startElsewhere = async (id: string, text: string, settings: AgentSettings) => {
@@ -1404,35 +1403,37 @@ export default function NewChat() {
           <T tone="bad">{t.workspaceUnavailable}</T>
         ) : null}
       </Sheet>
-      {renamingWorkspace?.host === selected && renamingWorkspace.project === projectId ? (
-        <WorkspaceNameSheet
-          key={`${selected}:${renamingWorkspace.workspace.id}`}
-          workspace={renamingWorkspace.workspace}
-          online={!offline}
-          onSave={async (name, before) => {
-            await store.invoke(
-              renamingWorkspace.host,
-              'workspaces.rename',
-              renamingWorkspace.workspace.id,
-              name,
-              before,
-            )
-            if (
-              activeScope.current.host === renamingWorkspace.host &&
-              activeScope.current.project === renamingWorkspace.project
-            )
-              catalog.refresh()
-          }}
-          onClose={() => {
-            setRenamingWorkspace((current) => (current === renamingWorkspace ? null : current))
-            if (
-              activeScope.current.host === renamingWorkspace.host &&
-              activeScope.current.project === renamingWorkspace.project
-            )
-              setPicker('mode')
-          }}
-        />
-      ) : null}
+      <SheetSlot>
+        {renamingWorkspace?.host === selected && renamingWorkspace.project === projectId ? (
+          <WorkspaceNameSheet
+            key={`${selected}:${renamingWorkspace.workspace.id}`}
+            workspace={renamingWorkspace.workspace}
+            online={!offline}
+            onSave={async (name, before) => {
+              await store.invoke(
+                renamingWorkspace.host,
+                'workspaces.rename',
+                renamingWorkspace.workspace.id,
+                name,
+                before,
+              )
+              if (
+                activeScope.current.host === renamingWorkspace.host &&
+                activeScope.current.project === renamingWorkspace.project
+              )
+                catalog.refresh()
+            }}
+            onClose={() => {
+              setRenamingWorkspace((current) => (current === renamingWorkspace ? null : current))
+              if (
+                activeScope.current.host === renamingWorkspace.host &&
+                activeScope.current.project === renamingWorkspace.project
+              )
+                setPicker('mode')
+            }}
+          />
+        ) : null}
+      </SheetSlot>
     </Screen>
   )
 }

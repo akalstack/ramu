@@ -323,7 +323,6 @@ export function InstalledSkills() {
                       key: 'scope',
                       label: t('Scope'),
                       value: skillScope,
-                      width: 'wide',
                       options: [
                         { value: 'all', label: t('Everything') },
                         { value: 'global', label: t('All projects') },

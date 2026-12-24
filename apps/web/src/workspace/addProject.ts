@@ -98,7 +98,6 @@ export function useAddProject(
     }
     await active.refresh()
     active.openProject(last)
-    active.setSidebar('explorer')
   }
   const guarded = async (run: () => Promise<void>) => {
     if (busy) return

@@ -1,3 +1,4 @@
+import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import { threadOutcome } from '../src/background/threadOutcome'
 import { PermissionApprovals } from '../src/agent/permissionApprovals'
 import { ToolTokens } from '../src/agent/toolTokens'
@@ -1106,6 +1107,26 @@ describe('AgentService', () => {
     answers = []
     await expect(svc.backgroundTool(s.id, 'toolu_1', 300)).rejects.toThrow('can’t be moved to the background')
     svc.stop(s.id)
+  })
+
+  it('takes a second press, or one the command ended under, as done rather than failed', async () => {
+    const backgroundTasks = vi.fn(async () => false)
+    const svc = new AgentService(db, () => {}, ((args: Parameters<QueryFn>[0]) =>
+      Object.assign(demoQuery(args), { backgroundTasks })) as QueryFn)
+    const s = svc.start('t', scopeOf(cwd), 'hello', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
+    const record = (agentId: string, toolUseId: string, patch: Partial<AgentTask>) =>
+      svc['updateTask'](s.id, agentId, { toolUseId, taskType: 'local_bash', ...patch })
+    record('moved', 'toolu_moved', { status: 'running', background: true })
+    record('ended', 'toolu_ended', { status: 'completed', background: false })
+    record('foreground', 'toolu_waiting', { status: 'running', background: false })
+    expect(await svc.backgroundTool(s.id, 'toolu_moved', 300)).toBe(true)
+    expect(await svc.backgroundTool(s.id, 'toolu_ended', 300)).toBe(true)
+    await expect(svc.backgroundTool(s.id, 'toolu_waiting', 300)).rejects.toThrow('can’t be moved')
+    svc.stop(s.id)
+  })
+
+  it('does not let a view-only device move a command', () => {
+    expect(viewerMayInvoke('agent.backgroundTool')).toBe(false)
   })
 
   it('leaves long commands to the provider', async () => {

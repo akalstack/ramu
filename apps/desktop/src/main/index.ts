@@ -1204,7 +1204,8 @@ async function main() {
     const info = computers.list(LOCAL).computers.find((computer) => computer.id === id)!
     if (id !== LOCAL && info.status === 'rejected')
       throw new Error(t('{name} no longer accepts this host. Forget it, then pair again.', { name: info.name }))
-    if (id !== LOCAL && info.status !== 'connected')
+    // An alert still opens from this computer's copy of the host, or the window says why it cannot.
+    if (id !== LOCAL && info.status !== 'connected' && destination.kind !== 'alert')
       throw new Error(t('{name} is not reachable right now.', { name: info.name }))
     hostNavigation.request(id, destination)
     if (win.isMinimized()) win.restore()

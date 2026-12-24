@@ -24,6 +24,8 @@ import { AccessSection } from './AccessSection'
 import { AddHostDialog } from './AddHostDialog'
 import { HostConnectionDialog } from './HostConnectionDialog'
 import { InviteBackDialog } from './InviteBackDialog'
+import { useHostSelection } from '../../workspace/HostSelection'
+import { closeOverlays } from '../../workspace/navigateEvent'
 
 /** What each connected host runs on, read from its own status; a host not reachable keeps the last answer. */
 function useHostOs(computers: Computer[]): Record<string, DeviceOs | undefined> {
@@ -47,6 +49,7 @@ function useHostOs(computers: Computer[]): Record<string, DeviceOs | undefined> 
  */
 export function HostsYouUse({ state }: { state: ComputerList }) {
   const hostOs = useHostOs(state.computers)
+  const { activeHost } = useHostSelection()
   useLanguage()
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState<{ link?: string; repair?: Computer } | null>(null),
@@ -115,7 +118,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
         {state.computers.map((computer) => (
           <article
             key={computer.id}
-            className={`computer-card rounded-(--radius-m) px-3 py-2.5 ${computer.id === state.current ? 'bg-primary/10' : 'bg-fill'}`}
+            className={`computer-card rounded-(--radius-m) px-3 py-2.5 ${computer.id === activeHost ? 'bg-primary/10' : 'bg-fill'}`}
             aria-label={computer.name}
           >
             <div className="flex items-center gap-3">
@@ -130,7 +133,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                       {computer.ssh ? t(computer.ssh.startsWith('wsl:') ? 'WSL' : 'SSH') : t('Remote')}
                     </span>
                   )}
-                  {computer.id === state.current && <Pill tone="accent">{t('Showing')}</Pill>}
+                  {computer.id === activeHost && <Pill tone="accent">{t('Showing')}</Pill>}
                 </div>
                 <p
                   className="m-0 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground"
@@ -155,12 +158,12 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                 </p>
               </div>
               <div className="flex flex-none items-center gap-1">
-                {computer.id !== state.current && (computer.local || computer.status === 'connected') && (
+                {computer.id !== activeHost && (computer.local || computer.status === 'connected') && (
                   <Button
                     variant="secondary"
                     size="sm"
                     disabled={busy}
-                    onClick={() => void act(() => invoke('computers.open', computer.id))}
+                    onClick={() => void act(() => invoke('computers.open', computer.id).then(closeOverlays))}
                   >
                     {t('Open')}
                   </Button>
@@ -317,7 +320,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
           }}
         >
           <p>
-            {forgetting === state.current
+            {forgetting === activeHost
               ? t('You are looking at it now, so Ramu goes back to this host. You can pair again later.')
               : t('You can pair again later. The other host still lists this device until you revoke it there.')}
           </p>

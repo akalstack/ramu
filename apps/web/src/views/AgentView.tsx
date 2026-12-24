@@ -39,6 +39,10 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import { canMoveCommands } from '@ramu/shared/chat/workRow'
+import { toolIsRunning } from '@ramu/shared/chat/toolStatus'
+import { BackgroundButton } from './agent/components/BackgroundButton'
+import { moveToBackground } from './agent/lib/moveToBackground'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
@@ -158,13 +162,14 @@ import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
 import { composerInset } from './agent/lib/composerInset'
-import { COMPOSER_DOCK_CLASS, WORKING_CLASS } from './agent/styles'
+import { WorkRowIcon } from './agent/components/ToolIcon'
+import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
 import { HostNotes } from '../chat/HostNotes'
-import { holdStatus, holdWaitText } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, holdWaitText, latestMovableCall } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ConversationState } from '../chat/ConversationState'
@@ -192,6 +197,7 @@ import {
   trackSend,
   type SendResult,
 } from './agent/lib/unsentSubmissions'
+import { useHostSelection } from '../workspace/HostSelection'
 
 /** Device preference: whether a thread's goal strip shows its details. The key is the one the inspector used. */
 
@@ -228,6 +234,7 @@ export const AgentView = memo(function AgentView({
 }) {
   useLanguage()
   const host = useHost()
+  const { select } = useHostSelection()
   // Every call of this chat goes to its own host.
   const { invoke } = host
   const viewOnly = useViewOnly()
@@ -440,7 +447,7 @@ export const AgentView = memo(function AgentView({
       setError(errorText(e))
     }
   }
-  const backgroundTool = (toolUseId: string) => act(() => invoke('agent.backgroundTool', view.sessionId, toolUseId))
+  const backgroundTool = (toolUseId: string) => act(() => moveToBackground(invoke, view.sessionId, toolUseId))
   const browserActivity = useBrowserActivity(session && !session.parentId ? session.taskId : undefined, visible)
   const backgroundTerminals = useBackgroundTerminals(session?.taskId)
   const providerCommands = allTasks.filter((task) => task.taskType === 'local_bash' && task.background)
@@ -779,7 +786,10 @@ export const AgentView = memo(function AgentView({
       await ws.refresh()
       notify.add({
         title: translate('Thread started'),
-        actionProps: { children: translate('Open thread'), onClick: () => ws.openTask(started.taskId) },
+        actionProps: {
+          children: translate('Open thread'),
+          onClick: () => select(host.id, { kind: 'task', taskId: started.taskId }),
+        },
       })
     } catch (error) {
       setStartThreadError(errorText(error))
@@ -828,17 +838,19 @@ export const AgentView = memo(function AgentView({
   )
   // Agents and background command tabs read this conversation's live data without duplicating streams.
   const agentsHostActions = useRef<
-    Pick<AgentsHost, 'onStopTask' | 'onStopCommand' | 'onMessageTask'> & {
+    Pick<AgentsHost, 'onStopTask' | 'onBackground' | 'onStopCommand' | 'onMessageTask'> & {
       openTerminal: (terminal: (typeof backgroundTerminals.all)[number]) => void
     }
   >({
     onStopTask: () => {},
+    onBackground: () => {},
     onStopCommand: () => {},
     onMessageTask: async () => {},
     openTerminal: () => {},
   })
   agentsHostActions.current = {
     onStopTask: runStopTask,
+    onBackground: backgroundTool,
     onStopCommand: stopCommand,
     onMessageTask: (task, text) => act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true),
     openTerminal: backgroundTerminals.open,
@@ -862,6 +874,7 @@ export const AgentView = memo(function AgentView({
         open: (terminal) => agentsHostActions.current.openTerminal(terminal),
       },
       onStopTask: (task) => agentsHostActions.current.onStopTask(task),
+      onBackground: (toolUseId) => agentsHostActions.current.onBackground?.(toolUseId),
       onStopCommand: (command, force) => agentsHostActions.current.onStopCommand(command, force),
       onMessageTask: (task, text) => agentsHostActions.current.onMessageTask(task, text),
     }),
@@ -1286,6 +1299,7 @@ export const AgentView = memo(function AgentView({
     toolCalls,
     stopped,
     failed: session?.state === 'failed',
+    restored: session?.state === 'restored',
     goalActive: liveGoal?.status === 'active',
     turnStartedAt: liveTurnStart,
     helpersWorking: !!waitingOn?.length,
@@ -1294,7 +1308,14 @@ export const AgentView = memo(function AgentView({
     reports,
     hasSourceSeq: !!view.sourceSeq,
     eventSequences,
-    onBackground: session?.provider === 'claude-code' && live ? onBackground : undefined,
+    onBackground: canMoveCommands({
+      provider: session?.provider,
+      running: session?.state === 'running',
+      viewOnly,
+      online: !hostOffline,
+    })
+      ? onBackground
+      : undefined,
     onForgetApproval: viewOnly ? undefined : onForgetApproval,
     claimArrival,
     freshArrival,
@@ -1311,7 +1332,7 @@ export const AgentView = memo(function AgentView({
     canFork: !viewOnly && !hostOffline && !!session && !session.parentId,
     chat: inChat,
   })
-  useTurnFolds(chatKey, turns, transcript, eventSequences)
+  useTurnFolds(chatKey, turns, eventSequences)
 
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
   const namedTurns = new Set<string>()
@@ -1347,7 +1368,6 @@ export const AgentView = memo(function AgentView({
         })
       : 'worked'
     const topCounts =
-      toolCalls !== 'hidden' &&
       !!lastTurn &&
       ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
         (lastTurnFinished &&
@@ -1358,7 +1378,8 @@ export const AgentView = memo(function AgentView({
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
     const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
     const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
-    // With tool calls hidden this line is where the latest call shows: in place, until the next one or the turn's end.
+    // With tool calls hidden this line is where the latest call shows, as its row would: in place, until the next one or
+    // the turn's end.
     const call = toolCalls === 'hidden' && liveWorking && !waitingStatus ? latestCall(events) : null
     const liveLabel = call
       ? 'words' in call
@@ -1372,12 +1393,22 @@ export const AgentView = memo(function AgentView({
             waitingOn: statusWaiting,
           })
         : (statusLabel ?? '')
+    // With tool calls hidden no row carries "Run in background", so this line does.
+    const move = transcript.onBackground
+    const movableId =
+      toolCalls === 'hidden' && move
+        ? latestMovableCall(events, (id) => toolIsRunning(results.get(id), true), thread?.hold)
+        : null
     return () => (
       <ChatStatus
+        action={
+          movableId && move ? <BackgroundButton key={movableId} onBackground={() => move(movableId)} /> : undefined
+        }
         label={liveLabel}
         compacting={compacting}
-        // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or when
-        // no top summary counts) this line counts instead.
+        icon={call ? <WorkRowIcon icon={call.icon} className={TOOL_ICON_CLASS} /> : undefined}
+        // A running turn counts at its own top; this line then only names the phase. When nothing counts there this
+        // line does.
         since={liveWorking && !topCounts && !call ? liveTurnStart : null}
         goal={liveGoal?.status === 'active'}
         // The starting thread's view drew this line already; it stays rather than fading in again.

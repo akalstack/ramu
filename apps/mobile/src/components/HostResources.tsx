@@ -45,6 +45,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { HostStorage } from './WorkHosts'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { useKeptState } from '../runtime/keptState'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
@@ -341,10 +342,7 @@ function AutomaticTip({
           title={say('Open settings')}
           onPress={() => {
             tap()
-            router.push({
-              pathname: '/settings/[section]',
-              params: { section: 'system', target: 'Agents running at once' },
-            })
+            router.push(hostSettingsLink(store, hostId, 'system', 'Agents running at once'))
           }}
         />
         <Button

@@ -143,6 +143,20 @@ export function toolWorkRow(tool: {
 }
 
 /**
+ * Whether the running commands of a thread, or of one of its sub-agents, can be sent to the background: only Claude Code
+ * hands them over, only while it is at work, only for someone who may change the thread, and only on a host that answers.
+ */
+export const canMoveCommands = (at: {
+  provider: string | undefined
+  running: boolean
+  viewOnly: boolean
+  online: boolean
+}): boolean => at.provider === 'claude-code' && at.running && !at.viewOnly && at.online
+
+/** Whether one running call can be moved: a shell command that has started, not one still waiting for room. */
+export const isMovableCall = (name: string, queued: boolean): boolean => name === 'Bash' && !queued
+
+/**
  * Thoughts back to back read as one: each run folds into its first, which keeps its place and identity and is given
  * the text of all of them (`merged`), a blank line between. `text` gives a thought's words, or null for anything else.
  */
