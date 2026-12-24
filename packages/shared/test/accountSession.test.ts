@@ -405,6 +405,28 @@ it('asks for a renewal once an hour at most, however often it is used meanwhile'
   expect(asked).toHaveLength(2)
 })
 
+it('does not ask for a renewal at each refusal of a route at fault, and still finds the end', async () => {
+  const made = device({ token: OLD })
+  let renewals = 0
+  made.fault((path) => {
+    if (path === '/api/session/renew') renewals++
+    return path === '/api/session/renew' ? 503 : null
+  })
+  const session = made.start()
+  await session.renew()
+  for (let half = 0; half < 118; half++) {
+    pass(30_000)
+    expect(await session.refused(OLD)).toEqual({ ended: false })
+  }
+  // The first, and one the refusals hurried.
+  expect(renewals).toBe(2)
+  made.fault(() => null)
+  made.service.end()
+  pass(SESSION_RENEWAL.retryMs)
+  expect(await session.refused(OLD)).toEqual({ ended: true })
+  expect(made.state.ended).toBe(1)
+})
+
 it('does not wait for years after a clock that was ahead is put right', async () => {
   const made = device({ token: OLD })
   const now = Date.now()

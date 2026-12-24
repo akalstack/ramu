@@ -56,6 +56,8 @@ export class AccountSession {
   private known: Known | null = null
   private renewing: Promise<void> | null = null
   private restUntil = 0
+  /** Until when a refused request no longer cuts the rest short. */
+  private hurriedUntil = 0
   private changing: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly device: SessionDevice) {}
@@ -106,9 +108,13 @@ export class AccountSession {
     if (this.renewing) await this.renewing
     let saved = await this.device.read()
     if (saved?.next && [null, token].includes(this.usable(saved))) {
-      // Which of the two holds is asked now, the new one first, and by a renewal too: it may be the end.
+      // Which of the two holds is asked now, the new one first. A renewal is asked for too, since only that can tell
+      // the end, but not for each refusal of a route at fault.
       this.known = null
-      this.restUntil = 0
+      if (!waiting(this.hurriedUntil, SESSION_RENEWAL.retryMs)) {
+        this.hurriedUntil = Date.now() + SESSION_RENEWAL.retryMs
+        this.restUntil = 0
+      }
       await this.renew()
       const left = await this.device.read()
       if (!left) return { ended: true }
