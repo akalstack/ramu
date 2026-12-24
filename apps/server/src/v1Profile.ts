@@ -23,8 +23,11 @@ const SETTINGS = 'settings.json'
 /** Whether a database's `user_version` says the last 1.x release (or a build after it, before 2.0) wrote it. */
 export const isV1Schema = (version: number) => version >= V1_LAST_SCHEMA && version <= V1_PRERELEASE_SCHEMA
 
+/** The kept copy of the 1.x database, whether or not there is one. */
+export const v1CopyOf = (directory: string) => join(directory, `ramu.db${COPY_SUFFIX}`)
+
 const copiesOf = (directory: string) => ({
-  database: join(directory, `ramu.db${COPY_SUFFIX}`),
+  database: v1CopyOf(directory),
   settings: join(directory, SETTINGS + COPY_SUFFIX),
 })
 

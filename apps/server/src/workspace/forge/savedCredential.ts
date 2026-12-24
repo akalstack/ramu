@@ -1,5 +1,6 @@
 // A hosting credential saved for one service on this host. The secret stays in the host credential store; ordinary
-// state keeps only a reference and one non-secret field Settings may show (an account email, an organization).
+// state keeps only a reference and, for a service that names one, a non-secret field Settings may show (an account
+// email, an organization).
 import { randomUUID } from 'node:crypto'
 import { HostCredentialStore, type HostCredentialScope } from '../../credentials/store'
 
@@ -13,8 +14,11 @@ interface Index {
 export class SavedCredential<T extends { token: string }> {
   private cached?: T | null
   constructor(
-    /** App-state key for the index, and the credential store's connection id. */
-    private readonly service: { key: string; connectionId: string; shown: keyof T & string },
+    /**
+     * App-state key for the index, and the credential store's connection id. `shown` is kept in ordinary state in plain
+     * text, so it never names the secret itself.
+     */
+    private readonly service: { key: string; connectionId: string; shown?: Exclude<keyof T & string, 'token'> },
     private readonly getState: (key: string, fallback: Index | null) => Index | null,
     private readonly setState: (key: string, value: Index) => void,
     private readonly credentials = new HostCredentialStore(),
@@ -35,7 +39,8 @@ export class SavedCredential<T extends { token: string }> {
   /** Whether one is saved, with its shown field, without reading the secret. */
   savedField(): { shown: string | null } | null {
     const index = this.index()
-    return index.reference ? { shown: index[this.service.shown] ?? null } : null
+    const { shown } = this.service
+    return index.reference ? { shown: (shown && index[shown]) ?? null } : null
   }
 
   async read(): Promise<T | null> {
@@ -48,11 +53,12 @@ export class SavedCredential<T extends { token: string }> {
   async save(value: T): Promise<void> {
     const index = this.index()
     const reference = await this.credentials.put(this.scope(index), JSON.stringify(value))
-    const shown = value[this.service.shown]
+    const field = this.service.shown
+    const shown = field && value[field]
     this.setState(this.service.key, {
       hostId: index.hostId,
       reference,
-      ...(typeof shown === 'string' && shown ? { [this.service.shown]: shown } : {}),
+      ...(field && typeof shown === 'string' && shown ? { [field]: shown } : {}),
     })
     this.cached = value
     if (index.reference) await this.credentials.remove(this.scope(index), index.reference).catch(() => {})

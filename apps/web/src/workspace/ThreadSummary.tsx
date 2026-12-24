@@ -210,9 +210,9 @@ export function SummaryPane({
   )
 }
 
-/** The agents' own rows, which the agents panel draws too, take the card's text size and right edge here. */
+/** The agents' own rows, which the agents panel draws too, take the card's text weight and right edge here. */
 const SLOT_CLASS: Partial<Record<SummaryRowName, string>> = {
-  agents: '[&_.agent-task-row]:pr-2 [&_.row-title]:text-[length:var(--font-chat)] [&_.row-title_span]:font-normal',
+  agents: '[&_.agent-task-row]:pr-2 [&_.row-title_span]:font-normal',
 }
 
 const slotRefs: Partial<Record<SummaryRowName, (element: HTMLElement | null) => void>> = summarySlotRefs

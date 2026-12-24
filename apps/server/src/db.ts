@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isBuiltInConnector } from '@ramu/shared/builtInConnectors'
 import { commitArtifactFolders } from './interactive/folders'
-import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy } from './v1Profile'
+import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy, v1CopyOf } from './v1Profile'
 import { bodiesPathOf, keepBodiesApart } from './agent/eventBodies'
 
 /**
@@ -275,7 +275,34 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   (db) => db.exec("DELETE FROM app_state WHERE key LIKE 'holidays:%'"),
   // What every thread list asks of each transcript, looked up instead of read from every message and helper card.
   (db) => db.exec(LIST_LOOKUPS),
+  // The Ramu account's sign-in token and backup key were written here in plain text beside their reference in the
+  // credential store, which is where they are read from. The kept copy of a 1.x profile holds them too.
+  (db, path) => {
+    dropAccountSecrets(db)
+    const copy = v1CopyOf(dirname(path))
+    if (path === ':memory:' || !existsSync(copy)) return
+    try {
+      const kept = new DatabaseSync(copy)
+      try {
+        dropAccountSecrets(kept)
+      } finally {
+        kept.close()
+      }
+    } catch (error) {
+      console.warn('Could not take the account secrets out of the kept 1.x copy:', error)
+    }
+  },
 ]
+
+/** Overwrites the values rather than only unlinking them, so they do not stay readable in the file's free space. */
+function dropAccountSecrets(db: Db): void {
+  const { secure_delete: before } = db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }
+  db.exec('PRAGMA secure_delete = ON')
+  db.exec(
+    "UPDATE app_state SET value = json_remove(value, '$.token') WHERE key IN ('account-session', 'account-backup-key') AND json_valid(value)",
+  )
+  db.exec(`PRAGMA secure_delete = ${before}`)
+}
 
 function dropOldArtifactKinds(db: Db, table: string, column: string): void {
   db.exec(
