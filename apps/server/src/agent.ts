@@ -349,6 +349,7 @@ export class AgentService {
       onEvent: (...a) => this.onEvent(...a),
       orderOf: (...a) => parts.router.orderOf(...a),
       otherAccount: (...a) => parts.router.otherAccount(...a),
+      loginsOf: (...a) => parts.router.loginsOf(...a),
       freshAccountUsage: (...a) => parts.router.freshAccountUsage(...a),
       pauseQueue: (...a) => parts.dispatcher.pauseQueue(...a),
       planSwitch: (...a) => parts.process.planSwitch(...a),
@@ -1710,6 +1711,7 @@ export class AgentService {
     const event = row ? (JSON.parse(row.event) as AgentEvent) : null
     if (event?.kind !== 'user' || event.agentId) throw new Error('That message is no longer in this thread.')
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.db.exec('BEGIN')
     try {
       this.parts.store.rowsRemoved(id)
@@ -1904,6 +1906,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.db.exec('BEGIN')
     try {
       this.parts.store.rowsRemoved(id)
@@ -1932,6 +1935,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.parts.store.rowsRemoved(id)
     const unused = deleteConversation(this.db, id)
     this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
@@ -1939,6 +1943,10 @@ export class AgentService {
     this.onRewound?.(id, 1)
     if (queued.length) this.updateQueue(id, queued, paused)
     return unused
+  }
+
+  keepLoginRecord(...args: Parameters<FallbackRouter['keepLoginRecord']>) {
+    this.parts.router.keepLoginRecord(...args)
   }
 
   /** Old rows of a session were deleted or cut down (see historyTrim.ts): caches and devices read it again. */
