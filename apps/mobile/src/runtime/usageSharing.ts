@@ -15,8 +15,11 @@ import {
   type PhoneUsageState,
 } from './usageSharingModel'
 
-/** The PostHog key this build sends with: EXPO_PUBLIC_POSTHOG_KEY when it is a valid key, otherwise the Ramu project. */
-export const PHONE_USAGE_KEY = telemetryKey(process.env.EXPO_PUBLIC_POSTHOG_KEY)
+/**
+ * The PostHog key this build sends with: EXPO_PUBLIC_POSTHOG_KEY when it is a valid key, otherwise the Ramu project.
+ * Empty in a browser, whose page talks to nobody but the person's hosts.
+ */
+export const PHONE_USAGE_KEY = Platform.OS === 'web' ? '' : telemetryKey(process.env.EXPO_PUBLIC_POSTHOG_KEY)
 const SEND_TIMEOUT_MS = 10_000
 
 let state: PhoneUsageState | null = null

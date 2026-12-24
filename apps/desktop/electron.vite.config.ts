@@ -26,6 +26,10 @@ const compilerLogger: Logger | undefined = process.env.RAMU_COMPILER_LOG
 // reports carry (and count by hash) still name the code that failed.
 const minify = { compress: { keepNames: { function: true, class: true } }, mangle: { keepNames: true } }
 
+// The CSS target below is older than the Chromium the app ships, for one reason given there. These rewrites for older
+// browsers stay off (lightningcss `Features`): `light-dark()` would stop following a colour scheme set from code.
+const KEEP_CSS = 4 /* DirSelector */ | 262144 /* VendorPrefixes */ | 1048576 /* LightDark */
+
 export default defineConfig({
   main: {
     build: {
@@ -86,6 +90,9 @@ export default defineConfig({
       outDir: resolve(__dirname, 'out/renderer'),
       emptyOutDir: true,
       minify: 'oxc',
+      // From chrome115 on, the CSS minifier folds `animation-timeline` into the `animation` shorthand, which Chromium
+      // rejects, so every scroll fade silently stops (scripts/check-built-styles.mjs guards this).
+      cssTarget: 'chrome114',
       // The window loads its code from disk, so the web's 500 kB chunk advice does not apply; this still flags a jump.
       chunkSizeWarningLimit: 8_000,
       rollupOptions: {
@@ -94,6 +101,7 @@ export default defineConfig({
       },
     },
     worker: { rollupOptions: { output: { minify } } },
+    css: { lightningcss: { exclude: KEEP_CSS } },
     plugins: [react(), babel({ presets: [reactCompilerPreset({ logger: compilerLogger })] }), tailwindcss()],
   },
 })

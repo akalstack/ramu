@@ -3,6 +3,7 @@ import { confirm, isCancel } from '@clack/prompts'
 import { runtimeInvoke } from '@ramu/client-runtime'
 import { encodePairLink, parseRemoteUrl } from '@ramu/contracts'
 import type { NetworkStatus } from '@ramu/shared/types/remote'
+import { pairBrowserLink } from '@ramu/shared/pairingOffer'
 import { DeviceStore, PAIRING_TTL_MS } from '../remote/devices'
 import { candidateUrls } from '../remote/network'
 import { config, fail, interactive, invoke, leaf, sleep, tryInvoke } from './shared'
@@ -24,7 +25,8 @@ export const pairCommand = leaf('pair', {
     role: { ...role, type: 'enum' },
     json: {
       type: 'boolean',
-      description: 'Print { offerId, code, expiresAt, urls, links, listening }, or with --requests the list',
+      description:
+        'Print { offerId, code, expiresAt, urls, links, browserLink, listening }, or with --requests the list',
     },
     requests: { type: 'boolean', description: 'List the devices and hosts waiting to be allowed, with their codes' },
     approve: { type: 'string', valueHint: 'code', description: 'Allow the request that shows this code' },
@@ -60,6 +62,9 @@ export const pairCommand = leaf('pair', {
     // The running service knows the key; without it the link pairs as before.
     const key = running?.sealKey
     const links = urls.map(({ url }) => encodePairLink({ url, code, expiresAt, ...(key ? { key } : {}) }))
+    const browserLink =
+      running &&
+      pairBrowserLink({ ...running, urls: urls.map(({ url, note }) => ({ url, interface: note ? 'tunnel' : '' })) })
     if (args.json) {
       const status = await tryInvoke('background.status')
       console.log(
@@ -69,6 +74,7 @@ export const pairCommand = leaf('pair', {
           expiresAt,
           urls: urls.map(({ url }) => url),
           links,
+          browserLink,
           listening: status?.listening ?? null,
         }),
       )
@@ -78,6 +84,7 @@ export const pairCommand = leaf('pair', {
     console.log(`The other device must reach this host at${urls.length > 1 ? ' one of' : ''}:`)
     for (const { url, note } of urls) console.log(`  ${url}${note}`)
     console.log(`\nOr open this link on a device that has Ramu:\n  ${links[0]}`)
+    if (browserLink) console.log(`\nOr open this link in a browser, with nothing to install:\n  ${browserLink}`)
     console.log(
       `\nOn that device, send the code to <address>/pair, which returns its own token:\n  curl -s -X POST <address>/pair -H 'Content-Type: application/json' -d '{"code":"${code}","name":"My laptop"}'`,
     )

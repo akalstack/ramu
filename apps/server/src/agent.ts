@@ -1237,6 +1237,10 @@ export class AgentService {
     return this.parts.store.eventsStamp(...args)
   }
 
+  lastSeq(...args: Parameters<SessionStore['lastSeq']>) {
+    return this.parts.store.lastSeq(...args)
+  }
+
   eventCount(...args: Parameters<SessionStore['eventCount']>) {
     return this.parts.store.eventCount(...args)
   }
@@ -1703,7 +1707,7 @@ export class AgentService {
     await this.stopAndWait(id)
     this.db.exec('BEGIN')
     try {
-      this.parts.store.rewinds++
+      this.parts.store.rowsRemoved(id)
       this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq >= ?').run(id, userSeq)
       this.parts.goals.forgetGoal(id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
@@ -1894,7 +1898,8 @@ export class AgentService {
     await this.stopAndWait(id)
     this.db.exec('BEGIN')
     try {
-      this.parts.store.rewinds++
+      this.parts.store.rowsRemoved(id)
+      this.parts.store.rowsRemoved(archiveId)
       this.db.prepare('UPDATE agent_events SET session_id = ? WHERE session_id = ?').run(archiveId, id)
       this.db.prepare('UPDATE session_checkpoints SET session_id = ? WHERE session_id = ?').run(archiveId, id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
@@ -1919,7 +1924,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
-    this.parts.store.rewinds++
+    this.parts.store.rowsRemoved(id)
     const unused = deleteConversation(this.db, id)
     this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
     this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
@@ -1930,7 +1935,7 @@ export class AgentService {
 
   /** Old rows of a session were deleted or cut down (see historyTrim.ts): caches and devices read it again. */
   historyTrimmed(id: string): void {
-    this.parts.store.rewinds++
+    this.parts.store.rowsRemoved(id)
     this.onRewound?.(id, 1)
   }
 
@@ -1946,7 +1951,7 @@ export class AgentService {
       )
       .get(id) as { seq: number; text: string | null } | undefined
     if (!row || !isQuietReply(row.text ?? '')) return false
-    this.parts.store.rewinds++
+    this.parts.store.rowsRemoved(id)
     this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq = ?').run(id, row.seq)
     this.onRewound?.(id, row.seq)
     return true

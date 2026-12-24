@@ -86,7 +86,7 @@ export function WorkIssues() {
       ? [
           {
             key: `offline:${host}`,
-            text: `${multi ? say('{0} is offline', { 0: hostName(host) }) : say('Host is offline')}. ${searching ? loadedOnly : say('Showing the issues this phone last read. They update when it is back.')}`,
+            text: `${multi ? say('{0} is offline', { 0: hostName(host) }) : say('Host is offline')}. ${searching ? loadedOnly : say('Showing the issues this device last read. They update when it is back.')}`,
           },
         ]
       : [],

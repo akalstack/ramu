@@ -104,6 +104,7 @@ it('reads only the kinds asked for, in order', () => {
   expect(svc.eventsOfKinds('s', ['request-resolved', 'question'])).toEqual([events[0], events[2], events[3]])
   expect(svc.eventsOfKinds('other', ['question'])).toEqual([])
   expect(svc.eventCount('s')).toBe(6)
+  expect([svc.lastSeq('s'), svc.lastSeq('other')]).toEqual([6, 0])
   // What is read is enough for each use of it.
   const brief = svc.eventsOfKinds('s', NEXT_MESSAGE_KINDS)
   expect(requestOutcomes(brief)).toEqual(requestOutcomes(events))
@@ -251,6 +252,20 @@ it('lists what a fresh read lists after messages, helpers, requests and removed 
     expect(svc.all(), `step ${step}`).toEqual(fresh.all())
     expect(svc.listByTask(), `step ${step}`).toEqual(fresh.listByTask())
   }
+})
+
+it('reads no other thread again when one loses a message', () => {
+  for (const id of ['a', 'b']) {
+    session(id, id, 'running')
+    append(id, { kind: 'user', text: `Ask ${id}` } as AgentEvent)
+    append(id, { kind: 'agent', agentId: 'h', name: `Helper of ${id}`, status: 'running' } as AgentEvent)
+  }
+  const names = () => svc.all().map((row) => row.title)
+  expect(names().sort()).toEqual(['Ask a', 'Ask b', 'Helper of a', 'Helper of b'])
+  // Written without moving a revision, so only a thread that is read again shows it.
+  db.exec("UPDATE agent_events SET event = replace(replace(event, 'Ask', 'Asked'), 'Helper', 'Helped')")
+  svc.historyTrimmed('a')
+  expect(names().sort()).toEqual(['Ask b', 'Asked a', 'Helped of a', 'Helper of b'])
 })
 
 it('follows the checks of a thread that goes on working as a fresh read does', async () => {

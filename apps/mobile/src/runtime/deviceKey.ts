@@ -68,3 +68,6 @@ export async function ensurePhoneProver(): Promise<Prover | null> {
     return null
   }
 }
+
+/** A phone keeps its key when it forgets its last host: the next one binds the same. */
+export async function forgetDeviceKey(): Promise<void> {}

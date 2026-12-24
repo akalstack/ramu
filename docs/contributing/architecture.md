@@ -18,13 +18,13 @@ In product copy, a conversation and its work is a **thread**, whoever started it
 | `apps/server` | Workspace service and `ramu` CLI. Agents, providers, files, Git, terminals, routines, SQLite. Must not import Electron or `apps/desktop`. |
 | `apps/desktop` | Electron windows, menus, native dialogs, the preload bridge, update checks, packaging. Reaches the server through `@ramu/client-runtime`. |
 | `apps/web` | React workspace UI and Monaco editor, rendered in the desktop app. |
-| `apps/mobile` | Expo phone app that pairs with a server over the network ([README](../../apps/mobile/README.md)). |
+| `apps/mobile` | Expo phone app that pairs with a server over the network ([README](../../apps/mobile/README.md)). Its web build is [Ramu in a browser](../security-model.md#ramu-in-a-browser), static files at an address of their own; files ending in `.web.ts` hold what a browser does differently. |
 | `apps/link` | Ramu Link relay, a Cloudflare Worker that gives signed-in hosts a tunnel address ([README](../../apps/link/README.md)). |
 | `apps/site` | The getramu.dev website (Astro). |
 | `packages/shared` | Domain types, the API method table, and pure helpers used by every app, some grouped into folders such as `chat/`, `review/`, `search/`, `workspace/` and `providers/` (import as `@ramu/shared/<module>` or `@ramu/shared/<folder>/<module>`). |
 | `packages/contracts` | Wire protocol: versions, capabilities, request encoding. |
 | `packages/client-runtime` | Node client for a server: Unix socket or authenticated WebSocket, reconnects, limits. |
-| `scripts/smoke/` | The desktop startup smoke test, and the install smokes for the Linux `.deb` and the Windows setup program. |
+| `scripts/smoke/` | The desktop startup smoke test, the check of Ramu in a browser against a real host (`pnpm test:browser-page`), and the install smokes for the Linux `.deb` and the Windows setup program. |
 | `scripts/release/` | Packaging and release tooling. |
 
 The optional Ramu account is a separate service (`account.akalstack.com`, not in this repository). Clients reach it through the shapes in `packages/shared/src/account.ts`.
