@@ -3,7 +3,7 @@
 On the desktop, one sidebar runs down the left edge:
 
 - At the top: **Search** (⌘K, [below](#search)).
-- Rows: **New chat** (**New thread** while chats are off), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
+- Rows: **New chat**, with a **New thread** button at its end (while chats are off, the row itself is **New thread**), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
 - Your [chats and threads](#chats-and-threads).
 - At the foot: the [hosts footer](#hosts-footer).
 
@@ -39,7 +39,7 @@ The foot of the sidebar shows who is signed in, or the host, with a dot for whet
 
 ## Starting a thread yourself
 
-**New thread** (⌘N) opens a message box with the project's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
+**New thread** (⌘N, the button at the end of the **New chat** row, or **+** on the **Threads** heading) opens a message box with the project's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
 
 **Choose for me** reads your first message and picks where to start:
 

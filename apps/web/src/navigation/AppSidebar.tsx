@@ -16,6 +16,7 @@ import {
   Gauge,
   GitPullRequest,
   Inbox,
+  MessagesSquarePlus,
   Search,
   SquarePen,
 } from '@/icons'
@@ -69,8 +70,8 @@ export function AppSidebar({
 }: {
   /** The place marked as the one on screen. */
   current: Section
-  /** A chat or thread is being started, so New is what is on screen. */
-  starting: boolean
+  /** What is being started on screen, if anything: New chat or New thread. */
+  starting: false | 'chat' | 'thread'
   counts: PlaceCounts
   onPlace: (place: Place) => void
   /** Opens New thread, as ⌘N does. */
@@ -141,20 +142,23 @@ export function AppSidebar({
       </div>
       {/* The same 4px under New as above it, so its fill never touches the rows that scroll away below. */}
       <div className="flex-none px-2 pb-1">
-        <Row
-          height="nav"
-          className={cn(ROW_CLASS, 'sidebar-new-thread')}
-          lead={<SquarePen size={15} strokeWidth={1.6} />}
-          title={onNewChat ? t('New chat') : t('New thread')}
-          selected={starting}
-          choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected)' }}
-          tooltip={
-            onNewChat
-              ? `${t('New chat')} (${formatKeys(NEW_CHAT_KEYS)})`
-              : `${t('New thread')} (${formatKeys('mod+n')})`
-          }
-          onClick={onNewChat ?? onNewThread}
-        />
+        <div className="relative">
+          <Row
+            height="nav"
+            className={cn(ROW_CLASS, 'sidebar-new-thread', onNewChat && 'pr-9')}
+            lead={<SquarePen size={15} strokeWidth={1.6} />}
+            title={onNewChat ? t('New chat') : t('New thread')}
+            selected={onNewChat ? starting === 'chat' : !!starting}
+            choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected)' }}
+            tooltip={
+              onNewChat
+                ? `${t('New chat')} (${formatKeys(NEW_CHAT_KEYS)})`
+                : `${t('New thread')} (${formatKeys('mod+n')})`
+            }
+            onClick={onNewChat ?? onNewThread}
+          />
+          {onNewChat && <NewThreadButton current={starting === 'thread'} onClick={onNewThread} />}
+        </div>
       </div>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Rows fade out below the pinned New row once they scroll; it takes no space. It stays under the lines that
@@ -242,6 +246,29 @@ const ROW_CLASS =
 
 /** A place steps back behind the threads at work until it is pointed at or on screen. */
 const PLACE_TEXT = '[&:not(:hover,:focus-visible)_.row-title]:text-(--text-2)'
+
+/**
+ * New thread, at the end of the New chat row in the count badges' column. It lies over the row as its sibling, so each
+ * has its own hover, press and focus.
+ */
+function NewThreadButton({ current, onClick }: { current: boolean; onClick: () => void }) {
+  const chosen = useChosen('sidebar', 'new-thread', current)
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className={cn(
+        'absolute top-1/2 right-[5px] -translate-y-1/2 focus-visible:text-foreground',
+        chosen && 'bg-(--row-selected) text-foreground',
+      )}
+      aria-label={`${t('New thread')} (${formatKeys('mod+n')})`}
+      aria-current={chosen || undefined}
+      onClick={onClick}
+    >
+      <MessagesSquarePlus className="size-4" strokeWidth={1.6} />
+    </Button>
+  )
+}
 
 /** One place as a sidebar row, its icon, name and count, filled while it is on screen. */
 function PlaceRow({

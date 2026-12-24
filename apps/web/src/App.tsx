@@ -853,7 +853,9 @@ function Shell() {
   const renderSidebar = () => (
     <AppSidebar
       current={section}
-      starting={section === 'threads' && threadShown && (landing || chatStarting || !!startProject)}
+      starting={
+        section === 'threads' && threadShown && (chatStarting ? 'chat' : (landing || !!startProject) && 'thread')
+      }
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()
