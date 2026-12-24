@@ -1,5 +1,6 @@
 import { PhoneBackup } from '../components/PhoneBackup'
 import { SettingQueue } from '../components/SettingQueue'
+import { AccountRenewal } from '../components/AccountRenewal'
 import { PhoneThemeSync } from '../components/PhoneThemeSync'
 import { ComputerUseProvider } from '../runtime/computerUse'
 import { LiveActivityMonitor } from '../components/LiveActivityMonitor'
@@ -121,6 +122,7 @@ function Navigator() {
       <LiveActivityMonitor />
       <PhoneBackup />
       <SettingQueue />
+      <AccountRenewal />
       <PhoneThemeSync />
       <WelcomeGate />
       <ToneReader />

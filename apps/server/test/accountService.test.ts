@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { fromBase64, KeyRequester } from '@ramu/shared/accountCrypto'
 import { HostCredentialStore } from '../src/credentials/store'
 import { AccountService } from '../src/account/service'
+import { fakeSessionService } from '../../../packages/shared/test/fakeSessionService'
+import type { SavedSession } from '@ramu/shared/accountSession'
 import type { SettingsExport } from '@ramu/shared/settingsTransfer'
 
 /** An in-memory stand-in for the account service, enough for this host's side: it stores what it is sent, unread. */
@@ -24,6 +26,8 @@ function fakeService({ hybrid = true } = {}) {
   let linked: unknown[] | null = []
   // What a route answers instead of its own work: a status, or no answer at all.
   let refuse: (path: string, bearer: string | null) => number | 'offline' | null = () => null
+  // The account's rules for the token of the one sign-in, when a test renews it.
+  let sessions: ReturnType<typeof fakeSessionService> | null = null
   // The device code sign-in: approved in the browser, and how many profile reads fail after it.
   let approved = false
   let meFailures = 0
@@ -35,12 +39,15 @@ function fakeService({ hybrid = true } = {}) {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
     const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
     const path = url.pathname
-    const refused =
-      url.host === 'account.test'
-        ? refuse(path, new Headers(init?.headers).get('Authorization')?.replace('Bearer ', '') ?? null)
-        : null
+    const bearer = new Headers(init?.headers).get('Authorization')?.replace('Bearer ', '') ?? null
+    const refused = url.host === 'account.test' ? refuse(path, bearer) : null
     if (refused === 'offline') throw new TypeError('fetch failed')
     if (refused) return json({ error: 'refused' }, refused)
+    if (sessions && bearer) {
+      const status = sessions.answer(path, bearer, body)
+      if (status !== 200) return json({ error: 'refused' }, status)
+      if (path === '/api/session/renew') return json({ renewed: true })
+    }
     if (url.host === 'api.github.com') {
       if (path === '/gists' && method === 'GET')
         return json(gist ? [{ id: gist.id, updated_at: gist.updatedAt, files: gist.files }] : [])
@@ -150,6 +157,7 @@ function fakeService({ hybrid = true } = {}) {
     refuse: (rule: typeof refuse) => {
       refuse = rule
     },
+    sessions: (rules: NonNullable<typeof sessions>) => (sessions = rules),
     pollEvery: (seconds: number) => {
       pollEvery = seconds
     },
@@ -204,6 +212,9 @@ function host(
   return { account, state, vault }
 }
 
+const keep = (account: AccountService, session: SavedSession) =>
+  (account as unknown as { kept: { save(value: SavedSession): Promise<void> } }).kept.save(session)
+
 async function signedIn(
   service: ReturnType<typeof fakeService>,
   name?: string,
@@ -212,9 +223,7 @@ async function signedIn(
 ) {
   const made = host(service, name, pairing, githubToken)
   // As after the device code sign-in: a session token in the credential store and the user in state.
-  await (made.account as unknown as { session: { save(value: { token: string }): Promise<void> } }).session.save({
-    token: 'session-token',
-  })
+  await keep(made.account, { token: 'session-token', savedAt: Date.now() })
   made.state.set('account:v1', {
     ...(made.state.get('account:v1') as object),
     user: { id: 'u1', name: 'Ada', email: 'ada@example.com', image: null },
@@ -682,9 +691,7 @@ describe('a sign-in the account ended', () => {
     const made = await signedIn(service)
     service.refuse((path, bearer) => (bearer === 'session-token' ? ended(path, bearer) : null))
     const late = made.account.hosts().catch(() => {})
-    await (made.account as unknown as { session: { save(value: { token: string }): Promise<void> } }).session.save({
-      token: 'newer',
-    })
+    await keep(made.account, { token: 'newer', savedAt: Date.now() })
     await late
     expect(await made.account.bearer()).toBe('newer')
     expect((await made.account.status()).endedAt).toBeNull()
@@ -749,5 +756,72 @@ describe('a sign-in the account ended', () => {
     expect(backup.lastBackupAt).toBe(before.lastBackupAt)
     expect(backup.githubBackupAt).toBeGreaterThanOrEqual(before.githubBackupAt!)
     expect(backup.error).toMatch(/^Not backed up to your Ramu account: .*Your GitHub has this backup\.$/)
+  })
+})
+
+describe('renewing the sign-in on this host', () => {
+  /** A host signed in 31 days ago, and the account's rules for that sign-in. */
+  async function due(extra: Partial<SavedSession> = {}) {
+    const service = fakeService()
+    const rules = service.sessions(fakeSessionService('session-token'))
+    const made = await signedIn(service)
+    await keep(made.account, { token: 'session-token', savedAt: Date.now() - 31 * 24 * 60 * 60_000, ...extra })
+    const kept = () => JSON.parse([...made.vault.values()][0]!) as SavedSession
+    return { service, rules, kept, ...made }
+  }
+  const next = 'b'.repeat(64)
+
+  it('renews when it starts, in the credential store alone, and stays listed', async () => {
+    const { service, rules, kept, account, state, vault } = await due()
+    service.holdMessages('Not now')
+    await account.setListed(true)
+    account.close()
+    account.start()
+    await vi.waitFor(() => expect(kept().token).not.toBe('session-token'))
+    account.close()
+    expect(kept().next).toBeUndefined()
+    expect(rules.current()).toBe(kept().token)
+    expect(await account.bearer()).toBe(kept().token)
+    expect(await account.status()).toMatchObject({ signedIn: true, listed: true, endedAt: null })
+    expect(vault.size).toBe(1)
+    expect(JSON.stringify([...state.values()])).not.toContain(kept().token)
+  })
+
+  it('goes on after a restart with the token it saved, and never says signed out while it cannot tell', async () => {
+    const { service, rules, account } = await due({ next })
+    rules.answer('/api/session/renew', 'session-token', { token: next })
+    rules.answer('/api/me', next)
+    service.refuse(() => 'offline')
+    await expect(account.bearer()).rejects.toThrow(/cannot be reached/)
+    await expect(account.hosts()).rejects.toThrow(/cannot be reached/)
+    expect(await account.status()).toMatchObject({ signedIn: true, endedAt: null })
+    service.refuse(() => null)
+    service.holdMessages('Not now')
+    await account.setListed(true)
+    account.close()
+    expect(await account.bearer()).toBe(next)
+    expect(rules.seen.some((entry) => entry.token === 'session-token' && entry.path !== '/api/session/renew')).toBe(
+      false,
+    )
+  })
+
+  it('shows the notice, and keeps neither token, once the account refuses both', async () => {
+    const { rules, account, vault } = await due({ next })
+    rules.end()
+    await account.hosts().catch(() => {})
+    expect((await account.status()).endedAt).toBeGreaterThan(0)
+    expect(await account.bearer()).toBeNull()
+    expect(vault.size).toBe(0)
+  })
+
+  it('signs out at the account too, with the token it knows', async () => {
+    for (const taken of [true, false]) {
+      const { rules, account, vault } = await due({ next })
+      if (taken) rules.answer('/api/session/renew', 'session-token', { token: next })
+      await account.signOut()
+      expect(rules.seen.at(-1)).toEqual({ path: '/api/auth/sign-out', token: taken ? next : 'session-token' })
+      expect(vault.size).toBe(0)
+      expect((await account.status()).endedAt).toBeNull()
+    }
   })
 })

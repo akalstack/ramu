@@ -64,6 +64,17 @@ export class SavedCredential<T extends { token: string }> {
     if (index.reference) await this.credentials.remove(this.scope(index), index.reference).catch(() => {})
   }
 
+  /**
+   * Replaces the saved value in place and resolves once the store has it. Ordinary state does not change, so a crash
+   * or power loss cannot leave it pointing at another value.
+   */
+  async update(value: T): Promise<void> {
+    const index = this.index()
+    if (!index.reference) throw new Error('There is no saved credential to replace.')
+    await this.credentials.update(this.scope(index), index.reference, JSON.stringify(value))
+    this.cached = value
+  }
+
   async remove(): Promise<void> {
     const index = this.index()
     this.setState(this.service.key, { hostId: index.hostId })

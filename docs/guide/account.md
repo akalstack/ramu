@@ -13,6 +13,10 @@ Choose **Sign in** in **Settings → Ramu account** on the desktop or phone, or 
 
 **Settings → Ramu account** shows the account, **Sign out** (this device only) and **Delete account…**, which removes every backup, listed host and sign-in at once.
 
+A device stays signed in while you use it: Ramu replaces its sign-in with a new one every 30 days by itself. The account ends a sign-in that goes unused for 90 days.
+
+Each sign-in belongs to one device. If you copy a computer or phone to another one with its credential store, such as with a migration tool or a full backup, and use Ramu on both, the account takes the second for a stolen copy and signs both out. Sign in again on each.
+
 ### When the account signs a device out
 
 The account can end a sign-in. Ramu asks the account a second time before it believes that, so a network failure or a fault at the account never signs you out: offline, you stay signed in.

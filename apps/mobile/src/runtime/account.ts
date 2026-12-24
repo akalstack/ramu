@@ -25,6 +25,8 @@ import {
   toBase64,
   type Random,
 } from '@ramu/shared/accountCrypto'
+import { AccountSession, SESSION_RENEWAL, type SavedSession } from '@ramu/shared/accountSession'
+import { secureRandom } from './secureRandom'
 import { showError } from './toast'
 
 const SESSION = 'ramu-account-session'
@@ -49,12 +51,26 @@ export interface PhonePreferences {
   layout: Record<string, string>
 }
 
-/** Changes to the kept session run one after another, so a late answer never undoes a newer sign-in or sign-out. */
-let changing: Promise<unknown> = Promise.resolve()
-function changeSession<T>(run: () => Promise<T>): Promise<T> {
-  const next = changing.then(run, run)
-  changing = next.catch(() => {})
-  return next
+/** The renewal of `SESSION`, for the token it names; anything saved for another token is of a sign-in that is over. */
+const RENEWAL = 'ramu-account-renewal'
+
+async function readSession(): Promise<SavedSession | null> {
+  const token = await SecureStore.getItemAsync(SESSION)
+  if (!token) return null
+  const saved = await SecureStore.getItemAsync(RENEWAL)
+  const renewal = saved ? (JSON.parse(saved) as { of: string; savedAt?: number; next?: string }) : null
+  if (renewal?.of !== token) return { token }
+  return {
+    token,
+    ...(renewal.savedAt ? { savedAt: renewal.savedAt } : {}),
+    ...(renewal.next ? { next: renewal.next } : {}),
+  }
+}
+
+/** The token goes first: stopped in between, the phone has the new one and only forgets when it was made. */
+async function writeSession({ token, savedAt, next }: SavedSession) {
+  if ((await SecureStore.getItemAsync(SESSION)) !== token) await SecureStore.setItemAsync(SESSION, token)
+  await SecureStore.setItemAsync(RENEWAL, JSON.stringify({ of: token, savedAt, next }))
 }
 
 const listeners = new Set<() => void>()
@@ -70,41 +86,53 @@ export async function accountEndedAt(): Promise<number | null> {
   return Number(await SecureStore.getItemAsync(ENDED)) || null
 }
 
-/**
- * Whether the account no longer knows this session, asked again before anything is deleted: one 401 can be a fault of
- * one route. No answer, or any other, is not an end.
- */
-const confirmEnded = (token: string) =>
-  fetch(`${ACCOUNT_URL}/api/me`, { headers: { Authorization: `Bearer ${token}` } }).then(
-    (response) => response.status === 401,
-    () => false,
-  )
-
-/** Forgets a session the account ended and keeps when, for the notice. */
-const endSession = (token: string) =>
-  changeSession(async () => {
-    if ((await SecureStore.getItemAsync(SESSION)) !== token) return
-    await SecureStore.setItemAsync(ENDED, String(Date.now()))
-    await SecureStore.deleteItemAsync(SESSION)
-    await SecureStore.deleteItemAsync(USER)
-    changed()
-    showError('The Ramu account signed this phone out. Sign in again in Settings.', { again: true })
-  })
-
-async function call<T>(method: string, path: string, body?: unknown, using?: string): Promise<T> {
-  const token = using ?? (await SecureStore.getItemAsync(SESSION))
-  const response = await fetch(`${ACCOUNT_URL}${path}`, {
+async function request(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal) {
+  return fetch(`${ACCOUNT_URL}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   })
-  const parsed = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
-  if (response.status === 401 && token) {
-    if (!(await confirmEnded(token)))
-      throw new Error('The Ramu account did not accept this request. Try again in a moment.')
-    await endSession(token)
-    throw new Error('The Ramu account signed this phone out. Sign in again in Settings.')
+}
+
+const session = new AccountSession({
+  read: readSession,
+  write: writeSession,
+  ended: async () => {
+    await SecureStore.setItemAsync(ENDED, String(Date.now()))
+    for (const key of [SESSION, RENEWAL, USER]) await SecureStore.deleteItemAsync(key)
+    changed()
+    showError('The Ramu account signed this phone out. Sign in again in Settings.', { again: true })
+  },
+  send: async (method, path, token, body) => {
+    const given = new AbortController()
+    const timer = setTimeout(() => given.abort(), SESSION_RENEWAL.requestMs)
+    try {
+      const response = await request(method, path, token, body, given.signal)
+      // Read within the time given too, since what the answer says decides which token is kept.
+      return new Response(await response.text(), { status: response.status })
+    } finally {
+      clearTimeout(timer)
+    }
+  },
+  random: async (bytes) => (await secureRandom())?.(bytes) ?? null,
+  warn: (message) => console.warn(message),
+})
+
+/** Renews this phone's sign-in when it is due. */
+export const renewSession = () => session.renew()
+
+async function call<T>(method: string, path: string, body?: unknown, using?: string): Promise<T> {
+  const token = using ?? (await session.token())
+  let response = await request(method, path, token, body)
+  if (response.status === 401 && token && !using) {
+    const now = await session.refused(token)
+    if (now.ended) throw new Error('The Ramu account signed this phone out. Sign in again in Settings.')
+    if (now.token) response = await request(method, path, now.token, body)
   }
+  const parsed = (await response.json().catch(() => ({}))) as { error?: string; message?: string }
+  if (response.status === 401 && token)
+    throw new Error('The Ramu account did not accept this request. Try again in a moment.')
   if (!response.ok)
     throw new Error(parsed.error ?? parsed.message ?? `The account service answered ${response.status}.`)
   return parsed as T
@@ -162,9 +190,9 @@ export async function startSignIn(): Promise<{
       const body = (await response?.json().catch(() => ({}))) as { access_token?: string; error?: string }
       if (body?.access_token) {
         const token = body.access_token
-        await changeSession(async () => {
+        await session.change(async () => {
           await SecureStore.deleteItemAsync(USER)
-          await SecureStore.setItemAsync(SESSION, token)
+          await writeSession({ token, savedAt: Date.now() })
           await SecureStore.deleteItemAsync(ENDED)
         })
         changed()
@@ -186,20 +214,22 @@ export async function autoBackup(): Promise<boolean> {
   return !!(await SecureStore.getItemAsync(AUTO)) && (await signedIn())
 }
 
-/** Forgets the session here, with nothing left to say about it; resolves with the token it had. */
+/** Forgets the session here, with nothing left to say about it; resolves with what it was. */
 const forgetSession = () =>
-  changeSession(async () => {
-    const token = await SecureStore.getItemAsync(SESSION)
-    for (const key of [SESSION, USER, ENDED]) await SecureStore.deleteItemAsync(key)
+  session.change(async () => {
+    // Signing out works even when what is saved cannot be read.
+    const saved = await readSession().catch(() => null)
+    for (const key of [SESSION, RENEWAL, USER, ENDED]) await SecureStore.deleteItemAsync(key)
     changed()
-    return token
+    return saved
   })
 
 export async function signOut() {
   await SecureStore.deleteItemAsync(AUTO)
   // Forgotten here first, so a request refused meanwhile is not taken for the account ending the sign-in.
-  const token = await forgetSession()
+  const saved = await forgetSession()
   await SecureStore.deleteItemAsync(KEY)
+  const token = saved && (await session.lastToken(saved))
   if (token) await call('POST', '/api/auth/sign-out', {}, token).catch(() => {})
 }
 
