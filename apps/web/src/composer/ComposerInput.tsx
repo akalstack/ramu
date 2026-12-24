@@ -95,6 +95,29 @@ export function selectComposerInput(root: HTMLElement, start: number, end = star
   selection?.addRange(range)
 }
 
+/** The fade at the box's edges while text is scrolled out past them, as set in chat.css. */
+const EDGE_FADE = 12
+
+/** Scrolls the box so a line stands clear of its edges and of the fade there. */
+function revealLine(root: HTMLElement, line: DOMRect) {
+  const box = root.getBoundingClientRect()
+  const top = box.top + EDGE_FADE,
+    bottom = box.bottom - EDGE_FADE
+  if (line.top < top) root.scrollTop -= top - line.top
+  else if (line.bottom > bottom) root.scrollTop += line.bottom - bottom
+}
+
+/** A press can put the caret, or a selection's moving end, in a line the edge fades, where the browser leaves it. */
+function revealPressed(root: HTMLElement) {
+  const selection = document.getSelection()
+  const node = selection?.focusNode
+  if (!selection || !node || !root.contains(node) || root.scrollHeight <= root.clientHeight) return
+  const range = document.createRange()
+  range.setStart(node, selection.focusOffset)
+  const line = range.getClientRects()[0]
+  if (line) revealLine(root, line)
+}
+
 /**
  * Keeps the line being written in view once the box scrolls. The browser does this only for its own edits, and this box
  * redraws its text and sets the caret itself.
@@ -116,10 +139,7 @@ function revealCaret(root: HTMLElement, caret: number, length: number) {
     if (range.endOffset < text.length) range.setEnd(text, range.endOffset + 1)
   }
   const line = range.getClientRects()[0]
-  if (!line) return
-  const box = root.getBoundingClientRect()
-  if (line.top < box.top) root.scrollTop -= box.top - line.top
-  else if (line.bottom > box.bottom) root.scrollTop += line.bottom - box.bottom
+  if (line) revealLine(root, line)
 }
 
 export function focusComposer(root: Element | null, caret?: number) {
@@ -452,6 +472,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
   return (
     <>
       <div
+        className="scroll-fade-y scroll-py-3"
         {...props}
         ref={root}
         data-composer-input=""
@@ -467,6 +488,11 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
         onInput={() => {
           if (!composing.current && root.current)
             commit(composerInputText(root.current), offsets(root.current).start, true)
+        }}
+        onPointerDown={() => {
+          // The press may end outside the box, and the selection settles only after it.
+          const settle = () => requestAnimationFrame(() => root.current && revealPressed(root.current))
+          window.addEventListener('pointerup', settle, { once: true })
         }}
         onCompositionStart={() => {
           composing.current = true
