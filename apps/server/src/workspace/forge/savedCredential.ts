@@ -47,7 +47,9 @@ export class SavedCredential<T extends { token: string }> {
     if (this.cached !== undefined) return this.cached
     const index = this.index()
     if (!index.reference) return (this.cached = null)
-    return (this.cached = JSON.parse(await this.credentials.read(this.scope(index), index.reference)) as T)
+    const value = JSON.parse(await this.credentials.read(this.scope(index), index.reference)) as T
+    // Saved, replaced or removed while this read waited: that is the newer word.
+    return this.cached !== undefined ? this.cached : (this.cached = value)
   }
 
   async save(value: T): Promise<void> {

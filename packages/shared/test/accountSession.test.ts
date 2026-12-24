@@ -316,6 +316,74 @@ it('a renewal that finishes after signing out, or signing in again, changes noth
   }
 })
 
+it('a sign-out during a write comes after it, and stays', async () => {
+  const made = device({ token: OLD })
+  const session = made.start()
+  let out: Promise<void> | null = null
+  made.fault((path) => {
+    if (path === '/api/me')
+      out ??= session.change(async () => {
+        made.storage.saved = null
+      })
+    return null
+  })
+  await session.renew()
+  await out
+  expect(made.storage.saved).toBeNull()
+  expect(made.state.ended).toBe(0)
+})
+
+it('asks about the new token again before a late first use of it can end the old one', async () => {
+  const next = 'b'.repeat(64)
+  const made = device({ token: OLD, next })
+  made.fault(onRenew('lost'))
+  const session = made.start()
+  expect(await session.token()).toBe(OLD)
+  made.fault(() => null)
+  // A question about the new token that was given up on reaches the account only now, and is its first use.
+  made.service.answer('/api/me', next)
+  for (let minute = 0; minute < 60; minute++) {
+    expect(made.service.answer('/api/hosts', (await session.token())!)).toBe(200)
+    pass(60_000)
+  }
+  expect(made.service.current()).toBe(next)
+})
+
+it('asks for a renewal once an hour at most, however often it is used meanwhile', async () => {
+  const made = device({ token: OLD })
+  const asked: number[] = []
+  const session = made.start()
+  made.fault((path) => {
+    if (path === '/api/session/renew') asked.push(Date.now())
+    return path === '/api/session/renew' ? 429 : null
+  })
+  await session.renew()
+  for (let minute = 0; minute < 59; minute++) {
+    pass(60_000)
+    expect(await session.token()).toBe(OLD)
+  }
+  expect(asked).toHaveLength(1)
+  pass(60_000)
+  await session.token()
+  pass(SESSION_RENEWAL.trustMs)
+  await session.token()
+  expect(asked).toHaveLength(2)
+})
+
+it('does not wait for years after a clock that was ahead is put right', async () => {
+  const made = device({ token: OLD })
+  const now = Date.now()
+  vi.setSystemTime(now + 5 * 365 * DAY)
+  made.fault(onRenew(404))
+  const session = made.start()
+  await session.renew()
+  vi.setSystemTime(now)
+  made.fault(() => null)
+  await session.renew()
+  expect(await session.token()).not.toBe(OLD)
+  expect(await session.token()).toBe(made.service.current())
+})
+
 it('signs out with the token the account knows', async () => {
   const next = 'b'.repeat(64)
   const made = device()

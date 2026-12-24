@@ -11,6 +11,12 @@ export const SESSION_RENEWAL = {
   checkMs: 24 * 60 * 60_000,
   /** The wait after a renewal that got no usable answer. */
   retryMs: 60 * 60_000,
+  /**
+   * How long the current token is used after the account said it does not know the new one, before that is asked again.
+   * Well under the ten minutes it has once the new one is used: an earlier question can reach the account late, and
+   * count as that use.
+   */
+  trustMs: 5 * 60_000,
   /** How long one request of a renewal may take. */
   requestMs: 20_000,
 } as const
@@ -38,12 +44,11 @@ export interface SessionDevice {
   warn(message: string): void
 }
 
-/** Which of two saved tokens is known to be the one to use, and until when that is taken as known. */
-interface Known {
-  next: string
-  use: 'token' | 'next'
-  until: number
-}
+/** Which of two saved tokens is known to be the one to use; the current one only until `until`. */
+type Known = { next: string; use: 'next' } | { next: string; use: 'token'; until: number }
+
+/** Whether a wait of at most `span` still runs. One set under a clock that was ahead is over, not years long. */
+const waiting = (until: number, span: number) => until > Date.now() && until <= Date.now() + span
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
@@ -101,8 +106,9 @@ export class AccountSession {
     if (this.renewing) await this.renewing
     let saved = await this.device.read()
     if (saved?.next && [null, token].includes(this.usable(saved))) {
-      // Which of the two holds is asked again, the new one first.
+      // Which of the two holds is asked now, the new one first, and by a renewal too: it may be the end.
       this.known = null
+      this.restUntil = 0
       await this.renew()
       const left = await this.device.read()
       if (!left) return { ended: true }
@@ -125,8 +131,18 @@ export class AccountSession {
 
   private usable(saved: SavedSession): string | null {
     if (!saved.next) return saved.token
-    if (this.known?.next !== saved.next || Date.now() >= this.known.until) return null
-    return this.known.use === 'next' ? saved.next : saved.token
+    if (this.known?.next !== saved.next) return null
+    if (this.known.use === 'next') return saved.next
+    return waiting(this.known.until, SESSION_RENEWAL.trustMs) ? saved.token : null
+  }
+
+  /** Notes that the account does not know `next`, so the current token is the one to use for now. */
+  private trustCurrent(next: string) {
+    this.known = { next, use: 'token', until: Date.now() + SESSION_RENEWAL.trustMs }
+  }
+
+  private resting() {
+    return waiting(this.restUntil, SESSION_RENEWAL.checkMs)
   }
 
   /** Whether the account takes this token. Only its own answer about who is signed in counts, for or against. */
@@ -174,10 +190,11 @@ export class AccountSession {
       const answer = await this.ask(saved.next)
       if (answer === 'taken') return this.take(saved, saved.next)
       if (answer === 'unknown') return
+      if (this.resting()) return this.trustCurrent(saved.next)
     } else {
       const age = Date.now() - (saved.savedAt ?? 0)
       // A token from the future was saved under a wrong clock, so its age is unknown.
-      if ((age >= 0 && age < SESSION_RENEWAL.everyMs) || Date.now() < this.restUntil) return
+      if ((age >= 0 && age < SESSION_RENEWAL.everyMs) || this.resting()) return
       const bytes = await this.device.random(32)
       if (!bytes) return
       const made = { ...saved, next: hex(bytes) }
@@ -196,8 +213,9 @@ export class AccountSession {
       }),
       () => ({ status: 0, renewed: false }),
     )
-    const keep = (ms: number) => {
-      this.known = { next, use: 'token', until: Date.now() + ms }
+    const rest = (ms: number) => {
+      this.restUntil = Date.now() + ms
+      this.trustCurrent(next)
     }
     if (renewed || status === 409 || status === 401) {
       const answer = await this.ask(next)
@@ -205,19 +223,18 @@ export class AccountSession {
       if (answer === 'unknown') return
       // Both refused: the sign-in is over. Neither one alone says so.
       if (!renewed) await this.end(saved)
-      else keep(SESSION_RENEWAL.retryMs)
+      else rest(SESSION_RENEWAL.retryMs)
     } else if (status === 400 || status === 403 || status === 404) {
       // 404 is an account service that cannot renew yet; the others would refuse the same token again.
       if (status !== 404) this.device.warn(`The Ramu account refused to renew this sign-in (${status}).`)
-      this.restUntil = Date.now() + SESSION_RENEWAL.checkMs
-      keep(SESSION_RENEWAL.checkMs)
+      rest(SESSION_RENEWAL.checkMs)
       await this.put(saved, { token: saved.token, ...(saved.savedAt ? { savedAt: saved.savedAt } : {}) })
-    } else keep(SESSION_RENEWAL.retryMs)
+    } else rest(SESSION_RENEWAL.retryMs)
   }
 
   /** The account took `next`: it is the token now, even if storing that fails, which the next check does again. */
   private async take(saved: SavedSession, next: string): Promise<void> {
-    this.known = { next, use: 'next', until: Infinity }
+    this.known = { next, use: 'next' }
     await this.put(saved, { token: next, savedAt: Date.now() })
   }
 }
