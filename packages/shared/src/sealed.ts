@@ -43,11 +43,17 @@ export function frameBytes(length: number, compressed: Uint8Array): Uint8Array {
   return framed
 }
 
-/** The bytes of a `SEALED_DEFLATE` payload, refusing one larger than `limit`. */
+/** Fewer bytes than this in a part that more follow are refused, so a message is never held as countless tiny ones. */
+const PART_MIN_BYTES = 1024
+
+/** The bytes of a `SEALED_DEFLATE` payload, refusing one larger than `limit` or not of the length it states. */
 export function inflateFrame(payload: Uint8Array, limit: number): Uint8Array {
   const length = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(0)
   if (length > limit) throw new Error('A sealed message is too large')
-  return inflateSync(payload.subarray(4), { out: new Uint8Array(length) })
+  const bytes = inflateSync(payload.subarray(4), { out: new Uint8Array(length) })
+  // Room was made for the stated length: a shorter one would hold memory that no limit counts.
+  if (bytes.length !== length) throw new Error('A sealed message is not as long as it states')
+  return bytes
 }
 
 /**
@@ -62,6 +68,7 @@ export function messageJoiner(limit: number): (kind: number, payload: Uint8Array
     length += bytes.length
     if (length > limit) throw new Error('A sealed message is too large')
     if (kind & SEALED_MORE) {
+      if (bytes.length < PART_MIN_BYTES) throw new Error('A part of a sealed message is too small')
       parts.push(bytes)
       return null
     }
@@ -87,7 +94,10 @@ export const isSealKey = (value: unknown): value is string => typeof value === '
 export interface SealedChannel {
   /** `kind` is one byte the other side reads back, to tell how the payload is carried. */
   seal(payload: Uint8Array, kind?: number): Uint8Array
-  /** Throws for anything changed, replayed, reordered or not from the other side; the connection is then over. */
+  /**
+   * Throws for anything changed, replayed, reordered or not from the other side. The connection is then over: every
+   * later frame is refused too, or whoever carries it could take one frame out and have the rest read as if whole.
+   */
   open(frame: Uint8Array): { kind: number; payload: Uint8Array }
 }
 
@@ -121,6 +131,7 @@ function direction(key: Uint8Array) {
 function channel(sendKey: Uint8Array, receiveKey: Uint8Array): SealedChannel {
   const sending = direction(sendKey)
   const receiving = direction(receiveKey)
+  let broken = false
   return {
     seal(payload, kind = 0) {
       const plain = new Uint8Array(payload.length + 1)
@@ -129,7 +140,10 @@ function channel(sendKey: Uint8Array, receiveKey: Uint8Array): SealedChannel {
       return sending().encrypt(plain)
     },
     open(frame) {
+      if (broken) throw new Error('The sealed connection is over')
+      broken = true
       const plain = receiving().decrypt(frame)
+      broken = false
       return { kind: plain[0]!, payload: plain.subarray(1) }
     },
   }

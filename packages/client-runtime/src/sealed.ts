@@ -73,12 +73,19 @@ function open(
   let opened = false
   let answered = false
   let failed: string | undefined
+  /** Set once this side ends the connection. A phone still hands over what arrives until the close is through. */
+  let over = false
+  const end = () => {
+    over = true
+    socket.close()
+  }
   const socket = device.sockets(sealed, {
     onopen: () => {
       opened = true
       socket.send(exchange.hello)
     },
     onbytes: (bytes) => {
+      if (over) return
       let frame: { kind: number; payload: Uint8Array }
       let answer: Answer | null = null
       try {
@@ -92,7 +99,7 @@ function open(
       } catch {
         // Not the host this device knows, or something changed on the way.
         failed = 'ESEALED'
-        socket.close()
+        end()
         return
       }
       try {
@@ -101,7 +108,7 @@ function open(
         handlers.answer(answer)
       } catch {
         // The app failed on a frame: this connection ends, as any lost one does, and nothing calls it tampering.
-        socket.close()
+        end()
       }
     },
     onclose: (info) => handlers.closed(failed ? { code: failed } : info, opened && !channel && !failed),
@@ -110,7 +117,7 @@ function open(
     send: (text: string) => {
       if (channel) socket.send(channel.seal(encode(text)))
     },
-    close: () => socket.close(),
+    close: end,
   }
 }
 

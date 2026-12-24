@@ -157,16 +157,69 @@ it('sends a long answer in parts to a device that reads them, and whole to one t
 
 it('refuses a message whose parts add up to more than one may hold', () => {
   const part = (bytes: number) => frameBytes(bytes, deflateRawSync(Buffer.alloc(bytes)))
-  const join = messageJoiner(1000)
-  expect(join(SEALED_DEFLATE | SEALED_MORE, part(600))).toBeNull()
-  expect(() => join(SEALED_DEFLATE, part(401))).toThrow('too large')
-  const plain = messageJoiner(1000)
-  expect(plain(SEALED_MORE, new Uint8Array(900))).toBeNull()
-  expect(() => plain(SEALED_MORE, new Uint8Array(101))).toThrow('too large')
-  const next = messageJoiner(1000)
-  expect(next(SEALED_MORE, new Uint8Array(900))).toBeNull()
-  expect(next(0, new Uint8Array(100))).toHaveLength(1000)
-  expect(next(0, new Uint8Array(1000)), 'the next message starts from nothing').toHaveLength(1000)
+  const join = messageJoiner(10_000)
+  expect(join(SEALED_DEFLATE | SEALED_MORE, part(6000))).toBeNull()
+  expect(() => join(SEALED_DEFLATE, part(4001))).toThrow('too large')
+  const plain = messageJoiner(10_000)
+  expect(plain(SEALED_MORE, new Uint8Array(9000))).toBeNull()
+  expect(() => plain(SEALED_MORE, new Uint8Array(1025))).toThrow('too large')
+  const next = messageJoiner(10_000)
+  expect(next(SEALED_MORE, new Uint8Array(9000))).toBeNull()
+  expect(next(0, new Uint8Array(1000))).toHaveLength(10_000)
+  expect(next(0, new Uint8Array(10_000)), 'the next message starts from nothing').toHaveLength(10_000)
+})
+
+it('refuses parts that would hold memory the limit does not count', () => {
+  const states = (length: number, holds: number) => frameBytes(length, deflateRawSync(Buffer.alloc(holds)))
+  expect(() => messageJoiner(10_000)(SEALED_DEFLATE | SEALED_MORE, states(9000, 0))).toThrow('states')
+  expect(() => messageJoiner(10_000)(SEALED_DEFLATE, states(9000, 5000))).toThrow('states')
+  expect(() => messageJoiner(10_000)(SEALED_MORE, new Uint8Array(0))).toThrow('too small')
+  expect(() => messageJoiner(10_000)(SEALED_DEFLATE | SEALED_MORE, states(1, 1))).toThrow('too small')
+})
+
+it('reads nothing more once a part was spoiled on the way, though the rest still arrives', async () => {
+  const { url } = await start()
+  let received = 0
+  let after = 0
+  let closing = false
+  // Whoever carries it changes one part of the answer, passes on the rest, and is slow to let the connection close.
+  const sockets: ByteSocketFactory = (to, handlers) => {
+    const socket = nodeSealed.sockets(to, {
+      ...handlers,
+      onbytes: (bytes) => {
+        // The hello, the answer and "ready" come first; the long answer's second part is the one changed.
+        if (++received === 5) bytes = bytes.map((byte, at) => (at === 9 ? byte ^ 1 : byte))
+        if (closing) after++
+        handlers.onbytes(bytes)
+      },
+    })
+    return {
+      send: (bytes) => socket.send(bytes),
+      close: () => {
+        closing = true
+        setTimeout(() => socket.close(), 200)
+      },
+    }
+  }
+  const messages: string[] = []
+  const info = await new Promise<{ code?: string }>((resolve) => {
+    const socket = sealedSocketFactory(sealKey, { ...nodeSealed, sockets })(
+      `${url.replace('http', 'ws')}${SOCKET_PATH}`,
+      { authorization: `Bearer ${TOKEN}` },
+      {
+        onopen: () => {},
+        onmessage: (text) => {
+          messages.push(text)
+          if (text.includes('"t":"ready"'))
+            socket.send(JSON.stringify({ t: 'invoke', id: 1, method: 'echo', args: ['long '.repeat(100_000)] }))
+        },
+        onclose: resolve,
+      },
+    )
+  })
+  expect(info.code).toBe('ESEALED')
+  expect(after, 'the rest of the answer did arrive').toBeGreaterThan(1)
+  expect(messages.filter((text) => text.includes('long'))).toEqual([])
 })
 
 it('carries a request that hands over a token, sealed', async () => {
