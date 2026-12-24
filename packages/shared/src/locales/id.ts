@@ -5595,6 +5595,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All devices and all mobile devices are saved on this computer and apply to the devices that use it. Devices with their own setting keep it.':
     'Semua perangkat dan semua perangkat seluler disimpan di komputer ini dan berlaku untuk perangkat yang memakainya. Perangkat dengan pengaturannya sendiri tetap memakainya.',
   'Update this host to see provider compatibility.': 'Perbarui host ini untuk melihat kompatibilitas provider.',
+  'Update Ramu on the host to open this file.': 'Perbarui Ramu di host untuk membuka file ini.',
   'Update Ramu on the host to change this bundled runtime.': 'Perbarui Ramu di host untuk mengubah runtime bawaan ini.',
   'Change the executable path in Ramu on the host.': 'Ubah path executable di Ramu pada host.',
   'No providers are installed on this computer.': 'Tidak ada provider yang terpasang di komputer ini.',
