@@ -12704,4 +12704,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu asks before commands and edits. Opens a terminal that runs grok login; needs Grok Build 2 or newer on the host.': 'Ramu bertanya sebelum perintah dan suntingan. Membuka terminal yang menjalankan grok login; perlu Grok Build 2 atau lebih baru di host.',
   'To sign in with your browser instead, use Ramu on the computer.':
     'Untuk masuk lewat peramban, gunakan Ramu di komputer.',
+  'Paste a link only while the address bar shows exactly {0}.':
+    'Tempel tautan hanya jika bilah alamat menampilkan tepat {0}.',
 }

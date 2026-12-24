@@ -167,6 +167,9 @@ export default function PairInBrowser() {
                 autoCorrect={false}
                 keyboardType="url"
               />
+              <T size={font.caption} tone="text3">
+                {say('Paste a link only while the address bar shows exactly {0}.', { 0: location.host })}
+              </T>
               <GlassButton
                 primary
                 title={say('Continue')}
