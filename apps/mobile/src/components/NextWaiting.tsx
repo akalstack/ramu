@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { View, type StyleProp, type ViewStyle } from 'react-native'
+import type { StyleProp, ViewStyle } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { nextWaiting, nextWaitingPhrase } from '@ramu/shared/needsYouOrder'
@@ -12,7 +12,7 @@ import { pullRequestRoute, waitingRoute } from '../runtime/splitLayout'
 import { useLatestStore, useStore } from '../runtime/store'
 import { font, slopFor, useTheme } from '../theme'
 import { FLOATING_PILL_HEIGHT, FloatingPill } from './FloatingPill'
-import { PressGrow } from './Motion'
+import { PressGrow, Presence } from './Motion'
 import { T, tap } from './ui'
 
 const HEIGHT = FLOATING_PILL_HEIGHT
@@ -63,20 +63,19 @@ export function NextWaitingPill({
     onShown?.(shown)
     return () => onShown?.(false)
   }, [shown, onShown])
-  if (!shown) return null
   const phrase = nextWaitingPhrase(others, chats)
   const count = say(phrase.text, phrase.values)
   // What comes next, once its thread has a name to say it with; a long one ends in an ellipsis.
   const label = reason && next?.title ? nextReasonText(reason, next.title, say) : count
   return (
-    <View style={[{ flexShrink: 1 }, style]}>
+    <Presence visible={shown} fade={false} style={[{ flexShrink: 1 }, style]}>
       <NativePressable
         accessibilityRole="button"
         accessibilityLabel={label === count ? count : `${label}. ${count}`}
         hitSlop={slopFor(HEIGHT)}
         onPress={() => {
           tap()
-          go()
+          go?.()
         }}
       >
         {({ pressed }) => (
@@ -90,6 +89,6 @@ export function NextWaitingPill({
           </PressGrow>
         )}
       </NativePressable>
-    </View>
+    </Presence>
   )
 }
