@@ -39,6 +39,8 @@ import { showError } from '../runtime/toast'
 import type { Chat, TranscriptItem } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { CreatePullRequest } from './CreatePullRequest'
+import { creationFor } from '@ramu/shared/pullRequestCreation'
+import { usePullRequestCreations } from '../runtime/pullRequestCreations'
 import { EventIcon } from './EventIcon'
 import { startLimitWords, startMoveWords } from './LimitMoves'
 import { Markdown, MarkdownThumbnail } from './Markdown'
@@ -328,6 +330,9 @@ function ThreadRow({
   const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
   const mergeable = writable && live ? prs.filter((pr) => pr.merge) : []
   const createRepo = writable && live && report && lifecycle ? pullRequestRepo(lifecycle) : null
+  // Read only for a row that could offer it.
+  const [creations] = usePullRequestCreations(createRepo ? chat.computerId : '')
+  const creationState = live ? creationFor(creations, live.taskId)?.state : undefined
   const go = live
     ? () =>
         router.push({
@@ -494,7 +499,12 @@ function ThreadRow({
             }}
           >
             <ReviewChanges thread={live} />
-            {createRepo ? <RowAction label={say('Create pull request')} onPress={() => setCreating(true)} /> : null}
+            {createRepo ? (
+              <RowAction
+                label={say(creationState === 'running' ? 'Creating pull request…' : 'Create pull request')}
+                onPress={() => setCreating(true)}
+              />
+            ) : null}
             {foot}
           </View>
         ) : null}

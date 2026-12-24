@@ -2463,7 +2463,12 @@ function ChatView({
                                 // its own. Quiet, it keeps its height, so the chat does not move as the agent turns from a step to
                                 // a reply and back.
                                 <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                                  {readyRepo ? <PullRequestReady chat={chat} repoId={readyRepo} /> : null}
+                                  <PullRequestReady
+                                    chat={chat}
+                                    repoId={readyRepo}
+                                    linked={openRequest}
+                                    viewOnly={viewOnly}
+                                  />
                                   {openRequest ? <PullRequestOpen chat={chat} /> : null}
                                   {lastShowsWork ? (
                                     <View style={{ height: WORKING_LINE_HEIGHT }} />

@@ -2,6 +2,8 @@ import { LoadingDots } from '@/components/loading-dots'
 import { Input, Textarea } from '@/components/desktop-input'
 import { DIALOG_FIELDS } from '@/components/dialog-fields'
 import { useEffect, useState } from 'react'
+import { creationFor, dialogInput } from '@ramu/shared/pullRequestCreation'
+import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
 import { Checkbox } from '@/components/desktop-checkbox'
 import type { PullRequestInput } from '@ramu/shared/types'
 import { Dialog } from '../../Menu'
@@ -10,6 +12,9 @@ import { errorText } from '../../workspace/TaskPane'
 import { useHost } from '../../workspace/HostProvider'
 import { NewPullRequestPicks } from '../../git/PullRequestPickers'
 import { notifyError } from '../../chat/Notifications'
+import { followCreation } from '../../git/pullRequestCreations'
+import { openCreatePullRequest } from '../../git/CreatePullRequestHost'
+import { useHostRuntime } from '../../workspace/workspace'
 
 /**
  * Title and description drafted from the branch's commits (closing the issue its chat started from),
@@ -25,7 +30,8 @@ export function CreatePullRequestDialog({
   onDone: (created: boolean) => void
 }) {
   useLanguage()
-  const { invoke } = useHost()
+  const { id: hostId, invoke } = useHost()
+  const { on } = useHostRuntime()
   const [input, setInput] = useState<PullRequestInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,19 +44,32 @@ export function CreatePullRequestDialog({
 
   useEffect(() => {
     let cancelled = false
-    invoke('forge.pullRequestDraft', taskId, repoId).then(
-      (draft) => {
-        if (!cancelled)
-          setInput({
-            title: draft.title,
-            body: draft.body,
-            base: draft.base,
-            draft: false,
-            ...(draft.branch ? { branch: draft.branch } : {}),
-          })
+    // What a failed try was asked with comes back, from this window or any other, so nothing typed is lost.
+    const kept = invoke('forge.pullRequestCreations').then(
+      (creations) => {
+        const found = creationFor(creations, taskId, repoId)
+        return found?.state === 'failed' ? found.input : undefined
       },
-      (reason) => {
-        if (!cancelled) setError(errorText(reason))
+      () => undefined,
+    )
+    const restore = (input: PullRequestInput, typed: PullRequestInput | undefined) => {
+      setInput(input)
+      setPicks({
+        reviewers: typed?.reviewers ?? [],
+        assignees: typed?.assignees ?? [],
+        labels: typed?.labels ?? [],
+        milestone: typed?.milestone ?? null,
+      })
+    }
+    void Promise.all([invoke('forge.pullRequestDraft', taskId, repoId), kept]).then(
+      ([draft, typed]) => {
+        if (!cancelled) restore(dialogInput(draft, typed), typed)
+      },
+      async (reason) => {
+        const typed = await kept
+        if (cancelled) return
+        if (typed) restore(typed, typed)
+        setError(errorText(reason))
       },
     )
     return () => {
@@ -59,25 +78,43 @@ export function CreatePullRequestDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [taskId, repoId] by design; the values it reads beyond these are current as of that run
   }, [taskId, repoId])
 
+  // The host answers at once and goes on by itself, so the dialog closes and the person is free.
   const create = async () => {
     if (!input) return
     setBusy(true)
     setError(null)
+    const request: PullRequestInput = {
+      title: input.title,
+      body: input.body,
+      base: input.base,
+      draft: input.draft,
+      ...(input.branch !== undefined ? { branch: input.branch } : {}),
+      ...(input.head ? { head: input.head } : {}),
+      ...(input.from ? { from: input.from } : {}),
+      ...(picks.reviewers.length ? { reviewers: picks.reviewers } : {}),
+      ...(picks.assignees.length ? { assignees: picks.assignees } : {}),
+      ...(picks.labels.length ? { labels: picks.labels } : {}),
+      ...(picks.milestone ? { milestone: picks.milestone } : {}),
+    }
     try {
-      const status = await invoke('forge.createPullRequest', taskId, repoId, {
-        ...input,
-        ...(picks.reviewers.length ? { reviewers: picks.reviewers } : {}),
-        ...(picks.assignees.length ? { assignees: picks.assignees } : {}),
-        ...(picks.labels.length ? { labels: picks.labels } : {}),
-        ...(picks.milestone ? { milestone: picks.milestone } : {}),
-      })
-      // The pull request is open either way; what the service refused is said, to be set again from its page.
+      const creation = await invoke('forge.startPullRequest', taskId, repoId, request)
+      followCreation(creation.id, hostId, on, () => void openCreatePullRequest(taskId, repoId))
+      onDone(true)
+    } catch (reason) {
+      if (isUnknownMethodError(reason)) return createWhileOpen(request)
+      setError(errorText(reason))
+      setBusy(false)
+    }
+  }
+  /** A host from before it could go on by itself: the dialog stays until the pull request is open. */
+  const createWhileOpen = async (request: PullRequestInput) => {
+    try {
+      const status = await invoke('forge.createPullRequest', taskId, repoId, request)
       if (status.setupError) notifyError(t('The pull request is open, but: {0}', { '0': status.setupError }))
       window.dispatchEvent(new Event('ramu:git-updated'))
       onDone(true)
     } catch (reason) {
       setError(errorText(reason))
-    } finally {
       setBusy(false)
     }
   }
@@ -86,7 +123,10 @@ export function CreatePullRequestDialog({
     <Dialog
       title={t('Create pull request')}
       confirmLabel={busy ? t('Creating…') : t('Create pull request')}
-      confirmDisabled={!input?.title.trim() || (input.branch !== undefined && !input.branch.trim())}
+      confirmDisabled={
+        !input?.title.trim() ||
+        (input.branch !== undefined && (!input.branch.trim() || input.branch.trim() === input.base))
+      }
       busy={busy}
       error={error}
       onCancel={() => onDone(false)}

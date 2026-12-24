@@ -159,6 +159,7 @@ import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../components/MergeWaitNotice'
+import { showError } from '../../../runtime/toast'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -1963,6 +1964,7 @@ function MergeSheet({
   const [whenChecksPass, setWhenChecksPass] = useState(whenReady)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const dismissed = useRef(false)
   useEffect(() => {
     store
       .invoke(computerId, 'forge.mergeOptions', taskId, repoId, url)
@@ -1993,6 +1995,8 @@ function MergeSheet({
       }
       onClose(true)
     } catch (e) {
+      // With the sheet swiped away the failure still has to be heard.
+      if (dismissed.current) showError(say(message(e)), { again: true })
       setError(say(message(e)))
       setBusy(false)
     }
@@ -2001,7 +2005,11 @@ function MergeSheet({
   return (
     <Sheet
       open
-      onClose={() => !busy && onClose(false)}
+      onClose={() => {
+        // A merge under way goes on; the phone is not held for it.
+        dismissed.current = true
+        onClose(false)
+      }}
       title={say('Merge pull request')}
       footer={
         <>
