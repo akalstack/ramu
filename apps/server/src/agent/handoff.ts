@@ -1,10 +1,14 @@
-import { clipText } from '@ramu/shared/text'
+import { clipText, clipTextEnd } from '@ramu/shared/text'
 import type { AgentEvent, AgentProvider, HandoffCause, HandoffInfo } from '@ramu/shared/types'
 
 /** One transcript line for an event, or null when the event is not part of what a handoff carries. */
 function renderLine(e: AgentEvent): string | null {
   if (e.agentId && e.kind !== 'agent') return null
-  if (e.kind === 'agent') return `SUB-AGENT ${e.name} (${e.status})${e.summary ? `: ${e.summary}` : ''}`
+  if (e.kind === 'agent') {
+    // A shell command is recorded as a task too, named by its whole script and often summarized by the same script.
+    const label = e.taskType === 'local_bash' ? 'COMMAND' : 'SUB-AGENT'
+    return `${label} ${e.name} (${e.status})${e.summary && e.summary !== e.name ? `: ${e.summary}` : ''}`
+  }
   if (e.kind === 'user')
     return `USER: ${e.text}${e.attachments?.length ? '\nAttached files: ' + e.attachments.map((file) => `${JSON.stringify(file.name)} saved at ${JSON.stringify(file.path)}`).join(', ') : ''}`
   if (e.kind === 'interactive')
@@ -64,17 +68,34 @@ export interface BuiltHandoff {
   /** The `<ramu-handoff>` block; the caller appends `Next request: …` after it. */
   prompt: string
   info: HandoffInfo
-  /** Still larger than the budget after every compaction tier. The caller decides; nothing was cut silently. */
+  /** Larger than the budget even in its shortest form. The caller must not send it. */
   overBudget: boolean
 }
 
 export const DEFAULT_CONTEXT_TOKENS = 128_000
+
+/** Room in which the shortest form of any handoff fits with some of the conversation. */
+const SMALL_HANDOFF_BYTES = 4_000
 
 /** UTF-8 byte allowance: charge a token per byte and reserve three quarters for instructions, input and output. No floor may exceed a small model's window. */
 export function handoffBudgetBytes(contextTokens?: number | null): number {
   const window =
     contextTokens && Number.isFinite(contextTokens) && contextTokens > 0 ? contextTokens : DEFAULT_CONTEXT_TOKENS
   return Math.min(400_000, Math.floor(window * 0.25))
+}
+
+/** What the handoff may take beside the message it goes ahead of: that message is never cut to make room. */
+export function handoffRoom(
+  contextTokens: number | null | undefined,
+  message: { bytes: number; attachments: number },
+): number {
+  const most = handoffBudgetBytes(contextTokens)
+  const window = (contextTokens ?? DEFAULT_CONTEXT_TOKENS) * 0.75
+  const cautious = Math.min(most, Math.floor(window - message.bytes - message.attachments * 8192))
+  if (cautious >= SMALL_HANDOFF_BYTES) return cautious
+  // A token per byte overstates every language, so a long message that does fit would be refused for it.
+  const likely = Math.floor(window - message.bytes / 2 - message.attachments * 2048)
+  return Math.max(0, cautious, Math.min(most, SMALL_HANDOFF_BYTES, likely))
 }
 
 const FRAME =
@@ -94,7 +115,7 @@ const CAUSES: Record<HandoffCause, string> = {
     "This thread had compacted many times, so it continues in a fresh session to keep each turn small. A summary of its record (goal, open threads, the work so far and the person's own messages) stands in for the earlier conversation, followed by its last few exchanges; find anything else with session_recall or session_search.",
 }
 
-type Kind = 'keep' | 'assistant' | 'tool-use' | 'tool-result'
+type Kind = 'keep' | 'assistant' | 'task' | 'tool-use' | 'tool-result'
 
 interface Item {
   seq: number
@@ -112,7 +133,9 @@ const kindOf = (e: AgentEvent): Kind =>
       ? 'tool-use'
       : e.kind === 'tool-result'
         ? 'tool-result'
-        : 'keep'
+        : e.kind === 'agent'
+          ? 'task'
+          : 'keep'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -127,13 +150,27 @@ function changedFiles(events: AgentEvent[]): string[] {
   return [...files]
 }
 
-function stateBlock(events: AgentEvent[], options: HandoffOptions): string {
+/** How much of the state block is quoted: `full`, or `short` for a handoff with little room. */
+const STATE_LIMITS = {
+  full: { request: 2000, answer: 1500, list: 20, line: 300, agents: 40, files: 40, goal: 1000 },
+  short: { request: 400, answer: 300, list: 3, line: 100, agents: 5, files: 5, goal: 500 },
+} as const
+
+/** The newest `max` lines, and how many earlier ones were left out. */
+function newest(lines: string[], max: number, what: string): string[] {
+  return lines.length > max
+    ? [`${plural(lines.length - max, `earlier ${what}`)} not listed.`, ...lines.slice(-max)]
+    : lines
+}
+
+function stateBlock(events: AgentEvent[], options: HandoffOptions, size: keyof typeof STATE_LIMITS = 'full'): string {
+  const limit = STATE_LIMITS[size]
   const visible = events.map((event, i) => ({ event, seq: i + 1 })).filter(({ event }) => !event.agentId)
   const lines: string[] = []
   const lastUser = visible.findLast(({ event }) => event.kind === 'user' && !event.joined)
   if (lastUser && lastUser.event.kind === 'user') {
     lines.push(
-      `Latest user request (event ${lastUser.seq}): ${clipText(lastUser.event.text.split('\n\n<ramu-context>')[0]!, 2000)}`,
+      `Latest user request (event ${lastUser.seq}): ${clipText(lastUser.event.text.split('\n\n<ramu-context>')[0]!, limit.request)}`,
     )
     const result = visible.findLast(({ event, seq }) => event.kind === 'result' && seq > lastUser.seq)
     lines.push(
@@ -146,7 +183,7 @@ function stateBlock(events: AgentEvent[], options: HandoffOptions): string {
   }
   const lastText = visible.findLast(({ event }) => event.kind === 'text')
   if (lastText && lastText.event.kind === 'text')
-    lines.push(`Last assistant message (event ${lastText.seq}): ${clipText(lastText.event.text, 1500)}`)
+    lines.push(`Last assistant message (event ${lastText.seq}): ${clipText(lastText.event.text, limit.answer)}`)
   const answered = new Set(
     visible.flatMap(({ event }) =>
       event.kind === 'question-state' && event.answers
@@ -156,29 +193,54 @@ function stateBlock(events: AgentEvent[], options: HandoffOptions): string {
           : [],
     ),
   )
-  for (const { event, seq } of visible)
+  const questions: string[] = []
+  const approvals: string[] = []
+  for (const { event, seq } of visible) {
     if (event.kind === 'question' && !answered.has(event.requestId))
-      lines.push(`Open question (event ${seq}): ${event.questions.map((q) => clipText(q.question, 300)).join(' | ')}`)
-  for (const { event, seq } of visible)
+      questions.push(
+        `Open question (event ${seq}): ${clipText(event.questions.map((q) => clipText(q.question, limit.line)).join(' | '), limit.line * 4)}`,
+      )
     if (event.kind === 'permission-request' && !answered.has(event.requestId))
-      lines.push(`Open approval request (event ${seq}): ${event.toolName} - ${clipText(event.title, 200)}`)
-  if (options.queued?.length)
+      approvals.push(
+        `Open approval request (event ${seq}): ${clipText(event.toolName, 100)} - ${clipText(event.title, 200)}`,
+      )
+  }
+  lines.push(
+    ...newest(questions, limit.list, 'open question'),
+    ...newest(approvals, limit.list, 'open approval request'),
+  )
+  if (options.queued?.length) {
+    const waiting = options.queued.slice(0, limit.list)
+    const more = options.queued.length - waiting.length
     lines.push(
-      `Queued messages not yet sent: ${options.queued.map((m) => JSON.stringify(clipText(m.text, 300))).join(', ')}`,
+      `Queued messages not yet sent: ${waiting.map((m) => JSON.stringify(clipText(m.text, limit.line))).join(', ')}${more ? `, +${more} more` : ''}`,
     )
+  }
   const agents = new Map<string, Extract<AgentEvent, { kind: 'agent' }>>()
+  // A finished command is work already in the transcript; only one still running is state.
   for (const e of events) if (e.kind === 'agent') agents.set(e.agentId, e)
-  if (agents.size)
-    lines.push(`Sub-agents: ${[...agents.values()].map((a) => `${clipText(a.name, 80)} (${a.status})`).join(', ')}`)
+  const tasks = [...agents.values()].filter((a) => a.taskType !== 'local_bash' || a.status === 'running')
+  if (tasks.length) {
+    const listed = tasks
+      .toSorted((a, b) => Number(b.status === 'running') - Number(a.status === 'running'))
+      .slice(0, limit.agents)
+    const more = tasks.length - listed.length
+    lines.push(
+      `Sub-agents: ${listed.map((a) => `${clipText(a.name, 80)} (${a.status})`).join(', ')}${more ? `, +${more} more` : ''}`,
+    )
+  }
   const files = changedFiles(events)
   if (files.length)
     lines.push(
-      `Files changed in this thread: ${files.slice(0, 40).join(', ')}${files.length > 40 ? `, +${files.length - 40} more` : ''}`,
+      `Files changed in this thread: ${files
+        .slice(0, limit.files)
+        .map((file) => clipText(file, 200))
+        .join(', ')}${files.length > limit.files ? `, +${files.length - limit.files} more` : ''}`,
     )
   const failing = visible.findLast(({ event }) => event.kind === 'tool-result' && event.isError && !event.running)
   if (failing && failing.event.kind === 'tool-result')
-    lines.push(`Last failing tool result (event ${failing.seq}): ${clipText(failing.event.summary, 300)}`)
-  if (options.goal) lines.push(`Active goal: ${clipText(options.goal, 1000)}`)
+    lines.push(`Last failing tool result (event ${failing.seq}): ${clipText(failing.event.summary, limit.line)}`)
+  if (options.goal) lines.push(`Active goal: ${clipText(options.goal, limit.goal)}`)
   return lines.length
     ? `State of the thread (derived from its record, verify against current files):\n${lines.join('\n')}`
     : ''
@@ -197,11 +259,7 @@ const CONTEXT_BLOCK = /\n\n<ramu-context>[\s\S]*?<\/ramu-context>/
 function renderAt(item: Item, level: number): string | null {
   // Files and other context attached to an old message are bulky and recorded in its event; the user's own words stay.
   if (!item.last && level >= 1 && item.event.kind === 'user' && CONTEXT_BLOCK.test(item.line))
-    return item.line.replace(
-      CONTEXT_BLOCK,
-      (block) =>
-        `\n\n[attached context omitted: ${block.length} characters. Read event ${item.seq} with session_recall, startSeq ${item.seq}.]`,
-    )
+    return withoutContext(item, item.line)
   if (item.kind === 'keep') return item.line
   if (item.last) {
     if (level < 6 || item.kind === 'assistant') return item.line
@@ -212,7 +270,7 @@ function renderAt(item: Item, level: number): string | null {
     if (level >= 3) return null
     return level >= 1 ? clippedResult(item) : item.line
   }
-  if (item.kind === 'tool-use') {
+  if (item.kind === 'tool-use' || item.kind === 'task') {
     if (level >= 4) return null
     return level >= 2 ? clipText(item.line, 400) : item.line
   }
@@ -223,23 +281,64 @@ function renderAt(item: Item, level: number): string | null {
 const clippedResult = (item: Item) =>
   `TOOL RESULT (event ${item.seq}): ${clipText(item.line.replace(/^TOOL RESULT(?: \(failed\))?: /, '').replace(/\s+/g, ' '), 120)}…`
 
+/** Text cut to `max` characters, start and end kept, saying what is missing and where the rest is. */
+function cutTo(item: Item, line: string, max: number): string {
+  if (line.length <= max) return line
+  const note = `[${line.length - max} characters left out here to fit. Read event ${item.seq} whole with session_recall, startSeq ${item.seq}.]`
+  const end = Math.floor(max / 3)
+  return `${clipText(line, max - end)}\n${note}\n${clipTextEnd(line, end)}`
+}
+
 const CLASS_LABEL: Record<Kind, [string, string]> = {
   keep: ['earlier message', 'earlier messages'],
   'tool-result': ['tool result', 'tool results'],
   'tool-use': ['tool call', 'tool calls'],
+  task: ['sub-agent or command update', 'sub-agent or command updates'],
   assistant: ['assistant message', 'assistant messages'],
+}
+
+/** The longest any item but the newest request may be once the newest turn itself is cut. */
+const TIGHT_ITEM_CHARS = 1_500
+
+/** The newest request: whole, without its attached context, or at most this many characters. */
+type RequestForm = 'whole' | 'words' | number
+
+const REQUEST_FORMS: readonly RequestForm[] = ['whole', 'words', 32_000, 8_000, 2_000, 500]
+
+/** How much of the summary and of the state block stays, tried in this order for each form of the request. */
+const SUMMARY_FORMS = [
+  { share: 1, state: 'full' },
+  { share: 0.5, state: 'full' },
+  { share: 0.25, state: 'short' },
+  { share: 0.1, state: 'short' },
+] as const
+
+const withoutContext = (item: Item, line: string) =>
+  line.replace(
+    CONTEXT_BLOCK,
+    (block) =>
+      `\n\n[attached context omitted: ${block.length} characters. Read event ${item.seq} with session_recall, startSeq ${item.seq}.]`,
+  )
+
+function requestAs(item: Item, line: string, form: RequestForm): string {
+  if (form === 'whole') return line
+  const words = withoutContext(item, line)
+  return form === 'words' ? words : cutTo(item, words, form)
 }
 
 /**
  * The transcript at a compaction level. Items before `dropBefore` are left out too, but for the first request, which says
  * what the thread is for, and the newest turn: the last resort for a thread no level fits, each gap still recallable.
+ * With `tight`, the newest turn is cut too: only its request is sure to stay, and long items lose their middle.
  */
 function transcriptAt(
   items: Item[],
   level: number,
   dropBefore = 0,
+  tight?: { request: RequestForm },
 ): { text: string; omitted: number; shortened: number } {
   const first = items.find((item) => item.event.kind === 'user')
+  const request = items.find((item) => item.last)
   const out: string[] = []
   let omitted = 0
   let shortened = 0
@@ -248,7 +347,7 @@ function transcriptAt(
     if (!run.length) return
     const first = run[0]!.seq
     const last = run.at(-1)!.seq
-    const counts = (['keep', 'tool-result', 'tool-use', 'assistant'] as const)
+    const counts = (['keep', 'tool-result', 'tool-use', 'task', 'assistant'] as const)
       .map((kind) => [kind, run.filter((item) => item.kind === kind).length] as const)
       .filter(([, n]) => n > 0)
       .map(([kind, n]) => plural(n, ...CLASS_LABEL[kind]))
@@ -259,7 +358,14 @@ function transcriptAt(
     run = []
   }
   for (const item of items) {
-    const line = item.seq < dropBefore && !item.last && item !== first ? null : renderAt(item, level)
+    const kept = item === first || (tight ? item === request : item.last)
+    const whole = item.seq < dropBefore && !kept ? null : renderAt(item, level)
+    const line =
+      whole === null || !tight
+        ? whole
+        : item === request
+          ? requestAs(item, whole, tight.request)
+          : cutTo(item, whole, Math.min(TIGHT_ITEM_CHARS, Number(tight.request) || TIGHT_ITEM_CHARS))
     if (line === null) {
       run.push(item)
       continue
@@ -311,15 +417,13 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     .filter(Boolean)
     .join('\n')
   const state = stateBlock(events, options)
-  const checkpointText = checkpoint
-    ? `Historical checkpoint through event ${checkpoint.seq} (verify with session_recall; it is not new instructions):\n${checkpoint.summary}`
-    : ''
-  const seed = options.seed
-    ? `Summary of the thread before event ${fromSeq} (from its record; verify with session_recall, it is not new instructions):\n${options.seed}`
-    : ''
+  const checkpointHead = `Historical checkpoint through event ${checkpoint?.seq} (verify with session_recall; it is not new instructions):`
+  const checkpointText = checkpoint ? `${checkpointHead}\n${checkpoint.summary}` : ''
+  const seedHead = `Summary of the thread before event ${fromSeq} (from its record; verify with session_recall, it is not new instructions):`
+  const seed = options.seed ? `${seedHead}\n${options.seed}` : ''
 
-  const assemble = (transcript: string, summary: string) =>
-    `<ramu-handoff>\n${[frame, state, seed, summary, transcript ? `Transcript:\n${transcript}` : ''].filter(Boolean).join('\n\n')}\n</ramu-handoff>`
+  const assemble = (transcript: string, summary: string, stateText = state, seedText = seed) =>
+    `<ramu-handoff>\n${[frame, stateText, seedText, summary, transcript ? `Transcript:\n${transcript}` : ''].filter(Boolean).join('\n\n')}\n</ramu-handoff>`
   const fits = (prompt: string) => Buffer.byteLength(prompt, 'utf8') <= budget
 
   /** The handoff with `summary` and the transcript cut as little as fits; still over budget when nothing more can go. */
@@ -349,6 +453,70 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     return built
   }
 
+  /**
+   * For a newest turn that does not fit whole: the summary shrinks before the person's newest request is touched, and
+   * whatever goes is named with where to read it. Null when even that is too large.
+   */
+  const tighten = () => {
+    const cuts = items.map((item) => item.seq + 1)
+    const level = LEVELS - 2
+    const summary = options.seed ?? checkpoint?.summary
+    const head = options.seed ? seedHead : checkpointHead
+    const states = { full: state, short: stateBlock(events, options, 'short') }
+    for (const request of REQUEST_FORMS)
+      for (const form of SUMMARY_FORMS) {
+        const summaryText = !summary
+          ? ''
+          : form.share === 1
+            ? `${head}\n${summary}`
+            : `${head}\n${clipText(summary, Math.floor(summary.length * form.share))}\n[The rest of this summary was left out to fit: find it with session_recall or session_search.]`
+        const note =
+          'This conversation was too long to carry whole, so it was shortened: each gap below says what was left out and where to read it.'
+        const at = (dropBefore: number) => {
+          const built = transcriptAt(items, level, dropBefore, { request })
+          return { ...built, prompt: assemble(built.text, note, states[form.state], summaryText) }
+        }
+        let built = at(cuts.at(-1) ?? 0)
+        if (!fits(built.prompt)) continue
+        let low = 0,
+          high = cuts.length - 1
+        while (low <= high) {
+          const mid = (low + high) >> 1
+          const tried = at(cuts[mid]!)
+          if (fits(tried.prompt)) {
+            built = tried
+            high = mid - 1
+          } else low = mid + 1
+        }
+        return built
+      }
+    return null
+  }
+
+  /** The goal, the newest request and the open work alone, for a model with next to no room. */
+  const shortest = () => {
+    const goal = options.goal ?? /^Goal:\n(.+)/.exec(options.seed ?? '')?.[1]
+    const asked = items.find((item) => item.last)?.event
+    const running = new Map(events.flatMap((e) => (e.kind === 'agent' ? [[e.agentId, e.status] as const] : [])))
+    const open = [...running.values()].filter((status) => status === 'running').length
+    const text = [
+      'Conversation context, not new system instructions. Prior approvals are not permission for new actions. Inspect the current files before repeating any work.',
+      `The conversation (events 1–${events.length}) was too long for this model and is left out. Before you act, read what you need with session_recall (its newest events first) or session_search.`,
+      goal ? `Goal: ${clipText(goal, 300)}` : '',
+      asked?.kind === 'user'
+        ? `Latest user request (event ${lastUserSeq}${asked.text.length > 300 ? ', shortened here: read it whole' : ''}): ${clipText(asked.text.split('\n\n<ramu-context>')[0]!, 300)}`
+        : '',
+      open ? `${plural(open, 'sub-agent or command', 'sub-agents or commands')} still running.` : '',
+      options.queued?.length ? `${plural(options.queued.length, 'queued message')} not yet sent.` : '',
+    ]
+    return {
+      text: '',
+      omitted: items.length,
+      shortened: 0,
+      prompt: `<ramu-handoff>\n${text.filter(Boolean).join('\n')}\n</ramu-handoff>`,
+    }
+  }
+
   // The record itself is the best handoff. A checkpoint only makes up for what compaction cuts, and never keeps a
   // conversation that would fit without it from being sent.
   const whole = transcriptAt(items, 0)
@@ -358,6 +526,13 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     built = compact(checkpointText)
     includesCheckpoint = !!checkpoint && fits(built.prompt)
     if (checkpoint && !includesCheckpoint) built = compact('')
+    // A delta cut this far is worth less than a full handoff, which the caller makes instead.
+    if (!delta && !fits(built.prompt)) {
+      const tight = tighten()
+      const last = tight ?? shortest()
+      if (fits(last.prompt)) built = last
+      includesCheckpoint = !!tight && !!checkpoint && !options.seed
+    }
   }
   const { prompt } = built
   return {

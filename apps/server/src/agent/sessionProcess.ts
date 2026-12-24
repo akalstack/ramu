@@ -52,7 +52,7 @@ import {
   type GuidanceSections,
 } from './guidance'
 import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
-import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
+import { buildHandoff, handoffRoom, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
 import { CONTINUATION_SUMMARY_CHARS } from './freshContinuation'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
 import { classifyLimit } from '../providers/limitClassifier'
@@ -163,6 +163,18 @@ export interface SessionProcessHost
   /** What a command is, as every provider's commands are judged. */
   heavyKind: NonNullable<AgentService['heavyKind']>
   subagentGate(): AgentService['subagents']
+}
+
+/**
+ * A message that leaves no room for even the shortest handoff to a session that has to start over. Nothing was sent or
+ * recorded, unless it already was (`recorded`), so whoever sent it keeps it: the queue takes it back.
+ */
+export class MessageTooLarge extends Error {
+  constructor(provider: AgentProvider, recorded = false) {
+    super(
+      `This message is too large to send to ${providerName(provider)} in one piece. ${recorded ? 'Shorten' : 'It waits in the queue: shorten'} it or put its long parts in a file, or switch to a model with a larger context window, then send it again.`,
+    )
+  }
 }
 
 /** The provider process behind a session: launching it, halting it, interrupting it and failing it. */
@@ -467,7 +479,8 @@ export class SessionProcess {
    * The handoff a launch needs, or null when the provider already has the conversation. A returning provider resumes its own
    * session and gets only what it missed (a delta); one that does not have a session gets the whole conversation. Records what
    * was carried on the `settings` event that asked for it, or on a new one when nothing had (a session lost without a record).
-   * 'too-large' means the conversation does not fit the target even after compaction, so nothing is sent.
+   * 'too-large' means not even the shortest handoff fits beside the message, so nothing is sent. `historyEnd` is how many
+   * events came before the message, when it is already recorded: it goes out as the next request, not as history too.
    */
   private carry(
     id: string,
@@ -475,6 +488,7 @@ export class SessionProcess {
     hasGuidance: boolean,
     request: string,
     attachments: Attachment[],
+    historyEnd?: number,
   ): { resume: string | null; built: BuiltHandoff } | 'too-large' | null {
     // A resumed session already has the conversation unless a delta waits for it. Its settings events say so, read by
     // kind, so a long thread is not read whole on every launch.
@@ -484,9 +498,10 @@ export class SessionProcess {
       if (!pending || pending.toSeq !== undefined || pending.mode !== 'delta') return null
     }
     const s = this.host.get(id)
-    const events = this.host.events(id)
-    const at = events.findLastIndex((e) => e.kind === 'settings' && e.handoff)
-    const marked = at >= 0 ? (events[at] as Extract<AgentEvent, { kind: 'settings' }>) : null
+    const recorded = this.host.events(id)
+    const events = historyEnd === undefined ? recorded : recorded.slice(0, historyEnd)
+    const at = recorded.findLastIndex((e) => e.kind === 'settings' && e.handoff)
+    const marked = at >= 0 ? (recorded[at] as Extract<AgentEvent, { kind: 'settings' }>) : null
     const info = marked?.handoffInfo
     const undelivered = !!info && info.toSeq === undefined
     const delta = !!resume && undelivered && info.mode === 'delta'
@@ -507,10 +522,10 @@ export class SessionProcess {
       this.host.modelContextWindow(s.settings) ??
       (sameProvider ? this.host.context(id)?.max : null)
     const inputTokens = Buffer.byteLength(request, 'utf8') + attachments.length * 8192
-    const budgetBytes = Math.min(
-      handoffBudgetBytes(contextTokens),
-      Math.max(0, Math.floor((contextTokens ?? DEFAULT_CONTEXT_TOKENS) * 0.75) - inputTokens),
-    )
+    const budgetBytes = handoffRoom(contextTokens, {
+      bytes: Buffer.byteLength(request, 'utf8'),
+      attachments: attachments.length,
+    })
     const common = {
       cause,
       from: undelivered ? info.from : s.provider,
@@ -523,22 +538,14 @@ export class SessionProcess {
     }
     const checkpoint = this.host.sessionCheckpoint()?.(id) ?? null
     let native = resume
-    // A fresh session carries the last exchanges verbatim and never an earlier summary; a continued one adds a summary
-    // of its record before them, kept to part of the budget so the exchanges still fit.
+    // A fresh session carries the last exchanges and never an earlier summary; a continued one adds one of its record.
     const full =
       (cause === 'fresh' || cause === 'continued') && undelivered
         ? {
             ...common,
             mode: 'full' as const,
             fromSeq: info.fromSeq,
-            ...(cause === 'continued'
-              ? {
-                  seed: this.host.continuationSummary(
-                    id,
-                    Math.floor(Math.min(CONTINUATION_SUMMARY_CHARS, budgetBytes * 0.6)),
-                  ),
-                }
-              : {}),
+            ...(cause === 'continued' ? { seed: this.continuationSeed(id, budgetBytes) } : {}),
           }
         : { ...common, mode: 'full' as const, checkpoint }
     let built = buildHandoff(events, delta ? { ...common, mode: 'delta', fromSeq: info.fromSeq } : full)
@@ -566,6 +573,34 @@ export class SessionProcess {
     return { resume: native, built }
   }
 
+  /** The summary ahead of a continued session's last exchanges, kept to part of the budget so those still fit. */
+  private continuationSeed(id: string, budgetBytes: number): string {
+    return this.host.continuationSummary(id, Math.floor(Math.min(CONTINUATION_SUMMARY_CHARS, budgetBytes * 0.6)))
+  }
+
+  /**
+   * Whether a fresh session could take over with this message, asked while the working session is still there to keep.
+   * The same room and events as `carry` will use, so what it says holds at the launch that follows.
+   */
+  canContinueFresh(id: string, fromSeq: number, request: string, attachments: Attachment[]): boolean {
+    const s = this.host.get(id)
+    const contextTokens = this.host.modelContextWindow(s.settings) ?? this.host.context(id)?.max
+    const budgetBytes = handoffRoom(contextTokens, {
+      bytes: Buffer.byteLength(request, 'utf8'),
+      attachments: attachments.length,
+    })
+    return !buildHandoff(this.host.events(id), {
+      cause: 'continued',
+      from: s.provider,
+      to: s.provider,
+      fromSeq,
+      queued: this.host.queued(id),
+      goal: openGoal(this.host.getGoal(id))?.objective ?? null,
+      seed: this.continuationSeed(id, budgetBytes),
+      budgetBytes,
+    }).overBudget
+  }
+
   /** The thread's scratchpad, made now; a host that cannot make it launches without one rather than failing. */
   private scratchpadOf(taskId: string): string | null {
     try {
@@ -576,7 +611,11 @@ export class SessionProcess {
     }
   }
 
-  /** `forkAt` forks `resume` as a new provider session ending at that message (Claude Code only), leaving it as it is. */
+  /**
+   * `forkAt` forks `resume` as a new provider session ending at that message (Claude Code only), leaving it as it is.
+   * `historyEnd` says how many events came before the message when it is already recorded (see `carry`). Throws
+   * `MessageTooLarge`, with nothing sent or recorded, when a message still to be recorded cannot go out.
+   */
   launch(
     id: string,
     prompt: string,
@@ -585,6 +624,7 @@ export class SessionProcess {
     attachments: Attachment[] = [],
     from?: MessageOrigin,
     forkAt?: string,
+    historyEnd?: number,
   ): void {
     const s = this.host.get(id)
     const unsent = !recordUser && !resume ? this.unsent(id) : null
@@ -618,15 +658,10 @@ export class SessionProcess {
     }
     const rulesUpdate = this.rulesUpdate(id, s.provider, rulesText, !!resume)
     // The conversation reaches a provider session that has not seen it: a switch, a lost session, a rewind.
-    const carried = unsent ? null : this.carry(id, resume, !!connection, prompt, attachments)
+    const carried = unsent ? null : this.carry(id, resume, !!connection, prompt, attachments, historyEnd)
     if (carried === 'too-large') {
-      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
-      this.fail(
-        id,
-        new Error(
-          `The conversation is too large to carry to ${providerName(s.provider)} in one handoff. Start a new thread from a summary, or switch to a model with a larger context window.`,
-        ),
-      )
+      if (recordUser) throw new MessageTooLarge(s.provider)
+      this.fail(id, new MessageTooLarge(s.provider, true))
       return
     }
     // A delta that did not fit has no native session to resume: null means a fresh one, not "keep the old id".
@@ -796,6 +831,7 @@ export class SessionProcess {
         }
         this.launchServers.set(id, this.serversNow(s, connection))
         this.host.runners.set(id, runner)
+        const before = recordUser ? this.host.eventCount(id) : historyEnd
         if (recordUser) this.host.recordSent(id, prompt, attachments, from)
         this.host.setState(id, 'starting')
         void (async () => {
@@ -836,7 +872,7 @@ export class SessionProcess {
               previous: s.settings,
               handoffInfo: { cause: 'resume-unavailable', mode: 'full', from: s.provider, fromSeq: 1 },
             })
-            this.launch(id, prompt, null, false, attachments)
+            this.launch(id, prompt, null, false, attachments, undefined, undefined, before)
             return
           }
           this.fail(id, e)

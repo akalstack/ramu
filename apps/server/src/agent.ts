@@ -29,6 +29,7 @@ import type {
   AgentScope,
   AgentSessionInfo,
   AgentSettings,
+  Attachment,
   AgentProvider,
   ProviderCatalog,
   McpConnection,
@@ -470,7 +471,7 @@ export class AgentService {
       },
       submit: (...a) => parts.dispatcher.submit(...a),
       switchBeforeSend: (...a) => parts.router.switchBeforeSend(...a),
-      continueFreshIfDue: (id) => this.continueFreshIfDue(id),
+      continueFreshIfDue: (...a) => this.continueFreshIfDue(...a),
       continuationSummary: (id, budget) =>
         continuationSummary(this.db, {
           taskId: parts.store.get(id).taskId,
@@ -1847,14 +1848,18 @@ export class AgentService {
    * provider process closes and the turn starts a fresh session handed a summary of the record and the last few
    * exchanges, instead of the session compacting again. The thread, its transcript and its goal stay as they are; the
    * transcript shows one line saying so. Works for every provider: a launch without a native session is handed the
-   * conversation the same way.
+   * conversation the same way. When not even the shortest handoff fits beside the message, the working session stays and
+   * compacts once more.
    */
-  private async continueFreshIfDue(id: string): Promise<void> {
+  private async continueFreshIfDue(id: string, request: string, attachments: Attachment[]): Promise<void> {
     const s = this.get(id)
     if (s.parentId || WRITING_STATES.includes(s.state)) return
     const { store, process } = this.parts
     if (store.hasNativeWork(id) || store.isRecoveryPending(id)) return
     if (!freshContinuationDue(store.eventsOfKinds(id, ['compaction', 'settings']))) return
+    const asked = this.userMessageSeqs(id)
+    const fromSeq = asked.at(-CONTINUATION_EXCHANGES) ?? asked[0] ?? 1
+    if (!process.canContinueFresh(id, fromSeq, request, attachments)) return
     process.halt(id)
     await this.parts.registry.draining.get(id)
     await this.parts.registry.finalizing.get(id)
@@ -1867,7 +1872,6 @@ export class AgentService {
       this.db.exec('ROLLBACK')
       throw error
     }
-    const asked = this.userMessageSeqs(id)
     this.record(id, {
       kind: 'settings',
       settings: s.settings,
@@ -1878,7 +1882,7 @@ export class AgentService {
         cause: 'continued',
         mode: 'full',
         from: s.provider,
-        fromSeq: asked.at(-CONTINUATION_EXCHANGES) ?? asked[0] ?? 1,
+        fromSeq,
       },
     })
   }

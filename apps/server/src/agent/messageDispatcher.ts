@@ -16,6 +16,7 @@ import type { SessionStarter } from './sessionStarter'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import { TurnEnded } from './agentRunner'
+import { MessageTooLarge, type SessionProcess } from './sessionProcess'
 
 /** How often feedback waiting for its branch checks whether the checkout is back on it. */
 const BRANCH_RECHECK_MS = 15_000
@@ -79,6 +80,7 @@ export interface MessageDispatcherHost
     Pick<SessionRecorder, 'activeTools' | 'record' | 'requestStop'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
     Pick<GoalManagerHost, 'admitStart'>,
+    Pick<SessionProcess, 'fail'>,
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'isRecoveryPending' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
@@ -637,6 +639,10 @@ export class MessageDispatcher {
       try {
         await this.sendMessage(id, { text, attachments, reviewId, from, messageId })
         return 'started'
+      } catch (error) {
+        if (!(error instanceof MessageTooLarge)) throw error
+        this.keepTooLarge(id, entry('queue'), error)
+        return 'queued'
       } finally {
         this.startingSends.delete(id)
         this.wakeAfterStart(id)
@@ -835,6 +841,7 @@ export class MessageDispatcher {
         this.recheckBranch(id)
         return
       }
+      if (error instanceof MessageTooLarge) return this.keepTooLarge(id, first, error)
       if (removed)
         this.updateQueue(
           id,
@@ -982,6 +989,12 @@ export class MessageDispatcher {
       }
       throw error
     }
+  }
+
+  /** A message no session could take waits first in the held queue, where it can be edited, and the thread says why. */
+  private keepTooLarge(id: string, message: QueuedMessage, error: MessageTooLarge): void {
+    this.updateQueue(id, [message, ...this.host.queued(id)], true)
+    this.host.fail(id, error)
   }
 
   private sendMessage(

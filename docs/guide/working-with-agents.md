@@ -57,6 +57,10 @@ The timing lives on the host, so it works with the desktop and the phone closed.
 
 A thread that has compacted four times (each one a summary of a summary) continues in a fresh session instead of compacting again: before its next turn, Ramu closes the old session and hands the new one a summary of the thread's record, about 16K tokens: its goal, the threads it started or follows that are still open with their ids and states, the last compaction's summary and your own messages, newest kept first, followed by the last few exchanges. The thread, its transcript and its goal stay as they were; the transcript shows **Continued in a fresh session**. This works for every provider.
 
+What a new session is handed always fits it, whether Ramu starts it here, after a lost session or a rewind, or on another login, model or provider. A long conversation is shortened step by step: tool output and shell scripts first, then older exchanges, then the summary, and at the end only the goal, the newest request and the open work stay. Each gap says what was left out and which events to read with `session_recall`. The message you are sending is never cut. If it is so long that nothing fits beside it, a thread that has a working session stays in it and compacts there. Without one, the message waits first in the held queue, where you can shorten it, or switch to a model with a larger context window, and send it again.
+
+A model with no room for even the shortest handoff is refused before anything changes, and the error offers **Continue in new thread**.
+
 ## Long tool output
 
 A long test or build log can fill an agent's context in a few calls. So one tool result keeps at most its first and last 150 lines, and at most 12 KB at each end; a marker line in between says how much was cut and where the full output is. The agent reads or greps that file for the rest. How each provider does it:

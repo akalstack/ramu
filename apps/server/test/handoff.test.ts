@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHandoff, conversationHandoff, handoffBudgetBytes, transcriptOf } from '../src/agent/handoff'
+import { buildHandoff, conversationHandoff, handoffBudgetBytes, handoffRoom, transcriptOf } from '../src/agent/handoff'
 import { planHandoff } from '../src/agent/providerSessions'
 import type { AgentEvent, HandoffCause } from '@ramu/shared/types'
 
@@ -120,7 +120,7 @@ describe('tiered compaction', () => {
     expect(body(built.prompt)).toContain('r'.repeat(300))
   })
 
-  it('shortens old tool results first, then old assistant text and calls, then drops, never users or the last turn', () => {
+  it('shortens old tool results first, then old assistant text and calls, then drops, with users and the last turn last of all', () => {
     const events = thread()
     const full = buildHandoff(events).prompt.length
     const shortResults = buildHandoff(events, { budgetBytes: full - 500 })
@@ -205,11 +205,17 @@ describe('tiered compaction', () => {
     expect(built.prompt).toContain('USER: second request')
   })
 
-  it('does not flag over budget when compaction made it fit, and never truncates users to fit', () => {
-    const big = 'u'.repeat(5000)
+  it('says so, with where to read the rest, when even the newest request has to be cut', () => {
+    const big = `BEGIN ${'u'.repeat(5000)} END`
     const built = buildHandoff([user(big), text('x'), user(big)], { budgetBytes: 3000 })
-    expect(built.overBudget).toBe(true)
-    expect(built.prompt.split(big).length - 1).toBe(2)
+    expect(built.overBudget).toBe(false)
+    expect(Buffer.byteLength(built.prompt, 'utf8')).toBeLessThanOrEqual(3000)
+    expect(built.prompt).toContain('too long to carry whole')
+    expect(built.prompt).toMatch(
+      /characters left out here to fit\. Read event 3 whole with session_recall, startSeq 3\./,
+    )
+    expect(built.prompt).toContain('USER: BEGIN')
+    expect(built.prompt).toContain(' END')
     const fits = buildHandoff([user('small'), text('x'.repeat(5000)), user('again')], { budgetBytes: 3000 })
     expect(fits.overBudget).toBe(false)
     expect(fits.prompt.length).toBeLessThanOrEqual(3000)
@@ -311,7 +317,9 @@ describe('privacy and compatibility', () => {
     const full = buildHandoff(events)
     const budgetBytes = full.prompt.length + 100
     expect(Buffer.byteLength(full.prompt, 'utf8')).toBeGreaterThan(budgetBytes)
-    expect(buildHandoff(events, { budgetBytes }).overBudget).toBe(true)
+    const cut = buildHandoff(events, { budgetBytes })
+    expect(cut.info.shortened! + cut.info.omitted!).toBeGreaterThan(0)
+    expect(Buffer.byteLength(cut.prompt, 'utf8')).toBeLessThanOrEqual(budgetBytes)
   })
 
   it('keeps transcriptOf and conversationHandoff usable by existing callers', () => {
@@ -435,4 +443,109 @@ it('carries a human background-command stop as an instruction to inspect, never 
   expect(text).toContain('USER STOPPED BACKGROUND COMMAND command-1')
   expect(text).toContain('Stop was requested; inspect its current state.')
   expect(text).toContain('Do not restart it without a new instruction.')
+})
+
+describe('a handoff always fits', () => {
+  const size = (prompt: string) => Buffer.byteLength(prompt, 'utf8')
+  /** A shell command as Claude Code reports it: named by its whole script, summarized by the same script. */
+  const command = (n: number, chars: number): AgentEvent => {
+    const script = `cat > f${n}.py <<'E'\n${`line ${n} `.repeat(Math.ceil(chars / 7))}`
+    return {
+      kind: 'agent',
+      agentId: `c${n}`,
+      name: script,
+      summary: script,
+      status: 'completed',
+      taskType: 'local_bash',
+    }
+  }
+
+  it('carries a turn whose shell commands alone are larger than the budget', () => {
+    const events = [
+      user('earlier request'),
+      text('earlier answer'),
+      user('build it'),
+      ...Array.from({ length: 12 }, (_, n) => [
+        use(`${n}`, `step ${n}`),
+        command(n, 15_000),
+        result(`${n}`, 'ok'),
+      ]).flat(),
+      text('It is built and pushed.'),
+      done,
+    ]
+    const built = buildHandoff(events, {
+      cause: 'continued',
+      fromSeq: 1,
+      seed: 'S'.repeat(60_000),
+      budgetBytes: 100_000,
+    })
+    expect(built.overBudget).toBe(false)
+    expect(size(built.prompt)).toBeLessThanOrEqual(100_000)
+    // The scripts shrink; the summary, the request and the answer stay whole.
+    expect(built.prompt).toContain('S'.repeat(60_000))
+    expect(built.prompt).toContain('USER: build it')
+    expect(built.prompt).toContain('It is built and pushed.')
+    // A script is never written twice.
+    expect(buildHandoff([user('x'), command(1, 700)]).prompt.split("cat > f1.py <<'E'")).toHaveLength(2)
+  })
+
+  it('cuts inside one exchange larger than the whole budget, keeping its request and its newest answers', () => {
+    const events = [
+      user('Do all of it'),
+      ...Array.from({ length: 300 }, (_, n) => text(`ANSWER-${n} ${'a'.repeat(3000)}`)),
+    ]
+    const built = buildHandoff(events, { budgetBytes: 30_000, seed: 'Goal:\nactive: ship it', cause: 'continued' })
+    expect(built.overBudget).toBe(false)
+    expect(size(built.prompt)).toBeLessThanOrEqual(30_000)
+    expect(built.prompt).toContain('USER: Do all of it')
+    expect(built.prompt).toContain('ANSWER-299')
+    expect(built.prompt).toContain('active: ship it')
+    expect(built.prompt).not.toContain('ANSWER-0 ')
+    expect(built.prompt).toMatch(/\[events 2–\d+ omitted \(\d+ assistant messages\)\. Read them with session_recall/)
+  })
+
+  it('shortens the summary before the newest request, and says so', () => {
+    const request = `KEEP ${'r'.repeat(12_000)} WHOLE`
+    const built = buildHandoff([user(request)], { budgetBytes: 20_000, seed: 's'.repeat(12_000), cause: 'continued' })
+    expect(built.overBudget).toBe(false)
+    expect(built.prompt).toContain(request)
+    expect(built.prompt).toContain('The rest of this summary was left out to fit')
+  })
+
+  it('fits thousands of events with many tasks, questions and waiting messages into any budget down to a small one', () => {
+    const events: AgentEvent[] = Array.from({ length: 1500 }, (_, n): AgentEvent[] => [
+      user(`request ${n} ${'q'.repeat(200)}`),
+      { kind: 'agent', agentId: `a${n}`, name: `Helper ${n}`, status: n % 2 ? 'running' : 'completed' },
+      {
+        kind: 'question',
+        requestId: `q${n}`,
+        questions: [{ question: 'w'.repeat(400), header: 'H', multiSelect: false, options: [] }],
+      },
+      text('t'.repeat(500)),
+    ]).flat()
+    const queued = Array.from({ length: 200 }, (_, n) => ({ text: `waiting ${n} ${'m'.repeat(400)}` }))
+    for (const budgetBytes of [400_000, 100_000, 32_000, 8_000, 4_000, 2_000]) {
+      const built = buildHandoff(events, { budgetBytes, queued, goal: 'Ship it', seed: 's'.repeat(budgetBytes * 0.6) })
+      expect(built.overBudget, String(budgetBytes)).toBe(false)
+      expect(size(built.prompt)).toBeLessThanOrEqual(budgetBytes)
+      expect(built.prompt).toContain('session_recall')
+      expect(built.prompt).toContain('Ship it')
+      expect(built.prompt).toContain('request 1499')
+    }
+  })
+
+  it('leaves a delta that does not fit to the full handoff', () => {
+    const events = [user('a'), text('b'), user('c'), text('d'.repeat(9000))]
+    expect(buildHandoff(events, { mode: 'delta', fromSeq: 3, budgetBytes: 3000 }).overBudget).toBe(true)
+  })
+
+  it('leaves room beside the message, for known, small and unknown context sizes', () => {
+    const none = { bytes: 0, attachments: 0 }
+    expect(handoffRoom(400_000, none)).toBe(100_000)
+    expect(handoffRoom(null, none)).toBe(32_000)
+    expect(handoffRoom(8_000, none)).toBe(2_000)
+    // 100 KB of text is about 25K tokens: it fits a 128K model, with a small handoff.
+    expect(handoffRoom(null, { bytes: 100_000, attachments: 0 })).toBe(4_000)
+    expect(handoffRoom(null, { bytes: 500_000, attachments: 0 })).toBe(0)
+  })
 })

@@ -124,5 +124,7 @@ export interface TranscriptContext {
   onOpenQuestion: (requestId: string) => void
   onReviewAccess: () => void
   onRetry?: () => void
+  /** Opens Continue in new thread (or chat), from an error only that gets past. */
+  onContinue?: () => void
   onEditMessage?: (text: string, files: Attachment[], seq?: number) => void
 }
