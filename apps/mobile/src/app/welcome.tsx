@@ -330,7 +330,8 @@ function ConnectedStep({
     let live = true
     void account.accountUser().then(
       (user) => live && setSignedIn(!!user),
-      () => live && setSignedIn(false),
+      // Signed in, with no answer from the account yet.
+      () => live && setSignedIn(true),
     )
     // A host that does not share its tunnel with this phone is set up on the computer.
     void invoke(computerId, 'network.link').then(

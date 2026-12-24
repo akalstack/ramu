@@ -2969,6 +2969,7 @@ const account: AccountService = new AccountService({
   },
 })
 account.start()
+resources.accountEndedAt = () => account.endedAt()
 ramuLink = new LinkClient({
   hostId,
   hostName: () => hostNames.display(),

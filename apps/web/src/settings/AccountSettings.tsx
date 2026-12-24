@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, Download, ExternalLink, UserRound } from '@/icons'
-import type { AccountStatus, RestoreChoice } from '@ramu/shared/account'
+import { Check, CircleAlert, Copy, Download, ExternalLink, UserRound } from '@/icons'
+import { HOST_SIGN_IN_ENDED, type AccountStatus, type RestoreChoice } from '@ramu/shared/account'
 import type { SettingsExport, TransferChange } from '@ramu/shared/settingsTransfer'
 import { defaultGroups } from '@ramu/shared/settingsTransfer'
 import { Button } from '@/components/desktop-button'
@@ -62,6 +62,36 @@ function RecoveryCode({ code, onClose }: { code: string; onClose: () => void }) 
         </div>
       </div>
     </Dialog>
+  )
+}
+
+/** The account ended this host's sign-in: when, what stopped, and the way back in. */
+function SignInEndedCard({
+  at,
+  busy,
+  disabled,
+  onSignIn,
+}: {
+  at: number
+  busy: boolean
+  disabled: boolean
+  onSignIn: () => void
+}) {
+  return (
+    <article className={`${SETTINGS_CARD} gap-3! px-4! py-4!`} role="status">
+      <div className="flex items-start gap-3">
+        <CircleAlert size={16} className="mt-0.5 flex-none text-need" aria-hidden />
+        <div className="flex min-w-0 flex-col gap-1">
+          <strong className="text-control font-medium">
+            {t('The Ramu account signed this host out on {0}', { 0: new Date(at).toLocaleDateString() })}
+          </strong>
+          <span className="text-caption text-muted-foreground">{t(HOST_SIGN_IN_ENDED)}</span>
+        </div>
+      </div>
+      <Button variant="default" className="self-start" disabled={disabled || busy} onClick={onSignIn}>
+        {t('Sign in')}
+      </Button>
+    </article>
   )
 }
 
@@ -397,6 +427,8 @@ export function AccountSettings() {
   if (!status) return error ? <p className="text-bad">{error}</p> : null
   const pending = status.pendingSignIn
   const backingUp = status.backup.account || status.backup.github
+  // Nothing reaches the account while signed out, whatever an older host last reported.
+  const accountStopped = status.backup.account && !signedIn
   // The sign-in page opens on this computer straight away; the card keeps a button to open it again.
   const signIn = () =>
     void act(async () => {
@@ -496,6 +528,8 @@ export function AccountSettings() {
             <HostOnAccount status={status} />
           </div>
         </>
+      ) : status.endedAt ? (
+        <SignInEndedCard at={status.endedAt} busy={busy} disabled={viewOnly} onSignIn={signIn} />
       ) : (
         <SignInCard busy={busy} disabled={viewOnly} onSignIn={signIn} />
       )}
@@ -510,7 +544,9 @@ export function AccountSettings() {
                 ? t('The last 30 versions.')
                 : backupAfterSignIn
                   ? t('Finish signing in above. The backup turns on once you are signed in.')
-                  : t('Turning it on starts sign-in.')
+                  : status.backup.account
+                    ? t('Stopped until this host is signed in again.')
+                    : t('Turning it on starts sign-in.')
             }
           />
           <Switch
@@ -519,7 +555,11 @@ export function AccountSettings() {
             disabled={viewOnly || busy}
             onCheckedChange={(value) => {
               if (signedIn) return setBackup('account', value)
-              if (!value) return setBackupAfterSignIn(false)
+              if (!value) {
+                setBackupAfterSignIn(false)
+                if (status.backup.account) setBackup('account', false)
+                return
+              }
               setBackupAfterSignIn(true)
               if (!pending) signIn()
             }}
@@ -540,13 +580,25 @@ export function AccountSettings() {
         {backingUp && (
           <SettingsRow>
             <SettingsLabel
-              title={status.backup.error ? t('The last backup failed') : t('Backed up')}
+              title={
+                accountStopped
+                  ? t('Not backed up to your Ramu account')
+                  : status.backup.error
+                    ? t('The last backup failed')
+                    : t('Backed up')
+              }
               help={
-                status.backup.error
-                  ? status.backup.error
-                  : t('Last backup: {time}. Theme, models, rules, commit style and identities; never credentials.', {
-                      time: when(status.backup.lastBackupAt),
-                    })
+                accountStopped
+                  ? status.backup.github
+                    ? t('This host is signed out. Last backup to your GitHub: {time}.', {
+                        time: when(status.backup.githubBackupAt ?? null),
+                      })
+                    : t('This host is signed out.')
+                  : status.backup.error
+                    ? status.backup.error
+                    : t('Last backup: {time}. Theme, models, rules, commit style and identities; never credentials.', {
+                        time: when(status.backup.lastBackupAt),
+                      })
               }
             />
             {hasKey && (
@@ -603,7 +655,7 @@ export function AccountSettings() {
               </Button>
             </SettingsRow>
           )}
-          {status.backup.account && (
+          {signedIn && status.backup.account && (
             <SettingsRow>
               <SettingsLabel
                 title={t('Backups in the account')}

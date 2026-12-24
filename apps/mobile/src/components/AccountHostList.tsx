@@ -20,8 +20,12 @@ export function useAccountHosts(): { signedIn: boolean | undefined; hosts: Liste
   useEffect(() => {
     let alive = true
     const read = async () => {
-      const user = await account.accountUser().catch(() => null)
-      if (!user) return alive && setState({ signedIn: false, hosts: [] })
+      // It throws only while signed in with no answer yet, which is not being signed out.
+      const signedIn = await account.accountUser().then(
+        (user) => !!user,
+        () => true,
+      )
+      if (!signedIn) return alive && setState({ signedIn: false, hosts: [] })
       const hosts = await account.listedHosts().catch(() => null)
       if (alive) setState((current) => ({ signedIn: true, hosts: hosts ?? current.hosts }))
     }
