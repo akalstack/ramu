@@ -502,7 +502,7 @@ describe('a thread with paused messages', () => {
   it('reads as paused and why, not as waiting for room, a turn or another thread', () => {
     for (const patch of [
       held,
-      { ...held, hold: { kind: 'room' as const, position: 1 } },
+      { ...held, hold: { kind: 'room' as const, host: 'mac' as const, position: 1 } },
       { ...held, waitsOn: { threadId: 'a', title: 'A' } },
     ])
       expect(threadStatus(task(patch), false, { status: 'paused', pausedBy: 'user' })).toMatchObject({
