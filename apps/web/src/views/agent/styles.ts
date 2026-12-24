@@ -92,10 +92,10 @@ export const AGENT_HEADER_CLASS =
 /**
  * A scroller whose message box lies over its foot (`COMPOSER_OVER_CLASS`): the scroller and its bar run to the bottom of
  * the pane, and its content fades out over the 16px above the box, so nothing shows behind or under it. What is brought
- * into view lands above the box. The scroller ends its content with `--composer-inset` of room and that fade.
+ * into view lands above the fade. The scroller ends its content with `--composer-inset` of room and that fade.
  */
 export const UNDER_COMPOSER_CLASS =
-  'scroll-fade-y [--scroll-fade-mask:linear-gradient(to_bottom,transparent_0,#000_var(--scroll-fade-t,_0px),#000_calc(100%_-_var(--composer-inset,_0px)_-_16px),transparent_calc(100%_-_var(--composer-inset,_0px)))] scroll-pb-[var(--composer-inset,_0px)]'
+  'scroll-fade-y [--scroll-fade-mask:linear-gradient(to_bottom,transparent_0,#000_var(--scroll-fade-t,_0px),#000_calc(100%_-_var(--composer-inset,_0px)_-_16px),transparent_calc(100%_-_var(--composer-inset,_0px)))] scroll-pb-[calc(var(--composer-inset,_0px)_+_16px)]'
 
 /**
  * A message box laid over the foot of its conversation; its height goes to the scroller through `composerInset`. The
@@ -106,8 +106,11 @@ export const UNDER_COMPOSER_CLASS =
 export const COMPOSER_OVER_CLASS =
   "absolute inset-x-2.5 bottom-0 z-1 pointer-events-none [&>*]:pointer-events-auto before:absolute before:inset-0 before:-z-1 before:mx-auto before:max-w-(--chat-column-width) before:pointer-events-auto before:content-['']"
 
-/** The transcript's scrolling area and its reading column. The column is padded 16px above, turns 20px apart. */
-export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} pl-5 sm:pl-9 pr-[calc(20px_+_var(--summary-inset,_0px))] sm:pr-[calc(36px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
+/**
+ * The transcript's scrolling area and its reading column. The column is padded 16px above, turns 20px apart. The title
+ * bar over its top brings its own fade, so the scroller, the longest in the app, runs none of its own there.
+ */
+export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] pl-5 sm:pl-9 pr-[calc(20px_+_var(--summary-inset,_0px))] sm:pr-[calc(36px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
 /** The strip over the transcript's foot that holds a chat's message box. */
