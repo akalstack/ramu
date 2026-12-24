@@ -23,10 +23,9 @@ import {
 import {
   SEALED_DEFLATE,
   SealError,
-  exchangeCode,
-  exchangeCommit,
-  exchangeKey,
-  exchangeKeys,
+  KEY_EXCHANGE_VERSION,
+  KeyApprover,
+  KeyRequester,
   fromBase64,
   newBackupKey,
   newRecoveryCode,
@@ -34,7 +33,6 @@ import {
   recoveryKey,
   seal,
   toBase64,
-  type KeyExchange,
 } from '@ramu/shared/accountCrypto'
 import { settingsExportSchema, type SettingsExport } from '@ramu/shared/settingsTransfer'
 import {
@@ -128,9 +126,9 @@ export class AccountService {
   private inFlight = new Set<string>()
   /** This host asking another device for the backup key. */
   private listingError: string | null = null
-  private asking: { exchange: KeyExchange; done: boolean; error: string | null } | null = null
+  private asking: { id: string; exchange: KeyRequester; done: boolean; error: string | null } | null = null
   /** Requests this host is answering, with its half of each exchange. */
-  private answering = new Map<string, KeyExchange>()
+  private answering = new Map<string, KeyApprover>()
 
   constructor(private readonly host: AccountHost) {
     const credentials = host.credentials ?? new HostCredentialStore()
@@ -648,13 +646,20 @@ export class AccountService {
 
   /** This host asks the person's other devices for the backup key. */
   async requestKey() {
-    const keys = exchangeKeys(random)
-    const commit = exchangeCommit(keys.publicKey)
-    const { id } = await this.call<{ id: string }>('POST', '/api/key-requests', {
+    const exchange = new KeyRequester(random)
+    const answer = await this.call<{ id: string; version?: number }>('POST', '/api/key-requests', {
       name: this.host.hostName().slice(0, 60),
-      commit,
+      commit: exchange.commit,
+      version: KEY_EXCHANGE_VERSION,
     })
-    this.asking = { exchange: { keys, requestId: id, commit }, done: false, error: null }
+    try {
+      exchange.begun(answer)
+    } catch (error) {
+      await this.call('DELETE', `/api/key-requests/${answer.id}`).catch(() => {})
+      throw error
+    }
+    const { id } = answer
+    this.asking = { id, exchange, done: false, error: null }
     this.host.changed()
     void this.followRequest()
     return { id }
@@ -662,7 +667,7 @@ export class AccountService {
 
   keyRequestState() {
     const asking = this.asking
-    return asking ? { code: asking.exchange.code ?? null, done: asking.done, error: asking.error } : null
+    return asking ? { code: asking.exchange.code, done: asking.done, error: asking.error } : null
   }
 
   private async followRequest() {
@@ -671,22 +676,15 @@ export class AccountService {
     while (asking && this.asking === asking && !asking.done && Date.now() < until) {
       await new Promise((resolve) => setTimeout(resolve, 1_000))
       try {
-        const { exchange } = asking
-        const request = await this.call<KeyRequestInfo>('GET', `/api/key-requests/${exchange.requestId}`)
-        if (request.approverKey && !exchange.peerKey) {
-          await this.call('POST', `/api/key-requests/${exchange.requestId}/reveal`, {
-            requesterKey: exchange.keys.publicKey,
-          })
-          exchangeCode(exchange, request.approverKey, false)
+        const { id, exchange } = asking
+        const request = await this.call<KeyRequestInfo>('GET', `/api/key-requests/${id}`)
+        if (request.approverKey && !exchange.code) {
+          await this.call('POST', `/api/key-requests/${id}/reveal`, exchange.reveal(request.approverKey))
+          exchange.show()
           this.host.changed()
         }
-        if (request.envelope && exchange.peerKey) {
-          const backup = open(
-            exchangeKey(exchange, false),
-            fromBase64(request.envelope),
-            `key:${exchange.requestId}`,
-          ).plaintext
-          await this.key.save({ token: toBase64(backup) })
+        if (request.envelope && exchange.code) {
+          await this.key.save({ token: toBase64(exchange.open(fromBase64(request.envelope))) })
           asking.done = true
           this.host.changed()
         }
@@ -702,21 +700,30 @@ export class AccountService {
   async keyRequests(): Promise<{ id: string; name: string; code: string | null; expiresAt: number }[]> {
     if (!(await this.backupKey())) return []
     const requests = await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')
-    return requests.map((request) => {
+    return requests.flatMap((request) => {
       const exchange = this.answering.get(request.id)
-      const code = exchange ? exchangeCode(exchange, request.requesterKey, true) : null
-      return { id: request.id, name: request.name, code, expiresAt: request.expiresAt }
+      try {
+        const code = exchange ? exchange.code(request) : null
+        return [{ id: request.id, name: request.name, code, expiresAt: request.expiresAt }]
+      } catch {
+        // Changed on the way: it is turned down, and the other requests still show.
+        this.answering.delete(request.id)
+        void this.denyKeyRequest(request.id).catch(() => {})
+        return []
+      }
     })
   }
 
   /** Begins answering a request; both screens then show the same number. */
   async answerKeyRequest(id: string) {
-    // The new device's commitment is taken before this host shows its key, so no key can be chosen to fit it.
     const request = (await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')).find((entry) => entry.id === id)
     if (!request) throw new Error('That request expired. Ask again from the new device.')
-    const keys = exchangeKeys(random)
-    this.answering.set(id, { keys, requestId: id, commit: request.commit })
-    await this.call('POST', `/api/key-requests/${id}/offer`, { approverKey: keys.publicKey })
+    const exchange = new KeyApprover(request, random)
+    this.answering.set(id, exchange)
+    await this.call('POST', `/api/key-requests/${id}/offer`, {
+      approverKey: exchange.publicKey,
+      version: KEY_EXCHANGE_VERSION,
+    })
   }
 
   /** Sends the backup key, sealed to the new device, once the person saw the numbers match. */
@@ -725,7 +732,7 @@ export class AccountService {
     const backup = await this.backupKey()
     if (!exchange || !backup) throw new Error('Start answering this request first.')
     await this.call('POST', `/api/key-requests/${id}/approve`, {
-      envelope: toBase64(seal(exchangeKey(exchange, true), backup, random, `key:${id}`)),
+      envelope: toBase64(exchange.seal(backup, random)),
     })
     this.answering.delete(id)
   }

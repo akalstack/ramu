@@ -3,6 +3,12 @@
 // both sides, so recorded traffic stays closed even if that key leaks later. Only the holder of the host's secret can
 // read the first thing the device says, which is where it names itself, so no token ever reaches anyone in between.
 // The device is authenticated inside the channel, as on any connection.
+//
+// Version 2 adds ML-KEM-768 to the X25519 of version 1: the device's hello carries a fresh ML-KEM key and the host's
+// answer a secret for it, so traffic recorded today stays closed to a quantum computer that breaks X25519 later. Who
+// the host is still rests on its X25519 key alone, which only matters to someone who can break that key during the
+// connection. Hosts keep answering version 1 for older devices; `@ramu/client-runtime/sealed` decides when a device may
+// use it.
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
@@ -10,11 +16,15 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
 // The browser build on every runtime: the Node one declares its own `require`, which a bundle that has one rejects.
 import { inflateSync } from 'fflate/browser'
+import { KEM_CIPHERTEXT_BYTES, KEM_PUBLIC_BYTES, kemDecapsulate, kemEncapsulate, kemKeys } from '@ramu/shared/kem'
 
 /** The WebSocket upgrade that carries the sealed channel. */
 export const SEALED_PATH = '/sealed'
-const VERSION = 1
-const HELLO_BYTES = 33
+/** The newest version this code speaks. A host names it in every answer, inside the channel, whatever version that is. */
+export const SEALED_VERSION = 2
+export type SealedVersion = 1 | 2
+/** The version byte and an X25519 key; version 2 adds the device's ML-KEM key, or the host's ciphertext for it. */
+const X25519_END = 33
 
 /** A frame's kind: its payload is raw deflate, after the plain length as four bytes. */
 export const SEALED_DEFLATE = 1
@@ -88,41 +98,78 @@ function channel(sendKey: Uint8Array, receiveKey: Uint8Array): SealedChannel {
   }
 }
 
-function keys(es: Uint8Array, ee: Uint8Array, hostKey: string, deviceHello: Uint8Array, hostHello: Uint8Array) {
-  const ikm = new Uint8Array([...es, ...ee])
-  const info = utf8ToBytes(`ramu-sealed:1:${hostKey}:${bytesToHex(deviceHello)}:${bytesToHex(hostHello)}`)
-  const okm = hkdf(sha256, ikm, undefined, info, 64)
+function split(okm: Uint8Array) {
   return { fromDevice: okm.slice(0, 32), fromHost: okm.slice(32) }
 }
 
-function helloKey(hello: Uint8Array): Uint8Array {
-  if (hello.length !== HELLO_BYTES || hello[0] !== VERSION) throw new Error('Unsupported sealed connection')
-  return hello.subarray(1)
+function keysV1(es: Uint8Array, ee: Uint8Array, hostKey: string, deviceHello: Uint8Array, hostHello: Uint8Array) {
+  const ikm = new Uint8Array([...es, ...ee])
+  const info = utf8ToBytes(`ramu-sealed:1:${hostKey}:${bytesToHex(deviceHello)}:${bytesToHex(hostHello)}`)
+  return split(hkdf(sha256, ikm, undefined, info, 64))
 }
 
-const hello = (secret: Uint8Array) => new Uint8Array([VERSION, ...x25519.getPublicKey(secret)])
+/** Three 32-byte secrets, and a transcript of the host's key and both hellos whole, the ML-KEM parts included. */
+function keysV2(
+  kem: Uint8Array,
+  es: Uint8Array,
+  ee: Uint8Array,
+  hostKey: string,
+  deviceHello: Uint8Array,
+  hostHello: Uint8Array,
+) {
+  const ikm = new Uint8Array([...kem, ...es, ...ee])
+  const info = utf8ToBytes(
+    `ramu-sealed:2:${hostKey}:${bytesToHex(sha256(deviceHello))}:${bytesToHex(sha256(hostHello))}`,
+  )
+  return split(hkdf(sha256, ikm, undefined, info, 64))
+}
+
+/** The parts of a hello of exactly `version`, whose ML-KEM part is `kemBytes` long. */
+function readHello(hello: Uint8Array, version: SealedVersion, kemBytes: number) {
+  if (hello[0] !== version || hello.length !== X25519_END + (version === 2 ? kemBytes : 0))
+    throw new Error('Unsupported sealed connection')
+  return { key: hello.subarray(1, X25519_END), kem: hello.subarray(X25519_END) }
+}
+
+const hello = (version: SealedVersion, secret: Uint8Array, kem: Uint8Array = new Uint8Array()) =>
+  new Uint8Array([version, ...x25519.getPublicKey(secret), ...kem])
 
 /** The device's side: send `hello`, then `finish` with the host's answer. `random` must be cryptographically secure. */
-export function sealedDevice(hostKey: string, random: Random) {
+export function sealedDevice(hostKey: string, random: Random, version: SealedVersion = SEALED_VERSION) {
   if (!isSealKey(hostKey)) throw new Error('Invalid sealing key')
   const secret = secretKey(random)
-  const mine = hello(secret)
+  const kem = version === 2 ? kemKeys(random) : null
+  const mine = hello(version, secret, kem?.publicKey)
   return {
     hello: mine,
     finish(answer: Uint8Array): SealedChannel {
-      const theirs = helloKey(answer)
-      const derived = keys(agree(secret, hexToBytes(hostKey)), agree(secret, theirs), hostKey, mine, answer)
+      const theirs = readHello(answer, version, KEM_CIPHERTEXT_BYTES)
+      const es = agree(secret, hexToBytes(hostKey))
+      const ee = agree(secret, theirs.key)
+      const derived = kem
+        ? keysV2(kemDecapsulate(theirs.kem, kem.secret), es, ee, hostKey, mine, answer)
+        : keysV1(es, ee, hostKey, mine, answer)
       return channel(derived.fromDevice, derived.fromHost)
     },
   }
 }
 
-/** The host's side: its answer to a device's hello, and the channel. */
+/** The host's side: its answer to a device's hello, in the version the device asked for, and the channel. */
 export function sealedHost(hostSecret: Uint8Array, deviceHello: Uint8Array, random: Random) {
-  const theirs = helloKey(deviceHello)
+  const version: SealedVersion = deviceHello[0] === 2 ? 2 : 1
+  const theirs = readHello(deviceHello, version, KEM_PUBLIC_BYTES)
   const secret = secretKey(random)
-  const mine = hello(secret)
-  const derived = keys(agree(hostSecret, theirs), agree(secret, theirs), sealPublicKey(hostSecret), deviceHello, mine)
+  const es = agree(hostSecret, theirs.key)
+  const ee = agree(secret, theirs.key)
+  const hostKey = sealPublicKey(hostSecret)
+  if (version === 1) {
+    const mine = hello(1, secret)
+    const derived = keysV1(es, ee, hostKey, deviceHello, mine)
+    return { hello: mine, channel: channel(derived.fromHost, derived.fromDevice) }
+  }
+  const { ciphertext, shared } = kemEncapsulate(theirs.kem, random)
+  const mine = hello(2, secret, ciphertext)
+  const derived = keysV2(shared, es, ee, hostKey, deviceHello, mine)
   return { hello: mine, channel: channel(derived.fromHost, derived.fromDevice) }
 }
 

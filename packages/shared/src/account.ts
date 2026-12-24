@@ -55,6 +55,10 @@ export interface KeyRequestInfo {
   name: string
   commit: string
   requesterKey: string | null
+  /** Which exchange the new device asked for; absent from a service that knows only the first. */
+  version?: number
+  /** The new device's ML-KEM key, revealed with `requesterKey`. */
+  requesterKem?: string | null
   approverKey: string | null
   envelope: string | null
   createdAt: number

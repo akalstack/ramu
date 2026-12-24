@@ -22,7 +22,7 @@ Choose **Sign in** in **Settings → Ramu account** on the desktop or phone, or 
 
 A backup holds the same settings as **Export settings** ([Moving settings](identities.md#moving-settings)). Paths, credentials, tokens and workspace state are never included, so a restored machine asks only for keys.
 
-Backups are encrypted on the host with a random backup key before they leave it. The first time, Ramu shows a **recovery code** once: keep it in a password manager. Without any of your devices and without the code, the backups cannot be opened. **New recovery code** replaces it.
+Backups are encrypted on the host with a random backup key before they leave it. The first time, Ramu shows a **recovery code** once: keep it in a password manager. Without any of your devices and without the code, the backups cannot be opened. **New recovery code** replaces the code; the backup key stays the same.
 
 Your kept themes are backed up the same way and shared between your devices ([Themes](themes.md#your-themes-on-every-device)).
 
@@ -30,7 +30,7 @@ Your kept themes are backed up the same way and shared between your devices ([Th
 
 A new host's setup offers **Restore your settings?**, from a backup or from another host. **Restore…** in **Settings → Ramu account** first needs the backup key, either:
 
-- **Approve on another device:** a device that has the key shows the request. Check that the six-digit number matches on both screens, then **Approve**. The account only relays sealed messages it cannot read.
+- **Approve on another device:** a device that has the key shows the request. Check that the six-digit number matches on both screens, then **Approve**. The account only relays sealed messages it cannot read. Both devices need a current Ramu: with an older one the handover stops and nothing is sent, so update it or use the recovery code.
 - **The recovery code.**
 
 Then pick a backup. A review lists every change, and nothing changes until **Restore**.

@@ -177,11 +177,13 @@ A private network (Tailscale, NetBird, ZeroTier or WireGuard) is the simplest ch
 
 The desktop and phone apps encrypt what they send to the host's own key, so Ramu Link, Cloudflare or another tunnel only passes it along. A device gets the key when it pairs by scanning the code, opening the link or asking to pair. A device paired earlier gets it the next time it connects on your network or VPN; one that only ever connects from outside should be paired again with a new link. The host's connection details say **Encrypted end to end** once it is.
 
+Update Ramu on the host and on your devices: when both are current, the encryption is also made to hold against a quantum computer that opens recorded traffic later. An older app or host still connects, without that. [What is and isn't protected](../security-model.md#quantum-computers).
+
 Once your apps are updated, turn on **Require end-to-end encryption from outside** under **Reachable from** to refuse anything else that connects through a tunnel. A browser can't be encrypted this way, so it then works only on your network. [What it doesn't cover](../security-model.md#sealed-connections).
 
 ### Ramu Link
 
-Ramu Link gives a host a free `https://ramu-….akalstack.com` address that stays the same and works from any network, with nothing to install but what Ramu runs for you. Choose **Anywhere** under **Settings → Hosts and phones → Reachable from**, or run `ramu tunnel link` on a headless host. It needs the [Ramu account](account.md) on that host and `cloudflared` (Settings shows how to install it).
+Ramu Link gives a host a free `https://ramu-….akalstack.com` address that stays the same and works from any network, with nothing to install but what Ramu runs for you. Choose **Anywhere** under **Settings → Hosts and phones → Reachable from**, or run `ramu tunnel link` on a headless host. It needs the [Ramu account](account.md) on that host and `cloudflared` (Settings shows how to install it; keep it updated, since from 2026.5.0 its own connection to Cloudflare also uses the [hybrid exchange](../security-model.md#quantum-computers) on every network).
 
 - **Three computers per account,** each with its own address. Your phones and other devices that connect don't count. A fourth computer lists the three that hold one, each with **Give back and use here**: that computer keeps working on your network and VPN, and this one takes the link. **Give the slot back** on a computer (or `ramu tunnel release`) frees its own.
 - **While it's on:** the address shows under the choice, with this month's traffic and how many devices are connected through it. Pairing links and the addresses paired devices learn put it first. At home, devices still use the network or VPN address when it answers.

@@ -1,13 +1,19 @@
 // The cryptography behind settings backups that only the person's own devices can read. A host keeps a random 256-bit
 // backup key; each backup is sealed with XChaCha20-Poly1305 under it before upload, so the account service stores
-// ciphertext only. A new device gets the key from a device that has it through an X25519 exchange the service relays:
-// the new device commits to its key first, both screens show the same six-digit number, and only then is the key sent,
-// sealed to the new device. A recovery code opens a copy of the key kept on the service sealed under the code.
+// ciphertext only. A new device gets the key from a device that has it through an exchange the service relays: the new
+// device commits to its keys first, both screens show the same six-digit number, and only then is the key sent, sealed
+// to the new device. A recovery code opens a copy of the key kept on the service sealed under the code.
+//
+// The exchange uses X25519 and ML-KEM-768 together, because whoever records it and later breaks it holds a key that
+// opens every backup. There is no older version to fall back to: devices, or a service, that cannot do this are told so,
+// and the recovery code, which needs no exchange, still works.
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
 import { x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
+import type { KeyRequestInfo } from './account'
+import { KEM_CIPHERTEXT_BYTES, KEM_PUBLIC_BYTES, kemDecapsulate, kemEncapsulate, kemKeys } from '@ramu/shared/kem'
 
 export type Random = (bytes: number) => Uint8Array
 
@@ -95,29 +101,38 @@ export function recoveryKey(code: string): Uint8Array {
 
 // ---- Approving a new device ----
 
-export interface ExchangeKeys {
+/** The version a request and its answer name to the service. It only chooses words; the keys themselves are checked. */
+export const KEY_EXCHANGE_VERSION = 2
+
+const SERVICE_BEHIND =
+  'The Ramu account service can’t pass the backup key on with this version’s encryption yet. Nothing was sent. Use your recovery code, or try again later.'
+const REQUESTER_BEHIND =
+  'The new device’s Ramu can’t receive the backup key with this version’s encryption. Update Ramu there and ask again, or use your recovery code on it.'
+const CHANGED = 'The request changed after it was made. Ask again from the new device.'
+
+interface ExchangeKeys {
   secret: Uint8Array
+  /** X25519, as hex. */
   publicKey: string
 }
+interface RequesterKeys extends ExchangeKeys {
+  kemSecret: Uint8Array
+  /** ML-KEM-768, as hex. */
+  kemKey: string
+}
 
-export function exchangeKeys(random: Random): ExchangeKeys {
+function exchangeKeys(random: Random): ExchangeKeys {
   const secret = secure(random, 32)
   return { secret, publicKey: bytesToHex(x25519.getPublicKey(secret)) }
 }
 
-export const exchangeCommit = (publicKey: string): string =>
-  bytesToHex(sha256(utf8ToBytes(`ramu-key-commit:1:${publicKey}`)))
+const isKey = (value: unknown, bytes: number): value is string =>
+  typeof value === 'string' && value.length === bytes * 2 && /^[0-9a-f]+$/.test(value)
 
-/** The six-digit number both screens show, and the key the backup key is sealed with, for one request. */
-export function exchangeSecrets(
-  secret: Uint8Array,
-  peerKey: string,
-  transcript: { requestId: string; commit: string; requesterKey: string; approverKey: string },
-): { code: string; key: Uint8Array } {
-  if (![peerKey, transcript.requesterKey, transcript.approverKey].every((key) => /^[0-9a-f]{64}$/.test(key)))
-    throw new SealError('Invalid key')
-  if (exchangeCommit(transcript.requesterKey) !== transcript.commit)
-    throw new SealError('The request changed after it was made. Ask again from the new device.')
+const exchangeCommit = (publicKey: string, kemKey: string): string =>
+  bytesToHex(sha256(utf8ToBytes(`ramu-key-commit:2:${publicKey}:${kemKey}`)))
+
+function agree(secret: Uint8Array, peerKey: string): Uint8Array {
   let shared: Uint8Array
   try {
     shared = x25519.getSharedSecret(secret, hexToBytes(peerKey))
@@ -125,57 +140,147 @@ export function exchangeSecrets(
     throw new SealError('Invalid key')
   }
   if (shared.every((byte) => byte === 0)) throw new SealError('Invalid key')
-  const { requestId, commit, requesterKey, approverKey } = transcript
-  const okm = hkdf(
-    sha256,
-    shared,
-    undefined,
-    utf8ToBytes(`ramu-key:1:${requestId}:${commit}:${requesterKey}:${approverKey}`),
-    36,
-  )
-  const digits = String(new DataView(okm.buffer, okm.byteOffset, 4).getUint32(0) % 1_000_000).padStart(6, '0')
-  return { code: `${digits.slice(0, 3)} ${digits.slice(3)}`, key: okm.slice(4) }
+  return shared
 }
 
-/**
- * One side of a key handoff, holding on to what the account service said first. The number the person compares is made
- * from those values, so the key must be sealed or opened with the same ones: a service that answered differently the
- * second time would otherwise swap its own key in after the person had looked.
- */
-export interface KeyExchange {
-  keys: ExchangeKeys
-  requestId: string
-  commit: string
-  /** The other side's key, fixed the first time it is seen. */
-  peerKey?: string
-  code?: string
+/** Everything both sides know when the number shows, hashed. */
+interface Agreed {
+  shared: Uint8Array
+  said: string
 }
 
-/**
- * The number to show once the other side's key is known, or null before then. `approving` says which side this is. The
- * first key seen is kept; later ones are ignored.
- */
-export function exchangeCode(exchange: KeyExchange, peerKey: string | null, approving: boolean): string | null {
-  if (!exchange.peerKey && peerKey) {
-    exchange.code = secretsFor(exchange, peerKey, approving).code
-    exchange.peerKey = peerKey
+function agreed(
+  secret: Uint8Array,
+  peerKey: string,
+  said: { requestId: string; commit: string; requesterKey: string; kemKey: string; approverKey: string },
+): Agreed {
+  const { requestId, commit, requesterKey, kemKey, approverKey } = said
+  return {
+    shared: agree(secret, peerKey),
+    said: bytesToHex(sha256(utf8ToBytes(JSON.stringify([requestId, commit, requesterKey, kemKey, approverKey])))),
   }
-  return exchange.code ?? null
 }
 
-/** The key that seals the backup key, only once its number has been shown. */
-export function exchangeKey(exchange: KeyExchange, approving: boolean): Uint8Array {
-  if (!exchange.peerKey) throw new SealError('The new device has not shown its number yet.')
-  return secretsFor(exchange, exchange.peerKey, approving).key
+/** The six-digit number both screens show. */
+function numberOf({ shared, said }: Agreed): string {
+  const okm = hkdf(sha256, shared, undefined, utf8ToBytes(`ramu-key-code:2:${said}`), 4)
+  const digits = String(new DataView(okm.buffer, okm.byteOffset, 4).getUint32(0) % 1_000_000).padStart(6, '0')
+  return `${digits.slice(0, 3)} ${digits.slice(3)}`
 }
 
-function secretsFor({ keys, requestId, commit }: KeyExchange, peerKey: string, approving: boolean) {
-  return exchangeSecrets(keys.secret, peerKey, {
-    requestId,
-    commit,
-    requesterKey: approving ? peerKey : keys.publicKey,
-    approverKey: approving ? keys.publicKey : peerKey,
-  })
+/**
+ * The key the backup key travels under. The ciphertext is made after the number shows, so it is bound here and not in
+ * the number: the service could otherwise try ciphertexts until its number agreed.
+ */
+const envelopeKey = ({ shared, said }: Agreed, ciphertext: Uint8Array, kemShared: Uint8Array): Uint8Array =>
+  hkdf(
+    sha256,
+    new Uint8Array([...kemShared, ...shared]),
+    undefined,
+    utf8ToBytes(`ramu-key-envelope:2:${said}:${bytesToHex(sha256(ciphertext))}`),
+    32,
+  )
+
+/**
+ * Each side holds on to what the account service said first. The number the person compares is made from those values,
+ * so the key must be sealed or opened with the same ones: a service that answered differently the second time would
+ * otherwise swap its own key in after the person had looked.
+ */
+export class KeyRequester {
+  private readonly keys: RequesterKeys
+  readonly commit: string
+  private requestId: string | null = null
+  private agreed: Agreed | null = null
+  code: string | null = null
+
+  constructor(random: Random) {
+    const kem = kemKeys(random)
+    this.keys = { ...exchangeKeys(random), kemSecret: kem.secret, kemKey: bytesToHex(kem.publicKey) }
+    this.commit = exchangeCommit(this.keys.publicKey, this.keys.kemKey)
+  }
+
+  /** Takes the service's answer to the request, and refuses to go on through one that would drop half of the keys. */
+  begun(answer: { id: string; version?: number }): string {
+    if (answer.version !== KEY_EXCHANGE_VERSION) throw new SealError(SERVICE_BEHIND)
+    return (this.requestId = answer.id)
+  }
+
+  /** The keys to reveal, only once the approving device's key is fixed here; the number is then known. */
+  reveal(approverKey: string): { requesterKey: string; requesterKem: string } {
+    const { secret, publicKey, kemKey } = this.keys
+    if (!this.requestId || !isKey(approverKey, 32)) throw new SealError('Invalid key')
+    if (!this.agreed) {
+      const said = { requestId: this.requestId, commit: this.commit, requesterKey: publicKey, kemKey, approverKey }
+      this.agreed = agreed(secret, approverKey, said)
+    }
+    return { requesterKey: publicKey, requesterKem: kemKey }
+  }
+
+  /** The number to show, after the reveal went through. */
+  show(): string {
+    if (!this.agreed) throw new SealError('The other device has not answered yet.')
+    return (this.code = numberOf(this.agreed))
+  }
+
+  /** The backup key from the approving device's envelope. */
+  open(envelope: Uint8Array): Uint8Array {
+    if (!this.agreed || !this.requestId) throw new SealError('The other device has not answered yet.')
+    if (envelope[0] !== KEY_EXCHANGE_VERSION || envelope.length < 1 + KEM_CIPHERTEXT_BYTES)
+      throw new SealError('The other device sent the backup key in a form this device can’t open. Update Ramu on both.')
+    const ciphertext = envelope.slice(1, 1 + KEM_CIPHERTEXT_BYTES)
+    const key = envelopeKey(this.agreed, ciphertext, kemDecapsulate(ciphertext, this.keys.kemSecret))
+    return open(key, envelope.slice(1 + KEM_CIPHERTEXT_BYTES), `key:${this.requestId}`).plaintext
+  }
+}
+
+/** The side that has the backup key; see `KeyRequester`. */
+export class KeyApprover {
+  private readonly keys: ExchangeKeys
+  private readonly requestId: string
+  private readonly commit: string
+  private agreed: Agreed | null = null
+  private kemKey: Uint8Array | null = null
+
+  /** Takes the new device's commitment before this side's key exists, so no key can be chosen to fit it. */
+  constructor(request: Pick<KeyRequestInfo, 'id' | 'commit' | 'version'>, random: Random) {
+    if (request.version === undefined) throw new SealError(SERVICE_BEHIND)
+    if (request.version !== KEY_EXCHANGE_VERSION) throw new SealError(REQUESTER_BEHIND)
+    this.requestId = request.id
+    this.commit = request.commit
+    this.keys = exchangeKeys(random)
+  }
+
+  get publicKey(): string {
+    return this.keys.publicKey
+  }
+
+  /** The number to compare once the new device revealed its keys, or null before. The first keys seen are kept. */
+  code(request: Pick<KeyRequestInfo, 'requesterKey' | 'requesterKem'>): string | null {
+    if (!this.agreed) {
+      const { requesterKey, requesterKem: kemKey } = request
+      if (!requesterKey) return null
+      if (!isKey(requesterKey, 32) || !isKey(kemKey, KEM_PUBLIC_BYTES)) throw new SealError('Invalid key')
+      if (exchangeCommit(requesterKey, kemKey) !== this.commit) throw new SealError(CHANGED)
+      const { requestId, commit, keys } = this
+      this.agreed = agreed(keys.secret, requesterKey, {
+        requestId,
+        commit,
+        requesterKey,
+        kemKey,
+        approverKey: keys.publicKey,
+      })
+      this.kemKey = hexToBytes(kemKey)
+    }
+    return numberOf(this.agreed)
+  }
+
+  /** The backup key sealed to the new device, only once its number has been shown. */
+  seal(backupKey: Uint8Array, random: Random): Uint8Array {
+    if (!this.agreed || !this.kemKey) throw new SealError('The new device has not shown its number yet.')
+    const { ciphertext, shared } = kemEncapsulate(this.kemKey, random)
+    const sealed = seal(envelopeKey(this.agreed, ciphertext, shared), backupKey, random, `key:${this.requestId}`)
+    return new Uint8Array([KEY_EXCHANGE_VERSION, ...ciphertext, ...sealed])
+  }
 }
 
 export const toBase64 = (bytes: Uint8Array): string => {
