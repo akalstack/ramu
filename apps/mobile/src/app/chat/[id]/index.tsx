@@ -606,7 +606,6 @@ function ChatView({
     text: string
     files?: import('@ramu/shared/types').Attachment[]
     n: number
-    focus?: boolean
   }>()
   const computer = shown.computers.find((x) => x.id === chat?.computerId)
   const viewOnly = computer?.access === 'viewer'
@@ -2054,7 +2053,7 @@ function ChatView({
     },
   ]
 
-  // A chat nobody has written in yet looks like New chat: the greeting and starting points, with nothing to browse.
+  // A chat nobody has written in yet looks like New chat: the greeting, with nothing to browse.
   const emptyChat = isConversation(chat) && body.state === 'empty' && !pending.length
   return (
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
@@ -2394,10 +2393,7 @@ function ChatView({
                                 ) : hostStart.data ? (
                                   <StartingBrief start={hostStart.data} chat={chat} onRetry={hostStart.retry} />
                                 ) : emptyChat ? (
-                                  <ChatStartView
-                                    computerId={chat.computerId}
-                                    onPick={(text) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1, focus: true }))}
-                                  />
+                                  <ChatStartView />
                                 ) : body.over || body.state === 'rows' || body.state === 'start' ? null : (
                                   stated(body.state)
                                 )

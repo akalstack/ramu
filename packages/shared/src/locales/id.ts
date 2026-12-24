@@ -11307,18 +11307,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next: {0} chats need you': 'Berikutnya: {0} obrolan perlu tindakanmu',
   'Next: {0} chats and threads need you': 'Berikutnya: {0} obrolan dan thread perlu tindakanmu',
   'Started {0}': '{0} dimulai',
-  'Start work in {0}': 'Mulai kerja di {0}',
-  'Start a thread in {0} to': 'Mulai thread di {0} untuk',
-  'What can you do?': 'Kamu bisa bantu apa saja?',
-  'What can you help me with, and where should I start?':
-    'Kamu bisa bantu apa saja, dan sebaiknya aku mulai dari mana?',
-  'Review my open pull requests': 'Tinjau pull request-ku yang terbuka',
-  'Review my open pull requests and tell me which need my attention first.':
-    'Tinjau pull request-ku yang terbuka dan beri tahu mana yang perlu kuperhatikan lebih dulu.',
-  "What's running now?": 'Apa yang sedang berjalan?',
-  "What's running now? ({0})": 'Apa yang sedang berjalan? ({0})',
-  'What are my threads doing right now, and does any of them need me?':
-    'Thread-ku sedang mengerjakan apa sekarang, dan adakah yang perlu tindakanku?',
   'Good morning': 'Selamat pagi',
   'Good afternoon': 'Selamat siang',
   'Good evening': 'Selamat malam',

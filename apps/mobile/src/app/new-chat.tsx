@@ -29,7 +29,7 @@ import { useAgentDraft } from '../runtime/useAgentDraft'
 import { font, space } from '../theme'
 
 /**
- * A new chat before its first message, as on the desktop: the greeting and starting points over the message box.
+ * A new chat before its first message, as on the desktop: the greeting over the message box.
  * Nothing exists on the host until the message is sent, so leaving leaves no empty chat behind.
  */
 export default function NewChatScreen() {
@@ -74,13 +74,11 @@ export default function NewChatScreen() {
   const agentDraft = useAgentDraft(host, null, draftKey, preset ?? DEFAULT_AGENT_SETTINGS, !!preset)
   const model = draftChoice(agentDraft.settings)
   const [picking, setPicking] = useState(false)
-  const [restore, setRestore] = useState<{ text: string; n: number; focus: boolean }>()
   const [sent, setSent] = useState<{ text: string; attachments?: string[]; sentAt: number } | null>(null)
   // Leaving while the message goes keeps the person where they went.
   const shown = useRef(true)
   useEffect(() => () => void (shown.current = false), [])
 
-  const fill = (text: string) => setRestore((current) => ({ text, n: (current?.n ?? 0) + 1, focus: true }))
   /** The message being written goes along to the other host, above anything already waiting there. */
   const runOn = (next: string) => {
     setPicking(false)
@@ -93,7 +91,6 @@ export default function NewChatScreen() {
       latest().setDraft(target, prefillPrompt(latest().drafts[target] ?? '', text))
       latest().setDraft(draftKey, '')
     }
-    setRestore(undefined)
   }
 
   return (
@@ -122,14 +119,14 @@ export default function NewChatScreen() {
             </View>
           </ScrollView>
         ) : (
-          // Scrolls only when the keyboard leaves too little room, so every starting point stays reachable.
+          // Scrolls only when the keyboard leaves too little room, so the greeting stays reachable.
           <ScrollView
             style={{ flex: 1 }}
             contentInsetAdjustmentBehavior="automatic"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.l }}
           >
-            <ChatStartView computerId={host} onPick={fill} />
+            <ChatStartView />
           </ScrollView>
         )}
         <ReadableColumn style={{ paddingBottom: Math.max(insets.bottom, space.s) }}>
@@ -137,7 +134,6 @@ export default function NewChatScreen() {
             key={draftKey}
             running={false}
             autoFocus
-            restore={restore}
             draftKey={draftKey}
             computerId={host}
             offline={offline}
