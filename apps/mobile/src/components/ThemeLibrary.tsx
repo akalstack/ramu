@@ -1,5 +1,7 @@
+import { readPicked } from '../runtime/readPicked'
+import { saveContentInBrowser } from '../runtime/saveInBrowser'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Share, View } from 'react-native'
+import { Alert, Platform, Share, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Ellipsis, Pencil, Share2, Sparkles, Trash2 } from '../icons'
@@ -110,8 +112,7 @@ export function ThemeLibrary() {
       const { getDocumentAsync } = await import('expo-document-picker')
       const result = await getDocumentAsync({ copyToCacheDirectory: true, multiple: false })
       if (result.canceled) return
-      const { File } = await import('expo-file-system')
-      const bytes = await new File(result.assets[0]!.uri).bytes()
+      const bytes = await readPicked(result.assets[0]!)
       await open(() => importThemeBytes(bytes))
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error))
@@ -125,12 +126,15 @@ export function ThemeLibrary() {
           title: `${item.name}${THEME_FILE_EXTENSION}`,
         }))
       // Pictures and icons travel in a package file; text would leave them behind.
+      const name = `${item.name.replace(/[^\w.-]+/g, '_').slice(0, 80) || 'theme'}${THEME_PACKAGE_EXTENSION}`
+      if (Platform.OS === 'web')
+        return saveContentInBrowser(
+          (await exportThemePackage(item, themePictureData(item))) as Uint8Array<ArrayBuffer>,
+          name,
+        )
       const { File, Paths } = await import('expo-file-system')
       const Sharing = await import('expo-sharing')
-      const file = new File(
-        Paths.cache,
-        `${item.name.replace(/[^\w.-]+/g, '_').slice(0, 80) || 'theme'}${THEME_PACKAGE_EXTENSION}`,
-      )
+      const file = new File(Paths.cache, name)
       if (file.exists) file.delete()
       file.create()
       file.write(await exportThemePackage(item, themePictureData(item)))

@@ -101,7 +101,8 @@ export function useOpenedMedia(computerId: string, request: MediaRequest, auto: 
     try {
       const kept = state.phase === 'ready' && !state.source.streamed ? state.source : await run(true)
       if (!kept) return
-      if (!(await shareMedia(kept.uri, request.name))) failed(new Error(say('Sharing is not available on this phone.')))
+      if (!(await shareMedia(kept.uri, request.name)))
+        failed(new Error(say('Sharing is not available on this device.')))
     } catch (error) {
       failed(error)
     }
@@ -127,7 +128,7 @@ function CopyProgress({ copied, size }: { copied: number; size: number }) {
         <View style={{ width: `${percent}%`, height: 4, borderRadius: 2, backgroundColor: c.text }} />
       </View>
       <T size={font.caption} tone="text2">
-        {size > 0 ? say('Copying to this phone… {0}%', { 0: String(percent) }) : say('Opening…')}
+        {size > 0 ? say('Copying to this device… {0}%', { 0: String(percent) }) : say('Opening…')}
       </T>
     </View>
   )
@@ -146,8 +147,10 @@ function CannotShow({ name, opened, share }: { name: string; opened: OpenedMedia
       </T>
       <T tone="text2" style={{ textAlign: 'center' }}>
         {extension
-          ? say('This phone cannot show {0} files. Share or save the file to open it in another app.', { 0: extension })
-          : say('This phone cannot show this kind of file. Share or save it to open it in another app.')}
+          ? say('This device cannot show {0} files. Share or save the file to open it in another app.', {
+              0: extension,
+            })
+          : say('This device cannot show this kind of file. Share or save it to open it in another app.')}
       </T>
       {opened.phase === 'loading' ? (
         <CopyProgress copied={opened.copied} size={opened.size} />

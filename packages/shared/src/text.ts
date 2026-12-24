@@ -7,11 +7,22 @@ function characters(text: string): string[] {
 }
 
 /**
+ * Whether a cut at `at` falls between two characters for sure: both sides are ASCII, and not the one pair of those that
+ * belongs together. Finding it out by segmenting costs far more, and shortened lines are nearly always plain there.
+ */
+function plainCut(text: string, at: number): boolean {
+  const before = text.charCodeAt(at - 1)
+  const after = text.charCodeAt(at)
+  return before < 0x80 && after < 0x80 && !(before === 0x0d && after === 0x0a)
+}
+
+/**
  * Shortens `text` to at most `max` UTF-16 units without cutting through a character: a plain `slice` can leave half of
  * a surrogate pair (shown as "�") or split an emoji sequence such as 👨‍👩‍👧‍👦 into its parts.
  */
 export function clipText(text: string, max: number): string {
   if (text.length <= max) return text
+  if (plainCut(text, max)) return text.slice(0, max)
   let clipped = ''
   // Segmenting a megabyte of text just to keep forty characters would be wasted work.
   for (const segment of characters(text.slice(0, max * 2 + 64))) {
@@ -24,6 +35,7 @@ export function clipText(text: string, max: number): string {
 /** The last `max` UTF-16 units of `text`, starting on a whole character, for keeping the end of a long transcript. */
 export function clipTextEnd(text: string, max: number): string {
   if (text.length <= max) return text
+  if (plainCut(text, text.length - max)) return text.slice(text.length - max)
   const parts = characters(text.slice(-(max * 2 + 64)))
   let clipped = ''
   for (let index = parts.length - 1; index >= 0; index--) {

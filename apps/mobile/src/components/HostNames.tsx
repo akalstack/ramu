@@ -44,8 +44,8 @@ export function HostNames({ computer }: { computer: Computer }) {
   return (
     <Card style={{ marginHorizontal: space.l }}>
       <TextRow
-        title={say('Name on this phone')}
-        help={say('Only this phone uses it. The computer keeps its own name.')}
+        title={say('Name on this device')}
+        help={say('Only this device uses it. The computer keeps its own name.')}
         value={computer.name}
         maxLength={60}
         onCommit={(name) => void store.rename(computer.id, name.trim() || info?.name || computer.name)}
@@ -63,8 +63,8 @@ export function HostNames({ computer }: { computer: Computer }) {
         <>
           <Divider inset={space.l} />
           <TextRow
-            title={say('This phone’s name there')}
-            help={say('How {0} lists this phone.', { 0: computer.name })}
+            title={say('This device’s name there')}
+            help={say('How {0} lists this device.', { 0: computer.name })}
             value={info.device.name}
             maxLength={60}
             onCommit={(name) => void renameSelf(name.trim() || null)}

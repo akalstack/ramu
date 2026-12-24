@@ -4,6 +4,7 @@ import { AccountRenewal } from '../components/AccountRenewal'
 import { PhoneThemeSync } from '../components/PhoneThemeSync'
 import { ComputerUseProvider } from '../runtime/computerUse'
 import { LiveActivityMonitor } from '../components/LiveActivityMonitor'
+import { Alerts } from '../components/Alerts'
 import { StartupScreen } from '../components/StartupScreen'
 import { PushRouting } from '../components/PushRouting'
 import { NoticeBanner } from '../components/NoticeBanner'
@@ -65,6 +66,11 @@ function WelcomeGate() {
     if (!store.ready || checked.current) return
     checked.current = true
     const hosts = store.computers.length
+    if (Platform.OS === 'web' && !hosts) {
+      if (path === '/pair') return
+      const frame = requestAnimationFrame(() => router.replace('/pair'))
+      return () => cancelAnimationFrame(frame)
+    }
     // A first run left part way after pairing (before notifications or done) resumes where it was.
     const resuming = resumesOnboarding(store.drafts[ONBOARDING_STEP], hosts) && isStartPath(path)
     const welcome =
@@ -210,6 +216,7 @@ export default function RootLayout() {
                 <NeedsYouWaitingProvider>
                   <ComputerUseProvider>
                     <Navigator />
+                    <Alerts />
                   </ComputerUseProvider>
                 </NeedsYouWaitingProvider>
               </BackgroundWorkProvider>

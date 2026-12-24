@@ -42,6 +42,7 @@ async function start() {
     detach: () => {},
     sealed: {
       secret: async () => secret,
+      browserOrigins: ['https://app.example'],
       request: async (req, res) => {
         const chunks: Buffer[] = []
         for await (const chunk of req) chunks.push(chunk as Buffer)
@@ -110,6 +111,43 @@ it('says nothing to a host that does not hold the key the device knows', async (
   await expect(
     sealedRequest(`${url}/renew`, other, nodeSealed, { method: 'POST', token: TOKEN, timeoutMs: 2000 }),
   ).rejects.toThrow()
+})
+
+it('opens a channel for the browser page it knows and for an app, and for no other page', async () => {
+  const { port } = await start()
+  const answer = (origin?: string) =>
+    new Promise<number>((resolve, reject) => {
+      const req = httpRequest({
+        port,
+        path: '/sealed',
+        headers: {
+          connection: 'Upgrade',
+          upgrade: 'websocket',
+          'sec-websocket-version': '13',
+          'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          ...(origin ? { origin } : {}),
+        },
+      })
+      req.on('upgrade', (res, socket) => {
+        socket.destroy()
+        resolve(res.statusCode!)
+      })
+      req.on('response', (res) => {
+        res.resume()
+        resolve(res.statusCode!)
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  expect(await answer('https://app.example')).toBe(101)
+  expect(await answer()).toBe(101)
+  for (const origin of [
+    'https://app.example.evil.test',
+    'http://app.example',
+    'https://ramu-abc.akalstack.com',
+    'null',
+  ])
+    expect(await answer(origin)).toBe(403)
 })
 
 it('refuses a wrong token the way an ordinary socket does, and drops what is not sealed', async () => {

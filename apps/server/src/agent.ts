@@ -1237,6 +1237,10 @@ export class AgentService {
     return this.parts.store.eventsStamp(...args)
   }
 
+  lastSeq(...args: Parameters<SessionStore['lastSeq']>) {
+    return this.parts.store.lastSeq(...args)
+  }
+
   eventCount(...args: Parameters<SessionStore['eventCount']>) {
     return this.parts.store.eventCount(...args)
   }

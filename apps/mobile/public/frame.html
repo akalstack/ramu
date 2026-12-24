@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8" />
+<script>
+  // Takes one document from the page that holds this frame. The policy this file is served with stays in force.
+  addEventListener('message', function take(event) {
+    if (event.source !== parent || !event.data || typeof event.data.ramuFrame !== 'string') return
+    removeEventListener('message', take)
+    document.open()
+    document.write(event.data.ramuFrame)
+    document.close()
+  })
+  if (parent !== window) parent.postMessage('ramu-frame-ready', '*')
+</script>

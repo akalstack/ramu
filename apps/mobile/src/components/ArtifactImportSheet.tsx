@@ -32,7 +32,7 @@ export function ArtifactImportSheet({
     if (!found || !token || busy) return
     const source = linkedComputer(store.computers, found.computerId)
     if (!source || !store.isOnline(source.id))
-      return setError(say('Connect this phone to the host that shared it, then try again.'))
+      return setError(say('Connect this device to the host that shared it, then try again.'))
     setBusy(true)
     setError('')
     try {
@@ -53,7 +53,7 @@ export function ArtifactImportSheet({
       <View style={{ padding: space.l, gap: space.m }}>
         <T size={font.control} tone="text2">
           {say(
-            'Paste a share link from another host paired with this phone. The artifact’s code comes over; its records and values stay there.',
+            'Paste a share link from another host paired with this device. The artifact’s code comes over; its records and values stay there.',
           )}
         </T>
         <TextField

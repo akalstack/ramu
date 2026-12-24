@@ -8,7 +8,7 @@ import { errorText } from '../../lib/errors'
 import { t } from '../../i18n'
 import { CopyButton } from '../CopyAddressButton'
 import { PairingCode } from '../PairingCode'
-import { defaultPairUrl, pairingNetwork, pairQrText } from '@ramu/shared/pairingOffer'
+import { defaultPairUrl, pairBrowserLink, pairingNetwork, pairQrText } from '@ramu/shared/pairingOffer'
 import { PairRoute } from '../PairRoute'
 import { useSettingsInvoke } from '../SettingsScope'
 import { usePairingOffer } from '../usePairingOffer'
@@ -68,6 +68,7 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
   const url =
     (offer?.urls.some((entry) => entry.url === qrUrl) ? qrUrl : '') || (offer ? defaultPairUrl(offer.urls) : undefined)
   const name = status?.discovery?.name
+  const browserLink = offer && pairBrowserLink(offer, name)
   return (
     <Dialog
       open
@@ -156,6 +157,14 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
                       <CopyButton text={offer.code} label={t('Copy code')} labelled />
                       <span className="text-caption text-muted-foreground">
                         {t('Paste the link on your phone to open it there.')}
+                      </span>
+                    </div>
+                  )}
+                  {browserLink && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CopyButton text={browserLink} label={t('Copy browser link')} labelled />
+                      <span className="text-caption text-muted-foreground">
+                        {t('Opens Ramu in a browser, with nothing to install. Encrypted end to end.')}
                       </span>
                     </div>
                   )}

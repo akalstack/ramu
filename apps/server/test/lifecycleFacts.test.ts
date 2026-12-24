@@ -48,7 +48,7 @@ function service(
     agents: {
       list: () => [session],
       checkTrail: () => events,
-      eventCount: () => events.length,
+      lastSeq: () => events.length,
     },
     changed: () => {},
   })
@@ -127,5 +127,24 @@ describe('LifecycleFactsService', () => {
     expect(facts.read('t1')).toEqual({})
     await settled()
     expect(facts.read('t1')).toEqual({})
+  })
+
+  it('answers other work between threads while it looks at many', async () => {
+    let reads = 0
+    const facts = new LifecycleFactsService({
+      workspace: { listBindings: () => [] },
+      pullRequest: async () => NO_PULL_REQUEST,
+      agents: {
+        list: (taskId) => [{ id: taskId, taskId, state: 'idle', parentId: null } as unknown as AgentSessionInfo],
+        checkTrail: () => (reads++, []),
+        lastSeq: () => 1,
+      },
+      changed: () => {},
+    })
+    facts.refresh(Array.from({ length: 50 }, (_, index) => ({ id: `t${index}` }) as Task))
+    await new Promise((resolve) => setImmediate(resolve))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(reads).toBeLessThan(5)
+    await expect.poll(() => reads).toBe(50)
   })
 })

@@ -24,7 +24,7 @@ export function renewalDue(now: number, renewedAt: number | null, binds = false)
 /** The part of a device prover a renewal needs. */
 export interface RenewalProver {
   publicKey: string
-  header(token: string, purpose: ProofPurpose): string
+  header(token: string, purpose: ProofPurpose): string | Promise<string>
 }
 
 export interface RenewalClient {
@@ -55,7 +55,7 @@ export async function renewCredential(
         Authorization: `Bearer ${client.token()}`,
         [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
         ...(prover
-          ? { 'Content-Type': 'application/json', [PROOF_HEADER]: prover.header(client.token(), 'renew') }
+          ? { 'Content-Type': 'application/json', [PROOF_HEADER]: await prover.header(client.token(), 'renew') }
           : {}),
       },
       ...(prover ? { body: JSON.stringify({ key: prover.publicKey }) } : {}),
