@@ -98,15 +98,13 @@ it('finishes a renewal whose answer was lost, with the token it saved', async ()
   made.fault(onRenew('lost'))
   const session = made.start()
   await session.renew()
-  const next = made.storage.saved!.next!
-  expect(made.service.next()).toBe(next)
-  // The new token was never used, so the old one is still the current one.
-  expect(await session.token()).toBe(OLD)
-  made.fault(() => null)
-  pass(SESSION_RENEWAL.retryMs)
-  expect(await session.token()).toBe(next)
+  const next = made.storage.saved!.token
+  expect(next).not.toBe(OLD)
   expect(made.storage.saved!.next).toBeUndefined()
+  expect(await session.token()).toBe(next)
   expect(made.service.current()).toBe(next)
+  // The old one was sent for the renewal alone.
+  expect(made.service.seen.filter((entry) => entry.token === OLD)).toHaveLength(1)
 })
 
 it('asks again with the same token when the renewal never reached the account', async () => {
@@ -142,6 +140,42 @@ it('never uses the old token while it is not known whether the new one was used'
   }
   made.fault(() => null)
   expect(await session.token()).toBe(next)
+  expect(made.state.ended).toBe(0)
+})
+
+it('stays signed in when the first use of the new token lost its answer and the app starts much later', async () => {
+  const made = device({ token: OLD })
+  made.fault((path) => (path === '/api/me' ? 'lost' : null))
+  await made.start().renew()
+  const next = made.storage.saved!.next!
+  expect(made.storage.saved!.token).toBe(OLD)
+  expect(made.service.current()).toBe(next)
+  made.fault(() => null)
+  pass(3 * HOUR)
+  const from = made.service.seen.length
+  const session = made.start()
+  // A request and a refusal of an older one, both at once and before anything is settled.
+  const [token, refused] = await Promise.all([session.token(), session.refused(OLD)])
+  expect(token).toBe(next)
+  expect(refused).toEqual({ token: next, ended: false })
+  expect(made.service.seen.slice(from).some((entry) => entry.token === OLD)).toBe(false)
+  expect(made.service.current()).toBe(next)
+  expect(made.state.ended).toBe(0)
+})
+
+it('gives out no token after an unanswered renewal until the account says which one it knows', async () => {
+  const made = device({ token: OLD })
+  made.fault(() => 'offline')
+  const session = made.start()
+  await session.renew()
+  for (const wrong of ['offline', 429, 503] as const) {
+    made.fault(() => wrong)
+    await expect(session.token()).rejects.toThrow(/cannot be reached/)
+    expect(await session.refused(OLD)).toEqual({ ended: false })
+  }
+  expect(made.service.seen).toEqual([])
+  made.fault(() => null)
+  expect(await session.token()).toBeTruthy()
   expect(made.state.ended).toBe(0)
 })
 
@@ -336,11 +370,12 @@ it('a sign-out during a write comes after it, and stays', async () => {
 it('asks about the new token again before a late first use of it can end the old one', async () => {
   const next = 'b'.repeat(64)
   const made = device({ token: OLD, next })
-  made.fault(onRenew('lost'))
+  made.fault(onRenew('offline'))
   const session = made.start()
   expect(await session.token()).toBe(OLD)
   made.fault(() => null)
-  // A question about the new token that was given up on reaches the account only now, and is its first use.
+  // The renewal and a question about the new token, both given up on, reach the account only now: its first use.
+  made.service.answer('/api/session/renew', OLD, { token: next })
   made.service.answer('/api/me', next)
   for (let minute = 0; minute < 60; minute++) {
     expect(made.service.answer('/api/hosts', (await session.token())!)).toBe(200)

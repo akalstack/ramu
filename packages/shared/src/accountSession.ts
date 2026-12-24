@@ -206,30 +206,27 @@ export class AccountSession {
 
   /** Asks the account to take `next`, which it does not know yet, so the current token is still the right one to use. */
   private async offer(saved: SavedSession, next: string): Promise<void> {
-    const { status, renewed } = await this.device.send('POST', '/api/session/renew', saved.token, { token: next }).then(
-      async (response) => ({
-        status: response.status,
-        renewed: response.ok && ((await response.json()) as { renewed?: unknown } | null)?.renewed === true,
-      }),
-      () => ({ status: 0, renewed: false }),
+    const status = await this.device.send('POST', '/api/session/renew', saved.token, { token: next }).then(
+      (response) => response.status,
+      () => null,
     )
-    const rest = (ms: number) => {
-      this.restUntil = Date.now() + ms
-      this.trustCurrent(next)
-    }
-    if (renewed || status === 409 || status === 401) {
-      const answer = await this.ask(next)
-      if (answer === 'taken') return this.take(saved, next)
-      if (answer === 'unknown') return
-      // Both refused: the sign-in is over. Neither one alone says so.
-      if (!renewed) await this.end(saved)
-      else rest(SESSION_RENEWAL.retryMs)
-    } else if (status === 400 || status === 403 || status === 404) {
+    if (status === 400 || status === 403 || status === 404) {
       // 404 is an account service that cannot renew yet; the others would refuse the same token again.
       if (status !== 404) this.device.warn(`The Ramu account refused to renew this sign-in (${status}).`)
-      rest(SESSION_RENEWAL.checkMs)
+      this.restUntil = Date.now() + SESSION_RENEWAL.checkMs
+      this.trustCurrent(next)
       await this.put(saved, { token: saved.token, ...(saved.savedAt ? { savedAt: saved.savedAt } : {}) })
-    } else rest(SESSION_RENEWAL.retryMs)
+      return
+    }
+    const replaced = status === 401 || status === 409
+    if (!replaced) this.restUntil = Date.now() + SESSION_RENEWAL.retryMs
+    // Whatever became of the renewal, the account says which token it knows before either is used again.
+    const answer = await this.ask(next)
+    if (answer === 'taken') return this.take(saved, next)
+    if (answer === 'unknown') return
+    // Both refused: the sign-in is over. Neither one alone says so.
+    if (replaced) await this.end(saved)
+    else this.trustCurrent(next)
   }
 
   /** The account took `next`: it is the token now, even if storing that fails, which the next check does again. */
