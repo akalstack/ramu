@@ -213,3 +213,43 @@ it('moves only as far as what opened when the reader is not at the end', async (
   expect(page.gap()).toBeGreaterThan(0)
   expect(shown.following).toBe(false)
 })
+
+it('stays where the reader scrolls up to when the list went to the end just before', async () => {
+  const page = await thread()
+  // New text, and the list's own scroll to the end, which is heard only after the reader's wheel.
+  page.grow(100)
+  page.page.top = 1500
+  await act(async () => {
+    fireEvent.wheel(page.scroller, { deltaY: -200 })
+    fireEvent.scroll(page.scroller)
+  })
+  expect(shown.following).toBe(false)
+  page.page.top = 1300
+  await act(async () => {
+    fireEvent.scroll(page.scroller)
+  })
+  expect(shown.following).toBe(false)
+  expect(shown.away.at(-1)).toBe(true)
+  // Back down to the end by their own wheel: it follows again.
+  await act(async () => {
+    fireEvent.wheel(page.scroller, { deltaY: 200 })
+    page.page.top = 1500
+    fireEvent.scroll(page.scroller)
+  })
+  expect(shown.following).toBe(true)
+})
+
+it('lets go as a finger drags older text into view, and follows again once it is dragged back', async () => {
+  const page = await thread()
+  const drag = (from: number, to: number, top: number) =>
+    act(async () => {
+      fireEvent.touchStart(page.scroller, { touches: [{ clientY: from }] })
+      fireEvent.touchMove(page.scroller, { touches: [{ clientY: to }] })
+      page.page.top = top
+      fireEvent.scroll(page.scroller)
+    })
+  await drag(300, 400, 1300)
+  expect(shown.following).toBe(false)
+  await drag(400, 300, 1400)
+  expect(shown.following).toBe(true)
+})
