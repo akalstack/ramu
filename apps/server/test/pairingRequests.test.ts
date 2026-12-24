@@ -72,6 +72,9 @@ it('refuses pairing requests that arrive through the public address, so nobody o
   const response = await post(PAIR_REQUEST_PATH, { name: 'Not nearby', commit: pairCommit(keys.publicKey) })
   expect(response.status).toBe(401)
   expect(response.body.error).toMatch(/nearby/)
+  // Anyone can name the browser page's origin, so it opens nothing.
+  const ask = { name: 'Safari on iOS', commit: pairCommit(keys.publicKey) }
+  expect((await post(PAIR_REQUEST_PATH, ask, undefined, PAGE)).status).toBe(401)
   expect(pairing.list()).toEqual([])
 })
 

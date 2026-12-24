@@ -1848,7 +1848,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ref.current.computers.find((c) => c.address === url)
     // The id is not a secret and an address can be answered by whoever carries it. A host with another key is therefore
     // a new entry, and never gets the drafts and queued messages meant for the one saved here.
-    const known = saved?.sealKey && result.sealKey && saved.sealKey !== result.sealKey ? undefined : saved
+    const another =
+      !!saved?.sealKey && (result.sealKey ? saved.sealKey !== result.sealKey : saved.hostId !== result.hostId)
+    const known = another ? undefined : saved
     const id = known?.id ?? uid()
     // A browser reaches a host only from outside its network, so it never speaks to one it cannot seal to.
     if (Platform.OS === 'web' && !result.sealKey)
