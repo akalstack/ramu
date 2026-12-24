@@ -183,6 +183,8 @@ export interface WorkspaceApi {
   canReopenView(taskId: string): boolean
   /** `owner` limits it to the tabs that show that checkout beside this one; without it, to this checkout's own. */
   renameFileViews(taskId: string, repoId: string, path: string, destination: string, owner?: string): void
+  /** Shows another file in a file tab, which stays the same tab: kept or preview as it was. */
+  showFileInView(viewId: string, path: string): void
   /** Reorders an editor tab: places it before (or after) `targetId`. */
   moveView(taskId: string, viewId: string, targetId: string, after: boolean): void
   closeView(taskId: string, viewId: string): void
@@ -1423,6 +1425,18 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             return { ...view, path: destination + view.path.slice(path.length) }
           }),
         }))
+      },
+      showFileInView(viewId, path) {
+        // A borrowed checkout's tab sits beside the chat that shows it, so the tab's own place is found by its id.
+        for (const [owner, state] of Object.entries(taskUi)) {
+          if (!state.views.some((view) => view.id === viewId)) continue
+          updateTaskUi(owner, (current) => ({
+            ...current,
+            views: current.views.map((view) =>
+              view.id === viewId && view.kind === 'file' ? { ...view, path, selection: undefined } : view,
+            ),
+          }))
+        }
       },
       moveView(taskId, viewId, targetId, after) {
         if (viewId === targetId) return

@@ -3,7 +3,7 @@ import { Button } from '@/components/desktop-button'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
-import { useHostRuntime } from '../workspace/workspace'
+import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { FileProblem } from './FileProblem'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
@@ -16,16 +16,19 @@ import { Copy, FolderOpen } from '@/icons'
 import { isDocumentKind, isOldOfficeFile, mediaKind } from '@ramu/shared/mediaFile'
 import { DocumentProblem, DocumentView, type DocumentKind } from '../documents/DocumentView'
 import { readFileBytes } from '../documents/fileBytes'
+import { useFolderImages, useMedia } from './folderMedia'
 
-/** Media a phone plays or draws and this window's browser does not. */
-const NOT_HERE = /\.(heic|m4v)$/i
+/**
+ * Video a phone plays and this window's browser does not. A HEIC picture opens here all the same: the canvas says it
+ * cannot show it, and the folder's other pictures stay a step away.
+ */
+const NOT_HERE = /\.m4v$/i
 /** Whether a file opens in a viewer of its own rather than as text. */
 export const isMedia = (path: string) => mediaKind(path) !== null && !NOT_HERE.test(path)
 /** Text that also reads as a table. */
 export const isTable = (path: string) => /\.(csv|tsv)$/i.test(path)
 export const isSvg = (path: string) => /\.svg$/i.test(path)
 
-type Media = { mimeType: string; size: number; url: string }
 const size = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.ceil(bytes / 1024))} KB`
 
@@ -197,82 +200,40 @@ function MediaPreview({
   binding: RepositoryBinding
   onViewSource?: () => void
 }) {
-  const { invoke } = useHost()
-  const { on } = useHostRuntime()
-  const [media, setMedia] = useState<Media | null>(null),
-    [error, setError] = useState<string | null>(null),
-    [problem, setProblem] = useState<{ error: unknown } | null>(null),
-    [attempt, setAttempt] = useState(0),
-    [dimensions, setDimensions] = useState('')
-  useEffect(() => {
-    let active = true,
-      request = 0
-    const load = () => {
-      const current = ++request
-      invoke('files.media', taskId, binding.repoId, view.path).then(
-        (value) => {
-          if (active && current === request) {
-            setMedia(value)
-            setError(null)
-            setProblem(null)
-          }
-        },
-        (e: unknown) => {
-          if (active && current === request) {
-            setMedia(null)
-            setProblem({ error: e })
-          }
-        },
-      )
-    }
-    setMedia(null)
-    setError(null)
-    setProblem(null)
-    setDimensions('')
-    load()
-    const off = on('fs:changed', ({ cwd, path }) => {
-      if (cwd === binding.cwd && path === view.path) load()
-    })
-    return () => {
-      active = false
-      off()
-    }
-  }, [taskId, binding.repoId, binding.cwd, view.path, invoke, on, attempt])
+  const ws = useWorkspace()
+  const image = mediaKind(view.path) === 'image'
+  const images = useFolderImages(taskId, binding, view.path, image)
+  const { media, problem, retry } = useMedia(taskId, binding, view.path, images)
+  // The picture that could not be drawn, and the size of the one that was.
+  const [broken, setBroken] = useState<string | null>(null)
+  const [dimensions, setDimensions] = useState<{ url: string; text: string } | null>(null)
   const name = view.path.split('/').at(-1) ?? view.path
+  const url = media?.url
   // The same actions as the image viewer, on a right-click of the picture.
   const imageMenu = useContextMenu(t('Image actions'), [
-    { key: 'copy', label: t('Copy image'), onSelect: () => void (media && copyImage(media.url).catch(() => {})) },
+    { key: 'copy', label: t('Copy image'), onSelect: () => void (url && copyImage(url).catch(() => {})) },
     ...(onViewSource ? [{ key: 'source', label: t('View source'), onSelect: onViewSource }] : []),
   ])
-  if (problem)
-    return (
-      <FileProblem
-        error={problem.error}
-        taskId={taskId}
-        viewId={view.id}
-        binding={binding}
-        path={view.path}
-        onRetry={() => setAttempt((value) => value + 1)}
-      />
-    )
-  if (error)
-    return (
-      <p className="m-4 text-bad" role="alert">
-        {error}
-      </p>
-    )
-  if (!media) return null
-  const kind = media.mimeType.split('/')[0]
+  const fileProblem = problem !== null && (
+    <FileProblem error={problem} taskId={taskId} viewId={view.id} binding={binding} path={view.path} onRetry={retry} />
+  )
+  if (!image && fileProblem) return fileProblem
+  if (!image && !media) return null
+  const kind = image ? 'image' : media!.mimeType.split('/')[0]
+  const index = images.indexOf(view.path)
   return (
     <div className="media-view flex flex-col h-full min-h-0 min-w-0">
       <div className="flex items-center gap-2 p-[6px_12px] text-caption text-muted-foreground [border-bottom:1px_solid_var(--line)]">
         <span className="truncate">{name}</span>
         <span className="tabular-nums">
-          {[media.mimeType, size(media.size), dimensions].filter(Boolean).join(' · ')}
+          {media &&
+            [media.mimeType, size(media.size), dimensions?.url === media.url ? dimensions.text : '']
+              .filter(Boolean)
+              .join(' · ')}
         </span>
         <span className="ml-auto flex flex-none items-center gap-1">
-          {kind === 'image' && (
-            <ViewerAction icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(media.url)} />
+          {kind === 'image' && url && (
+            <ViewerAction key={url} icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(url)} />
           )}
           {onViewSource && (
             <Button variant="ghost" size="sm" onClick={onViewSource}>
@@ -286,19 +247,41 @@ function MediaPreview({
         <div className="relative flex min-h-0 flex-1 flex-col bg-surface" onContextMenu={imageMenu.onContextMenu}>
           {imageMenu.menu}
           <ImageCanvas
-            key={media.url}
-            src={media.url}
+            src={url && url !== broken ? url : null}
             alt={name}
-            onSize={(natural) => setDimensions(`${natural.width}×${natural.height}`)}
-            onError={() => setError(t('This image could not be displayed.'))}
+            arrowsNeedFocus
+            notice={
+              fileProblem ||
+              (url && url === broken ? (
+                <p className="m-auto text-bad" role="alert">
+                  {t('This image could not be displayed.')}
+                </p>
+              ) : null)
+            }
+            onSize={(natural) => url && setDimensions({ url, text: `${natural.width}×${natural.height}` })}
+            onError={() => setBroken(url ?? null)}
+            navigation={
+              index < 0 || images.length < 2
+                ? undefined
+                : {
+                    index,
+                    count: images.length,
+                    previousLabel: t('Previous image'),
+                    nextLabel: t('Next image'),
+                    onStep: (by) => {
+                      const next = images[index + by]
+                      if (next) ws.showFileInView(view.id, next)
+                    },
+                  }
+            }
           />
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-auto grid place-items-center p-3 bg-surface">
           {kind === 'video' ? (
-            <video controls src={media.url} className="max-w-full max-h-full" aria-label={name} />
+            <video controls src={url} className="max-w-full max-h-full" aria-label={name} />
           ) : (
-            <audio controls src={media.url} className="w-full max-w-xl" aria-label={name} />
+            <audio controls src={url} className="w-full max-w-xl" aria-label={name} />
           )}
         </div>
       )}

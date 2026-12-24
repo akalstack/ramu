@@ -15,7 +15,6 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { clampedScrollOffset, resetToTopOffset, scrollRange, type ScrollMetrics } from '../runtime/revealOffset'
-import { SvgXml } from 'react-native-svg'
 import {
   Check,
   ChevronDown,
@@ -38,13 +37,13 @@ import { fileProblemView, systemErrorKind, type FileProblemKind } from '@ramu/sh
 import { Nothing } from './NeedsYouParts'
 import { mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
 import { FileMedia } from './FileMedia'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import { copyText, failed } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { ExplorerDraftError, type NewComposerOrigin } from '../runtime/composerDrafts'
 import type { GitStatusEntry, RepositoryBinding } from '@ramu/shared/types'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { changedFile } from '../runtime/diff'
 import type { ChangedFile } from '../runtime/types'
@@ -60,7 +59,8 @@ import { markdownLinkTarget, previewImagePath } from '@ramu/shared/workspace/fil
 import { useOpenLink } from '../runtime/openFile'
 import { diffMethod, type Revision } from '../runtime/gitRevision'
 import { Button, Segmented, T } from '../components/ui'
-import { SmoothImage } from './SmoothImage'
+import { ImagePager } from './ImageViewer'
+import { useFolderPictures } from '../runtime/useFolderPictures'
 import { FLOATING_ACTION_CLEARANCE, FloatingActionButton } from './FloatingActionButton'
 
 type Mode = 'file' | 'changes' | 'staged' | 'revision'
@@ -73,9 +73,8 @@ const PROBLEM_ICONS: Record<FileProblemKind, typeof File> = {
   offline: WifiOff,
   unknown: CircleHelp,
 }
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i
 const MARKDOWN = /\.(md|markdown|mdx)$/i
-// SVG opens as an image, like Markdown opens rendered; Source shows the code.
+// SVG opens as a picture, like Markdown opens rendered; Source shows the code.
 const SVG = /\.svg$/i
 
 /**
@@ -121,7 +120,7 @@ export function FileViewer({
   computerId,
   contextId: taskId,
   repoId,
-  path,
+  path: opened,
   line,
   initial,
   revision,
@@ -145,7 +144,12 @@ export function FileViewer({
   const store = useStore()
   const router = useRouter()
   const t = useT()
+  // The file on screen: the one opened, until a swipe moves to another picture of its folder.
+  const [moved, setMoved] = useState({ from: opened, to: opened })
+  const path = moved.from === opened ? moved.to : opened
   const identity = JSON.stringify([computerId, taskId, repoId, path, revision])
+  // The checkouts belong to the thread, whichever of its files is shown.
+  const checkouts = JSON.stringify([computerId, taskId])
   const online = !!computerId && store.isOnline(computerId)
   const catalog = useWorkspaces(computerId ?? '', !!taskId?.startsWith('worktree:'))
   const [referenceError, setReferenceError] = useState('')
@@ -156,7 +160,10 @@ export function FileViewer({
   activeIdentity.current = identity
   const { c } = useTheme()
   const [mode, setMode] = useState<Mode>(revision ? 'revision' : initial === 'all' ? 'changes' : (initial ?? 'file'))
-  const readIdentity = JSON.stringify([identity, mode])
+  const [preview, setPreview] = useState(!(Number(line) > 0))
+  // A picture is shown by the folder's viewer, which reads it and the ones beside it itself; an SVG's source is text.
+  const picture = mode === 'file' && mediaKind(path) === 'image' && (preview || !SVG.test(path))
+  const readIdentity = JSON.stringify([identity, mode, picture])
   const activeRead = useRef(readIdentity)
   activeRead.current = readIdentity
   useFocusEffect(
@@ -173,7 +180,7 @@ export function FileViewer({
     | { kind: 'loading' }
     | { kind: 'error'; error: unknown }
     | { kind: 'text'; lines: string[]; raw: string; hash?: string }
-    | { kind: 'image'; uri: string }
+    | { kind: 'picture' }
     | { kind: 'unsupported'; note: string }
     | { kind: 'media'; media: MediaKind | null }
     | { kind: 'diff'; file: ChangedFile | null }
@@ -191,7 +198,7 @@ export function FileViewer({
     loading: boolean
     error?: string
   }>({
-    owner: identity,
+    owner: checkouts,
     bindings: [],
     loading: online,
   })
@@ -204,7 +211,7 @@ export function FileViewer({
           : undefined,
     [repoId, taskId],
   )
-  const binding = hostFiles ?? (scope.owner === identity ? scope.bindings.find((b) => b.repoId === repoId) : undefined)
+  const binding = hostFiles ?? (scope.owner === checkouts ? scope.bindings.find((b) => b.repoId === repoId) : undefined)
   const repoName = binding?.repoName ?? ''
   const gitAvailable = !!binding && !binding.folderOnly && !binding.notGit
   const openLink = useOpenLink(computerId, taskId, (targetRepo, targetPath, targetLine) =>
@@ -242,9 +249,6 @@ export function FileViewer({
     },
   }
   const target = line && Number.isSafeInteger(Number(line)) && Number(line) > 0 ? Number(line) : undefined
-  const [preview, setPreview] = useState(target === undefined)
-  const [svgBroken, setSvgBroken] = useState(false)
-  useEffect(() => setSvgBroken(false), [state])
   // The text being edited, or null while only viewing.
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -259,8 +263,8 @@ export function FileViewer({
     return rebuilt === draft ? lines : null
   }, [draft, path])
   useEffect(() => {
-    if (target !== undefined) setPreview(false)
-  }, [identity, target])
+    if (target !== undefined && path === opened) setPreview(false)
+  }, [identity, target, path, opened])
   const list = useRef<LegendListRef>(null)
   const initialInsetTop = Platform.OS === 'ios' ? insets.top + 44 : 0
   const listScroll = useRef<ScrollMetrics>({
@@ -332,21 +336,27 @@ export function FileViewer({
   const dir = path?.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
 
   useEffect(() => {
-    let alive = true
-    setScope({ owner: identity, bindings: [], loading: online })
     setReferenceError('')
     setReviewDraft(false)
     addition.current = false
     setAdding(false)
+  }, [identity])
+
+  useEffect(() => {
+    let alive = true
+    // A lost connection keeps the checkouts already known, so what is on screen stays.
+    setScope((now) =>
+      now.owner === checkouts ? { ...now, loading: online } : { owner: checkouts, bindings: [], loading: online },
+    )
     if (computerId && taskId && online)
       void store.invoke(computerId, 'files.explorerBindings', taskId).then(
         (bindings) => {
-          if (alive) setScope({ owner: identity, bindings, loading: false })
+          if (alive) setScope({ owner: checkouts, bindings, loading: false })
         },
         (error) => {
           if (alive)
             setScope({
-              owner: identity,
+              owner: checkouts,
               bindings: [],
               loading: false,
               error: error instanceof Error ? error.message : String(error),
@@ -356,8 +366,8 @@ export function FileViewer({
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [identity, online] by design; the values it reads beyond these are current as of that run
-  }, [identity, online])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [checkouts, online] by design; the values it reads beyond these are current as of that run
+  }, [checkouts, online])
 
   useEffect(() => {
     if (!computerId || !taskId || !repoId || !path || !online || !binding || binding.setupState !== 'ready') return
@@ -390,16 +400,8 @@ export function FileViewer({
           file: diff.original === diff.modified ? null : changedFile(path, repoName, diff.original, diff.modified),
         }
       }
+      if (picture) return { kind: 'picture' as const }
       const media = mediaKind(path)
-      // Pictures that fit in one call show at once; anything longer, and every sound, video, PDF and model, opens in
-      // the media viewer, which brings the file to this phone in parts.
-      if (media === 'image' && IMAGE.test(path)) {
-        const picture = await store.invoke(computerId, 'files.media', taskId, repoId, path).then(
-          (found) => found.url,
-          () => null,
-        )
-        return picture ? { kind: 'image' as const, uri: picture } : { kind: 'media' as const, media }
-      }
       if (media && media !== 'image') return { kind: 'media' as const, media }
       try {
         const { content, hash } = await store.invoke(computerId, 'files.read', taskId, repoId, path)
@@ -431,7 +433,7 @@ export function FileViewer({
 
   // The agent or the desktop edits the file while it is read. A revision is fixed, and an edit in progress is left alone.
   useEffect(() => {
-    if (!computerId || !binding || mode === 'revision' || draft !== null) return
+    if (!computerId || !binding || mode === 'revision' || draft !== null || picture) return
     const unwatch = store.watch(computerId, ['fs:changed'])
     let timer: ReturnType<typeof setTimeout> | undefined
     const off = store.subscribe(computerId, (channel, payload) => {
@@ -447,7 +449,7 @@ export function FileViewer({
       unwatch()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the open file and checkout; store.watch and subscribe keep one identity
-  }, [computerId, binding?.cwd, path, mode, draft !== null])
+  }, [computerId, binding?.cwd, path, mode, draft !== null, picture])
 
   // A file that could not be read: what Git knows of it, and a read again when it comes back on the host.
   const failure = state.kind === 'error' ? state.error : null
@@ -527,6 +529,14 @@ export function FileViewer({
     return () => clearTimeout(timer)
   }, [state.kind, target, mode, preview, rows.length, path, readIdentity])
 
+  const pictures = useFolderPictures({
+    computerId: computerId ?? '',
+    taskId: taskId ?? '',
+    repoId,
+    cwd: picture && binding?.setupState === 'ready' ? binding.cwd : undefined,
+    path,
+  })
+
   if (!computerId || !taskId || !store.computers.some((host) => host.id === computerId) || !repoId || !path)
     return (
       <Screen>
@@ -553,7 +563,7 @@ export function FileViewer({
     online &&
     binding?.setupState === 'ready' &&
     knownProject &&
-    ['text', 'image', 'diff'].includes(state.kind)
+    (picture || ['text', 'diff'].includes(state.kind))
   const addFile = async () => {
     if (!canAdd || addition.current || activeRead.current !== readIdentity) return
     addition.current = true
@@ -565,7 +575,7 @@ export function FileViewer({
         repoId,
         path,
         ...(mode !== 'file' ? { diff: mode === 'changes' ? 'all' : mode === 'staged' } : {}),
-        ...(state.kind === 'image' ? { asReference: true } : {}),
+        ...(picture ? { asReference: true } : {}),
         composer,
         catalog: { host: catalog.host, rows: catalog.rows },
       })
@@ -627,7 +637,7 @@ export function FileViewer({
   }
   const markdown = MARKDOWN.test(path) && mode === 'file'
   const svg = SVG.test(path) && mode === 'file'
-  const rendered = (markdown || (svg && !svgBroken)) && preview
+  const rendered = (markdown || svg) && preview
   // Editing on the phone: the whole file in one text field, saved only if nobody changed it on the host meanwhile.
   const viewOnly = !!readOnly || store.computers.find((host) => host.id === computerId)?.access === 'viewer'
   const editable =
@@ -683,7 +693,7 @@ export function FileViewer({
         {[repoName, dir].filter(Boolean).join('/') || path}
       </T>
       {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
-      {scope.owner === identity && scope.error ? <T tone="bad">{scope.error}</T> : null}
+      {scope.owner === checkouts && scope.error ? <T tone="bad">{scope.error}</T> : null}
       {taskId.startsWith('worktree:') && catalog.loading ? <T tone="text2">{t.loadingWorkspaces}</T> : null}
       {taskId.startsWith('worktree:') && catalog.error ? <T tone="text2">{t.workspacesLoadFailed}</T> : null}
       {binding?.setupState === 'ready' && !knownProject && !catalog.loading && !catalog.error ? (
@@ -692,7 +702,7 @@ export function FileViewer({
       {binding && binding.setupState !== 'ready' ? (
         <T tone="text2">{binding.setupError ?? t.workspaceUnavailable}</T>
       ) : null}
-      {scope.owner === identity && !scope.loading && !binding && !scope.error && online ? (
+      {scope.owner === checkouts && !scope.loading && !binding && !scope.error && online ? (
         <T tone="text2">{t.fileScopeUnavailable}</T>
       ) : null}
       {referenceError ? <ActionError>{referenceError}</ActionError> : null}
@@ -723,7 +733,7 @@ export function FileViewer({
         )}
       </View>
       {/* How the file reads is a choice about its content, so it sits with the content, not beside the tabs. */}
-      {(markdown || svg) && state.kind === 'text' && mode === 'file' ? (
+      {(markdown && state.kind === 'text' && mode === 'file') || (svg && (picture || state.kind === 'text')) ? (
         <Segmented<'preview' | 'source'>
           small
           value={preview ? 'preview' : 'source'}
@@ -745,6 +755,9 @@ export function FileViewer({
         subtitle={
           <T size={font.caption} tone="text2" numberOfLines={1}>
             {store.computers.find((host) => host.id === computerId)?.name} · {repoName}
+            {picture && pictures.paths.length > 1
+              ? ` · ${say('{0} of {1}', { 0: pictures.index + 1, 1: pictures.paths.length })}`
+              : ''}
             {revision ? ` · ${revision.stash ? 'stash' : revision.oid.slice(0, 7)}` : ''}
           </T>
         }
@@ -831,7 +844,31 @@ export function FileViewer({
             : draft}
         </TextInput>
       ) : null}
-      {draft !== null ? null : state.kind === 'text' && !rendered ? (
+      {picture ? (
+        <View style={{ flex: 1, paddingTop: initialInsetTop }}>
+          {/* A swipe back over the whole screen (iOS) would take the swipe between pictures. */}
+          {pictures.paths.length > 1 ? <Stack.Screen options={{ fullScreenGestureEnabled: false }} /> : null}
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>{head}</View>
+          {binding?.setupState === 'ready' ? (
+            <ImagePager
+              images={pictures.images}
+              index={pictures.index}
+              onIndex={(index) => {
+                const next = pictures.paths[index]
+                if (next) setMoved({ from: opened, to: next })
+              }}
+              onRetry={pictures.retry}
+              action={
+                canAdd
+                  ? { icon: Plus, label: t.addImageReference, text: say('Add'), disabled: adding, onPress: addFile }
+                  : undefined
+              }
+            />
+          ) : online && scope.loading ? (
+            <Spinner style={{ marginTop: space.xl }} />
+          ) : null}
+        </View>
+      ) : draft !== null ? null : state.kind === 'text' && !rendered ? (
         <PageLegendList
           fullWidth
           ref={list}
@@ -898,7 +935,7 @@ export function FileViewer({
             {head}
             {online &&
             (scope.loading ||
-              (state.kind === 'loading' && scope.owner === identity && binding?.setupState === 'ready')) ? (
+              (state.kind === 'loading' && scope.owner === checkouts && binding?.setupState === 'ready')) ? (
               <Spinner style={{ marginTop: space.xl }} />
             ) : null}
             {problem ? (
@@ -965,45 +1002,10 @@ export function FileViewer({
                 />
               </View>
             ) : null}
-            {state.kind === 'image' ? (
-              <ScrollView
-                maximumZoomScale={5}
-                minimumZoomScale={1}
-                bouncesZoom
-                centerContent
-                style={{ borderRadius: radius.m, backgroundColor: c.code }}
-                contentContainerStyle={{ alignItems: 'center', justifyContent: 'center' }}
-              >
-                <SmoothImage
-                  uri={state.uri}
-                  fit="contain"
-                  accessibilityLabel={name}
-                  style={{ width: '100%', aspectRatio: 1, minHeight: 240 }}
-                />
-              </ScrollView>
-            ) : null}
             {state.kind === 'text' && markdown && preview ? (
               <ReferenceContext.Provider value={markdownActions}>
                 <Markdown text={state.raw} density="document" />
               </ReferenceContext.Provider>
-            ) : null}
-            {state.kind === 'text' && svg && !svgBroken && preview ? (
-              <ScrollView
-                maximumZoomScale={5}
-                minimumZoomScale={1}
-                bouncesZoom
-                centerContent
-                style={{ borderRadius: radius.m, backgroundColor: c.code }}
-                contentContainerStyle={{ alignItems: 'center', justifyContent: 'center', padding: space.m }}
-              >
-                <SvgXml
-                  xml={state.raw}
-                  width="100%"
-                  height={320}
-                  accessibilityLabel={name}
-                  onError={() => setSvgBroken(true)}
-                />
-              </ScrollView>
             ) : null}
             {state.kind === 'diff' ? (
               state.file ? (
@@ -1039,16 +1041,14 @@ export function FileViewer({
           ) : null}
         </View>
       )}
-      {canAdd && draft === null ? (
+      {canAdd && !picture && draft === null ? (
         <FloatingActionButton
           everywhere
           overSystemBar
           extended
           collapsed={scrolled}
-          icon={thread || composer || state.kind === 'image' ? Plus : SquarePen}
-          label={
-            state.kind === 'image' ? t.addImageReference : thread || composer ? t.addToMessage : t.newThreadWithFile
-          }
+          icon={thread || composer ? Plus : SquarePen}
+          label={thread || composer ? t.addToMessage : t.newThreadWithFile}
           disabled={adding}
           onPress={addFile}
         />
