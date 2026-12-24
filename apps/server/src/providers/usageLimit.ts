@@ -29,8 +29,9 @@ export function limitedReading(
   settings: Pick<AgentSettings, 'provider' | 'accountId'> & { model?: string },
   text: string,
   now = Date.now(),
+  /** When the limit lifts, for a provider that sends it apart from the words. */
+  resetsAt = limitResetsAt(text, now),
 ): UsageReading {
-  const resetsAt = limitResetsAt(text, now)
   const scope = usageScopeOf(settings.provider, settings.model)
   return {
     provider: settings.provider,

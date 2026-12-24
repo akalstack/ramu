@@ -19,9 +19,9 @@ const KINDS: [RegExp, AgentErrorView][] = [
     { title: 'Subscription needs attention', action: 'providers' },
   ],
   // Grok Build's own message always says "free users", also to people who pay, so the title does not claim they have no
-  // paid plan.
+  // paid plan. A used-up allowance also suggests an upgrade, but is a limit, below.
   [
-    /\bplan_required\b|\bdoes not accept this login’s plan\b|\bnot available for free (users|plans?)\b|\bupgrade to (pro|a paid plan)\b/i,
+    /^(?![\s\S]*\b(?:usage|request) limit\b)[\s\S]*(?:\bplan_required\b|\bdoes not accept this login’s plan\b|\bnot available for free (users|plans?)\b|\bupgrade to (pro|a paid plan)\b)/i,
     { title: 'This plan doesn’t include this', action: 'providers' },
   ],
   [

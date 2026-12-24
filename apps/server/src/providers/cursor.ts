@@ -136,6 +136,15 @@ export function cursorUsageLimit(error: unknown): boolean {
   return name === 'RateLimitError' || status === 429 || (typeof code === 'string' && USAGE_LIMIT_CODE.test(code))
 }
 
+/** When a limit lifts, from what the SDK read of the server's own headers; undefined leaves it to the message. */
+function cursorResetsAt(error: unknown, now = Date.now()): number | undefined {
+  const { rateLimit, retryAfterMs } = (error ?? {}) as { rateLimit?: { reset?: unknown }; retryAfterMs?: unknown }
+  // The window's reset is in seconds since the epoch.
+  const reset = typeof rateLimit?.reset === 'number' ? rateLimit.reset * 1000 : NaN
+  if (reset > now) return reset
+  return typeof retryAfterMs === 'number' && retryAfterMs > 0 ? now + retryAfterMs : undefined
+}
+
 /** The agent is gone from Cursor's store, so resuming cannot work and the thread starts a new one. */
 const agentMissing = (error: unknown) =>
   (error as { name?: unknown })?.name === 'AgentNotFoundError' ||
@@ -573,7 +582,10 @@ export class CursorSession implements AgentRunner {
         ? null
         : classifyLimit(reply, { provider: 'cursor', channel: 'reply', toolCalls: this.tools })
     if (match?.confidence === 'high')
-      this.emit({ kind: 'usage', readings: [limitedReading(this.settings, failed ?? reply)] })
+      this.emit({
+        kind: 'usage',
+        readings: [limitedReading(this.settings, failed ?? reply, Date.now(), cursorResetsAt(thrownError))],
+      })
     const tokens = this.tokens ?? cursorTurnTokens(result?.usage)
     const goal = this.goalRun
     this.goalRun = undefined

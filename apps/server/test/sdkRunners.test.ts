@@ -328,6 +328,32 @@ describe('Cursor SDK runner', () => {
     expect(events.some((e) => e.kind === 'usage')).toBe(true)
   })
 
+  it('reads a used-up allowance as a limit, with its reset time when Grok Build gives one', async () => {
+    const reset = Math.floor(Date.now() / 1000) + 7200
+    const spent = (fields: object) =>
+      Object.assign(new Error("You've hit your free usage limit. Upgrade to Pro for more."), { status: 429, ...fields })
+    for (const [error, expected] of [
+      [spent({ rateLimit: { reset } }), reset * 1000],
+      [spent({ retryAfterMs: 3_600_000 }), expect.any(Number)],
+      [spent({}), undefined],
+    ] as const) {
+      const limits: unknown[] = []
+      const events: AgentEvent[] = []
+      const agent = { agentId: 'agent-1', close: () => {}, send: () => Promise.reject(error) }
+      await new CursorSession(
+        scope,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'cursor' },
+        (e, limit) => (events.push(e), limit && limits.push(limit)),
+        false,
+        { Agent: { create: async () => agent }, Cursor: {} } as any,
+      ).start('hi', null)
+      const usage = events.find((e) => e.kind === 'usage') as { readings: { status: string; resetsAt?: number }[] }
+      expect(usage.readings[0]).toMatchObject({ status: 'limited', usedPercent: 100 })
+      expect(usage.readings[0]!.resetsAt).toEqual(expected)
+      expect(limits).toEqual([true])
+    }
+  })
+
   const session = (agent: Record<string, unknown>, open: () => Promise<void> = async () => {}, access = 'full') => {
     const events: AgentEvent[] = []
     const opened = { agentId: 'agent-1', close: vi.fn(), ...agent }
