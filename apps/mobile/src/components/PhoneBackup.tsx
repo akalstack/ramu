@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import * as Device from 'expo-device'
 import { ACCOUNT_LIMITS } from '@ramu/shared/account'
 import { autoBackup, backUpPhone } from '../runtime/account'
+import { thisDeviceName } from '../runtime/deviceOs'
 import { secureRandom } from '../runtime/secureRandom'
 import { useStore } from '../runtime/store'
 import { useTheme } from '../theme'
@@ -40,7 +40,7 @@ export function PhoneBackup() {
             selectedTheme: theme.themes.some((entry) => entry.id === theme.theme.id) ? theme.theme.id : null,
             layout: Object.fromEntries(layout),
           },
-          Device.deviceName || Device.modelName || 'Ramu phone',
+          thisDeviceName(),
           random,
         )
         last.current = { fingerprint, at: Date.now() }

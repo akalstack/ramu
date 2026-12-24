@@ -1273,7 +1273,7 @@ export default function PullRequestScreen() {
                 />
               ) : null}
               {!online ? (
-                <PullRequestNote>{say('Showing what this phone last read of this pull request.')}</PullRequestNote>
+                <PullRequestNote>{say('Showing what this device last read of this pull request.')}</PullRequestNote>
               ) : null}
               {outside && open ? (
                 <PullRequestNote icon={FolderGit2}>

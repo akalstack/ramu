@@ -25,6 +25,8 @@ afterEach(async () => {
   for (const close of cleanup.splice(0)) await close()
 })
 
+const PAGE = 'https://app.example'
+
 async function fixture(discoverable = true, tunneled = false) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-pairing-'))
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
@@ -34,7 +36,7 @@ async function fixture(discoverable = true, tunneled = false) {
     devices,
     hostId: 'host-1',
     pairing,
-    browserOrigins: [],
+    browserOrigins: [PAGE],
     ...(tunneled ? { peer: () => ({ address: '192.168.1.23', tunneled: true }) } : {}),
   })
   const server: Server = createServer(async (req, res) => {
@@ -51,10 +53,10 @@ async function fixture(discoverable = true, tunneled = false) {
       }),
   )
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
-  const post = async (path: string, body: unknown, signal?: AbortSignal) => {
+  const post = async (path: string, body: unknown, signal?: AbortSignal, origin?: string) => {
     const response = await fetch(base + path, {
       method: 'POST',
-      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
+      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION), ...(origin ? { Origin: origin } : {}) },
       body: JSON.stringify(body),
       signal,
     })
@@ -70,6 +72,9 @@ it('refuses pairing requests that arrive through the public address, so nobody o
   const response = await post(PAIR_REQUEST_PATH, { name: 'Not nearby', commit: pairCommit(keys.publicKey) })
   expect(response.status).toBe(401)
   expect(response.body.error).toMatch(/nearby/)
+  // Anyone can name the browser page's origin, so it opens nothing.
+  const ask = { name: 'Safari on iOS', commit: pairCommit(keys.publicKey) }
+  expect((await post(PAIR_REQUEST_PATH, ask, undefined, PAGE)).status).toBe(401)
   expect(pairing.list()).toEqual([])
 })
 

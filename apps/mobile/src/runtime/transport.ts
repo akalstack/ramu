@@ -78,7 +78,7 @@ export function registerSocketProvider(
  * platform, which holds the key.
  */
 export interface RequestProof {
-  sign(token: string): string | null
+  sign(token: string): string | null | Promise<string>
   sync(address: string): Promise<void>
 }
 let requestProof: RequestProof | null = null
@@ -173,8 +173,8 @@ export class HostClient {
         resolve(known)
       }, 8000)
     })
-    const ask = () => {
-      const proof = requestProof?.sign(this.token)
+    const ask = async () => {
+      const proof = await requestProof?.sign(this.token)
       return this.fetcher(`${this.address}/session`, {
         headers: {
           Authorization: `Bearer ${this.token}`,

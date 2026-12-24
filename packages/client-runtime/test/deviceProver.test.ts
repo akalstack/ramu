@@ -16,13 +16,15 @@ it('signs with its own clock until a host shows that clock is wrong, then with t
     asked.push(url)
     return new Response('{}', { headers: { date: new Date(host).toUTCString() } })
   }) as typeof fetch)
-  expect(verifyProof(key.publicKey, token, 'socket', prover.header(token, 'socket'), host)).toEqual({
+  expect(verifyProof(key.publicKey, token, 'socket', await prover.header(token, 'socket'), host)).toEqual({
     ok: false,
     reason: 'stale',
   })
   await prover.sync('ws://10.0.0.2:7788/socket')
   expect(asked).toEqual(['http://10.0.0.2:7788/health'])
-  expect(verifyProof(key.publicKey, token, 'socket', prover.header(token, 'socket'), host)).toMatchObject({ ok: true })
+  expect(verifyProof(key.publicKey, token, 'socket', await prover.header(token, 'socket'), host)).toMatchObject({
+    ok: true,
+  })
   // Asked again at once, it does not ask the host again.
   await prover.sync('http://10.0.0.2:7788')
   expect(asked).toHaveLength(1)
@@ -39,11 +41,11 @@ it('keeps its own clock when the host’s is close or cannot be read', async () 
   let now = at
   const prover = new DeviceProver(key, random, () => now, (() => answer()) as typeof fetch)
   await prover.sync('http://host:7788')
-  expect(prover.header(token, 'renew').split('.')[1]).toBe(String(at))
+  expect((await prover.header(token, 'renew')).split('.')[1]).toBe(String(at))
   answer = async () => {
     throw new Error('offline')
   }
   now += 60_000
   await prover.sync('http://host:7788')
-  expect(prover.header(token, 'renew').split('.')[1]).toBe(String(now))
+  expect((await prover.header(token, 'renew')).split('.')[1]).toBe(String(now))
 })

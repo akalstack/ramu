@@ -1,0 +1,17 @@
+{
+  // ramu.akalstack.com: Ramu in a browser, the build in ../dist/browser served as static files. It has no Worker script, no
+  // storage and no logs of its own, so there is nothing here that could hold a person's data.
+  // Deploy with `build:browser` and then `publish:browser` of @ramu/mobile.
+  "name": "ramu-app",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../dist/browser",
+    // The page's own addresses (/pair, /chat/…) all open index.html; files keep their exact names.
+    "not_found_handling": "single-page-application",
+    "html_handling": "none",
+  },
+  // Cloudflare creates the DNS record and HTTPS certificate for it.
+  "routes": [{ "pattern": "ramu.akalstack.com", "custom_domain": true }],
+}

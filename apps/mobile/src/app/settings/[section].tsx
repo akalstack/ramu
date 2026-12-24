@@ -129,7 +129,7 @@ function AppearancePage() {
         <Divider inset={space.l} />
         <ChoiceRow
           title={say('Language')}
-          help={say('Only changes this phone. Each computer keeps its own language.')}
+          help={say('Only changes this device. Each computer keeps its own language.')}
           value={language}
           onChange={(value) => setLanguage(value as Language)}
           // Each language by its own name.
@@ -149,13 +149,17 @@ function AppearancePage() {
           value={threadCostShown(drafts[THREAD_COST_KEY])}
           onChange={(on) => setDraft(THREAD_COST_KEY, on ? '' : THREAD_COST_HIDDEN)}
         />
-        <Divider inset={space.l} />
-        <ToggleRow
-          title={say('Haptic feedback')}
-          help={say('A light tap when you switch tabs, pick an option or copy text.')}
-          value={drafts.haptics !== 'off'}
-          onChange={(on) => setDraft('haptics', on ? '' : 'off')}
-        />
+        {Platform.OS !== 'web' ? (
+          <>
+            <Divider inset={space.l} />
+            <ToggleRow
+              title={say('Haptic feedback')}
+              help={say('A light tap when you switch tabs, pick an option or copy text.')}
+              value={drafts.haptics !== 'off'}
+              onChange={(on) => setDraft('haptics', on ? '' : 'off')}
+            />
+          </>
+        ) : null}
       </Card>
       <VoiceSettings />
     </>
@@ -270,7 +274,7 @@ function Notifications({
   return (
     <>
       <HostGroups section="notifications" host={host} name={name} locked={locked} withPanels />
-      <SectionLabel>{say('This phone')}</SectionLabel>
+      <SectionLabel>{say('This device')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <ToggleRow
           title={say('Background alerts')}
@@ -317,7 +321,7 @@ function Computers() {
   // An older host is what usually explains a missing feature or fix, so the row says so.
   const hostVersionText = (version: string) =>
     newerVersion(phone, version)
-      ? say('Ramu {0}, older than this phone', { 0: version })
+      ? say('Ramu {0}, older than this device', { 0: version })
       : say('Ramu {0}', { 0: version })
   return (
     <>
@@ -531,14 +535,14 @@ function About() {
       help: 'Opens an issue with this version filled in.',
       url: `${REPO}/issues/new?${new URLSearchParams({
         template: 'bug_report.yml',
-        environment: `Ramu ${version} on ${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${String(Platform.Version)}`,
+        environment: `Ramu ${version} on ${Platform.OS === 'web' ? 'a browser' : `${Platform.OS === 'ios' ? 'iOS' : 'Android'} ${String(Platform.Version)}`}`,
       })}`,
     },
     { title: 'Source code', help: 'Ramu is open source, under the MIT License.', url: REPO },
   ]
   return (
     <>
-      <SectionLabel>{say('This phone')}</SectionLabel>
+      <SectionLabel>{say('This device')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <Row>
           <T style={{ flex: 1 }}>{say('Version')}</T>

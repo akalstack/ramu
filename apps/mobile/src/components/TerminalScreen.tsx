@@ -512,7 +512,7 @@ export function TerminalScreen({
               </T>
               <T size={font.control} style={{ color: '#a1a1a8', textAlign: 'center', lineHeight: 20 }}>
                 {computer?.access === 'viewer'
-                  ? say('This phone has view-only access to this host.')
+                  ? say('This device has view-only access to this host.')
                   : connected
                     ? say('Open a session to run commands in this workspace.')
                     : say('Reconnect to this host to open a terminal.')}
