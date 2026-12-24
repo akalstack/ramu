@@ -15,22 +15,29 @@ import { ipcQueryKeyOn } from '../dataQueries'
 import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
+import { cn } from 'cn'
+import { conversationWithWrites, isSendingComment, writePlace } from '@ramu/shared/shownWrites'
+import { changeKept, useKeptState } from '../lib/folds'
+import { shownWrites, useShownWrites } from './shownWrites'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { CommentSourceTag } from './ReviewThread'
 
 /** One action the person takes on a pull request, through the same server call an agent's card posts with. */
-export function usePullRequestWrite(taskId: string, repoId: string, url: string, onDone: () => void) {
-  const { invoke } = useHost()
+function usePullRequestWrite(taskId: string, repoId: string, url: string, onDone: () => Promise<unknown>) {
+  const { invoke, id } = useHost()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Shows at once; one the service refuses goes away again and says why. */
   const write = async (change: PullRequestWrite) => {
+    const hide = shownWrites.show(writePlace(id, url), change)
     setBusy(true)
     setError(null)
     try {
       await invoke('forge.pullRequestWrite', taskId, repoId, url, change)
-      onDone()
+      void onDone().finally(hide)
       return true
     } catch (e) {
+      hide()
       setError(errorText(e))
       return false
     } finally {
@@ -73,12 +80,15 @@ export function PullRequestConversation({
   url,
   service,
   open,
+  viewer,
 }: {
   taskId: string
   repoId: string
   url: string
   service: ForgeService
   open: boolean
+  /** The account in use, which a comment shows as while it is on its way. */
+  viewer: string | null
 }) {
   const host = useHost()
   const call = queryInvokerFor(host.id)
@@ -88,17 +98,40 @@ export function PullRequestConversation({
     ...keptPullRequestRead(host.id, 'forge.pullRequestConversation', taskId, repoId, url),
   })
   const { refetch } = comments
-  const { write, busy, error } = usePullRequestWrite(taskId, repoId, url, () => void refetch())
-  const [draft, setDraft] = useState('')
+  const { write, busy, error } = usePullRequestWrite(taskId, repoId, url, () => refetch())
+  const draftKey = `pull-request-comment:${url}`
+  const [draft, setDraft] = useKeptState(draftKey, '')
+  const send = async () => {
+    setDraft('')
+    if (await write({ kind: 'comment', body: draft })) return
+    // The words come back, before anything typed since; also when the pull request was left meanwhile.
+    const restore = (now: string) => (now.trim() ? `${draft}\n\n${now}` : draft)
+    changeKept(draftKey, '', restore)
+    setDraft(restore)
+  }
+  const shown = useShownWrites()
+  const listed = comments.data && conversationWithWrites(comments.data, shown, writePlace(host.id, url), viewer)
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
+  const edit = async (change: { id: string; body: string }) => {
+    setEditing(null)
+    // A refused edit opens again with its words.
+    if (!(await write({ kind: 'edit-comment', commentId: change.id, body: change.body })))
+      setEditing((now) => now ?? change)
+  }
 
   return (
     <section className="flex flex-col gap-2">
       <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Comments')}</h3>
       {comments.isPending && <LoadingLine />}
       {comments.isError && <p className="m-0 text-caption text-bad">{errorText(comments.error)}</p>}
-      {comments.data?.map((comment) => (
-        <article key={comment.id} className="flex flex-col gap-1 rounded-(--radius-m) bg-fill p-3">
+      {listed?.map((comment) => (
+        <article
+          key={comment.id}
+          className={cn(
+            'flex flex-col gap-1 rounded-(--radius-m) bg-fill p-3',
+            isSendingComment(comment) && 'opacity-70',
+          )}
+        >
           <div className="flex min-w-0 items-center gap-1.5 text-control">
             <span className="min-w-0 truncate font-medium" title={comment.author ?? undefined}>
               {comment.author ?? t('Someone')}
@@ -106,7 +139,8 @@ export function PullRequestConversation({
             {comment.bot && <Pill size="caption">{t('bot')}</Pill>}
             <CommentSourceTag comment={comment} />
             <span className="ml-auto flex flex-none items-center gap-0.5">
-              {supportsPullRequest(service, 'reactions') && (
+              {isSendingComment(comment) && <span className="text-caption text-(--text-3)">{t('Posting…')}</span>}
+              {!isSendingComment(comment) && supportsPullRequest(service, 'reactions') && (
                 <ReactionMenu
                   service={service}
                   disabled={busy}
@@ -151,15 +185,7 @@ export function PullRequestConversation({
                 <Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>
                   {t('Cancel')}
                 </Button>
-                <Button
-                  variant="default"
-                  disabled={busy || !editing.body.trim()}
-                  onClick={() =>
-                    void write({ kind: 'edit-comment', commentId: comment.id, body: editing.body }).then(
-                      (done) => done && setEditing(null),
-                    )
-                  }
-                >
+                <Button variant="default" disabled={busy || !editing.body.trim()} onClick={() => void edit(editing)}>
                   {t('Save')}
                 </Button>
               </div>
@@ -182,7 +208,7 @@ export function PullRequestConversation({
             <Button
               variant={draft.trim() ? 'default' : 'secondary'}
               disabled={busy || !draft.trim()}
-              onClick={() => void write({ kind: 'comment', body: draft }).then((done) => done && setDraft(''))}
+              onClick={() => void send()}
             >
               {t('Comment')}
             </Button>

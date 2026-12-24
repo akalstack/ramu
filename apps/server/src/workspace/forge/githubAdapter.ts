@@ -15,6 +15,7 @@ registerForgeAdapter({
   mergedPullRequest: pulls.mergedPullRequest,
   pullRequestBody: view.pullRequestBody,
   pullRequestFiles: pulls.pullRequestFiles,
+  filesNameHead: true,
   pullRequestTimeline: view.pullRequestTimeline,
   reviewThreads: view.reviewThreads,
   replyToThread: pulls.replyToThread,

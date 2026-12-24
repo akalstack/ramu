@@ -3,6 +3,7 @@ import { Pill } from '@/components/tone'
 import { ChevronDown, ChevronRight, FileText, Pencil, Sparkles, Trash2 } from '@/icons'
 import { supportsPullRequest, threadStatusChoices } from '@ramu/shared/pullRequestSupport'
 import { ownComment } from '@ramu/shared/pullRequestThreadWrites'
+import { isSendingComment } from '@ramu/shared/shownWrites'
 import type { ForgeService, PullRequestComment, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/desktop-input'
@@ -160,6 +161,12 @@ export function ReviewThread({
       </span>
     )
   }
+  const saveEdit = async (edited: { id: string; body: string }) => {
+    setEditing(null)
+    // A refused edit opens again with its words.
+    if (!(await change({ kind: 'edit-comment', commentId: edited.id, body: edited.body })))
+      setEditing((now) => now ?? edited)
+  }
   const editorFor = (comment: PullRequestComment) =>
     editing?.id === comment.id ? (
       <div className="flex flex-col gap-1.5">
@@ -177,11 +184,7 @@ export function ReviewThread({
           <Button
             variant="default"
             disabled={changing || !editing.body.trim() || editing.body === comment.body}
-            onClick={() =>
-              void change({ kind: 'edit-comment', commentId: comment.id, body: editing.body }).then(
-                (done) => done && setEditing(null),
-              )
-            }
+            onClick={() => void saveEdit(editing)}
           >
             {t('Save')}
           </Button>
@@ -256,9 +259,11 @@ export function ReviewThread({
               ))}
             </div>
           )}
-          {onWrite && (
+          {onWrite && !isSendingComment(thread) && (
             <div className="pl-[18px]">
               <ThreadReply
+                key={thread.id}
+                threadId={thread.id}
                 resolved={thread.resolved}
                 resolvable={thread.resolvable}
                 onReply={(body) => onWrite({ kind: 'reply', threadId: thread.id, body })}

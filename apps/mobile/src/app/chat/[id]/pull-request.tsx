@@ -1,7 +1,16 @@
 import { ForgeProblemNote } from '../../../components/ForgeProblemNote'
 import { Spinner } from '../../../components/Spinner'
 import { draftsReady } from '@ramu/shared/pullRequestRoles'
-import { ownComment, threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
+import { ownComment, threadWrite } from '@ramu/shared/pullRequestThreadWrites'
+import {
+  isSendingComment,
+  pullRequestWithWrites,
+  readHasWrite,
+  threadsWithWrites,
+  untilListed,
+  writePlace,
+} from '@ramu/shared/shownWrites'
+import { shownWrites, useShownWrites } from '../../../runtime/shownWrites'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { openLinkMenu, PULL_REQUEST_LINKS_DRAFT } from '../../../runtime/linkMenu'
@@ -258,12 +267,18 @@ export default function PullRequestScreen() {
     const read = pullRequestCopy.read
     const open = read(computerId, 'forge.pullRequests', taskId, repoId, false, false)
     const inOpen = open?.pullRequests.find((entry) => entry.url === url)
-    const list = inOpen ? open : read(computerId, 'forge.pullRequests', taskId, repoId, true, false)
-    const found = inOpen ?? list?.pullRequests.find((entry) => entry.url === url)
-    if (!list || !found) return null
+    const own = inOpen ? open : read(computerId, 'forge.pullRequests', taskId, repoId, true, false)
+    const lists = [
+      own,
+      // The list it was opened from already has it, so its header is here while its repository's own list is read.
+      ...[false, true].map((closed) =>
+        read(computerId, 'forge.allPullRequests', closed, false)?.find((entry) => entry.repoId === repoId),
+      ),
+    ]
+    const list = lists.find((entry) => entry?.pullRequests.some((pull) => pull.url === url)) ?? null
     return {
       list,
-      pr: found,
+      pr: list?.pullRequests.find((entry) => entry.url === url) ?? null,
       batch: read(computerId, 'forge.drafts', url) ?? null,
       threads: read(computerId, 'forge.reviewThreads', taskId, repoId, url) ?? null,
       description: read(computerId, 'forge.pullRequestDescription', taskId, repoId, url) ?? null,
@@ -272,9 +287,15 @@ export default function PullRequestScreen() {
     }
   })
   const [list, setList] = useState<PullRequestList | null>(kept?.list ?? null)
-  const [pr, setPr] = useState<PullRequestSummary | null>(kept?.pr ?? null)
+  const [readPr, setPr] = useState<PullRequestSummary | null>(kept?.pr ?? null)
   const [batch, setBatch] = useState<PullRequestDraftBatch | null>(kept?.batch ?? null)
-  const [threads, setThreads] = useState<PullRequestThread[] | null>(kept?.threads ?? null)
+  const [readThreads, setThreads] = useState<PullRequestThread[] | null>(kept?.threads ?? null)
+  // What was just done here shows at once, over what was last read.
+  const overlaid = writePlace(computerId, url)
+  const shownWritesNow = useShownWrites()
+  const pr = readPr && pullRequestWithWrites(readPr, shownWritesNow, overlaid)
+  const viewer = list?.viewer ?? null
+  const threads = readThreads && threadsWithWrites(readThreads, shownWritesNow, overlaid, viewer)
   const [threadsError, setThreadsError] = useState<string | null>(null)
   const [description, setDescription] = useState<string | null>(kept?.description ?? null)
   const [files, setFiles] = useState<FilesRead | null>(kept?.files ?? null)
@@ -286,7 +307,7 @@ export default function PullRequestScreen() {
   }, [tab])
   const [timeline, setTimeline] = useState<PullRequestTimelineEvent[] | null>(kept?.timeline ?? null)
   // Kept data shows at once; only a pull request this phone never read waits on the spinner.
-  const [loaded, setLoaded] = useState(!!kept)
+  const [loaded, setLoaded] = useState(!!kept?.pr)
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -340,72 +361,71 @@ export default function PullRequestScreen() {
   const [choosingHost, setChoosingHost] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
 
+  // Only the newest read shows; one it replaced may answer later with what was true before.
+  const turn = useRef(0)
+  /** Reads every part of the pull request at once, each shown when it arrives; gives back its repository's open list. */
   const read = useCallback(
-    async (force: boolean) => {
-      if (!computerId || !taskId) return
+    async (force: boolean): Promise<PullRequestList | null> => {
+      if (!computerId || !taskId) return null
+      const mine = ++turn.current
+      const now = () => mine === turn.current
+      const keep = pullRequestCopy.keep
+      const part = <T,>(ask: Promise<T>, show: (value: T) => void, failed: (error: unknown) => void = () => {}) =>
+        ask.then(
+          (value) => now() && show(value),
+          (e: unknown) => now() && failed(e),
+        )
+      // A part that cannot be read keeps what was shown; the threads say why.
+      const parts = [
+        part(store.invoke(computerId, 'forge.drafts', url), (value) => {
+          keep(computerId, 'forge.drafts', value, url)
+          setBatch(value)
+        }),
+        part(
+          store.invoke(computerId, 'forge.reviewThreads', taskId, repoId, url),
+          (value) => {
+            keep(computerId, 'forge.reviewThreads', value, taskId, repoId, url)
+            setThreadsError(null)
+            setThreads(value)
+          },
+          (e) => setThreadsError(message(e)),
+        ),
+        part(store.invoke(computerId, 'forge.pullRequestDescription', taskId, repoId, url), (value) => {
+          keep(computerId, 'forge.pullRequestDescription', value, taskId, repoId, url)
+          setDescription(value)
+        }),
+        part(store.invoke(computerId, 'forge.pullRequestTimeline', taskId, repoId, url), (value) => {
+          keep(computerId, 'forge.pullRequestTimeline', value, taskId, repoId, url)
+          setTimeline(value)
+        }),
+      ]
+      void reads.offer().catch(() => {})
+      const listed = async (closed: boolean) => {
+        const ask = (skipCache: boolean) =>
+          store.invoke(computerId, 'forge.pullRequests', taskId, repoId, closed, skipCache)
+        // When the service cannot answer a forced read, the host's kept list still shows.
+        const next = force ? await ask(true).catch(() => ask(false)) : await ask(false)
+        keep(computerId, 'forge.pullRequests', next, taskId, repoId, closed, false)
+        return next
+      }
+      const has = (list: PullRequestList) => list.pullRequests.find((entry) => entry.url === url)
       try {
-        const keep = pullRequestCopy.keep
-        // A forced read's answer is the list itself, read once; when the service cannot answer, the host's kept list
-        // still shows.
-        const listed = () => store.invoke(computerId, 'forge.pullRequests', taskId, repoId, false, false)
-        let next = force
-          ? await store.invoke(computerId, 'forge.pullRequests', taskId, repoId, false, true).catch(listed)
-          : await listed()
-        keep(computerId, 'forge.pullRequests', next, taskId, repoId, false, false)
-        let found = next.pullRequests.find((entry) => entry.url === url)
+        const open = await listed(false)
         // Merged and closed ones are only in the longer list.
-        if (!found) {
-          next = await store.invoke(computerId, 'forge.pullRequests', taskId, repoId, true, force)
-          keep(computerId, 'forge.pullRequests', next, taskId, repoId, true, false)
-          found = next.pullRequests.find((entry) => entry.url === url)
+        const next = has(open) ? open : await listed(true)
+        if (now()) {
+          setList(next)
+          setPr(has(next) ?? null)
+          setError(null)
+          setLoaded(true)
         }
-        setList(next)
-        setPr(found ?? null)
-        setError(null)
-        const [drafts, open] = await Promise.all([
-          store.invoke(computerId, 'forge.drafts', url).catch(() => null),
-          found
-            ? store.invoke(computerId, 'forge.reviewThreads', taskId, repoId, url).then(
-                (value) => {
-                  setThreadsError(null)
-                  keep(computerId, 'forge.reviewThreads', value, taskId, repoId, url)
-                  return value
-                },
-                (e: unknown) => {
-                  setThreadsError(message(e))
-                  return null
-                },
-              )
-            : Promise.resolve(null),
-        ])
-        if (drafts) keep(computerId, 'forge.drafts', drafts, url)
-        setBatch(drafts)
-        // A thread read that failed keeps what was shown; its error says why.
-        if (open || !found) setThreads(open)
-        // The description is extra: a host that cannot read it still shows everything else.
-        if (found)
-          void store.invoke(computerId, 'forge.pullRequestDescription', taskId, repoId, url).then(
-            (value) => {
-              keep(computerId, 'forge.pullRequestDescription', value, taskId, repoId, url)
-              setDescription(value)
-            },
-            () => setDescription(null),
-          )
-        if (found)
-          void store.invoke(computerId, 'forge.pullRequestTimeline', taskId, repoId, url).then(
-            (value) => {
-              keep(computerId, 'forge.pullRequestTimeline', value, taskId, repoId, url)
-              setTimeline(value)
-            },
-            () => setTimeline(null),
-          )
-        if (found)
-          // A failed read keeps the diff being reviewed.
-          void reads.offer().catch(() => {})
+        await Promise.all(parts)
+        return open
       } catch (e) {
-        setError(message(e))
+        if (now()) setError(message(e))
+        return null
       } finally {
-        setLoaded(true)
+        if (now()) setLoaded(true)
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
@@ -542,18 +562,23 @@ export default function PullRequestScreen() {
     setBusy(label)
     setError(null)
     // A write on the pull request shows at once; the service refusing it puts back what was shown.
-    const before = pr
-    if (typeof changes === 'object' && before) setPr(withPullRequestWrite(before, changes))
+    const hide = typeof changes === 'object' ? shownWrites.show(overlaid, changes) : null
     try {
       await work()
       // Starting or briefing a thread changes nothing on the service, and the screen moves to that thread. A write
       // already shows; the host cleared its cache for it, so the read behind it needs no force.
       if (changes === 'pull-request') await read(true)
-      else if (typeof changes === 'object') void read(false)
+      // It stays shown until the service's list has it, which can take some seconds longer than the write itself.
+      else if (typeof changes === 'object')
+        void untilListed(async (again) => {
+          const next = await read(again)
+          const row = next?.pullRequests.find((entry) => entry.url === url)
+          return !!next && readHasWrite(row, changes)
+        }).finally(() => hide?.())
       setRevision((value) => value + 1)
       return true
     } catch (e) {
-      if (typeof changes === 'object') setPr(before)
+      hide?.()
       setError(message(e))
       return false
     } finally {
@@ -574,27 +599,27 @@ export default function PullRequestScreen() {
     const send = () => store.invoke(computerId, 'forge.pullRequestWrite', taskId, repoId, url, change)
     if (!threadWrite(change)) return run(label, send, change)
     if (!canWrite) return false
-    setBusy(label)
     setError(null)
-    const before = threads
-    if (before) setThreads(withThreadWrite(before, change))
+    const hide = shownWrites.show(overlaid, change)
     try {
       await send()
     } catch (e) {
-      if (before) setThreads(before)
+      hide()
       setError(message(e))
       return false
-    } finally {
-      setBusy(null)
     }
-    void store.invoke(computerId, 'forge.reviewThreads', taskId, repoId, url).then(
-      (value) => {
-        pullRequestCopy.keep(computerId, 'forge.reviewThreads', value, taskId, repoId, url)
-        setThreads(value)
-        setThreadsError(null)
-      },
-      () => {},
-    )
+    // It stays shown until the threads read after it are here.
+    void store
+      .invoke(computerId, 'forge.reviewThreads', taskId, repoId, url)
+      .then(
+        (value) => {
+          pullRequestCopy.keep(computerId, 'forge.reviewThreads', value, taskId, repoId, url)
+          setThreads(value)
+          setThreadsError(null)
+        },
+        () => {},
+      )
+      .finally(hide)
     if (change.kind === 'reply' || change.kind === 'replies')
       void store.invoke(computerId, 'forge.drafts', url).then(
         (drafts) => {
@@ -754,8 +779,7 @@ export default function PullRequestScreen() {
     setReviewError(null)
     const sent = reviewToSend(body, pending)
     // The review shows as given at once, so the screen stops saying it is owed; a refusal puts back what was shown.
-    const before = pr
-    if (before) setPr(withPullRequestWrite(before, { kind: 'review', verdict, body: sent.body, comments: [] }))
+    const hide = shownWrites.show(overlaid, { kind: 'review', verdict, body: sent.body, comments: [] })
     try {
       await store.invoke(computerId, 'forge.submitReview', taskId, repoId, url, {
         verdict,
@@ -764,10 +788,10 @@ export default function PullRequestScreen() {
       })
       setPending(() => [])
       setFinishing(false)
-      await read(true)
+      void read(true).finally(hide)
       setRevision((value) => value + 1)
     } catch (e) {
-      setPr(before)
+      hide()
       // The sheet stays open on its error, keeping the summary and line comments.
       setReviewError(message(e))
     } finally {
@@ -1499,6 +1523,7 @@ export default function PullRequestScreen() {
                     service={service}
                     canWrite={canWrite}
                     open={open}
+                    viewer={viewer}
                     revision={revision}
                   />
 
@@ -1681,8 +1706,9 @@ export default function PullRequestScreen() {
                               ) : null}
                             </View>
                           ))}
-                          {canWrite && open ? (
+                          {canWrite && open && !isSendingComment(entry) ? (
                             <ThreadReply
+                              draftKey={`thread-reply:${computerId}:${entry.id}`}
                               resolved={entry.resolved}
                               resolvable={entry.resolvable}
                               disabled={!!busy}

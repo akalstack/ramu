@@ -30,7 +30,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { forgeAdapter, type CiRun, type InvolvedPullRequest } from './forge/adapter'
+import { forgeAdapter, type CiRun, type InvolvedPullRequest, type ListOptions } from './forge/adapter'
 import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
 import { problemSentence } from './forge/problems'
@@ -177,7 +177,7 @@ export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Pr
   const adapter = await adapterFor(cwd)
   return adapter.hasConflicts ? adapter.hasConflicts(cwd, pr.url) : false
 }
-export const listPullRequests = async (cwd: string, options: { includeClosed: boolean }) =>
+export const listPullRequests = async (cwd: string, options: ListOptions) =>
   (await adapterFor(cwd)).listPullRequests(cwd, options)
 /** The pull requests after a list's cursor; `elsewhere` (`owner/repo`) reads another GitHub repository. */
 export const pullRequestPage = async (cwd: string, cursor: ListCursor, elsewhere?: string) =>
@@ -190,8 +190,8 @@ export const pullRequestTimeline = async (cwd: string, url: string) =>
   (await adapterFor(cwd)).pullRequestTimeline(cwd, url)
 /**
  * The files a pull request changes, with the head commit they were read at, or null where its service is not supported
- * yet. The head is read first: a push landing between the two reads leaves the files newer than the head they name,
- * never older, so the reviewer is offered the push again instead of approving a head they did not see.
+ * yet. Where the files do not name their head it is read first: a push landing between the two reads leaves the files
+ * newer than the head they name, never older, so the reviewer is offered the push again instead of approving a head they did not see.
  */
 export const pullRequestFiles = async (
   cwd: string,
@@ -199,6 +199,10 @@ export const pullRequestFiles = async (
 ): Promise<{ files: PullRequestFile[]; more: boolean; head?: string } | null> => {
   const adapter = await adapterFor(cwd)
   if (!adapter.pullRequestFiles) return null
+  if (adapter.filesNameHead) {
+    const read = await adapter.pullRequestFiles(cwd, url)
+    if (read.head) return read
+  }
   const head = (await pullRequestStatus(cwd, url, true).catch(() => null))?.pullRequest?.headCommit
   const read = await adapter.pullRequestFiles(cwd, url)
   return head ? { ...read, head } : read

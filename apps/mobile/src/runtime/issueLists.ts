@@ -1,4 +1,5 @@
 import type { IssueList, IssueState } from '@ramu/shared/issues'
+import { settledIssueList } from '@ramu/shared/listParts'
 import { keptReadKey, keptReads, type KeptStore } from '@ramu/shared/keptReads'
 
 export type IssueListState = IssueState | 'all'
@@ -47,12 +48,16 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
     available: (hosts: readonly string[]) => hosts.some((host) => get(host, 'open')?.available === true),
     /**
      * Reads these hosts again, keeping each list until its answer replaces it; a failed read keeps it too. Reads
-     * already under way are shared. `due` reads even a list read moments ago, as Load more does.
+     * already under way are shared. `ask` may show the list as it arrives. `due` reads even a list read moments ago, as Load more does.
      */
     read(
       hosts: readonly string[],
       state: IssueListState,
-      ask: (host: string, force: boolean) => Promise<IssueList>,
+      ask: (
+        host: string,
+        force: boolean,
+        arriving: { kept: IssueList | undefined; show: (list: IssueList) => void },
+      ) => Promise<IssueList>,
       force = false,
       due = false,
     ): Promise<void> {
@@ -63,13 +68,21 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
           if (running) return running
           if (!force && !due && now() - (readAt.get(key) ?? -Infinity) < FRESH) return undefined
           readAt.set(key, now())
-          const done = ask(host, force)
+          const show = (list: IssueList) => {
+            shown.set(key, list)
+            changed()
+          }
+          const done = ask(host, force, { kept: get(host, state), show })
             .then(
               (list) => {
                 shown.set(key, list)
                 keptOn(host).write(readKey(state), list)
               },
-              () => {},
+              () => {
+                // What arrived before it stopped stays, no longer said to be on its way.
+                const list = shown.get(key)
+                if (list) shown.set(key, settledIssueList(list))
+              },
             )
             .finally(() => {
               reading.delete(key)

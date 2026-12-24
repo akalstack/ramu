@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PullRequestSummary, RepositoryBinding, Task } from '@ramu/shared/types'
+import type { PullRequestListsPart, PullRequestSummary, RepositoryBinding, Task } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
@@ -266,15 +266,48 @@ describe('pull requests on thread rows', () => {
     expect(listPullRequests).toHaveBeenCalledTimes(2)
   })
 
-  it('answers the open and closed views and simultaneous asks from one read until it is stale', async () => {
-    await Promise.all([
-      index.list('/repo', 'repo', { includeClosed: false, force: false }),
-      index.list('/repo', 'repo', { includeClosed: true, force: false }),
-    ])
-    await index.list('/repo', 'repo', { includeClosed: true, force: false })
-    expect(listPullRequests).toHaveBeenCalledTimes(1)
-    await index.list('/repo', 'repo', { includeClosed: true, force: true })
+  it('reads only the open ones for the open view, and answers both views from a read that has the closed ones', async () => {
+    const ask = (includeClosed: boolean, force = false) => index.list('/repo', 'repo', { includeClosed, force })
+    await Promise.all([ask(false), ask(false)])
+    expect(vi.mocked(listPullRequests).mock.calls.map(([, options]) => options.includeClosed)).toEqual([false])
+    await Promise.all([ask(true), ask(true), ask(false)])
+    await ask(true)
     expect(listPullRequests).toHaveBeenCalledTimes(2)
+    await ask(true, true)
+    expect(listPullRequests).toHaveBeenCalledTimes(3)
+  })
+
+  it('reads how a thread’s pull request ended once it leaves the open list', async () => {
+    await at(0)
+    vi.mocked(listPullRequests).mockImplementation(async (_cwd, { includeClosed }) => ({
+      availability: 'ready',
+      viewer: 'me',
+      pullRequests: includeClosed ? [pr({ state: 'merged' })] : [],
+    }))
+    await index.list('/repo', 'repo', { includeClosed: false, force: true })
+    await vi.waitFor(() => expect(index.forTask(tasks[0]!)?.state).toBe('merged'))
+  })
+
+  it('never keeps or answers with a list read before a change made meanwhile', async () => {
+    const answers: ((list: PullRequestSummary[]) => void)[] = []
+    vi.mocked(listPullRequests).mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          answers.push((pullRequests) => resolve({ availability: 'ready', viewer: 'me', pullRequests })),
+        ),
+    )
+    const before = index.list('/repo', 'repo', { includeClosed: false, force: true })
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    index.invalidate('repo')
+    const after = index.list('/repo', 'repo', { includeClosed: false, force: false })
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[0]!([pr({ title: 'Old' })])
+    // The first asker's answer looked before the change, so it looks once more.
+    await vi.waitFor(() => expect(answers).toHaveLength(3))
+    answers[1]!([pr({ title: 'New' })])
+    answers[2]!([pr({ title: 'New' })])
+    expect((await after).pullRequests[0]!.title).toBe('New')
+    expect((await before).pullRequests[0]!.title).toBe('New')
   })
 
   it('shows replies ready when drafts wait for the person', async () => {
@@ -587,5 +620,85 @@ describe('pull requests elsewhere', () => {
     vi.mocked(listInvolvedPullRequests).mockRejectedValue(new Error('rate limited'))
     const pages = await index.overview({ includeClosed: false, force: true })
     expect(pages.map((entry) => entry.repoName)).toEqual(['r'])
+  })
+})
+
+describe('the page as it arrives', () => {
+  const list = (number: number) => ({
+    availability: 'ready' as const,
+    viewer: 'me',
+    pullRequests: [pr({ number, url: `https://github.com/o/r/pull/${number}` })],
+  })
+  /** Follows the page to its end, noting what each part brought. */
+  const follow = async (onPart: (part: PullRequestListsPart) => void) => {
+    let after: string | null = null
+    do {
+      const part: PullRequestListsPart = await index.overviewPart({ includeClosed: false, force: !after, after })
+      onPart(part)
+      after = part.next
+    } while (after)
+  }
+  let roots: string[]
+  beforeEach(() => {
+    roots = [CHECKOUT, `${CHECKOUT}/.`]
+    vi.spyOn(ws, 'listProjects').mockReturnValue([{ id: 'p', name: 'Shop' }] as ReturnType<Workspace['listProjects']>)
+    vi.spyOn(ws, 'listRepositories').mockReturnValue(
+      roots.map((root, at) => ({ id: `repo-${at}`, projectId: 'p', name: `r${at}`, root })),
+    )
+  })
+
+  it('shows each repository when it answers, naming the ones still being read', async () => {
+    let answerSlow = () => {}
+    vi.mocked(listPullRequests).mockImplementation(async (cwd) => {
+      if (cwd === roots[0]) await new Promise<void>((resolve) => (answerSlow = resolve))
+      return list(cwd === roots[0] ? 1 : 2)
+    })
+    const parts: PullRequestListsPart[] = []
+    await follow((part) => {
+      parts.push(part)
+      if (part.repositories.some((entry) => entry.repoId === 'repo-1' && !entry.reading)) answerSlow()
+    })
+    // The slow repository is listed first, and held up neither the other one nor its own name.
+    expect(parts[0]!.order).toEqual(['repo-0', 'repo-1'])
+    const slow = parts.findIndex((part) =>
+      part.repositories.some((entry) => entry.repoId === 'repo-0' && !entry.reading),
+    )
+    const quick = parts.findIndex((part) =>
+      part.repositories.some((entry) => entry.repoId === 'repo-1' && !entry.reading),
+    )
+    expect(quick).toBeLessThan(slow)
+    expect(listPullRequests).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows what was kept, then rows, then their details', async () => {
+    await index.overview({ includeClosed: false, force: true })
+    let finish = () => {}
+    const fresh = list(9)
+    vi.mocked(listPullRequests).mockImplementation(async (_cwd, { onRows }) => {
+      onRows?.({ ...fresh, pullRequests: [{ ...fresh.pullRequests[0]!, checks: null }] })
+      await new Promise<void>((resolve) => (finish = resolve))
+      return fresh
+    })
+    roots.pop()
+    vi.mocked(ws.listRepositories).mockReturnValue([{ id: 'repo-0', projectId: 'p', name: 'r', root: CHECKOUT }])
+    const checks: unknown[] = []
+    await follow((part) => {
+      for (const entry of part.repositories) checks.push([entry.reading ?? false, entry.pullRequests[0]!.checks])
+      finish()
+    })
+    expect(checks).toEqual([
+      [true, null],
+      [false, 'failure'],
+    ])
+  })
+
+  it('answers for a repository found elsewhere without waiting for a slow one here', async () => {
+    vi.mocked(listPullRequests).mockImplementation((cwd) =>
+      cwd === roots[0] ? new Promise(() => {}) : Promise.resolve(list(2)),
+    )
+    vi.mocked(listInvolvedPullRequests).mockResolvedValue([
+      { viewer: 'me', repository: 'friend/site', pr: pr({ number: 7, url: 'https://github.com/friend/site/pull/7' }) },
+    ])
+    expect(await index.outsideRoot('outside:friend/site')).toBe(roots[1])
   })
 })

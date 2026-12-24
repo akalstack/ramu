@@ -52,6 +52,7 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  type ListOptions,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -1043,7 +1044,7 @@ export function azureViewerReview(
   }
 }
 
-export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
+export async function listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList> {
   try {
     const a = await access(cwd)
     const [viewer, open, completed, abandoned] = await Promise.all([
@@ -1064,14 +1065,16 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
     )
     const closedCapped =
       completed.length >= COMPLETED_PAGE || abandoned.length >= ABANDONED_PAGE ? completed.length + abandoned.length : 0
-    return {
+    const listed: PullRequestList = {
       availability: 'ready',
       service: 'azure',
       viewer: viewer?.providerDisplayName ?? null,
-      pullRequests: await pullRequestRows(a, viewerId, [...open, ...completed, ...abandoned]),
+      pullRequests: [...open, ...completed, ...abandoned].map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
       ...(openCursor ? { more: { open: openCursor } } : {}),
       ...(closedCapped ? { capped: { closed: closedCapped } } : {}),
     }
+    options.onRows?.(listed)
+    return { ...listed, pullRequests: await pullRequestRows(a, viewerId, listed.pullRequests) }
   } catch (error) {
     if (error instanceof ForgeError && error.availability)
       return { availability: error.availability, service: 'azure', viewer: null, pullRequests: [] }
@@ -1089,25 +1092,22 @@ const listPage = (a: Access, status: string, top: number, skip = 0) =>
   ).then((page) => page.value)
 
 /** List rows with their checks, open threads and the account's own review read for the newest open ones. */
-const pullRequestRows = (a: Access, viewerId: string | null, raws: RawListPullRequest[]) =>
-  enrichOpen(
-    raws.map((raw) => parseListPullRequest(raw, a.repo, viewerId)),
-    async (pr) => {
-      const [statuses, threads] = await Promise.all([
-        repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${pr.number}/statuses`).then((page) => page.value),
-        repoApi<{ value: RawThread[] }>(a, `/pullrequests/${pr.number}/threads`).then((page) => page.value),
-      ])
-      const viewerReview =
-        pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
-      return {
-        checks: checksRollup(
-          statuses.map((status) => ({ state: statusState(status.state) })).filter((check) => check.state !== 'skipped'),
-        ),
-        openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
-        ...(viewerReview ? { viewerReview } : {}),
-      }
-    },
-  )
+const pullRequestRows = (a: Access, viewerId: string | null, rows: PullRequestSummary[]) =>
+  enrichOpen(rows, async (pr) => {
+    const [statuses, threads] = await Promise.all([
+      repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${pr.number}/statuses`).then((page) => page.value),
+      repoApi<{ value: RawThread[] }>(a, `/pullrequests/${pr.number}/threads`).then((page) => page.value),
+    ])
+    const viewerReview =
+      pr.group === 'review' ? azureViewerReview(threads, viewerId, pr.viewerReview?.verdict) : pr.viewerReview
+    return {
+      checks: checksRollup(
+        statuses.map((status) => ({ state: statusState(status.state) })).filter((check) => check.state !== 'skipped'),
+      ),
+      openThreads: parseThreads(threads).filter((thread) => !thread.resolved).length,
+      ...(viewerReview ? { viewerReview } : {}),
+    }
+  })
 
 /** The active pull requests after `cursor`, in Azure DevOps' own order (newest created first), by offset. */
 export async function pullRequestPage(
@@ -1127,14 +1127,9 @@ export async function pullRequestPage(
     },
     'native',
   )
-  const wanted = new Set(next.rows.map((pr) => pr.number))
   return {
     viewer: viewer?.providerDisplayName ?? null,
-    pullRequests: await pullRequestRows(
-      a,
-      viewerId,
-      raws.filter((raw) => wanted.has(raw.pullRequestId)),
-    ),
+    pullRequests: await pullRequestRows(a, viewerId, next.rows),
     cursor: next.cursor,
   }
 }

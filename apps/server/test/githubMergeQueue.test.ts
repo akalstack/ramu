@@ -48,7 +48,7 @@ function github(queue: boolean | 'unknown') {
     sent.push(query)
     if (query.includes('isMergeQueueEnabled')) {
       if (queue === 'unknown') throw new Error("Field 'isMergeQueueEnabled' doesn't exist on type 'PullRequest'")
-      return { node: { isMergeQueueEnabled: queue } }
+      return { repository: { pullRequest: { isMergeQueueEnabled: queue } } }
     }
     return query.startsWith('query') ? one : {}
   })
@@ -67,6 +67,21 @@ describe('a GitHub branch with a merge queue', () => {
       blockers: [],
       canDeleteBranch: true,
     })
+  })
+
+  it('asks about the pull request and its queue together, since each takes GitHub about half a second', async () => {
+    let running = 0
+    let most = 0
+    vi.mocked(forgeRemoteOf).mockResolvedValue({ origin: 'github.com', owner: 'o', repo: 'r' } as never)
+    vi.mocked(githubGraphql).mockImplementation(async (_cwd, query) => {
+      most = Math.max(most, ++running)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      running--
+      return query.includes('isMergeQueueEnabled') ? { repository: { pullRequest: {} } } : one
+    })
+    await mergeOptions('/repo', URL)
+    expect(githubGraphql).toHaveBeenCalledTimes(2)
+    expect(most).toBe(2)
   })
 
   it('adds the pull request to the queue instead of merging it directly', async () => {

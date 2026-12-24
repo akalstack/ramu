@@ -272,6 +272,18 @@ export interface RepositoryPullRequests extends PullRequestList {
    * account that found them.
    */
   outside?: boolean
+  /** Still being read: its rows are the ones kept from the last read, or none yet. */
+  reading?: boolean
+}
+
+/** What of the Pull requests page arrived since the part asked after; each repository settles on its own. */
+export interface PullRequestListsPart {
+  /** Every repository listed so far, in the page's order. */
+  order: string[]
+  /** The repositories that changed since that part. */
+  repositories: RepositoryPullRequests[]
+  /** Asks for the next part; null once every repository has answered. */
+  next: string | null
 }
 
 /** The next page of one repository's list on the Pull requests page: its cursor as the last page left it. */

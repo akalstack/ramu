@@ -73,11 +73,13 @@ function Startup() {
       bridge.on('git:state', (_, from) => {
         void invalidateDataOn(host(from), 'git')
       }),
-      // The agent pushed or ran a `gh pr` command: pull request reads on screen read again now.
+      // The agent pushed or ran a `gh pr` command: pull request reads on screen read again now. The diff under review
+      // stays as read; newer commits are offered.
       bridge.on('forge:changed', (_, from) => {
         void queryClient.invalidateQueries({
           queryKey: ['ipc', host(from)],
-          predicate: (query) => String(query.queryKey[2]).startsWith('forge.'),
+          predicate: ({ queryKey: [, , method] }) =>
+            String(method).startsWith('forge.') && method !== 'forge.pullRequestFiles',
         })
       }),
       bridge.on('background:changed', (_, from) => {

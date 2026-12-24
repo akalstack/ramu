@@ -7,7 +7,9 @@ import { PULL_REQUEST_REACTIONS, supportsPullRequest } from '@ramu/shared/pullRe
 import { REACTION_EMOJI } from '@ramu/shared/pullRequestWriteText'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
+import { conversationWithWrites, isSendingComment, writePlace } from '@ramu/shared/shownWrites'
+import { shownWrites, useShownWrites } from '../runtime/shownWrites'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { ThreadReply } from './ThreadReply'
@@ -44,13 +46,17 @@ export function usePullRequestWrite(computerId: string, taskId: string, repoId: 
   const store = useStore()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const write = async (change: PullRequestWrite) => {
+  /** Shows at once; one the service refuses goes away again and says why. `after` reads it back. */
+  const write = async (change: PullRequestWrite, after?: () => Promise<unknown>) => {
+    const hide = shownWrites.show(writePlace(computerId, url), change)
     setBusy(true)
     setError(null)
     try {
       await store.invoke(computerId, 'forge.pullRequestWrite', taskId, repoId, url, change)
+      void Promise.resolve(after?.()).finally(hide)
       return true
     } catch (e) {
+      hide()
       setError(message(e))
       return false
     } finally {
@@ -128,6 +134,7 @@ export function PullRequestComments({
   service,
   canWrite,
   open,
+  viewer,
   revision,
 }: {
   computerId: string
@@ -137,6 +144,8 @@ export function PullRequestComments({
   service: ForgeService
   canWrite: boolean
   open: boolean
+  /** The account in use, which a comment shows as while it is on its way. */
+  viewer: string | null
   /** Changes when the screen reads the pull request again, so the comments follow. */
   revision: number
 }) {
@@ -147,7 +156,11 @@ export function PullRequestComments({
     () => pullRequestCopy.read(computerId, 'forge.pullRequestConversation', taskId, repoId, url) ?? null,
   )
   const [readError, setReadError] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+  const latestStore = useLatestStore()
+  // Kept as a draft, so words the service refused are here again also after leaving the pull request.
+  const draftKey = `pull-request-comment:${computerId}:${url}`
+  const draft = store.drafts[draftKey] ?? ''
+  const setDraft = (text: string) => store.setDraft(draftKey, text)
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
   const { write, busy, error } = usePullRequestWrite(computerId, taskId, repoId, url)
   // `invoke` keeps its identity; the store object is new on every change, which would run this again each time.
@@ -167,7 +180,21 @@ export function PullRequestComments({
   useEffect(() => {
     void read()
   }, [read, revision])
-  const act = (change: PullRequestWrite) => write(change).then((done) => (done ? read().then(() => true) : false))
+  const act = (change: PullRequestWrite) => write(change, read)
+  const send = async () => {
+    setDraft('')
+    if (await act({ kind: 'comment', body: draft })) return
+    const now = latestStore().drafts[draftKey] ?? ''
+    latestStore().setDraft(draftKey, now.trim() ? `${draft}\n\n${now}` : draft)
+  }
+  const edit = async (change: { id: string; body: string }) => {
+    setEditing(null)
+    // A refused edit opens again with its words.
+    if (!(await act({ kind: 'edit-comment', commentId: change.id, body: change.body })))
+      setEditing((now) => now ?? change)
+  }
+  const shown = useShownWrites()
+  const listed = comments && conversationWithWrites(comments, shown, writePlace(computerId, url), viewer)
 
   return (
     <View style={{ gap: space.s }}>
@@ -181,8 +208,8 @@ export function PullRequestComments({
       ) : comments === null ? (
         <T tone="text2">{say('Loading…')}</T>
       ) : null}
-      {comments?.map((comment) => (
-        <Card key={comment.id} style={{ padding: space.m, gap: space.s }}>
+      {listed?.map((comment) => (
+        <Card key={comment.id} style={{ padding: space.m, gap: space.s, opacity: isSendingComment(comment) ? 0.7 : 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
             <T size={font.control} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
               {comment.author ?? say('Someone')}
@@ -193,6 +220,11 @@ export function PullRequestComments({
               </T>
             ) : null}
             <View style={{ flex: 1 }} />
+            {isSendingComment(comment) ? (
+              <T size={font.caption} tone="text3">
+                {say('Posting…')}
+              </T>
+            ) : null}
             {canWrite && comment.own && supportsPullRequest(service, 'edit-comment') ? (
               <IconButton
                 icon={Pencil}
@@ -233,18 +265,14 @@ export function PullRequestComments({
                   title={say('Save')}
                   disabled={busy || !editing.body.trim()}
                   style={{ flex: 1 }}
-                  onPress={() =>
-                    void act({ kind: 'edit-comment', commentId: comment.id, body: editing.body }).then(
-                      (done) => done && setEditing(null),
-                    )
-                  }
+                  onPress={() => void edit(editing)}
                 />
               </View>
             </View>
           ) : (
             <PullRequestMarkdown name={comment.id} text={comment.body} />
           )}
-          {canWrite ? (
+          {canWrite && !isSendingComment(comment) ? (
             <ReactionRow
               service={service}
               disabled={busy}
@@ -254,6 +282,7 @@ export function PullRequestComments({
           {canWrite && open && comment.threadId && editing?.id !== comment.id ? (
             // The host says where a reply goes; a service with no threads under these comments quotes it instead.
             <ThreadReply
+              draftKey={`thread-reply:${computerId}:${comment.id}`}
               resolved={false}
               resolvable={false}
               disabled={busy}
@@ -272,11 +301,7 @@ export function PullRequestComments({
             label={say('Comment on this pull request')}
             placeholder={say('Comment on this pull request. Markdown works.')}
           />
-          <Button
-            title={say('Comment')}
-            disabled={busy || !draft.trim()}
-            onPress={() => void act({ kind: 'comment', body: draft }).then((done) => done && setDraft(''))}
-          />
+          <Button title={say('Comment')} disabled={busy || !draft.trim()} onPress={() => void send()} />
         </View>
       ) : null}
       {error ? <ActionError size={font.caption}>{error}</ActionError> : null}

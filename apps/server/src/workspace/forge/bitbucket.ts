@@ -53,6 +53,7 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  type ListOptions,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -1101,7 +1102,7 @@ export function bitbucketViewerReview(
 const viewerParticipated = (raw: RawListPullRequest | undefined, viewer: RawUser | null) =>
   !!viewer?.uuid && !!(raw?.participants ?? []).find((entry) => entry.user?.uuid === viewer.uuid)?.participated_on
 
-export async function listPullRequests(cwd: string, options: { includeClosed: boolean }): Promise<PullRequestList> {
+export async function listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList> {
   try {
     const a = await access(cwd)
     const [viewer, open, closed] = await Promise.all([
@@ -1118,15 +1119,18 @@ export async function listPullRequests(cwd: string, options: { includeClosed: bo
       )
     const openCursor = cursorOf('open', open)
     const closedCursor = cursorOf('closed', closed)
-    return {
+    const raws = [...open.values, ...(closed?.values ?? [])]
+    const listed: PullRequestList = {
       availability: 'ready',
       service: 'bitbucket',
       viewer: userName(viewer),
-      pullRequests: await pullRequestRows(a, viewer, [...open.values, ...(closed?.values ?? [])]),
+      pullRequests: raws.map((raw) => parseListPullRequest(raw, viewer)),
       ...(openCursor || closedCursor
         ? { more: { ...(openCursor ? { open: openCursor } : {}), ...(closedCursor ? { closed: closedCursor } : {}) } }
         : {}),
     }
+    options.onRows?.(listed)
+    return { ...listed, pullRequests: await pullRequestRows(a, viewer, raws) }
   } catch (error) {
     if (error instanceof ForgeError && error.availability)
       return { availability: error.availability, service: 'bitbucket', viewer: null, pullRequests: [] }

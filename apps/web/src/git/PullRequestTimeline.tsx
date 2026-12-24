@@ -31,6 +31,7 @@ import { ipcQueryKeyOn } from '../dataQueries'
 import { useHost } from '../workspace/HostProvider'
 import { invoke as openOnThisComputer } from '../ipc'
 import { queryInvokerFor } from './hostQuery'
+import { LoadingLine } from '@/components/loading-line'
 import { useKeptState } from '../lib/folds'
 
 function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
@@ -160,6 +161,7 @@ export function PullRequestTimeline({ taskId, repoId, url }: { taskId: string; r
     staleTime: 60_000,
   })
   const rows = useMemo(() => entries(timeline.data ?? []), [timeline.data])
+  if (timeline.isPending) return <LoadingLine label={t('Loading the timeline…')} />
   if (!timeline.data?.length) return null
   const hidden = all ? 0 : Math.max(0, rows.length - RECENT)
   return (
