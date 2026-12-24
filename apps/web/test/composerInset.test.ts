@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { createElement, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { axisOf } from '../src/lib/floatingScrollbars'
@@ -67,6 +67,8 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  // Unmounted, so no timer of the transcript's runs once the file's DOM is gone.
+  cleanup()
   vi.unstubAllGlobals()
   observers.clear()
   document.body.replaceChildren()
@@ -133,7 +135,8 @@ it('keeps the last line above a growing box while following, and leaves what is 
   shown(5000, 116)
   expect(scroller.scrollTop).toBe(5000 + 116 - 800)
   // The reader moves up: a box growing under them moves nothing.
-  scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -400 }))
+  // In act(), so the render it asks for is done here rather than queued past the file's DOM.
+  act(() => void scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -400 })))
   scroller.scrollTop = 3000
   shown(5000, 246)
   expect(scroller.scrollTop).toBe(3000)
