@@ -534,6 +534,19 @@ describe('a handoff always fits', () => {
     }
   })
 
+  it('keeps the request rather than an update that went along with it', () => {
+    const events: AgentEvent[] = [
+      user('PERSON asks this'),
+      { kind: 'user', text: `REPORT ${'r'.repeat(9000)}`, joined: true },
+      text('a'.repeat(9000)),
+    ]
+    for (const budgetBytes of [4_000, 1_500]) {
+      const built = buildHandoff(events, { budgetBytes })
+      expect(built.overBudget).toBe(false)
+      expect(built.prompt).toMatch(/Latest user request \(event 1[^)]*\): PERSON asks this/)
+    }
+  })
+
   it('leaves a delta that does not fit to the full handoff', () => {
     const events = [user('a'), text('b'), user('c'), text('d'.repeat(9000))]
     expect(buildHandoff(events, { mode: 'delta', fromSeq: 3, budgetBytes: 3000 }).overBudget).toBe(true)

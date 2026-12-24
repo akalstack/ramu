@@ -52,7 +52,7 @@ import {
   type GuidanceSections,
 } from './guidance'
 import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
-import { buildHandoff, handoffRoom, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
+import { buildHandoff, handoffRoom, DEFAULT_CONTEXT_TOKENS, SMALL_HANDOFF_BYTES, type BuiltHandoff } from './handoff'
 import { CONTINUATION_SUMMARY_CHARS } from './freshContinuation'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
 import { classifyLimit } from '../providers/limitClassifier'
@@ -130,6 +130,9 @@ export interface SessionProcessHost
       | 'queued'
       | 'task'
       | 'eventCount'
+      | 'eventsUpTo'
+      | 'lastSeq'
+      | 'rowsOfKinds'
       | 'requestEvents'
     >,
     Pick<AgentTasks, 'settleTasks' | 'stopAwaiting' | 'updateTask'> {
@@ -167,12 +170,12 @@ export interface SessionProcessHost
 
 /**
  * A message that leaves no room for even the shortest handoff to a session that has to start over. Nothing was sent or
- * recorded, unless it already was (`recorded`), so whoever sent it keeps it: the queue takes it back.
+ * recorded by the launch, so whoever sent it keeps it: the queue takes it back.
  */
 export class MessageTooLarge extends Error {
-  constructor(provider: AgentProvider, recorded = false) {
+  constructor(provider: AgentProvider) {
     super(
-      `This message is too large to send to ${providerName(provider)} in one piece. ${recorded ? 'Shorten' : 'It waits in the queue: shorten'} it or put its long parts in a file, or switch to a model with a larger context window, then send it again.`,
+      `This message is too large to send to ${providerName(provider)} in one piece. Shorten it or put its long parts in a file, or switch to a model with a larger context window, then send it again.`,
     )
   }
 }
@@ -386,7 +389,7 @@ export class SessionProcess {
         s.provider,
         s.settings.accountId,
         s.providerSessionId,
-        this.host.eventCount(id),
+        this.host.lastSeq(id),
         this.host.context(id)?.max ?? null,
         s.settings.model,
         this.host.context(id)?.used ?? null,
@@ -407,18 +410,22 @@ export class SessionProcess {
     const s = this.host.get(id)
     const model = target.model ?? (target.provider === s.provider ? s.settings.model : '')
     const window = contextTokens ?? this.host.modelContextWindow({ ...target, model })
+    const saved = freshSession ? null : this.sessions.get(id, target.provider, target.accountId)
     const plan = planHandoff(this.host.events(id), {
       cause,
       from: s.provider,
       to: target.provider,
-      saved: freshSession ? null : this.sessions.get(id, target.provider, target.accountId),
+      saved: saved && { ...saved, lastSeq: this.host.eventsUpTo(id, saved.lastSeq) },
       model,
       contextTokens: window,
       checkpoint: this.host.sessionCheckpoint()?.(id) ?? null,
       goal: !this.host.toolConnection() && !s.parentId ? (openGoal(this.host.getGoal(id))?.objective ?? null) : null,
       queued: this.host.queued(id),
     })
-    return { resume: plan.resume, info: pendingHandoff(plan, cause, s.provider), fits: !plan.built.overBudget }
+    const info = pendingHandoff(plan, cause, s.provider)
+    // What waits for the launch names stored events: rows cleared before then would move a position.
+    if (info.mode === 'delta' && saved) info.fromSeq = saved.lastSeq + 1
+    return { resume: plan.resume, info, fits: !plan.built.overBudget }
   }
 
   /** Preflight every manual or automatic settings change while the live runner still has its capabilities. */
@@ -521,6 +528,7 @@ export class SessionProcess {
       (undelivered ? info?.contextWindow : null) ??
       this.host.modelContextWindow(s.settings) ??
       (sameProvider ? this.host.context(id)?.max : null)
+    const fromSeq = this.positionOf(id, info?.fromSeq ?? 1)
     const inputTokens = Buffer.byteLength(request, 'utf8') + attachments.length * 8192
     const budgetBytes = handoffRoom(contextTokens, {
       bytes: Buffer.byteLength(request, 'utf8'),
@@ -544,11 +552,11 @@ export class SessionProcess {
         ? {
             ...common,
             mode: 'full' as const,
-            fromSeq: info.fromSeq,
+            fromSeq,
             ...(cause === 'continued' ? { seed: this.continuationSeed(id, budgetBytes) } : {}),
           }
         : { ...common, mode: 'full' as const, checkpoint }
-    let built = buildHandoff(events, delta ? { ...common, mode: 'delta', fromSeq: info.fromSeq } : full)
+    let built = buildHandoff(events, delta ? { ...common, mode: 'delta', fromSeq } : full)
     const fitsNative =
       (saved?.contextUsed ?? 0) + Buffer.byteLength(built.prompt, 'utf8') + inputTokens <=
       (contextTokens ?? DEFAULT_CONTEXT_TOKENS) * 0.75
@@ -559,8 +567,11 @@ export class SessionProcess {
     if (built.overBudget) return 'too-large'
     if (marked && undelivered) {
       const patched = { ...marked, handoffInfo: built.info }
-      this.db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(patched), id, id, at + 1)
-      this.host.emit(id, patched, at + 1)
+      const seq = this.host
+        .rowsOfKinds(id, ['settings'])
+        .findLast(({ event }) => event.kind === 'settings' && event.handoff)!.seq
+      this.db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(patched), id, id, seq)
+      this.host.emit(id, patched, seq)
     } else
       this.host.record(id, {
         kind: 'settings',
@@ -571,6 +582,21 @@ export class SessionProcess {
         handoffInfo: built.info,
       })
     return { resume: native, built }
+  }
+
+  /** Where stored event `seq` is in `events`, from 1: a handoff counts positions, as recall in the thread itself does. */
+  private positionOf(id: string, seq: number): number {
+    return this.host.eventsUpTo(id, seq - 1) + 1
+  }
+
+  /** Whether a launch on `settings` that needs a handoff would have next to no room for it beside this message. */
+  crowdsOutHandoff(id: string, settings: AgentSettings, request: string, attachments: Attachment[]): boolean {
+    const contextTokens = this.host.modelContextWindow(settings)
+    const message = { bytes: Buffer.byteLength(request, 'utf8'), attachments: attachments.length }
+    if (handoffRoom(contextTokens, message) >= handoffRoom(contextTokens, { bytes: 0, attachments: 0 })) return false
+    return (
+      handoffRoom(contextTokens, message) < SMALL_HANDOFF_BYTES && !!this.planTransition(id, settings, 'switch').info
+    )
   }
 
   /** The summary ahead of a continued session's last exchanges, kept to part of the budget so those still fit. */
@@ -593,7 +619,7 @@ export class SessionProcess {
       cause: 'continued',
       from: s.provider,
       to: s.provider,
-      fromSeq,
+      fromSeq: this.positionOf(id, fromSeq),
       queued: this.host.queued(id),
       goal: openGoal(this.host.getGoal(id))?.objective ?? null,
       seed: this.continuationSeed(id, budgetBytes),
@@ -661,7 +687,7 @@ export class SessionProcess {
     const carried = unsent ? null : this.carry(id, resume, !!connection, prompt, attachments, historyEnd)
     if (carried === 'too-large') {
       if (recordUser) throw new MessageTooLarge(s.provider)
-      this.fail(id, new MessageTooLarge(s.provider, true))
+      this.fail(id, new MessageTooLarge(s.provider))
       return
     }
     // A delta that did not fit has no native session to resume: null means a fresh one, not "keep the old id".

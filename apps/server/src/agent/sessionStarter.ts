@@ -258,7 +258,7 @@ export class SessionStarter {
       throw new Error('Files are being updated. Try again when the workspace operation finishes.')
     if (WRITING_STATES.includes(s.state)) throw new Error('Wait for the current turn to finish, or interrupt it first.')
     // A provider at its limit would only fail this message; continue with the next fallback instead.
-    if (await this.host.switchBeforeSend(id)) {
+    if (await this.host.switchBeforeSend(id, text, attachments)) {
       await this.host.finalizing.get(id)
     }
     await this.host.continueFreshIfDue(id, text, attachments)

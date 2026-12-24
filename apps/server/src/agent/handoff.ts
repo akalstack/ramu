@@ -75,7 +75,7 @@ export interface BuiltHandoff {
 export const DEFAULT_CONTEXT_TOKENS = 128_000
 
 /** Room in which the shortest form of any handoff fits with some of the conversation. */
-const SMALL_HANDOFF_BYTES = 4_000
+export const SMALL_HANDOFF_BYTES = 4_000
 
 /** UTF-8 byte allowance: charge a token per byte and reserve three quarters for instructions, input and output. No floor may exceed a small model's window. */
 export function handoffBudgetBytes(contextTokens?: number | null): number {
@@ -393,7 +393,8 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
       ? options.checkpoint
       : null
   const fromSeq = delta || cause === 'fresh' || cause === 'continued' ? Math.max(1, options.fromSeq ?? 1) : 1
-  const lastUserSeq = events.findLastIndex((e) => e.kind === 'user' && !e.agentId) + 1
+  // An update that went along with a request is part of that turn, never the request itself.
+  const lastUserSeq = events.findLastIndex((e) => e.kind === 'user' && !e.agentId && !e.joined) + 1
 
   const items: Item[] = []
   events.forEach((event, i) => {
