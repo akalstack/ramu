@@ -43,10 +43,13 @@ export function frameBytes(length: number, compressed: Uint8Array): Uint8Array {
   return framed
 }
 
-/** Fewer bytes than this in a part that more follow are refused, so a message is never held as countless tiny ones. */
+/**
+ * Fewer bytes than this in a part that more follow are refused, so a message is never held as countless tiny ones.
+ * Released apps refuse them, so `SEALED_PART_BYTES` never goes below it.
+ */
 const PART_MIN_BYTES = 1024
 
-/** The bytes of a `SEALED_DEFLATE` payload, refusing one larger than `limit` or not of the length it states. */
+/** The bytes of a `SEALED_DEFLATE` payload, refusing one larger than `limit` or shorter than it states. */
 export function inflateFrame(payload: Uint8Array, limit: number): Uint8Array {
   const length = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(0)
   if (length > limit) throw new Error('A sealed message is too large')
