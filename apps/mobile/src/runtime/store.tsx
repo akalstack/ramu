@@ -36,7 +36,14 @@ import type { ListedHostInfo } from '@ramu/shared/account'
 import { requestPairing } from '@ramu/shared/pairRequest'
 import { SecureRandomUnavailable } from './pairingModel'
 import { secureRandom } from './secureRandom'
-import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '@ramu/shared/chat/agentActivity'
+import {
+  agentActivityLabel,
+  currentStep,
+  isTurnThinking,
+  latestCall,
+  turnStartedAt,
+  turnSteps,
+} from '@ramu/shared/chat/agentActivity'
 import { awaitedCommands, runningCommands } from '@ramu/shared/chat/helperPresentation'
 import './socketTransport'
 import { holdSealKey } from './sealedHosts'
@@ -902,6 +909,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             activityLabel: agentActivityLabel(chat.executionState),
             turnStartedAt: facts.turnStartedAt,
             step: currentStep(chat.executionState, events),
+            thinking: isTurnThinking(events),
             call: latestCall(events),
             steps: facts.steps,
             preview: preview?.kind === 'text' ? preview.text.slice(-140) : chat.preview,
@@ -1261,6 +1269,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           activityLabel: agentActivityLabel(sessionState),
           turnStartedAt: turnStartedAt(events),
           step: currentStep(sessionState, events),
+          thinking: isTurnThinking(events),
           call: latestCall(events),
           steps: turnSteps(events),
           compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),

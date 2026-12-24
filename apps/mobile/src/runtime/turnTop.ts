@@ -15,12 +15,13 @@ export function turnTopRow(
   sentKey: string,
   say: Parameters<typeof workingHeadline>[0],
   since: number | undefined,
+  goal = false,
 ): Summary {
   return {
     kind: 'summary',
     id: `turn-top:${sentKey}`,
-    label: workingHeadline(say),
-    ...(since === undefined ? {} : { running: { since, text: workingHeadline(say, { elapsed: '{0}' }) } }),
+    label: workingHeadline(say, { goal }),
+    ...(since === undefined ? {} : { running: { since, text: workingHeadline(say, { elapsed: '{0}', goal }) } }),
     items: [],
   }
 }

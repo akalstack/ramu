@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { translate } from '@ramu/shared/i18n'
+import { translate, type Ordinal } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
-import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { statusLine } from '@ramu/shared/chat/turnHeadline'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import { useMoveCommand } from '../runtime/useMoveCommand'
 import { isMovableCall } from '@ramu/shared/chat/workRow'
-import { queuedCall } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, holdWaitText, queuedCall } from '@ramu/shared/chat/threadStatus'
+import { useDelayedStatus } from '../runtime/useDelayedStatus'
+import type { RowVisibility } from '../runtime/rowVisibility'
 import { QuietLink } from './QuietLink'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
@@ -18,6 +20,8 @@ import { WorkRowIcon } from './Transcript'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { StatusGlyph } from './StatusGlyph'
 import { FloatingPill } from './FloatingPill'
+
+const never = () => () => {}
 
 /**
  * The turn's live status. As a pill in the composer's activity row it says what the agent is doing (the running
@@ -32,7 +36,7 @@ export function WorkingLine({
   sending,
   starting,
   inline,
-  timed = true,
+  clock,
   callShown,
   onPress,
 }: {
@@ -41,8 +45,8 @@ export function WorkingLine({
   /** The host has the message but has not yet said its turn started: it reads as working, so the line never blanks. */
   starting?: boolean
   inline?: boolean
-  /** Inline only: the line counts the turn's time. Off while the turn's own top already counts it. */
-  timed?: boolean
+  /** Inline only: the row at the top of the running turn that counts its time, and which rows are on screen. */
+  clock?: { rows: RowVisibility; id: string | undefined }
   /** Inline only: tool calls are hidden, so the line says the latest one. */
   callShown?: boolean
   onPress?(): void
@@ -51,9 +55,14 @@ export function WorkingLine({
   const language = useAppLanguage()
   const { c } = useTheme()
   const t = (text: string) => translate(language, text)
+  const say = (text: string, values?: Record<string, string | number | Ordinal>) => translate(language, text, values)
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const running = chat.status === 'running' && online
   const since = chat.turnStartedAt ?? null
+  const clockSeen = useSyncExternalStore(clock?.rows.subscribe ?? never, () => !!clock?.id && clock.rows.has(clock.id))
+  // A row just added is reported on screen a moment later, so only one that stays away counts as out of view.
+  const clockAway = useDelayedStatus(chat.id, clock?.id && !clockSeen ? 'away' : null) !== null
+  const clockShown = !!clock?.id && !clockAway
   const call =
     callShown && running && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working' ? chat.call : null
   // With tool calls hidden no row carries "Run in background", so this line does.
@@ -67,80 +76,69 @@ export function WorkingLine({
             isMovableCall(item.source.name, !!queuedCall(chat.hold, item.id)),
         )?.id
       : undefined
-  // Inline, the line says the time only while it counts and no step names what the agent does; otherwise a tick a
-  // second would draw the same words again.
-  const counts = !inline || (timed && !call && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working')
+  // The lead finished its turn but sub-agents it started, or commands it said it is waiting on, are still at work: the
+  // thread is waiting on them, not done. Other background commands such as a dev server are not waited on; their own
+  // pill shows them.
+  const ended = chat.items?.findLast((item) => item.kind !== 'note' && item.kind !== 'memory')?.kind === 'end'
+  const waitingOn =
+    online && !sending && (!running || ended) && chat.status !== 'needs-input' && chat.status !== 'failed'
+      ? [...mobileThreadActivity(chat, online).helpers, ...(chat.awaited ?? [])]
+          .filter(holdsTurn)
+          .map((task) => ({ name: task.name, isCommand: task.taskType === 'local_bash' }))
+      : []
+  const working = running || (!!starting && online)
+  const hold = running && chat.hold && chat.hold.kind !== 'room' ? chat.hold : null
+  // Inline, the line says the time only while the turn's top is out of view; otherwise a tick a second would draw the
+  // same words again.
+  const counts = !inline || (!clockShown && (running || waitingOn.length > 0))
   const [now, setNow] = useState(Date.now)
+  const ticking = online && ((counts && !!since) || hold?.kind === 'command')
   useEffect(() => {
-    if (!running || !since || !counts) return
+    if (!ticking) return
     // Reconnecting shows the real time at once, not the one it stopped at.
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [running, since, counts])
-  // The lead finished its turn but sub-agents it started, or commands it said it is waiting on, are still at work: the
-  // thread is waiting on them, not done. Other background commands such as a dev server are not waited on; their own
-  // pill shows them.
-  const agentsAtWork =
-    !running && !sending && online ? mobileThreadActivity(chat, online).helpers.filter(holdsTurn) : []
-  const waitingOn =
-    !running && !sending && online ? [...agentsAtWork, ...(chat.awaited ?? []).filter(holdsTurn)] : agentsAtWork
-  if (inline && waitingOn.length)
+  }, [ticking, since])
+  if (inline) {
+    const offline = !online && chat.status === 'running'
+    const holdStatusNow = hold ? holdStatus(hold) : null
+    const line =
+      offline || working || waitingOn.length || (sending && online)
+        ? statusLine(
+            say,
+            {
+              offline,
+              held: holdStatusNow
+                ? hold!.kind === 'command'
+                  ? holdWaitText(hold!, say, now).compact
+                  : say(holdStatusNow.full, holdStatusNow.values)
+                : undefined,
+              compacting: working && !!chat.compacting,
+              sending: !working && !waitingOn.length,
+              starting: working && chat.activityLabel === 'Starting…',
+              call: call ? ('words' in call ? call.words : say(call.label, call.values)) : undefined,
+              waitingOn,
+              thinking: running && !ended && !!chat.thinking,
+              goal: chat.goal?.status === 'active',
+              clockShown,
+            },
+            counts && since ? elapsedText(now - since) : undefined,
+          )
+        : null
+    // The desktop's ChatStatus: what the agent is doing, shimmering at the end of the turn. One height from sending to
+    // the turn's end, whatever it says and while it says nothing, so the end of the chat never shifts under it.
+    if (line === null) return <View style={{ height: WORKING_LINE_HEIGHT }} />
     return (
-      <View
-        accessibilityRole="text"
-        accessibilityLiveRegion="polite"
-        style={{ height: WORKING_LINE_HEIGHT, justifyContent: 'center' }}
-      >
-        <Shimmer size={font.control}>
-          {waitingOn.length === 1
-            ? translate(language, 'Waiting on {0}', { 0: waitingOn[0]!.name })
-            : translate(
-                language,
-                agentsAtWork.length === waitingOn.length ? 'Waiting on {0} agents' : 'Waiting on {0} tasks',
-                { 0: String(waitingOn.length) },
-              )}
-        </Shimmer>
-      </View>
-    )
-  // From the moment a message is sent, so the pill does not wait for the host to report the turn.
-  // Inline, the line keeps its height while idle too, so sending a message does not add a row to the end of the chat
-  // and move the transcript under it.
-  const working = running || (!!starting && online)
-  if (!working && !(sending && online)) return inline ? <View style={{ height: WORKING_LINE_HEIGHT }} /> : null
-  const step = chat.compacting
-    ? { label: 'Compacting context…' }
-    : running
-      ? (chat.step ?? { label: 'Working' })
-      : { label: 'Sending…' }
-  // The desktop's ChatStatus: what the agent is doing, shimmering at the end of the turn, nothing to tap. How long the
-  // turn took shows on the row it folds into.
-  if (inline)
-    return (
-      // One height from sending to the turn's end, whatever it says, so the end of the chat never shifts under it.
       <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         {call ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
-        <View accessibilityRole="text" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
-          <Shimmer size={font.control}>
-            {call
-              ? 'words' in call
-                ? call.words
-                : translate(language, call.label, call.values)
-              : counts && running && since
-                ? workingHeadline((text, values) => translate(language, text, values), {
-                    elapsed: elapsedText(now - since),
-                    goal: chat.goal?.status === 'active',
-                  })
-                : t(
-                    working
-                      ? chat.compacting
-                        ? 'Compacting context…'
-                        : chat.step?.label === 'Thinking'
-                          ? 'Thinking'
-                          : (chat.activityLabel ?? 'Working')
-                      : 'Sending…',
-                  )}
-          </Shimmer>
+        <View
+          accessibilityRole="text"
+          // A count read out every second would drown everything else.
+          accessibilityLiveRegion={counts && since ? 'none' : 'polite'}
+          style={{ flexShrink: 1 }}
+        >
+          <Shimmer size={font.control}>{line}</Shimmer>
         </View>
         {movableId && move ? (
           <QuietLink
@@ -153,6 +151,14 @@ export function WorkingLine({
         ) : null}
       </View>
     )
+  }
+  // From the moment a message is sent, so the pill does not wait for the host to report the turn.
+  if (!working && !(sending && online)) return null
+  const step = chat.compacting
+    ? { label: 'Compacting context…' }
+    : running
+      ? (chat.step ?? { label: 'Working' })
+      : { label: 'Sending…' }
   return (
     <TouchRow
       height={28}

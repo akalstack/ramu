@@ -15,7 +15,7 @@ import type { Chat, TranscriptItem } from './types'
  */
 export function threadRows(
   /** The thread's parts the rows are made of, each optional while the screen has no thread. */
-  chat: Pick<Chat, 'items'> & Partial<Pick<Chat, 'status' | 'executionState' | 'awaited' | 'sessionId'>>,
+  chat: Pick<Chat, 'items'> & Partial<Pick<Chat, 'status' | 'executionState' | 'awaited' | 'sessionId' | 'goal'>>,
   /** A message from this phone that the host has not echoed yet. */
   nextSent: boolean,
   reviews: readonly ChangeReview[],
@@ -35,6 +35,7 @@ export function threadRows(
     nextSent,
     chat.executionState ?? (chat.status === 'failed' ? 'failed' : undefined),
     held,
+    chat.goal?.status === 'active',
   )
   return withEventRuns(
     conversationRows(
