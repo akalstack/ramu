@@ -1,3 +1,4 @@
+/* global addEventListener, dispatchEvent, history, location, window */
 // Runs before the rest of the page. A pairing link (`/pair#url=…`) can carry a code, so it is taken out of the address
 // bar, and so out of the history, before the app reads the address. A browser never sends what follows `#` to a server.
 // The page's policy allows no code made from text, which zod would otherwise try once and have reported.

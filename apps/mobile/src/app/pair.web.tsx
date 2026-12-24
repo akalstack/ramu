@@ -94,7 +94,7 @@ export default function PairInBrowser() {
     showToast(fill(t.pairedWith, host))
     router.replace('/')
   }
-  const useCode = (from: PairInput & { code: string; key: string }) => {
+  const pairWithCode = (from: PairInput & { code: string; key: string }) => {
     const host = pairedName(from)
     asking.current = null
     setStep({ kind: 'pairing', host })
@@ -198,7 +198,7 @@ export default function PairInBrowser() {
                 primary
                 title={offer.code && offer.key ? t.pairAction : say('Ask {0}', { 0: pairedName(offer) })}
                 onPress={() =>
-                  offer.code && offer.key ? useCode({ ...offer, code: offer.code, key: offer.key }) : ask(offer)
+                  offer.code && offer.key ? pairWithCode({ ...offer, code: offer.code, key: offer.key }) : ask(offer)
                 }
               />
               <GlassButton title={say('Use another link')} onPress={() => setOffer(null)} />

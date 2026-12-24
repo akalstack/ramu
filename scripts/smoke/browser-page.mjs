@@ -1,4 +1,4 @@
-/* global document, indexedDB, localStorage, origin, parent */
+/* global document, indexedDB, origin, parent */
 // Ramu in a browser, end to end: the built page (pnpm --filter @ramu/mobile build:browser) on one https address, a
 // throwaway host (pnpm build) behind a tunnel on another, and every byte the tunnel carries kept to look through.
 // BROWSERS=chromium,webkit,firefox chooses the browsers; they have to be installed for Playwright.
