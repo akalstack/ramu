@@ -5,7 +5,7 @@ import { BottomSearch } from '../../../components/BottomSearch'
 import { readSyncConfirmation } from '@ramu/shared/protectedBranch'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { workHref } from '../../../runtime/places'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Pressable, TextInput, View } from 'react-native'
 import { KeyboardPadding } from '../../../components/Keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -61,6 +61,8 @@ interface GitCommitInfo {
 }
 type GitStashInfo = GitStash
 import { draftCommit, ownPaths } from '../../../runtime/gitQuick'
+import { stagingOf, withMoves } from '../../../runtime/stagedMoves'
+import { showError } from '../../../runtime/toast'
 import { commitBlock, gitGates, startingAction, type CommitAction } from '../../../runtime/gitGates'
 import { revisionParams, stashTitle } from '../../../runtime/gitRevision'
 import { ago, useSay } from '../../../i18n'
@@ -397,7 +399,15 @@ export default function SourceControl() {
   const [branchSheet, setBranchSheet] = useState<BranchSheet | null>(null)
   const [conflictPath, setConflictPath] = useState<string | null>(null)
   const [branchName, setBranchName] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [working, setBusy] = useState(false)
+  const staging = stagingOf(`${chat?.computerId}:${chat?.taskId}:${binding?.repoId}`, {
+    send: async (paths, staged) => call(staged ? 'git.stage' : 'git.unstage', [...paths]),
+    refused: (error) =>
+      showError(plainErrorText(error instanceof Error ? error.message : String(error), tr), { again: true }),
+  })
+  const { moves: stagedMoves, settled } = useSyncExternalStore(staging.subscribe, staging.now)
+  // Until the host confirmed what is staged, nothing that builds on it may start, a commit above all.
+  const busy = working || !settled
   const running = useRef(false)
   const [toast, setToast] = useState<{ text: string; failed: boolean } | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -425,15 +435,22 @@ export default function SourceControl() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.taskId] by design; the values it reads beyond these are current as of that run
   }, [chat?.computerId, chat?.taskId])
   const readRef = useRef<() => Promise<void>>(async () => {})
+  // Reads can land out of order: an older one never replaces what a newer one showed, nor another repository's.
+  const reads = useRef({ started: 0, shown: 0 })
+  const repoNow = useRef(binding?.repoId)
+  repoNow.current = binding?.repoId
   const read = async () => {
     if (!chat || !binding) return
     const args = [chat.taskId, binding.repoId] as const
+    const mine = ++reads.current.started
     const [status, history, branchInfo, stashList] = await Promise.all([
       store.invoke(chat.computerId, 'git.status', ...args),
       store.invoke(chat.computerId, 'git.history', ...args),
       store.invoke(chat.computerId, 'git.branches', ...args),
       store.invoke(chat.computerId, 'git.stashes', ...args),
     ])
+    if (repoNow.current !== binding.repoId || mine < reads.current.shown) return
+    reads.current.shown = mine
     setBranch(status.branch ?? '(detached)')
     setGitStatus(status)
     setHead(status.oid)
@@ -480,6 +497,15 @@ export default function SourceControl() {
     )
   }
   readRef.current = read
+  const repoId = binding?.repoId
+  useEffect(
+    () =>
+      staging.readWith(async () => {
+        await readRef.current()
+        if (repoNow.current !== repoId) throw new Error('Another repository is open.')
+      }),
+    [staging, repoId],
+  )
   useEffect(() => {
     let alive = true
     if (binding && !binding.notGit) void read().catch((e) => alive && setToast({ text: e.message, failed: true }))
@@ -494,7 +520,7 @@ export default function SourceControl() {
   useFocusEffect(
     useCallback(() => {
       if (!chat || !binding || binding.notGit) return
-      if (focused.current) void readRef.current().catch(() => {})
+      if (focused.current) void staging.read()
       focused.current = true
       // The host decides whether a fetch is due; opening never pulls. It reports through git:state below.
       void store.invoke(chat.computerId, 'git.refreshRemote', chat.taskId, binding.repoId, false).catch(() => {})
@@ -513,7 +539,7 @@ export default function SourceControl() {
         }
         if (running.current) return
         clearTimeout(timer)
-        timer = setTimeout(() => void readRef.current().catch(() => {}), 400)
+        timer = setTimeout(() => void staging.read(), 400)
       })
       return () => {
         clearTimeout(timer)
@@ -523,7 +549,10 @@ export default function SourceControl() {
       // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [chat?.computerId, binding?.repoId, binding?.cwd] by design; the values it reads beyond these are current as of that run
     }, [chat?.computerId, binding?.repoId, binding?.cwd]),
   )
-  const mine = files.filter((f) => f.repo === repo)
+  const mine = withMoves(
+    files.filter((f) => f.repo === repo),
+    stagedMoves,
+  )
   const staged = mine.filter((f) => f.staged === true)
   const unstaged = mine.filter((f) => f.staged === false)
   const changes: FileState[] = unstaged
@@ -562,6 +591,8 @@ export default function SourceControl() {
   const say = (text: string) => notify(tr(text))
   const run = async (fn: () => Promise<unknown>, done: string) => {
     if (running.current) return
+    if (!staging.now().settled)
+      return notify(tr('The host is still confirming what is staged. Try again in a moment.'), true)
     running.current = true
     setBusy(true)
     try {
@@ -581,8 +612,12 @@ export default function SourceControl() {
     if (!chat || !binding) throw new Error(tr('Select a repository first.'))
     return store.invoke(chat.computerId, method, chat.taskId, binding.repoId, paths)
   }
-  const setStaged = (paths: string[], value: boolean) =>
-    void run(() => call(value ? 'git.stage' : 'git.unstage', paths), value ? 'Staged changes' : 'Unstaged changes')
+  const setStaged = (paths: string[], value: boolean) => {
+    // Staging a conflicted file ends its conflict, which only the host can show.
+    if (paths.some((path) => conflicted.includes(path)))
+      return void run(() => call('git.stage', paths), 'Staged changes')
+    if (!running.current && chat && binding) void staging.move(paths, value)
+  }
   const discard = (targets: FileState[]) =>
     void run(async () => {
       if (!chat || !binding || !targets.length) return
@@ -883,7 +918,7 @@ export default function SourceControl() {
     {
       title: 'Changes',
       items: [
-        { icon: RefreshCcw, label: 'Refresh', onPress: () => void run(read, 'Refreshed') },
+        { icon: RefreshCcw, label: 'Refresh', onPress: () => void (settled ? run(read, 'Refreshed') : staging.read()) },
         {
           icon: Trash2,
           label: 'Discard unstaged changes…',

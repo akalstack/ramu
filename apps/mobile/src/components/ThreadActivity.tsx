@@ -36,7 +36,6 @@ import { confirmClearGoal } from './confirmClearGoal'
 import { GoalSheet } from './GoalSheet'
 import { moveQueued } from '../runtime/queueOrder'
 import { oneLine, queuedText } from '@ramu/shared/chat/queueActions'
-import { showError } from '../runtime/toast'
 import { LimitTray } from './LimitTray'
 export function ThreadActivity({
   chat,
@@ -337,10 +336,7 @@ export function ThreadActivity({
                     const ids = chat.queue.map((message) => message.id)
                     const order = moveQueued(ids, ids, id, delta)
                     if (!order) return
-                    void latest()
-                      .invoke(chat.computerId, 'agent.reorderQueued', chat.sessionId!, order)
-                      .then(() => latest().refresh(chat.computerId))
-                      .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                    latest().reorderQueued(chat.id, order)
                   }
                 : undefined
             }

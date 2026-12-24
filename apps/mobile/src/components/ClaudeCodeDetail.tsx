@@ -111,17 +111,20 @@ export function ClaudeCodeDetailBody({
         (draftUse.logins?.['claude-code'] === undefined || draftUse.logins['claude-code'].includes(id)),
     )
 
-  const act = (run: () => Promise<unknown>, then: () => void) => {
+  /** Resolves with whether the host did it. */
+  const act = (run: () => Promise<unknown>, then: () => void): Promise<boolean> => {
     setBusy(true)
     setError('')
-    void run().then(
+    return run().then(
       () => {
         setBusy(false)
         then()
+        return true
       },
       (reason: unknown) => {
         setBusy(false)
         setError(messageOf(reason))
+        return false
       },
     )
   }

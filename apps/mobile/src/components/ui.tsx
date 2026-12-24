@@ -5,6 +5,7 @@ import { NativeSheet } from './NativeSheet'
 import { SheetFooter } from './SheetFooter'
 import { pastScrollEdge } from '../runtime/scrollSurface'
 import { clampToggle } from '../runtime/textClamp'
+import { useSwitch } from '../runtime/useSwitch'
 import {
   Children,
   createContext,
@@ -463,11 +464,13 @@ export function Toggle({
   accessibilityLabel,
 }: {
   value: boolean
-  onValueChange: (value: boolean) => void
+  /** A promise keeps the switch where it was put until it ends; `false` or a rejection takes it back. */
+  onValueChange: (value: boolean) => unknown
   disabled?: boolean
   accessibilityLabel?: string
 }) {
   const { c } = useTheme()
+  const [shown, change] = useSwitch(value, onValueChange)
   return (
     // iOS gives its switch `alignSelf: 'flex-start'`, which pins it to the top of any row. The wrapper takes the row's
     // own alignment, so the switch sits where the row puts everything else.
@@ -475,10 +478,10 @@ export function Toggle({
       <Switch
         accessibilityLabel={accessibilityLabel}
         disabled={disabled}
-        value={value}
-        onValueChange={onValueChange}
+        value={shown}
+        onValueChange={change}
         trackColor={{ false: c.line2, true: c.primary }}
-        thumbColor={Platform.OS === 'android' ? (value ? c.primaryInk : c.text2) : undefined}
+        thumbColor={Platform.OS === 'android' ? (shown ? c.primaryInk : c.text2) : undefined}
       />
     </View>
   )

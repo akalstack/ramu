@@ -117,13 +117,20 @@ export function ManagedSkills({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each request once, after the list is read
   }, [ask, skills])
   if (!online || viewer) return null
-  const run = (work: () => Promise<unknown>) => {
-    if (busy || !writable) return
+  /** Resolves with `false` when the host refused it, after saying why. */
+  const run = async (work: () => Promise<unknown>): Promise<boolean> => {
+    if (busy || !writable) return false
     setBusy(true)
-    void work()
-      .then(load)
-      .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
-      .finally(() => setBusy(false))
+    try {
+      await work()
+      load()
+      return true
+    } catch (error) {
+      showError(error instanceof Error ? error.message : String(error))
+      return false
+    } finally {
+      setBusy(false)
+    }
   }
   const control = (skill: ManagedSkill, action: SkillAction) => {
     setOpen(null)
@@ -132,7 +139,7 @@ export function ManagedSkills({
   const setHelper = (skill: ManagedSkill, change: Parameters<typeof nextHelper>[1]) => {
     setPicking(null)
     setQuery('')
-    run(() => store.invoke(hostId, 'skills.setHelper', skill.id, nextHelper(skill, change, models)))
+    return run(() => store.invoke(hostId, 'skills.setHelper', skill.id, nextHelper(skill, change, models)))
   }
   const readHistory = (skill: ManagedSkill) => {
     if (busy) return

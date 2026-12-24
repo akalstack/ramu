@@ -601,17 +601,20 @@ export function PluginDetailBody({
   const useAllowed = canInstallFor(draftUse)
   const hasUseChoice = plugin.useChoice === true
 
-  const act = <T,>(key: string, run: () => Promise<T>, then: (value: T) => void) => {
+  /** Resolves with whether the host did it. */
+  const act = <T,>(key: string, run: () => Promise<T>, then: (value: T) => void): Promise<boolean> => {
     setBusy(key)
     setError('')
-    void run().then(
+    return run().then(
       (value) => {
         setBusy(null)
         then(value)
+        return true
       },
       (reason: unknown) => {
         setBusy(null)
         setError(messageOf(reason))
+        return false
       },
     )
   }

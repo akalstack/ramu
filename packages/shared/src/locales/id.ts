@@ -11230,6 +11230,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change message': 'Ubah pesan',
   'Change this message and send it again': 'Ubah pesan ini dan kirim lagi',
   'Reconnect to {0} to change this message.': 'Sambungkan lagi ke {0} untuk mengubah pesan ini.',
+  'Change and undo files': 'Ubah dan batalkan file',
+  'The host is still confirming what is staged. Try again in a moment.':
+    'Host masih mengonfirmasi perubahan yang di-stage. Coba lagi sebentar lagi.',
   'Change and undo 1 file': 'Ubah dan batalkan 1 file',
   'Change and undo {0} files': 'Ubah dan batalkan {0} file',
   'What needs doing?': 'Apa yang perlu dikerjakan?',

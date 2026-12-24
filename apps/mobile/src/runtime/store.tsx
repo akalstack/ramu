@@ -21,7 +21,7 @@ import {
   withPendingChanges,
   type ThreadPatch,
 } from '@ramu/shared/chat/pendingChanges'
-import { answeredWith, applyChatPatch, type ChatPatch } from './chatPatch'
+import { answeredWith, applyChatPatch, inOrder, type ChatPatch } from './chatPatch'
 import { relay as relayToHost } from './account'
 import { appForeground } from './chatViewport'
 import type { ListedHostInfo } from '@ramu/shared/account'
@@ -414,6 +414,15 @@ export interface Store extends State {
   holdQueued(id: string, message: string, held: boolean): void
   /** Puts the edited text and files in the held message's place. False when the host did not take them, which is reported. */
   editQueued(id: string, message: string, text: string, attachments?: string[]): Promise<boolean>
+  /**
+   * Takes a thread back to before one of its messages. The conversation shows it at once, `work` does it on the host, and
+   * a message sent meanwhile goes out after it. Rejects, with the conversation as it was, when the host refused.
+   */
+  rewindThread(id: string, seq: number, work: () => Promise<unknown>): Promise<void>
+  /** Lists a host's projects in this order, named by the host's own ids. Rejects, with the old order back, when it refused. */
+  reorderProjects(computerId: string, order: string[]): Promise<void>
+  /** Puts the waiting messages in this order. */
+  reorderQueued(id: string, order: string[]): void
   /** Sends one queued message now, stopping a running turn first. */
   sendQueuedNow(id: string, message: string): void
   /** Queued messages just steered or sent here that their host has not answered for yet. */
@@ -750,6 +759,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // `pendingVersion` stands for the pending changes, which live outside React state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.chats, pending, pendingVersion],
+  )
+  // A host's projects in the order the person gave them, until the host lists them so itself.
+  const [projectOrders] = useState(() => createPendingChanges<string[]>())
+  const [orderVersion, setOrderVersion] = useState(0)
+  useEffect(() => projectOrders.subscribe(() => setOrderVersion((version) => version + 1)), [projectOrders])
+  const shownProjects = useMemo(
+    () =>
+      projectOrders.size
+        ? state.computers.reduce((projects, { id }) => {
+            const order = projectOrders.patches(id).at(-1)
+            if (!order) return projects
+            const listed = projects.filter((project) => project.computerId === id)
+            const moved = inOrder(
+              listed,
+              order.map((project) => scoped(id, project)),
+            )
+            return projects.map((project) => (project.computerId === id ? moved.shift()! : project))
+          }, state.projects)
+        : state.projects,
+    // `orderVersion` stands for the pending orders, which live outside React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.projects, state.computers, projectOrders, orderVersion],
   )
   const change = (fn: (s: State) => State) => {
     const changed = fn(ref.current)
@@ -1091,6 +1122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (heldEventApplies(payload, revisions.get(payload.sessionId) ?? 0)) applyEvent(id, payload)
     }
     const threadRead = pending.readStarted()
+    const orderRead = projectOrders.readStarted()
     const promise = (async () => {
       // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
@@ -1299,7 +1331,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         usage: { ...s.usage, [id]: usage },
       }))
       // After the render that shows the read, so a confirmed change never flashes back for a frame.
-      setTimeout(() => pending.readLanded(threadRead, (chatId) => chatId.startsWith(`${id}:`)))
+      setTimeout(() => {
+        pending.readLanded(threadRead, (chatId) => chatId.startsWith(`${id}:`))
+        projectOrders.readLanded(orderRead, (host) => host === id)
+      })
       markThreadRead(id, 'read')
       applyHeld()
       void flush(id)
@@ -1669,6 +1704,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sentId(item),
     )
   }
+  /** Threads being taken back to an earlier message: what is sent to one before that ended would be removed with the rest. */
+  const rewinds = useRef(new Map<string, Promise<void>>())
   const flush = async (id: string) => {
     if (flushing.current.has(id)) return
     flushing.current.add(id)
@@ -1685,7 +1722,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const mine = ref.current.outbox.filter((o) => {
           // A refresh can briefly leave a thread out: its message waits for it without stopping the others.
           const chat = o.computerId === id ? ref.current.chats.find((c) => c.id === o.chatId) : undefined
-          return !!chat && (online || (o.kind === 'message' && !!chat.sessionId))
+          return !!chat && !rewinds.current.has(chat.id) && (online || (o.kind === 'message' && !!chat.sessionId))
         })
         // Each thread keeps its own order: one message in doubt, or not yet in its history, never holds another thread.
         const item = nextToSendAcross(
@@ -2518,6 +2555,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const store: Store = {
     ...state,
     chats: shownChats,
+    projects: shownProjects,
     notifications,
     activity,
     syncing,
@@ -2926,6 +2964,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       if (configure && chat.sessionId) modelHolds.current.set(item.id, pending.add(id, pickedPatch(chat, configure)))
       change((s) => ({ ...s, outbox: [...s.outbox, item] }))
+      try {
+        await rewinds.current.get(id)
+      } catch (error) {
+        // The thread is as it was, so a changed message would follow the one it was to replace.
+        change((s) => ({ ...s, outbox: s.outbox.filter((o) => o.id !== item.id) }))
+        releaseModel(item.id, 'fail')
+        throw error
+      }
       void flush(chat.computerId)
     },
     createChat: async (input) => {
@@ -3146,6 +3192,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ? { ...entry, ...(held ? { held: true as const } : {}) }
               : { ...entry, ...(_held ? { held: _held } : {}) },
           ),
+      }),
+    rewindThread: async (id, seq, work) => {
+      const chat = ref.current.chats.find((c) => c.id === id)
+      const message = chat?.items.find((item) => item.kind === 'user' && item.seq === seq)
+      if (!chat) return
+      const rewind = changeRow(
+        pending,
+        id,
+        { rewoundTo: { seq, at: message?.kind === 'user' ? message.at : 0 }, stopping: { turn: chat.turnStartedAt } },
+        async () => void (await work()),
+      )
+      rewinds.current.set(id, rewind)
+      try {
+        await rewind
+      } finally {
+        if (rewinds.current.get(id) === rewind) rewinds.current.delete(id)
+        // Its flush sends the rest after a refusal, once `send` has taken back what was meant to follow the rewind.
+        void refresh(chat.computerId).catch(report)
+      }
+    },
+    reorderProjects: async (computerId, order) => {
+      await changeRow(projectOrders, computerId, order, () => invoke(computerId, 'projects.reorder', order))
+      void refresh(computerId).catch(report)
+    },
+    reorderQueued: (id, order) =>
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.reorderQueued', session, order), {
+        queueAfter: (queue) => inOrder(queue, order),
       }),
     editQueued: async (id, message, text, attachments) => {
       const chat = ref.current.chats.find((c) => c.id === id)

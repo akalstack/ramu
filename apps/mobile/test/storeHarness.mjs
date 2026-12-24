@@ -56,8 +56,9 @@ export async function until(ready, what, ms = 5000) {
 /**
  * The store paired with one host, `h`. `answer(method, args)` gives the host's answer, or a promise of it; `profile` is
  * what the phone saved when it last ran. Its timers end with `test`, passed or failed, so nothing is left running.
+ * `within(load, React)` draws something of the app inside the store.
  */
-export async function phoneStore(test, { answer, profile = {} }) {
+export async function phoneStore(test, { answer, profile = {}, within = () => null }) {
   const dom = new JSDOM('<div id="app"></div>')
   const before = { window: globalThis.window, document: globalThis.document }
   Object.assign(globalThis, { window: dom.window, document: dom.window.document })
@@ -99,6 +100,9 @@ export async function phoneStore(test, { answer, profile = {} }) {
       readKeyBound: async () => true,
       readRenewedAt: async () => Date.now(),
       readDrafts: () => null,
+      readFailuresSeen: () => ({}),
+      readLastVisit: () => 0,
+      saveLastVisit() {},
       readOutbox: () => null,
       readSendJournal: () => [],
       writeDrafts() {},
@@ -141,7 +145,7 @@ export async function phoneStore(test, { answer, profile = {} }) {
   let store
   const Reader = () => ((store = useStore()), null)
   const root = createRoot(dom.window.document.getElementById('app'))
-  root.render(React.createElement(StoreProvider, null, React.createElement(Reader)))
+  root.render(React.createElement(StoreProvider, null, React.createElement(Reader), within(load, React)))
   await until(() => store, 'the store')
 
   let closed = false

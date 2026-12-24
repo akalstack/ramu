@@ -71,8 +71,9 @@ export function WhereItWorks({
   chatApps: readonly ChatApp[]
   disabled: boolean
   onPlace: (place: '' | typeof CHAT_APPS_PLACE) => void
-  onChatApp: (id: string, on: boolean) => void
-  onOthers?: (id: string, on: boolean) => void
+  /** The switch stays where it was put while what these return is under way; `false` takes it back. */
+  onChatApp: (id: string, on: boolean) => unknown
+  onOthers?: (id: string, on: boolean) => unknown
 }) {
   const say = useSay()
   if (!chatApps.length) return null

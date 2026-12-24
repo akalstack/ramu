@@ -4,6 +4,7 @@ import { AppState } from 'react-native'
 import type { LearningSnapshot, Routine, RoutineInput, RoutineRun } from '@ramu/shared/types'
 import type { HostResources } from '@ramu/shared/resources'
 import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from '../storage'
+import { changeRow, createPendingChanges } from '@ramu/shared/chat/pendingChanges'
 import { useStore } from './store'
 import type { NeedsYouModel } from './needsYou'
 import { connectionPending } from './hostConnection'
@@ -59,9 +60,34 @@ const AWAY_MS = 5 * 60_000
 
 type Part = 'learning' | 'routines'
 
+/** What a tap makes of a routine before its host answers: paused, active, or gone. */
+type RoutineChange = 'paused' | 'active' | 'gone'
+
 export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   const store = useStore()
-  const [state, setState] = useState<Record<string, BackgroundWork>>({})
+  const [read, setState] = useState<Record<string, BackgroundWork>>({})
+  const [pending] = useState(() => createPendingChanges<RoutineChange>())
+  const [pendingVersion, setPendingVersion] = useState(0)
+  useEffect(() => pending.subscribe(() => setPendingVersion((version) => version + 1)), [pending])
+  const state = useMemo(() => {
+    if (!pending.size) return read
+    return Object.fromEntries(
+      Object.entries(read).map(([host, work]) => [
+        host,
+        {
+          ...work,
+          routines: work.routines.flatMap((routine) => {
+            const changed = pending.patches(`${host}:${routine.id}`)
+            if (changed.includes('gone')) return []
+            const now = changed.at(-1)
+            return now && now !== 'gone' ? [{ ...routine, state: now, pausedReason: undefined }] : [routine]
+          }),
+        },
+      ]),
+    )
+    // `pendingVersion` stands for the pending changes, which live outside React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [read, pending, pendingVersion])
   const patch = useCallback(
     (id: string, next: Partial<BackgroundWork>) => setState((s) => ({ ...s, [id]: { ...(s[id] ?? empty), ...next } })),
     [],
@@ -100,6 +126,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   const load = useCallback(
     async (id: string, what: Part[] = ['learning', 'routines']) => {
       const call = storeRef.current.invoke
+      const started = what.includes('routines') ? pending.readStarted() : null
       try {
         const [learning, routines, runs] = await Promise.all([
           what.includes('learning') ? call(id, 'learning.get').catch(() => null) : undefined,
@@ -113,11 +140,13 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
           loaded: true,
           error: null,
         })
+        // After the render that shows the read, so a confirmed change never flashes back for a frame.
+        if (started !== null) setTimeout(() => pending.readLanded(started, (row) => row.startsWith(`${id}:`)))
       } catch (error) {
         patch(id, { loaded: true, error: error instanceof Error ? error.message : String(error) })
       }
     },
-    [patch],
+    [patch, pending],
   )
 
   const online = store.computers
@@ -217,12 +246,16 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
       },
       pauseRoutine: async (id, routineId, paused) => {
         requireRoutineWrite(id)
-        await call(id, (invoke) => invoke(id, 'routines.pause', routineId, paused))
+        await changeRow(pending, `${id}:${routineId}`, paused ? 'paused' : 'active', () =>
+          call(id, (invoke) => invoke(id, 'routines.pause', routineId, paused)),
+        )
         await load(id, ['routines'])
       },
       deleteRoutine: async (id, routineId) => {
         requireRoutineWrite(id)
-        await call(id, (invoke) => invoke(id, 'routines.delete', routineId))
+        await changeRow(pending, `${id}:${routineId}`, 'gone', () =>
+          call(id, (invoke) => invoke(id, 'routines.delete', routineId)),
+        )
         await load(id, ['routines'])
       },
       runRoutineNow: async (id, routineId) => {

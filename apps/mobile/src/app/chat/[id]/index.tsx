@@ -2269,8 +2269,9 @@ function ChatView({
                   return
                 }
                 const sessionId = chat.sessionId
+                const words = visibleText(text)
                 try {
-                  const done = await editFromHere({
+                  await editFromHere({
                     invoke: (method, ...args) =>
                       looseInvoke(latestStore.current.invoke)(chat.computerId, method, ...args),
                     sessionId,
@@ -2287,13 +2288,15 @@ function ChatView({
                           ),
                           [
                             { text: tr('Cancel'), style: 'cancel', onPress: () => resolve(null) },
-                            ...(revertable
+                            ...(revertable !== 0
                               ? [
                                   {
                                     text:
-                                      revertable === 1
-                                        ? tr('Change and undo 1 file')
-                                        : tr('Change and undo {0} files', { 0: revertable }),
+                                      revertable === null
+                                        ? tr('Change and undo files')
+                                        : revertable === 1
+                                          ? tr('Change and undo 1 file')
+                                          : tr('Change and undo {0} files', { 0: revertable }),
                                     onPress: () => resolve('revert' as const),
                                   },
                                 ]
@@ -2303,12 +2306,26 @@ function ChatView({
                           { cancelable: true, onDismiss: () => resolve(null) },
                         ),
                       ),
+                    rewind: async (work) => {
+                      const before = latestStore.current.drafts[chatDraftKey] ?? ''
+                      setEditing({ seq, files: [] })
+                      // Its files come back in the box with its text, to remove or add to before sending.
+                      setRestore((r) => ({ text: words, files, n: (r?.n ?? 0) + 1 }))
+                      try {
+                        await latestStore.current.rewindThread(chat.id, seq, work)
+                      } catch (error) {
+                        setEditing(null)
+                        // Words changed or sent meanwhile stay the person's.
+                        if (latestStore.current.drafts[chatDraftKey] === words)
+                          setRestore((r) => ({
+                            text: before,
+                            ...(files.length ? { files: [] } : {}),
+                            n: (r?.n ?? 0) + 1,
+                          }))
+                        throw error
+                      }
+                    },
                   })
-                  if (done !== 'rewound') return
-                  void latestStore.current.refresh(chat.computerId)
-                  setEditing({ seq, files: [] })
-                  // Its files come back in the box with its text, to remove or add to before sending.
-                  setRestore((r) => ({ text: visibleText(text), files, n: (r?.n ?? 0) + 1 }))
                 } catch (error) {
                   Alert.alert(tr('Change this message?'), error instanceof Error ? error.message : String(error))
                 }
@@ -2816,12 +2833,7 @@ function ChatView({
                                     )
                                     if (!order) return
                                     tap()
-                                    void store
-                                      .invoke(chat.computerId, 'agent.reorderQueued', chat.sessionId!, order)
-                                      .then(() => store.refresh(chat.computerId))
-                                      .catch((error) =>
-                                        showError(error instanceof Error ? error.message : String(error)),
-                                      )
+                                    store.reorderQueued(chat.id, order)
                                   }
                             }
                             offline={offline}

@@ -196,9 +196,7 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
               title={say(by < 0 ? 'Move up' : 'Move down')}
               disabled={block !== null}
               onPress={() =>
-                void write('Could not update project', () =>
-                  store.invoke(project.computerId, 'projects.reorder', order),
-                )
+                void write('Could not update project', () => store.reorderProjects(project.computerId, order))
               }
             />
           ) : null

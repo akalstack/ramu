@@ -247,8 +247,10 @@ export function CurrentPullRequest({
     try {
       await store.invoke(computerId, 'forge.setWatchAutomation', taskId, repoId, pr.url, kind, on)
       setWatch(await store.invoke(computerId, 'forge.watchStatus', taskId, repoId, pr.url))
+      return true
     } catch (error) {
       onError(message(error))
+      return false
     } finally {
       setWatching(false)
     }

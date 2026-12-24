@@ -580,9 +580,12 @@ function ServerDetail({
   // Where it works alone: every login keeps its tool choices, so nothing needs turning on again.
   const place = (scope: McpScope) => {
     setPlacing(true)
-    store
+    return store
       .invoke(hostId, 'mcpConnectors.setScope', connection.id, scope)
-      .then(onChanged, (reason) => showError(messageOf(reason), { again: true }))
+      .then(onChanged, (reason) => {
+        showError(messageOf(reason), { again: true })
+        return false
+      })
       .finally(() => setPlacing(false))
   }
   const where = placeOfScope(connection.scope)

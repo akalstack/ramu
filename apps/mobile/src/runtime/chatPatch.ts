@@ -17,13 +17,18 @@ export interface ChatPatch extends ThreadPatch {
   goalAfter?: { goal: ChatGoal; now: 'paused' | 'active' | 'cleared' }
   /** The waiting messages after one was removed, held, released or edited. */
   queueAfter?: (queue: Chat['queue']) => Chat['queue']
+  /**
+   * The message the person took back to change: it and all after it leave the conversation. Its time is part of its name,
+   * since the host gives the numbers it frees to what comes next.
+   */
+  rewoundTo?: { seq: number; at: number }
 }
 
 const asksPerson = (item: TranscriptItem): item is Request =>
   item.kind === 'permission' || item.kind === 'question' || item.kind === 'elicitation' || item.kind === 'secret'
 
 export function applyChatPatch(chat: Chat, patch: ChatPatch): Chat {
-  const { stopping, resolve, goalAfter, queueAfter, ...row } = patch
+  const { stopping, resolve, goalAfter, queueAfter, rewoundTo, ...row } = patch
   const next = applyThreadPatch(chat, row)
   if (stopping && chat.status === 'running' && chat.turnStartedAt === stopping.turn) {
     next.stopping = true
@@ -41,7 +46,19 @@ export function applyChatPatch(chat: Chat, patch: ChatPatch): Chat {
     next.goal = goalAfter.now === 'cleared' ? null : { ...goal, status: goalAfter.now }
   }
   if (queueAfter) next.queue = queueAfter(chat.queue)
+  if (rewoundTo) {
+    const from = next.items.findIndex(
+      (item) => item.kind === 'user' && item.seq === rewoundTo.seq && item.at === rewoundTo.at,
+    )
+    if (from !== -1) next.items = next.items.slice(0, from)
+  }
   return next
+}
+
+/** Rows in the order the person gave them; one that arrived since goes to the end. */
+export function inOrder<Row extends { id: string }>(rows: readonly Row[], order: readonly string[]): Row[] {
+  const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+  return [...rows].sort((a, b) => place(a.id) - place(b.id))
 }
 
 /** How a request reads once it was answered this way, in the words its host records. */

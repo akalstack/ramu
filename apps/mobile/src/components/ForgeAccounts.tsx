@@ -127,8 +127,10 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
     try {
       await work()
       if (done) showToast(done)
+      return true
     } catch (error) {
       showError(message(error))
+      return false
     } finally {
       setBusy(false)
       load(false)
@@ -445,9 +447,7 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
         <LivePullRequests
           status={live}
           disabled={locked || busy}
-          onChange={(enabled) =>
-            void act(() => store.invoke(hostId, 'forge.setLivePullRequests', enabled).then(setLive))
-          }
+          onChange={(enabled) => act(() => store.invoke(hostId, 'forge.setLivePullRequests', enabled).then(setLive))}
         />
       ) : null}
       <Sheet open={!!actions} onClose={() => setActions(null)} title={actions?.title}>
@@ -635,7 +635,7 @@ function LivePullRequests({
 }: {
   status: LivePullRequestStatus
   disabled: boolean
-  onChange: (enabled: boolean) => void
+  onChange: (enabled: boolean) => unknown
 }) {
   const say = useSay()
   const { c } = useTheme()

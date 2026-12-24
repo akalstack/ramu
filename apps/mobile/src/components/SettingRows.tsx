@@ -61,6 +61,7 @@ import { SettingHighlight } from './SettingHighlight'
 import { useSay } from '../i18n'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { useSwitch } from '../runtime/useSwitch'
 
 type Host = ReturnType<typeof useHostSettings>
 
@@ -74,20 +75,22 @@ export function ToggleRow({
   title: string
   help?: string
   value: boolean
-  onChange: (value: boolean) => void
+  /** As a `Toggle`'s: a promise keeps the switch where it was put until it ends. */
+  onChange: (value: boolean) => unknown
   disabled?: boolean
 }) {
+  const [shown, change] = useSwitch(value, onChange)
   return (
     <SettingHighlight title={title}>
       <Row
         accessibilityRole="switch"
-        accessibilityState={{ checked: value, disabled }}
+        accessibilityState={{ checked: shown, disabled }}
         disabled={disabled}
         style={{ paddingVertical: space.m, opacity: disabled ? control.disabledOpacity : 1 }}
-        onPress={() => onChange(!value)}
+        onPress={() => change(!shown)}
       >
         <RowLabel title={title} help={help} />
-        <Toggle accessibilityLabel={title} disabled={disabled} value={value} onValueChange={onChange} />
+        <Toggle accessibilityLabel={title} disabled={disabled} value={shown} onValueChange={change} />
       </Row>
     </SettingHighlight>
   )
