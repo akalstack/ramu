@@ -9,13 +9,7 @@ import * as pullRequests from '../../../packages/shared/src/pullRequests.ts'
 import { sharedModule } from './tsModule.mjs'
 
 const pullRequestState = sharedModule('pullRequestState')
-import {
-  PHONE_PULL_REQUEST_FILTERS,
-  diffCount,
-  hiddenAccess,
-  offlineHosts,
-  pullRequestRepoLabel,
-} from '../src/runtime/pullRequestList.ts'
+import { diffCount, hiddenAccess, offlineHosts, pullRequestRepoLabel } from '../src/runtime/pullRequestList.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -29,11 +23,9 @@ test('a host kept on the phone but out of reach lists its last rows as offline',
   assert.deepEqual(offlineHosts(['a', 'b', 'c'], ['b']), ['a', 'c'])
 })
 
-test('a row names its repository, and the phone lists its open pull requests first', () => {
+test('a row names its repository', () => {
   assert.equal(pullRequestRepoLabel({ projectName: 'ai-brain', repoName: 'ai-brain-web' }), 'ai-brain / ai-brain-web')
   assert.equal(pullRequestRepoLabel({ projectName: 'hydra', repoName: 'hydra' }), 'hydra')
-  assert.equal(PHONE_PULL_REQUEST_FILTERS[0], 'open')
-  assert.equal(new Set(PHONE_PULL_REQUEST_FILTERS).size, 5)
 })
 
 test('a big diff reads in thousands, a small one in full', () => {
@@ -167,14 +159,16 @@ test('PullRequestListRow lays out title and age, repository line, then the facts
   assert.equal(nodes.find((n) => n.type === 'PullRequestGlyph').props.color, 'bad')
 })
 
-test('PullRequestListRow leaves out the status its section heading already says', () => {
+test('PullRequestListRow always says its status', () => {
   const ready = {
     ...entry,
     stage: 'ready',
     pr: { ...entry.pr, checks: 'success', reviewDecision: 'approved', openThreads: 0 },
   }
   assert.deepEqual(statusIn(flat(draw({ row: ready }))), ['Ready to merge'])
-  assert.deepEqual(statusIn(flat(draw({ row: ready, section: 'ready' }))), [])
+  assert.deepEqual(statusIn(flat(draw({ row: { ...ready, stage: 'draft', pr: { ...ready.pr, draft: true } } }))), [
+    'Draft',
+  ])
 })
 
 test('PullRequestListRow hides a fact whose data is missing or switched off', () => {

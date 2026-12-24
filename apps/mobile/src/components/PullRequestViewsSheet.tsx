@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import {
   activePullRequestView,
   MAX_VIEW_NAME,
+  parsePullRequestViews,
   type PullRequestSavedView,
   type PullRequestViewState,
 } from '@ramu/shared/pullRequestViews'
@@ -20,7 +21,7 @@ export function usePullRequestViews(computerId: string | null) {
     if (!computerId) return setViews([])
     let live = true
     void store.invoke(computerId, 'forge.pullRequestViews').then(
-      (value) => live && setViews(value),
+      (value) => live && setViews(parsePullRequestViews(value)),
       () => {},
     )
     return () => {
@@ -68,7 +69,7 @@ export function PullRequestViewsSheet({
     setBusy(true)
     setError(null)
     try {
-      onViews(await work())
+      onViews(parsePullRequestViews(await work()))
       setNaming(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))

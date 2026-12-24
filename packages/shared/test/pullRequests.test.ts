@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PullRequestSummary, RepositoryPullRequests } from '../src/types'
-import { inPullRequestFilter, pullRequestNeedsYou } from '../src/pullRequestCategories'
+import { pullRequestNeedsYou } from '../src/pullRequestCategories'
 import { pullRequestStatusOf, taskPullRequestState } from '../src/pullRequestState'
 import { translate } from '../src/i18n'
 import { indonesian } from '../src/locales/id'
@@ -22,7 +22,6 @@ import {
   pullRequestWaiting,
   pullRequestWaitingDetail,
   pullRequestWaitingLine,
-  groupPullRequests,
   isCustomizedPullRequestListPrefs,
   parsePullRequestListPrefs,
   pullRequestRepoDisplay,
@@ -103,18 +102,6 @@ describe('pull request stage', () => {
 })
 
 describe('pull request lists', () => {
-  it('groups yours, review requested and the rest, newest first, leaving empty groups out', () => {
-    const rows = [
-      pr({ url: 'a', group: 'other', updatedAt: 1 }),
-      pr({ url: 'b', group: 'mine', updatedAt: 1 }),
-      pr({ url: 'c', group: 'mine', updatedAt: 3 }),
-    ]
-    expect(groupPullRequests(rows).map(({ group, rows: items }) => [group, items.map((row) => row.url)])).toEqual([
-      ['mine', ['c', 'b']],
-      ['other', ['a']],
-    ])
-  })
-
   it('matches a search on number, title, author and branch', () => {
     expect(matchesPullRequest(pr(), '#4')).toBe(true)
     expect(matchesPullRequest(pr(), 'csv ana')).toBe(true)
@@ -169,18 +156,8 @@ describe('the Pull requests page', () => {
     expect(elsewhere.some((row) => row.stacked)).toBe(false)
   })
 
-  it('puts reviews asked of you and your own pull requests waiting on you under Needs you', () => {
-    const numbers = (filter: Parameters<typeof inPullRequestFilter>[1]) =>
-      rows.filter((row) => inPullRequestFilter(row, filter)).map((row) => row.pr.number)
-    expect(numbers('needs-you')).toEqual([2, 3, 1])
-    expect(numbers('review')).toEqual([3])
-    expect(numbers('closed')).toEqual([4])
-    expect(numbers('open')).toHaveLength(4)
-  })
-
-  it('keeps Needs you to the reviews asked of you and your own pull requests that wait on you', () => {
-    const needing = rows.filter((row) => inPullRequestFilter(row, 'needs-you')).map((row) => row.pr.url)
-    expect(needing).toEqual(['u/2', 'u/3', 'u/1'])
+  it('counts as needing you the reviews asked of you and your own pull requests that wait on you', () => {
+    expect(rows.filter(pullRequestNeedsYou).map((row) => row.pr.number)).toEqual([2, 3, 1])
   })
 
   it('finds a row by its project or repository', () => {
@@ -723,6 +700,14 @@ describe('pull request list customization', () => {
     expect(sortPullRequestRows(rows, 'updated').map((entry) => entry.pr.number)).toEqual([3, 2, 1])
   })
 
+  it('keeps the grouping an earlier version saved, which now groups by whose each is', () => {
+    expect(parsePullRequestListPrefs(JSON.stringify({ sort: 'oldest', grouping: 'needs' }))).toEqual({
+      ...DEFAULT_PULL_REQUEST_LIST_PREFS,
+      sort: 'oldest',
+    })
+    expect(parsePullRequestListPrefs(JSON.stringify({ grouping: 'something-newer' })).grouping).toBe('needs')
+  })
+
   it('parses saved preferences safely, migrates fallbacks, and detects customization', () => {
     expect(parsePullRequestListPrefs(null)).toEqual(DEFAULT_PULL_REQUEST_LIST_PREFS)
     expect(parsePullRequestListPrefs('{bad', { sort: 'readiness' })).toEqual({
@@ -759,7 +744,7 @@ describe('reviewed pull request follow-up activity', () => {
     return { pr: item, stage: pullRequestStage(item) }
   }
 
-  it('moves a reviewed PR with no post-review activity to Waiting on others and excludes it from Needs you', () => {
+  it('moves a reviewed PR with no post-review activity off what needs you', () => {
     for (const [extra, label] of [
       [{}, 'Ready to merge'],
       [{ reviewDecision: 'review-required' }, 'Waiting on review'],
@@ -780,10 +765,9 @@ describe('reviewed pull request follow-up activity', () => {
       )
       expect(pullRequestReviewFollowUp(row.pr)).toEqual({ kind: 'waiting' })
       expect(pullRequestNeedsYou(row)).toBe(false)
-      expect(inPullRequestFilter(row, 'needs-you')).toBe(false)
       expect(statusWord(row).label).toBe(label)
     }
-    // Drafted replies/review ready to send still keep the PR in Needs your review.
+    // Drafted replies/review ready to send still need you.
     const drafted = {
       pr: reviewed({ verdict: 'comment', current: true, reviewedAt: 2_000 }).pr,
       stage: 'replies-ready' as const,
@@ -792,7 +776,7 @@ describe('reviewed pull request follow-up activity', () => {
     expect(statusWord(drafted)).toEqual({ label: 'Replies ready', tone: 'warn', running: false })
   })
 
-  it('returns to Needs your review on new commits, replies or re-request with the right label and activity time', () => {
+  it('needs you again on new commits, replies or re-request with the right label and activity time', () => {
     const commits = reviewed({ verdict: 'request-changes', current: false, reviewedAt: 2_000, latestCommitAt: 3_500 })
     expect(pullRequestNeedsYou(commits)).toBe(true)
     expect(pullRequestRowTime(commits.pr)).toBe(3_500)

@@ -43,7 +43,7 @@ function TabInner({ tab }: { tab: PageTab }) {
 }
 
 /**
- * A page's tabs that filter one list (Pull requests' Open / Merged and closed, Issues', Routines'). Put it in
+ * A page's tabs that filter one list (Pull requests', Issues', Routines'). Put it in
  * `PageHeader`'s `tabs`, so it sits beside the title the same way on every page.
  */
 export function PageTabs<V extends string>({

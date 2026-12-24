@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PULL_REQUEST_CATEGORIES,
-  PULL_REQUEST_CATEGORY_LABEL,
+  PULL_REQUEST_SECTIONS,
   groupPullRequestRows,
   inPullRequestFilter,
-  pullRequestCategoryOf,
-  pullRequestRowBadge,
+  pullRequestNeedsYou,
 } from '../src/pullRequestCategories'
-import { pullRequestStatusOf } from '../src/pullRequestState'
-import { pullRequestStage, type PullRequestLocalState } from '../src/pullRequests'
+import {
+  PULL_REQUEST_FILTERS,
+  pullRequestStage,
+  sortPullRequestRows,
+  type PullRequestLocalState,
+} from '../src/pullRequests'
 import type { PullRequestSummary } from '../src/types'
 
 const pr = (overrides: Partial<PullRequestSummary> = {}): PullRequestSummary => ({
@@ -35,85 +37,40 @@ const rowOf = (overrides: Partial<PullRequestSummary> = {}, local: PullRequestLo
   const summary = pr(overrides)
   return { pr: summary, stage: pullRequestStage(summary, local), stacked }
 }
-const category = (...args: Parameters<typeof rowOf>) => pullRequestCategoryOf(rowOf(...args))
+const needsYou = (...args: Parameters<typeof rowOf>) => pullRequestNeedsYou(rowOf(...args))
 
-describe('pull request categories', () => {
-  it('files a review asked of you under Needs your review, ahead of everything else about it', () => {
-    expect(category({ group: 'review', author: 'bo' })).toBe('review')
-    expect(category({ group: 'review', checks: 'failure', draft: true, mergeable: 'conflicts' })).toBe('review')
-    expect(category({ group: 'review', reviewDecision: 'approved' })).toBe('review')
+describe('whether a pull request needs the person', () => {
+  it('needs a review asked of you, ahead of everything else about it, until you answered it', () => {
+    expect(needsYou({ group: 'review', author: 'bo' })).toBe(true)
+    expect(needsYou({ group: 'review', checks: 'failure', draft: true, mergeable: 'conflicts' })).toBe(true)
+    const viewerReview = { verdict: 'approve' as const, current: true, reviewedAt: 2_000, latestCommitAt: 1_000 }
+    expect(needsYou({ group: 'review', viewerReview })).toBe(false)
+    expect(needsYou({ group: 'review', viewerReview, checks: 'failure' })).toBe(false)
   })
 
-  it('moves a review you already answered, with nothing new since, out of Needs your review', () => {
-    const reviewed = {
-      group: 'review' as const,
-      viewerReview: { verdict: 'approve' as const, current: true, reviewedAt: 2_000, latestCommitAt: 1_000 },
-    }
-    expect(category({ ...reviewed })).toBe('ready')
-    expect(category({ ...reviewed, checks: 'failure' })).toBe('waiting')
-    expect(category({ ...reviewed, reviewDecision: 'review-required' })).toBe('waiting')
+  it('needs you to fix, answer or merge your own', () => {
+    expect(needsYou({}, { draftsReady: true })).toBe(true)
+    expect(needsYou({ mergeable: 'conflicts' })).toBe(true)
+    expect(needsYou({ checks: 'failure', draft: true })).toBe(true)
+    expect(needsYou({ reviewDecision: 'changes-requested' })).toBe(true)
+    expect(needsYou({ reviewDecision: 'approved', openThreads: 2 })).toBe(true)
+    expect(needsYou({ reviewDecision: 'approved', mergeable: 'behind' })).toBe(true)
+    expect(needsYou({ reviewDecision: 'approved' })).toBe(true)
   })
 
-  it('files your own pull requests whose next step is yours under Yours to fix', () => {
-    expect(category({}, { draftsReady: true })).toBe('yours')
-    expect(category({ mergeable: 'conflicts' })).toBe('yours')
-    expect(category({ checks: 'failure' })).toBe('yours')
-    expect(category({ checks: 'failure', draft: true })).toBe('yours')
-    expect(category({ reviewDecision: 'changes-requested' })).toBe('yours')
-    expect(category({ mergeable: 'conflicts', reviewDecision: 'approved' })).toBe('yours')
-    expect(category({ reviewDecision: 'approved', openThreads: 2 })).toBe('yours')
-    expect(category({ reviewDecision: 'approved', mergeable: 'behind' })).toBe('yours')
+  it('leaves your own alone while it waits on something else', () => {
+    expect(needsYou({ checks: 'pending' })).toBe(false)
+    expect(needsYou({ reviewDecision: 'review-required' })).toBe(false)
+    expect(needsYou({ draft: true })).toBe(false)
+    expect(needsYou({ checks: 'failure' }, { agentWorking: true })).toBe(false)
+    expect(needsYou({ reviewDecision: 'approved' }, {}, true)).toBe(false)
+    expect(needsYou({ state: 'merged' })).toBe(false)
   })
 
   it('does not call someone else’s trouble yours', () => {
-    expect(category({ group: 'other', mergeable: 'conflicts' })).toBe('waiting')
-    expect(category({ group: 'other', checks: 'failure' })).toBe('waiting')
-    expect(category({ group: 'other', reviewDecision: 'changes-requested' })).toBe('waiting')
-  })
-
-  it('files passed checks under Ready to merge when approved or no review is needed', () => {
-    expect(category({ reviewDecision: 'approved' })).toBe('ready')
-    expect(category({ reviewDecision: null })).toBe('ready')
-    expect(category({ group: 'other', reviewDecision: 'approved' })).toBe('ready')
-    expect(category({ reviewDecision: null, mergeable: 'unknown' })).toBe('ready')
-  })
-
-  it('treats a pull request with no checks configured by its reviews alone', () => {
-    expect(category({ checks: null, reviewDecision: 'approved' })).toBe('ready')
-    expect(category({ checks: null, reviewDecision: null })).toBe('ready')
-    expect(category({ checks: null, reviewDecision: 'review-required' })).toBe('waiting')
-  })
-
-  it('keeps running checks, a pending review, an author’s conversations or a blocker in Waiting on others', () => {
-    expect(category({ checks: 'pending', reviewDecision: 'approved' })).toBe('waiting')
-    expect(category({ reviewDecision: 'review-required' })).toBe('waiting')
-    expect(category({ group: 'other', reviewDecision: 'approved', openThreads: 2 })).toBe('waiting')
-    expect(category({ reviewDecision: 'approved', mergeable: 'blocked' })).toBe('waiting')
-    const waiting = { approvals: 1, from: ['bo'], codeOwner: false, conversations: 0, changesBy: [], queue: false }
-    expect(category({ waiting })).toBe('waiting')
-  })
-
-  it('files a draft under Drafts even when its checks passed', () => {
-    expect(category({ draft: true })).toBe('draft')
-    expect(category({ draft: true, reviewDecision: 'approved' })).toBe('draft')
-    expect(category({ draft: true, checks: 'pending' })).toBe('draft')
-    expect(category({ group: 'other', draft: true })).toBe('draft')
-  })
-
-  it('leaves your own pull request in Waiting while an agent works on it', () => {
-    expect(category({ reviewDecision: 'approved' }, { agentWorking: true })).toBe('waiting')
-    expect(category({ checks: 'failure' }, { agentWorking: true })).toBe('waiting')
-  })
-
-  it('holds a stacked pull request back until its parent merges', () => {
-    expect(category({ reviewDecision: 'approved' }, {}, true)).toBe('waiting')
-    // Its own trouble still shows first.
-    expect(category({ checks: 'failure' }, {}, true)).toBe('yours')
-    expect(category({ draft: true }, {}, true)).toBe('draft')
-  })
-
-  it('labels every section', () => {
-    for (const key of PULL_REQUEST_CATEGORIES) expect(PULL_REQUEST_CATEGORY_LABEL[key]).toBeTruthy()
+    expect(needsYou({ group: 'other', mergeable: 'conflicts' })).toBe(false)
+    expect(needsYou({ group: 'other', checks: 'failure' })).toBe(false)
+    expect(needsYou({ group: 'other', reviewDecision: 'approved' })).toBe(false)
   })
 })
 
@@ -133,131 +90,93 @@ describe('grouping rows into sections', () => {
       service: 'github' as const,
     }
   }
+  const numbers = (group: { rows: { pr: PullRequestSummary }[] }) => group.rows.map((r) => r.pr.number)
   const sections = (rows: ReturnType<typeof row>[]) =>
-    groupPullRequestRows(rows, 'needs').map((group) => [group.kind, group.rows.map((r) => r.pr.number)])
+    groupPullRequestRows(rows, 'needs', 'open').map((group) => [group.label, numbers(group)])
 
-  it('draws sections in one fixed order whatever the row order, leaving empty ones out', () => {
-    const rows = [
-      row(1, { draft: true }),
-      row(2, { checks: 'pending' }),
-      row(3, { reviewDecision: 'approved' }),
-      row(4, { checks: 'failure' }),
-      row(5, { group: 'review', author: 'bo' }),
-    ]
+  it('draws Yours, To review and Others in that order whatever the row order, leaving empty ones out', () => {
+    const rows = [row(1, { group: 'other' }), row(2, { group: 'review', author: 'bo' }), row(3)]
     const expected = [
-      ['review', [5]],
-      ['yours', [4]],
-      ['ready', [3]],
-      ['waiting', [2]],
-      ['draft', [1]],
+      ['Yours', [3]],
+      ['To review', [2]],
+      ['Others', [1]],
     ]
     expect(sections(rows)).toEqual(expected)
     expect(sections([...rows].reverse())).toEqual(expected)
-    expect(groupPullRequestRows(rows, 'needs').map((group) => group.label)).toEqual(
-      PULL_REQUEST_CATEGORIES.map((category) => PULL_REQUEST_CATEGORY_LABEL[category]),
-    )
-    expect(sections(rows.slice(0, 1))).toEqual([['draft', [1]]])
+    expect(sections(rows.slice(0, 1))).toEqual([['Others', [1]]])
   })
 
-  it('keeps the incoming order inside a section and counts each one', () => {
-    const groups = groupPullRequestRows(
-      [row(3, { checks: 'failure' }), row(1, { checks: 'failure' }), row(2, { checks: 'failure' })],
-      'needs',
-    )
-    expect(groups).toHaveLength(1)
-    expect(groups[0]?.rows.map((r) => r.pr.number)).toEqual([3, 1, 2])
+  it('keeps a pull request in its section whatever happens to its checks and reviews', () => {
+    const states: Partial<PullRequestSummary>[] = [
+      {},
+      { checks: 'failure' },
+      { checks: 'pending' },
+      { draft: true },
+      { mergeable: 'conflicts' },
+      { reviewDecision: 'approved' },
+      { reviewDecision: 'changes-requested' },
+    ]
+    for (const group of PULL_REQUEST_SECTIONS)
+      for (const state of states)
+        expect(groupPullRequestRows([row(1, { group, ...state })], 'needs', 'open').map((g) => g.kind)).toEqual([group])
   })
 
-  it('keeps yours and review requested apart', () => {
-    expect(sections([row(1, { group: 'review' }), row(2, { group: 'mine', mergeable: 'conflicts' })])).toEqual([
-      ['review', [1]],
-      ['yours', [2]],
-    ])
+  it('puts what needs you first and drafts last in a section, in the chosen sort within those', () => {
+    const rows = [
+      row(1, { draft: true, updatedAt: 60 }),
+      row(2, { checks: 'pending', updatedAt: 50 }),
+      row(3, { checks: 'failure', updatedAt: 40 }),
+      row(4, { reviewDecision: 'review-required', updatedAt: 30 }),
+      row(5, { reviewDecision: 'approved', updatedAt: 20 }),
+      row(6, { draft: true, checks: 'failure', updatedAt: 10 }),
+    ]
+    expect(sections(sortPullRequestRows(rows, 'updated'))).toEqual([['Yours', [3, 5, 6, 2, 4, 1]]])
+    expect(sections(sortPullRequestRows(rows, 'oldest'))).toEqual([['Yours', [6, 5, 3, 4, 2, 1]]])
   })
 
-  it('keeps merged and closed lists flat under needs, but still groups them by repository', () => {
-    const rows = [row(1, { state: 'merged' }, 'b'), row(2, { state: 'closed' }, 'a')]
-    expect(groupPullRequestRows(rows, 'needs', true).map((group) => group.kind)).toEqual(['all'])
-    expect(groupPullRequestRows(rows, 'repo', true).map((group) => group.label)).toEqual(['a', 'b'])
+  it('leaves out a heading that would repeat the tab, keeping the order', () => {
+    const rows = [row(1, { draft: true }), row(2, { checks: 'failure' })]
+    for (const filter of ['mine', 'review'] as const)
+      expect(groupPullRequestRows(rows, 'needs', filter).map((g) => [g.kind, numbers(g)])).toEqual([['all', [2, 1]]])
+    expect(groupPullRequestRows(rows, 'repo', 'mine').map((g) => g.label)).toEqual(['api'])
+  })
+
+  it('keeps merged and closed lists flat in the chosen sort, but still groups them by repository', () => {
+    const rows = [row(1, { state: 'closed', draft: true }, 'b'), row(2, { state: 'merged' }, 'a')]
+    expect(groupPullRequestRows(rows, 'needs', 'closed').map((g) => [g.kind, numbers(g)])).toEqual([['all', [1, 2]]])
+    expect(groupPullRequestRows(rows, 'repo', 'closed').map((g) => g.label)).toEqual(['a', 'b'])
   })
 
   it('groups by repository alphabetically or not at all, as before', () => {
     const rows = [row(1, {}, 'zeta'), row(2, {}, 'alpha'), row(3, {}, 'zeta')]
-    expect(groupPullRequestRows(rows, 'repo').map((g) => [g.label, g.rows.map((r) => r.pr.number)])).toEqual([
+    expect(groupPullRequestRows(rows, 'repo', 'open').map((g) => [g.label, g.rows.map((r) => r.pr.number)])).toEqual([
       ['alpha', [2]],
       ['zeta', [1, 3]],
     ])
-    expect(groupPullRequestRows(rows, 'none').map((g) => [g.kind, g.rows.length])).toEqual([['all', 3]])
-    expect(groupPullRequestRows([], 'needs')).toEqual([])
+    expect(groupPullRequestRows(rows, 'none', 'open').map((g) => [g.kind, g.rows.length])).toEqual([['all', 3]])
+    expect(groupPullRequestRows([], 'needs', 'open')).toEqual([])
   })
 })
 
-describe('status, section and filter agree', () => {
-  const FIELDS = {
-    group: ['mine', 'review', 'other'],
-    draft: [false, true],
-    checks: ['success', 'failure', 'pending', null],
-    reviewDecision: ['approved', 'changes-requested', 'review-required', null],
-    mergeable: ['clean', 'conflicts', 'behind', 'blocked', 'unknown'],
-    openThreads: [0, 2],
-    viewerReview: [
-      undefined,
-      { verdict: 'comment', current: true, reviewedAt: 2 },
-      { verdict: 'approve', current: true, reviewedAt: 2 },
-      { verdict: 'comment', current: true, reviewedAt: 2, latestReplyAt: 3 },
-    ],
-  } as const
-  const every = Object.entries(FIELDS).reduce<Partial<PullRequestSummary>[]>(
-    (all, [field, values]) => all.flatMap((made) => values.map((value) => ({ ...made, [field]: value }))),
-    [{}],
-  )
-  const locals: PullRequestLocalState[] = [{}, { draftsReady: true }, { agentWorking: true }]
-  const rows = locals.flatMap((local) =>
-    every.map((overrides, index) => ({
-      ...rowOf({ ...overrides, url: `u/${index}/${JSON.stringify(local)}` }, local),
-      projectName: 'api',
-      repoName: 'api',
-      service: 'github' as const,
-    })),
-  )
+describe('the tabs', () => {
+  const rows = [
+    rowOf({ number: 1 }),
+    rowOf({ number: 2, group: 'review' }),
+    rowOf({ number: 3, group: 'other' }),
+    rowOf({ number: 4, state: 'merged' }),
+    rowOf({ number: 5, state: 'closed', group: 'review' }),
+  ]
 
-  it('lists each pull request in exactly one section, whatever is true of it', () => {
-    const listed = groupPullRequestRows(rows, 'needs').flatMap((group) => group.rows.map((row) => row.pr.url))
-    expect(listed).toHaveLength(rows.length)
-    expect(new Set(listed).size).toBe(rows.length)
-  })
-
-  it('never shows a section and a status that say different things', () => {
-    const allowed: Record<string, string[]> = {
-      review: ['needs-review', 'replies-ready'],
-      yours: ['replies-ready', 'conflicts', 'checks-failed', 'needs-changes'],
-      ready: ['ready'],
-      waiting: ['waiting', 'conflicts', 'checks-failed'],
-      draft: ['draft'],
-    }
-    for (const group of groupPullRequestRows(rows, 'needs')) {
-      const keys = new Set(group.rows.map((row) => pullRequestStatusOf(row).key))
-      expect([...keys].sort(), group.key).toEqual([...allowed[group.key]!].sort())
-    }
-  })
-
-  it('puts under Needs you what is yours to review, fix or merge', () => {
-    for (const row of rows) {
-      const section = pullRequestCategoryOf(row)
-      const yours = section === 'review' || section === 'yours' || (section === 'ready' && row.pr.group === 'mine')
-      expect(inPullRequestFilter(row, 'needs-you')).toBe(yours)
-    }
-  })
-
-  it('leaves the badge off a row whose section already says it, and keeps it everywhere else', () => {
-    const badge = (overrides: Partial<PullRequestSummary>, section: Parameters<typeof pullRequestRowBadge>[1]) =>
-      pullRequestRowBadge(rowOf(overrides), section)?.label ?? null
-    expect(badge({ group: 'review' }, 'review')).toBeNull()
-    expect(badge({}, 'ready')).toBeNull()
-    expect(badge({ draft: true }, 'draft')).toBeNull()
-    expect(badge({ checks: 'failure' }, 'yours')).toBe('Checks failed')
-    expect(badge({ checks: 'pending' }, 'waiting')).toBe('Checks running')
-    expect(badge({ group: 'review' }, 'repo')).toBe('Review requested')
-    expect(badge({ state: 'merged' }, 'all')).toBe('Merged')
+  it('lists every open one, yours, those to review, and the closed ones', () => {
+    const listed = PULL_REQUEST_FILTERS.map((filter) => [
+      filter,
+      rows.filter((row) => inPullRequestFilter(row, filter)).map((row) => row.pr.number),
+    ])
+    expect(listed).toEqual([
+      ['open', [1, 2, 3]],
+      ['mine', [1]],
+      ['review', [2]],
+      ['closed', [4, 5]],
+    ])
   })
 })

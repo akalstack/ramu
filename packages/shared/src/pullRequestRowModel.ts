@@ -1,4 +1,3 @@
-import { pullRequestRowBadge, type PullRequestRowGroup } from './pullRequestCategories'
 import { pullRequestStatusOf, type PullRequestBadge } from './pullRequestState'
 import { pullRequestRef, pullRequestRowTime, type MergedPullRequestRow } from './pullRequests'
 
@@ -23,10 +22,8 @@ export interface PullRequestRowModel {
   ref: string
   author: { login: string; avatarUrl?: string } | null
   stack: { position: number; total: number } | null
-  /** Its one status, which colours the lead mark. */
+  /** Its one status, which its badge says and the lead mark takes its colour from. */
   status: PullRequestBadge
-  /** The same status as a badge, left out where the section the row lists under already says it. */
-  badge: PullRequestBadge | null
   reviewers: PullRequestRowReviewer[]
   moreReviewers: number
   /** Unresolved review threads; null when there are none or the service does not say. */
@@ -59,8 +56,6 @@ export function pullRequestRowReviewers(
 export function pullRequestRowModel(
   row: Pick<MergedPullRequestRow, 'pr' | 'stage' | 'stacked' | 'repoName' | 'service' | 'threads'>,
   options: {
-    /** The section it lists under; without one the row says its status itself. */
-    section?: PullRequestRowGroup<unknown>['kind']
     stack?: { position: number; total: number }
     showAuthor?: boolean
     showDiffSize?: boolean
@@ -78,7 +73,6 @@ export function pullRequestRowModel(
     author: options.showAuthor !== false && pr.author ? { login: pr.author, avatarUrl: pr.authorAvatarUrl } : null,
     stack: options.stack ?? null,
     status: pullRequestStatusOf(row).badge,
-    badge: pullRequestRowBadge(row, options.section ?? 'all'),
     reviewers: reviewers.slice(0, PULL_REQUEST_ROW_REVIEWERS_MAX),
     moreReviewers: Math.max(0, reviewers.length - PULL_REQUEST_ROW_REVIEWERS_MAX),
     openThreads: pr.openThreads ? pr.openThreads : null,
