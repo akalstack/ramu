@@ -10,6 +10,7 @@ import {
   mergeEnvironment,
 } from '@ramu/shared/providers/environment'
 import { providerEnabled, providerName } from '@ramu/shared/providers/providers'
+import { CLAUDE_CREDENTIAL_PROBLEM, claudeCredential } from '@ramu/shared/providers/claudeCredentials'
 import { ChevronRight, Eye, EyeOff, Plus } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -193,6 +194,11 @@ export function EnvironmentSettings({ hostId, locked }: { hostId: string; locked
                   {status?.values ? (
                     <T mono size={font.caption} tone={row.value ? 'text2' : 'text3'} numberOfLines={1}>
                       {reveal ? row.value || say('Empty') : maskedValue(row.value) || say('Empty')}
+                    </T>
+                  ) : null}
+                  {claudeCredential(row.key, row.value) ? (
+                    <T size={font.caption} tone="bad">
+                      {say(CLAUDE_CREDENTIAL_PROBLEM)}
                     </T>
                   ) : null}
                 </View>

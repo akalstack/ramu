@@ -181,6 +181,8 @@ export class AgentService {
   scratchpad: ((taskId: string) => string) | undefined
   /** What the agent is told once the thread's scratchpad is at its cap, or null while it has room. */
   scratchpadFull: ((taskId: string) => Promise<string | null>) | undefined
+  /** Names of saved Claude tokens to tell the person about, once. */
+  takeHeldClaudeTokens: (() => string[]) | undefined
   /** A note added to each message a chat's agent gets, such as the open work it started; set by the host. */
   turnNote: ((session: AgentSessionInfo) => string | null) | undefined
   /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
@@ -448,6 +450,7 @@ export class AgentService {
       turnNote: () => this.turnNote,
       scratchpad: () => this.scratchpad,
       scratchpadFull: () => this.scratchpadFull,
+      takeHeldClaudeTokens: () => this.takeHeldClaudeTokens?.() ?? [],
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       subagentGate: () => this.subagents,
       commandQueue: () => this.commandQueue,

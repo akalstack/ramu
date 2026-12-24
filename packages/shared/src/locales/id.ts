@@ -5471,6 +5471,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use letters, digits and underscores, not starting with a digit':
     'Gunakan huruf, angka, dan garis bawah, tidak diawali angka',
   'RAMU_ variables are reserved': 'Variabel RAMU_ dicadangkan',
+  'Ramu does not keep or pass on Claude sign-in tokens: Anthropic lets only its own sign-in handle them. Sign in to Claude under Settings → Providers, or use an API key.':
+    'Ramu tidak menyimpan atau meneruskan token masuk Claude: Anthropic hanya mengizinkan alur masuknya sendiri yang menanganinya. Masuk ke Claude di Pengaturan → Provider, atau gunakan kunci API.',
+  'Your saved {0} is no longer passed to agents': '{0} yang tersimpan tidak lagi diteruskan ke agen',
+  'It holds a Claude sign-in token. Remove it under Settings → Permissions → Environment variables (a key saved for one login is under Settings → Providers), then sign in to Claude there or use an API key.':
+    'Isinya token masuk Claude. Hapus di Pengaturan → Izin → Variabel lingkungan (kunci yang disimpan untuk satu login ada di Pengaturan → Provider), lalu masuk ke Claude di sana atau gunakan kunci API.',
   'This name is used twice': 'Nama ini dipakai dua kali',
   'Values cannot contain null characters': 'Nilai tidak boleh memuat karakter null',
   'Choose a project to see what its agents get.': 'Pilih proyek untuk melihat apa yang didapat agent-nya.',

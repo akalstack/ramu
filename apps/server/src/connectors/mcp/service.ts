@@ -10,6 +10,7 @@ import type {
   McpScope,
   ToolPlace,
 } from '@ramu/shared/mcp'
+import { CLAUDE_CREDENTIAL_PROBLEM, claudeCredential } from '@ramu/shared/providers/claudeCredentials'
 import { forLogin, leftWithoutLogin, LOGINS_REMOVED, type McpUse } from '@ramu/shared/mcpUse'
 import { connectionApplies } from './policy'
 import { HostCredentialStore } from '../../credentials/store'
@@ -409,6 +410,7 @@ export class McpConnectorService {
     const connection = this.connection(connectionId)
     if (name === OAUTH_REFERENCE_NAME) throw new Error('Sign in instead of entering this credential')
     if (!/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/.test(name)) throw new Error('Use a plain name for this credential')
+    if (claudeCredential(name, value)) throw new Error(CLAUDE_CREDENTIAL_PROBLEM)
     const reference = await this.credentials.put(this.scopeOf(connection), value)
     const { id: _id, hostId: _hostId, revision: _revision, ...definition } = this.connection(connectionId)
     const old = this.references(connection)[name]
@@ -802,6 +804,7 @@ export class McpConnectorService {
   async setSecret(id: string, kind: 'header' | 'env', name: string, value: string) {
     const first = this.connection(id)
     this.assertSecretSlot(first, kind, name)
+    if (claudeCredential(name, value)) throw new Error(CLAUDE_CREDENTIAL_PROBLEM)
     const scope = {
       hostId: first.hostId,
       integration: 'mcp' as const,

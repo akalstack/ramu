@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { actionPlaceStep, stepLeavesSheet, threadViewerParam } from '../src/runtime/actionPlace.ts'
+import { sectionById } from '../src/runtime/settingsModel.ts'
 
 const inThread = { viewerHere: true, threadReachable: false, knownSection: (id) => id === 'browser' }
 const inNeedsYou = { viewerHere: false, threadReachable: true, knownSection: () => true }
@@ -59,4 +60,12 @@ test('a thread link names only a real viewer', () => {
   assert.equal(threadViewerParam('device'), 'device')
   assert.equal(threadViewerParam('terminal'), null)
   assert.equal(threadViewerParam(undefined), null)
+})
+
+test('a thread can send the person to Providers, where Claude signs in', () => {
+  const step = actionPlaceStep(
+    { kind: 'settings', section: 'providers', label: 'Sign in' },
+    { ...inThread, knownSection: (id) => !!sectionById(id) },
+  )
+  assert.deepEqual(step, { kind: 'settings', section: 'providers' })
 })

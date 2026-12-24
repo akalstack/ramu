@@ -59,7 +59,7 @@ export function registerSecretTools(server: McpServer, agents: AgentService, ses
     'request_secret',
     {
       description:
-        'Ask the user for a secret only they can give (API token, password, PIN, pairing code) on a masked card in the thread, never in chat. Ask for values needed together (a client ID and its secret, a key for each service of one setup) on one card with `more`; the user saves them all at once. Pass url when a page gives a value. Waits for the answer and returns an owner-only file path for each value; you never see them. Not for access you already have: check the environment variables first.',
+        'Ask the user for a secret only they can give (API token, password, PIN, pairing code) on a masked card in the thread, never in chat. Ask for values needed together (a client ID and its secret, a key for each service of one setup) on one card with `more`; the user saves them all at once. Pass url when a page gives a value. Waits for the answer and returns an owner-only file path for each value; you never see them. Not for access you already have: check the environment variables first. Refused for a Claude sign-in code or subscription token.',
       inputSchema: secretRequestSchema,
     },
     async ({ timeoutMs, ...input }, extra) => {
