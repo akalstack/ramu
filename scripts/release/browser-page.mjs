@@ -30,6 +30,8 @@ export async function pageProblems(address, built, get = fetch) {
     const response = await get(new URL(path, address), {
       redirect: 'manual',
       cache: 'no-store',
+      // As a browser asks for a page: Cloudflare adds scripts of its own only to those answers.
+      headers: { Accept: 'text/html,*/*' },
       signal: AbortSignal.timeout(30_000),
     })
     if (response.status !== 200) throw new Error(`${path} answered ${response.status}`)
