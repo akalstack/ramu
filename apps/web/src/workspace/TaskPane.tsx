@@ -109,7 +109,7 @@ import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
 
 /** The summary card's column, `--summary-inset` in chat.css. */
-const SUMMARY_WIDTH = 332
+const SUMMARY_WIDTH = 342
 
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
