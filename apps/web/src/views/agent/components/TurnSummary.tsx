@@ -52,7 +52,7 @@ export function TurnSummary({
         </MarkerIcon>
       </CollapsibleTrigger>
       <FoldPanel className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
-        <div className="turn-summary-body flex flex-col gap-3 pt-3">{children}</div>
+        <div className="turn-summary-body flex flex-col gap-2 pt-3">{children}</div>
       </FoldPanel>
     </Collapsible>
   )

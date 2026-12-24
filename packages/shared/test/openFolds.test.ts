@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { keepsOpen, openByAnyName, OpenMemories, OpenMemory, turnFoldStep } from '../src/chat/openFolds'
+import { keepsOpen, openByAnyName, OpenMemories, OpenMemory } from '../src/chat/openFolds'
 
 it('keeps a fold Ramu would close open while the person has something open inside it, until they close it', () => {
   const memory = new OpenMemory([['tool:edit', true]])
@@ -45,14 +45,6 @@ it('opens and folds by itself only what the person never touched', () => {
   memory.foldOwn()
   expect(memory.get('untouched')).toBeUndefined()
   expect(memory.get('open')).toBe(true)
-})
-
-it('moves the folds on when a turn starts or stops', () => {
-  expect(turnFoldStep({ key: 'a', state: 'done' }, { key: 'b', state: 'running' })).toBe('fold')
-  expect(turnFoldStep({ key: 'a', state: 'running' }, { key: 'a', state: 'stopped' })).toBe('open')
-  expect(turnFoldStep({ key: 'a', state: 'running' }, { key: 'a', state: 'done' })).toBeNull()
-  expect(turnFoldStep({ key: 'a', state: 'stopped' }, { key: 'a', state: 'stopped' })).toBeNull()
-  expect(turnFoldStep(undefined, { key: 'a', state: 'stopped' })).toBeNull()
 })
 
 it('keeps what the person opened and closed through a restart, and not what Ramu opened', () => {

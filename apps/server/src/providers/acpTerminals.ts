@@ -1,8 +1,9 @@
 import { realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
-import { heavyCommand } from '@ramu/shared/heavyCommands'
+import type { HeavyKind } from '@ramu/shared/heavyCommands'
 import { launchWhenRoom, type CommandQueue } from '../background/commandQueue'
+import type { AskedCommand } from '../background/heavyRecognition'
 
 type Wire = Record<string, any>
 
@@ -120,7 +121,7 @@ export class AcpTerminalHost {
         const { info } = await launchWhenRoom(
           heavy?.queue,
           { taskId: this.scope.taskId, sessionId: this.scope.sessionId, command },
-          !!heavy && !!heavyCommand(command, heavy.projectCommands(this.scope.cwd)),
+          heavy?.kindOf({ command, taskId: this.scope.taskId, root: this.scope.cwd, cwd }) ?? null,
           signal,
           () => this.service.launchBackground(this.scope.taskId, this.scope.repoId, cwd, command),
         )
@@ -159,15 +160,16 @@ export class AcpTerminalHost {
 }
 
 let service: AcpTerminalService | undefined
-let heavy: { queue: CommandQueue; projectCommands: (cwd: string) => string[] } | undefined
+interface HeavyLine {
+  queue: CommandQueue
+  kindOf: (asked: AskedCommand) => HeavyKind | null
+}
+let heavy: HeavyLine | undefined
 /**
  * Registered once by the server so a session can be given terminals without the runner knowing the host, with where
  * heavy commands wait for room.
  */
-export function setAcpTerminalService(
-  next: AcpTerminalService | undefined,
-  queue?: { queue: CommandQueue; projectCommands: (cwd: string) => string[] },
-) {
+export function setAcpTerminalService(next: AcpTerminalService | undefined, queue?: HeavyLine) {
   service = next
   heavy = queue
 }

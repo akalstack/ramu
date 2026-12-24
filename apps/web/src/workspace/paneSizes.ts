@@ -18,8 +18,8 @@ const LISTS = {
   sidebar: { min: SIDEBAR_WIDTH_RANGE[0], share: 17, max: 340, widest: SIDEBAR_WIDTH_RANGE[1] },
   /** The files beside a file or diff, of the panel or the pull request. */
   files: { min: 220, share: 24, max: 320, widest: 480 },
-  /** The thread summary, of the chat. */
-  summary: { min: 280, share: 24, max: 340, widest: 340 },
+  /** The thread summary, of the chat, with the gap that lines it up with the title bar's last button. */
+  summary: { min: 290, share: 24, max: 350, widest: 350 },
   /** The sections of Customize, of the page. */
   sections: { min: 200, share: 20, max: 260, widest: 360 },
   /** The sections of Settings, of its window; their names are longer. */

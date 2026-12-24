@@ -130,15 +130,15 @@ it('sizes the lists of a thread and of the pages from the room beside the sideba
   }
   // The thread summary, the list beside an open pull request, and the sections of Customize.
   expect(Object.fromEntries(WIDTHS.map((width) => [width, lists(width)]))).toEqual({
-    900: [280, 320, 200],
-    1100: [280, 344, 200],
-    1280: [280, 416, 208],
-    1440: [286, 476, 238],
+    900: [290, 320, 200],
+    1100: [290, 344, 200],
+    1280: [290, 416, 208],
+    1440: [290, 476, 238],
     1512: [301, 502, 251],
-    1728: [340, 520, 260],
-    1920: [340, 520, 260],
-    2560: [340, 520, 260],
-    3440: [340, 520, 260],
+    1728: [343, 520, 260],
+    1920: [350, 520, 260],
+    2560: [350, 520, 260],
+    3440: [350, 520, 260],
   })
   // The conversation stays readable wherever the summary stands beside it.
   for (let chat = SUMMARY_ROOM; chat < 3600; chat += 7)

@@ -714,6 +714,15 @@ button.chat-activity-row:hover {
   flex: none;
   white-space: nowrap;
 }
+/* The notes and calls of a turn at work read as one block. The gap is the same whether a note is quiet yet, so nothing
+   moves when it becomes one. */
+.turn > [data-step] + [data-step] {
+  margin-top: -8px;
+}
+/* A note the agent has moved on from: the quieter text colour, and nothing else about it. */
+[data-quiet] .ramu-prose {
+  --text: var(--text-2);
+}
 /* One-line rows (goals, questions, tools) stack tightly instead of taking a full block gap each. */
 .turn
   > [data-block-index]:has(:is(.chat-activity-row, .tool-group, [data-transcript-card])):not(

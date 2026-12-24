@@ -302,7 +302,19 @@ describe('latestCall', () => {
     ...(description ? { title: description } : {}),
     input: JSON.stringify({ command, ...(description ? { description } : {}) }),
   })
-  const call = (events: AgentEvent[]) => latestCall([{ kind: 'user', text: 'Go' }, ...events])
+  const call = (events: AgentEvent[]) => {
+    const latest = latestCall([{ kind: 'user', text: 'Go' }, ...events])
+    if (!latest) return latest
+    const { icon: _, ...says } = latest
+    return says
+  }
+
+  it('comes with the icon its row has', () => {
+    const edit: AgentEvent = { kind: 'tool-use', toolUseId: 'e', name: 'Edit', summary: 'a.ts', input: '{}' }
+    const icons = [bash('a', 'ls'), edit].map((event) => latestCall([{ kind: 'user', text: 'Go' }, event])?.icon)
+    expect(new Set(icons).size).toBe(2)
+    expect(icons).not.toContain(undefined)
+  })
 
   it('says the newest call’s description, finished or not, until the next one starts', () => {
     const first = bash('a', 'git status', 'Check the working tree')
