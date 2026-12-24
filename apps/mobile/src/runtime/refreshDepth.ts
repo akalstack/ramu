@@ -60,8 +60,36 @@ export function listedThread(
     items: known.items,
     queue: known.queue,
     goal: known.goal,
-    branch: known.branch,
+    branch: task.branch === undefined ? known.branch : (task.branch ?? ''),
   }
+}
+
+/**
+ * How far a listed thread's transcript is, as one text to compare with the thread's own `readMark`. `app` is the app's
+ * version, since another version may make other rows of the same transcript. When the thread last moved is part of it
+ * because a changed message gives removed events' numbers out again. Undefined from a host that does not say.
+ */
+export const transcriptMark = (task: Pick<Task, 'mainSession' | 'lastActiveAt'>, app: string): string | undefined =>
+  task.mainSession
+    ? [app, task.mainSession.id, task.mainSession.cursor, task.mainSession.lastSeq, task.lastActiveAt].join(':')
+    : undefined
+
+/**
+ * Whether the phone holds all a thread at rest has to show, so a refresh of any depth reads nothing of it. Reading
+ * every thread again on each start and return took a phone hundreds of calls and megabytes for what it already had.
+ */
+export function holdsTranscript(
+  known: Pick<Chat, 'readMark' | 'executionState' | 'items'>,
+  mark: string | undefined,
+  state: AgentSessionState | undefined,
+): boolean {
+  return (
+    !!mark &&
+    known.readMark === mark &&
+    known.executionState === state &&
+    !WORKING.includes(state) &&
+    !!known.items.length
+  )
 }
 
 /**

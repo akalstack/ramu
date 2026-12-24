@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   heldEventApplies,
+  holdsTranscript,
   keepsRepositories,
   listedThread,
   readsTranscript,
   rebuildDelay,
   showsStaleWork,
   THREAD_ROWS,
+  transcriptMark,
 } from '../src/runtime/refreshDepth.ts'
 
 const idle = { taskId: 't', state: 'idle', knownState: 'idle', awaitingDelivery: false }
@@ -94,4 +96,23 @@ test('a change of state that arrived during a read applies after it, whatever th
   assert.equal(heldEventApplies({ event: { kind: 'text' }, revision: 3 }, 9), false)
   assert.equal(heldEventApplies({ event: { kind: 'text' }, revision: 10 }, 9), true)
   assert.equal(heldEventApplies({ event: { kind: 'text' } }, 9), true)
+})
+
+test('a thread at rest is read again only when its transcript, state or the app moved on', () => {
+  const task = { mainSession: { id: 's', settings: {}, cursor: 9, lastSeq: 7 }, lastActiveAt: 5 }
+  const mark = transcriptMark(task, '1.1.0')
+  const known = { readMark: mark, executionState: 'idle', items: [{}] }
+  assert.equal(holdsTranscript(known, mark, 'idle'), true)
+  for (const changed of [
+    { ...task, mainSession: { ...task.mainSession, cursor: 10 } },
+    { ...task, mainSession: { ...task.mainSession, lastSeq: 6 } },
+    { ...task, mainSession: { ...task.mainSession, id: 'other' } },
+    { ...task, lastActiveAt: 6 },
+  ])
+    assert.equal(holdsTranscript(known, transcriptMark(changed, '1.1.0'), 'idle'), false)
+  assert.equal(holdsTranscript(known, transcriptMark(task, '1.2.0'), 'idle'), false, 'another app version')
+  assert.equal(holdsTranscript(known, mark, 'failed'), false)
+  assert.equal(holdsTranscript({ ...known, executionState: 'running' }, mark, 'running'), false, 'still working')
+  assert.equal(holdsTranscript({ ...known, items: [] }, mark, 'idle'), false, 'its saved messages were lost')
+  assert.equal(holdsTranscript({ executionState: 'idle', items: [{}] }, transcriptMark({}, '1.1.0'), 'idle'), false)
 })

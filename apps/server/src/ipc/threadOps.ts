@@ -8,6 +8,7 @@ import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifec
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, PausedMessages, ThreadHold } from '@ramu/shared/types'
+import type { ListedSession } from '../agent/sessionStore'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
 import { providerAccountId } from '../providers/providerBinaries'
@@ -219,7 +220,7 @@ export function threadOps({
     const snapshotAt = nextSnapshotAt()
     const tasks = pick(workspace.listTasks())
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
-    const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
+    const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, ListedSession[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
     const sessionsOf = (taskId: string) => sessionsByTask.get(taskId) ?? []
     const holdOf = threadHoldsWith({ computer, admission, commandQueue, pauser, roomHolders }, sessionsOf)
@@ -279,6 +280,7 @@ export function threadOps({
         ...(heldAt ? { heldAt } : {}),
         ...(startMove ? { startMove } : {}),
         inputSummary,
+        mainSession: main ? { id: main.id, settings: main.settings, cursor: main.cursor, lastSeq: main.lastSeq } : null,
         failure: main && task.status === 'failed' && !task.doneAt ? agents.failureReason(main.id) : null,
         executionState,
         ...heldQueue(main && !task.doneAt ? agents.pausedMessages(main.id) : null),
