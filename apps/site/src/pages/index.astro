@@ -9,20 +9,20 @@ import Stems from '@/components/home/stems.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
 import Base from '@/layouts/base.astro'
-import { DOWNLOADS, downloadPath, latestRelease, type Release } from '@/lib/downloads'
+import { DOWNLOADS, downloadPath, fetchReleases, hasStableRelease, latestRelease } from '@/lib/downloads'
 import { AKALSTACK, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO } from '@/lib/site'
 
-// The release the page names when it was built; the script below refreshes it, and /download/* always serves the newest.
-const latest = await fetch('https://api.github.com/repos/akalstack/ramu/releases?per_page=10', {
-  headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'getramu.dev' },
-})
-  .then((response) => (response.ok ? (response.json() as Promise<Release[]>) : []))
+// The release the page names when it was built; the script below refreshes it, and /download/* reads GitHub itself.
+const latest = await fetchReleases(
+  (url) => fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'getramu.dev' } }),
+  hasStableRelease,
+)
   .then(latestRelease)
   .catch(() => null)
 
 const title = 'Ramu — One chat for every coding agent'
 const description =
-  'Say what you want and Ramu starts a thread for each job, in the right project, on Claude Code, Codex and your other coding agents. When one plan runs out another picks up, pull requests get looked after, and you can answer from your phone or chat apps. Free and open source, on your own computers.'
+  'Say what you want and Ramu starts a thread for each job on Claude Code, Codex and your other coding agents. Free and open source, on your own computers.'
 const canonical = new URL('/', Astro.site)
 // Shorter copy for link previews (WhatsApp, Slack, X...), which cut the description after a line or two.
 const shareTitle = 'Ramu: one chat for every coding agent'
@@ -101,7 +101,7 @@ const MORE = [
       },
       {
         title: 'Approvals you set',
-        body: 'New threads start in Full access. Choose Auto or Ask before edits for work you don’t trust.',
+        body: 'New threads start in Full access. Choose Auto or Allow edits for work you don’t trust.',
         href: `${REPO}/blob/main/docs/security-model.md`,
       },
       {
@@ -303,14 +303,12 @@ const MORE = [
           <h3>From a terminal</h3>
           <p><code>brew install --cask akalstack/tap/ramu</code></p>
           <p>
-            Or use Ramu’s <a href={`${GUIDE}/install.md`}>APT and DNF repositories</a>, or <code>ramu-bin</code> from the
-            AUR. The desktop app updates itself.
+            Or use Ramu’s <a href={`${GUIDE}/install.md`}>APT and DNF repositories</a>. The desktop app updates itself.
           </p>
           <p>
-            The Windows installer isn’t code-signed yet, so Windows asks before running it. Releases are to be signed
-            with free code signing from <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a
-              href="https://signpath.org">SignPath Foundation</a
-            >. See the <a href={`${AKALSTACK}/code-signing`}>code signing policy</a>.
+            The Windows installer isn’t code-signed, so Windows asks before running it. <a
+              href={`${GUIDE}/install.md#windows`}>What to choose, and how to check the file</a
+            >.
           </p>
         </div>
         <div>

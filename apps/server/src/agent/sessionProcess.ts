@@ -42,7 +42,6 @@ import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { SUBAGENT_TOOLS, subagentHooks } from './subagentHooks'
 import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
-import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
 import {
   guidanceBlock,
@@ -161,6 +160,8 @@ export interface SessionProcessHost
   providerTitle(): AgentService['providerTitle']
   reviewHooks(): AgentService['reviewHooks']
   commandQueue(): AgentService['commandQueue']
+  /** What a command is, as every provider's commands are judged. */
+  heavyKind: NonNullable<AgentService['heavyKind']>
   subagentGate(): AgentService['subagents']
 }
 
@@ -707,7 +708,7 @@ export class SessionProcess {
         ? commandGate(
             queue,
             { taskId: s.taskId, sessionId: id },
-            () => projectHeavyCommands(s.cwd),
+            (command) => this.host.heavyKind({ command, taskId: s.taskId, root: s.cwd }),
             () => this.host.deliversWatchedChecks(id),
           )
         : undefined
@@ -886,8 +887,8 @@ export class SessionProcess {
             ? subagentHooks(subagents, { taskId: s.taskId, sessionId: id }, () => this.host.get(id).settings)
             : undefined,
           !readOnly && this.host.commandQueue()
-            ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
-                projectHeavyCommands(s.cwd),
+            ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, (command, cwd) =>
+                this.host.heavyKind({ command, taskId: s.taskId, root: s.cwd, ...(cwd ? { cwd } : {}) }),
               )
             : undefined,
         ),

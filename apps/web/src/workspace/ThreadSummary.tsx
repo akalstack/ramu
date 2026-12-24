@@ -23,10 +23,11 @@ import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
 import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
-import { openChanges, openSources } from './panelOpen'
+import { openSourceControl, openSources } from './panelOpen'
 import { FoldRow, Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
+import { listCss } from './paneSizes'
 import { setSummaryPane, useSummaryPane } from './summaryPane'
 import { useWorkspace } from './workspace'
 
@@ -125,13 +126,14 @@ export function SummaryPane({
   }
   return (
     // The chat gives it a column, so nothing runs under the card: an outline sets it apart, with no shadow. It is only as
-    // tall as it needs, with the same gap above as beside it.
+    // tall as it needs, and ends in line with the icon of the title bar's last button.
     <aside
       ref={pane}
       className={cn(
-        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pt-2 pr-2 pb-2',
+        'summary-pane flex h-full flex-none flex-col items-stretch min-h-0 pt-2 pr-(--title-bar-icon-inset) pb-2',
         overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
       )}
+      style={{ width: listCss('summary') }}
       aria-label={t('Thread summary')}
     >
       <div
@@ -184,7 +186,7 @@ function ChangesRow({ taskId }: { taskId: string }) {
       icon={<GitBranch aria-hidden="true" />}
       onClick={() => {
         setSummaryPane(false)
-        openChanges(ws, taskId, changes.statuses)
+        openSourceControl(ws, taskId)
       }}
       value={
         lines ? (

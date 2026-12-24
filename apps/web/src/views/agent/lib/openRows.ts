@@ -3,14 +3,7 @@ import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ToolUse } from '../types'
-import {
-  keepsOpen,
-  openByAnyName,
-  OpenMemories,
-  OpenMemory,
-  type Inside,
-  type TurnMark,
-} from '@ramu/shared/chat/openFolds'
+import { keepsOpen, openByAnyName, OpenMemories, OpenMemory, type Inside } from '@ramu/shared/chat/openFolds'
 import { deviceStorage } from '../../../deviceStorage'
 
 /** The open disclosures of the conversation the transcript shows (see `OpenMemory`). */
@@ -142,16 +135,5 @@ export const agentsKey = (firstAgentId: string) => `agents:${firstAgentId}`
 export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
   `summary:${block.kind === 'tools' ? `call:${block.tools[0]?.toolUseId ?? ''}` : `seq:${sequences.get(block.event) ?? ''}`}`
 
-/** How the thread's newest turn stands, by the rule its row draws with (`TranscriptTurn`). */
-export function newestTurnState(
-  turn: { ended?: boolean; interrupted?: boolean; endedAt?: number },
-  thread: { working: boolean; needsInput: boolean; stopped: boolean },
-): TurnMark['state'] {
-  if (!turn.ended && (thread.working || thread.needsInput)) return 'running'
-  return turn.interrupted || thread.stopped || (!turn.ended && turn.endedAt !== undefined) ? 'stopped' : 'done'
-}
-
-/** Opens a turn's "Worked for" folds the person did not close, whichever of its steps one starts at. */
-export function openTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: SequenceLookup) {
-  for (const block of blocks) memory.openByItself(summaryKey(block, sequences))
-}
+/** The fold of a running turn's older steps, the first of which is `block`. */
+export const earlierKey = (block: ChatBlock, sequences: SequenceLookup) => `earlier:${summaryKey(block, sequences)}`

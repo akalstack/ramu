@@ -3,12 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 import { TurnSummary } from '../src/views/agent/components/TurnSummary'
-import { OpenMemory, turnFoldStep, type Inside } from '@ramu/shared/chat/openFolds'
+import { OpenMemory, type Inside } from '@ramu/shared/chat/openFolds'
 import {
   blockOpenKeys,
-  newestTurnState,
+  earlierKey,
   OpenRows,
-  openTurn,
   rememberedRows,
   runNames,
   summaryKey,
@@ -84,28 +83,19 @@ const sequences = new Map()
 const blocks = [{ kind: 'tools' as const, tools: [read, edit] }]
 
 it('folds only what Ramu opened when the next turn starts', () => {
-  expect(turnFoldStep({ key: 'a', state: 'done' }, { key: 'b', state: 'running' })).toBe('fold')
-  const stopped = new OpenMemory()
-  openTurn(stopped, blocks, sequences)
-  expect(stopped.get(summaryKey(blocks[0]!, sequences))).toBe(true)
-  stopped.foldOwn()
-  expect(stopped.get(summaryKey(blocks[0]!, sequences))).toBeUndefined()
+  const own = new OpenMemory()
+  own.openByItself(summaryKey(blocks[0]!, sequences))
+  own.foldOwn()
+  expect(own.get(summaryKey(blocks[0]!, sequences))).toBeUndefined()
   const opened = new OpenMemory([
     ['tool:edit', true],
     [summaryKey(blocks[0]!, sequences), true],
+    [earlierKey(blocks[0]!, sequences), true],
   ])
   opened.foldOwn()
   expect(opened.get('tool:edit')).toBe(true)
   expect(opened.get(summaryKey(blocks[0]!, sequences))).toBe(true)
-})
-
-it('opens a running turn that is stopped, unless the person closed it', () => {
-  expect(turnFoldStep({ key: 'a', state: 'running' }, { key: 'a', state: 'stopped' })).toBe('open')
-  expect(turnFoldStep({ key: 'a', state: 'running' }, { key: 'a', state: 'done' })).toBeNull()
-  expect(turnFoldStep(undefined, { key: 'a', state: 'stopped' })).toBeNull()
-  const memory = new OpenMemory([[summaryKey(blocks[0]!, sequences), false]])
-  openTurn(memory, blocks, sequences)
-  expect(memory.get(summaryKey(blocks[0]!, sequences))).toBe(false)
+  expect(opened.get(earlierKey(blocks[0]!, sequences))).toBe(true)
 })
 
 it('keeps a group open or closed when its first call failed and stands apart', () => {
@@ -137,13 +127,4 @@ it('keeps what was opened in a thread while the window runs, through switching a
   rememberedRows('host:two')
   expect(rememberedRows('host:one').get('tool:edit')).toBe(true)
   expect(rememberedRows(undefined).get('tool:edit')).toBeUndefined()
-})
-
-it('reads the newest turn as running, stopped or done as its row does', () => {
-  const thread = { working: false, needsInput: false, stopped: false }
-  expect(newestTurnState({}, { ...thread, working: true })).toBe('running')
-  expect(newestTurnState({ ended: true }, { ...thread, working: true })).toBe('done')
-  expect(newestTurnState({}, { ...thread, stopped: true })).toBe('stopped')
-  expect(newestTurnState({ ended: true, interrupted: true }, thread)).toBe('stopped')
-  expect(newestTurnState({ ended: true }, thread)).toBe('done')
 })

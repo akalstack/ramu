@@ -217,6 +217,7 @@ it('keeps the section and its content while the page changes width or is left', 
   resizeTo(0)
   expect(tabs().getAllByRole('button', { hidden: true })).toHaveLength(4)
   view.rerender(place(queries, true))
+  // Wide enough at once for the column to come back wider than it was.
   resizeTo(1200)
   expect(
     sections()

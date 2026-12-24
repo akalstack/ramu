@@ -1,12 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
+import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
 import {
   dropRailFromSidebarWidth,
   parseSidebarWidth,
-  readSize,
+  readPaneSize,
+  formerSize,
   seedSidebarWidth,
   SIDEBAR_WIDTH_KEY,
-  writeSize,
+  writePaneSize,
 } from '../src/workspace/panelLayout'
 
 const stored = vi.hoisted(() => new Map<string, string>())
@@ -39,7 +40,7 @@ it('takes the former rail out of a saved width once, keeping the list as wide as
 it('stays within the allowed range, and saves no width where none was stored', () => {
   stored.set(SIDEBAR_WIDTH_KEY, '260')
   dropRailFromSidebarWidth()
-  expect(stored.get(SIDEBAR_WIDTH_KEY)).toBe('252')
+  expect(stored.get(SIDEBAR_WIDTH_KEY)).toBe('240')
   stored.clear()
   dropRailFromSidebarWidth()
   expect(stored.has(SIDEBAR_WIDTH_KEY)).toBe(false)
@@ -56,14 +57,27 @@ it('seeds from a host preference only while no device width is stored, so switch
   expect(seedSidebarWidth(null, 320)).toBe(320)
   expect(seedSidebarWidth(null, SIDEBAR_WIDTH_RANGE[1] + 1)).toBeNull()
   expect(seedSidebarWidth(400, 320)).toBeNull()
+  // A preference nobody changed leaves the sidebar automatic.
+  expect(seedSidebarWidth(null, DEFAULT_SIDEBAR_WIDTH)).toBeNull()
 })
 
-it('keeps a split size per computer: written device-wide, read from an older per-host save until then', () => {
-  expect(readSize('workspace-v2.x', 30, 'a')).toBe(30)
+it('reads a size an older version saved for one host, until one is saved for the computer', () => {
   legacy.set('ramu.layout.workspace-v2.x', '42')
-  expect(readSize('workspace-v2.x', 30, 'a')).toBe(42)
-  writeSize('workspace-v2.x', 55)
-  expect(stored.get('ramu.layout.workspace-v2.x')).toBe('55')
-  // Another host reads the same value: it no longer depends on the host.
-  expect(readSize('workspace-v2.x', 30, 'b')).toBe(55)
+  expect(formerSize('workspace-v2.x', 55, 'a')).toBe(42)
+  stored.set('ramu.layout.workspace-v2.x', '60')
+  expect(formerSize('workspace-v2.x', 55, 'b')).toBe(60)
+  // The default it had then was no choice of the person's.
+  stored.set('ramu.layout.workspace-v2.x', '55')
+  expect(formerSize('workspace-v2.x', 55, 'a')).toBeNull()
+})
+
+it('keeps a dragged size for its own window size, and goes back to automatic there alone', () => {
+  writePaneSize('tools-rail', 'large', 400)
+  expect(readPaneSize('tools-rail', 'large', null)).toBe(400)
+  expect(readPaneSize('tools-rail', 'medium', null)).toBeNull()
+  // One saved before window sizes were told apart holds for each until it is changed there.
+  expect(readPaneSize('tools-rail', 'medium', 300)).toBe(300)
+  writePaneSize('tools-rail', 'medium', null)
+  expect(readPaneSize('tools-rail', 'medium', 300)).toBeNull()
+  expect(readPaneSize('tools-rail', 'large', 300)).toBe(400)
 })

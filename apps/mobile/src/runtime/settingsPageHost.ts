@@ -9,6 +9,11 @@ export const sectionScope = (section: SettingsSection): SettingScope => SECTION_
 // is stored on the phone or the hosts.
 const chosen = new Map<string, string>()
 
+/** Lets a page opened about `host` show it: a different host picked there earlier would be shown instead. */
+export function showHostOnPage(section: SettingsSection, host: string): void {
+  if (chosen.get(section) !== host) chosen.delete(section)
+}
+
 /**
  * The one host an every-host page's changes go to, or undefined for every host, with the setter its chooser uses. A
  * host since forgotten, or a phone left with one host, reads as every host.

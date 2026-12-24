@@ -3,6 +3,12 @@ import { useSyncExternalStore } from 'react'
 /** Whether the thread summary pane is shown beside the chat; one choice for the window, not saved. */
 let open = false
 const listeners = new Set<() => void>()
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
 
 export function setSummaryPane(next: boolean) {
   if (open === next) return
@@ -11,28 +17,19 @@ export function setSummaryPane(next: boolean) {
 }
 
 export function useSummaryPane(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    () => open,
-  )
+  return useSyncExternalStore(subscribe, () => open)
 }
 
-/** Below this window width the card has no room beside a readable chat, so it steps aside (see TaskPane). */
-const NARROW = '(max-width: 900px)'
+let narrow = false
 
-/** Whether the window is too narrow for the summary card; what it holds then moves into the title menu. */
+/** Said by the shown thread, which knows how wide its chat is (see TaskPane). */
+export function setNarrowForSummary(next: boolean) {
+  if (narrow === next) return
+  narrow = next
+  listeners.forEach((listener) => listener())
+}
+
+/** Whether the chat is too narrow for the summary card; what it holds then moves into the title menu. */
 export function useNarrowForSummary(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      const query = window.matchMedia(NARROW)
-      query.addEventListener('change', listener)
-      return () => query.removeEventListener('change', listener)
-    },
-    () => window.matchMedia(NARROW).matches,
-  )
+  return useSyncExternalStore(subscribe, () => narrow)
 }

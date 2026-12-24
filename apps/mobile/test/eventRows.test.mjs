@@ -68,6 +68,9 @@ test('event rows right under each other take no gap, and a row that draws nothin
 
 test('Find looks inside a folded run and opens it', () => {
   const [run] = draw([note('a'), note('b')])
-  assert.deepEqual(findInRows([run], 'Thread b'), [{ id: 'a', index: 0, folds: ['events:a'] }])
+  assert.deepEqual(
+    findInRows([run], 'Thread b').map(({ id, index, folds }) => ({ id, index, folds })),
+    [{ id: 'a', index: 0, folds: ['events:a'] }],
+  )
   assert.deepEqual(openKeysOf(run), ['events:a'])
 })

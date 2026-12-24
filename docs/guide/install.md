@@ -28,7 +28,7 @@ The script picks the best option for your system:
 
 - Debian and Ubuntu: Ramu's signed APT repository.
 - Fedora and RHEL: its DNF repository.
-- Arch: `ramu-bin` from the AUR with `yay` or `paru`.
+- Arch with `yay` or `paru`: `ramu-bin` from the AUR. It isn't published there yet, so set `RAMU_INSTALL=appimage` for now.
 - Elsewhere: Flathub once it lists Ramu, otherwise the AppImage in `~/.local/bin/Ramu.AppImage`, checked against the release checksum.
 
 Set `RAMU_INSTALL=apt`, `dnf`, `aur`, `flatpak` or `appimage` to choose. To add a repository yourself:
@@ -107,7 +107,7 @@ codesign -dv /Applications/Ramu.app 2>&1 | grep TeamIdentifier
 
 ## Update channels
 
-An alpha install follows every newer release, a beta install follows beta, release candidate and stable releases, and a stable install follows stable releases only. Package managers install the newest release they have.
+An alpha install follows every newer release, a beta install follows beta, release candidate and stable releases, a release candidate install follows release candidates and stable releases, and a stable install follows stable releases only. Package managers install the newest release they have.
 
 ## Moving from an earlier beta
 

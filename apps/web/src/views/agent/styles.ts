@@ -125,11 +125,11 @@ export const DISCLOSURE_ROW_CLASS =
   "tool-group [&_>_[data-slot='collapsible-trigger']]:cursor-pointer [&_>_[data-slot='collapsible-trigger']]:[list-style:none] [&_>_[data-slot='collapsible-trigger']]:font-normal [&_>_[data-slot='collapsible-trigger']]:[transition:background_0.12s_var(--ease),_border-color_0.12s_var(--ease)] [&_>_[data-slot='collapsible-trigger']]:flex [&_>_[data-slot='collapsible-trigger']]:items-center [&_>_[data-slot='collapsible-trigger']]:justify-start [&_>_[data-slot='collapsible-trigger']]:gap-2 [&_>_[data-slot='collapsible-trigger']]:h-auto [&_>_[data-slot='collapsible-trigger']]:min-h-0 [&_>_[data-slot='collapsible-trigger']]:p-[3px_0] [&_>_[data-slot='collapsible-trigger']]:[border:0] [&_>_[data-slot='collapsible-trigger']]:[border-radius:0] [&_>_[data-slot='collapsible-trigger']]:bg-transparent [&_>_[data-slot='collapsible-trigger']]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']]:text-chat [&_>_[data-slot='collapsible-trigger']::-webkit-details-marker]:hidden [&_>_[data-slot='collapsible-trigger']:hover]:bg-transparent [&_>_[data-slot='collapsible-trigger']:hover]:[border:0] [&_>_[data-slot='collapsible-trigger']:hover]:text-muted-foreground [&[data-open]_>_summary_.caret]:[transform:rotate(90deg)] [&[data-open]_>_summary]:bg-transparent [&[data-open]_>_summary]:[border:0] [&[data-open]_>_summary]:text-muted-foreground [&_>_[data-slot='collapsible-trigger']_.caret]:m-0 [&_>_[data-slot='collapsible-trigger']_.caret]:opacity-0 [&_>_[data-slot='collapsible-trigger']_.caret]:[transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] text-control text-muted-foreground"
 
 /**
- * A quiet link beside a work row's line that the person can press: muted words with no fill or border at rest, which
- * underline and darken on hover and show a faint rounded fill while hovered or pressed. The focus ring stays for the keyboard.
+ * A quiet button beside a work row's line, over the shared ghost button: muted words at rest, the soft fill and
+ * brighter words on hover and while pressed. Busy, it stays in place and answers nothing.
  */
 export const WORK_ROW_TAG_CLASS =
-  'tool-state -my-1 h-auto flex-none rounded-(--radius-s) border-0 bg-transparent px-1.5 py-1 text-caption font-normal text-muted-foreground underline-offset-2 hover:bg-hover hover:text-foreground hover:underline focus-visible:bg-hover focus-visible:text-foreground focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring/50 aria-busy:pointer-events-none aria-busy:text-muted-foreground aria-busy:no-underline aria-busy:hover:bg-transparent'
+  'tool-state flex-none text-caption font-normal text-muted-foreground active:bg-muted active:text-foreground aria-busy:pointer-events-none'
 
 /**
  * A sent message and its row of time and actions, stacked at the right. The row keeps its height while hidden, so

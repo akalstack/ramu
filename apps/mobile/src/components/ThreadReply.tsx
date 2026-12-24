@@ -5,6 +5,7 @@ import { font, space } from '../theme'
 import { CommentField } from './PullRequestComments'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Sheet, T } from './ui'
+import { SheetSlot } from './SheetSlot'
 
 /**
  * Answering a review thread on the phone where it is read: Reply opens a box under it, with Reply and resolve beside
@@ -60,22 +61,24 @@ export function ThreadReply({
         {resolvable && !resolved && closeAs.length ? (
           <Button kind="ghost" title={say('Close thread as…')} disabled={disabled} onPress={() => setChoosing(true)} />
         ) : null}
-        {choosing ? (
-          <Sheet open onClose={() => setChoosing(false)} title={say('Close thread as…')}>
-            <SheetGroup>
-              {closeAs.map((choice) => (
-                <SheetOption
-                  key={choice.key}
-                  title={choice.label}
-                  onPress={() => {
-                    setChoosing(false)
-                    choice.onPress()
-                  }}
-                />
-              ))}
-            </SheetGroup>
-          </Sheet>
-        ) : null}
+        <SheetSlot>
+          {choosing ? (
+            <Sheet open onClose={() => setChoosing(false)} title={say('Close thread as…')}>
+              <SheetGroup>
+                {closeAs.map((choice) => (
+                  <SheetOption
+                    key={choice.key}
+                    title={choice.label}
+                    onPress={() => {
+                      setChoosing(false)
+                      choice.onPress()
+                    }}
+                  />
+                ))}
+              </SheetGroup>
+            </Sheet>
+          ) : null}
+        </SheetSlot>
       </View>
     )
   return (

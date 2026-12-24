@@ -1,13 +1,12 @@
+import { HostPicker } from '@/components/host-picker'
 import { LoadingLine } from '@/components/loading-line'
 import { toolPageOf } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
 import { SettingsScopeContext, isCurrentEnvironmentSection } from './SettingsScope'
-import { Menu } from '../Menu'
-import { ChevronDown } from '@/icons'
 import { SettingsAccountRow } from './AccountProfile'
 import { formatLocale, t, useLanguage } from '../i18n'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { RowButton } from '@/components/row-button'
@@ -50,6 +49,7 @@ import { HostUnreachable } from '../workspace/HostUnreachable'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
 import { flash, revealFound } from '../lib/revealFound'
+import { listCss } from '../workspace/paneSizes'
 import { ARCHIVED_THREADS_EVENT, showArchivedThreads } from '../work/showArchivedThreads'
 
 export const SETTINGS_GROUPS = SETTINGS_MENU_GROUPS
@@ -60,6 +60,8 @@ export function isTextField(element: EventTarget | null): boolean {
   if (!(element instanceof HTMLInputElement)) return false
   return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file'].includes(element.type)
 }
+
+const SECTIONS_WIDTH = listCss('settings', 'cqw')
 
 const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   identities: UsersRound,
@@ -301,18 +303,21 @@ export function SettingsPage({
     >
       <DialogContent
         ref={host}
-        className="settings-page [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1200px,_calc(100vw_-_48px))] flex flex-col w-[min(1200px,_100%)] h-[min(884px,_calc(100vh_-_16px))] min-h-0 bg-surface [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden"
+        className="settings-page @container [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1200px,_calc(100vw_-_48px))] flex flex-col w-[min(1200px,_100%)] h-[min(884px,_calc(100vh_-_16px))] min-h-0 bg-surface [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden"
         showCloseButton={false}
         aria-describedby={undefined}
         initialFocus={() => host.current?.querySelector<HTMLElement>('.settings-navigation [aria-current]') ?? true}
       >
         {/* One 48px bar: the title over the section list, then search, the account, reload and close. */}
         <header className="settings-page-header flex h-12 flex-none items-center gap-2 border-b border-line pr-2.5 pl-4 whitespace-nowrap">
-          <DialogTitle className="m-0! w-[224px] flex-none text-[length:var(--font-large)]! font-semibold tracking-[-0.01em]">
+          <DialogTitle
+            style={{ width: `calc(${SECTIONS_WIDTH} - 24px)` }}
+            className="m-0! flex-none text-[length:var(--font-large)]! font-semibold tracking-[-0.01em]"
+          >
             {t('Settings')}
           </DialogTitle>
           <SearchInput
-            className="settings-search h-[30px]! w-[300px] min-w-[160px] flex-initial"
+            className="settings-search h-7! w-[300px] min-w-[160px] flex-initial"
             aria-label={t('Find settings')}
             placeholder={t('Search settings')}
             value={query}
@@ -340,7 +345,8 @@ export function SettingsPage({
         </header>
         <div className="settings-page-body flex flex-1 min-h-0">
           <nav
-            className="settings-navigation flex w-[248px] flex-none flex-col overflow-y-auto border-r border-line bg-(--window) px-2 pb-3"
+            className="settings-navigation flex flex-none flex-col overflow-y-auto border-r border-line bg-(--window) px-2 pb-3"
+            style={{ width: SECTIONS_WIDTH }}
             aria-label={t('Settings sections')}
           >
             {q ? (
@@ -411,31 +417,14 @@ export function SettingsPage({
               >
                 <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', statusTone)} />
                 {choosingHost && (
-                  <span className={cn('min-w-0', !statusText && 'grow')}>
-                    <Menu
+                  <span className={cn('-my-1 flex min-w-0', !statusText && 'grow')}>
+                    <HostPicker
                       label={t('Host these settings apply to')}
                       disabled={busy || changes > 0}
-                      className="-my-1 inline-flex h-6 max-w-64 min-w-0 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-medium text-foreground hover:bg-hover aria-expanded:bg-hover"
-                      icon={
-                        <>
-                          <span className="min-w-0 truncate">{scope.single ? targetName : t('Every host')}</span>
-                          <ChevronDown size={12} className="flex-none text-muted-foreground" />
-                        </>
-                      }
-                      items={[
-                        {
-                          key: '',
-                          label: t('Every host'),
-                          selected: !scope.single,
-                          onSelect: () => onPageHost?.(undefined),
-                        },
-                        ...scope.available.map((computer) => ({
-                          key: computer.id,
-                          label: computer.name,
-                          selected: scope.single && computer.id === scope.target,
-                          onSelect: () => onPageHost?.(computer.id),
-                        })),
-                      ]}
+                      every={t('Every host')}
+                      value={scope.single ? scope.target : ''}
+                      hosts={scope.available}
+                      onChange={(id) => onPageHost?.(id || undefined)}
                     />
                   </span>
                 )}
@@ -451,23 +440,13 @@ export function SettingsPage({
                   </Button>
                 )}
                 {picking && !scope.loading && (
-                  <span className="min-w-0 grow">
-                    <Menu
+                  <span className="-my-1 flex min-w-0 grow">
+                    <HostPicker
                       label={t('Host these settings apply to')}
                       disabled={busy || changes > 0}
-                      className="-my-1 inline-flex h-6 max-w-64 min-w-0 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-medium text-foreground hover:bg-hover aria-expanded:bg-hover"
-                      icon={
-                        <>
-                          <span className="min-w-0 truncate">{targetName}</span>
-                          <ChevronDown size={12} className="flex-none text-muted-foreground" />
-                        </>
-                      }
-                      items={scope.connectedHosts.map((computer) => ({
-                        key: computer.id,
-                        label: computer.name,
-                        selected: computer.id === scope.target,
-                        onSelect: () => onHost?.(computer.id),
-                      }))}
+                      value={scope.target}
+                      hosts={scope.connectedHosts}
+                      onChange={(id) => onHost?.(id)}
                     />
                   </span>
                 )}

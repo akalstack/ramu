@@ -1,4 +1,11 @@
+import { MiddleCut } from '@/components/middle-cut'
 import { FileIcon } from '../editor/FileIcon'
+
+/** What stays of a long file name's end: its extension and the few letters before it. */
+const nameTail = (name: string) => {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 && name.length - dot <= 8 ? name.length - dot + 3 : 6
+}
 
 /** Row box shared by the Explorer tree and Source Control changes so files look the same in both. */
 export const FILE_ROW =
@@ -20,7 +27,7 @@ export function FileRowLabel({
     <>
       {gutter && <span className="w-3 flex-none" aria-hidden="true" />}
       <FileIcon path={path} className="flex-none file" />
-      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{name}</span>
+      <MiddleCut text={name} tail={nameTail(name)} />
       {dir && (
         <span
           className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-caption text-muted-foreground"

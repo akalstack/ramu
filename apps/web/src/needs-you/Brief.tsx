@@ -93,7 +93,7 @@ function BriefRowView({
   // A row opens where its next step is: the request or the pull request's review. A failure
   // opens its thread, which ends on the error with Retry beside it; a row about no one thread opens Work's threads.
   const open = () =>
-    content.pullRequest && hostId === activeHost
+    content.pullRequest
       ? showPullRequest(ws, content.pullRequest.url, content.pullRequest.closed, content.pullRequest.askReviewers)
       : content.taskId
         ? select(hostId, {

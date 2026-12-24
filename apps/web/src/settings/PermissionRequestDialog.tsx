@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { NetworkStatus } from '@ramu/shared/types'
 import { PERMISSION_HELP, PERMISSION_LABEL, type PermissionAnswer } from '@ramu/shared/devicePermissions'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { RequestAnswers } from './DevicePermissions'
 import { invoke, ramu } from '../ipc'
 import { errorText } from '../lib/errors'

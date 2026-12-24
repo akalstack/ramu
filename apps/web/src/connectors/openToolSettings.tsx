@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { closeOverlays } from '../workspace/navigateEvent'
 
 export type ToolSettingsSection = 'browse' | 'connectors' | 'skills' | 'mcp'
 
@@ -36,12 +37,12 @@ export function toolPageOf(section: string | undefined, target?: string): ToolSe
 }
 
 /**
- * Opens the Customize place on the section that holds a target: Connectors, MCP servers or Skills, closing Settings
- * if a link inside it asked. The section takes the target when the place is already mounted, or as it first opens.
+ * Opens the Customize place on the section that holds a target: Connectors, MCP servers or Skills, closing what is
+ * drawn over it. The section takes the target when the place is already mounted, or as it first opens.
  */
 function show(target: ToolSettingsTarget) {
   pending = target
-  window.dispatchEvent(new CustomEvent('ramu:settings-close'))
+  closeOverlays()
   window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'customize' }))
   window.dispatchEvent(new CustomEvent<ToolSettingsTarget>(IN_CUSTOMIZE_EVENT, { detail: target }))
 }

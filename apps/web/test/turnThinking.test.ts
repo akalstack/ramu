@@ -11,7 +11,7 @@ const split = (items: ChatBlock[], finished = false) => turnThinking([items], fi
 it('keeps every thought in place while the turn runs', () => {
   const result = split([first, next, message])
   expect(result.folded).toEqual([])
-  expect(result.kept).toEqual([first, next, message])
+  expect(result.live).toEqual([first, next, message])
 })
 
 it('folds all thinking into completed work and preserves the answer', () => {
@@ -24,7 +24,7 @@ it('keeps tool activity beside reasoning in the group and messages outside', () 
   const tools: ChatBlock = { kind: 'tools', tools: [] }
   const result = split([first, tools, next, message])
   expect(result.folded).toEqual([])
-  expect(result.kept).toEqual([first, tools, next, message])
+  expect(result.live).toEqual([first, tools, next, message])
 })
 
 it('folds the thoughts when a run stops without an answer', () => {
@@ -40,5 +40,5 @@ it('keeps the work before a wake folded and its reply in view while the wake run
   })
   expect(part!.folded).toEqual([first])
   expect(part!.answer).toEqual([message])
-  expect(part!.after).toEqual([wake, tools])
+  expect(part!.live).toEqual([wake, tools])
 })

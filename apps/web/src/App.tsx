@@ -15,7 +15,7 @@ import { BackgroundActivity } from './chat/BackgroundActivity'
 import { AppUpdateButton } from './settings/AppUpdates'
 import { animatePanelChange, cancelPanelMotion } from './workspace/panelMotion'
 import { errorText } from './lib/errors'
-import { useSidebarWidth } from './workspace/panelLayout'
+import { resetPanelLayouts, usePanelWidth, useSidebarWidth } from './workspace/panelLayout'
 import { createPortal, flushSync } from 'react-dom'
 import { useChatHeaderSlot } from './workspace/chatHeaderSlot'
 import { t, useLanguage } from './i18n'
@@ -91,7 +91,7 @@ import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/share
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
 import { LiveView } from './liveView/LiveView'
-import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, type Task } from '@ramu/shared/types'
+import { AUTO_PROJECT, NO_PROJECT, type Task } from '@ramu/shared/types'
 import { CustomizePage, IssuesPage, PagesPage, SettingsPanel, UsageDialog } from './deferredViews'
 import { UsageMeter } from './settings/Usage'
 import { filteredHost } from './sidebar/threadFilters'
@@ -115,6 +115,7 @@ import { useAddProject } from './workspace/addProject'
 import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
+import { NAVIGATE_EVENT } from './workspace/navigateEvent'
 import { useNavHistory } from './navigation/useNavHistory'
 import { useEscapeLeavesThread } from './navigation/leaveThread'
 import { reselectShowsThreadList } from './navigation/railReselect'
@@ -131,7 +132,10 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
-import { NEW_CHAT, NEW_CHAT_EVENT } from './workspace/workspaceModel'
+import { EMPTY_TASK_UI, NEW_CHAT, NEW_CHAT_EVENT, panelTabs } from './workspace/workspaceModel'
+import { useChatHidden, useThreadAsked } from './workspace/layoutPrefs'
+import { listRange, panelContent } from './workspace/paneSizes'
+import { useSidebarRoom } from './workspace/useRoom'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
 const NARROW_WINDOW = 900
@@ -236,13 +240,35 @@ function Shell() {
       host: shownHost,
       sidebar: ui.sidebar,
       taskId: threadShown && !ws.composing ? ui.activeTaskId : null,
+      composing: threadShown ? ws.composing : null,
     },
     select,
   })
   // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
   useEscapeLeavesThread(threadFillsPane, () => navHistory.backOr(() => ws.showSection('projects', null)))
+  const { preferences } = useAppSettings()
+  // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
+  const [chosenSidebar, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
   // In a narrow window the sidebar folds away and its toggle brings it back over the same space.
-  const narrow = useNarrowWindow()
+  const narrowWindow = useNarrowWindow()
+  // With the panel open it narrows first, and folds as soon as the chat and the panel do not both fit beside it.
+  const shownWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : ''
+  const [chatHidden] = useChatHidden(shownWorkspace)
+  const threadAsked = useThreadAsked(shownWorkspace)
+  const panelBeside =
+    threadFillsPane &&
+    !chatHidden &&
+    !threadAsked &&
+    !!ui.activeTaskId &&
+    // A project shown on its files alone has no chat to make room for.
+    (!isWorkspaceCtx(ui.activeTaskId) || !!ws.composing) &&
+    ws.workspaceVisible(ui.activeTaskId)
+  const sidebarRoom = useSidebarRoom(
+    panelBeside ? panelContent(panelTabs(ws.taskUi[shownWorkspace] ?? EMPTY_TASK_UI)) : null,
+    chosenSidebar,
+  )
+  const sidebarWidth = sidebarRoom.width
+  const narrow = narrowWindow || !sidebarRoom.fits
   const [narrowOpen, setNarrowOpen] = useState(false)
   const sidebarCollapsed = narrow ? !narrowOpen : sidebarHidden
   const narrowRef = useRef(narrow)
@@ -261,6 +287,7 @@ function Shell() {
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
     if (next === 'usage') return setUsageOpen(true)
+    closeResources()
     if (next === section) {
       // Pressing Threads again goes back to its list, which kept its filters and scroll, never to the thread left last.
       if (next === 'threads' && reselectShowsThreadList(ui, !!ws.composing)) ws.showSection('projects', null)
@@ -281,9 +308,6 @@ function Shell() {
   useEffect(() => {
     if ((section as string) === 'ramu') ws.setSidebar(sectionSidebar('threads'))
   }, [section, ws])
-  const { preferences } = useAppSettings()
-  // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
-  const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
   const currentSidebarWidth = useRef(sidebarWidth)
   currentSidebarWidth.current = sidebarWidth
   // The sidebar, main area and tools column are panels of one group. Their default sizes always mirror the
@@ -329,13 +353,7 @@ function Shell() {
     else slideOut(surface, { axis: 'x', distance: -expandedWidth }, () => flushSync(() => setSidebarDrawn(false)))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarCollapsed] by design; the values it reads beyond these are current as of that run
   }, [sidebarCollapsed])
-  // Settings → reset layout sizes (and any other change of the saved width) applies to the live panel.
-  useEffect(() => {
-    const panel = sidebarPanel.current
-    if (panel && !panel.isCollapsed() && Math.abs(panel.getSize().inPixels - sidebarWidth) > 1)
-      panel.resize(sidebarWidth)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarWidth] by design; the values it reads beyond these are current as of that run
-  }, [sidebarWidth])
+  usePanelWidth(sidebarPanel, sidebarWidth, !sidebarCollapsed)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance')
   const [settingsTarget, setSettingsTarget] = useState<string | undefined>()
   const [settingsHost, setSettingsHost] = useState<string | undefined>()
@@ -356,6 +374,18 @@ function Shell() {
     window.addEventListener(ARCHIVED_THREADS_EVENT, open)
     return () => window.removeEventListener(ARCHIVED_THREADS_EVENT, open)
   }, [])
+  // What opens somewhere else, such as a notification, is never left behind a page drawn over the window.
+  useEffect(() => {
+    const leave = () => {
+      closeSettings()
+      setUsageOpen(false)
+      setSearchingChats(false)
+      setArchivedOpen(false)
+      closeResources()
+    }
+    window.addEventListener(NAVIGATE_EVENT, leave)
+    return () => window.removeEventListener(NAVIGATE_EVENT, leave)
+  }, [closeSettings])
   const [connectingPhone, setConnectingPhone] = useState(false)
   useEffect(() => {
     const open = () => setConnectingPhone(true)
@@ -459,6 +489,13 @@ function Shell() {
       ws.newTask()
     }
   }
+  /** Brings the open thread in front of the page over it, for what opens in its panel. */
+  const showThreadPane = () => {
+    closeResources()
+    if (!threadShown) ws.showSection('projects')
+  }
+  const latestShowThreadPane = useRef(showThreadPane)
+  latestShowThreadPane.current = showThreadPane
   // Undefined with chats off on every host, so only threads are offered.
   const openNewChat = useStartChat()
   const canChat = !!openNewChat
@@ -512,6 +549,10 @@ function Shell() {
           hostId: shownHost,
           openPalette: setPalette,
           toggleSidebar,
+          resetPaneSizes: () => {
+            ws.resetLayoutSizes()
+            resetPanelLayouts()
+          },
           addProject: () => void addProject.add(),
           createRoutine: () => {
             setCreateRoutineRequested(true)
@@ -524,13 +565,11 @@ function Shell() {
             if (newActionOf(section) === 'routine') setCreateRoutineRequested(true)
             else startThread()
           },
-          showSidebar: (tab) => {
-            if (tab === 'projects') setSidebarHidden(false)
-            ws.setSidebar(tab)
-          },
+          leavePages: closeResources,
           showSearch: () => {
             ws.setSidebar('search')
-            window.dispatchEvent(new Event('ramu:focus-search'))
+            // Once the panel shows it: a hidden field takes no focus.
+            requestAnimationFrame(() => window.dispatchEvent(new Event('ramu:focus-search')))
           },
         },
       ),
@@ -581,7 +620,10 @@ function Shell() {
             title: t('Run action: {0}', { '0': action.name }),
             category: t('Actions'),
             keys: action.keys,
-            run: () => runProjectAction(ws, actionContext, action),
+            run: () => {
+              showThreadPane()
+              runProjectAction(ws, actionContext, action)
+            },
           }))
         : []),
     ],
@@ -643,9 +685,10 @@ function Shell() {
           )
         const asLink = () => {
           const taskId = ws.ui.activeTaskId
-          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId)
+          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId) {
+            latestShowThreadPane.current()
             ws.openView(taskId, { kind: 'browser', url })
-          else void ramu.invoke('app.openExternal', url).catch(() => {})
+          } else void ramu.invoke('app.openExternal', url).catch(() => {})
         }
         // Listing every pull request can take seconds on a large forge, and a click must not hang on it: open and
         // closed are asked together, and with no answer soon the link opens as an ordinary one instead.
@@ -672,8 +715,10 @@ function Shell() {
     () =>
       ramu.on('browser:open-link', ({ url }) => {
         const taskId = ws.ui.activeTaskId
-        if (taskId) ws.openView(taskId, { kind: 'browser', url })
-        else void ramu.invoke('app.openExternal', url).catch(() => {})
+        if (taskId) {
+          latestShowThreadPane.current()
+          ws.openView(taskId, { kind: 'browser', url })
+        } else void ramu.invoke('app.openExternal', url).catch(() => {})
       }),
     [ws],
   )
@@ -890,7 +935,7 @@ function Shell() {
           </div>
         </div>
         <SidebarPeek
-          enabled={sidebarCollapsed && !narrow}
+          enabled={sidebarCollapsed && !narrowWindow}
           width={expandedWidth}
           locationKey={`${ui.sidebar}:${ui.activeTaskId ?? ''}`}
         >
@@ -923,18 +968,16 @@ function Shell() {
               groupResizeBehavior="preserve-pixel-size"
               collapsible
               collapsedSize={0}
-              minSize={SIDEBAR_WIDTH_RANGE[0]}
-              maxSize={SIDEBAR_WIDTH_RANGE[1]}
+              minSize={listRange('sidebar').min}
+              maxSize={sidebarRoom.max}
               defaultSize={sidebarWidth}
               onResize={onSidebarResize}
             />
             {!sidebarCollapsed && (
               <ResizableHandle
                 aria-label={t('Resize sidebar')}
-                onDoubleClick={() => {
-                  sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
-                  setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
-                }}
+                // Back to the automatic width.
+                onDoubleClick={() => setSidebarWidth(null)}
               />
             )}
             <ResizablePanel id="main" minSize={360}>
@@ -1014,7 +1057,15 @@ function Shell() {
           />
         )}
         {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
-        {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
+        {palette && (
+          <Palette
+            ws={ws}
+            commands={commands}
+            mode={palette}
+            onShowThread={showThreadPane}
+            onClose={() => setPalette(null)}
+          />
+        )}
         {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
         {archivedOpen && <ArchivedThreadsDialog onClose={() => setArchivedOpen(false)} />}
         <Notifications />
@@ -1104,7 +1155,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
         // With the sidebar hidden, a margin keeps this drag area off the title bar's buttons: it comes later in the
         // document, so padding would let it swallow their clicks.
         <header
-          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1    [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:ml-(--collapsed-lead) in-[.no-sidebar]:pl-0`}
+          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1    [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:var(--title-bar-inset)] in-[.no-sidebar]:ml-(--collapsed-lead) in-[.no-sidebar]:pl-0`}
           onContextMenu={onContextMenu}
         >
           <div className="header-center">

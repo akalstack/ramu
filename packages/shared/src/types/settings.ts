@@ -262,7 +262,7 @@ export const DEFAULT_TEST_DEVICE_PREFERENCES: TestDevicePreferences = {
 }
 
 export const DEFAULT_SIDEBAR_WIDTH = 288
-export const SIDEBAR_WIDTH_RANGE = [252, 560] as const
+export const SIDEBAR_WIDTH_RANGE = [240, 560] as const
 export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   ...DEFAULT_WORKSPACE_PREFERENCES,
   agentBrowser: { agentBrowser: 'integrated', providerOverrides: {}, defaultProfileId: 'default' },

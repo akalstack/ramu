@@ -1816,7 +1816,7 @@ export default function SourceControl() {
             help={tr('Choose a side for each conflict in {0}', { 0: conflictPath ?? '' })}
             onPress={() => {
               setSheet(null)
-              if (conflictPath) openConflict(conflictPath)
+              if (conflictPath) afterDismissals(() => openConflict(conflictPath))
             }}
           />
         </SheetGroup>

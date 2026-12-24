@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform, View } from 'react-native'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
 import type { Task } from '@ramu/shared/types'
+import {
+  createDeletionTracker,
+  deletionLines,
+  deletionNotes,
+  deletionTitle,
+  planArchivedDeletion,
+  type DeletionPlan,
+} from '@ramu/shared/archivedDeletion'
 import { ago, useSay } from '../i18n'
 import { space } from '../theme'
 import { scoped, useLatestStore, useStoreFields } from '../runtime/store'
@@ -26,10 +34,15 @@ import { Archive, ArchiveRestore, Trash2 } from '../icons'
 import { PullRefresh } from '../components/PullRefresh'
 import { useHostChanges } from '../runtime/useHostChanges'
 
+const deletions = createDeletionTracker()
+/** Rows whose single delete is still waiting out its Undo. */
+const pendingDeletes = new Set<string>()
+let pageOpen = false
+
 /**
  * Settings › Threads › Archived: every archived chat and thread on the hosts that answer now, newest archived first, read
  * a page at a time. They are listed nowhere else. A row opens one read-only; Unarchive and Delete each offer Undo, and a
- * deletion is only sent once its Undo has gone.
+ * deletion is only sent once its Undo has gone. **Delete all** deletes the rest after a confirmation, with no Undo.
  */
 export default function ArchivedThreadsScreen() {
   const say = useSay()
@@ -50,10 +63,27 @@ export default function ArchivedThreadsScreen() {
   // Rows unarchived or deleted here a moment ago, which their Undo may bring back.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const reads = useRef(0)
+  const run = useSyncExternalStore(deletions.subscribe, deletions.get)
+  const running = !!run?.running
+  const [planning, setPlanning] = useState(false)
+  const invokeOn = useCallback(
+    (hostId: string, method: string, ...args: unknown[]) =>
+      (latest().invoke as (host: string, method: string, ...args: unknown[]) => Promise<unknown>)(
+        hostId,
+        method,
+        ...args,
+      ),
+    [latest],
+  )
+  const hostRef = useCallback(
+    (id: string) => ({ id, name: latest().computers.find((host) => host.id === id)?.name ?? id }),
+    [latest],
+  )
 
   const read = useCallback(() => {
     const hosts = onlineKey ? onlineKey.split(',') : []
     const run = ++reads.current
+    for (const id of hosts) void deletions.attach(hostRef(id), invokeOn)
     if (!hosts.length) {
       setLoading(false)
       return
@@ -75,8 +105,21 @@ export default function ArchivedThreadsScreen() {
       setLoaded(true)
       setLoading(false)
     })
-  }, [latest, onlineKey])
+  }, [latest, onlineKey, hostRef, invokeOn])
   useEffect(read, [read])
+  // A finished run's threads are gone: read the list again. Its result has been seen once the page closes.
+  const wasRunning = useRef(running)
+  useEffect(() => {
+    if (wasRunning.current && !running) read()
+    wasRunning.current = running
+  }, [running, read])
+  useEffect(() => {
+    pageOpen = true
+    return () => {
+      pageOpen = false
+      deletions.clear()
+    }
+  }, [])
   // Archived or unarchived elsewhere: the host's threads are read again, as many as are shown, so none drop off.
   const shownPages = useRef(pages)
   shownPages.current = pages
@@ -160,17 +203,20 @@ export default function ArchivedThreadsScreen() {
 
   const remove = (row: ArchivedRow) => {
     hide(row.key, true)
+    pendingDeletes.add(row.key)
     let undone = false
     showToast(say('Deleted'), {
       label: 'undo',
       run: () => {
         undone = true
+        pendingDeletes.delete(row.key)
         hide(row.key, false)
       },
     })
     // Deleting cannot be taken back on the host, so it is only sent once Undo has had its time.
     setTimeout(() => {
       if (undone) return
+      pendingDeletes.delete(row.key)
       void latest()
         .invoke(row.hostId, 'tasks.delete', row.task.id, true)
         .then(
@@ -183,6 +229,36 @@ export default function ArchivedThreadsScreen() {
     }, TOAST_MS)
   }
 
+  const deleteAll = (confirmed: DeletionPlan) =>
+    void deletions.start(confirmed, invokeOn).then(() => {
+      // The page was left while it ran: say what happened where the person is now.
+      const done = deletions.get()
+      if (!pageOpen && done) showToast(deletionLines(done, say).join(' '))
+    })
+  const confirmDeleteAll = async () => {
+    setPlanning(true)
+    const plan = await planArchivedDeletion(
+      computers.map((host) => ({
+        id: host.id,
+        name: host.name,
+        state: host.status !== 'online' ? 'offline' : host.access === 'viewer' ? 'viewer' : 'online',
+      })),
+      invokeOn,
+      (hostId, taskId) => pendingDeletes.has(`${hostId}:${taskId}`),
+    )
+    // Never rejects: a host that cannot be read is listed as skipped.
+    setPlanning(false)
+    const notes = deletionNotes(plan, computers.length > 1, say).join('\n\n')
+    if (!plan.total) Alert.alert(say('Delete all'), notes, [{ text: say('OK') }])
+    else
+      Alert.alert(deletionTitle(plan.total, say), notes, [
+        { text: say('Cancel'), style: 'cancel' },
+        { text: say('Delete all'), style: 'destructive', onPress: () => deleteAll(plan) },
+      ])
+  }
+  // Offered only where something can be deleted: not on view-only hosts, and not on an empty page.
+  const mayDelete = online.some((host) => host.access !== 'viewer') && (rows.length > 0 || moreArchived(pages))
+
   const projectName = (hostId: string, task: Task) =>
     task.projectId === STANDALONE
       ? undefined
@@ -193,7 +269,24 @@ export default function ArchivedThreadsScreen() {
 
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={say('Archived')} />
+      <Header
+        large
+        scrollEdge
+        collapsed={edge.scrolled}
+        title={say('Archived')}
+        right={
+          mayDelete ? (
+            <Button
+              kind="ghost"
+              size="sm"
+              title={say('Delete all')}
+              busy={planning}
+              disabled={running}
+              onPress={() => void confirmDeleteAll()}
+            />
+          ) : undefined
+        }
+      />
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2, gap: space.m }}
@@ -205,6 +298,11 @@ export default function ArchivedThreadsScreen() {
         <T tone="text2" style={{ paddingHorizontal: space.l }}>
           {say('Chats and threads you archived')}
         </T>
+        {run ? (
+          <T tone="text2" accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.l }}>
+            {deletionLines(run, say).join(' ')}
+          </T>
+        ) : null}
         {state === 'first-load' ? (
           slow ? (
             <LoadingLine label={say('Loading archived chats and threads…')} />

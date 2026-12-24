@@ -12,20 +12,20 @@ import Reanimated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import { MOTION } from '@ramu/shared/tokens'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { font, radius, space, useTheme, surfaceRadius } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { useSay, useT, type Strings } from '../i18n'
 import { plainErrorText } from '../runtime/plainError'
 import { ERROR_TOAST_MS, TOAST_MS, currentToast, dismissToast, subscribeToast } from '../runtime/toast'
 import { Glass } from './Glass'
 import { ENTER_EASING, useReducedMotion } from './Motion'
-import { T, tap } from './ui'
+import { IconButton, T, tap } from './ui'
 import { EXIT_MS, flickPasses, motionMs, RELEASE_SPRING, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
 
 /** How far it rises into place, and how far down a slow drag must take it before letting go dismisses it. */
 const RISE = 16
 const SWIPE_AWAY = 32
-/** The ✕: a square with the control corner, reaching the 44pt touch target with slop. */
-const CLOSE = 32
+/** The height of its round ✕ and capsule action, which reach the 44pt touch target with slop. */
+const BUTTON = 32
 
 /** How far the keyboard reaches up the screen, so a message near the bottom can sit above it. */
 function useKeyboardHeight(): number {
@@ -134,28 +134,35 @@ export function UndoToast() {
       <GestureDetector gesture={swipeAway}>
         {/* Leaving, it no longer takes touches: a tap meant for what is under it goes through. */}
         <Reanimated.View pointerEvents={toast ? 'auto' : 'none'} style={motion}>
-          <Glass floating radius={surfaceRadius.card}>
+          <Glass floating radius={radius.notice}>
             <View
               accessibilityLiveRegion="polite"
-              style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.xs,
+                paddingLeft: space.l,
+                paddingRight: space.s,
+                paddingVertical: space.s,
+              }}
             >
               {item.error ? (
-                <CircleAlert size={16} color={c.bad} style={{ marginRight: space.s }} />
+                <CircleAlert size={16} color={c.bad} style={{ marginRight: space.xs }} />
               ) : item.success ? (
-                <Check size={16} color={c.ok} style={{ marginRight: space.s }} />
+                <Check size={16} color={c.ok} style={{ marginRight: space.xs }} />
               ) : null}
               <T
                 size={font.control}
                 weight="500"
                 numberOfLines={item.error ? 3 : undefined}
-                style={{ flex: 1, paddingVertical: space.m }}
+                style={{ flex: 1, paddingVertical: space.xs }}
               >
                 {item.error ? plainErrorText(word(item.message), say) : word(item.message)}
               </T>
               {item.action ? (
                 <Pressable
                   accessibilityRole="button"
-                  hitSlop={8}
+                  hitSlop={(44 - BUTTON) / 2}
                   onPress={() => {
                     tap()
                     const { run } = item.action!
@@ -163,10 +170,12 @@ export function UndoToast() {
                     run()
                   }}
                   style={({ pressed }) => ({
-                    height: 40,
+                    // It grows with larger text instead of clipping it.
+                    minHeight: BUTTON,
                     paddingHorizontal: space.m,
                     justifyContent: 'center',
-                    opacity: pressed ? 0.6 : 1,
+                    borderRadius: radius.full,
+                    backgroundColor: pressed ? c.pressed : 'transparent',
                   })}
                 >
                   <T size={font.control} weight="600" tone="accent">
@@ -174,23 +183,7 @@ export function UndoToast() {
                   </T>
                 </Pressable>
               ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={word('dismiss')}
-                hitSlop={(44 - CLOSE) / 2}
-                onPress={() => dismissToast(item.id)}
-                style={({ pressed }) => ({
-                  height: CLOSE,
-                  width: CLOSE,
-                  marginVertical: (40 - CLOSE) / 2,
-                  borderRadius: radius.control,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: pressed ? c.pressed : 'transparent',
-                })}
-              >
-                <X size={15} color={c.text2} />
-              </Pressable>
+              <IconButton icon={X} label={word('dismiss')} size={BUTTON} onPress={() => dismissToast(item.id)} />
             </View>
           </Glass>
         </Reanimated.View>

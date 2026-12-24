@@ -87,14 +87,14 @@ import { BulkModelSheet } from './BulkModelSheet'
 import { afterDismissals } from '../runtime/presentation'
 
 /**
- * Whether the thread's host is away, saying so when it is. A change to a thread is made on its host, so a tap on
- * Pin, Rename, Archive or Delete while the host is offline used to do nothing at all.
+ * Whether the host of a thread or project is away, saying so when it is. A change to either is made on its host, so
+ * without the message a tap on Pin, Rename or Archive while the host is offline would seem to do nothing at all.
  */
 function hostAway(
   store: { isOnline(id: string): boolean; language: Parameters<typeof translate>[0] },
-  chat: { computerId: string },
+  on: { computerId: string },
 ): boolean {
-  if (store.isOnline(chat.computerId)) return false
+  if (store.isOnline(on.computerId)) return false
   Alert.alert(translate(store.language, 'This host is offline. Reconnect before taking this action.'))
   return true
 }
@@ -810,7 +810,7 @@ export function ProjectActionsSheet({
   const viewOnly = store.computers?.find((host) => host.id === project.computerId)?.access === 'viewer'
   const writable = () =>
     latest.current.scope === scope &&
-    latest.current.store.isOnline(project.computerId) &&
+    !hostAway(latest.current.store, project) &&
     latest.current.store.computers?.find((host) => host.id === project.computerId)?.access !== 'viewer'
   const t = useT()
   const router = useRouter()

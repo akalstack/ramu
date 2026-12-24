@@ -35,12 +35,17 @@ export function GitDetailsView({
   view,
   binding,
   base,
+  embedded = false,
+  onTotals,
 }: {
   taskId: string
   view: Extract<ViewDescriptor, { kind: 'git' }>
   binding: RepositoryBinding
   /** A comparison's other side; the branch's upstream when absent. */
   base?: string
+  /** Inside the Changes tab, whose toolbar says what is shown and, for a comparison, its size. */
+  embedded?: boolean
+  onTotals?: (totals: { added: number; removed: number } | null) => void
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -97,6 +102,7 @@ export function GitDetailsView({
       }),
     [files],
   )
+  useEffect(() => onTotals?.(patch ? totals : null), [onTotals, patch, totals])
   const openByDefault = files.length <= OPEN_FILES && totals.added + totals.removed <= OPEN_LINES
   // A file ticked as viewed folds away, as it does on the hosting services, unless it was opened again by hand.
   const isOpen = (file: (typeof files)[number]) => toggled.get(file.path) ?? (openByDefault && !isViewed(file))
@@ -139,18 +145,20 @@ export function GitDetailsView({
 
   return (
     <div className="file-view flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="view-header flex h-8 min-w-0 flex-none items-center gap-2.5 p-[0_12px] text-control text-muted-foreground">
-        <span className="font-semibold">{binding.repoName}</span>
-        <span className="min-w-0 flex-1 truncate" title={view.title}>
-          {view.title}
-        </span>
-        {view.url && (
-          <Button variant="ghost" size="sm" onClick={() => window.open(view.url, '_blank', 'noopener,noreferrer')}>
-            <ExternalLink size={13} />
-            {t('Open on the hosting service')}
-          </Button>
-        )}
-      </div>
+      {!embedded && (
+        <div className="view-header flex h-8 min-w-0 flex-none items-center gap-2.5 p-[0_12px] text-control text-muted-foreground">
+          <span className="font-semibold">{binding.repoName}</span>
+          <span className="min-w-0 flex-1 truncate" title={view.title}>
+            {view.title}
+          </span>
+          {view.url && (
+            <Button variant="ghost" size="sm" onClick={() => window.open(view.url, '_blank', 'noopener,noreferrer')}>
+              <ExternalLink size={13} />
+              {t('Open on the hosting service')}
+            </Button>
+          )}
+        </div>
+      )}
       {error && <div className="flex-none p-[7px_12px] text-control text-bad">{error}</div>}
       {!patch && !error ? (
         <LoadingLine className="flex-1" />
@@ -190,10 +198,12 @@ export function GitDetailsView({
                   <span>
                     {files.length === 1 ? t('1 file changed') : t('{count} files changed', { count: files.length })}
                   </span>
-                  <span className="tabular-nums">
-                    <span className="text-ok">+{count(totals.added)}</span>{' '}
-                    <span className="text-bad">−{count(totals.removed)}</span>
-                  </span>
+                  {!(embedded && base) && (
+                    <span className="tabular-nums">
+                      <span className="text-ok">+{count(totals.added)}</span>{' '}
+                      <span className="text-bad">−{count(totals.removed)}</span>
+                    </span>
+                  )}
                   {viewedCount > 0 && <span>{t('{0} of {1} viewed', { 0: viewedCount, 1: files.length })}</span>}
                   <span className="flex-1" />
                   <Button variant="ghost" size="sm" onClick={() => setAll(!anyOpen)}>

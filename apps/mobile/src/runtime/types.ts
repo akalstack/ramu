@@ -197,7 +197,8 @@ export type TranscriptItem = (
   /** What the turn changed, as one combined diff, folded under "Changes in this turn". */
   | { kind: 'turn-diff'; id: string; diff: string }
   /** `seq` is the host's event number of a main agent's reply, which Fork from here names. */
-  | { kind: 'text'; id: string; text: string; seq?: number }
+  /** `quiet` marks a note the agent has moved on from, drawn in the quieter text colour (see `runningNotes`). */
+  | { kind: 'text'; id: string; text: string; seq?: number; quiet?: true }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
   /** Work from earlier in a long thread, read from its host when opened. */
@@ -408,6 +409,10 @@ export type TranscriptItem = (
        * `text` is translated already, except its `{0}`, which takes the time.
        */
       running?: { since: number; text: string }
+      /** The top of a turn drawn at work: the first of its steps shown as they come, or none yet. */
+      live?: { from?: string }
+      /** A running turn's older steps in one line ("8 earlier steps"), with the first step left open after them. */
+      earlier?: { open: string }
       items: TranscriptItem[]
     }
 ) & { at?: number; requestSource?: { sessionId: string; agentId: string; name: string; requestId?: string } }

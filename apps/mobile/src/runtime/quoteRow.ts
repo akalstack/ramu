@@ -43,7 +43,7 @@ export function quoteRow(
   const other = findInRows(rows.slice(0, last), line.trim().slice(0, 80)).findLast(
     (match) => rows[match.index]!.kind !== 'user',
   )
-  return other ?? null
+  return other ? { id: other.id, index: other.index, folds: other.folds } : null
 }
 
 /**

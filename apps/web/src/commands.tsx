@@ -11,8 +11,7 @@ import { notifyError } from './chat/Notifications'
 import { errorText } from './workspace/TaskPane'
 import { isCancelled } from './lib/errors'
 import type { RamuBridge } from '@ramu/shared/api'
-import type { WorkspaceUiState } from '@ramu/shared/types'
-import { SECTIONS, type Section } from '@ramu/shared/sections'
+import { newActionOf, SECTIONS, sectionOf, showsThread, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { withGitBusy } from './git/gitBusy'
 import { commitAndPush } from './git/commitShortcut'
@@ -22,7 +21,7 @@ import { reviewStartedThread, showsStartedReview } from './views/agent/reviewCha
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
 import { panelTabs } from './workspace/workspaceModel'
-import { openFiles, openSourceControl } from './workspace/panelOpen'
+import { openSourceControl } from './workspace/panelOpen'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
@@ -61,8 +60,10 @@ export function taskAction(taskId: string, action: TaskAction) {
 export interface ShellControls {
   openPalette(mode: PaletteMode): void
   toggleSidebar(): void
+  resetPaneSizes(): void
   showSearch(): void
-  showSidebar?(tab: WorkspaceUiState['sidebar']): void
+  /** Closes what is drawn over the threads, such as Resources. */
+  leavePages?(): void
   /** Moves to the next thread that needs you, skipping the current thread. */
   nextNeedsYou?(): void
   /** Moves to a section, putting back what it last showed. */
@@ -86,7 +87,7 @@ const SECTION_COMMANDS: Partial<Record<Section, { id: string; title: string }>> 
   pulls: { id: 'view.pulls', title: 'Show pull requests' },
   issues: { id: 'view.issues', title: 'Show issues' },
   routines: { id: 'view.routines', title: 'Show routines' },
-  artifacts: { id: 'view.artifacts', title: 'Show Docs' },
+  artifacts: { id: 'view.artifacts', title: 'Show Artifacts' },
   customize: { id: 'view.customize', title: 'Show Customize' },
   usage: { id: 'view.usage', title: 'Show usage' },
 }
@@ -101,6 +102,15 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
   const workspaceTabs = state ? panelTabs(state) : []
   const bindings = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready') : []
   const hasTask = () => !!taskId
+  // The thread or project a command acts on may be behind another page, such as Pull requests. What opens something in
+  // it brings it forward; what closes or moves between its tabs is offered only while it is on screen.
+  const onScreen = !!taskId && showsThread(ws.ui, !!ws.composing)
+  const isOnScreen = () => onScreen
+  const inFront = <T,>(run: () => T) => {
+    shell.leavePages?.()
+    if (!onScreen) ws.showSection('projects')
+    return run()
+  }
   const threadPullRequestRepo = () => {
     const task = ws.tasks.find((entry) => entry.id === taskId)
     return task ? pullRequestRepo(threadLifecycle(task, task.goalState, task.lifecycle)) : null
@@ -168,6 +178,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => shell.openPalette('files'),
     },
     { id: 'routine.new', title: t('New routine'), category: t('Routines'), run: shell.createRoutine },
+    { id: 'layout.reset', title: t('Reset pane sizes'), category: t('View'), run: shell.resetPaneSizes },
     {
       // For sharing a screen: one step hides every login's label and email, and every place's own eye choice with them.
       id: 'accounts.hideNames',
@@ -195,7 +206,9 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'task.new',
-      title: t('New thread'),
+      // On Routines the same keys start a routine.
+      title:
+        shell.newInSection && newActionOf(sectionOf(ws.ui.sidebar)) === 'routine' ? t('New routine') : t('New thread'),
       category: t('Thread'),
       keys: 'mod+n',
       run: () => (shell.newInSection ? shell.newInSection() : ws.newTask()),
@@ -323,7 +336,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Toggle terminal'),
       category: 'Terminal',
       keys: 'ctrl+`',
-      run: toggleTerminal,
+      run: () => inFront(toggleTerminal),
       when: hasTask,
     },
     {
@@ -331,7 +344,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Toggle panel'),
       category: t('View'),
       keys: 'mod+j',
-      run: toggleTerminal,
+      run: () => inFront(toggleTerminal),
       when: hasTask,
     },
     {
@@ -339,7 +352,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Create new terminal'),
       category: 'Terminal',
       keys: 'ctrl+shift+`',
-      run: () => newTerminal(),
+      run: () => inFront(() => newTerminal()),
       when: hasTask,
     },
     {
@@ -348,14 +361,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+shift+l',
       // The integrated browser runs in the desktop shell, so it is offered only where that shell exists.
-      run: () => taskId && openBrowser(ws, taskId, NEW_TAB),
+      run: () => inFront(() => taskId && openBrowser(ws, taskId, NEW_TAB)),
       when: () => hasTask() && typeof window.ramu?.invoke === 'function',
     },
     ...bindings.map((b) => ({
       id: `term.new.${b.repoId}`,
       title: t('New terminal in {0}', { '0': b.repoName }),
       category: 'Terminal',
-      run: () => newTerminal(b.repoId),
+      run: () => inFront(() => newTerminal(b.repoId)),
     })),
     {
       id: 'phone.connect',
@@ -398,14 +411,15 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       id: 'file.new',
       title: t('New file…'),
       category: 'File',
-      run: () => window.dispatchEvent(new CustomEvent('ramu:create-entry', { detail: { kind: 'file' } })),
+      run: () =>
+        inFront(() => window.dispatchEvent(new CustomEvent('ramu:create-entry', { detail: { kind: 'file' } }))),
       when: hasTask,
     },
     {
       id: 'folder.new',
       title: t('New folder…'),
       category: 'File',
-      run: () => window.dispatchEvent(new CustomEvent('ramu:create-entry', { detail: { kind: 'dir' } })),
+      run: () => inFront(() => window.dispatchEvent(new CustomEvent('ramu:create-entry', { detail: { kind: 'dir' } }))),
       when: hasTask,
     },
     {
@@ -421,8 +435,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Reopen closed editor'),
       category: t('View'),
       keys: 'mod+shift+t',
-      run: () => taskId && ws.reopenClosedView(taskId),
-      when: hasTask,
+      run: () => inFront(() => taskId && ws.reopenClosedView(taskId)),
+      when: () => !!taskId && ws.canReopenView(taskId),
     },
     {
       id: 'tab.keep',
@@ -431,7 +445,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => {
         if (taskId && active) ws.keepView(taskId, active.id)
       },
-      when: () => !!active && isPreviewable(active) && !!active.preview,
+      when: () => onScreen && !!active && isPreviewable(active) && !!active.preview,
     },
     {
       id: 'tab.close-all',
@@ -443,7 +457,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
           taskId,
           tabs.filter((tab) => tab.kind !== 'agent').map((tab) => tab.id),
         ),
-      when: hasTask,
+      when: isOnScreen,
     },
     ...(['horizontal', 'vertical'] as const).map((direction) => ({
       id: `term.split.${direction}`,
@@ -451,7 +465,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: 'Terminal',
       run: () => {
         if (taskId) {
-          ws.splitTerminal(taskId, direction)
+          inFront(() => ws.splitTerminal(taskId, direction))
         }
       },
       when: hasTask,
@@ -504,7 +518,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
         if (group) ws.closeViews(taskId, group.terminalIds)
         else ws.closeView(taskId, active.id)
       },
-      when: () => !!active,
+      when: () => onScreen && !!active,
     },
     {
       id: 'tab.next',
@@ -512,7 +526,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'ctrl+tab',
       run: () => cycleTab(1),
-      when: hasTask,
+      when: isOnScreen,
     },
     {
       id: 'tab.prev',
@@ -520,7 +534,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'ctrl+shift+tab',
       run: () => cycleTab(-1),
-      when: hasTask,
+      when: isOnScreen,
     },
     {
       id: 'tab.next2',
@@ -528,7 +542,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+alt+right',
       run: () => cycleTab(1),
-      when: hasTask,
+      when: isOnScreen,
     },
     {
       id: 'tab.prev2',
@@ -536,7 +550,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+alt+left',
       run: () => cycleTab(-1),
-      when: hasTask,
+      when: isOnScreen,
     },
     ...Array.from({ length: 9 }, (_, i) => ({
       id: `task.go${i + 1}`,
@@ -560,7 +574,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
         const t = i === 8 ? fileTabs.at(-1) : fileTabs[i]
         if (taskId && t) ws.activateView(taskId, t.id)
       },
-      when: () => workspaceTabs.length > i,
+      when: () => onScreen && workspaceTabs.length > i,
     })),
     {
       id: 'view.sidebar',
@@ -576,14 +590,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+alt+c',
       run: () => taskId && taskAction(taskId, 'toggle-chat'),
-      when: hasTask,
+      when: isOnScreen,
     },
     {
       id: 'view.computer',
       title: t('Open computer'),
       category: t('View'),
       keys: 'mod+alt+m',
-      run: () => taskId && void openComputer(hostInvoke as never, ws, taskId),
+      run: () => inFront(() => taskId && void openComputer(hostInvoke as never, ws, taskId)),
       when: hasTask,
     },
     {
@@ -592,7 +606,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('View'),
       keys: 'mod+alt+b',
       run: () => taskId && ws.toggleRightPanel(taskId),
-      when: hasTask,
+      when: isOnScreen,
     },
     // ⌘1…⌘6 follow the sidebar's work places from the top, ⌘7 opens Customize at its foot and ⌘8 Usage.
     ...SECTIONS.flatMap((section, index) => {
@@ -629,14 +643,16 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Show Files'),
       category: t('View'),
       keys: 'mod+shift+e',
-      run: () => (taskId ? openFiles(ws, taskId) : shell.showSidebar ? shell.showSidebar('explorer') : undefined),
+      run: () => taskId && inFront(() => ws.setSidebar('explorer')),
+      when: hasTask,
     },
     {
       id: 'view.search',
       title: t('Search in project'),
       category: t('View'),
       keys: 'mod+shift+f',
-      run: shell.showSearch,
+      run: () => inFront(shell.showSearch),
+      when: hasTask,
     },
     {
       id: 'thread.create-pr',
@@ -711,7 +727,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Show source control'),
       category: t('View'),
       keys: 'ctrl+shift+g',
-      run: () => (taskId ? openSourceControl(ws, taskId) : shell.showSidebar ? shell.showSidebar('scm') : undefined),
+      run: () => taskId && inFront(() => openSourceControl(ws, taskId)),
+      when: hasTask,
     },
   ]
   return cmds
@@ -763,10 +780,12 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
-      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off.
+      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off. Neither must a closed
+      // list, which stays in the page, hidden, once its control has been used, nor a dialog that is closed and only
+      // fading (lib/dialogMotion.ts), whose lists are still on the page.
       if (
         document.querySelector(
-          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), [role="menu"], [role="listbox"], .menu',
+          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), :is([role="menu"], [role="listbox"]:not([hidden] *), .menu):not([data-leaving-dialog] *)',
         )
       )
         return

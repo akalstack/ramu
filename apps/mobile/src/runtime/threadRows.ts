@@ -5,7 +5,7 @@ import { withChangeCards } from './changeCards'
 import { withEventRuns } from './eventRows'
 import { withLearningLines } from './learningLines'
 import { conversationRows } from './toolCallRows'
-import { foldTurns, rowsShowRun } from './turns'
+import { foldTurns, rowsShowRun, type HeldTurn } from './turns'
 import type { Chat, TranscriptItem } from './types'
 
 /**
@@ -22,6 +22,8 @@ export function threadRows(
   learningJobs: readonly LearningJob[],
   toolCalls: ToolCallDisplay,
   say: (text: string, values?: TranslationValues) => string,
+  /** The turns at work since the reader scrolled up, drawn as they were until they are back at the end. */
+  held?: readonly HeldTurn[],
 ): TranscriptItem[] {
   const running = rowsShowRun(chat.items, chat.status === 'running', nextSent)
   const turns = foldTurns(
@@ -32,11 +34,13 @@ export function threadRows(
     chat.awaited,
     nextSent,
     chat.executionState ?? (chat.status === 'failed' ? 'failed' : undefined),
+    held,
   )
   return withEventRuns(
     conversationRows(
       withLearningLines(withChangeCards(turns, reviews, chat.sessionId, running), learningJobs, chat.sessionId),
       toolCalls,
+      say,
     ),
     chat.items,
   )

@@ -82,7 +82,7 @@ Add a **Can ask** sender under **People** by user ID (or phone number for WhatsA
 - **How to talk to them:** language and tone.
 - **They said:** how they introduced themselves. It never changes their access.
 - **Their accounts:** merge one person's accounts on several apps.
-- **Access:** **Owner**, **Can ask** or **No access**.
+- **Access:** **Can ask** or **No access**. The owner changes only when you link another account.
 
 When someone introduces themselves, Ramu fills in their entry and lists the change under **Needs you → Learned** with **Undo**. The first time an allowed person writes in a direct message, Ramu introduces itself and asks their name. It keeps replies short, matches their language, and if sincerely asked, says it is your AI assistant.
 

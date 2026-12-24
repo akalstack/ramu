@@ -1933,12 +1933,12 @@ export async function mergeQueueRemoval(cwd: string, url: string): Promise<Merge
 }
 
 /** Commits `head` has that `base` does not, from GitHub's comparison; a force push compares across the rewrite. */
-export async function commitsBetween(cwd: string, url: string, base: string, head: string): Promise<number> {
+export async function commitsBetween(cwd: string, url: string, base: string, head: string): Promise<number | null> {
   const { owner, repo } = await pullRequestTarget(cwd, url)
-  const compared = await githubRest<{ ahead_by?: number }>(
+  const compared = await githubRest<{ status?: string; ahead_by?: number }>(
     cwd,
     'GET',
     `/repos/${owner}/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
   )
-  return compared?.ahead_by ?? 0
+  return compared?.status === 'ahead' ? (compared.ahead_by ?? null) : null
 }

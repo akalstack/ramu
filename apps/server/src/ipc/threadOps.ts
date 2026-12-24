@@ -170,6 +170,8 @@ export function threadOps({
     removeWorktrees: boolean,
     review?: TaskRemovalReview,
     discardChanges = false,
+    /** Runs before anything stops and again before the record goes; throwing keeps the thread. */
+    check?: () => Promise<void>,
   ) => {
     const covers = workspace.explorerBindings(taskId).map((binding) => binding.cwd)
     return lock.runMany([`delete-task:${taskId}`, ...covers.map((cwd) => `checkout:${cwd}`)], async () => {
@@ -178,6 +180,7 @@ export function threadOps({
         throw new Error(
           'This isolated workspace is used by other threads. Delete only this thread or remove the other threads first.',
         )
+      await check?.()
       const contexts = [taskId, ...(removeWorktrees && task.workspaceId ? [`worktree:${task.workspaceId}`] : [])]
       return terminals.withTaskRemoval(contexts, async () => {
         terminals.reviewRemoval(taskId, removeWorktrees, review)
@@ -190,6 +193,7 @@ export function threadOps({
           terminals.closeTask(`worktree:${task.workspaceId}`, { keepHistory: true })
         // Its pull requests stay findable after it goes, with its title and last result.
         const links = pullRequestIndex?.linksOf(task).map((pullRequest) => pullRequest.url) ?? []
+        await check?.()
         await workspace.deleteTask(taskId, removeWorktrees, { discardChanges, links })
         terminals.closeTask(taskId)
         toolOutputFiles().removeTask(taskId)

@@ -16,12 +16,13 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
-import { revealShift } from '@ramu/shared/chat/disclosureReveal'
-import { glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
+import { REVEAL_PAD_PX, revealShift } from '@ramu/shared/chat/disclosureReveal'
+import { endShift, glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
 import {
   awayFromEnd,
   closedAt,
   disclosed,
+  END_PX,
   gestured,
   heldPlace,
   measured,
@@ -41,6 +42,7 @@ import {
 } from '../styles'
 import { ScrollToLatestButton, TRANSCRIPT_END_SPACE_CLASS } from './ScrollToLatestButton'
 import { OpenRows, rememberedRows } from '../lib/openRows'
+import { ReaderPlace, TranscriptReader } from '../lib/readerPlace'
 
 /**
  * Every way the end can move: new rows, rows growing as a reply streams or folding. The viewport resizing is kept at the
@@ -158,6 +160,7 @@ export function TranscriptList({
   const [selected, setSelected] = useState<string[]>([])
   // What the reader opened in this conversation, kept however often its rows are drawn again.
   const [openRows] = useState(() => rememberedRows(conversation))
+  const [reader] = useState(() => new ReaderPlace(!opening.end))
   // The rows in the page, and what is told when any of them changes height.
   const rowElements = useRef(new Set<Element>())
   const rowSizes = useRef<ResizeObserver | null>(null)
@@ -179,6 +182,7 @@ export function TranscriptList({
     const gap = () => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
     const sync = () => {
       setFollowing(!state.released)
+      reader.set(state.released)
       setAway(awayFromEnd(state, gap()))
     }
     const inside = (event: Event) => event.target instanceof Node && viewport.contains(event.target)
@@ -214,21 +218,27 @@ export function TranscriptList({
     const release = () => {
       if (hold) cancelAnimationFrame(hold.frame)
       hold = null
+      if (!state.headingToEnd) return
+      state.headingToEnd = false
+      sync()
     }
     const onClick = (event: MouseEvent) => {
       const trigger = event.target instanceof Element ? event.target.closest(DISCLOSURE) : null
       if (!trigger || !viewport.contains(trigger)) return
       const opening = trigger.getAttribute('aria-expanded') === 'false'
+      const fromEnd = opening && (!state.released || state.headingToEnd || gap() <= END_PX)
+      release()
       disclosed(state, opening)
+      state.headingToEnd = fromEnd
       sync()
       read(trigger)
-      release()
       // Where the pressed disclosure belongs: where it was, then higher as the view moves down to show what it opened.
       let was = trigger.getBoundingClientRect().top
       const row = trigger.closest('[data-transcript-row]')
       const before = opening && row ? heightsAround(trigger, row) : null
       const started = performance.now()
       let last = started
+      let frames = 0
       const reduced = reducedMotion()
       // The bottom of what opened: the part the disclosure names, or what grew beside it.
       const opened = () => {
@@ -242,8 +252,10 @@ export function TranscriptList({
         const time = performance.now()
         const waited = time - started
         if (!trigger.isConnected || waited > (opening ? REVEAL_MS : HOLD_MS)) {
-          if (!opening) {
-            closedAt(state, gap())
+          if (state.headingToEnd) {
+            // The last of the way, and whatever streamed in during the glide; from here the list follows.
+            viewport.scrollTop = viewport.scrollHeight
+            wentToEnd(state)
             sync()
           }
           return release()
@@ -252,11 +264,20 @@ export function TranscriptList({
         const now = trigger.getBoundingClientRect().top
         // How far its row's new height moved it, undone; then the way left to what it opened, a frame's share of it.
         const drift = now - was
-        const bottom = opening ? opened() : undefined
-        const left =
+        const bottom = opening && !fromEnd ? opened() : undefined
+        let left =
           bottom === undefined
             ? 0
             : revealShift(was - view.top, bottom - drift - view.top, clearView(viewport).bottom - view.top)
+        if (fromEnd) {
+          const toEnd = gap() - drift
+          left = endShift(was - clearView(viewport).top, toEnd, REVEAL_PAD_PX)
+          const reaches = left >= toEnd - 0.5
+          if (state.headingToEnd !== reaches) {
+            state.headingToEnd = reaches
+            sync()
+          }
+        }
         const glide = glideStep(left, time - last, reduced)
         last = time
         const from = viewport.scrollTop
@@ -269,8 +290,16 @@ export function TranscriptList({
           was = now - (ownTop - from)
           read(trigger)
         }
+        // Closed with the end in view: the list follows from here, with nothing of the row left to hold. Not on the
+        // first frame, which comes before the list has the row's new size and so still reads the end where it was.
+        if (!opening && ++frames > 1 && gap() <= END_PX) {
+          closedAt(state, gap())
+          sync()
+          return release()
+        }
         // Shown, and its row had the time to settle.
-        if (opening && waited > HOLD_MS && left === 0) return release()
+        // Heading to the end it stays until the time is up, so a part that loads late is still weighed.
+        if (opening && waited > HOLD_MS && left === 0 && !state.headingToEnd) return release()
         hold.frame = requestAnimationFrame(step)
       }
       hold = { frame: requestAnimationFrame(step) }
@@ -373,7 +402,7 @@ export function TranscriptList({
       stopSizes?.()
       stopFollow?.()
     }
-  }, [viewport, stick, anchor])
+  }, [viewport, stick, anchor, reader])
 
   // Back at the end after the list stopped following (content shrank to meet the view, say): it follows again.
   useLayoutEffect(() => {
@@ -384,6 +413,7 @@ export function TranscriptList({
   const toEnd = (behavior: ScrollBehavior) => {
     wentToEnd(intent.current)
     setFollowing(true)
+    reader.set(false)
     setAway(false)
     void list.current?.scrollToEnd({ animated: behavior === 'smooth' })
   }
@@ -464,53 +494,55 @@ export function TranscriptList({
 
   return (
     <OpenRows.Provider value={openRows}>
-      <LegendList<TranscriptRow>
-        ref={attach}
-        data={rows}
-        keyExtractor={keyOf}
-        getItemType={typeOf}
-        // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
-        // leaves one more below the last row.
-        renderItem={({ item, index }) => (
-          <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
-            {item.render()}
-          </div>
-        )}
-        estimatedItemSize={ESTIMATED_ROW_PX}
-        initialScrollAtEnd={opening.end}
-        {...(opening.end ? {} : { initialScrollIndex: { index: opening.index, viewOffset: opening.viewOffset } })}
-        alwaysRender={everything ? { top: rows.length } : { keys: keep }}
-        maintainScrollAtEnd={following ? FOLLOW_END : false}
-        maintainScrollAtEndThreshold={1}
-        maintainVisibleContentPosition={KEEP_IN_VIEW}
-        onReady={() => {
-          landed.current = true
-          setReady(true)
-        }}
-        onStartReached={
-          onEarlier &&
-          (() => {
-            if (landed.current && intent.current.released) onEarlier()
-          })
-        }
-        onStartReachedThreshold={EARLIER_WITHIN}
-        ListHeaderComponent={<div className={place.head}>{header}</div>}
-        ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
-        contentContainerClassName={place.column}
-        role="region"
-        tabIndex={0}
-        aria-label={translate('Conversation')}
-        // Hidden until it has landed where it opens, so the jump there is never seen.
-        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
-      />
-      {jumpSlot === undefined ? (
-        <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
-      ) : jumpSlot ? (
-        createPortal(
-          <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />,
-          jumpSlot,
-        )
-      ) : null}
+      <TranscriptReader.Provider value={reader}>
+        <LegendList<TranscriptRow>
+          ref={attach}
+          data={rows}
+          keyExtractor={keyOf}
+          getItemType={typeOf}
+          // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
+          // leaves one more below the last row.
+          renderItem={({ item, index }) => (
+            <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
+              {item.render()}
+            </div>
+          )}
+          estimatedItemSize={ESTIMATED_ROW_PX}
+          initialScrollAtEnd={opening.end}
+          {...(opening.end ? {} : { initialScrollIndex: { index: opening.index, viewOffset: opening.viewOffset } })}
+          alwaysRender={everything ? { top: rows.length } : { keys: keep }}
+          maintainScrollAtEnd={following ? FOLLOW_END : false}
+          maintainScrollAtEndThreshold={1}
+          maintainVisibleContentPosition={KEEP_IN_VIEW}
+          onReady={() => {
+            landed.current = true
+            setReady(true)
+          }}
+          onStartReached={
+            onEarlier &&
+            (() => {
+              if (landed.current && intent.current.released) onEarlier()
+            })
+          }
+          onStartReachedThreshold={EARLIER_WITHIN}
+          ListHeaderComponent={<div className={place.head}>{header}</div>}
+          ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
+          contentContainerClassName={place.column}
+          role="region"
+          tabIndex={0}
+          aria-label={translate('Conversation')}
+          // Hidden until it has landed where it opens, so the jump there is never seen.
+          className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
+        />
+        {jumpSlot === undefined ? (
+          <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
+        ) : jumpSlot ? (
+          createPortal(
+            <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />,
+            jumpSlot,
+          )
+        ) : null}
+      </TranscriptReader.Provider>
     </OpenRows.Provider>
   )
 }

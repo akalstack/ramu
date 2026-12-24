@@ -11,7 +11,7 @@ import {
   type FirstRunView,
 } from '@ramu/shared/firstRun'
 import type { AgentProvider } from '@ramu/shared/types'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { effortDisplayName, modelDisplayName, useModelSets } from '../models/ModelSets'
 import { useAppSettings } from '../settings/AppSettings'
@@ -315,7 +315,7 @@ export function Onboarding() {
                     )}
                   </p>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => openSettings('providers')}>
+                <Button size="sm" variant="secondary" onClick={() => openSettings('providers', 'Copy settings')}>
                   {t('From a backup')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => openSettings('providers', 'Copy settings')}>
