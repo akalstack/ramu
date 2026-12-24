@@ -366,11 +366,18 @@ for (const name of browsers)
       assert.ok(!reached.framed, 'nothing of the page is readable in a frame')
       for (const frame of neighbour.frames().slice(1))
         assert.doesNotMatch(await frame.content().catch(() => ''), /start\.js/, 'the page does not load in a frame')
-      const opening = window.waitForEvent('page')
+      // Firefox opens a window only for a real press.
       await neighbour.evaluate((address) => {
-        globalThis.opened = globalThis.open(address)
+        const button = document.createElement('button')
+        button.id = 'open'
+        button.style = 'position: fixed; inset: 0; z-index: 9'
+        button.onclick = () => (globalThis.opened = globalThis.open(address))
+        document.body.append(button)
       }, pageUrl)
-      const opened = await opening
+      const [opened] = await Promise.all([
+        window.waitForEvent('page', { timeout: 15_000 }),
+        neighbour.click('#open', { timeout: 15_000 }),
+      ])
       await text(opened, 'Browser link')
       const [severed, opener] = [
         await neighbour.evaluate(() => globalThis.opened.closed),
