@@ -1,4 +1,5 @@
 import { protocolMatch } from '@ramu/contracts'
+import { OFFLINE_AFTER_MS } from '@ramu/shared/offlineHosts'
 import type { ComputerStatus } from './types'
 
 /**
@@ -24,12 +25,6 @@ export function protocolStatus(protocol: unknown): 'online' | 'hostOutdated' | '
   const match = protocolMatch(protocol)
   return match === 'same' ? 'online' : match === 'older-host' ? 'hostOutdated' : 'appOutdated'
 }
-
-/**
- * A host whose connection dropped is shown reconnecting this long before it is shown offline: a busy host can leave a
- * connection attempt unanswered for a while, and a host that is slow is not a host that is gone.
- */
-export const OFFLINE_AFTER_MS = 30_000
 
 /**
  * The status after a failed attempt: a link that was just live, or was live within `OFFLINE_AFTER_MS`, is

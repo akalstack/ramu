@@ -26,6 +26,14 @@ export function keptPullRequests(store: KeptStore | null) {
     ): Answer<M> | undefined {
       return of(computerId).read<Answer<M>>(keptReadKey(method, ...args))
     },
+    /** When this phone last had the answer; undefined for a read it never had, or kept before times were. */
+    savedAt<M extends keyof RamuMethods>(
+      computerId: string,
+      method: M,
+      ...args: Parameters<RamuMethods[M]>
+    ): number | undefined {
+      return of(computerId).savedAt(keptReadKey(method, ...args))
+    },
     keep<M extends keyof RamuMethods>(
       computerId: string,
       method: M,

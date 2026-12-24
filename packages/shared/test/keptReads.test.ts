@@ -43,4 +43,20 @@ describe('kept reads', () => {
     store.items.set('prs:a', '{broken')
     expect(keptReads(store, 'prs').read('a')).toBeUndefined()
   })
+
+  it('remembers when each read last answered, after a restart too, and forgets it with the read', () => {
+    const store = memory()
+    let now = 1_000
+    const options = { max: 1, now: () => now }
+    keptReads(store, 'prs', options).write('a', 1)
+    const reopened = keptReads(store, 'prs', options)
+    expect(reopened.savedAt('a')).toBe(1_000)
+    expect(reopened.savedAt('b')).toBeUndefined()
+    now = 2_000
+    reopened.write('b', 2)
+    expect(keptReads(store, 'prs', options).savedAt('a')).toBeUndefined()
+    // A copy kept before times were recorded has none.
+    store.items.set('prs:c', '3')
+    expect(reopened.savedAt('c')).toBeUndefined()
+  })
 })

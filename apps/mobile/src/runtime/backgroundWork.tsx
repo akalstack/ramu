@@ -22,6 +22,8 @@ export interface BackgroundWork {
   runs: RoutineRun[]
   resources: HostResources | null
   loaded: boolean
+  /** When the routines were last read; null while they have not been. */
+  routinesAt: number | null
   error: string | null
 }
 const empty: BackgroundWork = {
@@ -30,6 +32,7 @@ const empty: BackgroundWork = {
   runs: [],
   resources: null,
   loaded: false,
+  routinesAt: null,
   error: null,
 }
 
@@ -108,7 +111,7 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
         ])
         patch(id, {
           ...(learning !== undefined ? { learning } : {}),
-          ...(routines ? { routines } : {}),
+          ...(routines ? { routines, routinesAt: Date.now() } : {}),
           ...(runs ? { runs } : {}),
           loaded: true,
           error: null,

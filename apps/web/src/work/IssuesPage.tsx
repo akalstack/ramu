@@ -9,6 +9,8 @@ import {
 } from '@/components/page-header'
 import { HostLabel, hostPlaceName } from '@/components/host-picker'
 import { InlineNote } from '@/components/inline-note'
+import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
+import { useAwayHosts } from '../workspace/awayHosts'
 import { RowSection } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -62,7 +64,7 @@ import { readIssueList } from '../git/arrivingLists'
 import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage'
 import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
-import { keptPullRequestRead } from '../git/keptPullRequests'
+import { keptPullRequestRead, keptReadAt } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
 import { IssueRowStart, IssueStart } from './IssueStart'
 import { addConnector } from '../connectors/openToolSettings'
@@ -112,7 +114,7 @@ function useHostsIssues(computers: Computer[], state: IssueState | 'all', pages:
 
 /**
  * The connected hosts' own search for what is typed, asked once typing pauses. A host that cannot answer (too old,
- * out of reach or failing) is searched only in the issues already loaded, and `notes` says so.
+ * out of reach or failing) is searched only in the issues already loaded; `notes` says so for one that is connected.
  */
 function useIssueSearch(computers: Computer[], search: string, state: IssueState | 'all') {
   const wanted = issueSearchTerm(search)
@@ -141,17 +143,13 @@ function useIssueSearch(computers: Computer[], search: string, state: IssueState
   })
   const notes = !search.trim()
     ? []
-    : computers.flatMap((host) => {
-        const at = hosts.indexOf(host)
-        const error = at < 0 ? null : results[at]!.error
-        if (at >= 0 && !(current && error)) return []
+    : hosts.flatMap((host, index) => {
+        const error = results[index]!.error
+        if (!(current && error)) return []
         const values = { '0': host.name }
-        const why =
-          at < 0
-            ? t('{0} is offline.', values)
-            : issueSearchUnsupported(error)
-              ? t('Update Ramu on {0} to search all its issues.', values)
-              : `${t('Could not search {0}.', values)} ${errorText(error)}`
+        const why = issueSearchUnsupported(error)
+          ? t('Update Ramu on {0} to search all its issues.', values)
+          : `${t('Could not search {0}.', values)} ${errorText(error)}`
         return [{ key: host.id, text: `${why} ${t('Showing matches in the issues already loaded.')}` }]
       })
   return {
@@ -252,6 +250,16 @@ export function IssuesPage() {
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
   const groups = issuesByOwner(shown)
   const load = useLoadState({ hasData: shown.length > 0, loading: loading || reading.length > 0 || remote.searching })
+  const away = useAwayHosts(computers)
+  const offline = {
+    hosts: computers,
+    away,
+    saved: (id: string) => {
+      const query = lists.find(({ host }) => host.id === id)?.query
+      return query?.data ? { at: query.dataUpdatedAt || keptReadAt(id, 'issues.list', state) } : null
+    },
+  }
+  const offlineEmpty = useOfflineEmpty(offline, <CircleDot />)
   const root = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLDivElement>(null)
   // `/` searches from anywhere on the page when focus is not typing, as on Pull requests.
@@ -308,6 +316,7 @@ export function IssuesPage() {
         meta={entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
         action={<IssueRowStart row={entry} source={sourceOf(entry.host)} online={isOnline(entry.host)} />}
         selected={entry.issue.url === selected}
+        offline={away.has(entry.host)}
         onClick={() => setSelected(entry.issue.url)}
       />
     )
@@ -427,6 +436,10 @@ export function IssuesPage() {
                   {error.text}
                 </InlineNote>
               ))}
+              <OfflineHostsLine
+                {...offline}
+                note={searching ? t('Search finds only the issues already loaded from it.') : undefined}
+              />
               {remote.notes.map((note) => (
                 <p key={note.key} role="status" className="m-0 px-2 pt-2 text-caption text-muted-foreground">
                   {note.text}
@@ -470,7 +483,8 @@ export function IssuesPage() {
                   onLoadMore={() => setPages((count) => count + 1)}
                 />
               )}
-              {load.state === 'empty' && (
+              {offlineEmpty}
+              {load.state === 'empty' && !offlineEmpty && (
                 <Empty className={PAGE_EMPTY_CLASS}>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
@@ -489,7 +503,7 @@ export function IssuesPage() {
                 </Empty>
               )}
               <StillReading names={reading} />
-              {noTracker && <ConnectTrackers />}
+              {noTracker && !offlineEmpty && <ConnectTrackers />}
             </div>
           </>
         }

@@ -59,10 +59,11 @@ import { Button, Chip, GroupLabel, Sheet, T, Toggle } from './ui'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { PullRequestListNotices } from './PullRequestListNotices'
+import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
+import { useAwayHosts } from '../runtime/awayHosts'
 import {
   PHONE_PULL_REQUEST_FILTERS,
   PULL_REQUEST_PREFS_KEY,
-  offlineHosts,
   pullRequestRepoLabel as repoLabel,
 } from '../runtime/pullRequestList'
 import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
@@ -321,11 +322,19 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     (item) =>
       needsAccess(item) && (!repo || (item.host === repo.computer && item.repoId === repo.repoId)) && inScope(item),
   )
-  // A host out of reach shows the rows this phone last read of it, and says so; one in reach that failed says why.
-  const offline = offlineHosts(
-    Object.keys(lists),
-    online.map((pc) => pc.id),
-  )
+  // A host out of reach shows the rows this phone last read of it, and the line above says so; one in reach that failed
+  // says why.
+  const listed = repo ? store.computers.filter((pc) => pc.id === repo.computer) : store.computers
+  const away = useAwayHosts(listed)
+  const offline = {
+    hosts: listed,
+    away,
+    saved: (id: string) =>
+      lists[id]?.[listState]
+        ? { at: pullRequestCopy.savedAt(id, 'forge.allPullRequests', closed, false) ?? null }
+        : null,
+  }
+  const offlineEmpty = useOfflineEmpty(offline, GitPullRequest)
   const failedOnline = Object.fromEntries(Object.entries(failed).filter(([id]) => online.some((pc) => pc.id === id)))
   // Only a page with nothing kept waits on a spinner; kept lists show while every host reads again.
   const reading = [...new Set(shownRepositories.filter((item) => item.reading).map((item) => item.repoName))]
@@ -416,15 +425,20 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   const actions = nothingAtAll ? null : (
     <HeaderMenu label={say('More')} actions={menuActions} onPress={() => setMenuOpen(true)} />
   )
-  // The search, filters and notices scroll above the rows; only the rows near the screen are mounted.
-  const header = nothingAtAll ? (
+  const notices = (
     <PullRequestListNotices
       repos={attention}
-      offline={offline}
       failed={failedOnline}
       manyHosts={multi}
       onRetry={(host) => load(host, true)}
     />
+  )
+  // The search, filters and notices scroll above the rows; only the rows near the screen are mounted.
+  const header = nothingAtAll ? (
+    <>
+      {notices}
+      <OfflineHostsLine {...offline} />
+    </>
   ) : (
     <>
       <ListSearch value={search} onChangeText={setSearch} label={say('Search pull requests')} />
@@ -480,13 +494,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         />
       </ScrollView>
       {/* Why a host or repository is missing from the list, in one block above it. */}
-      <PullRequestListNotices
-        repos={attention}
-        offline={offline}
-        failed={failedOnline}
-        manyHosts={multi}
-        onRetry={(host) => load(host, true)}
-      />
+      {notices}
+      <OfflineHostsLine {...offline} />
     </>
   )
   const empty = waiting ? (
@@ -496,26 +505,30 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       ))}
     </View>
   ) : (
-    <Nothing
-      icon={GitPullRequest}
-      title={
-        !anyReachable && !attention.length
-          ? say('No repositories with a hosting service')
-          : hasFilters
-            ? say('No pull requests match these filters')
+    (offlineEmpty ?? (
+      <Nothing
+        icon={GitPullRequest}
+        title={
+          !anyReachable && !attention.length
+            ? say('No repositories with a hosting service')
+            : hasFilters
+              ? say('No pull requests match these filters')
+              : filter === 'needs-you'
+                ? say('No pull requests waiting on you')
+                : say('No pull requests here')
+        }
+        detail={
+          !anyReachable && !attention.length
+            ? say('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
             : filter === 'needs-you'
-              ? say('No pull requests waiting on you')
-              : say('No pull requests here')
-      }
-      detail={
-        !anyReachable && !attention.length
-          ? say('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
-          : filter === 'needs-you'
-            ? say('Reviews asked of you and your pull requests that are ready or blocked show here.')
-            : say('Try another tab or repository.')
-      }
-      action={hasFilters ? <Button kind="secondary" title={say('Clear filters')} onPress={clearFilters} /> : undefined}
-    />
+              ? say('Reviews asked of you and your pull requests that are ready or blocked show here.')
+              : say('Try another tab or repository.')
+        }
+        action={
+          hasFilters ? <Button kind="secondary" title={say('Clear filters')} onPress={clearFilters} /> : undefined
+        }
+      />
+    ))
   )
   // Group rows the same way as desktop: by what it needs (on Open and Needs you), by repository on any tab, or flat.
   const effectiveGrouping =
@@ -542,10 +555,10 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     keyExtractor: (item: ListItem) =>
       item.kind === 'section' ? `section:${item.key}` : `${item.row.host}:${item.row.pr.url}`,
     getItemType: (item: ListItem) => item.kind,
-    renderItem: ({ item }: { item: ListItem }) => {
+    renderItem: ({ item, index }: { item: ListItem; index: number }) => {
       if (item.kind === 'section')
         return (
-          <GroupLabel need={item.section === 'review' || item.section === 'yours'} count={item.count}>
+          <GroupLabel need={item.section === 'review' || item.section === 'yours'} count={item.count} first={!index}>
             {item.label}
           </GroupLabel>
         )
@@ -561,6 +574,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             showDiffSize={prefs.showDiffSize}
             section={item.section}
             stack={stackPlace.get(row.pr.url)}
+            offline={away.has(row.host)}
             onOpen={() => open(row)}
             onMenu={() => {
               setMenu(row)

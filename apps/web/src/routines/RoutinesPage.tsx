@@ -38,6 +38,8 @@ import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { DETAIL_COLUMN_CLASS, DetailHeader, PageHeader, ToolbarButton } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
+import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
+import { useAwayHosts } from '../workspace/awayHosts'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { runGlyph, runTone } from '@ramu/shared/routineRuns'
 import { runStepText } from '@ramu/shared/routineSteps'
@@ -173,6 +175,8 @@ interface HostRoutines {
   runs: RoutineRun[]
   failover: RoutineFailoverStatus | null
   known: boolean
+  /** When they were last read on this device; null when they never were, or before times were kept. */
+  readAt: number | null
   reload: () => Promise<unknown>
 }
 
@@ -249,6 +253,21 @@ export function RoutinesPage({
   }, [own, ownRoutines])
 
   const viewOnly = useViewOnly()
+  const links = hosts.map(({ id, name }) => ({
+    id,
+    name,
+    status: others.find((computer) => computer.id === id)?.status ?? ('connected' as const),
+  }))
+  const away = useAwayHosts(links)
+  const offline = {
+    hosts: links,
+    away,
+    saved: (id: string) => {
+      const entry = data[id]
+      return entry && (entry.readAt || entry.routines.length) ? { at: entry.readAt } : null
+    },
+  }
+  const offlineEmpty = useOfflineEmpty(offline, <CalendarClock />)
   const listed = hosts.map((host) => ({
     ...host,
     routines: byNextRun(filterRoutines(data[host.id]?.routines ?? [], filter)),
@@ -374,21 +393,21 @@ export function RoutinesPage({
             aria-label={t('Routines')}
             className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
           >
+            <OfflineHostsLine
+              {...offline}
+              note={t('Its routines run once it is back, unless another host stands by for them.')}
+            />
+            {offlineEmpty}
             {load.state === 'first-load' && <LoadingLine />}
             {listed
               .filter((host) => host.routines.length)
               .map((host) => (
                 <RowSection
                   key={host.id}
-                  title={host.offline ? t('{0} · offline', { 0: host.name }) : host.name}
-                  lead={<HostDot offline={host.offline} />}
+                  title={host.name}
+                  lead={<HostDot offline={away.has(host.id)} />}
                   count={host.routines.length}
                 >
-                  {host.offline && (
-                    <InlineNote className="mt-0.5 mb-1">
-                      {t('Offline · last known routines. They run on {0} once it is back.', { 0: host.name })}
-                    </InlineNote>
-                  )}
                   {host.routines.map((routine) => (
                     <RoutineRow
                       key={`${host.id}:${routine.id}`}
@@ -396,13 +415,14 @@ export function RoutinesPage({
                       routine={routine}
                       lastRun={host.runs.find((run) => run.routineId === routine.id)}
                       selected={!editing && shown?.host === host.id && shown.id === routine.id}
+                      offline={away.has(host.id)}
                       onSelect={() => choose({ host: host.id, id: routine.id })}
                     />
                   ))}
                 </RowSection>
               ))}
             {copies.length > 0 && <StandbyCopies copies={copies} />}
-            {none && !editing && (
+            {none && !editing && !offlineEmpty && (
               <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
             )}
             {load.state !== 'first-load' && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
@@ -483,12 +503,14 @@ function RoutineRow({
   routine: s,
   lastRun,
   selected,
+  offline,
   onSelect,
 }: {
   id: string
   routine: Routine
   lastRun: RoutineRun | undefined
   selected: boolean
+  offline: boolean
   onSelect: () => void
 }) {
   useLanguage()
@@ -562,6 +584,7 @@ function RoutineRow({
       meta={routineNextLabel(s, t, formatLocale())}
       tooltip={s.nextRunAt !== null && !idle ? formatRoutineTime(s.nextRunAt, s.timezone) : undefined}
       selected={selected}
+      offline={offline}
       onClick={onSelect}
     />
   )
@@ -1021,14 +1044,14 @@ function OwnRoutines({ onData }: { onData: (host: string, data: HostRoutines) =>
   const { id } = useHost()
   const { routines, runs, failover, reload, loading } = useRoutines()
   useEffect(() => {
-    onData(id, { routines, runs, failover, known: !loading, reload })
+    onData(id, { routines, runs, failover, known: !loading, readAt: null, reload })
   }, [id, routines, runs, failover, loading, reload, onData])
   return null
 }
 
 /** What this device last read of a host's routines, so they still list while it is offline. */
 const LAST_ROUTINES = 'last-routines'
-function lastRoutines(host: string): { routines: Routine[]; runs: RoutineRun[] } | null {
+function lastRoutines(host: string): { routines: Routine[]; runs: RoutineRun[]; at?: number } | null {
   try {
     const saved = JSON.parse(storeForHost(host)?.getItem(LAST_ROUTINES) ?? 'null')
     return saved && Array.isArray(saved.routines) && Array.isArray(saved.runs) ? saved : null
@@ -1054,16 +1077,22 @@ function OtherHostRoutines({
   const [runs, setRuns] = useState<RoutineRun[]>(saved?.runs ?? [])
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const [readAt, setReadAt] = useState<number | null>(saved?.at ?? null)
   const reload = useCallback(
     () =>
       Promise.all([invoke('routines.list'), invoke('routines.runs'), readFailover(invoke)]).then(
         ([list, history, f]) => {
+          const at = Date.now()
           setRoutines(list)
           setRuns(history)
           setFailover(f)
           setLoaded(true)
+          setReadAt(at)
           try {
-            storeForHost(host)?.setItem(LAST_ROUTINES, JSON.stringify({ routines: list, runs: history.slice(0, 200) }))
+            storeForHost(host)?.setItem(
+              LAST_ROUTINES,
+              JSON.stringify({ routines: list, runs: history.slice(0, 200), at }),
+            )
           } catch {
             // Storage full: the list still shows for this session.
           }
@@ -1087,8 +1116,8 @@ function OtherHostRoutines({
     )
   }, [host, offline, reload])
   useEffect(() => {
-    onData(host, { routines, runs, failover, known, reload })
-  }, [host, routines, runs, failover, known, reload, onData])
+    onData(host, { routines, runs, failover, known, readAt, reload })
+  }, [host, routines, runs, failover, known, readAt, reload, onData])
   return null
 }
 

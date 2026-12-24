@@ -807,9 +807,22 @@ export function SectionLabel({ children, right, flush }: { children: ReactNode; 
  * The name above an inset group, in sentence case so it translates cleanly, with how many rows it holds: amber when
  * every one waits on the person.
  */
-export function GroupLabel({ children, count, need }: { children: ReactNode; count?: number; need?: boolean }) {
+export function GroupLabel({
+  children,
+  count,
+  need,
+  first,
+}: {
+  children: ReactNode
+  count?: number
+  need?: boolean
+  /** The first heading under the offline line, whose room already sets it apart from what is above. */
+  first?: boolean
+}) {
   return (
-    <View style={[styles.row, { gap: 6, paddingHorizontal: space.l, paddingTop: 18, paddingBottom: 6 }]}>
+    <View
+      style={[styles.row, { gap: 6, paddingHorizontal: space.l, paddingTop: first ? space.xs : 18, paddingBottom: 6 }]}
+    >
       <T size={font.control} weight="500" tone="text3" accessibilityRole="header" style={{ flexShrink: 1 }}>
         {children}
       </T>
