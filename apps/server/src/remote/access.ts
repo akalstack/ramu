@@ -184,6 +184,8 @@ export class RemoteAccess {
     private options: {
       devices: DeviceStore
       browserOrigins: string[]
+      /** Whether a person has a pairing offer open on the host or on a device that manages it. */
+      pairingOffered?: () => boolean
       /** The host's durable id, proved to a paired device on request. */
       hostId?: string
       /** This host's own addresses, named in the identity answer so a paired device can find it when its address changes. */
@@ -227,6 +229,8 @@ export class RemoteAccess {
       res.setHeader('Vary', 'Origin')
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Ramu-Protocol, X-Ramu-Proof')
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      // A browser hides an answer's time from a page unless told: a device whose clock is off corrects itself by it.
+      res.setHeader('Access-Control-Expose-Headers', 'Date')
     }
     if (req.method === 'OPTIONS') {
       res.writeHead(origin ? 204 : 403).end()
@@ -313,8 +317,9 @@ export class RemoteAccess {
       [PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, PAIR_WAIT_PATH].includes(path)
     ) {
       // Pairing by request is for a nearby device. Through a public address anyone on the internet could put a request
-      // in front of the person, so a device out there types a code or asks through the Ramu account instead.
-      if (from.tunneled) {
+      // in front of the person, so a device out there types a code or asks through the Ramu account instead. A browser
+      // page has no camera to scan the host's code with, so it may ask while the person has a pairing offer open.
+      if (from.tunneled && !(origin && this.options.pairingOffered?.())) {
         rejected('Pairing requests are accepted only from nearby devices. Enter a pairing code instead.')
         return
       }

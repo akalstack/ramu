@@ -1,6 +1,6 @@
-import { translate } from '@ramu/shared/i18n'
-import { useStore } from '../runtime/store'
-import { T } from './ui'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { View } from 'react-native'
+import { SandboxFrame } from './SandboxFrame'
 export interface InteractiveFrameProps {
   html: string
   title: string
@@ -19,8 +19,71 @@ export interface InteractiveFrameProps {
   /** The artifact's id: it opens on an origin of its own and keeps its browser storage between openings. */
   origin?: string
 }
-/** Browser companion stays a static fallback until a dedicated document origin is available. */
-export default function InteractiveFrame(_props: InteractiveFrameProps) {
-  const { language } = useStore()
-  return <T tone="text2">{translate(language, 'Open this content in the desktop or mobile app to interact.')}</T>
+
+/**
+ * The browser's frame for an artifact: no origin of its own, so it reaches nothing of this page or of another artifact.
+ * What a page keeps in `ramuContent` is kept as on a phone; its own `localStorage` is not there.
+ */
+export default function InteractiveFrame({
+  html,
+  title,
+  snapshot,
+  instance,
+  height,
+  theme,
+  onMessage,
+  onPainted,
+  messages,
+  maxMessage = 40_000,
+}: InteractiveFrameProps) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const callbacks = useRef({ onMessage, onPainted })
+  useLayoutEffect(() => {
+    callbacks.current = { onMessage, onPainted }
+  })
+  const [painted, setPainted] = useState<string | null>(null)
+  const ready = painted === instance
+  const post = useCallback(
+    (data: object) => frame.current?.contentWindow?.postMessage({ ramuInteractive: 1, instance, ...data }, '*'),
+    [instance],
+  )
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow) return
+      const message = event.data as { ramuInteractive?: unknown; instance?: unknown; type?: unknown } | null
+      if (message?.ramuInteractive !== 1 || message.instance !== instance) return
+      try {
+        if (JSON.stringify(message).length > maxMessage) return
+      } catch {
+        return
+      }
+      if (message.type === 'ready') setPainted(instance)
+      callbacks.current.onMessage(message)
+    }
+    window.addEventListener('message', receive)
+    return () => window.removeEventListener('message', receive)
+  }, [instance, maxMessage])
+  const delivered = useRef(0)
+  useEffect(() => {
+    if (ready) callbacks.current.onPainted?.()
+  }, [ready])
+  useEffect(() => {
+    if (ready) post({ type: 'theme', value: theme })
+  }, [ready, theme, post])
+  useEffect(() => {
+    if (ready && snapshot?.startsWith(`${instance}:`)) post({ type: 'snapshot', requestId: snapshot })
+  }, [ready, snapshot, instance, post])
+  useEffect(() => {
+    if (!ready) return
+    for (const message of messages ?? []) {
+      if (message.id <= delivered.current) continue
+      delivered.current = message.id
+      post(message.data)
+    }
+  }, [ready, messages, post])
+  return (
+    <View style={{ height, backgroundColor: theme['--background'] ?? 'transparent' }}>
+      <SandboxFrame frame={frame} html={html} title={title} style={{ opacity: ready ? 1 : 0 }} />
+    </View>
+  )
 }

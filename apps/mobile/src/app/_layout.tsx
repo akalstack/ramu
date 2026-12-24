@@ -64,6 +64,11 @@ function WelcomeGate() {
     if (!store.ready || checked.current) return
     checked.current = true
     const hosts = store.computers.length
+    if (Platform.OS === 'web' && !hosts) {
+      if (path === '/pair') return
+      const frame = requestAnimationFrame(() => router.replace('/pair'))
+      return () => cancelAnimationFrame(frame)
+    }
     // A first run left part way after pairing (before notifications or done) resumes where it was.
     const resuming = resumesOnboarding(store.drafts[ONBOARDING_STEP], hosts) && isStartPath(path)
     const welcome =

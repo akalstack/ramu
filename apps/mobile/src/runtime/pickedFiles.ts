@@ -13,6 +13,8 @@ interface PickedMedia {
   type?: string | null
   fileName?: string | null
   fileSize?: number
+  /** The file itself, which only a browser hands over. */
+  file?: File
 }
 
 /** The photo library lets the person choose as many as the message still has room for, in the order they are sent. */
@@ -29,7 +31,8 @@ export function pickedMedia(media: readonly PickedMedia[], now = Date.now()): Pi
   return media.map((item, index) => ({
     uri: item.uri,
     name: item.fileName ?? (item.type === 'video' ? `video-${now + index}.mov` : `photo-${now + index}.jpg`),
-    size: item.fileSize,
+    size: item.fileSize ?? item.file?.size,
+    ...(item.file ? { file: item.file } : {}),
   }))
 }
 

@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react'
-import { Pressable, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import {
   Bell,
   Brain,
@@ -89,7 +89,7 @@ export function PhoneTag() {
   const say = useSay()
   return (
     <View style={{ marginLeft: space.xs / 2 }}>
-      <Pill icon={Smartphone}>{say('Phone')}</Pill>
+      <Pill icon={Smartphone}>{say(Platform.OS === 'web' ? 'Browser' : 'Phone')}</Pill>
     </View>
   )
 }
@@ -119,7 +119,7 @@ function PageScope({
   const name = (id: string) => computers.find((computer) => computer.id === id)?.name ?? say('This host')
   const label =
     scope === 'device'
-      ? say('This phone')
+      ? say(Platform.OS === 'web' ? 'This browser' : 'This phone')
       : scope === 'everywhere' && pageHost
         ? name(pageHost)
         : scopeLabel(scope, name(selected), say)

@@ -25,7 +25,9 @@ afterEach(async () => {
   for (const close of cleanup.splice(0)) await close()
 })
 
-async function fixture(discoverable = true, tunneled = false) {
+const PAGE = 'https://app.example'
+
+async function fixture(discoverable = true, tunneled = false, offered = false) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-pairing-'))
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
   const devices = new DeviceStore(join(dir, 'devices.json'))
@@ -34,7 +36,8 @@ async function fixture(discoverable = true, tunneled = false) {
     devices,
     hostId: 'host-1',
     pairing,
-    browserOrigins: [],
+    browserOrigins: [PAGE],
+    pairingOffered: () => offered,
     ...(tunneled ? { peer: () => ({ address: '192.168.1.23', tunneled: true }) } : {}),
   })
   const server: Server = createServer(async (req, res) => {
@@ -51,10 +54,10 @@ async function fixture(discoverable = true, tunneled = false) {
       }),
   )
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
-  const post = async (path: string, body: unknown, signal?: AbortSignal) => {
+  const post = async (path: string, body: unknown, signal?: AbortSignal, origin?: string) => {
     const response = await fetch(base + path, {
       method: 'POST',
-      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
+      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION), ...(origin ? { Origin: origin } : {}) },
       body: JSON.stringify(body),
       signal,
     })
@@ -71,6 +74,24 @@ it('refuses pairing requests that arrive through the public address, so nobody o
   expect(response.status).toBe(401)
   expect(response.body.error).toMatch(/nearby/)
   expect(pairing.list()).toEqual([])
+})
+
+it('lets the browser page ask through the public address only while a person has a pairing offer open', async () => {
+  const ask = async (offered: boolean, origin?: string) => {
+    const { pairing, post } = await fixture(true, true, offered)
+    const keys = pairKeys(random)
+    const { status } = await post(
+      PAIR_REQUEST_PATH,
+      { name: 'Chrome on macOS', commit: pairCommit(keys.publicKey) },
+      undefined,
+      origin,
+    )
+    return { status, asked: pairing.list().length > 0 || status === 200 }
+  }
+  expect((await ask(true, PAGE)).status).toBe(200)
+  expect(await ask(false, PAGE)).toEqual({ status: 401, asked: false })
+  expect(await ask(true, 'https://elsewhere.example')).toMatchObject({ asked: false })
+  expect(await ask(true)).toEqual({ status: 401, asked: false })
 })
 
 /** Waits until the request shows at the host, then answers it the way the person at the host would. */

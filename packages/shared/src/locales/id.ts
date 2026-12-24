@@ -12672,4 +12672,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next: pull request in {0}': 'Berikutnya: pull request di {0}',
   'Next: work not pushed in {0}': 'Berikutnya: pekerjaan yang belum di-push di {0}',
   'Next: reminder in {0}': 'Berikutnya: pengingat di {0}',
+  'This browser': 'Browser ini',
+  'A browser needs an address that starts with https://. Turn on Ramu Link on the computer.':
+    'Browser memerlukan alamat yang diawali https://. Nyalakan Ramu Link di komputer.',
+  'Allow this browser on {0} if it shows this number': 'Izinkan browser ini di {0} jika menampilkan angka ini',
+  'Browser link or address': 'Tautan browser atau alamat',
+  'Check that the computer is on and that Ramu Link is on there.':
+    'Pastikan komputer menyala dan Ramu Link aktif di sana.',
+  'Copy a new browser link on the computer and open it here.': 'Salin tautan browser baru di komputer lalu buka di sini.',
+  'Copy the browser link on the computer again and open it here.':
+    'Salin lagi tautan browser di komputer lalu buka di sini.',
+  'Encrypted end to end between this browser and your computer. On a computer you share, use a private window or remove this browser afterwards.':
+    'Terenkripsi ujung ke ujung antara browser ini dan komputer Anda. Di komputer bersama, pakai jendela privat atau hapus browser ini setelah selesai.',
+  'On the computer, open Connect a device in Ramu and keep it open. It asks you to allow this browser.':
+    'Di komputer, buka Hubungkan perangkat di Ramu dan biarkan terbuka. Ramu akan meminta Anda mengizinkan browser ini.',
+  'On the computer, open Connect a device in Ramu, copy the browser link and open it here.':
+    'Di komputer, buka Hubungkan perangkat di Ramu, salin tautan browser, lalu buka di sini.',
+  'Pair only if this is your computer. This browser then stays paired until you remove it.':
+    'Pasangkan hanya jika ini komputer Anda. Browser ini tetap terpasang sampai Anda menghapusnya.',
+  'This host is too old for Ramu in a browser. Update Ramu there.':
+    'Host ini terlalu lama untuk Ramu di browser. Perbarui Ramu di sana.',
+  'Use another link': 'Pakai tautan lain',
+  'Copy browser link': 'Salin tautan browser',
+  'Browser link': 'Tautan browser',
+  'Opens Ramu in a browser, with nothing to install. Encrypted end to end.':
+    'Membuka Ramu di browser tanpa memasang apa pun. Terenkripsi ujung ke ujung.',
 }

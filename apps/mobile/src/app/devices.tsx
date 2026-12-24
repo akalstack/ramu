@@ -6,7 +6,7 @@ import QRCode from 'qrcode'
 import { ChevronDown, Link2 } from '../icons'
 import { osLine } from '@ramu/shared/deviceOs'
 import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
-import { countdown, defaultPairUrl, pairQrText } from '@ramu/shared/pairingOffer'
+import { countdown, defaultPairUrl, pairBrowserLink, pairQrText } from '@ramu/shared/pairingOffer'
 import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
 import { shareContent } from '../runtime/feedback'
 import { DeviceIcon } from '../components/DeviceIcon'
@@ -404,6 +404,7 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
   }, [hostId, offerId, invoke])
   const url = offer ? defaultPairUrl(offer.urls) : undefined
   const link = offer && url ? pairQrText(offer, url, name) : null
+  const browserLink = offer && pairBrowserLink(offer, name)
   useEffect(() => {
     let live = true
     setQr('')
@@ -462,6 +463,13 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
         <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'center' }}>
           {link ? (
             <Button kind="secondary" title={say('Share link')} onPress={() => void shareContent({ message: link })} />
+          ) : null}
+          {browserLink ? (
+            <Button
+              kind="secondary"
+              title={say('Browser link')}
+              onPress={() => void shareContent({ message: browserLink })}
+            />
           ) : null}
           <Button kind="ghost" title={say('Close')} onPress={onDone} />
         </View>

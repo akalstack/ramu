@@ -1,6 +1,6 @@
 // Pairing a phone or another computer with this host: what its QR code says, the network it needs, and which of its
 // addresses to offer. Pure, so the setup step, the Pair dialog and the phone agree and tests can check them.
-import { encodePairWebLink } from '@ramu/contracts'
+import { encodePairBrowserLink, encodePairWebLink } from '@ramu/contracts'
 import type { NetworkSettingsInput, NetworkStatus, PairingOffer } from './types'
 import { VIRTUAL_INTERFACE } from './networkLabel'
 
@@ -28,6 +28,24 @@ export function pairQrText(
     ...(alternates.length ? { alternates } : {}),
     ...(offer.sealKey ? { key: offer.sealKey } : {}),
   })
+}
+
+/**
+ * The link that pairs a browser with no app installed, or null where a browser could not use one: its page is served
+ * over https and so reaches only an https address (Ramu Link, a tunnel, or a certificate of one's own), and it needs the
+ * host's key from here, never from the tunnel.
+ */
+export function pairBrowserLink(
+  offer: Pick<PairingOffer, 'code' | 'expiresAt' | 'urls' | 'sealKey' | 'browserPage'>,
+  name?: string,
+): string | null {
+  const secure = offer.urls.filter((entry) => entry.url.startsWith('https://'))
+  const url = (secure.find((entry) => entry.interface === 'tunnel') ?? secure[0])?.url
+  if (!url || !offer.sealKey || !offer.browserPage) return null
+  return encodePairBrowserLink(
+    { url, code: offer.code, expiresAt: offer.expiresAt, ...(name ? { name } : {}), key: offer.sealKey },
+    offer.browserPage,
+  )
 }
 
 /**

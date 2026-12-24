@@ -327,6 +327,8 @@ export function encodePairLink(offer: PairOffer): string {
 
 /** The page a pairing QR opens when a phone's own camera reads it: it opens the app, or its store page first. */
 export const PAIR_PAGE = 'https://getramu.dev/pair'
+/** Where Ramu for the browser is published: static files that hold no data, apart from the site and from every host. */
+export const BROWSER_PAGE = 'https://app.getramu.dev'
 
 /**
  * A pairing QR any camera can read: getramu.dev/pair with the offer after `#`, which a browser never sends to the site,
@@ -334,6 +336,11 @@ export const PAIR_PAGE = 'https://getramu.dev/pair'
  */
 export function encodePairWebLink(offer: PairOffer): string {
   return `${PAIR_PAGE}#${pairParams(offer)}`
+}
+
+/** The same offer for a browser with no app, opened at the published page or at one a person publishes themselves. */
+export function encodePairBrowserLink(offer: PairOffer, page = BROWSER_PAGE): string {
+  return `${page}/pair#${pairParams(offer)}`
 }
 
 const PAIR_CODE = /^[A-Z2-9]{5}-?[A-Z2-9]{5}$/
@@ -374,7 +381,9 @@ export function parsePairInput(input: string, now = Date.now()): PairInput {
       throw new Error('This is not a Ramu pairing link')
     return offerFromParams(link.searchParams, now)
   }
-  if (link && `${link.origin}${link.pathname.replace(/\/$/, '')}` === PAIR_PAGE)
+  // The site's page or a browser page: both keep the offer after `#`, and no host's own address looks like that.
+  const page = link && `${link.origin}${link.pathname.replace(/\/$/, '')}`
+  if (link && (page === PAIR_PAGE || (page === `${link.origin}/pair` && link.hash.startsWith('#url='))))
     return offerFromParams(new URLSearchParams(link.hash.slice(1)), now)
   if (link && (link.protocol === 'http:' || link.protocol === 'https:')) {
     // A remote link may carry the code as ?code= or #code, which is not sent to the server.
@@ -395,7 +404,7 @@ export function findPairLink(text: string): string | null {
   // A link pasted beside text already in the field: each place a link could start is tried in turn.
   for (const match of text.matchAll(/(?:ramu|https?):\/\//gi)) {
     const candidate = text.slice(match.index).split(/\s/, 1)[0] ?? ''
-    if (/^ramu:\/\/pair\b/i.test(candidate) || /^https:\/\/getramu\.dev\/pair\/?#/i.test(candidate)) return candidate
+    if (/^ramu:\/\/pair\b/i.test(candidate) || /^https:\/\/[^/?#]+\/pair\/?#url=/i.test(candidate)) return candidate
     try {
       if (parsePairInput(candidate).code) return candidate
     } catch {

@@ -132,6 +132,8 @@ export interface SealedHost {
   secret(): Promise<Uint8Array>
   /** Answers one request that arrived sealed. */
   request(req: IncomingMessage, res: ServerResponse): Promise<void>
+  /** The browser pages that may open a channel. A page anywhere else is refused before it says anything. */
+  browserOrigins?: readonly string[]
 }
 
 export interface SealedRoutes {
@@ -227,6 +229,12 @@ export function sealedUpgrades(host: SealedHost, routes: SealedRoutes, log: (mes
 
   return {
     upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+      // Only a browser names an origin, and always the true one; Ramu's apps send none.
+      const { origin } = req.headers
+      if (origin && !host.browserOrigins?.includes(origin)) {
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        return
+      }
       if (pending >= MAX_OPENING) {
         socket.destroy()
         return
