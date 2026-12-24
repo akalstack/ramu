@@ -68,8 +68,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Offline · last known routines. They run on {0} once it is back.':
     'Offline · rutinitas terakhir yang diketahui. Rutinitas berjalan di {0} setelah online lagi.',
   'API key rejected': 'Kunci API ditolak',
-  'This Cursor login is signed out or expired. Sign in again in Settings → Providers.':
-    'Login Cursor ini sudah keluar atau kedaluwarsa. Login lagi di Pengaturan → Provider.',
+  'This Grok Build login is signed out or expired. Sign in again in Settings → Providers.':
+    'Login Grok Build ini sudah keluar atau kedaluwarsa. Login lagi di Pengaturan → Provider.',
   'The provider is limiting requests': 'Provider sedang membatasi permintaan',
   'Subscription needs attention': 'Langganan perlu diurus',
   'Connection problem': 'Masalah koneksi',
@@ -10991,8 +10991,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add another preset before removing this one.': 'Tambahkan preset lain sebelum menghapus yang ini.',
   'Add model': 'Tambah model',
   'Add preset': 'Tambah preset',
-  'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.':
-    'Menambahkan alat tambahan Ramu hanya saat agent membutuhkannya. Menghemat token di Antigravity dan Cursor.',
+  'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Grok Build.':
+    'Menambahkan alat tambahan Ramu hanya saat agent membutuhkannya. Menghemat token di Antigravity dan Grok Build.',
   'After a reply, suggests what you might send next. Enter sends, Tab edits.':
     'Setelah balasan, menyarankan pesan yang mungkin kamu kirim berikutnya. Enter mengirim, Tab mengedit.',
   'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.':
@@ -11627,7 +11627,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Runs on this host:': 'Dijalankan di host ini:',
   'Reading its permissions…': 'Membaca izinnya…',
   'You can continue once its permissions are shown.': 'Anda bisa melanjutkan setelah izinnya ditampilkan.',
-  'Add it to give Codex, OpenCode, Cursor and Antigravity its skills and MCP servers.': 'Tambahkan agar Codex, OpenCode, Cursor, dan Antigravity mendapat skill dan server MCP-nya.',
+  'Add it to give Codex, OpenCode, Grok Build and Antigravity its skills and MCP servers.': 'Tambahkan agar Codex, OpenCode, Grok Build, dan Antigravity mendapat skill dan server MCP-nya.',
   'Claude Code and other providers use the same files.': 'Claude Code dan provider lain memakai file yang sama.',
   'Claude Code keeps its own copy. These providers get the skills and servers above: {0}.': 'Claude Code tetap memakai salinannya sendiri. Provider ini mendapat skill dan server di atas: {0}.',
   'Claude Code only': 'Hanya Claude Code',

@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>dev.getramu.Ramu</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <!-- Ramu is MIT. The app also bundles the Claude Agent SDK and the Cursor SDK, which their makers license on their
+  <!-- Ramu is MIT. The app also bundles the Claude Agent SDK and the Grok Build SDK, which their makers license on their
        own terms, so Flathub shows the whole package as partly proprietary. -->
   <project_license>MIT AND LicenseRef-proprietary=https://code.claude.com/docs/en/legal-and-compliance AND LicenseRef-proprietary=https://cursor.com/terms-of-service</project_license>
   <name>Ramu</name>

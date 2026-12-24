@@ -33,3 +33,8 @@ test('matched text is marked in the title, or in the help where only that matche
   const byHelp = rows('sooner').find((hit) => hit.excerpt)
   assert.equal(byHelp.excerpt.hits.map((i) => byHelp.excerpt.text[i]).join(''), 'sooner')
 })
+
+test('typing Cursor still finds the Grok Build row on Providers', () => {
+  const hits = searchSettings('cursor', null).map((hit) => `${hit.section}: ${hit.title}`)
+  assert.ok(hits.includes('providers: Grok Build'), hits.join(', '))
+})

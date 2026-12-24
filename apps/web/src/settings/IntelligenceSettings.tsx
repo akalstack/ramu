@@ -23,7 +23,9 @@ export function EfficiencySettings({ value, onChange }: Props) {
       <SettingsRow setting="intelligence.toolSearch">
         <SettingsLabel
           title={t('Load tools on demand')}
-          help={t('Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.')}
+          help={t(
+            'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Grok Build.',
+          )}
         />
         <Switch
           aria-label={t('Load tools on demand')}

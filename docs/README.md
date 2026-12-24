@@ -26,7 +26,7 @@ For people using Ramu.
 
 ### Connect more
 
-- [Providers](guide/providers.md): set up Claude Code, Codex, OpenCode, Cursor or Antigravity, and see plan usage.
+- [Providers](guide/providers.md): set up Claude Code, Codex, OpenCode, Grok Build or Antigravity, and see plan usage.
 - [Remote hosts](guide/remote-hosts.md): pair devices, and run agents on another computer or a server.
 - [Channels](guide/channels.md): reach Ramu from Telegram, Discord, Slack or WhatsApp.
 - [Connectors](guide/connectors.md): Jira, Linear, Google, Microsoft and MCP servers.

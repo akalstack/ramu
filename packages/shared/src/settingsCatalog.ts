@@ -311,7 +311,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'threads',
     title: 'Load tools on demand',
     path: 'intelligence.toolSearch',
-    help: 'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Cursor.',
+    help: 'Adds Ramu’s extra tools only when the agent needs them. Saves tokens on Antigravity and Grok Build.',
     words: 'tool search tokens deferred optional ramu',
     newThreads: true,
   },
@@ -340,7 +340,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'startedThreads.providers',
     help: 'When an agent starts a thread, it can use only the providers switched on here. Ramu refuses a model from any other provider.',
     words:
-      'models for started threads allowed providers only block restrict claude codex opencode cursor antigravity thread_start',
+      'models for started threads allowed providers only block restrict claude codex opencode grok build cursor antigravity thread_start',
   },
   {
     section: 'models',
@@ -620,12 +620,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'providers',
     title: 'Provider logins',
     words:
-      'claude codex opencode cursor antigravity login sign in account accounts api key subscription switch backup name rename order plan usage',
+      'claude codex opencode grok build cursor antigravity login sign in account accounts api key subscription switch backup name rename order plan usage',
   },
   {
     section: 'providers',
     title: 'Provider binaries',
-    words: 'claude codex opencode cursor antigravity install setup path executable update',
+    words: 'claude codex opencode grok build cursor antigravity install setup path executable update',
   },
   {
     section: 'agent-setup',
@@ -1133,9 +1133,9 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
 const RETIRED_SETTINGS: readonly { path?: string; title: string; section: SettingsMenuId; note: string }[] = [
   {
     path: 'goals.providerOverrides.cursor',
-    title: 'Cursor’s own /goal',
+    title: 'Grok Build’s own /goal',
     section: 'goals',
-    note: 'Cursor’s goal mode is always used, like every provider’s, so there is no setting.',
+    note: 'Grok Build’s goal mode is always used, like every provider’s, so there is no setting.',
   },
   {
     path: 'browserControl',

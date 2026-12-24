@@ -9,7 +9,7 @@ Ramu runs the agent tools you already use, with your own accounts. It stores no 
 | Claude Code | Install Claude Code and sign in                                                                                                            |
 | Codex       | Install Codex and sign in                                                                                                                  |
 | OpenCode    | Install OpenCode 2 and configure a model provider                                                                                          |
-| Cursor      | **Login** in Settings (browser sign-in), or set `CURSOR_API_KEY`                                                                           |
+| Grok Build      | **Login** in Settings (browser sign-in), or set `CURSOR_API_KEY`                                                                           |
 | Antigravity | Install the Antigravity CLI (`agy` 1.5 or newer), or **Settings → Providers → Antigravity → Install runtime**; then **Login** |
 
 A new host opens [Getting started](getting-started.md). Its first step finds installed tools, counts the ones already signed in as connected, turns each on or off and picks the **Default agent** for new threads. [Review before pull requests](working-with-agents.md#review-before-pull-requests), the **Default access** for new threads (**Full access** unless you choose another) and the features that spend tokens keep their defaults until you change them in Settings.
@@ -48,7 +48,7 @@ Threads an AI agent starts follow the chat as it is at that moment: its login al
 
 ### API keys
 
-Claude Code, Codex, Cursor and OpenCode logins can use an API key instead of a subscription: choose the key button on a login, or **Use an API key** beside a signed-out one. Usage is billed to the key, and a key login gives threads somewhere to go when your plan runs out. Keys stay in the host's OS credential store (Codex keeps its own). **Remove key** returns the login to its subscription.
+Claude Code, Codex, Grok Build and OpenCode logins can use an API key instead of a subscription: choose the key button on a login, or **Use an API key** beside a signed-out one. Usage is billed to the key, and a key login gives threads somewhere to go when your plan runs out. Keys stay in the host's OS credential store (Codex keeps its own). **Remove key** returns the login to its subscription.
 
 Antigravity takes Gemini and Agent Platform keys in its **Login** dialog. Without your own `agy`, **Install runtime** downloads the CLI (about 85 MB) into Ramu's folder and checks it against Google's checksum. To sign in with a Google account, **Login** opens Google's page; paste the code it shows into Ramu.
 
@@ -76,7 +76,7 @@ An approval for something that leaves your computer (a message, mail, comment, p
 
 Open **Usage** from **Usage and limits** under **More** in the sidebar, the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. Narrow it by period, host, provider or login.
 
-- **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show account**. Claude, Codex and Antigravity report their own usage. OpenCode and Cursor show a limit only once it is reached.
+- **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show account**. Claude, Codex and Antigravity report their own usage. OpenCode and Grok Build show a limit only once it is reached.
 - **Cost & tokens:** what agents and Ramu's own model calls would cost at public API prices, beside what API keys were really billed, with tokens and cost by model. Models with no published price count in tokens only.
 
 ## Advisor
@@ -91,4 +91,4 @@ An artifact you allow to use AI calls the host's signed-in providers, never its 
 
 - OpenCode 1 is not supported; **Update** in its card upgrades to OpenCode 2. Ramu runs one `opencode serve` per thread.
 - Antigravity uses ACP and lists the models your Google plan offers. Ramu identifies itself to it as Zed, since Google offers some models only to allowed ACP clients.
-- ACP runtimes can't take input mid-turn, so **Steer** cancels the turn and continues with your message. Cursor steers within the turn.
+- ACP runtimes can't take input mid-turn, so **Steer** cancels the turn and continues with your message. Grok Build steers within the turn.

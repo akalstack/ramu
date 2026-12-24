@@ -371,7 +371,7 @@ export function collect(roots: { label: string; path: string }[], env: NodeJS.Pr
   attempt(files.cursor, () =>
     add(standardServers(readJson(files.cursor)?.mcpServers, skip(files.cursor)), {
       scope: 'user',
-      label: 'Cursor',
+      label: 'Grok Build',
       file: display(files.cursor),
       provider: 'cursor',
     }),

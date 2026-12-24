@@ -16,7 +16,7 @@ import {
   type PhoneSettingsMenuId,
   type SettingsMenuGroup,
 } from '@ramu/shared/settingsMenu'
-import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, providerName, providerSearchText } from '@ramu/shared/providers/providers'
 import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
 import { SUBAGENT_CHOICES } from '@ramu/shared/subagents'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
@@ -372,7 +372,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           path: `agentBrowser.providerOverrides.${provider}`,
           title: providerName(provider),
           help: 'Provider browser setup uses its existing browser tools and sessions, which Ramu cannot show or import.',
-          words: 'browser provider override integrated',
+          words: `browser provider override integrated ${providerSearchText(provider)}`,
           unsetLabel: 'Use default',
           options: [
             { value: 'provider', label: 'Provider browser setup' },
@@ -741,7 +741,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           provider === 'antigravity'
             ? 'Update the runtime when a newer one is out.'
             : 'Update the CLI when a newer one is out.',
-        words: 'auto update cli runtime version install provider',
+        words: `auto update cli runtime version install provider ${providerSearchText(provider)}`,
       })),
     },
   ],

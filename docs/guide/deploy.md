@@ -20,7 +20,7 @@ Where Ramu sees the action:
 | Claude Code | When Claude asks about the command, outside Full access | Shared through Ramu: every access mode |
 | Codex | When Codex asks; under **Auto**, a deploy needs the network Codex's sandbox doesn't have, so it asks Codex's way and reaches the card | Shared through Ramu: every access mode |
 | OpenCode, Antigravity | When the runtime asks, outside Full access | Shared through Ramu: every access mode |
-| Cursor | Not seen: Cursor gives no approval callback. Outside **Full access** its sandbox has no network, so a deploy can't go out | Shared through Ramu: every access mode |
+| Grok Build | Not seen: Grok Build gives no approval callback. Outside **Full access** its sandbox has no network, so a deploy can't go out | Shared through Ramu: every access mode |
 
 MCP servers set up only in a provider's own configuration, not through Ramu, are outside Ramu's view.
 

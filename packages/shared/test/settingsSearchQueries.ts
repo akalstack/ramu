@@ -17,6 +17,8 @@ const FONT_SIZES = ['Interface font size', 'Editor font size', 'Terminal font si
 export const SEARCH_CASES: SearchCase[] = [
   // Names, exact and partial
   q('language', 'Language'),
+  q('grok build', 'Grok Build', 'Providers for started threads', 'Provider logins'),
+  q('cursor', 'Grok Build', 'Providers for started threads', 'Provider logins'),
   q('quiet hours', 'Quiet hours'),
   q('autonomy', 'Autonomy'),
   q('lang', 'Language'),

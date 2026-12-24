@@ -370,7 +370,7 @@ export function ClaudeCodeDetailBody({
           <T size={font.caption} tone="text2">
             {mirror
               ? say('Claude Code updated this plugin. Review the new version for other providers.')
-              : say('Add it to give Codex, OpenCode, Cursor and Antigravity its skills and MCP servers.')}
+              : say('Add it to give Codex, OpenCode, Grok Build and Antigravity its skills and MCP servers.')}
           </T>
           <Button
             size="lg"

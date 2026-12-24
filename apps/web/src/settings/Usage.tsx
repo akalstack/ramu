@@ -409,7 +409,7 @@ function LoginHosts({
 type LoginRow = SharedLoginRow & { name: string }
 
 /** Where a provider shows plan usage itself, for the providers Ramu learns about only at a limit. */
-const OWN_USAGE_PAGE: Partial<Record<AgentProvider, string>> = { cursor: 'https://cursor.com/dashboard?tab=usage' }
+const OWN_USAGE_PAGE: Partial<Record<AgentProvider, string>> = { cursor: 'https://grok.com/dashboard/usage' }
 
 /**
  * Every login of one provider: the one this host uses first, then the ones with the most room. A login signed in on

@@ -217,7 +217,7 @@ it('stacks the pull request stage chip under the title and bounds worst-case fac
   // Long repository label is bounded so the value column keeps its width.
   expect(markup).toContain(`max-w-[108px] truncate text-muted-foreground" title="${repoA}"`)
   // Many agents wrap and clamp with full text on hover.
-  expect(markup).toContain('Claude, Codex, OpenCode, Cursor, Antigravity')
+  expect(markup).toContain('Claude, Codex, OpenCode, Grok Build, Antigravity')
   // Long branch middle-truncates (prefix + 12-char tail) with full title on hover.
   expect(markup).toContain(`title="${branch}"`)
   expect(markup).toContain(`>${branch.slice(-12)}</span>`)

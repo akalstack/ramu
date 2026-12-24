@@ -1,6 +1,6 @@
 # Install and update
 
-Install Ramu on the computer where your agents run. You also need one coding agent there: Claude Code, Codex, OpenCode, Cursor or Antigravity ([providers](providers.md)).
+Install Ramu on the computer where your agents run. You also need one coding agent there: Claude Code, Codex, OpenCode, Grok Build or Antigravity ([providers](providers.md)).
 
 ## macOS
 

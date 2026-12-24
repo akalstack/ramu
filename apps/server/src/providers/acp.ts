@@ -1077,7 +1077,7 @@ class AcpSession implements AgentRunner {
               ]
             : (p.questions ?? []).map((q: Wire) => ({
                 question: q.prompt,
-                header: p.title || 'Cursor',
+                header: p.title || 'Grok Build',
                 multiSelect: !!q.allowMultiple,
                 options: (q.options ?? []).map((o: Wire) => ({ label: o.label, description: '' })),
               })),

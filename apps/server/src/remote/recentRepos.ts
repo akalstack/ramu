@@ -22,7 +22,7 @@ const DEPTH = 3
 const VISITS = 1500
 const RESULTS = 30
 const SKIP = new Set(['node_modules', 'Library', 'Applications', 'vendor', 'target', 'dist', 'build', 'Pods'])
-/** Editors whose recent folders are kept in a small JSON file, cheap to read. */
+/** Editors whose recent folders are kept in a small JSON file, cheap to read. Grok Build's app keeps Cursor's folder. */
 const EDITORS = ['Code', 'Cursor', 'Windsurf', 'VSCodium']
 
 const mtime = (path: string) =>

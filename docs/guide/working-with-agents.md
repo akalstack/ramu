@@ -98,7 +98,7 @@ Ramu shows the model and effort the provider reports (only an effort reads as **
 | --- | --- | --- |
 | Claude Code | The model its replies come from, or the family the Agent tool asked for (such as **Sonnet**) until it replies | Not reported |
 | Codex | The model a sub-agent is started with, when the spawn names one | The effort a sub-agent is started with, when the spawn names one |
-| Cursor, OpenCode and other ACP agents | The model the sub-agent call or Cursor's report names | Not reported |
+| Grok Build, OpenCode and other ACP agents | The model the sub-agent call or Grok Build's report names | Not reported |
 
 - A sub-agent that stops at a usage limit, in a thread with fallback on, continues as a [thread of its own](#threads-started-by-agents) on the next account or model in the thread's fallback order, with what it had done so far. Its line says where it went.
 - To combine several finished threads, ask a thread to combine them. It starts one thread that merges their branches in the order you give onto the latest default branch, settles conflicts that are only mechanical, runs the project's checks and tells you which conflicts it left. It does not push or open a pull request unless you ask.
@@ -137,7 +137,7 @@ What Ramu can hold back depends on what the provider asks or offers:
 | Codex | Yes | Set when its process starts, so a thread already running keeps Codex's own limit |
 | OpenCode | Yes | Yes, except on **Auto** access, where OpenCode does not ask |
 | Antigravity | Each start is refused when it asks; the tool itself stays | Yes, but it is not told the reason |
-| Cursor | Yes | No: Cursor does not ask before it starts one |
+| Grok Build | Yes | No: Grok Build does not ask before it starts one |
 | Helpers on any provider | Yes | Yes |
 
 ## Finished work
@@ -213,7 +213,7 @@ Name a [skill](memory-and-learning.md#skills) the same way, such as "@reviewer c
 
 - **Where it works:** a helper reads the asking thread's checkout in place, with no new worktree, setup or dependency install, and changes nothing. A helper started with `thread_start` and `writes` (it must change code beside the asking thread) gets its own worktree, set up as any new worktree is, so its work is on a branch of its own; a [delegated](#delegating-work) helper with `writes` changes files in place, and gets a worktree only with `worktree`.
 - **Same provider:** a read-only helper on the asking thread's own provider runs as that provider's sub-agent, inline in the thread like any [sub-agent](#sub-agents): Claude Code's Agent tool takes Opus, Sonnet and Haiku, and Codex's sub-agents take any Codex model. A model the sub-agent tool can't take, another provider's model, a helper with `writes`, or the agent passing `subagent: false` starts a helper thread instead. With `delegate`, only work on the thread's own model and effort runs as its sub-agent.
-- **A light start:** a helper thread connects only Ramu's own MCP server, without the repository's, shared or connector servers, Ramu's skills or Claude Code plugins, and starts with a short prompt whose opening is the same for every helper, so the provider's prompt cache serves it from the second helper on. Codex, OpenCode, Cursor and Antigravity still load the servers in their own user configuration.
+- **A light start:** a helper thread connects only Ramu's own MCP server, without the repository's, shared or connector servers, Ramu's skills or Claude Code plugins, and starts with a short prompt whose opening is the same for every helper, so the provider's prompt cache serves it from the second helper on. Codex, OpenCode, Grok Build and Antigravity still load the servers in their own user configuration.
 - **The answer:** once a helper thread finishes, its final answer goes straight into the asking thread's running turn; an idle thread starts a turn with it, as with any report. Reports of other threads still wait for the asking turn to end.
 - **Kept as before:** a helper thread shows under the thread that asked, and its approvals and questions reach you as cards and in **Needs you**.
 - **A helper kept ready:** after a helper thread starts on Claude Code, Ramu keeps one more Claude Code process started and idle, and the next helper with the same folder, login and settings takes it instead of starting its own. There is at most one, never shared by two helpers. It goes after 5 minutes unused, or when the host has less than 2 GB of memory available; it holds a few hundred MB meanwhile. Helpers on other providers start fresh each time.

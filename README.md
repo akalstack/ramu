@@ -26,7 +26,7 @@
   <img src="assets/readme.png" alt="Ramu's desktop app. One chat message about a small shop started three threads: two are finished with passing checks, one is working." width="900" />
 </p>
 
-Ramu runs **Claude Code, Codex, OpenCode, Cursor and Antigravity** on the plans you already pay for.
+Ramu runs **Claude Code, Codex, OpenCode, Grok Build and Antigravity** on the plans you already pay for.
 
 - **One chat, many agents.** Say what you want in a chat. Ramu starts a thread for each job, in the right project and on its own branch; they run side by side and report back. [Chats →](docs/guide/channels.md)
 - **Limits don't stop you.** Rank your fallbacks. When one plan runs out, another picks up with the context, and hands the thread back when your first choice has room. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback)
@@ -56,7 +56,7 @@ The install script picks what suits your system (Homebrew, APT, DNF, the AUR or 
 
 ## Get started
 
-1. Open Ramu. **Getting started** finds the coding agents on your computer and signs you in to one: Claude Code, Codex, OpenCode, Cursor or Antigravity.
+1. Open Ramu. **Getting started** finds the coding agents on your computer and signs you in to one: Claude Code, Codex, OpenCode, Grok Build or Antigravity.
 2. Add a project, or skip it and let an agent create one.
 3. Start a chat and say what you want.
 

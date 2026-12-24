@@ -17,16 +17,25 @@ export const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ma
   'ultra',
 ]
 
+/** Grok Build keeps the id `cursor` it was saved under; its new name works on the command line too. */
+const GROK_BUILD = 'grok-build'
+
 /** The model flags `ramu -p`, `ramu mcp serve` and `ramu acp` share. */
 export const CHOICE_ARGS = {
-  provider: { type: 'enum', options: [...AGENT_PROVIDERS] as string[], description: 'The agent to run it on' },
+  provider: {
+    type: 'enum',
+    options: [...AGENT_PROVIDERS, GROK_BUILD] as string[],
+    description: 'The agent to run it on',
+  },
   model: { type: 'string', valueHint: 'name', description: 'A model, such as opus or gpt-5.5' },
   effort: { type: 'enum', options: EFFORTS as string[], description: 'How hard the model thinks' },
 } as const
 
 export function choiceFrom(args: { provider?: unknown; model?: unknown; effort?: unknown }): ThreadChoice {
   return {
-    ...(args.provider ? { provider: args.provider as ThreadChoice['provider'] } : {}),
+    ...(args.provider
+      ? { provider: (args.provider === GROK_BUILD ? 'cursor' : args.provider) as ThreadChoice['provider'] }
+      : {}),
     ...(args.model ? { model: String(args.model) } : {}),
     ...(args.effort ? { effort: args.effort as ThreadChoice['effort'] } : {}),
   }
