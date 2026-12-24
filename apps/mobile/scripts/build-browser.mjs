@@ -33,6 +33,7 @@ execFileSync(
       CI: '1',
       EXPO_NO_TELEMETRY: '1',
       EXPO_OFFLINE: '1',
+      NODE_OPTIONS: `--require ${JSON.stringify(join(app, 'scripts/stable-css.cjs'))}`,
       // For the web, Expo's experimental tree shaking also drops modules that are used: the page then never connects.
       EXPO_UNSTABLE_TREE_SHAKING: '0',
       EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH: '0',
