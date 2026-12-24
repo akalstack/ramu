@@ -266,56 +266,46 @@ export function IssuesPage() {
   const row = (entry: IssueRow) => {
     const progress = issueProgress(entry.issue)
     return (
-      <div key={entry.issue.url} className="group/issue relative">
-        <Row
-          lead={
-            <CircleDot
-              size={14}
-              className={entry.issue.state === 'open' ? 'text-ok' : 'text-(--text-3)'}
-              aria-label={entry.issue.state === 'open' ? t('Open') : t('Closed')}
-            />
-          }
-          lines={2}
-          title={entry.issue.title}
-          // The second line reads left to right, the key, where it stands and its project, with only the host mark at
-          // the end under the time, so nothing floats in columns between them.
-          reason={
-            <span className="flex min-w-0 items-center gap-1.5">
-              <TrackerMark tracker={entry.issue.tracker} />
-              <span className="flex-none text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
-                {entry.issue.key}
-              </span>
-              <span aria-hidden="true">·</span>
-              <ProgressRing progress={progress} />
-              <span className="flex-none">{entry.issue.status}</span>
-              {entry.projectName && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="min-w-0 truncate">{entry.projectName}</span>
-                </>
-              )}
+      <Row
+        key={entry.issue.url}
+        lead={
+          <CircleDot
+            size={14}
+            className={entry.issue.state === 'open' ? 'text-ok' : 'text-(--text-3)'}
+            aria-label={entry.issue.state === 'open' ? t('Open') : t('Closed')}
+          />
+        }
+        lines={2}
+        title={entry.issue.title}
+        // The second line reads left to right, the key, where it stands and its project, with only the host mark at
+        // the end under the time, so nothing floats in columns between them.
+        reason={
+          <span className="flex min-w-0 items-center gap-1.5">
+            <TrackerMark tracker={entry.issue.tracker} />
+            <span className="flex-none text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
+              {entry.issue.key}
             </span>
-          }
-          aside={
-            <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
-              <DeviceIcon name={hostName(entry.host)} size={13} />
-            </span>
-          }
-          meta={
-            <span className="inline-block min-w-7 text-right">
-              {entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
-            </span>
-          }
-          selected={entry.issue.url === selected}
-          onClick={() => setSelected(entry.issue.url)}
-        />
-        <IssueRowStart
-          row={entry}
-          source={sourceOf(entry.host)}
-          online={isOnline(entry.host)}
-          selected={entry.issue.url === selected}
-        />
-      </div>
+            <span aria-hidden="true">·</span>
+            <ProgressRing progress={progress} />
+            <span className="flex-none">{entry.issue.status}</span>
+            {entry.projectName && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0 truncate">{entry.projectName}</span>
+              </>
+            )}
+          </span>
+        }
+        aside={
+          <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
+            <DeviceIcon name={hostName(entry.host)} size={13} />
+          </span>
+        }
+        meta={entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
+        action={<IssueRowStart row={entry} source={sourceOf(entry.host)} online={isOnline(entry.host)} />}
+        selected={entry.issue.url === selected}
+        onClick={() => setSelected(entry.issue.url)}
+      />
     )
   }
 

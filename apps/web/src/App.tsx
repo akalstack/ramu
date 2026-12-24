@@ -802,6 +802,8 @@ function Shell() {
         const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
         const target = event.target as HTMLElement
         if (!step || target.getAttribute('aria-haspopup') || target.closest('[role=menu]')) return
+        // What a button opens (the thread's summary) is drawn elsewhere but reports its keys here.
+        if (!event.currentTarget.contains(target)) return
         const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
         const next = buttons[buttons.indexOf(target as HTMLButtonElement) + step]
         if (!next) return
@@ -811,7 +813,7 @@ function Shell() {
     >
       <NavigationMemory key={shownHost} />
       <OpenProjectActions />
-      {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} panelOpen={rightShown} />}
+      {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} />}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -853,7 +855,9 @@ function Shell() {
   const renderSidebar = () => (
     <AppSidebar
       current={section}
-      starting={section === 'threads' && threadShown && (landing || chatStarting || !!startProject)}
+      starting={
+        section === 'threads' && threadShown && (chatStarting ? 'chat' : (landing || !!startProject) && 'thread')
+      }
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()
