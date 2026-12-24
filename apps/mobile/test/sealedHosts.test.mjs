@@ -89,7 +89,9 @@ test('a socket for a sealed host’s token is opened sealed', async () => {
 
 test('a phone without secure randomness refuses rather than send the token unsealed', async () => {
   const plain = []
-  const fetch = sealedHosts({ random: async () => null }).fetch(async (url) => plain.push(url))
+  const fetch = sealedHosts({ random: async () => null, sockets: () => assert.fail('opened a socket') }).fetch(
+    async (url) => plain.push(url),
+  )
   holdSealKey('held-token', key)
   await assert.rejects(fetch('https://link.example/health', { headers: { Authorization: 'Bearer held-token' } }))
   assert.deepEqual(plain, [])

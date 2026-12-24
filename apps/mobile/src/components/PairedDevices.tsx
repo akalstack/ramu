@@ -58,7 +58,7 @@ export function PairedDevices({ computerId, name }: { computerId: string; name: 
                 <DeviceIcon os={row.device.os} name={row.device.name} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <T numberOfLines={1}>{row.self ? say('{0} (this phone)', { 0: row.device.name }) : row.device.name}</T>
+                <T numberOfLines={1}>{row.self ? say('{0} (this device)', { 0: row.device.name }) : row.device.name}</T>
                 <T size={font.caption} tone="text2" numberOfLines={1}>
                   {[
                     osLine(row.device.os),
@@ -81,7 +81,7 @@ export function PairedDevices({ computerId, name }: { computerId: string; name: 
             title={access === 'request' ? say('See paired devices') : say('Manage devices and linked hosts')}
             help={
               access === 'request'
-                ? say('{0} allows this phone once, then you can rename, remove or connect them here.', { 0: name })
+                ? say('{0} allows this device once, then you can rename, remove or connect them here.', { 0: name })
                 : !online
                   ? say('Connect to {0} to manage its devices.', { 0: name })
                   : say('Connect or remove devices, and choose which hosts can start threads here.')

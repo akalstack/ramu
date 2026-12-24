@@ -11,6 +11,7 @@ import { StateBadge } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
 import { MiddleCut } from '@/components/middle-cut'
+import { ProjectIcon } from '@/components/project-icon'
 import type { RepositoryBinding, Task } from '@ramu/shared/types'
 import type { ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
@@ -78,6 +79,9 @@ const MAX_REPOSITORIES = 3
 type CardProps = {
   task: Task
   status: ThreadStatus | null
+  /** The project as the sidebar names it; left out for a thread outside any project. */
+  projectName?: string
+  projectIcon?: { id: string; name: string }
   hostName?: string
   workspaceName?: string
   sharedWorkspace: boolean
@@ -111,7 +115,16 @@ function inputCountText(summary: NonNullable<Task['inputSummary']>): string {
     .join(' · ')
 }
 
-function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace, offline }: CardProps) {
+function ThreadCardBody({
+  task,
+  status,
+  projectName,
+  projectIcon,
+  hostName,
+  workspaceName,
+  sharedWorkspace,
+  offline,
+}: CardProps) {
   useLanguage()
   const ws = useWorkspaceActions()
   const places = useThreadPlaces(task, !offline)
@@ -211,6 +224,14 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
       {/* What the row leaves out to stay short, as named facts: a label beside each value, so the card reads like the
           thread's record rather than a list of icons. */}
       <dl className="m-0 grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-(--radius-s) bg-muted/40 px-2.5 py-2 text-caption">
+        {projectName && (
+          <Fact label={t('Project')}>
+            <span className="flex min-w-0 items-center gap-1" title={projectName}>
+              {projectIcon && <ProjectIcon project={projectIcon} size={12} className="flex-none" />}
+              <span className="min-w-0 truncate">{projectName}</span>
+            </span>
+          </Fact>
+        )}
         {agentsText && (
           <Fact label={t('Agents')}>
             <span className="line-clamp-2 min-w-0 break-words" title={agentsText}>

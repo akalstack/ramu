@@ -152,13 +152,13 @@ export class AccountService {
     const get = (key: string, fallback: unknown) => host.getState(key, fallback) as never
     const set = (key: string, value: unknown) => host.setState(key, value)
     this.session = new SavedCredential(
-      { key: 'account-session', connectionId: 'account-session', shown: 'token' },
+      { key: 'account-session', connectionId: 'account-session' },
       get,
       set,
       credentials,
     )
     this.key = new SavedCredential(
-      { key: 'account-backup-key', connectionId: 'account-backup-key', shown: 'token' },
+      { key: 'account-backup-key', connectionId: 'account-backup-key' },
       get,
       set,
       credentials,

@@ -1,11 +1,20 @@
-import { PROOF_HEADER, deviceKey, signProof, type DeviceKey, type ProofPurpose } from '@ramu/shared/deviceProof'
+import {
+  PROOF_HEADER,
+  deviceKey,
+  signProof,
+  signProofWith,
+  type DeviceKey,
+  type ProofPurpose,
+  type SigningKey,
+} from '@ramu/shared/deviceProof'
 
 export { PROOF_HEADER, deviceKey, type DeviceKey }
 
 /** Signs the proof a host asks for with a key-bound token, and reads a host's clock when this device's is off. */
 export interface Prover {
   readonly publicKey: string
-  header(token: string, purpose: ProofPurpose): string
+  /** A promise only from a key that signs elsewhere (a browser's); an app's own key answers at once. */
+  header(token: string, purpose: ProofPurpose): string | Promise<string>
   /** Learns how far this device's clock is from the host's. Safe to call after any refused connection. */
   sync(address: string): Promise<void>
 }
@@ -22,7 +31,7 @@ export class DeviceProver implements Prover {
   private offsetMs = 0
   private syncedAt = 0
   constructor(
-    private readonly key: DeviceKey,
+    private readonly key: DeviceKey | SigningKey,
     private readonly random: (bytes: number) => Uint8Array,
     private readonly now: () => number = Date.now,
     private readonly fetcher: typeof globalThis.fetch = (...args) => globalThis.fetch(...args),
@@ -32,8 +41,11 @@ export class DeviceProver implements Prover {
     return this.key.publicKey
   }
 
-  header(token: string, purpose: ProofPurpose): string {
-    return signProof(this.key.secret, token, purpose, this.now() + this.offsetMs, this.random)
+  header(token: string, purpose: ProofPurpose): string | Promise<string> {
+    const at = this.now() + this.offsetMs
+    return 'sign' in this.key
+      ? signProofWith(this.key, token, purpose, Math.round(at), this.random)
+      : signProof(this.key.secret, token, purpose, at, this.random)
   }
 
   async sync(address: string): Promise<void> {

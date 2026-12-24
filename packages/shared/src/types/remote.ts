@@ -276,6 +276,8 @@ export interface PairingOffer {
   urls: { url: string; interface: string }[]
   /** The host's sealing key, for the link and QR code. */
   sealKey?: string
+  /** Where this host's browser page is published. Absent from a host that lets no browser in. */
+  browserPage?: string
 }
 /**
  * `connecting`: reaching it now. `offline`: not answering; it keeps retrying. `rejected`: it no longer accepts this

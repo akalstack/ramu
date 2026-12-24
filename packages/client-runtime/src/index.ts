@@ -201,15 +201,17 @@ function renewed(text: string): RenewResponse | null {
 }
 
 /** Asks a host to swap this device's token for a fresh one. Save the new token before using it; null when the host says no. */
-export function runtimeRenew(serverUrl: string, token: string, sealKey?: string): Promise<RenewResponse | null> {
+export async function runtimeRenew(serverUrl: string, token: string, sealKey?: string): Promise<RenewResponse | null> {
+  // With a device key, the renewal binds the new token to it, and proves the key once the host has bound one.
+  const prover = deviceProver()
+  const proof = await prover?.header(token, 'renew')
   if (sealKey) {
-    const prover = deviceProver()
     return sealedRequest(`${parseRemoteUrl(serverUrl)}${RENEW_PATH}`, sealKey, nodeSealed, {
       method: 'POST',
       token,
-      ...(prover
+      ...(prover && proof
         ? {
-            headers: { [PROOF_HEADER]: prover.header(token, 'renew') },
+            headers: { [PROOF_HEADER]: proof },
             body: JSON.stringify({ key: prover.publicKey }),
           }
         : {}),
@@ -217,8 +219,6 @@ export function runtimeRenew(serverUrl: string, token: string, sealKey?: string)
   }
   return new Promise((resolve, reject) => {
     const url = new URL(parseRemoteUrl(serverUrl))
-    // With a device key, the renewal binds the new token to it, and proves the key once the host has bound one.
-    const prover = deviceProver()
     const body = prover ? JSON.stringify({ key: prover.publicKey }) : ''
     const req = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
       {
@@ -229,9 +229,9 @@ export function runtimeRenew(serverUrl: string, token: string, sealKey?: string)
         headers: {
           [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
           Authorization: `${AUTH_SCHEME} ${token}`,
-          ...(prover
+          ...(proof
             ? {
-                [PROOF_HEADER]: prover.header(token, 'renew'),
+                [PROOF_HEADER]: proof,
                 'Content-Type': 'application/json',
                 'Content-Length': String(Buffer.byteLength(body)),
               }
