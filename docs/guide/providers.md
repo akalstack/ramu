@@ -14,7 +14,33 @@ Ramu runs the agent tools you already use, with your own accounts. It stores no 
 
 A new host opens [Getting started](getting-started.md). Its first step finds installed tools, counts the ones already signed in as connected, turns each on or off and picks the **Default agent** for new threads. [Review before pull requests](working-with-agents.md#review-before-pull-requests), the **Default access** for new threads (**Full access** unless you choose another) and the features that spend tokens keep their defaults until you change them in Settings.
 
-Everything else is in **Settings → Providers**, on the desktop and the phone. Each provider has one card: its switch and version, then its logins (sign-in, names, order, which are on), then updates and, on the desktop, its executable path (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_CURSOR_BIN`, `RAMU_ANTIGRAVITY_BIN`). The phone's Providers page also shows each login's plan usage. Your own Ramu account is separate, under **Settings → Ramu account** ([Ramu account](account.md)).
+Everything else is in **Settings → Providers**, on the desktop and the phone. Each provider has one card: its switch and version, then its logins (sign-in, names, order, which are on), then updates and, on the desktop, its executable path (`RAMU_CLAUDE_BIN`, `RAMU_CODEX_BIN`, `RAMU_OPENCODE_BIN`, `RAMU_ANTIGRAVITY_BIN`). The phone's Providers page also shows each login's plan usage. Your own Ramu account is separate, under **Settings → Ramu account** ([Ramu account](account.md)).
+
+Grok Build comes with Ramu, so there is nothing to install or update: turn it on, sign in and start a thread. Its card shows the version included. A sign-in made in Grok Build's own apps or command line isn't used; sign in once in Ramu, or add an API key.
+
+Grok Build doesn't accept every plan in other apps. Such a login shows **Plan not accepted in other apps**, and its threads stop with that reason. Use another login, or a key from an account whose plan is accepted.
+
+A command a Grok Build thread starts in the background, such as a dev server, keeps running after the turn ends or you press Stop. It stops when Ramu closes the thread's session.
+
+#### Grok Build's sandbox on Ubuntu
+
+Outside **Full access**, Grok Build runs commands in its own sandbox. Ubuntu 23.10 and later block that sandbox with AppArmor, and turns stop with "could not start its command sandbox". Allow it once on the host:
+
+1. Save this as `/etc/apparmor.d/ramu-grok-build`:
+
+   ```text
+   abi <abi/4.0>,
+   include <tunables/global>
+
+   profile ramu-grok-build /**/node_modules/@cursor/sdk-linux-*/bin/cursorsandbox flags=(unconfined) {
+     userns,
+   }
+   ```
+
+2. Run `sudo apparmor_parser -r /etc/apparmor.d/ramu-grok-build`.
+3. Restart Ramu.
+
+The rule matches by path, so any program saved at a matching path is allowed too. Without it, use **Full access**, which runs commands without the sandbox. Windows has no such sandbox, so Grok Build threads there need **Full access**.
 
 A sign-in that runs in a terminal (a provider login, `gh auth login`, `glab auth login`) opens on the host with its sign-in page, and closes once it succeeds. Ramu finds your tools the way your terminal does, even when opened from the Dock, so CLIs installed with fnm, nvm, Volta, mise, asdf or npm are found.
 

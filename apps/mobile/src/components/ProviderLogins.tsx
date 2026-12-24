@@ -185,6 +185,7 @@ export function ProviderLogins({
         const login = status.signIn?.[id]
         const label = nameOf(id)
         const off = !on(id)
+        const refused = login?.planRefused ? ` · ${say('Plan not accepted in other apps')}` : ''
         const state = off
           ? say('Off')
           : !login
@@ -192,13 +193,13 @@ export function ProviderLogins({
             : !login.signedIn
               ? say('Not signed in')
               : login.apiKey
-                ? `${say('Signed in')} · ${say('API key')}`
+                ? `${say('Signed in')} · ${say('API key')}${refused}`
                 : // Keep the email on the secondary line whenever it is not already in the title; masked while hidden.
                   `${say('Signed in')}${
                     login.email && !(namesShown && accountCustomName(config, provider, id))
                       ? ` · ${namesShown ? login.email : maskEmail(login.email)}`
                       : ''
-                  }${login.plan ? ` · ${planName(login.plan)}` : ''}`
+                  }${login.plan ? ` · ${planName(login.plan)}` : ''}${refused}`
         return (
           <View key={id}>
             {index ? <Divider end={space.m} /> : null}

@@ -86,14 +86,14 @@ it('reads Claude, Cursor and OpenCode login state', async () => {
     detail: 'API key',
     apiKey: true,
   })
-  // A key on a free plan still signs in, marked Free with the way to upgrade; a revoked one reads as signed out.
+  // A key whose plan is refused in other apps still signs in and says so, naming no plan; a revoked one reads as signed out.
   cursorMe.answer = async () => {
     throw Object.assign(new Error('[plan_required] Not available for free users.'), { code: 'plan_required' })
   }
   expect(await signInState('cursor', cli('exit 1'), { ...process.env, CURSOR_API_KEY: 'key' })).toMatchObject({
     signedIn: true,
-    plan: 'free',
-    upgradeUrl: 'https://cursor.com/pricing',
+    planRefused: true,
+    upgradeUrl: 'https://grok.com/pricing',
   })
   cursorMe.answer = async () => {
     throw Object.assign(new Error('Unauthorized'), { name: 'AuthenticationError', status: 401 })

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentScope } from '@ramu/shared/types'
-import { CursorSession, cursorModel, cursorModels, cursorTurnTokens } from '../src/providers/cursor'
+import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
+import { CursorSession, cursorErrorText, cursorModel, cursorModels, cursorTurnTokens } from '../src/providers/cursor'
 import {
   formAnswer,
   formQuestions,
@@ -325,6 +326,107 @@ describe('Cursor SDK runner', () => {
     await runner.start('hi', null)
     await settle(events)
     expect(events.some((e) => e.kind === 'usage')).toBe(true)
+  })
+
+  const session = (agent: Record<string, unknown>, open: () => Promise<void> = async () => {}, access = 'full') => {
+    const events: AgentEvent[] = []
+    const opened = { agentId: 'agent-1', close: vi.fn(), ...agent }
+    const sdk = { Agent: { create: async () => (await open(), opened) }, Cursor: {} } as any
+    const settings = { ...DEFAULT_AGENT_SETTINGS, provider: 'cursor' as const, access: access as 'full' }
+    return { events, opened, runner: new CursorSession(scope, settings, (e) => events.push(e), false, sdk) }
+  }
+  const results = (events: AgentEvent[]) => events.filter((e) => e.kind === 'result')
+
+  it('stops a turn that is still starting, and takes the next message', async () => {
+    let sends = 0
+    const { runner, events } = session({
+      send: (_: unknown, { signal }: { signal: AbortSignal }) =>
+        ++sends > 1
+          ? Promise.reject(new Error('second'))
+          : new Promise((_resolve, reject) =>
+              signal.addEventListener('abort', () =>
+                reject(Object.assign(new Error('The run was aborted'), { code: 'ABORT_ERR' })),
+              ),
+            ),
+    })
+    const started = runner.start('hi', null)
+    await new Promise((r) => setTimeout(r, 5))
+    await runner.interrupt()
+    await started
+    expect(results(events)).toMatchObject([{ isError: false, text: 'cancelled' }])
+    await runner.send('again')
+    expect(results(events)[1]).toMatchObject({ isError: true, text: 'second' })
+  })
+
+  it('sends nothing when stopped while the agent was opening, and closes an agent its thread no longer wants', async () => {
+    let open = () => {}
+    const send = vi.fn()
+    const stopped = session({ send }, () => new Promise((r) => (open = r)))
+    const started = stopped.runner.start('hi', null)
+    const interrupted = stopped.runner.interrupt()
+    open()
+    await Promise.all([started, interrupted])
+    expect(results(stopped.events)).toMatchObject([{ isError: false, text: 'cancelled' }])
+
+    const closed = session({ send }, () => new Promise((r) => (open = r)))
+    const starting = closed.runner.start('hi', null)
+    await closed.runner.stop()
+    open()
+    await starting
+    expect(closed.opened.close).toHaveBeenCalled()
+    expect(closed.events).toEqual([])
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('ends a run that keeps repeating its finished answer, but not one that goes on to new work', async () => {
+    const run = async (between: string[]) => {
+      let cancelled = false
+      const { runner, events } = session({
+        send: async (_: unknown, { onDelta }: { onDelta: (args: { update: { type: string } }) => void }) => ({
+          id: 'run-1',
+          supports: () => true,
+          async *stream() {
+            for (let pass = 0; pass < 6 && !cancelled; pass++) {
+              await new Promise((r) => setTimeout(r, 1))
+              for (const type of ['step-started', 'text-delta', 'step-completed', ...between])
+                onDelta({ update: { type } })
+              if (!cancelled) yield { type: 'assistant', message: { content: [{ type: 'text', text: 'Done.' }] } }
+            }
+          },
+          wait: async () => ({ id: 'run-1', status: cancelled ? 'cancelled' : 'finished' }),
+          cancel: async () => void (cancelled = true),
+        }),
+      })
+      await runner.start('hi', null)
+      await settle(events)
+      expect(results(events)).toMatchObject([{ isError: false, text: 'end_turn' }])
+      return cancelled
+    }
+    expect(await run([])).toBe(true)
+    expect(await run(['tool-call-started', 'tool-call-completed'])).toBe(false)
+    expect(await run(['turn-ended'])).toBe(false)
+  })
+
+  it('says what to do when Grok Build refuses the plan or cannot start its sandbox', async () => {
+    const refused = Object.assign(new Error('Cloud Agent is not available for free users. Please upgrade to Pro.'), {
+      code: 'plan_required',
+    })
+    const { runner, events } = session({ send: async () => Promise.reject(refused) })
+    await runner.start('hi', null)
+    const text = String((results(events)[0] as { text: string }).text)
+    expect(text).toContain('use another login or an API key')
+    expect(agentErrorView(text)).toMatchObject({ title: 'This plan isn’t accepted in other apps', action: 'providers' })
+    await expect(
+      cursorModels(undefined, { Cursor: { models: { list: () => Promise.reject(refused) } } } as any),
+    ).rejects.toThrow(/Sign in|use another login/)
+
+    const sandbox = new Error('Could not start', {
+      cause: new Error('Local SDK sandboxing was requested, but sandboxing is not supported in this environment.'),
+    })
+    expect(cursorErrorText(sandbox, 'linux')).toContain('AppArmor')
+    expect(cursorErrorText(sandbox, 'win32')).toContain('Switch this thread to Full access')
+    expect(cursorErrorText({ message: 'Invalid User API Key' })).toContain('Sign in again in Settings')
+    expect(cursorErrorText(new Error('fetch failed'))).toBe('fetch failed')
   })
 
   it('ends a run left by an earlier process, then starts the turn', async () => {

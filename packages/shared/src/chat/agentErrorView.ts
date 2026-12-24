@@ -18,10 +18,11 @@ const KINDS: [RegExp, AgentErrorView][] = [
     /\bpayment is past due\b|\b(subscription|plan) (has )?(expired|lapsed|ended)\b|\bcan't use your \w+ subscription\b/i,
     { title: 'Subscription needs attention', action: 'providers' },
   ],
-  // Cursor refuses SDK agents for free accounts, even ones running on this computer ("Cloud Agent" is its wording).
+  // Grok Build refuses some plans when another app runs it, even on this computer. Its message always says "free users",
+  // also to people who pay, so the title does not claim they have no paid plan.
   [
-    /\bplan_required\b|\bnot available for free (users|plans?)\b|\bupgrade to (pro|a paid plan)\b/i,
-    { title: 'This account needs a paid plan', action: 'providers' },
+    /\bplan_required\b|\bdoes not accept this login’s plan\b|\bnot available for free (users|plans?)\b|\bupgrade to (pro|a paid plan)\b/i,
+    { title: 'This plan isn’t accepted in other apps', action: 'providers' },
   ],
   [
     /\bmodel\b.*\b(not supported|unsupported|not available|unavailable|does not exist|not found|invalid)\b|\b(unknown|invalid|unsupported) model\b|\bcannot use this model\b/i,

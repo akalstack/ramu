@@ -158,6 +158,11 @@ export interface ProviderAdapter {
     env: NodeJS.ProcessEnv,
     ctx: { overrides: ProviderConfiguration; binary: () => string; expand: (path: string) => string },
   ): NodeJS.ProcessEnv
+  /**
+   * The version of a runtime that ships inside Ramu, for a provider with no program to install, update or point at. Such
+   * a provider is always ready to sign in.
+   */
+  bundledVersion?(): string | null
   setup(version: string | null): ProviderSetup
   /** Looks up the newest published release. */
   latestRelease(current: string | null, fetchText: (url: string) => Promise<string>): Promise<LatestRelease>

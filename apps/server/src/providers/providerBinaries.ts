@@ -372,7 +372,8 @@ export function providerBinary(provider: AgentProvider, overrides = configuratio
       .flatMap((dir) => names.flatMap((name) => executableFiles(dir, name)))
       .find((path) => existsSync(path) && usable(path)) ??
     names.map(findExecutable).find(usable) ??
-    names[0]!
+    names[0] ??
+    ''
   )
 }
 

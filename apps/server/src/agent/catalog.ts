@@ -141,8 +141,7 @@ export function discoverCatalogs({
       }
       return { provider: 'claude-code', models: [], error: errorMessage(lastError) }
     })(),
-    // Cursor chats run on the SDK, so its catalog is the SDK's; before an SDK sign-in, the CLI's list stands in.
-    (providerOff('cursor') ? Promise.resolve([]) : cursorModels().catch(() => acpModels('cursor'))).then(
+    (providerOff('cursor') ? Promise.resolve([]) : cursorModels()).then(
       (models): ProviderCatalog => ({ provider: 'cursor', models }),
       (e): ProviderCatalog => ({ provider: 'cursor', models: [], error: errorMessage(e) }),
     ),

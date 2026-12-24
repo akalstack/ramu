@@ -6,9 +6,9 @@ const refuse = (fields: Record<string, unknown>) => async () => {
   throw Object.assign(new Error('refused'), fields)
 }
 
-it('tells a paid, free, expired and unknown Cursor login apart', async () => {
+it('tells an accepted, refused, expired and unknown Cursor login apart', async () => {
   expect(await cursorKeyState(async () => ({ userEmail: 'paid@example.com' }))).toBe('ok')
-  expect(await cursorKeyState(refuse({ code: 'plan_required', status: 403 }))).toBe('free')
+  expect(await cursorKeyState(refuse({ code: 'plan_required', status: 403 }))).toBe('refused')
   expect(await cursorKeyState(refuse({ name: 'AuthenticationError' }))).toBe('rejected')
   expect(await cursorKeyState(refuse({ status: 401 }))).toBe('rejected')
   // Another refusal or a network failure says nothing about the login, so it is left as it is.
