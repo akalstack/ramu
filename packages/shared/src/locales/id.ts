@@ -12649,8 +12649,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Browser memerlukan alamat yang diawali https://. Nyalakan Ramu Link di komputer.',
   'Allow this browser on {0} if it shows this number': 'Izinkan browser ini di {0} jika menampilkan angka ini',
   'Browser link or address': 'Tautan browser atau alamat',
-  'Check that the computer is on and that Ramu Link is on there.':
-    'Pastikan komputer menyala dan Ramu Link aktif di sana.',
+  'Check that the computer is on, runs the newest Ramu and has Ramu Link on.': 'Pastikan komputer menyala, memakai Ramu terbaru, dan Ramu Link aktif di sana.',
   'Copy a new browser link on the computer and open it here.': 'Salin tautan browser baru di komputer lalu buka di sini.',
   'Copy the browser link on the computer again and open it here.':
     'Salin lagi tautan browser di komputer lalu buka di sini.',

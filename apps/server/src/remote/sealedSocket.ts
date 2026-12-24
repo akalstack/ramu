@@ -229,7 +229,7 @@ export function sealedUpgrades(host: SealedHost, routes: SealedRoutes, log: (mes
 
   return {
     upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
-      // Only a browser names an origin, and always the true one; Ramu's apps send none.
+      // Only a browser names an origin, and always the true one; Ramu’s apps send none, or an empty one.
       const { origin } = req.headers
       if (origin && !host.browserOrigins?.includes(origin)) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')

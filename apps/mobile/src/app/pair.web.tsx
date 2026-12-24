@@ -127,7 +127,10 @@ export default function PairInBrowser() {
   const words: Record<PairProblem['kind'], [string, string]> = {
     expired: [t.pairProblemExpired, say('Copy a new browser link on the computer and open it here.')],
     'too-many': [t.pairProblemTooMany, t.pairProblemTooManyNext],
-    unreachable: [t.pairProblemUnreachable, say('Check that the computer is on and that Ramu Link is on there.')],
+    unreachable: [
+      t.pairProblemUnreachable,
+      say('Check that the computer is on, runs the newest Ramu and has Ramu Link on.'),
+    ],
     invalid: [t.pairProblemInvalid, say('Copy the browser link on the computer again and open it here.')],
     other: [t.pairProblemOther, say('Copy a new browser link on the computer and open it here.')],
   }

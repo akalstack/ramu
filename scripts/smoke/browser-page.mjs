@@ -24,6 +24,7 @@ import tls from 'node:tls'
 import { promisify } from 'node:util'
 import * as playwright from 'playwright-core'
 import { connect } from '../perf/lib.mjs'
+import { headersFor } from '../release/browser-page.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const built = join(root, 'apps/mobile/dist/browser')
@@ -42,17 +43,7 @@ const freePort = () =>
     })
   })
 
-/** `_headers` as Cloudflare applies it: every matching rule in order, `!` dropping what an earlier one set. */
-function headersFor(path) {
-  const headers = new Map()
-  let applies = false
-  for (const line of readFileSync(join(built, '_headers'), 'utf8').split('\n')) {
-    if (/^\S/.test(line)) applies = line.endsWith('*') ? path.startsWith(line.slice(0, -1)) : path === line
-    else if (applies && line.trim().startsWith('! ')) headers.delete(line.trim().slice(2))
-    else if (applies && line.trim()) headers.set(...line.trim().split(/: (.*)/s))
-  }
-  return Object.fromEntries(headers)
-}
+const served = readFileSync(join(built, '_headers'), 'utf8')
 /** A WAV of `seconds`, large enough to arrive in several parts. */
 function tone(seconds) {
   const rate = 44_100
@@ -150,7 +141,10 @@ before(async () => {
     keep.push(request.url)
     const send = found ? file : join(built, 'index.html')
     response
-      .writeHead(200, { 'Content-Type': TYPES[extname(send)] ?? 'application/octet-stream', ...headersFor(pathname) })
+      .writeHead(200, {
+        'Content-Type': TYPES[extname(send)] ?? 'application/octet-stream',
+        ...Object.fromEntries(headersFor(pathname, served)),
+      })
       .end(readFileSync(send))
   })
   await new Promise((done) => page.listen(pagePort, '127.0.0.1', done))
@@ -345,6 +339,21 @@ for (const name of browsers)
       await tab.bringToFront()
       await connected(tab)
       await tab.close()
+    })
+
+    test('it loads the new page when one was published while it was open', async () => {
+      const window = await browser.newContext({ ignoreHTTPSErrors: true })
+      const tab = await window.newPage()
+      await tab.goto(pageUrl)
+      // The published files changed, so a part of the old ones is now answered with the page itself.
+      const reloaded = tab.waitForEvent('load', { timeout: 15_000 })
+      await tab.evaluate(() => {
+        const part = document.createElement('script')
+        part.src = '/_expo/static/js/web/gone.js'
+        document.head.append(part)
+      })
+      await reloaded
+      await window.close()
     })
 
     test('it comes back after the connection is lost', async () => {

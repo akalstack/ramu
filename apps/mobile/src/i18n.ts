@@ -1,6 +1,9 @@
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { useAppLanguage } from './runtime/store'
 
+/** In a browser the newest Ramu is a reload away; the apps are updated from a store. */
+const inBrowser = typeof document !== 'undefined'
+
 const en = {
   fileNothingStaged: 'Nothing is staged for this file.',
   fileNoChanges: 'No changes in this file.',
@@ -329,7 +332,7 @@ const en = {
   revoked: 'Pair again',
   paused: 'Off',
   hostOutdated: 'Runs an older Ramu',
-  appOutdated: 'Update Ramu to connect',
+  appOutdated: inBrowser ? 'Reload this page to update Ramu' : 'Update Ramu to connect',
   keepConnected: 'Keep connected',
   messagePlaceholder: 'Ask for follow-up changes',
   newPlaceholder: 'What should the agent do?',
@@ -837,7 +840,7 @@ const id: typeof en = {
   revoked: 'Pasangkan lagi',
   paused: 'Mati',
   hostOutdated: 'Menjalankan Ramu lama',
-  appOutdated: 'Perbarui Ramu untuk terhubung',
+  appOutdated: inBrowser ? 'Muat ulang halaman ini untuk memperbarui Ramu' : 'Perbarui Ramu untuk terhubung',
   keepConnected: 'Tetap terhubung',
   messagePlaceholder: 'Minta perubahan lanjutan',
   newPlaceholder: 'Apa yang harus dikerjakan agent?',

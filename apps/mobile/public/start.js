@@ -10,6 +10,23 @@ globalThis.__zod_globalConfig = { jitless: true }
     return true
   }
   take()
+  // A newer Ramu was published while this page was open, so a part it had not loaded yet is gone: load the new one. Once
+  // a minute at most, and only when the server answers, so a lost connection never loses the page.
+  addEventListener(
+    'error',
+    (event) => {
+      if (event.target?.tagName !== 'SCRIPT' || Date.now() - Number(sessionStorage.ramuReloaded ?? 0) < 60_000) return
+      fetch('/build.json', { cache: 'no-store' }).then(
+        (answer) => {
+          if (!answer.ok) return
+          sessionStorage.ramuReloaded = Date.now()
+          location.reload()
+        },
+        () => {},
+      )
+    },
+    true,
+  )
   // A link opened over a page that already shows changes only what follows `#`, which loads nothing.
   addEventListener('popstate', (event) => {
     if (!take()) return

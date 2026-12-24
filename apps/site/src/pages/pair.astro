@@ -86,7 +86,11 @@ import { MOBILE_SETUP } from '@/lib/site'
         offer.delete('alt')
         const browser = document.getElementById('browser') as HTMLAnchorElement
         browser.href = `https://app.getramu.dev/pair#${offer}`
-        show('browser-choice')
+        // Offered only while that address answers, whichever of the two is published first. Nothing about the host is sent.
+        fetch('https://app.getramu.dev/build.json', { mode: 'no-cors', credentials: 'omit' }).then(
+          () => show('browser-choice'),
+          () => {},
+        )
       }
     }
   }
