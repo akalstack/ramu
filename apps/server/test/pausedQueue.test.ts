@@ -261,3 +261,16 @@ describe.each(['interrupt', 'close'] as const)('a thread the person stopped (%s)
     expect(out.results[0]).toMatchObject({ resumed: false, paused: { why: 'stopped' } })
   })
 })
+
+it('leaves the database alone when the host closes during a look at a waiting branch', async () => {
+  await stop()
+  agents.enqueueBackground(child, 'Checks failed', { cwd: '/tmp/Child', branch: 'x' }, { kind: 'ramu' } as never)
+  await tick()
+  // The next look starts, and the host goes down before it ends.
+  vi.advanceTimersByTime(15_000)
+  agents.stopAll()
+  db.close()
+  await tick()
+  db = openDb(':memory:')
+  boot()
+})

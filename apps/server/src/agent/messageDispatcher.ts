@@ -771,9 +771,10 @@ export class MessageDispatcher {
     }
   }
 
-  /** A wait that ends. Its chat may have been deleted meanwhile, which leaves nothing queued and no session to read. */
+  /** A wait that ends. Its chat may have been deleted meanwhile, which leaves nothing queued and no session to read, or
+   * the host closed with its database. */
   private dispatchLater(id: string): void {
-    if (this.host.queued(id).length) void this.dispatchQueued(id)
+    if (!this.host.shutdown() && this.host.queued(id).length) void this.dispatchQueued(id)
   }
 
   async dispatchQueued(id: string, resumeStopped = false): Promise<void> {
