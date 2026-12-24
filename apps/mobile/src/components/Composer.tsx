@@ -1037,7 +1037,7 @@ export function Composer({
    * Puts text back into the input (e.g. a cancelled outbox message); `n` changes on every restore. `files` go before
    * those already attached, and an empty list removes them all.
    */
-  restore?: { text: string; files?: import('@ramu/shared/types').Attachment[]; n: number; focus?: boolean }
+  restore?: { text: string; files?: import('@ramu/shared/types').Attachment[]; n: number }
   /** A message being revised: shown as a banner with Cancel; the screen decides what sending does. */
   editing?: { label: string }
   /** The turn was stopped or failed, or the thread is at a usage limit: an empty message box offers to continue or try again. */
@@ -1461,8 +1461,6 @@ export function Composer({
   // must not keep putting back what the person just removed.
   useEffect(() => {
     if (restore) save(restore.text)
-    // A tapped starting point goes on being written where it landed.
-    if (restore?.focus) textInput.current?.focus()
     const files = restore?.files
     if (files)
       setAttachments((old) =>

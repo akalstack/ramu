@@ -17704,6 +17704,19 @@ test('New chat opens its screen on the host picked, without making a chat there'
   assert.deepEqual(calls, [])
 })
 
+test('the start screen of a chat draws its greeting and no shortcut buttons', () => {
+  const { ChatStartView } = load('components/ChatStartView.tsx', 'ios', {
+    react: { ...require('react'), useState: (value) => [typeof value === 'function' ? value() : value, () => {}] },
+    '../i18n': { useSay: () => (text) => text },
+    '@ramu/shared/chat/chatStart': { chatGreeting: () => 'Good morning' },
+    './StartMark': { StartMark: 'StartMark' },
+    './ui': { Button: 'Button', T: 'T' },
+  })
+  const drawn = JSON.stringify(ChatStartView())
+  assert.match(drawn, /Good morning/)
+  assert.doesNotMatch(drawn, /onPress/)
+})
+
 test('New chat’s host list greys out away hosts and those with chats turned off', () => {
   const states = [true, () => {}]
   const work = load('components/ChatsSection.tsx', 'ios', {
