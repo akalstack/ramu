@@ -53,6 +53,7 @@ import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
+import { releasePointerFocus } from '../../lib/pointerFocus'
 import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
@@ -537,11 +538,13 @@ export function TaskRow({
       )}
     </>
   )
-  const title = (className: string) => (
+  // The name being edited has its whole line: the time, marks and buttons after it come back with the title.
+  const title = (className: string, weight?: string) => (
     <>
       {renaming ? (
         <InlineEdit
           readOnly={viewOnly}
+          className={weight}
           value={task.title}
           onDone={(v) => {
             if (v !== null && !canWrite()) return
@@ -551,9 +554,9 @@ export function TaskRow({
           }}
         />
       ) : (
-        <FadeText className={className} text={task.title} tooltip={false} />
+        <FadeText className={cn(className, weight)} text={task.title} tooltip={false} />
       )}
-      {!!earlierRuns && (
+      {!!earlierRuns && !renaming && (
         <span
           className="flex-none text-caption tabular-nums text-muted-foreground"
           title={t('{0} earlier runs', { 0: formatCount(earlierRuns) })}
@@ -630,22 +633,25 @@ export function TaskRow({
             cn(
               // The title takes the room the project beside it leaves; a long project name is cut short.
               'task-title min-w-0 flex-[1_1_auto] overflow-hidden whitespace-nowrap',
-              titleTone,
-              (unread || emphasis === 'needs-you' || emphasis === 'failed') && 'font-medium',
             ),
+            cn(titleTone, (unread || emphasis === 'needs-you' || emphasis === 'failed') && 'font-medium'),
           )}
-          {beside && (
-            <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{beside}</span>
+          {!renaming && (
+            <>
+              {beside && (
+                <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{beside}</span>
+              )}
+              {waitingMark}
+              {pinMark && <span className="flex flex-none self-center">{pinMark}</span>}
+              {pullMark && <span className="flex flex-none self-center">{pullMark}</span>}
+              {time}
+              <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
+                <NeedsYouAction task={task} disabled={unavailable} />
+                {providerMark}
+                {actionButtons}
+              </span>
+            </>
           )}
-          {waitingMark}
-          {pinMark && <span className="flex flex-none self-center">{pinMark}</span>}
-          {pullMark && <span className="flex flex-none self-center">{pullMark}</span>}
-          {time}
-          <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
-            <NeedsYouAction task={task} disabled={unavailable} />
-            {providerMark}
-            {actionButtons}
-          </span>
         </span>
       )}
     </TaskEnd>
@@ -662,14 +668,19 @@ export function TaskRow({
             {/* Bright while at work, waiting its turn, asking or failed, softer once idle and dim once done, except on
                 the row that is open; unread is a heavier title, never brightness. */}
             {title(
-              cn('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap', titleTone, unread && 'font-medium'),
+              'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
+              cn(titleTone, unread && 'font-medium'),
             )}
-            {end}
-            <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
-              <NeedsYouAction task={task} disabled={unavailable} />
-              {providerMark}
-              {actionButtons}
-            </span>
+            {!renaming && (
+              <>
+                {end}
+                <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
+                  <NeedsYouAction task={task} disabled={unavailable} />
+                  {providerMark}
+                  {actionButtons}
+                </span>
+              </>
+            )}
           </span>
           {/* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
               and never draws over the part beside it; the line keeps its height. */}
@@ -738,7 +749,7 @@ export function TaskRow({
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
           onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
-          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active:hover]:bg-transparent [&.active]:[box-shadow:none] isolate [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-within)]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
+          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:opacity-100 [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active:hover]:bg-transparent [&.active]:[box-shadow:none] isolate [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
@@ -787,17 +798,21 @@ export function TaskRow({
               <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
-                  <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
-                    <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
-                      {actionButtons}
-                    </span>
-                  </TaskEnd>
-                  {/* Every icon sits in one group at the row's right edge, as on the context line of a two-line row. */}
-                  {!context && (
-                    <span className="task-trailing flex flex-none items-center gap-1">
-                      {markers}
-                      {agents}
-                    </span>
+                  {!renaming && (
+                    <>
+                      <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
+                        <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
+                          {actionButtons}
+                        </span>
+                      </TaskEnd>
+                      {/* Every icon sits in one group at the row's right edge, as on the context line of a two-line row. */}
+                      {!context && (
+                        <span className="task-trailing flex flex-none items-center gap-1">
+                          {markers}
+                          {agents}
+                        </span>
+                      )}
+                    </>
                   )}
                 </span>
                 {context && (
@@ -824,11 +839,11 @@ export function TaskRow({
                     </span>
                     {subthreads && <SubthreadsToggle {...subthreads} />}
                     {markers}
-                    {agents}
+                    {!renaming && agents}
                   </span>
                 )}
               </span>
-              {!chat && <NeedsYouAction task={task} disabled={unavailable} />}
+              {!chat && !renaming && <NeedsYouAction task={task} disabled={unavailable} />}
             </>
           )}
         </HoverCardTrigger>
@@ -905,13 +920,15 @@ function SubthreadsToggle({
     <Button
       variant="ghost"
       size="xs"
-      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground aria-[current=true]:bg-(--row-selected) aria-[current=true]:text-foreground"
+      // Open or closed, only the chevron turns: the open state takes no fill of its own.
+      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground hover:aria-expanded:bg-hover hover:aria-expanded:text-foreground aria-[current=true]:text-foreground focus-visible:ring-2 focus-visible:ring-inset"
       aria-expanded={open}
       aria-current={current || undefined}
       aria-label={attention ? `${label} · ${t('A thread needs you')}` : label}
       title={label}
       onClick={(e) => {
         e.stopPropagation()
+        releasePointerFocus(e)
         onToggle()
       }}
       onKeyDown={(e) => e.stopPropagation()}

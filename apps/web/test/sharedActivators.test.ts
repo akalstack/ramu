@@ -49,7 +49,14 @@ it('preserves controlled sidebar disclosure state and its callback through the s
     children: 'Laptop',
   })
   expect(button.props.ref).toBe(ref)
-  expect(button.props.onClick).toBe(onClick)
+  const blur = vi.fn()
+  const press = (detail: number) => button.props.onClick({ detail, currentTarget: { blur } })
+  // A key press keeps its focus and ring; a mouse click leaves neither behind.
+  press(0)
+  expect(blur).not.toHaveBeenCalled()
+  press(1)
+  expect(blur).toHaveBeenCalledOnce()
+  expect(onClick).toHaveBeenCalledTimes(2)
   const html = renderToStaticMarkup(button)
   expect(html).toContain('type="button"')
   expect(html).toContain('aria-expanded="false"')
