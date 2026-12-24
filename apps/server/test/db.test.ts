@@ -453,6 +453,21 @@ it('takes the line to deliver out of saved thread reports and the activity list 
   after.close()
 })
 
+it('upgrades a profile whose saved bodies file has no table yet', () => {
+  const path = profile()
+  openDb(path, []).close()
+  const raw = new DatabaseSync(path)
+  raw.exec('PRAGMA user_version = 2019')
+  raw.close()
+  // As left by Ramu stopping between creating the file and creating its table.
+  const bodies = new DatabaseSync(bodiesPathOf(path))
+  bodies.exec('PRAGMA journal_mode = WAL')
+  bodies.close()
+
+  openDb(path).close()
+  expect(versionOf(path)).toBe(2025)
+})
+
 it('clears the standing follows of an older profile, keeping the ones a follow-up still waits on', () => {
   const path = profile()
   const old = openDb(path)

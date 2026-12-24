@@ -225,14 +225,7 @@ const MIGRATIONS: Migration[] = [
   (db, path) => {
     dropDeliveryMessages(db, 'agent_events', 'event')
     // A large queue's whole event is kept in the database of its own, and reads come from there.
-    if (existsSync(bodiesPathOf(path))) {
-      const bodies = new DatabaseSync(bodiesPathOf(path))
-      try {
-        dropDeliveryMessages(bodies, 'event_bodies', 'body')
-      } finally {
-        bodies.close()
-      }
-    }
+    changeSavedBodies(path, (bodies) => dropDeliveryMessages(bodies, 'event_bodies', 'body'))
     db.exec(
       `DELETE FROM agent_events WHERE json_extract(event, '$.kind') = 'delivery';
 DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery-queue', 'ship-archive-after', 'landing', 'delivery-main-ci', 'delivery-deploys')
@@ -247,14 +240,7 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   (db, path) => {
     dropDeliveryLine(db, 'agent_events', 'event')
     dropDeliveryLine(db, 'app_state', 'value')
-    if (existsSync(bodiesPathOf(path))) {
-      const bodies = new DatabaseSync(bodiesPathOf(path))
-      try {
-        dropDeliveryLine(bodies, 'event_bodies', 'body')
-      } finally {
-        bodies.close()
-      }
-    }
+    changeSavedBodies(path, (bodies) => dropDeliveryLine(bodies, 'event_bodies', 'body'))
     db.exec(
       `UPDATE app_state SET value = (SELECT json_group_array(json(CASE json_extract(value, '$.group') WHEN 'ship' THEN json_set(value, '$.group', NULL) ELSE value END)) FROM json_each(app_state.value)) WHERE key = 'autonomy-activity' AND instr(value, '"group":"ship"')`,
     )
@@ -281,14 +267,7 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   // Without a kind such a card opens as the Page its artifact was converted to.
   (db, path) => {
     dropOldArtifactKinds(db, 'agent_events', 'event')
-    if (existsSync(bodiesPathOf(path))) {
-      const bodies = new DatabaseSync(bodiesPathOf(path))
-      try {
-        dropOldArtifactKinds(bodies, 'event_bodies', 'body')
-      } finally {
-        bodies.close()
-      }
-    }
+    changeSavedBodies(path, (bodies) => dropOldArtifactKinds(bodies, 'event_bodies', 'body'))
   },
   // Follow-ups are gone: a thread's report wakes the thread that started or follows it by itself.
   (db) => db.exec('DROP TABLE IF EXISTS chat_follow_ups; DROP TABLE IF EXISTS chat_follow_ups_done'),
@@ -302,6 +281,18 @@ function dropOldArtifactKinds(db: Db, table: string, column: string): void {
   db.exec(
     `UPDATE ${table} SET ${column} = json_remove(${column}, '$.reference.kind') WHERE json_extract(${column}, '$.kind') = 'interactive' AND json_extract(${column}, '$.reference.kind') != 'doc'`,
   )
+}
+
+/** Changes the large events kept beside a profile (`agent/eventBodies.ts`), where any are. */
+function changeSavedBodies(path: string, change: (bodies: Db) => void): void {
+  if (!existsSync(bodiesPathOf(path))) return
+  const bodies = new DatabaseSync(bodiesPathOf(path))
+  try {
+    // The file is there before its table while it is first made, and stays so if Ramu stopped just then.
+    if (bodies.prepare("SELECT 1 FROM sqlite_master WHERE name = 'event_bodies'").get()) change(bodies)
+  } finally {
+    bodies.close()
+  }
 }
 
 /** Takes the line to deliver out of every thread report saved in `column`, however deep it sits. */

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { build } from 'vite'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent } from '@ramu/shared/types'
@@ -57,6 +57,7 @@ beforeEach(() => {
     ).run(id, 't', 'claude-code', dir, '[]', 'idle', 0, JSON.stringify(DEFAULT_AGENT_SETTINGS))
 })
 afterEach(async () => {
+  vi.useRealTimers()
   await Promise.all(pools.splice(0).map((pool) => pool.close()))
   if (db.isOpen) db.close()
   rmSync(dir, { recursive: true, force: true })
@@ -175,9 +176,12 @@ it('gives the whole event to every reader at once, before its body is saved and 
 })
 
 it('commits a row only once its body is saved, so no other connection finds one without it', async () => {
+  // A commit gives up waiting after BODY_WAIT_MS, which a slow machine can spend starting the thread that saves.
+  // With the date held still, only the body being saved can let the row through.
+  vi.useFakeTimers({ toFake: ['Date'] })
   const writes = eventWrites(db)
   const seq = writes.insert('s', output('build'))
-  await until(() => onDisk().length > 0)
+  while (!onDisk().length) await new Promise((resolve) => setTimeout(resolve, 2))
   const nonce = JSON.parse(onDisk()[0]!.event).ramuBody as string
   expect(savedBodies()).toEqual([{ nonce, sessionId: 's', seq }])
 })

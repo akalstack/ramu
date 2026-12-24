@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { createElement, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Aside } from '@ramu/shared/types'
@@ -125,9 +125,10 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  // Unmounted, so no timer of the panel's runs once the file's DOM is gone.
+  cleanup()
   vi.unstubAllGlobals()
   watching.clear()
-  document.body.replaceChildren()
 })
 
 function panel(asides: Aside[]) {
