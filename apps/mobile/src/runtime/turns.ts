@@ -143,6 +143,8 @@ export function foldTurns(
   /** The thread's current state, when known, so an explicit stop or failure applies even without a result item. */
   threadState?: AgentSessionState,
   held: readonly HeldTurn[] = NOTHING_HELD,
+  /** A goal is active: the running turn's time is the goal's. */
+  goal = false,
 ): TranscriptItem[] {
   const turns: TranscriptItem[][] = []
   // Work after a turn's end opens a turn too, unless the result it ended on says the agent carried the turn on.
@@ -230,7 +232,7 @@ export function foldTurns(
     const wake = atWork ? parts.findLastIndex((part) => part.continuedFrom !== undefined) : -1
     const counting =
       !finished && live && !waiting && startedAt !== undefined
-        ? { since: startedAt, text: workingHeadline(say, { elapsed: '{0}' }) }
+        ? { since: startedAt, text: workingHeadline(say, { elapsed: '{0}', goal }) }
         : undefined
     const didAnswer = answered(body, STEPS)
     const outcome = turnOutcome({
@@ -293,7 +295,7 @@ export function foldTurns(
         : isLast && waiting
           ? say('Waiting for you')
           : counting
-            ? workingHeadline(say)
+            ? workingHeadline(say, { goal })
             : null
       return [
         ...(user ? [user] : []),
@@ -341,9 +343,9 @@ export function foldTurns(
       going && !finished
         ? waiting
           ? say('Waiting for you')
-          : workingHeadline(say)
+          : workingHeadline(say, { goal })
         : resumed
-          ? workingHeadline(say, resumedOpts)
+          ? workingHeadline(say, { ...resumedOpts, goal })
           : ending
     // Updates sent with the message that heads each part stay right under it, above the work that folds.
     const leads = shownParts.map((part) => {
@@ -390,7 +392,7 @@ export function foldTurns(
         : resumed && since !== undefined && (first || last)
           ? {
               since,
-              text: first ? workingHeadline(say, { ...resumedOpts, elapsed: '{0}' }) : say('Continuing for {0}'),
+              text: first ? workingHeadline(say, { ...resumedOpts, elapsed: '{0}', goal }) : say('Continuing for {0}'),
             }
           : undefined
       const lead = first

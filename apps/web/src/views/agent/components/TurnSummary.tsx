@@ -16,6 +16,7 @@ export function TurnSummary({
   detail,
   memoryKey,
   inside = NOTHING,
+  clockRef,
   children,
 }: {
   label: string
@@ -25,6 +26,8 @@ export function TurnSummary({
   memoryKey?: string
   /** The disclosures of its steps: one the person opened keeps the steps in view when the turn ends. */
   inside?: readonly Inside[]
+  /** Set while this line counts the running turn's time. */
+  clockRef?: (element: Element | null) => void
   children: React.ReactNode
   sourceIndex?: number
 }) {
@@ -32,6 +35,7 @@ export function TurnSummary({
   const [open, setOpen] = useFold(memoryKey === undefined ? [] : [memoryKey], inside)
   return (
     <Collapsible
+      ref={clockRef}
       open={open}
       onOpenChange={setOpen}
       className={open ? 'turn-summary flex flex-col open' : 'turn-summary flex flex-col'}
@@ -63,10 +67,11 @@ export function TurnSummary({
  * same line reads "Worked for 38s" and the steps under it fold, so nothing above the answer moves. It does not shimmer:
  * the working line at the end of the turn does, and two moving lines would compete.
  */
-export function TurnRunning({ label }: { label: string }) {
+export function TurnRunning({ label, clockRef }: { label: string; clockRef?: (element: Element | null) => void }) {
   useLanguage()
   return (
-    <div className="turn-summary flex flex-col" role="status">
+    // A count read out every second would drown everything else.
+    <div ref={clockRef} className="turn-summary flex flex-col" role="status" aria-live={clockRef ? 'off' : undefined}>
       <Marker render={<SummaryDisclosureButton tabIndex={-1} className="pointer-events-none" />}>
         <MarkerContent className="flex-none text-muted-foreground tabular-nums">{label}</MarkerContent>
       </Marker>

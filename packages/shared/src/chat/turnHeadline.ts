@@ -82,6 +82,44 @@ export function workingHeadline(
   return say(thinking ? 'Thinking' : goal ? 'Working on goal' : 'Working')
 }
 
+/** What holds for the line at the end of the chat while the thread is at work. */
+export interface StatusLineState {
+  /** The host is unreachable, so this is only what it last said. */
+  offline?: boolean
+  /** Why the turn is not moving (it waits for the screen, or for room to run a command), already worded. */
+  held?: string
+  compacting?: boolean
+  /** The message is on its way and the host has not taken it yet. */
+  sending?: boolean
+  starting?: boolean
+  /** The latest call, worded, where tool calls are hidden and no row names it. */
+  call?: string
+  waitingOn?: readonly WorkingWait[]
+  thinking?: boolean
+  goal?: boolean
+  /** The line at the top of the turn that counts its time is on screen. */
+  clockShown?: boolean
+}
+
+/**
+ * The line at the end of the chat, the same on the desktop and the phone. The turn's time is said once on screen: by the
+ * line at its top while that is in view, else by this one, so the end of a long turn still says how long it has run.
+ * Null when there is nothing to add: the host is away and the top already says what it last knew.
+ */
+export function statusLine(say: Say, state: StatusLineState, elapsed?: string): string | null {
+  const { goal, thinking, waitingOn, clockShown } = state
+  if (state.offline) return clockShown ? null : `${say('Last known')} · ${workingHeadline(say, { goal })}`
+  if (state.held !== undefined) return state.held
+  const time = clockShown ? undefined : elapsed
+  const timed = (words: string) => (time === undefined ? words : `${words} · ${time}`)
+  if (state.compacting) return timed(say('Compacting context…'))
+  if (state.sending) return say('Sending…')
+  if (state.starting) return say('Starting…')
+  if (state.call !== undefined) return timed(state.call)
+  if (waitingOn?.length) return timed(waitingLabel(waitingOn, say))
+  return workingHeadline(say, { elapsed: time, goal, thinking })
+}
+
 /**
  * Decides a finished turn's outcome from explicit evidence only. A missing provider result (catching up, history cut,
  * a provider that omits result events, or going idle while waiting on a background command) never implies a stop:

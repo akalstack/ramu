@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatDuration, isTurnThinking } from '../src/chat/agentActivity'
-import { toolCountsLine, outcomeHeadline, turnOutcome, workingHeadline } from '../src/chat/turnHeadline'
+import { toolCountsLine, outcomeHeadline, statusLine, turnOutcome, workingHeadline } from '../src/chat/turnHeadline'
 import { translate } from '../src/i18n'
 
 const say = (text: string, values?: Record<string, string>) => translate('en', text, values)
@@ -135,5 +135,32 @@ describe('toolCountsLine', () => {
   })
   it('has Indonesian words', () => {
     expect(toolCountsLine(['execute'], id)).toBe('1 perintah dijalankan')
+  })
+})
+
+describe('statusLine', () => {
+  it('leaves the time to the top of the turn while that is in view, and says it once it is not', () => {
+    expect(statusLine(say, { goal: true, clockShown: true }, '2h 05m')).toBe('Working on goal')
+    expect(statusLine(say, { goal: true }, '2h 05m')).toBe('Working on goal for 2h 05m')
+    expect(statusLine(say, { thinking: true, clockShown: true }, '3s')).toBe('Thinking')
+    expect(statusLine(say, { compacting: true }, '3m 00s')).toBe('Compacting context… · 3m 00s')
+    expect(statusLine(say, { call: 'Run tests' }, '3m 00s')).toBe('Run tests · 3m 00s')
+    expect(statusLine(say, { waitingOn: [{ name: 'Explore' }] }, '3m 00s')).toBe('Waiting on Explore · 3m 00s')
+  })
+
+  it('says the phase of a turn with no time to count, and why one is not moving', () => {
+    expect(statusLine(say, { sending: true }, '9s')).toBe('Sending…')
+    expect(statusLine(say, { starting: true }, '9s')).toBe('Starting…')
+    expect(statusLine(say, { held: 'Waiting for the screen', compacting: true }, '9s')).toBe('Waiting for the screen')
+  })
+
+  it('says only what an unreachable host last knew, and nothing under a top line that already does', () => {
+    expect(statusLine(say, { offline: true, goal: true }, '9s')).toBe('Last known · Working on goal')
+    expect(statusLine(say, { offline: true, clockShown: true })).toBeNull()
+  })
+
+  it('reads in Indonesian', () => {
+    expect(statusLine(id, { goal: true }, '2h 05m')).toBe(workingHeadline(id, { goal: true, elapsed: '2h 05m' }))
+    expect(statusLine(id, { goal: true }, '2h 05m')).not.toBe('Working on goal for 2h 05m')
   })
 })
