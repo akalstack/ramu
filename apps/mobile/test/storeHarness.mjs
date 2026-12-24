@@ -97,6 +97,8 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
         computers: [{ id: 'h', name: 'Studio', address: 'https://studio.test', status: 'online' }],
         ...structuredClone(profile),
       }),
+      oneTabAtATime: (_, work) => work(),
+      onOtherTab: () => () => {},
       readKeyBound: async () => true,
       readRenewedAt: async () => Date.now(),
       readDrafts: () => null,
