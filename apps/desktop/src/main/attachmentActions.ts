@@ -5,7 +5,6 @@ import { basename, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream } from 'node:stream/web'
-import { fileParts, type ReadPart } from './hostFiles'
 
 /** The most a picture from the window may hold, as base64: about 75 MB of image. */
 export const MAX_IMAGE_DATA = 100_000_000
@@ -52,14 +51,7 @@ async function whole(target: string, write: (path: string) => Promise<void>): Pr
 export const saveCopy = (source: string, target: string) => whole(target, (path) => copyFile(source, path))
 export const saveBytes = (bytes: Buffer, target: string) => whole(target, (path) => writeFile(path, bytes))
 
-/** Copies another host's file here part by part over its own connection, so a large video never sits in memory. */
-export async function saveParts(read: ReadPart, target: string): Promise<void> {
-  const first = await read(0)
-  const parts = fileParts((offset) => (offset === 0 ? Promise.resolve(first) : read(offset)), { size: first.size })
-  await whole(target, (path) => pipeline(parts, createWriteStream(path)))
-}
-
-/** Streams a file from an address to disk, for a host too old to send it in parts. */
+/** Streams a host's file to disk, so a large video never sits in memory. */
 export async function saveDownload(url: string, target: string, get: typeof fetch = fetch): Promise<void> {
   const response = await get(url, { redirect: 'error' })
   if (!response.ok || !response.body) throw new Error(`The host did not send the file (${response.status}).`)
