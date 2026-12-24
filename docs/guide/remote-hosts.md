@@ -4,7 +4,7 @@ A **host** is a computer that runs Ramu's workspace server: your agents, termina
 
 ## Connect a phone
 
-Select **Connect a phone** in the [hosts footer](needs-you.md#hosts-footer)'s list at the foot of the sidebar (or in the command palette; the last step of a new host's setup has **Pair your phone**). The window shows a large QR code with the one-time pairing code and when a new one replaces it. Scan the QR code with the phone's own camera: it opens Ramu with the code filled in, or the App Store or Google Play first, and then Ramu. Beside the code, **Full access** or **View only** picks what the device may do (view only reads threads and answers requests). With **Full access**, **It can also use** lists **Computer use**, **Browser**, **Terminals** and **Change settings**, each with a checkbox: clear what the device shouldn't use before it pairs. Your choice is kept for the next device, and a device can ask for what it lacks later. **Copy link** and **Copy code** copy the pairing link to send to your phone and the code to type. Pasting the link into either field of a pairing form, the address or the code, fills in both, on the phone's **Enter manually** and in **Add a host** on a computer. The phone then pairs, or asks you to review first, just as when it scans the QR code; on a computer, **Pair** finishes it. A code pasted with spaces, dashes or in lowercase works too. On the phone, **Paste link or code** under **Enter manually** pastes whichever you copied. With **Discoverable on this network** on, the window also says you can pick this host under **Nearby hosts** on the phone. If other devices can't reach this host yet, **Allow devices on this network** does it in one step. Ramu doesn't encrypt that connection, so use it on a network or VPN you trust. The code works once and a new one replaces it every 10 minutes while it's on screen. The window says which device paired as soon as it does. The link behind the code goes to getramu.dev with the host's address and code after `#`, which a browser never sends to the site.
+Select **Connect a phone** in the [hosts footer](needs-you.md#hosts-footer)'s list at the foot of the sidebar (or in the command palette; the last step of a new host's setup has **Pair your phone**). The window shows a large QR code with the one-time pairing code and when a new one replaces it. Scan the QR code with the phone's own camera: it opens Ramu with the code filled in, or the App Store or Google Play first, and then Ramu. Beside the code, **Full access** or **View only** picks what the device may do (view only reads threads and answers requests). With **Full access**, **It can also use** lists **Computer use**, **Browser**, **Terminals** and **Change settings**, each with a checkbox: clear what the device shouldn't use before it pairs. Your choice is kept for the next device, and a device can ask for what it lacks later. **Copy link** and **Copy code** copy the pairing link to send to your phone and the code to type. Pasting the link into either field of a pairing form, the address or the code, fills in both, on the phone's **Enter manually** and in **Add a host** on a computer. The phone then pairs, or asks you to review first, just as when it scans the QR code; on a computer, **Pair** finishes it. A code pasted with spaces, dashes or in lowercase works too. On the phone, **Paste link or code** under **Enter manually** pastes whichever you copied. With **Discoverable on this network** on, the window also says you can pick this host under **Nearby hosts** on the phone. If other devices can't reach this host yet, **Allow devices on this network** does it in one step. The code works once and a new one replaces it every 10 minutes while it's on screen. The window says which device paired as soon as it does. The link behind the code goes to getramu.dev with the host's address and code after `#`, which a browser never sends to the site.
 
 To connect from anywhere instead, sign in to the same [Ramu account](account.md#your-hosts) on both devices.
 
@@ -15,10 +15,10 @@ To connect from anywhere instead, sign in to the same [Ramu account](account.md#
 **Reachable from** is one choice:
 
 - **This computer:** only this computer uses the host. Paired devices can't connect.
-- **This network:** phones and computers on your network or VPN connect once paired. Ramu doesn't encrypt that connection, so it asks first, and you should use it on a network or VPN you trust.
-- **Anywhere:** the same, plus [Ramu Link](#ramu-link), so paired devices connect from any network. Connections through Ramu Link use HTTPS, and the desktop and phone apps also [encrypt them to the host itself](#encrypted-end-to-end); devices that still connect directly on your network are not, and Settings says so. Ramu Link needs the [Ramu account](account.md) on this host. When it is signed out, full, paused or missing `cloudflared`, the line under the choice says why, with **Sign in**, the install command or the other ways to reach the host.
+- **This network:** phones and computers on your network or VPN connect once paired, [encrypted to the host itself](#encrypted-end-to-end). An older app there isn't encrypted until you update it, so Ramu asks first.
+- **Anywhere:** the same, plus [Ramu Link](#ramu-link), so paired devices connect from any network. From outside your network the host takes Ramu's apps and linked hosts only [encrypted to the host itself](#encrypted-end-to-end). Ramu Link needs the [Ramu account](account.md) on this host. When it is signed out, full, paused or missing `cloudflared`, the line under the choice says why, with **Sign in**, the install command or the other ways to reach the host.
 
-When a device has more than one working address for a host, **Automatic** prefers its local network, then VPN, then Ramu Link. It checks again when the phone's network changes or the desktop's network interfaces change, and falls back to another verified address when the current one stops answering. Automatic uses the host's plain-HTTP LAN address too, also for a host paired over Ramu Link or another HTTPS address, but never plain HTTP over the internet. To keep a host on an encrypted route while on a shared LAN, pick Ramu Link or the VPN in the network menu. Picking an address in the network menu uses it without asking; a phone paired over HTTPS refuses a plain-HTTP address outside the local network and VPN, and says so. Manual network choices stay selected unless that route becomes unavailable. The host's identity is verified before changing addresses.
+When a device has more than one working address for a host, **Automatic** prefers its local network, then VPN, then Ramu Link. It checks again when the phone's network changes or the desktop's network interfaces change, and falls back to another verified address when the current one stops answering. Automatic uses the host's plain-HTTP LAN address too, also for a host paired over Ramu Link or another HTTPS address, but never plain HTTP over the internet. Picking an address in the network menu uses it without asking; a phone paired over HTTPS refuses a plain-HTTP address outside the local network and VPN, and says so. Manual network choices stay selected unless that route becomes unavailable. The host's identity is verified before changing addresses.
 
 Choosing **This network** or **Anywhere** also turns on **Stay reachable after a restart** (the background service starts at login and keeps running when Ramu closes) and **Keep working while I'm away**, so your devices reach the host after a restart. The rows under the choice hold the rest, already set for it: **Network** (all networks, or one such as your VPN), **Discoverable on this network**, **Port**, **Reach from anywhere** with the other [tunnels](#your-own-tunnel) (quick tunnel, Tailscale Funnel, ngrok, your own tunnel address, [your own relay](#your-own-relay)), and the **Stay reachable after a restart** and **Keep working while I'm away** switches to turn either off again. A host started with `--listen` shows the choice it was started with and can't change it here.
 
@@ -51,7 +51,7 @@ Any VM you can reach over SSH works. Creating VMs at a cloud provider from Ramu 
 
 ### Set up another host from your device
 
-A phone or computer with **full access** and the host's **Change settings** permission sets up that host's providers and connections without walking to it: API keys and environment variables, MCP connectors and their sign-ins, Git hosting accounts, the host's browser and its profiles, and computer use. These carry sign-ins and keys, so the connection must also be encrypted: HTTPS, Ramu Link or another tunnel, or Tailscale. A host reached over plain HTTP, even on a network you trust, refuses them and says why. A key sent is stored on the host and never shown again.
+A phone or computer with **full access** and the host's **Change settings** permission sets up that host's providers and connections without walking to it: API keys and environment variables, MCP connectors and their sign-ins, Git hosting accounts, the host's browser and its profiles, and computer use. These carry sign-ins and keys, so the connection must also be encrypted, as the desktop and phone apps' is, or come from a network the host trusts. Anything else is refused, and the page says why. A key sent is stored on the host and never shown again.
 
 A few steps stay on the host because they need someone at it: installing computer use and turning on work through a locked screen (macOS asks for the administrator password there), and importing another browser's profiles (the system asks for its keychain).
 
@@ -131,7 +131,7 @@ On a computer with the desktop app, you don't need a checkout for these commands
 | `ramu pair [--role viewer]` | Print a one-time pairing code and this host's addresses |
 | `ramu pair --requests`, `--approve <code>`, `--deny <code>` | See and answer what is waiting to pair, by the number each shows |
 | `ramu devices` | List, revoke and grant permissions to paired devices |
-| `ramu hosts add <address> <code>` | Let this host's agents start threads on another host |
+| `ramu hosts add <link>` | Let this host's agents start threads on another host |
 | `ramu thread start\|status\|message\|list` | Start and follow threads from a terminal |
 | `ramu -p`, `ramu mcp serve`, `ramu acp` | [Drive a thread from scripts, agents and editors](agents-and-editors.md) |
 | `ramu tools [install\|remove\|dismiss <name>]` | Review skills and MCP servers your other hosts sent here ([On your other hosts](connectors.md#on-your-other-hosts)) |
@@ -175,11 +175,26 @@ A private network (Tailscale, NetBird, ZeroTier or WireGuard) is the simplest ch
 
 ### Encrypted end to end
 
-The desktop and phone apps and [Ramu in a browser](#in-a-browser) encrypt what they send to the host's own key, so Ramu Link, Cloudflare or another tunnel only passes it along. A device gets the key when it pairs by scanning the code, opening the link or asking to pair. A device paired earlier gets it the next time it connects on your network or VPN; one that only ever connects from outside should be paired again with a new link. The host's connection details say **Encrypted end to end** once it is.
+The desktop and phone apps, [Ramu in a browser](#in-a-browser) and hosts linked to each other encrypt everything to the host's own key: messages, files, audio and video. That holds on every route, so nobody on your network and no tunnel (Ramu Link, Cloudflare or another) can read it. There is nothing to turn on. The host's connection details say **Encrypted end to end**.
 
-Update Ramu on the host and on your devices: when both are current, the encryption is also made to hold against a quantum computer that opens recorded traffic later. An older app or host still connects, without that. [What is and isn't protected](../security-model.md#quantum-computers).
+A device gets the key when it pairs:
 
-Once your apps are updated, turn on **Require end-to-end encryption from outside** under **Reachable from** to refuse anything else that connects through a tunnel. [What it doesn't cover](../security-model.md#sealed-connections).
+- **By scanning the code, opening the link or asking to pair:** from anywhere.
+- **By typing the code:** on the host's own network or VPN only. The app first asks the host for its key, so someone listening there can't read the code or what follows. Someone able to change traffic on that network at that very moment could still pose as the host; use the link or QR code on a network you don't trust.
+
+**From outside your network the host refuses anything that isn't encrypted this way.** A device that was turned away shows in **Devices** (and `ramu devices`) with the reason:
+
+- **An older app:** it says to update Ramu. After updating, connect it once on the host's network or VPN and it gets the key by itself, or pair it again with the link or QR code.
+- **An updated app without the key**, because it was only ever used from outside: the host shows as **Needs its encryption key**. It connects by itself the next time the device is on the host's network, or pair it again.
+- **A linked host without the key:** link it again.
+
+An older app can still connect on your own network, so it can be updated. Once a device has connected encrypted, the host no longer takes it without.
+
+Published [artifacts](artifacts.md), webhooks and sign-ins that return to the host still work from anywhere.
+
+While a tunnel is on, the host treats connections to `127.0.0.1` as coming from outside, since that is where a tunnel delivers them. A script on the same computer should use the computer's network address.
+
+When both sides are current, the encryption is also made to hold against a quantum computer that opens recorded traffic later. [What is and isn't protected](../security-model.md#sealed-connections).
 
 ### In a browser
 
@@ -233,7 +248,7 @@ A tunnel gives the host an `https://` address that works from any network, inclu
 
 Choosing a tunnel while the host is reachable from **This computer** opens it to the tunnel only, not your network. Ramu keeps the tool running while it listens and restarts it if it stops. When the tool is missing, Settings shows how to install it (on a Mac, the Homebrew command). The address appears under the choice once the tunnel is up; pairing links, the addresses paired devices learn and webhook routines put it first. On a headless host, `ramu tunnel` alone shows its state, and `ramu serve --public-url <https://…>` names a tunnel you run yourself.
 
-Every call through the tunnel still needs a paired device's token, and failed attempts are limited per visitor using the address the tunnel reports. The tunnel's provider decrypts HTTPS at its edge, so it can read what passes through; use a private network when that matters.
+Every call through the tunnel still needs a paired device's token, and failed attempts are limited per visitor using the address the tunnel reports. The tunnel's provider decrypts HTTPS at its edge, but Ramu's apps and linked hosts encrypt what they send to the host's own key inside it, so the provider sees only addresses, times and sizes. Pair from outside with the link or QR code; a typed code works only on the host's own network or VPN, at its IP address or `.local` name. Connections through a reverse proxy of your own, such as Tailscale Serve or nginx, count as from outside too. It should send `X-Forwarded-For`; without it, all visitors share one limit on failed attempts.
 
 ### As a service
 

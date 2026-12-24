@@ -2156,6 +2156,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         status(computer.id, 'revoked', error.message)
         return
       }
+      // Turned away for connecting without its key, by a host that could not be asked first.
+      if (error instanceof HostError && error.message === KEY_MISSING_MESSAGE) {
+        status(computer.id, 'keyMissing', translate(ref.current.language, KEY_MISSING_MESSAGE))
+        return
+      }
       // A host newer than this app: nothing helps until the app is updated, which restarts it and connects again.
       if (error instanceof HostError && error.status === 426) {
         status(computer.id, 'appOutdated', error.message)

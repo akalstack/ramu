@@ -107,6 +107,13 @@ export interface NetworkDevice {
   os?: DeviceOs
   /** Running threads on this host started by this host pairing, when known. */
   activeThreads?: number
+  /** It was turned away for connecting without end-to-end encryption, and has not connected with it since. */
+  refused?: DeviceRefusal
+}
+export interface DeviceRefusal {
+  at: number
+  /** `outside`: from outside this network. `unsealed`: anywhere, after it had connected encrypted before. */
+  why: 'outside' | 'unsealed'
 }
 /** An address this computer has, which another device may reach it on (LAN, VPN, ...). */
 export interface NetworkAddress {
@@ -141,7 +148,7 @@ export interface NetworkStatus {
   /** `command-line` means --listen or RAMU_LISTEN set it, so Settings can show but not change it. */
   source: 'settings' | 'command-line'
   tls: boolean
-  /** Refuses unsealed connections from outside this network. Absent on an older host. */
+  /** Always true: unsealed connections from outside this network are refused. For apps that still show it as a choice. */
   sealedOnly?: boolean
   error: string | null
   /** Who holds the port when `error` is EADDRINUSE, when it could be found. */
@@ -246,14 +253,12 @@ export interface NetworkSettingsInput {
   /** `0.0.0.0` / `::` for every network, or one of this computer's addresses. */
   host: string
   port: number
-  /** Required to listen beyond this computer without TLS: the user accepts that Ramu does not encrypt the traffic. */
+  /** Required to listen beyond this computer without TLS: the user accepts that an older app there is not encrypted. */
   acceptUnencrypted: boolean
   /** Let nearby devices see this host's name. Leave out to keep the saved choice. */
   discoverable?: boolean
   /** A tunnel's https:// address, or null for none. Leave out to keep the saved one. */
   publicUrl?: string | null
-  /** Refuse unsealed connections from outside this network. Leave out to keep the saved choice. */
-  sealedOnly?: boolean
 }
 /**
  * A paired computer inviting this host to connect back to it: the person there chose it, and the person here accepts by

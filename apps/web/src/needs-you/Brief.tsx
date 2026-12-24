@@ -7,7 +7,7 @@ import { briefRowHost, briefRowLook, briefRows, isHostRow, type BriefRow } from 
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { cpuCauseDetail, lowMemoryDetail, stopThreadResources } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
-import { HOST_SIGN_IN_ENDED } from '@ramu/shared/account'
+import { HOST_SIGN_IN_ENDED, SIGN_IN_COPIED } from '@ramu/shared/account'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
@@ -277,10 +277,10 @@ export function useBriefRows() {
       }
     }
     if (row.kind === 'account-ended') {
-      const { computerId, at } = row.account
+      const { computerId, at, byCopy } = row.account
       return {
         title: t('The Ramu account signed {0} out', { 0: pc(computerId)?.name ?? '' }),
-        detail: `${new Date(at).toLocaleDateString()} · ${t(HOST_SIGN_IN_ENDED)}`,
+        detail: `${new Date(at).toLocaleDateString()} · ${byCopy ? `${t(SIGN_IN_COPIED)} ` : ''}${t(HOST_SIGN_IN_ENDED)}`,
       }
     }
     if (row.kind === 'overloaded') {

@@ -2,7 +2,7 @@ export interface AgentErrorView {
   /** Says what went wrong in Ramu's words; the provider's own message stays underneath. */
   title: string
   /** The next step that fixes it, when there is one. */
-  action?: 'model' | 'providers' | 'retry'
+  action?: 'model' | 'providers' | 'retry' | 'continue'
 }
 
 const KINDS: [RegExp, AgentErrorView][] = [
@@ -11,6 +11,13 @@ const KINDS: [RegExp, AgentErrorView][] = [
     /\b(login|account|provider) .{0,60}is turned off in Settings|\bNo enabled .{1,40} login is available\b/i,
     { title: 'A login is turned off', action: 'providers' },
   ],
+  // No model change can carry this conversation: a new thread from its summary can go on with any model.
+  [
+    /^The model change could not be applied\b[\s\S]*\btoo large to carry\b/,
+    { title: 'Model not changed', action: 'continue' },
+  ],
+  // The message waits in the queue, where it can be edited; a larger model takes it as it is.
+  [/^This message is too large to send\b/, { title: 'Message too large', action: 'model' }],
   // Ramu's own words when a model, effort or login change was refused: the thread keeps running as it was.
   [/^The model change could not be applied\b/, { title: 'Model not changed', action: 'model' }],
   // The subscription itself is refused, as when a payment is past due: another login, or an API key, gets the thread going.

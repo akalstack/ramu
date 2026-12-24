@@ -172,12 +172,13 @@ describe('a commit’s signature', () => {
     expect(await verifyCommit(dir, ssh, { kind: 'ssh', key: online.pub })).toBe(false)
     expect(await verifyCommit(dir, ssh, { kind: 'gpg', key: pgpKey })).toBe(false)
     // A stand-in for a PGP program that finds the signer in the person's own keyring.
+    // It reads what Git sends first: Git fails when the program ends before that.
     const program = join(root, 'gpg.sh')
     writeFileSync(
       program,
       `#!/bin/sh
 case "$*" in
-  *--verify*) echo "[GNUPG:] NEWSIG"; echo "[GNUPG:] GOODSIG 0123456789ABCDEF Someone"; echo "[GNUPG:] TRUST_ULTIMATE 0 pgp" ;;
+  *--verify*) cat > /dev/null; echo "[GNUPG:] NEWSIG"; echo "[GNUPG:] GOODSIG 0123456789ABCDEF Someone"; echo "[GNUPG:] TRUST_ULTIMATE 0 pgp" ;;
   *) cat > /dev/null; echo "[GNUPG:] SIG_CREATED D" >&2; printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nx\\n-----END PGP SIGNATURE-----\\n' ;;
 esac
 `,

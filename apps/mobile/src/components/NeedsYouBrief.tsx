@@ -22,7 +22,7 @@ import { briefRowHost, briefRowLook, isHostRow, type BriefMark, type BriefRow } 
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { cpuCauseDetail, lowMemoryDetail, stopThreadResources, type CpuCause } from '@ramu/shared/resources'
 import { lowDiskDetail } from '@ramu/shared/storage'
-import { HOST_SIGN_IN_ENDED } from '@ramu/shared/account'
+import { HOST_SIGN_IN_ENDED, SIGN_IN_COPIED } from '@ramu/shared/account'
 import { openLink } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
@@ -161,7 +161,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
             .map((line) => say(line.text, line.values))
             .join(' · ')
         : row.kind === 'account-ended'
-          ? `${new Date(row.account.at).toLocaleDateString()} · ${say(HOST_SIGN_IN_ENDED)}`
+          ? `${new Date(row.account.at).toLocaleDateString()} · ${row.account.byCopy ? `${say(SIGN_IN_COPIED)} ` : ''}${say(HOST_SIGN_IN_ENDED)}`
           : row.kind === 'overloaded'
             ? busyDetail(row.busy.overload)
             : reasonText(rowReasons(row)[0]!, say)

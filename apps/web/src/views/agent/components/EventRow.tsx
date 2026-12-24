@@ -66,6 +66,7 @@ export function EventRow({
   onOpenQuestion,
   onReviewAccess,
   onRetry,
+  onContinue,
   readOnly = false,
   repeats,
   thought,
@@ -100,6 +101,8 @@ export function EventRow({
   onReviewAccess?: () => void
   /** Continues the thread from an error that ended it. */
   onRetry?: () => void
+  /** Opens Continue in new thread, from an error only that gets past. */
+  onContinue?: () => void
   /** A view-only device reads cards but cannot press their buttons. */
   readOnly?: boolean
   /** How many times this notice happened back to back, shown once. */
@@ -351,7 +354,9 @@ export function EventRow({
       return <TranscriptRow label={words} role="status" icon={<Undo2 />} title={words} />
     }
     case 'error':
-      return <ErrorNote message={e.message} onRetry={onRetry} repeats={repeats} />
+      return (
+        <ErrorNote message={e.message} onRetry={onRetry} onContinue={onContinue} inChat={inChat} repeats={repeats} />
+      )
     default:
       return null
   }

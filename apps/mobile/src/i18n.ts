@@ -111,7 +111,6 @@ const en = {
   nearbyReconnect: 'Connect to {0}',
   nearbyChanged: 'Its address changed. Review the new one before continuing.',
   nearbyGone: 'That host is no longer visible. Pick another one or enter its address.',
-  nearbyPlain: 'Not encrypted',
   nearbyPaired: 'Already paired',
   nearbyMoved: '{0} now uses this address.',
   nearbyMismatch: 'That address could not be confirmed as {0}. Nothing changed. Pair it again to add it as a new host.',
@@ -615,7 +614,6 @@ const id: typeof en = {
   nearbyReconnect: 'Hubungkan ke {0}',
   nearbyChanged: 'Alamatnya berubah. Periksa alamat barunya sebelum melanjutkan.',
   nearbyGone: 'Host itu tidak terlihat lagi. Pilih yang lain atau masukkan alamatnya.',
-  nearbyPlain: 'Tidak terenkripsi',
   nearbyPaired: 'Sudah dipasangkan',
   nearbyMoved: '{0} sekarang memakai alamat ini.',
   nearbyMismatch:

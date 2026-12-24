@@ -1688,6 +1688,17 @@ function ChatView({
       router.push({ pathname: '/chat/[id]', params: { id: `${host}:${task.id}` } })
       return tr('Continued in {0}', { 0: task.title })
     })
+  const confirmContinue = () =>
+    Alert.alert(
+      isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
+      isConversation(chat)
+        ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
+        : tr('Start a new thread in this checkout using the current conversation as context.'),
+      [
+        { text: tr('Cancel'), style: 'cancel' },
+        { text: tr('Continue'), onPress: () => void continueInNewThread() },
+      ],
+    )
   // Fork from here on a reply, as on the desktop: the host starts the fork in this checkout, and it opens.
   const forkFromReply = (seq: number) =>
     act(async () => {
@@ -1877,17 +1888,7 @@ function ChatView({
             label: isConversation(chat) ? tr('Continue in new chat') : tr('Continue in new thread'),
             symbol: 'plus.bubble' as const,
             group: 'continue' as const,
-            onPress: () =>
-              Alert.alert(
-                isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
-                isConversation(chat)
-                  ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
-                  : tr('Start a new thread in this checkout using the current conversation as context.'),
-                [
-                  { text: tr('Cancel'), style: 'cancel' },
-                  { text: tr('Continue'), onPress: () => void continueInNewThread() },
-                ],
-              ),
+            onPress: confirmContinue,
           },
         ]
       : []),
@@ -2170,6 +2171,7 @@ function ChatView({
               showQuote: findQuote,
               ...(chat.goal ? { openGoal: () => setGoalOpen(true) } : {}),
               fork: (seq) => void forkFromReply(seq),
+              continueElsewhere: confirmContinue,
               // A chat has no branch to fork: its replies start threads in a project instead.
               ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),
               goTo: (itemId) => {

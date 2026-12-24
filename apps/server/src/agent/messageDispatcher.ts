@@ -16,6 +16,7 @@ import type { SessionStarter } from './sessionStarter'
 import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import { TurnEnded } from './agentRunner'
+import { MessageTooLarge, type SessionProcess } from './sessionProcess'
 
 /** How often feedback waiting for its branch checks whether the checkout is back on it. */
 const BRANCH_RECHECK_MS = 15_000
@@ -79,6 +80,7 @@ export interface MessageDispatcherHost
     Pick<SessionRecorder, 'activeTools' | 'record' | 'requestStop'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
     Pick<GoalManagerHost, 'admitStart'>,
+    Pick<SessionProcess, 'fail'>,
     Pick<SessionStarter, 'send'>,
     Pick<SessionStore, 'get' | 'isRecoveryPending' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
@@ -119,6 +121,9 @@ export class MessageDispatcher {
 
   /** Updates going out with a message, until it is recorded: one request, but each keeps its own row. */
   private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[]; brief?: string }>()
+
+  /** Queued messages found too large to start a session with, until another one of the queue gets through. */
+  private readonly refusedSizes = new Map<string, Set<string>>()
 
   workspaceReservations = new Set<string>()
 
@@ -637,6 +642,10 @@ export class MessageDispatcher {
       try {
         await this.sendMessage(id, { text, attachments, reviewId, from, messageId })
         return 'started'
+      } catch (error) {
+        if (!(error instanceof MessageTooLarge)) throw error
+        this.keepTooLarge(id, entry('queue'), error)
+        return 'queued'
       } finally {
         this.startingSends.delete(id)
         this.wakeAfterStart(id)
@@ -822,6 +831,7 @@ export class MessageDispatcher {
       )
       removed = true
       await this.sendQueued(id, first, switchFrom)
+      this.refusedSizes.delete(id)
     } catch (error) {
       if (error instanceof BranchWait) {
         // Waiting for a branch is not a failure: what has to wait goes behind everything that can go now.
@@ -835,6 +845,30 @@ export class MessageDispatcher {
         this.recheckBranch(id)
         return
       }
+      if (error instanceof MessageTooLarge) {
+        const refused = (this.refusedSizes.get(id) ?? new Set<string>()).add(first.id)
+        const current = this.host.queued(id)
+        const heldAt = current.findIndex((message) => message.held)
+        const next = current
+          .slice(0, heldAt < 0 ? current.length : heldAt)
+          .filter((message) => !refused.has(message.id) && !message.waits && !joins(message))
+        const goOn = next.length > 0 && !this.host.queuePaused(id)
+        const ahead = goOn ? next : []
+        // Those refused before it came before it, and stay so.
+        const earlier = current.filter((message) => refused.has(message.id))
+        const rest = current.filter((message) => !ahead.includes(message) && !earlier.includes(message))
+        this.updateQueue(id, [...ahead, ...earlier, first, ...rest], !goOn)
+        if (goOn) {
+          // It never holds up what was sent after it: the next one that fits starts a session, which then takes this one.
+          this.refusedSizes.set(id, refused)
+          this.wokenWhileStarting.set(id, true)
+        } else {
+          this.refusedSizes.delete(id)
+          this.failTooLarge(id, error)
+        }
+        return
+      }
+      this.refusedSizes.delete(id)
       if (removed)
         this.updateQueue(
           id,
@@ -982,6 +1016,16 @@ export class MessageDispatcher {
       }
       throw error
     }
+  }
+
+  /** A message no session could take waits first in the held queue, where it can be edited, and the thread says why. */
+  private keepTooLarge(id: string, message: QueuedMessage, error: MessageTooLarge): void {
+    this.updateQueue(id, [message, ...this.host.queued(id)], true)
+    this.failTooLarge(id, error)
+  }
+
+  private failTooLarge(id: string, error: MessageTooLarge): void {
+    this.host.fail(id, new Error(`${error.message} It waits in the queue.`))
   }
 
   private sendMessage(

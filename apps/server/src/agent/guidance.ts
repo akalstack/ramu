@@ -62,6 +62,10 @@ const SUBAGENTS_ASKED_GUIDANCE =
 const SKILL_USE_GUIDANCE =
   "Skills: when a skill's description matches the task (Ramu's are named ramu-…), use it on your own, through your skill tool or its SKILL.md, before you start; do not wait for the person to name it or type /."
 
+/** `ramu.json` is the person's to add: it lands in their repository and is shared with their team. */
+const PROJECT_CONFIG_GUIDANCE =
+  "A repository's ramu.json or .ramu/config.json (not an artifact's own ramu.json): create or commit a new one only if the person asked or agreed. If it would clearly help, offer once, in one line of your final reply, without waiting."
+
 /** A thread with no project: a chore with its own folder in the Ramu folder. */
 const CHORE_THREAD_GUIDANCE = `This thread has no project. Its working directory is its own folder in the person's Ramu folder; put what you make there, and work anywhere else on this host your access allows.
 ${CHORE_SAFETY}`
@@ -169,6 +173,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
     BACKGROUND_TERMINAL_GUIDE,
     USER_TERMINAL_GUIDE,
     SKILL_USE_GUIDANCE,
+    PROJECT_CONFIG_GUIDANCE,
     // Whichever search defers the tools, the agent still needs to know artifacts exist.
     (sections.toolSearch || sections.nativeToolSearch) && ARTIFACTS_SUMMARY,
     toolDiscovery,
@@ -228,7 +233,12 @@ export const HELPER_PROMPT = `You are a helper agent in Ramu. Another agent's th
 
 /** A helper's whole prompt: the fixed opening, then what varies between helpers (the person's rules, attribution). */
 export function helperGuidance(sections: Pick<GuidanceSections, 'rules' | 'noCredits'>): string {
-  return [HELPER_PROMPT, sections.noCredits ? NO_AGENT_CREDITS_GUIDANCE : '', sections.rules ?? '']
+  return [
+    HELPER_PROMPT,
+    PROJECT_CONFIG_GUIDANCE,
+    sections.noCredits ? NO_AGENT_CREDITS_GUIDANCE : '',
+    sections.rules ?? '',
+  ]
     .filter(Boolean)
     .join('\n\n')
 }

@@ -52,6 +52,6 @@ test('the published page passes only as this build, unchanged and with its polic
 test('the frame content runs in keeps its own policy, and only built parts are kept by browsers', () => {
   assert.match(headersFor('/frame.html').get('content-security-policy'), /^sandbox allow-scripts;/)
   assert.match(headersFor('/').get('content-security-policy'), /frame-ancestors 'none'/)
-  assert.equal(headersFor('/').get('cache-control'), 'no-cache')
+  assert.equal(headersFor('/').get('cache-control'), 'no-cache, no-transform')
   assert.match(headersFor('/_expo/static/x.js').get('cache-control'), /immutable/)
 })

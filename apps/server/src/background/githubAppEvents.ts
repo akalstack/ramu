@@ -111,15 +111,24 @@ export class GithubAppEvents {
     const now = this.host.now ?? Date.now
     socket.addEventListener('open', () => {
       this.heard = now()
-      void this.host.bearer().then((bearer) => {
-        if (this.socket !== socket) return
-        if (!bearer) {
-          this.set('signed-out')
+      void this.host.bearer().then(
+        (bearer) => {
+          if (this.socket !== socket) return
+          if (!bearer) {
+            this.set('signed-out')
+            this.close()
+            return this.later(SIGNED_OUT_RETRY_MS)
+          }
+          this.send({ t: 'hello', bearer })
+        },
+        () => {
+          // Signed in, but which session holds cannot be told just now.
+          if (this.socket !== socket) return
           this.close()
-          return this.later(SIGNED_OUT_RETRY_MS)
-        }
-        this.send({ t: 'hello', bearer })
-      })
+          this.set('unavailable')
+          this.backoff()
+        },
+      )
       this.ping = setInterval(() => {
         if (now() - this.heard > EVENT_LIMITS.silentMs) {
           // A socket that stopped answering is replaced; events go nowhere meanwhile.
