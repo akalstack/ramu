@@ -11,9 +11,10 @@ import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { continuedFrom, rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
-import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
+import { ConversationState } from '../../../components/ConversationState'
+import type { ConversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ChatStartView } from '../../../components/ChatStartView'
-import { coverMarkBox, missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
+import { coverMarkBox, missingThread, threadView } from '../../../runtime/conversationOpen'
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
@@ -30,6 +31,7 @@ import {
   useRef,
   useState,
   type ComponentRef,
+  type ReactNode,
 } from 'react'
 import { Alert, AppState, Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -69,7 +71,6 @@ import { useBackgroundWork } from '../../../runtime/backgroundWork'
 import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
-import { useLoadingDelay } from '../../../runtime/useLoadState'
 
 import { openStep, rowsShowRun, type HeldTurn } from '../../../runtime/turns'
 import { closeRows, stepRows } from '../../../runtime/eventRows'
@@ -352,7 +353,7 @@ function ChatView({
     return { status: host?.status, name: host?.name, read: s.threadReads?.[hostId] }
   })
   // An archived thread, or one finished long ago, is not in the list the phone reads: it is read from its host here.
-  const lookup = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
+  const { lookup, again: lookUpAgain } = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
   const archivedBy = chat?.status === 'archived' ? archivedByText(chat.archivedBy, tr) : null
   const hostIdentities = useHostIdentities(chat?.computerId)
   const { seeFailure, failureSeen } = useBackgroundWork()
@@ -436,8 +437,6 @@ function ChatView({
       }
     }, [rowVisibility]),
   )
-  // A long thread renders top-down in batches; jumping to its end after each batch showed the whole transcript
-  // scrolling past. It stays hidden until its size settles at the end, then appears already there.
   // How this screen opened, kept past the route parameter, which is cleared so Back and later visits use the usual
   // transition. A thread just started from New thread holds only its first message, so it is drawn at once, as that
   // screen left it.
@@ -446,39 +445,38 @@ function ChatView({
     if (arrival) router.setParams({ started: undefined })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design; the router is stable
   }, [])
-  const [revealed, setRevealed] = useState(!!arrival)
   // The session whose opening reads (its catch-up and its change cards) have arrived.
   const [openReady, setOpenReady] = useState<string | null>(null)
   const reviewsRead = useRef<Promise<unknown>>(Promise.resolve())
-  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const revealCap = useRef<ReturnType<typeof setTimeout> | null>(null)
-  /**
-   * Shown once the list sits on its end: rows measured during the first scroll can leave
-   * the list short of the end after it first draws, so a timer alone showed the chat still moving down. The check
-   * waits a frame for the scroll that the last growth caused, and a cap never leaves the chat covered.
-   */
-  // Whether the list has laid out its first rows at its end (its onReady), so the chat is never shown mid-scroll.
+  // Whether the list has laid out its first rows (its onReady) and then come to rest at its end. Until then it is
+  // covered: rows measured during the first scroll can leave it short of the end after it first draws. What the host
+  // still has to add is not waited for, so a thread this phone holds shows at once.
   const [listReady, setListReady] = useState(false)
+  const [atRest, setAtRest] = useState(!!arrival)
+  const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const restCap = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearRest = () => {
+    if (restTimer.current) clearTimeout(restTimer.current)
+    if (restCap.current) clearTimeout(restCap.current)
+    restTimer.current = restCap.current = null
+  }
   const settleReveal = () => {
-    if (revealed) return
-    // A started thread whose history is still on its way has nothing to show yet: wait for it, briefly. So does one
-    // whose catch-up read or change cards are still coming, which would rebuild its rows just after it showed.
-    const loading = !!chat?.sessionId && (!chat.items?.length || openReady !== chat.sessionId)
-    revealCap.current ??= setTimeout(() => setRevealed(true), loading ? 2500 : 1000)
-    if (loading || !listReady) return
-    if (revealTimer.current) clearTimeout(revealTimer.current)
-    // A moment for the end following the last layout started, so the thread appears already at its end.
-    revealTimer.current = setTimeout(() => setRevealed(true), 100)
+    if (atRest || !listReady) return
+    // A thread being written keeps moving its end, so the wait for it to rest has a limit.
+    restCap.current ??= setTimeout(() => setAtRest(true), 1000)
+    if (restTimer.current) clearTimeout(restTimer.current)
+    restTimer.current = setTimeout(() => setAtRest(true), 100)
   }
   useEffect(() => {
-    // The cap holds even when nothing calls settleReveal: a chat with no session yet, or opening reads that never settle.
-    if (!revealed) revealCap.current ??= setTimeout(() => setRevealed(true), 2500)
-    return () => {
-      if (revealTimer.current) clearTimeout(revealTimer.current)
-      if (revealCap.current) clearTimeout(revealCap.current)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design
-  }, [])
+    if (listReady) settleReveal()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs as the list becomes ready; settleReveal reads the screen as it is then
+  }, [listReady])
+  useEffect(() => clearRest, [])
+  // The thread has been loading too long (see OPEN_LIMIT_MS). Any progress starts that wait again.
+  const [late, setLate] = useState(false)
+  useEffect(() => setLate(false), [id, openReady, listReady, listedOn.read])
+  // A retry draws the list afresh, in case it was the list that never got ready.
+  const [listTry, setListTry] = useState(0)
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
   // Read and written as events arrive, ahead of the render, so a second tap or a late scroll sees the first.
@@ -924,20 +922,21 @@ function ChatView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.sessionId] by design: the reads it waits for start with them
   }, [chat?.computerId, chat?.sessionId])
   const retryOpening = () => {
+    setLate(false)
+    setListReady(false)
+    setListTry((n) => n + 1)
     if (!chat?.sessionId) return
     setOpenError(null)
     setOpenReady(null)
+    // A host that left the read unanswered is connected to afresh, which reads the threads on screen again.
+    if (late) store.retry(chat.computerId)
     awaitOpening(chat.sessionId, store.rereadThread(chat.computerId, chat.sessionId))
   }
   // A read that failed while the host was going away is read again once it is back.
   useEffect(() => {
-    if (openError && computer?.status === 'online') retryOpening()
+    if ((openError || late) && computer?.status === 'online') retryOpening()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the host comes back; retryOpening reads the screen as it is then
   }, [computer?.status])
-  useEffect(() => {
-    if (openReady) settleReveal()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the opening reads arrive; settleReveal reads the screen as it is then
-  }, [openReady])
   // Folded rows are rebuilt as new objects; keeping the unchanged ones lets each memoised row skip its render.
   const previousRows = useRef<TranscriptItem[]>([])
   const learningJobs = useBackgroundWork().of(chat?.computerId ?? '').learning?.jobs
@@ -1014,9 +1013,8 @@ function ChatView({
   const arrivalChat = useRef(id)
   if (arrivalChat.current !== id) {
     arrivalChat.current = id
-    if (revealed) setRevealed(false)
-    if (revealCap.current) clearTimeout(revealCap.current)
-    revealCap.current = null
+    if (atRest) setAtRest(false)
+    clearRest()
     seen.current.clear()
     arrivalReady.current = false
     openedAt.current = Date.now()
@@ -1337,20 +1335,6 @@ function ChatView({
     !!chat && store.isOnline(chat.computerId),
     chat?.turnStartedAt ?? null,
   )
-  // With nothing of the thread held here, the list says why in its place: its shape while it loads, why it failed with
-  // Retry, or that its host is away. Never an empty page.
-  const loadState = openThreadLoad({
-    held: !!chat && !!chat.items?.length,
-    sessionId: chat?.sessionId,
-    openReady,
-    status: computer?.status,
-    error: openError,
-  })
-  // Covering a thread that has nothing to settle only hid what the list says in its place.
-  useEffect(() => {
-    if (!revealed && (loadState === 'offline' || loadState === 'error' || loadState === 'empty')) setRevealed(true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the state changes; revealed only ever turns true
-  }, [loadState])
   // What this phone holds shows at once; while the host catches it up, the end of the thread says so. A first load
   // has the opening cover, and a host that is away says so in the header and the message box.
   const syncShown =
@@ -1370,9 +1354,12 @@ function ChatView({
     space.s,
     nextShown || syncShown || reconnectShown || (jump?.chat === id && !!jump.reading),
   )
-  const missing = missingThread(listedOn.status, listedOn.read, lookup)
-  // A thread the phone is only just reading, such as one started a moment ago, says so once that takes a moment.
-  const missingSlow = useLoadingDelay(!chat && missing === 'loading')
+  const missing = missingThread(listedOn.status, listedOn.read, lookup, late)
+  const openProblem =
+    openError ??
+    (late
+      ? tr('Its host is taking too long to answer. If the answer still comes, the conversation opens by itself.')
+      : null)
   useEffect(() => {
     applyEndInset(measuredComposer.current, pillRow)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the pill row changing moves the end here
@@ -1390,8 +1377,25 @@ function ChatView({
                 : (listedOn.name ?? '')
           }
         />
-        {missing === 'missing' || missing === 'deleted' || (missing === 'loading' && !missingSlow) ? null : (
-          <ConversationState state={missing} hostName={listedOn.name ?? ''} />
+        {missing === 'missing' || missing === 'deleted' ? (
+          <T tone="text2" style={{ textAlign: 'center', padding: space.xl }}>
+            {missing === 'deleted'
+              ? tr('This thread is no longer on its host.')
+              : tr('Pair the host this thread is on to open it.')}
+          </T>
+        ) : (
+          <ConversationState
+            state={missing}
+            hostName={listedOn.name ?? ''}
+            error={openProblem}
+            onLate={() => setLate(true)}
+            onRetry={() => {
+              // A host that left the question unanswered is connected to afresh, which reads its threads again.
+              if (late) store.retry(id.slice(0, id.indexOf(':')))
+              setLate(false)
+              lookUpAgain()
+            }}
+          />
         )}
       </Screen>
     )
@@ -1626,6 +1630,29 @@ function ChatView({
   // taking each store update (another thread streaming) as new data and drawing those rows again.
   const listRows: ListRow[] = tail.length ? shareRows(shownRows.current, [...pageRows, ...tail]) : pageRows
   shownRows.current = listRows
+  // With no rows to draw, the screen says why in their place: that it loads, why it failed with Retry, or that its host
+  // is away. Never an empty page.
+  const body = threadView({
+    rows: listRows.length > 0,
+    rowsVisible: listReady && atRest,
+    start: !!parked.data || !!hostStart.data,
+    starting: !!chat.startSettings,
+    sessionId: chat.sessionId,
+    openReady,
+    transcriptRead: !!chat.sessionId && store.transcriptRead(chat.computerId, chat.sessionId),
+    status: computer?.status,
+    error: openError,
+    late,
+  })
+  const stated = (state: ConversationLoad) => (
+    <ConversationState
+      state={state}
+      error={openProblem}
+      hostName={hostName}
+      onRetry={retryOpening}
+      onLate={() => setLate(true)}
+    />
+  )
   sentRows.current = listRows.filter((row) => SENT_ROW_KINDS.has(row.kind)).length
   // An approval comes up as its own sheet, the same one Needs you and a notification open; a question opens in the
   // activity row's sheet, answered there without losing the place in the transcript.
@@ -2027,7 +2054,7 @@ function ChatView({
   ]
 
   // A chat nobody has written in yet looks like New chat: the greeting and starting points, with nothing to browse.
-  const emptyChat = isConversation(chat) && loadState === 'empty' && !pending.length && !parked.data && !hostStart.data
+  const emptyChat = isConversation(chat) && body.state === 'empty' && !pending.length
   return (
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
       <ApprovalsAboveComposer.Provider value>
@@ -2338,7 +2365,7 @@ function ChatView({
                         <ImageGalleryProvider items={listRows.map((row) => row.id)}>
                           <RevealOpened.Provider value={revealOpened}>
                             <PageKeyboardLegendList
-                              key={chat.id}
+                              key={`${chat.id}:${listTry}`}
                               ref={scroll}
                               // The list owns its insets: the thread's header keeps its own height above it, so the list starts
                               // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
@@ -2365,19 +2392,13 @@ function ChatView({
                                   />
                                 ) : hostStart.data ? (
                                   <StartingBrief start={hostStart.data} chat={chat} onRetry={hostStart.retry} />
-                                ) : pending.length ? null : emptyChat ? (
+                                ) : emptyChat ? (
                                   <ChatStartView
                                     computerId={chat.computerId}
                                     onPick={(text) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1, focus: true }))}
                                   />
-                                ) : (
-                                  <ConversationState
-                                    // Its agent is about to run, so it is not an empty thread.
-                                    state={loadState === 'empty' && chat.startSettings ? 'loading' : loadState}
-                                    error={openError}
-                                    hostName={hostName}
-                                    onRetry={retryOpening}
-                                  />
+                                ) : body.over || body.state === 'rows' || body.state === 'start' ? null : (
+                                  stated(body.state)
                                 )
                               }
                               ListHeaderComponent={
@@ -2532,12 +2553,15 @@ function ChatView({
                     </CloseRows.Provider>
                     {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
                     <OpeningCover
-                      visible={!revealed}
-                      loading={loadState === 'loading'}
+                      visible={body.over}
+                      // One just started from New thread takes over from that screen, so nothing fades.
+                      fades={!arrival}
                       color={c.window}
                       top={0}
                       bottom={composerHeight}
-                    />
+                    >
+                      {stated(body.state === 'error' ? 'error' : 'loading')}
+                    </OpeningCover>
                     {finding ? (
                       <ChatFindBar
                         rows={pageRows}
@@ -2608,7 +2632,7 @@ function ChatView({
                                 {!chat.pending && !offline ? (
                                   <NeedsYouLine
                                     chat={chat}
-                                    asked={loadState === 'loading' || chat.items.some(isOpenRequest)}
+                                    asked={body.state === 'loading' || chat.items.some(isOpenRequest)}
                                     opened={
                                       openedFailure !== null && chat.status === 'failed' && !chat.doneAt ? chat : null
                                     }
@@ -3126,77 +3150,72 @@ function ChatView({
   )
 }
 
-/** A plain surface with the Ramu loading mark while a cold thread loads, faded out in place once ready. */
+/**
+ * A plain surface over the list while it cannot show its rows, saying what the thread does meanwhile, faded out in place
+ * once the rows show.
+ */
 function OpeningCover({
   visible,
-  loading,
+  fades,
   color,
   top,
   bottom,
+  children,
 }: {
   visible: boolean
-  /** True only while the thread has no cached items and its first read is still in flight. */
-  loading: boolean
+  fades: boolean
   color: string
   /** Where the floating header ends and the composer begins, from the window's top and bottom edges. */
   top: number
   bottom: number
+  children: ReactNode
 }) {
   const window = useWindowDimensions()
   const cover = useRef<ComponentRef<typeof View>>(null)
-  // The cover's own top in the window: it is not the screen's, and the cover runs past the bottom edge. The mark does
-  // not wait for it (null until measured), so a measurement that never comes cannot leave the mark undrawn.
+  // The cover's own top in the window: it is not the screen's, and the cover runs past the bottom edge. What it says does
+  // not wait for it (null until measured), so a measurement that never comes cannot leave the cover blank.
   const [offset, setOffset] = useState<number | null>(null)
   const reduced = useReducedMotion()
   const opacity = useSharedValue(visible ? 1 : 0)
   const [mounted, setMounted] = useState(visible)
-  // Cached threads never show the mark; cold threads wait briefly so a fast load does not flash, then keep the mark
-  // until the cover fades out so it swaps into the transcript without a gap.
-  const [slow, setSlow] = useState(false)
-  useEffect(() => {
-    if (!visible || !loading) return
-    const timer = setTimeout(() => setSlow(true), 150)
-    return () => clearTimeout(timer)
-  }, [visible, loading])
-  const hide = () => {
-    setMounted(false)
-    setSlow(false)
-  }
-  useEffect(() => {
+  const hide = () => setMounted(false)
+  // Before the frame is drawn: a cover that comes back starts out see-through from its last fade.
+  useLayoutEffect(() => {
     if (visible) {
       opacity.value = 1
       setMounted(true)
       return
     }
+    if (!fades) return hide()
     opacity.value = withTiming(0, { duration: motionMs(EXIT_MS, reduced), easing: ENTER_EASING }, (finished) => {
       if (finished) scheduleOnRN(hide)
     })
     return () => cancelAnimation(opacity)
-  }, [visible, reduced, opacity])
+  }, [visible, fades, reduced, opacity])
   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
-  if (!mounted) return null
+  // From the very render that needs it: added by the effect above, it would be missing for a frame or, busy, for longer.
+  if (!mounted && !visible) return null
   return (
     <Reanimated.View
       ref={cover}
-      pointerEvents="none"
+      pointerEvents={visible ? 'box-none' : 'none'}
       onLayout={() => cover.current?.measureInWindow((_, y) => setOffset(y))}
       style={[StyleSheet.absoluteFill, { backgroundColor: color }, fade]}
     >
-      {!slow ? null : (
-        // Centered in what is visible between the floating header and the composer.
-        <View
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            ...coverMarkBox(top, offset, window.height, bottom),
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <ConversationLoading />
-        </View>
-      )}
+      {/* Centered in what is visible between the floating header and the composer. */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          ...coverMarkBox(top, offset, window.height, bottom),
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {children}
+      </View>
     </Reanimated.View>
   )
 }
