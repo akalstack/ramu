@@ -418,7 +418,7 @@ export class SessionProcess {
       saved: saved && { ...saved, lastSeq: this.host.eventsUpTo(id, saved.lastSeq) },
       model,
       contextTokens: window,
-      checkpoint: this.host.sessionCheckpoint()?.(id) ?? null,
+      checkpoint: this.checkpointOf(id),
       goal: !this.host.toolConnection() && !s.parentId ? (openGoal(this.host.getGoal(id))?.objective ?? null) : null,
       queued: this.host.queued(id),
     })
@@ -544,7 +544,7 @@ export class SessionProcess {
       budgetBytes,
       ...(contextTokens ? { contextWindow: contextTokens } : {}),
     }
-    const checkpoint = this.host.sessionCheckpoint()?.(id) ?? null
+    const checkpoint = this.checkpointOf(id)
     let native = resume
     // A fresh session carries the last exchanges and never an earlier summary; a continued one adds one of its record.
     const full =
@@ -589,14 +589,22 @@ export class SessionProcess {
     return this.host.eventsUpTo(id, seq - 1) + 1
   }
 
-  /** Whether a launch on `settings` that needs a handoff would have next to no room for it beside this message. */
+  /** The saved progress summary, with the event it reaches as a position. */
+  private checkpointOf(id: string): { seq: number; summary: string } | null {
+    const saved = this.host.sessionCheckpoint()?.(id)
+    return saved ? { ...saved, seq: this.host.eventsUpTo(id, saved.seq) } : null
+  }
+
+  /** Whether moving a session that can go on to `settings` would leave no room for any handoff beside this message. */
   crowdsOutHandoff(id: string, settings: AgentSettings, request: string, attachments: Attachment[]): boolean {
-    const contextTokens = this.host.modelContextWindow(settings)
-    const message = { bytes: Buffer.byteLength(request, 'utf8'), attachments: attachments.length }
-    if (handoffRoom(contextTokens, message) >= handoffRoom(contextTokens, { bytes: 0, attachments: 0 })) return false
-    return (
-      handoffRoom(contextTokens, message) < SMALL_HANDOFF_BYTES && !!this.planTransition(id, settings, 'switch').info
-    )
+    const s = this.host.get(id)
+    if (!s.providerSessionId && !this.host.live.has(id) && !this.host.runners.has(id)) return false
+    const budgetBytes = handoffRoom(this.host.modelContextWindow(settings), {
+      bytes: Buffer.byteLength(request, 'utf8'),
+      attachments: attachments.length,
+    })
+    if (budgetBytes >= SMALL_HANDOFF_BYTES || !this.planTransition(id, settings, 'switch').info) return false
+    return buildHandoff(this.host.events(id), { from: s.provider, to: settings.provider, budgetBytes }).overBudget
   }
 
   /** The summary ahead of a continued session's last exchanges, kept to part of the budget so those still fit. */

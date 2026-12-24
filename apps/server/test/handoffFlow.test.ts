@@ -761,6 +761,20 @@ describe('a thread that has compacted many times', () => {
 })
 
 describe('the checkpoint', () => {
+  it('is still carried after old rows before it were cleared', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'plan it', codex)
+    await until(() => idle(svc, s.id))
+    answer = 'long answer '.repeat(12_000)
+    await say(svc, s.id, 'do it')
+    answer = ''
+    const seq = svc.lastSeq(s.id)
+    svc.sessionCheckpoint = () => ({ seq, summary: 'CHECKPOINT-MARKER' })
+    db.prepare("DELETE FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'thinking'").run(s.id)
+    await svc.configure(s.id, cursor)
+    expect((await say(svc, s.id, 'go on')).prompt).toContain('CHECKPOINT-MARKER')
+  })
+
   it('goes out once, with a compacted handoff, and not when the provider resumes its own session', async () => {
     const svc = make()
     svc.toolConnection = () => ({ url: 'http://127.0.0.1:1', token: 't' })
@@ -987,6 +1001,20 @@ describe('a fresh session Ramu starts by itself', () => {
     expect(svc.queued(id)).toHaveLength(0)
   })
 
+  it('sends nothing past a message the person is editing', async () => {
+    nativeIds = false
+    const { svc, id } = await longThread(32_000)
+    await svc.stopAndWait(id)
+    const count = starts.length
+    await svc.submit(id, `NOVEMBER ${'n'.repeat(80_000)}`, 'queue', [], undefined, true)
+    const edited = { id: 'edited', text: 'OSCAR', held: true }
+    svc['updateQueue'](id, [...svc.queued(id), edited, { id: 'later', text: 'PAPA' }], true)
+    svc.resumeQueue(id)
+    await until(() => svc.queuePaused(id))
+    expect(starts).toHaveLength(count)
+    expect(svc.queued(id).map((message) => message.text.split(' ')[0])).toEqual(['NOVEMBER', 'OSCAR', 'PAPA'])
+  })
+
   it('holds the queue, each message once, when none of several can go out', async () => {
     nativeIds = false
     const { svc, id } = await longThread(32_000)
@@ -997,9 +1025,13 @@ describe('a fresh session Ramu starts by itself', () => {
     await until(() => svc.queuePaused(id) && svc.get(id).state === 'failed' && svc.queued(id).length === 3)
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(starts).toHaveLength(count)
-    expect(new Set(svc.queued(id).map((message) => message.text.split(' ')[0]))).toEqual(
-      new Set(['JULIET', 'KILO', 'LIMA']),
-    )
+    const order = () => svc.queued(id).map((message) => message.text.split(' ')[0])
+    expect(order()).toEqual(['JULIET', 'KILO', 'LIMA'])
+    // A short one goes first; the others follow in the order they were sent.
+    await svc.submit(id, 'MIKE', 'queue', [], undefined, true)
+    await until(() => starts.length === count + 4 && idle(svc, id))
+    const sent = svc.events(id).flatMap((e) => (e.kind === 'user' ? [e.text.split(' ')[0]] : []))
+    expect(sent.slice(-4)).toEqual(['MIKE', 'JULIET', 'KILO', 'LIMA'])
   })
 
   it('keeps a message no session can take waiting, for a person and for another thread', async () => {

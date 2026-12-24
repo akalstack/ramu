@@ -848,6 +848,9 @@ export class FallbackRouter {
   }
 
   private async crowdsOut(id: string, settings: AgentSettings, request: string, attachments: Attachment[]) {
+    // A login already at its limit would only fail the message, so there is nothing to stay for.
+    const s = this.host.get(id)
+    if (this.choiceLimited(s, s.settings)) return false
     // Validating is what tells the host the model's context size.
     await this.host.validateSettings(settings)
     return this.host.crowdsOutHandoff(id, settings, request, attachments)

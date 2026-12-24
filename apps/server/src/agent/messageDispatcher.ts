@@ -848,19 +848,27 @@ export class MessageDispatcher {
       if (error instanceof MessageTooLarge) {
         const refused = (this.refusedSizes.get(id) ?? new Set<string>()).add(first.id)
         const current = this.host.queued(id)
-        const others = current.filter(
-          (message) => !refused.has(message.id) && !message.held && !message.waits && !joins(message),
-        )
-        if (!others.length || this.host.queuePaused(id)) {
+        const heldAt = current.findIndex((message) => message.held)
+        const next = current
+          .slice(0, heldAt < 0 ? current.length : heldAt)
+          .filter((message) => !refused.has(message.id) && !message.waits && !joins(message))
+        const goOn = next.length > 0 && !this.host.queuePaused(id)
+        const ahead = goOn ? next : []
+        // Those refused before it came before it, and stay so.
+        const earlier = current.filter((message) => refused.has(message.id))
+        const rest = current.filter((message) => !ahead.includes(message) && !earlier.includes(message))
+        this.updateQueue(id, [...ahead, ...earlier, first, ...rest], !goOn)
+        if (goOn) {
+          // It never holds up what was sent after it: the next one that fits starts a session, which then takes this one.
+          this.refusedSizes.set(id, refused)
+          this.wokenWhileStarting.set(id, true)
+        } else {
           this.refusedSizes.delete(id)
-          return this.keepTooLarge(id, first, error)
+          this.failTooLarge(id, error)
         }
-        // It never holds up what was sent after it: the next one that fits starts a session, which then takes this one.
-        this.refusedSizes.set(id, refused)
-        this.updateQueue(id, [...others, first, ...current.filter((message) => !others.includes(message))])
-        this.wokenWhileStarting.set(id, true)
         return
       }
+      this.refusedSizes.delete(id)
       if (removed)
         this.updateQueue(
           id,
@@ -1013,6 +1021,10 @@ export class MessageDispatcher {
   /** A message no session could take waits first in the held queue, where it can be edited, and the thread says why. */
   private keepTooLarge(id: string, message: QueuedMessage, error: MessageTooLarge): void {
     this.updateQueue(id, [message, ...this.host.queued(id)], true)
+    this.failTooLarge(id, error)
+  }
+
+  private failTooLarge(id: string, error: MessageTooLarge): void {
     this.host.fail(id, new Error(`${error.message} It waits in the queue.`))
   }
 
