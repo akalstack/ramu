@@ -1345,3 +1345,78 @@ it('retries the failed job of a pipeline whose other jobs are still going, and l
     fake.done()
   }
 })
+
+it('lists whose turn a merge request is; a comment on its own is answered by whatever its author writes next', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-gitlab-answers-'))
+  execFileSync('git', ['init', '-q', '-b', 'search'], { cwd: dir })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@gitlab.com:a/b.git'], { cwd: dir })
+  vi.stubEnv('GLAB_CONFIG_DIR', '/nonexistent')
+  vi.stubEnv('GITLAB_HOST', 'gitlab.com')
+  vi.stubEnv('GITLAB_TOKEN', 'glpat-test')
+  const says = (id: number, username: string, minute: number, extra: object = {}) => ({
+    id,
+    body: 'Text',
+    author: { id: username.length, username },
+    created_at: `2026-01-02T00:0${minute}:00Z`,
+    ...extra,
+  })
+  const line = { resolvable: true, resolved: false }
+  const talk = { id: 'd1', notes: [says(1, 'bo', 1, line)] }
+  const discussions = [
+    talk,
+    { id: 'd2', individual_note: true, notes: [says(2, 'bo', 2)] },
+    { id: 'd3', individual_note: true, notes: [says(3, 'bo', 3, { system: true, body: 'requested changes' })] },
+  ]
+  const project = 'https://gitlab.com/api/v4/projects/a%2Fb'
+  const reply = (url: string): unknown => {
+    if (url === 'https://gitlab.com/api/v4/user') return { id: 3, username: 'ana' }
+    if (url.startsWith(`${project}/merge_requests?`))
+      return [
+        {
+          iid: 4,
+          title: 'Search',
+          web_url: 'https://gitlab.com/a/b/-/merge_requests/4',
+          state: 'opened',
+          target_branch: 'main',
+          source_branch: 'search',
+          source_project_id: 1,
+          target_project_id: 1,
+          author: { id: 3, username: 'ana' },
+          reviewers: [{ id: 2, username: 'bo' }],
+          updated_at: '2026-01-02T00:04:00Z',
+        },
+      ]
+    if (url.startsWith(`${project}/merge_requests/4/discussions`)) return discussions
+    if (url.startsWith(`${project}/merge_requests/4/reviewers`))
+      return [{ user: { id: 2, username: 'bo' }, state: 'requested_changes' }]
+    if (url.startsWith(`${project}/merge_requests/4/approvals`)) return { approved_by: [] }
+    if (url === `${project}/merge_requests/4`) return { detailed_merge_status: 'requested_changes' }
+    return []
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => new Response(JSON.stringify(reply(url)))),
+  )
+  try {
+    const read = async () => {
+      const list = await forgeAdapter('gitlab').listPullRequests(dir, { includeClosed: false })
+      return list.pullRequests[0]!
+    }
+    expect(await read()).toMatchObject({
+      reviewDecision: 'changes-requested',
+      openThreads: 1,
+      changesRequestedAt: Date.parse('2026-01-02T00:03:00Z'),
+      answers: { waiting: 2, on: [] },
+    })
+    talk.notes.push(says(5, 'ana', 5, line))
+    expect((await read()).answers).toEqual({
+      waiting: 0,
+      on: ['bo'],
+      repliedAt: Date.parse('2026-01-02T00:05:00Z'),
+    })
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

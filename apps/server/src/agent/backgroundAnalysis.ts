@@ -15,7 +15,15 @@ import {
   type CommitStyle,
   type ProviderCatalog,
 } from '@ramu/shared/types'
-import { settingsKey, accountKey, nextStep, peakFor, isOver } from '@ramu/shared/providers/routing'
+import {
+  settingsKey,
+  accountKey,
+  keepLogins,
+  nextStep,
+  peakFor,
+  isOver,
+  type ThreadLogins,
+} from '@ramu/shared/providers/routing'
 import { effectiveAutoResume } from '@ramu/shared/chat/providerWait'
 import type { QueryFn } from './types'
 import { InputQueue } from './inputQueue'
@@ -221,10 +229,16 @@ export class BackgroundAnalysis {
     let waited = 0
     // Titles and commit messages follow the same rule, quietly.
     let chosen = settings
+    // As for a thread: moving between providers comes back only to the login this work already used there.
+    let logins: ThreadLogins = {}
+    const moveTo = (next: AgentSettings) => {
+      logins = keepLogins(logins, { previous: chosen, settings: next, limitMove: true }, this.host.apiKeyLogins())
+      chosen = next
+    }
     try {
       const early = await this.host.route(settings)
       if (signal?.aborted) throw new Error('Background analysis stopped')
-      chosen = early ? this.host.withStep(settings, early.step) : settings
+      if (early) moveTo(this.host.withStep(settings, early.step))
       for (;;) {
         if (signal?.aborted) throw new Error('Background analysis stopped')
         tried.add(settingsKey(chosen, await this.host.catalog()))
@@ -374,7 +388,7 @@ export class BackgroundAnalysis {
           const switchAt = routing ? routing.prefs.fallback.switchAt : DEFAULT_FALLBACK_PREFERENCES.switchAt
           const account = routing ? this.host.otherAccount(chosen, routing, catalogs, switchAt, triedAccounts) : null
           if (account) {
-            chosen = { ...chosen, accountId: account }
+            moveTo({ ...chosen, accountId: account })
             continue
           }
           const step = settings.autoFallback
@@ -387,10 +401,11 @@ export class BackgroundAnalysis {
                 apiKeyLogins: this.host.apiKeyLogins(),
                 signedOut: this.host.signedOutLogins(),
                 from: chosen,
+                logins,
               })
             : null
           if (step) {
-            chosen = this.host.withStep(chosen, step)
+            moveTo(this.host.withStep(chosen, step))
             triedAccounts.clear()
             continue
           }

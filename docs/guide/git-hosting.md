@@ -16,7 +16,7 @@ Ramu uses your existing [GitHub CLI](https://cli.github.com) sign-in (`gh auth l
 The watch is what notices failing checks, new review comments, conflicts and merges. Start, move or stop it with **Watch in thread** on the pull request in **Changes** (on the phone, on the thread's pull request card). Two switches decide what the thread does with what the watch sees. Both are on by default, in **Settings → Git → Pull request watch** for every pull request and under **Watch in thread** for one.
 
 - **Fix checks until green:** on your own pull request, the thread fixes the failing checks, commits and pushes to the pull request's branch, never force-pushing or pushing to the base. It gets two fixes for the same check and five in all; then it stops and tells you what still fails. Checks that all finish green start the count again, and so does **Fix failing checks**. Your thread's access mode still applies to the push. While replies to reviewers wait for you to send, the fix is committed but not pushed.
-- **Address review comments:** the thread gets new comments as one round once the reviewer has been quiet for five minutes, changes and commits code, and drafts replies for you to send ([Review replies](#review-replies)). It is told not to push or post them. Ten rounds a day is the limit per pull request; **Address review comments** continues past it.
+- **Address review comments:** the thread gets new comments as one round once the reviewer has been quiet for five minutes, changes and commits code, and drafts replies for you to send ([Review replies](#review-replies)). It is told not to push or post them. Ten rounds a day is the limit per pull request; **Address review comments** continues past it. A comment you already answered, in Ramu or on the service, starts no round.
 
 Each switch shows where it stands: watching, fixing, waiting for green checks, or gave up. With a switch off, the watch still follows the pull request and shows its state but wakes no thread for that event. Conflicts, merge queue removals and the merge are still told, and you still get the **Checks failed** alert on your own pull request.
 
@@ -57,6 +57,8 @@ Opening a pull request shows its title, its [status](#pull-request-status), auth
 
 On the desktop, clicking a pull request link anywhere in Ramu opens it on this page, and tapping one in a thread on the phone opens its pull request view. **Settings → Browser → Pull request links** can open the service instead; right-click offers the other.
 
+A thread's own pull request opens beside its conversation instead, as a tab of the thread's panel: from its row in the thread summary, **Open PR** in the header, a link or chip to it in the thread, a review drafted on it, the row shown after creating it, and **Pull requests…** in its menu. Pressing it again goes to the same tab. **More actions → Open in Pull requests** in the tab shows it on the page. One whose repository the thread doesn't have opens on the page straight away.
+
 A thread is linked to the pull requests it works on. Right-click the thread and choose **Pull requests…** to link or remove one. Agents use `pull_request_link` and `pull_request_unlink`. A connected deploy platform such as Vercel or Netlify ([Deploying an app](deploy.md)) reports its preview as a check.
 
 #### Pull request status
@@ -69,9 +71,15 @@ Each pull request has one status, the same in the list, on its page and on the p
 | Amber: a person needs to act | **Review requested**, **Re-review requested**, **New commits**, new replies, **Replies ready**, **Changes requested**, conversations to resolve, **Behind its base branch** |
 | Green | **Ready to merge** |
 | Violet | **Merged** |
-| Grey: nothing for you to do | **Waiting on review**, **Waiting on author**, **Waiting on stack**, **Checks running**, **Agent working**, **In the merge queue**, **Blocked**, **Auto-merge on**, **Draft**, **Closed** |
+| Grey: nothing for you to do | **Waiting on review**, **Replied · waiting on** a reviewer, **Waiting on author**, **Waiting on stack**, **Checks running**, **Agent working**, **In the merge queue**, **Blocked**, **Auto-merge on**, **Draft**, **Closed** |
 
-An approved pull request of yours with open conversations is under **Yours to fix**, not **Ready to merge**; someone else's waits on its author. A pull request waiting on people says on whom, such as "needs 1 more approval from @payments-team" or "2 conversations to resolve", read from the service's own rules.
+An approved pull request of yours with conversations you haven't answered is under **Yours to fix**, not **Ready to merge**; someone else's waits on its author. A pull request waiting on people says on whom, such as "needs 1 more approval from @payments-team" or "2 conversations to resolve", read from the service's own rules.
+
+A review comment needs you until you have the last word in its conversation or it is resolved; what you wrote doesn't matter. Once every comment is answered, the pull request says **Replied · waiting on ana** and moves to **Waiting on others**, and its page still says when the requested changes hold the merge. It needs you again when a reviewer comments or asks for changes after that. A comment without a conversation of its own, such as a review's text on GitHub or a single comment on GitLab, is answered by anything you write on the pull request afterwards. A bot's comment counts only when it is on a line of code.
+
+**Address review comments** is offered while a comment needs you, and hands over only those left. For another round on answered comments, choose **More actions → Address review comments again**. On GitHub and Azure DevOps, **Ask to review again** then asks the reviewers you answered; GitLab and Bitbucket have no way to ask twice.
+
+Replies sent from Ramu count at once. Replies written on the service show with the next look at the pull request; on GitHub, when you open it or while a thread watches it.
 
 Actions on a pull request:
 

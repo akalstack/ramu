@@ -133,6 +133,9 @@ const UNDOABLE = new Set<PullRequestWrite['kind']>([
   'reviewers',
 ])
 
+/** Writes that can change whose turn a review thread is. */
+const ANSWERS = new Set<PullRequestWrite['kind']>(['comment', 'reply', 'replies', 'thread-status'])
+
 /** Sends one write to the service. Returns the id of a posted comment, so Undo can delete it, or a batch's ids. */
 export async function performWrite(
   cwd: string,
@@ -313,6 +316,9 @@ export class PullRequestWrites {
 
   /** Set by the server: a review went out from a thread, which then follows the author's answers. */
   reviewed: (sessionId: string, cwd: string, repoId: string, url: string, verdict?: ReviewVerdict) => void = () => {}
+
+  /** Set by the server: something was written in the conversations of the person's own pull request. */
+  answered: (repoId: string, cwd: string, url: string) => void = () => {}
 
   list(): PullRequestWriteCard[] {
     return this.workspace.getAppState<PullRequestWriteCard[]>(KEY, [])
@@ -695,6 +701,7 @@ export class PullRequestWrites {
     if (!chosen.length) return card
     await this.guard(taskId, cwd, 'Posting on this pull request')
     let latest = card
+    let answered = false
     for (const item of chosen) {
       const edit = edits.find((entry) => entry.itemId === item.id)
       const write = edit ? withBody(item.write, edit.body) : item.write
@@ -726,6 +733,7 @@ export class PullRequestWrites {
             UNDOABLE.has(write.kind) &&
             (postedId !== undefined || !['comment', 'reply', 'line-comment'].includes(write.kind)),
         })
+        if (card.role === 'author' && ANSWERS.has(write.kind)) answered = true
         if (write.kind === 'review' && card.role === 'reviewer')
           this.reviewed(card.sessionId, cwd, card.repoId, card.url, write.verdict)
       } catch (error) {
@@ -737,6 +745,7 @@ export class PullRequestWrites {
         })
       }
     }
+    if (answered) this.answered(card.repoId, cwd, card.url)
     return latest
   }
 

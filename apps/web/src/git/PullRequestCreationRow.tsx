@@ -10,7 +10,7 @@ import { errorText } from '../lib/errors'
 import { useWorkspace } from '../workspace/workspace'
 import { notifyError } from '../chat/Notifications'
 import { openCreatePullRequest } from './CreatePullRequestHost'
-import { showPullRequest } from './PullRequestsPage'
+import { openThreadPullRequest, threadPullRequest } from './openThreadPullRequest'
 
 /** Where a pull request being created will be: what the host is doing, why it could not, or where it now is. */
 export function PullRequestCreationRow({ creation }: { creation: PullRequestCreation }) {
@@ -22,6 +22,19 @@ export function PullRequestCreationRow({ creation }: { creation: PullRequestCrea
   const failed = creation.state === 'failed'
   const running = creation.state === 'running'
   const reason = failed ? errorText(creation.error) : (creation.setupError ?? null)
+  // The thread may not be linked to it yet, so what was just created says enough to open it.
+  const open = (url: string) =>
+    openThreadPullRequest(
+      ws,
+      creation.taskId,
+      threadPullRequest(ws.task(creation.taskId), url) ?? {
+        repoId: creation.number ? creation.repoId : '',
+        url,
+        number: creation.number ?? 0,
+        title: creation.input.title,
+        state: 'open',
+      },
+    )
   const dismiss = () => {
     setDismissing(true)
     invoke('forge.dismissPullRequestCreation', creation.id).catch((error: unknown) => {
@@ -54,7 +67,7 @@ export function PullRequestCreationRow({ creation }: { creation: PullRequestCrea
             </Button>
           </>
         ) : creation.url ? (
-          <Button size="xs" variant="secondary" onClick={() => showPullRequest(ws, creation.url!, false)}>
+          <Button size="xs" variant="secondary" onClick={() => open(creation.url!)}>
             {t('Open pull request')}
           </Button>
         ) : undefined

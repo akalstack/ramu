@@ -15,12 +15,16 @@ interface MoreActionHandlers {
   onClose: () => void
   /** An agent reviews it in a new thread. */
   onReview?: () => void
+  /** Hands the open conversations to an agent once more, though all are answered. */
+  onAddress?: () => void
   /** Marks a draft ready for review. */
   onReady?: () => void
   /** Merges the base branch in, or starts resolving the conflicts that would cause. */
   onUpdate?: () => void
   onRevert?: () => void
   onReopen?: () => void
+  /** Shows it on the Pull requests page, where it is not there already. */
+  onOpenPage?: () => void
 }
 
 const PEOPLE: [PullRequestPickerKind, string][] = [
@@ -50,6 +54,7 @@ export function moreActions({
     onSelect && when ? [{ key, label: t(label), onSelect }] : []
   const work = [
     ...entry('review', 'Review with agent', on.onReview, open),
+    ...entry('address', 'Address review comments again', on.onAddress, open),
     ...entry('ready', 'Ready for review', on.onReady, open && pr.draft),
     ...entry(
       'update',
@@ -66,7 +71,11 @@ export function moreActions({
     ...entry('reopen', 'Reopen', on.onReopen, pr.state === 'closed'),
   ]
   const people = PEOPLE.flatMap(([kind, label]) => entry(kind, label, () => on.onPeople(kind), open && has(kind)))
-  const page = [...entry('copy-link', 'Copy link', on.onCopyLink), ...entry('refresh', 'Refresh', on.onRefresh)]
+  const page = [
+    ...entry('open-page', 'Open in Pull requests', on.onOpenPage),
+    ...entry('copy-link', 'Copy link', on.onCopyLink),
+    ...entry('refresh', 'Refresh', on.onRefresh),
+  ]
   const close: MenuEntry[] = open
     ? [{ key: 'close', label: t('Close pull request'), danger: true, onSelect: on.onClose }]
     : []

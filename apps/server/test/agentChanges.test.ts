@@ -43,6 +43,31 @@ describe('agent.changes', () => {
     return { svc, id: session.id, record }
   }
 
+  it('lists how far each transcript is as the read itself says it, through edits and removed turns', async () => {
+    const { svc, id, record } = await start()
+    const handlers = registerAgentHandlers({ agents: svc } as unknown as HandlerContext)
+    const agrees = async () => {
+      const { cursor, lastSeq } = svc.listByTask().get('t')!.at(-1)!
+      const read = (await handlers['agent.changes']!.run(...([id, 0, 0, true, 0, 'later'] as never[]))) as {
+        cursor: number
+        lastSeq: number
+      }
+      expect({ cursor, lastSeq }).toEqual({ cursor: read.cursor, lastSeq: read.lastSeq })
+      return `${cursor}:${lastSeq}`
+    }
+    const marks = [await agrees()]
+    record({ kind: 'host-slept', from: 1, to: 2 } as AgentEvent)
+    marks.push(await agrees())
+    // Edited in place, as a card is: no new event, and still a change.
+    db.prepare(
+      'UPDATE agent_events SET rev = (SELECT MAX(rev) + 1 FROM agent_events WHERE session_id = ?1) WHERE session_id = ?1 AND seq = 1',
+    ).run(id)
+    marks.push(await agrees())
+    db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq = ?').run(id, Number(marks.at(-1)!.split(':')[1]))
+    marks.push(await agrees())
+    expect(new Set(marks).size).toBe(marks.length)
+  })
+
   it("gives each of a tool's pictures only when asked for it, and never another's after a rewind", async () => {
     const { svc, id, record } = await start()
     const picture = (letter: string) => letter.repeat(20_000)

@@ -3,17 +3,20 @@ import { Button } from '@/components/desktop-button'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
+import { openThreadPullRequestAt } from '../../../git/openThreadPullRequest'
 import { showPullRequest } from '../../../git/PullRequestsPage'
 
 /**
  * Where the agent drafted a review of a pull request, or replies to its review: the drafts are checked and sent from the
- * pull request's page, so the thread keeps one row that opens it.
+ * pull request's view, so the thread keeps one row that opens it.
  */
 export function ReviewDraftCard({
+  taskId,
   url,
   number,
   drafts,
 }: {
+  taskId?: string
   url: string
   number: number
   drafts: 'review' | 'replies'
@@ -30,7 +33,11 @@ export function ReviewDraftCard({
       note={t('Open the pull request to check and send it')}
       ongoing
       actions={
-        <Button variant="secondary" size="xs" onClick={() => showPullRequest(ws, url, false)}>
+        <Button
+          variant="secondary"
+          size="xs"
+          onClick={() => (taskId ? openThreadPullRequestAt(ws, taskId, url) : showPullRequest(ws, url, false))}
+        >
           {t('Open')}
         </Button>
       }

@@ -325,6 +325,7 @@ beforeEach(async () => {
       sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
     }),
     queued: (id: string) => waiting.get(id) ?? [],
+    pausedMessages: () => null,
     all: () => [...sessions.values()],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,

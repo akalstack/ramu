@@ -13,7 +13,7 @@ import type { AgentService } from '../agent'
 export interface NativeSubagentsHost
   extends
     Pick<SessionRecorder, 'record'>,
-    Pick<FallbackRouter, 'policyOf' | 'routing' | 'withStep' | 'otherAccount' | 'freshAccountUsage'>,
+    Pick<FallbackRouter, 'policyOf' | 'routing' | 'withStep' | 'otherAccount' | 'freshAccountUsage' | 'loginsOf'>,
     Pick<FallbackRouterHost, 'apiKeyLogins' | 'signedOutLogins'>,
     Pick<SessionStore, 'events' | 'get'>,
     Pick<AgentTasks, 'updateTask'> {
@@ -70,6 +70,7 @@ export class NativeSubagents {
             apiKeyLogins: this.host.apiKeyLogins(),
             signedOut: this.host.signedOutLogins(),
             from: settings,
+            logins: this.host.loginsOf(id),
           })
       if (!step) return
       const lines = this.host

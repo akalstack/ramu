@@ -33,6 +33,7 @@ import { queryInvokerFor } from '../../git/hostQuery'
 import { BrandIcon } from '@/components/brand-icon'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES, pullRequestWaitingLine } from '@ramu/shared/pullRequests'
+import { repliedText, reviewTurn } from '@ramu/shared/pullRequestAnswers'
 import { WatchSwitches } from './WatchSwitches'
 import { useFoldChoice } from '../../lib/folds'
 
@@ -218,6 +219,12 @@ export function PullRequestSection({
     }
   }
 
+  // The list's word on the review; the branch's own read of the pull request has no conversations.
+  const review = watchQuery.data?.review
+  const reviewDecision = pr?.reviewDecision ?? review?.reviewDecision ?? null
+  const turn = pr?.state === 'open' ? reviewTurn({ openThreads: null, ...review, reviewDecision }) : null
+  const canAddress = !!turn?.canAddress
+  const replied = turn?.waitingOn && reviewDecision !== 'approved' ? repliedText(turn.waitingOn) : null
   const failing = !!pr?.checks.some((check) => check.state === 'failure')
   const open = choice ?? false
   // Checks the service refused or failed to send are said as such, never as "No checks".
@@ -325,8 +332,17 @@ export function PullRequestSection({
               {pr.reviewDecision === 'approved' && (
                 <span className="flex-none text-caption text-ok">{t('Approved')}</span>
               )}
-              {pr.reviewDecision === 'changes-requested' && (
-                <span className="flex-none text-caption text-need">{t('Changes requested')}</span>
+              {replied ? (
+                <span
+                  className="min-w-0 truncate text-caption text-muted-foreground"
+                  title={t(replied.label, replied.values)}
+                >
+                  {t(replied.label, replied.values)}
+                </span>
+              ) : (
+                pr.reviewDecision === 'changes-requested' && (
+                  <span className="flex-none text-caption text-need">{t('Changes requested')}</span>
+                )
               )}
               {pr.checks.length ? (
                 <span
@@ -359,7 +375,7 @@ export function PullRequestSection({
                 <Wrench size={13} />
               </Button>
             )}
-            {!open && pr.reviewDecision === 'changes-requested' && (
+            {!open && canAddress && (
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -392,7 +408,7 @@ export function PullRequestSection({
                   {t('Waiting: {0}', { 0: pullRequestWaitingLine(waiting, t) })}
                 </p>
               )}
-              <div className="flex flex-wrap gap-1.5 [&_button]:flex-1 [&_button]:justify-center [&_button]:whitespace-nowrap">
+              <div className="flex flex-wrap gap-1.5 empty:hidden [&_button]:flex-1 [&_button]:justify-center [&_button]:whitespace-nowrap">
                 {failing && (
                   <Button
                     variant="secondary"
@@ -405,16 +421,18 @@ export function PullRequestSection({
                     {starting === 'checks' ? t('Starting…') : t('Fix failing checks')}
                   </Button>
                 )}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="bg-raised hover:bg-hover small"
-                  disabled={!!starting}
-                  onClick={() => void handOff('reviews')}
-                >
-                  <MessageSquare size={13} />
-                  {starting === 'reviews' ? t('Starting…') : t('Address review comments')}
-                </Button>
+                {canAddress && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="bg-raised hover:bg-hover small"
+                    disabled={!!starting}
+                    onClick={() => void handOff('reviews')}
+                  >
+                    <MessageSquare size={13} />
+                    {starting === 'reviews' ? t('Starting…') : t('Address review comments')}
+                  </Button>
+                )}
               </div>
               {watchQuery.data && (
                 <div className="flex flex-col gap-1.5">

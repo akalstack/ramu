@@ -38,6 +38,7 @@ import {
   triedKeys,
   rowKey,
   accountKey,
+  keepLogins,
   peakFor,
   planRoute,
   readingCounts,
@@ -45,6 +46,7 @@ import {
   type NoFallbackReason,
   type RouteDecision,
   type RouteContext,
+  type ThreadLogins,
 } from '@ramu/shared/providers/routing'
 import { RESUME_ON_CHOICE, WAIT_ON_CHOICE, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { connectionsUsed } from '../connectors/mcp/sessionTools'
@@ -100,6 +102,9 @@ const refusedChange = (error: unknown) =>
   !(error instanceof Error && /^Provider switch (cancelled|already in progress)$/.test(error.message))
 
 const startMoveKey = (taskId: string) => `start-move:${taskId}`
+const loginsKey = (sessionId: string) => `thread-logins:${sessionId}`
+
+type SettingsEvent = Extract<AgentEvent, { kind: 'settings' }>
 
 /** Usage-limit fallback and account/model routing: where a chat or sub-agent should run, and moving it there. */
 export class FallbackRouter {
@@ -119,6 +124,75 @@ export class FallbackRouter {
 
   /** Chats that already had their one quiet retry of a low-confidence limit match since their last message. */
   readonly lowConfidenceRetried = new Set<string>()
+
+  /**
+   * The subscription login this thread uses on each provider, for fallback to return to. A provider it has not used
+   * takes the login of the thread that started it, so a helper or started thread reaches no second subscription either.
+   */
+  loginsOf(id: string): ThreadLogins {
+    return this.sessionLogins(id, new Set())
+  }
+
+  /** `loginsOf` for a thread that may not have a session yet. */
+  private taskLogins(taskId: string | undefined): ThreadLogins {
+    if (!taskId) return {}
+    const main = this.db
+      .prepare(
+        'SELECT id FROM agent_sessions WHERE task_id = ? AND parent_session_id IS NULL ORDER BY created_at DESC LIMIT 1',
+      )
+      .get(taskId) as { id: string } | undefined
+    return main ? this.loginsOf(main.id) : this.starterLogins(taskId, new Set())
+  }
+
+  private sessionLogins(id: string, seen: Set<string>): ThreadLogins {
+    const row = this.db.prepare('SELECT task_id, parent_session_id FROM agent_sessions WHERE id = ?').get(id) as
+      { task_id: string; parent_session_id: string | null } | undefined
+    if (!row || seen.has(id)) return {}
+    seen.add(id)
+    const inherited = row.parent_session_id
+      ? this.sessionLogins(row.parent_session_id, seen)
+      : this.starterLogins(row.task_id, seen)
+    const { settings } = this.host.get(id)
+    return { ...inherited, ...keepLogins(this.keptLogins(id), { settings }, this.host.apiKeyLogins()) }
+  }
+
+  private starterLogins(taskId: string, seen: Set<string>): ThreadLogins {
+    const link = this.db.prepare('SELECT source_session_id FROM thread_links WHERE target_task_id = ?').get(taskId) as
+      { source_session_id: string | null } | undefined
+    return link?.source_session_id ? this.sessionLogins(link.source_session_id, seen) : {}
+  }
+
+  /** The thread's own record; one from before it was kept is read from the settings changes in its transcript. */
+  private keptLogins(id: string): ThreadLogins {
+    const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(loginsKey(id)) as
+      { value: string } | undefined
+    if (row) return JSON.parse(row.value) as ThreadLogins
+    const apiKeys = this.host.apiKeyLogins()
+    return this.host
+      .eventsOfKinds(id, ['settings'])
+      .reduce<ThreadLogins>(
+        (logins, event) => (event.kind === 'settings' && !event.agentId ? keepLogins(logins, event, apiKeys) : logins),
+        {},
+      )
+  }
+
+  private saveLogins(id: string, logins: ThreadLogins): void {
+    this.db
+      .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(loginsKey(id), JSON.stringify(logins))
+  }
+
+  /** Keeps what the transcript says about logins before a rewind or a cleared conversation removes it. */
+  keepLoginRecord(id: string): void {
+    this.saveLogins(id, this.keptLogins(id))
+  }
+
+  /** Records a change of provider, model or login, keeping where fallback may take the thread back. */
+  private recordMove(id: string, event: SettingsEvent): void {
+    const logins = keepLogins(this.keptLogins(id), event, this.host.apiKeyLogins())
+    this.saveLogins(id, logins)
+    this.host.record(id, event)
+  }
 
   /** Providers proven incompatible on this host, skipped as automatic destinations. */
   private blockedProviders(): Promise<ReadonlySet<AgentProvider>> {
@@ -396,7 +470,7 @@ export class FallbackRouter {
       this.db
         .prepare('UPDATE agent_sessions SET provider = ?, settings = ?, provider_session_id = ? WHERE id = ?')
         .run(settings.provider, JSON.stringify(settings), resume, id)
-      this.host.record(id, {
+      this.recordMove(id, {
         kind: 'settings',
         settings,
         reason:
@@ -508,7 +582,7 @@ export class FallbackRouter {
     const wait = this.host.providerWait(id)
     if (!wait || wait.cause === 'network') return next
     const tried = { attempted: this.attempted.get(id), attemptedAccounts: this.attemptedAccounts.get(id) }
-    const context = { ...this.knownContext(routing, catalogs), ...tried }
+    const context = { ...this.knownContext(routing, catalogs), ...tried, logins: this.loginsOf(id) }
     const choice = limitChoice(s.settings, this.startOrder(catalogs, routing.prefs, s.taskId), context)
     const noFallback =
       next.state === 'switch'
@@ -542,6 +616,7 @@ export class FallbackRouter {
       now: Date.now(),
       attemptedAccounts: this.attemptedAccounts.get(id),
       blocked: await this.blockedProviders(),
+      logins: this.loginsOf(id),
     })
     if (!decision) {
       const back =
@@ -713,6 +788,7 @@ export class FallbackRouter {
       ...this.knownContext(routing, catalogs),
       attempted: id ? this.attempted.get(id) : undefined,
       attemptedAccounts: id ? this.attemptedAccounts.get(id) : undefined,
+      logins: id ? this.loginsOf(id) : this.taskLogins(taskId),
     })
   }
 
@@ -768,7 +844,7 @@ export class FallbackRouter {
     // Every window that is full holds it, so the last one to reset does.
     const last = [...hit].sort((a, b) => (b.resetsAt ?? Infinity) - (a.resetsAt ?? Infinity))[0]
     const order = this.limitOrder(catalogs, routing.prefs, taskId, begun)
-    const known = this.knownContext(routing, catalogs)
+    const known = { ...this.knownContext(routing, catalogs), logins: this.taskLogins(taskId) }
     const to = limitChoice(settings, order.rows, known, prefer)
     const noFallback = soon
       ? null
@@ -831,13 +907,14 @@ export class FallbackRouter {
       catalogs,
       switchAt: routing.prefs.fallback.switchAt,
       blocked: await this.blockedProviders(),
+      logins: this.taskLogins(taskId),
     })
   }
 
   /** Explains a switch made before a chat started. */
   noteRoute(id: string, from: AgentSettings, to: AgentSettings, { reason, peak }: RouteDecision): void {
     this.keepStartMove(this.host.get(id).taskId, from, to, peak)
-    this.host.record(id, {
+    this.recordMove(id, {
       kind: 'settings',
       settings: to,
       reason: `${reason} — continuing ${from.provider === to.provider && from.accountId !== to.accountId ? `on ${this.loginWord(to.provider, false)}` : `with ${providerName(to.provider)}`}`,
@@ -892,6 +969,7 @@ export class FallbackRouter {
       now: Date.now(),
       attemptedAccounts: this.attemptedAccounts.get(id),
       blocked: await this.blockedProviders(),
+      logins: this.loginsOf(id),
     })
     const hold = this.holds.get(id)
     if (!decision && !hold && s.settings.autoFallback) {
@@ -1101,7 +1179,7 @@ export class FallbackRouter {
         this.db
           .prepare('UPDATE agent_sessions SET settings = ?, provider_session_id = ? WHERE id = ?')
           .run(JSON.stringify(accountSettings), accountPlan.resume, id)
-        this.host.record(id, {
+        this.recordMove(id, {
           kind: 'settings',
           settings: accountSettings,
           reason: `${providerName(s.provider)} usage limit reached on ${this.loginWord(s.provider, true)} — continuing on ${this.loginWord(s.provider, false)}`,
@@ -1135,6 +1213,7 @@ export class FallbackRouter {
           apiKeyLogins: this.host.apiKeyLogins(),
           signedOut: this.host.signedOutLogins(),
           from: s.settings,
+          logins: this.loginsOf(id),
         })
       // A conversation that does not fit another provider's handoff budget is never sent truncated: skip that model, and
       // if nothing else is left, hold the thread at the limit with the reason.
@@ -1198,7 +1277,7 @@ export class FallbackRouter {
       this.db
         .prepare('UPDATE agent_sessions SET provider = ?, settings = ?, provider_session_id = ? WHERE id = ?')
         .run(step.provider, JSON.stringify(settings), resume, id)
-      this.host.record(id, {
+      this.recordMove(id, {
         kind: 'settings',
         settings,
         reason: `${providerName(s.provider)} usage limit reached${peak ? ` (${limitReason(s.provider, peak).replace(`${providerName(s.provider)}'s `, '')})` : ''} — continuing ${same && s.settings.model === step.model ? `on ${this.loginWord(s.provider, false)}` : `with ${providerName(step.provider)}${same ? ` on ${step.model}` : ''}`}`,

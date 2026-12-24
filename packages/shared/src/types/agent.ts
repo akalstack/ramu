@@ -497,6 +497,14 @@ export interface QueuedWait {
   on?: string
 }
 
+/** Why a thread's messages are paused: the person stopped it, it is marked done, or a message could not be sent. */
+export interface PausedMessages {
+  messages: number
+  why: 'stopped' | 'done' | 'held'
+  /** When the person stopped it. */
+  stoppedAt?: number
+}
+
 export interface QueuedMessage {
   id: string
   text: string
@@ -666,6 +674,8 @@ type AgentEventBody =
   | { kind: 'thread-room-started'; taskId: string; title: string }
   /** Another subagent or helper of this thread was refused: the host or the plan is short, so one runs at a time. */
   | { kind: 'subagent-held'; why: import('../subagents').SubagentHold }
+  /** Saved variables holding a Claude sign-in token are held back from agents; said once, naming them. */
+  | { kind: 'claude-token-held'; names: string[] }
   /**
    * A question a thread this one started asks the person, shown here as well so they can answer it from either place;
    * the answer goes to that thread (`sessionId`). The newest one per request is current: `open` is false once the
@@ -717,7 +727,11 @@ type AgentEventBody =
       kind: 'queue'
       messages: QueuedMessage[]
       paused?: boolean
+      /** When the person's Stop paused it; absent when something else did. */
+      stoppedAt?: number
     }
+  /** The thread that started this one resumed its paused messages, when the person asked it to. */
+  | { kind: 'queue-resumed'; by: { taskId: string; title: string } }
   | {
       kind: 'user'
       text: string

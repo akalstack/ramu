@@ -2439,6 +2439,10 @@ const followReview = (sessionId: string, cwd: string, repoId: string, url: strin
 }
 pullRequestWrites.reviewed = followReview
 pullRequestDrafts.reviewed = followReview
+// The author answered from Ramu: every row of the pull request says so now, not at the next look.
+pullRequestDrafts.answered = (repoId, url, threads, author) =>
+  pullRequestIndex.sawThreads(repoId, url, threads, Date.now(), author)
+pullRequestWrites.answered = (repoId, cwd, url) => void pullRequestIndex.rereadThreads(repoId, cwd, url)
 const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
@@ -3236,6 +3240,7 @@ const historyTrim = new HistoryTrim(db, {
   },
   learningOff: () => learning.preferences().learning === 'off',
   removeAttachment: (id) => attachmentStore.remove(id),
+  removingMessages: (sessionId) => agents.keepLoginRecord(sessionId),
   rewound: (sessionId) => agents.historyTrimmed(sessionId),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),

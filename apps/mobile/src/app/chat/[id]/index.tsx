@@ -2796,6 +2796,7 @@ function ChatView({
                               ...queueing.filter((item) => item.mode !== 'steer').map(outboxAsQueued),
                             ]}
                             queuePaused={chat.queuePaused}
+                            queueStopped={chat.queueStopped}
                             onResumeQueue={
                               chat.sessionId
                                 ? () =>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { threadNeedsAuthor } from '@ramu/shared/pullRequestAnswers'
 import {
   mergeOptionsOf,
   parseBranchRules,
@@ -352,5 +353,64 @@ describe('GitHub review threads', () => {
     expect(threads[2]!.comments[0]!.body).toBe('Rename')
     // A resolved thread can still be reopened by someone GitHub lets unresolve it.
     expect(threads[1]).toMatchObject({ resolved: true, resolvable: true })
+  })
+
+  it('takes a review’s own text as answered by whatever the author wrote after it, and an approval as asking nothing', () => {
+    const review = (id: string, state: string, minute: number) => ({
+      id,
+      state,
+      body: 'Text',
+      author: author('ana'),
+      authorAssociation: 'MEMBER',
+      createdAt: `2026-11-01T00:0${minute}:00Z`,
+    })
+    const read = (spoke: number | null) =>
+      parseReviewThreads({
+        id: 'PR1',
+        author: { login: 'Me' },
+        reviewRequests: { nodes: [] },
+        reviewThreads: { nodes: [] },
+        reviews: { nodes: [review('R1', 'CHANGES_REQUESTED', 2), review('R2', 'APPROVED', 5)] },
+        timelineItems: {
+          nodes: spoke
+            ? [
+                {
+                  __typename: 'IssueComment',
+                  id: 'I1',
+                  author: { login: 'me' },
+                  body: 'Done',
+                  createdAt: `2026-11-01T00:0${spoke}:00Z`,
+                },
+              ]
+            : [],
+        },
+      } as unknown as Parameters<typeof parseReviewThreads>[0])
+    const waiting = (threads: ReturnType<typeof read>) => threads.map((thread) => threadNeedsAuthor(thread, 'Me'))
+    expect(waiting(read(null))).toEqual([true, false])
+    expect(waiting(read(1))).toEqual([true, false])
+    expect(waiting(read(3))).toEqual([false, false])
+  })
+
+  it('says when changes were asked for and when someone else last reviewed, for answers read before', () => {
+    const review = (state: string, login: string, hour: number) => ({
+      state,
+      submittedAt: `2026-11-01T0${hour}:00:00Z`,
+      author: { login },
+    })
+    const listed = parseListPullRequest(
+      raw({
+        reviewDecision: 'CHANGES_REQUESTED',
+        latestOpinionatedReviews: { nodes: [review('CHANGES_REQUESTED', 'ana', 1), review('APPROVED', 'bo', 5)] },
+        recentReviews: {
+          nodes: [review('COMMENTED', 'ana', 3), review('COMMENTED', 'me', 4), review('APPROVED', 'bo', 5)],
+        },
+      }),
+      'me',
+      new Set(),
+    )
+    expect(listed).toMatchObject({
+      changesRequestedAt: Date.parse('2026-11-01T01:00:00Z'),
+      lastReviewAt: Date.parse('2026-11-01T03:00:00Z'),
+    })
   })
 })

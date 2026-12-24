@@ -30,6 +30,7 @@ import type {
   AgentSessionInfo,
   AgentSettings,
   Attachment,
+  PausedMessages,
   AgentProvider,
   ProviderCatalog,
   McpConnection,
@@ -54,7 +55,7 @@ import { MessageDispatcher } from './agent/messageDispatcher'
 import { GoalManager } from './agent/goalManager'
 import { nativeGoalDriver } from './agent/nativeFeatures'
 import { ProviderWaits } from './agent/providerWait'
-import { WRITING_STATES } from './agent/constants'
+import { STOP_MARK, WRITING_STATES, type StopMark } from './agent/constants'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { UserRequests } from './agent/userRequests'
 import { CatalogService } from './agent/catalogService'
@@ -181,6 +182,8 @@ export class AgentService {
   scratchpad: ((taskId: string) => string) | undefined
   /** What the agent is told once the thread's scratchpad is at its cap, or null while it has room. */
   scratchpadFull: ((taskId: string) => Promise<string | null>) | undefined
+  /** Names of saved Claude tokens to tell the person about, once. */
+  takeHeldClaudeTokens: (() => string[]) | undefined
   /** A note added to each message a chat's agent gets, such as the open work it started; set by the host. */
   turnNote: ((session: AgentSessionInfo) => string | null) | undefined
   /** A person's command the host handles instead of the agent, such as `/clear`; set by the host, absent in tests. */
@@ -349,6 +352,7 @@ export class AgentService {
       onEvent: (...a) => this.onEvent(...a),
       orderOf: (...a) => parts.router.orderOf(...a),
       otherAccount: (...a) => parts.router.otherAccount(...a),
+      loginsOf: (...a) => parts.router.loginsOf(...a),
       freshAccountUsage: (...a) => parts.router.freshAccountUsage(...a),
       pauseQueue: (...a) => parts.dispatcher.pauseQueue(...a),
       planSwitch: (...a) => parts.process.planSwitch(...a),
@@ -392,6 +396,8 @@ export class AgentService {
       questionStatus: (...a) => parts.requests.questionStatus(...a),
       queuePaused: (...a) => parts.store.queuePaused(...a),
       stoppedByPerson: (id: string) => this.stoppedByPerson(id),
+      stopMark: (id: string) => this.stopMark(id),
+      markStop: (id: string, mark: StopMark | null) => this.markStop(id, mark),
       threadArchived: (...a) => parts.store.threadArchived(...a),
       queued: (...a) => parts.store.queued(...a),
       threadDone: (...a) => parts.store.threadDone(...a),
@@ -447,6 +453,7 @@ export class AgentService {
       turnNote: () => this.turnNote,
       scratchpad: () => this.scratchpad,
       scratchpadFull: () => this.scratchpadFull,
+      takeHeldClaudeTokens: () => this.takeHeldClaudeTokens?.() ?? [],
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       subagentGate: () => this.subagents,
       commandQueue: () => this.commandQueue,
@@ -1125,7 +1132,33 @@ export class AgentService {
   }
 
   /** Whether the session rests after a turn the person stopped, which the thread lists show as stopped, not finished. */
+  private stopMark(sessionId: string): StopMark | null {
+    const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(`${STOP_MARK}${sessionId}`) as
+      { value: string } | undefined
+    return row ? (JSON.parse(row.value) as StopMark) : null
+  }
+
+  private markStop(sessionId: string, mark: StopMark | null): void {
+    if (mark)
+      this.db
+        .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
+        .run(`${STOP_MARK}${sessionId}`, JSON.stringify(mark))
+    else this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${STOP_MARK}${sessionId}`)
+  }
+
+  /** A thread's paused messages and why, or null when nothing of its is held. */
+  pausedMessages(sessionId: string): PausedMessages | null {
+    const queue = this.parts.store.latestEvent(sessionId, 'queue')
+    if (!queue?.paused || !queue.messages.length) return null
+    const messages = queue.messages.length
+    if (this.parts.store.threadDone(sessionId)) return { messages, why: 'done' }
+    const stoppedAt = queue.stoppedAt ?? (this.stoppedByPerson(sessionId) ? 0 : undefined)
+    return stoppedAt === undefined ? { messages, why: 'held' } : { messages, why: 'stopped', stoppedAt }
+  }
+
   stoppedByPerson(sessionId: string): boolean {
+    const mark = this.stopMark(sessionId)
+    if (mark) return !mark.resumed
     // A Stop that closed the agent's process leaves no result saying so, only the state.
     const result = this.parts.store.latestEvent(sessionId, 'result')
     return this.get(sessionId).state === 'stopped' || (!!result && reportedStop(result))
@@ -1710,6 +1743,7 @@ export class AgentService {
     const event = row ? (JSON.parse(row.event) as AgentEvent) : null
     if (event?.kind !== 'user' || event.agentId) throw new Error('That message is no longer in this thread.')
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.db.exec('BEGIN')
     try {
       this.parts.store.rowsRemoved(id)
@@ -1904,6 +1938,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.db.exec('BEGIN')
     try {
       this.parts.store.rowsRemoved(id)
@@ -1920,6 +1955,8 @@ export class AgentService {
     bodiesOf(this.db)?.move(id, archiveId)
     this.onRewound?.(id, 1)
     if (queued.length) this.updateQueue(id, queued, paused)
+    // Clearing is not a Stop: it leaves no hold of its own behind.
+    if (!paused) this.markStop(id, null)
   }
 
   /**
@@ -1932,6 +1969,7 @@ export class AgentService {
     const queued = this.queued(id)
     const paused = this.queuePaused(id)
     await this.stopAndWait(id)
+    this.parts.router.keepLoginRecord(id)
     this.parts.store.rowsRemoved(id)
     const unused = deleteConversation(this.db, id)
     this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
@@ -1939,6 +1977,10 @@ export class AgentService {
     this.onRewound?.(id, 1)
     if (queued.length) this.updateQueue(id, queued, paused)
     return unused
+  }
+
+  keepLoginRecord(...args: Parameters<FallbackRouter['keepLoginRecord']>) {
+    this.parts.router.keepLoginRecord(...args)
   }
 
   /** Old rows of a session were deleted or cut down (see historyTrim.ts): caches and devices read it again. */

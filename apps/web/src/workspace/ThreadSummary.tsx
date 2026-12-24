@@ -20,7 +20,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { useViewOnly } from '../composer/useViewOnly'
 import { CommitPushButton } from '../git/CommitPushButton'
 import { ChecksChip, StateBadge } from '../git/PullRequestIcon'
-import { showPullRequest } from '../git/PullRequestsPage'
+import { openThreadPullRequest } from '../git/openThreadPullRequest'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
 import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
@@ -271,7 +271,7 @@ function BranchName({ branch, title }: { branch: string; title: string }) {
   )
 }
 
-/** The thread's pull request with its status; it opens the pull request. */
+/** The thread's pull request with its status; it opens the pull request beside the conversation. */
 function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: TaskPullRequest }) {
   useLanguage()
   const ws = useWorkspace()
@@ -288,7 +288,7 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
       icon={<GitPullRequest aria-hidden="true" />}
       onClick={() => {
         setSummaryPane(false)
-        showPullRequest(ws, pullRequest.url, false)
+        openThreadPullRequest(ws, taskId, pullRequest)
       }}
       value={
         <span className="inline-flex flex-none items-center gap-1.5">

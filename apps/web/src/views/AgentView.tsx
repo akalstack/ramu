@@ -259,6 +259,7 @@ export const AgentView = memo(function AgentView({
     liveText,
     queued,
     queuePaused,
+    queueStopped,
     hydrating,
     catchingUp,
     seeded,
@@ -2018,6 +2019,7 @@ export const AgentView = memo(function AgentView({
                               readOnly={viewOnly}
                               pending={trayPending}
                               paused={queuePaused}
+                              stopped={queueStopped}
                               hostName={hostName}
                               hostOffline={hostOffline}
                               busyAgent={busyAgent}
