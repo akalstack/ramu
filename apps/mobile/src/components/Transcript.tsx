@@ -26,6 +26,8 @@ import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
+import { FindRow, FindStep, useFindTarget, type FindTarget, type ReportFind } from './FindTarget'
+import { holdsOccurrence } from '../runtime/findPlace'
 import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
@@ -736,6 +738,9 @@ interface RowProps {
   found?: number
   /** The words that led here. A message highlights them in place; the whole row lights up only when it cannot. */
   mark?: readonly string[]
+  /** Set on the row a find is on. */
+  target?: FindTarget
+  report: ReportFind
 }
 
 /**
@@ -754,6 +759,8 @@ export const TranscriptListRow = memo(function TranscriptListRow({
   visibility,
   found,
   mark,
+  target,
+  report,
 }: RowProps) {
   const visible = useSyncExternalStore(visibility.subscribe, () => visibility.has(item.id))
   const meta = useMemo(
@@ -769,9 +776,12 @@ export const TranscriptListRow = memo(function TranscriptListRow({
   return (
     <Arrive animate={fresh}>
       <InteractiveVisibility.Provider value={visible}>
-        <TextMarkContext.Provider value={inText ? mark! : null}>
-          <Glow pulse={inText ? null : (found ?? null)} delay={350}>
-            <TranscriptItemView item={item} chat={chat} meta={meta} />
+        <TextMarkContext.Provider value={inText || target ? (mark ?? null) : null}>
+          {/* A find washes what it cannot mark itself; only a quote's jump lights the row. */}
+          <Glow pulse={inText || target ? null : (found ?? null)} delay={350}>
+            <FindRow target={target} report={report}>
+              <TranscriptItemView item={item} chat={chat} meta={meta} />
+            </FindRow>
           </Glow>
         </TextMarkContext.Provider>
       </InteractiveVisibility.Provider>
@@ -791,6 +801,8 @@ function sameRow(previous: RowProps, next: RowProps): boolean {
     previous.visibility === next.visibility &&
     previous.found === next.found &&
     previous.mark === next.mark &&
+    previous.target === next.target &&
+    previous.report === next.report &&
     sameRowChat(previous.chat, next.chat, next.item.kind)
   )
 }
@@ -814,7 +826,9 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
     <ChatReferences chat={chat}>
       {meta?.date ? <ChatDateLabel date={meta.date} /> : null}
       <GalleryItem.Provider value={item.id}>
-        <TranscriptBlock item={item} chat={chat} meta={meta} />
+        <FindStep item={item.id}>
+          <TranscriptBlock item={item} chat={chat} meta={meta} />
+        </FindStep>
       </GalleryItem.Provider>
     </ChatReferences>
   )
@@ -1958,10 +1972,16 @@ function LongMessage({
 }) {
   const preview = useMemo(() => messagePreview(text), [text])
   const marks = useContext(TextMarkContext)
+  const target = useFindTarget()
   // Words a find or quote led to past the preview show the whole message, or they would be highlighted out of sight.
   const reveal = useMemo(
-    () => Boolean(preview && marks?.length && markSource(preview, marks) === null),
-    [preview, marks],
+    () =>
+      Boolean(
+        preview &&
+        marks?.length &&
+        (target ? !holdsOccurrence(preview, target.query, target.nth) : markSource(preview, marks) === null),
+      ),
+    [preview, marks, target],
   )
   if (!preview) return <Markdown text={text} />
   return (
@@ -2074,20 +2094,17 @@ function ToolGroup({
       {!open && live ? <LiveLine thought={lastThoughtLine} /> : null}
       <Collapse open={open}>
         <View style={{ gap: space.xs }}>
-          {item.entries.map((entry, index) =>
-            entry.kind === 'thinking' ? (
-              <ThinkingRow
-                key={entry.id}
-                id={entry.id}
-                text={entry.text}
-                live={live && index === item.entries.length - 1}
-              />
-            ) : entry.kind === 'note' ? (
-              <CommandNote key={entry.id} command={entry.command!} repeats={entry.repeats} chat={chat} />
-            ) : (
-              <ToolRow key={entry.id} item={entry} chatId={chat.id} />
-            ),
-          )}
+          {item.entries.map((entry, index) => (
+            <FindStep key={entry.id} item={entry.id}>
+              {entry.kind === 'thinking' ? (
+                <ThinkingRow id={entry.id} text={entry.text} live={live && index === item.entries.length - 1} />
+              ) : entry.kind === 'note' ? (
+                <CommandNote command={entry.command!} repeats={entry.repeats} chat={chat} />
+              ) : (
+                <ToolRow item={entry} chatId={chat.id} />
+              )}
+            </FindStep>
+          ))}
         </View>
       </Collapse>
     </View>
