@@ -9,7 +9,14 @@ import {
 } from '../src/providers/fallbackRows'
 import type { FallbackRowState, NoFallbackReason } from '../src/providers/routing'
 import { translate } from '../src/i18n'
-import { accountKey, nextStep, planRoute } from '../src/providers/routing'
+import {
+  accountKey,
+  fallbackRowState,
+  keepLogins,
+  nextStep,
+  planRoute,
+  type ThreadLogins,
+} from '../src/providers/routing'
 import { commonSettings, type SettingSchema, type SettingsSnapshot } from '../src/settingsCompatibility'
 import type { FallbackStep, ProviderCatalog, UsageReading } from '../src/types'
 
@@ -162,5 +169,50 @@ describe('the words for a limit no fallback takes over from', () => {
     expect(say({ state: 'off' })).toBe('Login off, skipped')
     expect(say({ state: 'subscription' })).toBe('Skipped at a limit')
     expect(say({ state: 'unavailable' })).toBe('Not available on this host, skipped')
+  })
+})
+
+describe('the logins a thread used', () => {
+  const keys = new Set([accountKey('claude-code', 'key')])
+  const on = (provider: 'claude-code' | 'codex', accountId: string) => ({ provider, accountId })
+  const back = (logins: ThreadLogins, extra: object = {}) => ({
+    ...context([]),
+    from: { provider: 'codex' as const },
+    logins,
+    ...extra,
+  })
+
+  it('keeps the first one seen, replaced by the person’s choice and never by a limit', () => {
+    let kept = keepLogins(
+      {},
+      { previous: on('claude-code', 'sub'), settings: on('codex', 'default'), limitMove: true },
+      keys,
+    )
+    expect(kept).toEqual({ 'claude-code': 'sub', codex: 'default' })
+    kept = keepLogins(
+      kept,
+      { previous: on('codex', 'default'), settings: on('claude-code', 'key'), limitMove: true },
+      keys,
+    )
+    expect(kept['claude-code']).toBe('sub')
+    kept = keepLogins(kept, { previous: on('claude-code', 'key'), settings: on('claude-code', 'default') }, keys)
+    expect(kept['claude-code']).toBe('default')
+  })
+
+  it('brings a row without a login, or naming one, back only to that login', () => {
+    const logins = { 'claude-code': 'sub' }
+    expect(nextStep([row('a')], back(logins))?.accountId).toBe('sub')
+    expect(nextStep([row('a', 'default')], back(logins))).toBeNull()
+    expect(nextStep([row('a', 'sub')], back(logins))?.accountId).toBe('sub')
+  })
+
+  it('says why when that login is at its limit, off or signed out', () => {
+    const usage = [limited('sub')]
+    const at = back({ 'claude-code': 'sub' }, { usage, accounts: { configuration, usage }, apiKeyLogins: new Set() })
+    expect(fallbackRowState(row('a'), at).state).toBe('limited')
+    const removed = back({ 'claude-code': 'gone' }, { apiKeyLogins: new Set() })
+    expect(fallbackRowState(row('a'), removed).state).toBe('subscription')
+    const out = back({ 'claude-code': 'sub' }, { apiKeyLogins: new Set(), signedOut: new Set(['claude-code:sub']) })
+    expect(fallbackRowState(row('a'), out).state).toBe('signed-out')
   })
 })

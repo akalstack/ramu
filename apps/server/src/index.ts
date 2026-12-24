@@ -3236,6 +3236,7 @@ const historyTrim = new HistoryTrim(db, {
   },
   learningOff: () => learning.preferences().learning === 'off',
   removeAttachment: (id) => attachmentStore.remove(id),
+  removingMessages: (sessionId) => agents.keepLoginRecord(sessionId),
   rewound: (sessionId) => agents.historyTrimmed(sessionId),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),

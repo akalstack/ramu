@@ -49,7 +49,7 @@ export type ProviderConfiguration = Partial<
       binary: string
       accounts?: ProviderAccount[]
       accountId?: string
-      /** Account IDs, `default` included, in the order they are tried: the first enabled one is used first. */
+      /** Account IDs, `default` included, in the order the person arranged: new threads start on the first enabled one. */
       accountOrder?: string[]
       /** Off stops the default (system) login from being used. At least one login stays on. Absent means on. */
       defaultAccountEnabled?: boolean
@@ -116,10 +116,9 @@ export const connectedCount = (
   ).length
 
 /**
- * Accounts a chat may run on, in the order they are tried. The order the person arranged (`accountOrder`) decides; logins
- * missing from it follow in the order they were added, with the default login ahead of them. Without an arrangement the
- * selected account goes first. Disabled accounts are skipped, so when the active account reaches its limit a chat
- * continues on the next enabled one.
+ * The enabled logins of a provider, in order. The order the person arranged (`accountOrder`) decides; logins missing from
+ * it follow in the order they were added, with the default login ahead of them. Without an arrangement the selected
+ * account goes first. The order alone moves nothing at a limit: see `nextAccount`.
  */
 export function providerAccountOrder(config: ProviderConfiguration | undefined, provider: AgentProvider): string[] {
   const entry = config?.[provider]
