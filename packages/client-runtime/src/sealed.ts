@@ -16,10 +16,9 @@ import {
   type HealthResponse,
 } from '@ramu/contracts'
 import {
-  inflateFrame,
   isSealKey,
+  messageJoiner,
   onOwnNetwork,
-  SEALED_DEFLATE,
   SEALED_PATH,
   sealedDevice,
   type SealedChannel,
@@ -89,18 +88,25 @@ function open(
   let opened = false
   let answered = false
   let failed: string | undefined
+  /** Set once this side ends the connection. A phone still hands over what arrives until the close is through. */
+  let over = false
+  const end = () => {
+    over = true
+    socket.close()
+  }
   const socket = device.sockets(sealed, {
     onopen: () => {
       opened = true
       socket.send(exchange.hello)
     },
     onbytes: (bytes) => {
+      if (over) return
       let frame: { kind: number; payload: Uint8Array }
       let answer: Answer | null = null
       try {
         if (!channel) {
           channel = exchange.finish(bytes)
-          socket.send(channel.seal(encode(JSON.stringify({ ...asked, inflate: true }))))
+          socket.send(channel.seal(encode(JSON.stringify({ ...asked, inflate: true, parts: true }))))
           return
         }
         frame = channel.open(bytes)
@@ -108,7 +114,7 @@ function open(
       } catch {
         // Not the host this device knows, or something changed on the way.
         failed = 'ESEALED'
-        socket.close()
+        end()
         return
       }
       try {
@@ -117,7 +123,7 @@ function open(
         handlers.answer(answer)
       } catch {
         // The app failed on a frame: this connection ends, as any lost one does, and nothing calls it tampering.
-        socket.close()
+        end()
       }
     },
     onclose: (info) => handlers.closed(failed ? { code: failed } : info, opened && !channel && !failed),
@@ -126,7 +132,7 @@ function open(
     send: (text: string) => {
       if (channel) socket.send(channel.seal(encode(text)))
     },
-    close: () => socket.close(),
+    close: end,
   }
 }
 
@@ -236,6 +242,7 @@ function connect(
 export function sealedSocketFactory(hostKey: string, device: SealedDevice): SocketFactory {
   return (url, headers, handlers) => {
     let status: number | undefined
+    const join = messageJoiner(MAX_REQUEST_BYTES)
     const socket = connect(
       url,
       hostKey,
@@ -248,13 +255,14 @@ export function sealedSocketFactory(hostKey: string, device: SealedDevice): Sock
           socket.close()
         },
         frame: (kind, payload) => {
-          let text: string
+          let text: string | null
           try {
-            text = decode(kind === SEALED_DEFLATE ? inflateFrame(payload, MAX_REQUEST_BYTES) : payload)
+            const message = join(kind, payload)
+            text = message && decode(message)
           } catch {
             return socket.close()
           }
-          handlers.onmessage(text)
+          if (text !== null) handlers.onmessage(text)
         },
         closed: (info) => handlers.onclose(status ? { status } : info),
       },

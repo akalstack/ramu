@@ -51,6 +51,15 @@ describe.each([1, 2] as const)('a channel sealed to a host key, version %i', (ve
     expect(() => reflected.device.open(reflected.device.seal(bytes('mine')))).toThrow()
   })
 
+  it('stays closed after a refused frame, so no frame can be taken out from between the others', () => {
+    const { device, host } = open(version)
+    const [first, second, third] = ['do ', 'not ', 'delete it'].map((part) => host.seal(bytes(part)))
+    expect(text(device.open(first!).payload)).toBe('do ')
+    expect(() => device.open(flip(second!, 0))).toThrow()
+    expect(() => device.open(second!)).toThrow('over')
+    expect(() => device.open(third!)).toThrow('over')
+  })
+
   it('refuses a hello it does not understand', () => {
     expect(() => sealedHost(random(32), new Uint8Array(33), random)).toThrow('Unsupported')
     expect(() => sealedHost(random(32), new Uint8Array(5), random)).toThrow('Unsupported')

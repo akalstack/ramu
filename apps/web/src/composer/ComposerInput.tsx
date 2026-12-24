@@ -95,7 +95,7 @@ export function selectComposerInput(root: HTMLElement, start: number, end = star
   selection?.addRange(range)
 }
 
-/** The fade at the box's edges while text is scrolled out past them, as set in chat.css. */
+/** The fade at the box's edges while text is scrolled out past them, as set in ui.css. */
 const EDGE_FADE = 12
 
 /** Scrolls the box so a line stands clear of its edges and of the fade there. */
@@ -472,7 +472,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
   return (
     <>
       <div
-        className="scroll-fade-y scroll-py-3"
+        className="scroll-fade-y"
         {...props}
         ref={root}
         data-composer-input=""

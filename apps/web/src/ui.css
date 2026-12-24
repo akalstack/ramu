@@ -5,6 +5,19 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @source "./";
+/* Every scroll fade (`scroll-fade-y` and its siblings) is short, less than a line of text, and grows with the distance
+   scrolled, so nothing fades until something has left the view. What the keyboard, a caret or `scrollIntoView` brings to
+   an edge stops clear of the fade; a scroller with its own `scroll-p*` keeps it.
+   The reveal is the distance the keyframes in motion.css run over. */
+@layer base {
+  :root {
+    --scroll-fade-size: 12px;
+    --scroll-fade-reveal: 100000px;
+  }
+  .scroll-fade-y {
+    scroll-padding-block: var(--scroll-fade-size);
+  }
+}
 @theme inline {
   /* Tailwind's pulse, on the shared period and curve (styles.css). */
   --animate-pulse: pulse var(--pulse-period) ease-in-out infinite;

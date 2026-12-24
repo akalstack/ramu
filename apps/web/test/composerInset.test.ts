@@ -97,7 +97,7 @@ it('keeps the room for the message box equal to its height as it grows and shrin
 })
 
 it('reads that one length for the fade and the scroll padding of a conversation, and lets presses through beside the box', () => {
-  expect(TRANSCRIPT_VIEWPORT_CLASS).toContain('scroll-pb-[var(--composer-inset,_0px)]')
+  expect(TRANSCRIPT_VIEWPORT_CLASS).toContain('scroll-pb-[calc(var(--composer-inset,_0px)_+_16px)]')
   expect(TRANSCRIPT_VIEWPORT_CLASS).toMatch(/--scroll-fade-mask:[^\]]*var\(--composer-inset/)
   // A sub-agent's conversation has no message box over it.
   expect(PANEL_TRANSCRIPT_CLASS).not.toContain('--composer-inset')
