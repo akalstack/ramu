@@ -118,6 +118,18 @@ function LiveOutput({
     if (pre.current) follow.follow(pre.current)
   }, [follow, read.output])
   const notice = commandReadNotice(read, running, !offline)
+  const text = (className: string) => (
+    <pre
+      ref={pre}
+      tabIndex={0}
+      aria-label={t('Output')}
+      onScroll={({ currentTarget }) => follow.scrolled(currentTarget)}
+      onWheel={({ currentTarget, deltaY }) => follow.wheel(currentTarget, deltaY)}
+      className={`m-0 overflow-auto scroll-fade-y whitespace-pre-wrap break-words font-mono text-caption text-muted-foreground ${className}`}
+    >
+      {read.output || t(running ? 'No output to show yet.' : 'No output')}
+    </pre>
+  )
   return (
     <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : inTool ? 'pt-2.5' : 'space-y-1'}>
       <span className={`text-caption font-medium text-muted-foreground ${inTool ? 'block px-3' : ''}`}>
@@ -136,22 +148,17 @@ function LiveOutput({
           )}
         </div>
       )}
-      {read.output !== null && (
-        <pre
-          ref={pre}
-          tabIndex={0}
-          aria-label={t('Output')}
-          onScroll={({ currentTarget }) => follow.scrolled(currentTarget)}
-          onWheel={({ currentTarget, deltaY }) => follow.wheel(currentTarget, deltaY)}
-          className={
-            inTool
-              ? 'tool-output m-0 max-h-[260px] overflow-auto scroll-fade-y whitespace-pre-wrap break-words p-[6px_12px_10px] font-mono text-caption text-muted-foreground'
-              : `m-0 ${fill ? 'min-h-24 flex-1' : 'max-h-80'} overflow-auto scroll-fade-y whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-muted-foreground`
-          }
-        >
-          {read.output || t(running ? 'No output to show yet.' : 'No output')}
-        </pre>
-      )}
+      {read.output !== null &&
+        (inTool ? (
+          text('tool-output max-h-[260px] p-[6px_12px_10px]')
+        ) : (
+          // The fill is on the box around the text, so its edges stay whole where the text fades.
+          <div
+            className={`flex flex-col overflow-hidden rounded-(--radius-s) bg-(--code-bg) ${fill ? 'min-h-24 flex-1' : 'max-h-80'}`}
+          >
+            {text('min-h-0 flex-1 p-[8px_12px]')}
+          </div>
+        ))}
     </div>
   )
 }

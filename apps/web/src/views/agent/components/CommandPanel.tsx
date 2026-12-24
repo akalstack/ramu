@@ -74,13 +74,15 @@ export function CommandPanel({
         )}
         <div className="flex flex-none flex-col gap-1">
           <span className="text-caption font-medium text-muted-foreground">{t('Input')}</span>
-          <pre
-            tabIndex={0}
-            aria-label={t('Input')}
-            className="m-0 max-h-40 overflow-auto scroll-fade-y whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-muted-foreground"
-          >
-            {input}
-          </pre>
+          <div className="overflow-hidden rounded-(--radius-s) bg-(--code-bg)">
+            <pre
+              tabIndex={0}
+              aria-label={t('Input')}
+              className="m-0 max-h-40 overflow-auto scroll-fade-y whitespace-pre-wrap break-words p-[8px_12px] font-mono text-caption text-muted-foreground"
+            >
+              {input}
+            </pre>
+          </div>
         </div>
         {terminal ? (
           <TerminalOutput termId={terminal.id} running={running} fill />
