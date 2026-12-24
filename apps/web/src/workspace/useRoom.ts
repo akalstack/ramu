@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useHandler } from '../lib/steadyProps'
-import { besideRoom, DIVIDER, hasRoom, type PanelContent } from './panelWidth'
+import { hasRoom, sidebarWidth, type PanelContent } from './paneSizes'
 
 /**
  * Whether the element `ref` is put on is at least `limit` wide, with some slack before it changes back (`hasRoom`).
@@ -43,24 +43,27 @@ export function useRoom(limit: number) {
 }
 
 /**
- * Whether the sidebar folds so that the chat and an open panel (`content`, null while none is beside the chat) both
- * fit. Judged as the panel opens and the window resizes, not while the sidebar itself is dragged.
+ * The sidebar's width in this window and whether it folds, so that the chat and an open panel (`content`, null while
+ * none is beside the chat) both fit. It renders only when the answer changes.
  */
-export function useSidebarGivesRoom(content: PanelContent | null, sidebarWidth: number): boolean {
-  const judge = (had?: boolean) =>
-    content === null || hasRoom(had, window.innerWidth - DIVIDER - sidebarWidth, besideRoom(content))
-  const [state, setState] = useState(() => ({ content, fits: judge() }))
-  const current = state.content === content ? state : { content, fits: judge() }
-  if (current !== state) setState(current)
+export function useSidebarRoom(content: PanelContent | null, chosen: number | null) {
+  const judge = (had?: boolean) => sidebarWidth(window.innerWidth, content, chosen, had)
+  const [state, setState] = useState(() => ({ content, chosen, ...judge() }))
+  let current = state
+  if (state.content !== content || state.chosen !== chosen) {
+    // Opening a panel judges afresh; a new width of the sidebar's own does not fold it.
+    current = { content, chosen, ...judge(state.content === content ? state.fits : undefined) }
+    setState(current)
+  }
   const onResize = useHandler(() =>
     setState((was) => {
-      const fits = judge(was.fits)
-      return fits === was.fits ? was : { content, fits }
+      const next = judge(was.fits)
+      return next.fits === was.fits && next.width === was.width && next.max === was.max ? was : { ...was, ...next }
     }),
   )
   useEffect(() => {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [onResize])
-  return !current.fits
+  return current
 }

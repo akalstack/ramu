@@ -24,7 +24,7 @@ import { DiffBinaryView } from '../git/DiffBinary'
 import { ChevronDown, ChevronUp, FileText } from '@/icons'
 import { DIFF_STEP_KEYS, useDiffSteps, type DiffStep } from '../git/diffSteps'
 import { formatKeys } from '../commands'
-import { SIDE_BY_SIDE_ROOM } from '../workspace/panelWidth'
+import { SIDE_BY_SIDE_ROOM } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
 
 type DiffViewDesc = Extract<ViewDescriptor, { kind: 'diff' }>

@@ -27,7 +27,7 @@ import { ChangesHeader, type ScopeChoice } from './ChangesHeader'
 import { CommitList } from './CommitList'
 import { ConflictSection } from './ConflictSection'
 import { RepositoryPicker } from './RepositoryPicker'
-import { SIDE_BY_SIDE_ROOM } from '../workspace/panelWidth'
+import { SIDE_BY_SIDE_ROOM } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
 import { useChangesGit } from './useChangesGit'
 import {

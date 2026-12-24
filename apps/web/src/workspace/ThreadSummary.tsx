@@ -27,6 +27,7 @@ import { openSourceControl, openSources } from './panelOpen'
 import { FoldRow, Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
+import { listCss } from './paneSizes'
 import { setSummaryPane, useSummaryPane } from './summaryPane'
 import { useWorkspace } from './workspace'
 
@@ -129,9 +130,10 @@ export function SummaryPane({
     <aside
       ref={pane}
       className={cn(
-        'summary-pane flex h-full w-[calc(324px+var(--title-bar-icon-inset))] flex-none flex-col items-stretch min-h-0 pt-2 pr-(--title-bar-icon-inset) pb-2',
+        'summary-pane flex h-full flex-none flex-col items-stretch min-h-0 pt-2 pr-(--title-bar-icon-inset) pb-2',
         overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
       )}
+      style={{ width: listCss('summary') }}
       aria-label={t('Thread summary')}
     >
       <div

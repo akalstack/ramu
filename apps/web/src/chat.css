@@ -784,19 +784,10 @@ button.chat-activity-row:hover {
 
 /* While the thread summary floats over the chat's right edge (see TaskPane), the transcript's scroller spans the whole
    width, so its scrollbar sits at the window's edge, and everything else in the chat keeps clear of the card by the
-   same amount, which leaves the reading column and the message box where they were when the card had its own column. */
-.task-pane[data-summary-overlay] {
-  --summary-inset: calc(324px + var(--title-bar-icon-inset));
-}
+   same amount (`--summary-inset`, which TaskPane sets while both have room). */
 .task-pane[data-summary-overlay] .agent-view > :not(.agent-split),
 .task-pane[data-summary-overlay] .agent-main > :not(.transcript-frame) {
   margin-right: var(--summary-inset);
-}
-/* Too narrow for the card beside a readable column: TaskPane leaves it out and the chat keeps the whole width. */
-@media (max-width: 900px) {
-  .task-pane[data-summary-overlay] {
-    --summary-inset: 0px;
-  }
 }
 
 /* The chat's title bar floats over the top of a transcript (see TaskPane); anything else in the column starts below it. */

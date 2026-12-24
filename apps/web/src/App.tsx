@@ -15,7 +15,7 @@ import { BackgroundActivity } from './chat/BackgroundActivity'
 import { AppUpdateButton } from './settings/AppUpdates'
 import { animatePanelChange, cancelPanelMotion } from './workspace/panelMotion'
 import { errorText } from './lib/errors'
-import { useSidebarWidth } from './workspace/panelLayout'
+import { resetPanelLayouts, usePanelWidth, useSidebarWidth } from './workspace/panelLayout'
 import { createPortal, flushSync } from 'react-dom'
 import { useChatHeaderSlot } from './workspace/chatHeaderSlot'
 import { t, useLanguage } from './i18n'
@@ -91,7 +91,7 @@ import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/share
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
 import { LiveView } from './liveView/LiveView'
-import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, type Task } from '@ramu/shared/types'
+import { AUTO_PROJECT, NO_PROJECT, type Task } from '@ramu/shared/types'
 import { CustomizePage, IssuesPage, PagesPage, SettingsPanel, UsageDialog } from './deferredViews'
 import { UsageMeter } from './settings/Usage'
 import { filteredHost } from './sidebar/threadFilters'
@@ -134,8 +134,8 @@ import {
 } from './workspace/workspace'
 import { EMPTY_TASK_UI, NEW_CHAT, NEW_CHAT_EVENT, panelTabs } from './workspace/workspaceModel'
 import { useChatHidden, useThreadAsked } from './workspace/layoutPrefs'
-import { panelContent } from './workspace/panelWidth'
-import { useSidebarGivesRoom } from './workspace/useRoom'
+import { listRange, panelContent } from './workspace/paneSizes'
+import { useSidebarRoom } from './workspace/useRoom'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
 const NARROW_WINDOW = 900
@@ -248,10 +248,10 @@ function Shell() {
   useEscapeLeavesThread(threadFillsPane, () => navHistory.backOr(() => ws.showSection('projects', null)))
   const { preferences } = useAppSettings()
   // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
-  const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
+  const [chosenSidebar, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
   // In a narrow window the sidebar folds away and its toggle brings it back over the same space.
   const narrowWindow = useNarrowWindow()
-  // With the panel open it does so as soon as the chat and the panel do not both fit beside it.
+  // With the panel open it narrows first, and folds as soon as the chat and the panel do not both fit beside it.
   const shownWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : ''
   const [chatHidden] = useChatHidden(shownWorkspace)
   const threadAsked = useThreadAsked(shownWorkspace)
@@ -263,11 +263,12 @@ function Shell() {
     // A project shown on its files alone has no chat to make room for.
     (!isWorkspaceCtx(ui.activeTaskId) || !!ws.composing) &&
     ws.workspaceVisible(ui.activeTaskId)
-  const givesRoom = useSidebarGivesRoom(
+  const sidebarRoom = useSidebarRoom(
     panelBeside ? panelContent(panelTabs(ws.taskUi[shownWorkspace] ?? EMPTY_TASK_UI)) : null,
-    sidebarWidth,
+    chosenSidebar,
   )
-  const narrow = narrowWindow || givesRoom
+  const sidebarWidth = sidebarRoom.width
+  const narrow = narrowWindow || !sidebarRoom.fits
   const [narrowOpen, setNarrowOpen] = useState(false)
   const sidebarCollapsed = narrow ? !narrowOpen : sidebarHidden
   const narrowRef = useRef(narrow)
@@ -352,13 +353,7 @@ function Shell() {
     else slideOut(surface, { axis: 'x', distance: -expandedWidth }, () => flushSync(() => setSidebarDrawn(false)))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarCollapsed] by design; the values it reads beyond these are current as of that run
   }, [sidebarCollapsed])
-  // Settings → reset layout sizes (and any other change of the saved width) applies to the live panel.
-  useEffect(() => {
-    const panel = sidebarPanel.current
-    if (panel && !panel.isCollapsed() && Math.abs(panel.getSize().inPixels - sidebarWidth) > 1)
-      panel.resize(sidebarWidth)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarWidth] by design; the values it reads beyond these are current as of that run
-  }, [sidebarWidth])
+  usePanelWidth(sidebarPanel, sidebarWidth, !sidebarCollapsed)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance')
   const [settingsTarget, setSettingsTarget] = useState<string | undefined>()
   const [settingsHost, setSettingsHost] = useState<string | undefined>()
@@ -554,6 +549,10 @@ function Shell() {
           hostId: shownHost,
           openPalette: setPalette,
           toggleSidebar,
+          resetPaneSizes: () => {
+            ws.resetLayoutSizes()
+            resetPanelLayouts()
+          },
           addProject: () => void addProject.add(),
           createRoutine: () => {
             setCreateRoutineRequested(true)
@@ -969,18 +968,16 @@ function Shell() {
               groupResizeBehavior="preserve-pixel-size"
               collapsible
               collapsedSize={0}
-              minSize={SIDEBAR_WIDTH_RANGE[0]}
-              maxSize={SIDEBAR_WIDTH_RANGE[1]}
+              minSize={listRange('sidebar').min}
+              maxSize={sidebarRoom.max}
               defaultSize={sidebarWidth}
               onResize={onSidebarResize}
             />
             {!sidebarCollapsed && (
               <ResizableHandle
                 aria-label={t('Resize sidebar')}
-                onDoubleClick={() => {
-                  sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
-                  setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
-                }}
+                // Back to the automatic width.
+                onDoubleClick={() => setSidebarWidth(null)}
               />
             )}
             <ResizablePanel id="main" minSize={360}>

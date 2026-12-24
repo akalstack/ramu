@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
+import { listCss } from '../workspace/paneSizes'
 
 /**
  * A page's list with the chosen item beside it. Until something is chosen the list takes the whole page, so an empty
@@ -27,9 +28,10 @@ export function ListDetail({
         aria-label={label}
         className={cn(
           'flex min-h-0 min-w-0 flex-col',
-          open ? 'w-[min(560px,46%)] min-w-[320px] flex-none border-r border-(--line)' : 'flex-1',
+          open ? 'flex-none border-r border-(--line)' : 'flex-1',
           listClassName,
         )}
+        style={open ? { width: listCss('items') } : undefined}
       >
         {list}
       </section>
