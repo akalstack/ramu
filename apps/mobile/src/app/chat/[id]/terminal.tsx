@@ -19,7 +19,7 @@ export default function ChatTerminal() {
     const hostId = id.slice(0, Math.max(0, id.indexOf(':')))
     return { status: s.computers.find((computer) => computer.id === hostId)?.status, read: s.threadReads?.[hostId] }
   })
-  const lookup = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
+  const { lookup } = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
   if (!chat?.taskId) {
     const missing = missingThread(listedOn.status, listedOn.read, lookup)
     return (

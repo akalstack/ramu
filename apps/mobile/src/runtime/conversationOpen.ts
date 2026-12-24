@@ -1,52 +1,100 @@
-import { conversationLoad, type ConversationLoad } from '@ramu/shared/chat/conversationLoad'
+import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import type { ComputerStatus } from './types'
 
 /** A host that is not online and not being connected to cannot answer; a chat on it says so instead of loading. */
 const away = (status: ComputerStatus | undefined) => status !== 'online' && status !== 'connecting'
 
 /**
- * What an open thread shows in place of its rows. `openReady` is the session whose opening read has settled; until it
- * is this one, the thread is loading. Rows the phone holds always show at once.
+ * How long a thread may say it is loading before it says the host has not answered, with Retry. A read that answers
+ * later still opens the thread by itself.
  */
-export function openThreadLoad({
-  held,
+export const OPEN_LIMIT_MS = 20_000
+
+/** What the thread screen draws: its rows, what stands in for a thread not started yet, or one of the stated states. */
+type ThreadViewState = 'rows' | 'start' | 'loading' | 'empty' | 'offline' | 'error'
+
+export interface ThreadView {
+  state: ThreadViewState
+  /**
+   * Whether `state` is drawn over the list rather than in it: the list keeps its rows invisible until it has laid them
+   * out at their end, so until then something else has to be on screen.
+   */
+  over: boolean
+}
+
+/**
+ * The one rule for what an open thread shows. Every state draws something: a thread is never a bare background. Rows
+ * this phone holds show as soon as the list can draw them, without waiting for the host; the read behind them only
+ * adds to them.
+ */
+export function threadView({
+  rows,
+  rowsVisible,
+  start,
+  starting,
   sessionId,
   openReady,
+  transcriptRead,
   status,
   error,
+  late,
 }: {
-  held: boolean
+  /** The list has rows to draw. Held items are not enough: they can all fold away or be hidden. */
+  rows: boolean
+  /** The list has laid its rows out and shows them. */
+  rowsVisible: boolean
+  /** The thread waits to start and shows its first message in place of rows. */
+  start: boolean
+  /** Its agent is about to run, so having no rows yet does not make it an empty thread. */
+  starting: boolean
   sessionId: string | null | undefined
+  /** The session whose opening read has ended. */
   openReady: string | null
+  /** A read of this transcript has arrived. A read that was cut short ends too, and says nothing about the thread. */
+  transcriptRead: boolean
   status: ComputerStatus | undefined
   error: string | null
-}): ConversationLoad {
-  return conversationLoad({
-    shown: held,
-    loading: !!sessionId && openReady !== sessionId,
+  /** The thread has been loading for `OPEN_LIMIT_MS`. */
+  late: boolean
+}): ThreadView {
+  if (rows) return rowsVisible ? { state: 'rows', over: false } : { state: late ? 'error' : 'loading', over: true }
+  if (start) return { state: 'start', over: false }
+  const load = conversationLoad({
+    shown: false,
+    loading: !!sessionId && (openReady !== sessionId || !transcriptRead),
     connecting: status === 'connecting',
     offline: away(status),
     error: !!error,
   })
+  if (load === 'loading') return late ? { state: 'error', over: false } : { state: 'loading', over: true }
+  if (load === 'empty' && starting && !late) return { state: 'loading', over: true }
+  return { state: load === 'ready' ? 'empty' : load, over: false }
 }
+
+/** What the phone knows of a thread it asked the host for by itself. */
+export type ThreadLookup = 'reading' | 'deleted' | 'failed' | null
 
 /**
  * A thread the phone does not hold: still loading while its host is connecting, its list has not been read or the
  * thread itself is being read from the host (an archived thread or an old finished one, which the list leaves out), away
- * while the host is, and deleted only once the host has said it has no such thread.
+ * while the host is, failed once that read did or took too long, and deleted only once the host has said it has no such
+ * thread.
  */
 export function missingThread(
   status: ComputerStatus | undefined,
   read: string | undefined,
-  lookup: 'reading' | 'deleted' | null = null,
+  lookup: ThreadLookup = null,
+  late = false,
 ) {
   // A host this phone is not paired with: nothing here can say what became of the thread.
   if (!status) return 'missing' as const
-  if (status === 'connecting' || (status === 'online' && !read)) return 'loading' as const
+  const loading = late ? ('error' as const) : ('loading' as const)
+  if (status === 'connecting' || (status === 'online' && !read)) return loading
   if (away(status)) return 'offline' as const
   if (lookup === 'deleted') return 'deleted' as const
+  if (lookup === 'failed') return 'error' as const
   // Not asked yet, or being asked: either way, not known to be gone.
-  return 'loading' as const
+  return loading
 }
 
 /** Whether the host should be asked for a thread the phone does not hold: it is reachable and its list was read. */
