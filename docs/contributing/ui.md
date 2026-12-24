@@ -55,6 +55,13 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
   - `ToolbarButton` is a quiet action in a header or toolbar (Import, Templates, Customize), and `RefreshButton` reads a list again, with when it was last read in the same button.
   - `DetailHeader` in `DETAIL_COLUMN_CLASS` tops a chosen item: where it lives and its actions in one row, then its title, then where it stands. The item's main action sits below, beside what it acts on.
 - A host is named by `components/host-picker.tsx`: `HostPicker` where another host can be chosen, which turns into the plain `HostLabel` when there is no choice. A page leaves both out when the person has one host.
+- Hosts that are offline take one quiet line above a list, however many there are, never a card or a line each: `OfflineHostsLine` (`components/offline-hosts.tsx` on the desktop, `components/OfflineHosts.tsx` on the phone).
+  - `offlineNotice` in `packages/shared/src/offlineHosts.ts` words it for both apps, and `useAwayHosts` says which hosts count, so a short reconnect never shows it.
+  - It opens to each host, when this page was last read from it and **Try again**; whatever else needs explaining goes there, once.
+  - Rows last read from an offline host stay where they were with a muted title and `OfflineMark`. Never dim a row with opacity: its text must stay readable.
+  - When nothing at all is saved, the page's empty state says so instead (`useOfflineEmpty`).
+  - The line keeps its room while every host answers, so the list never moves. Notices above it are only for what the person can act on, such as an expired sign-in or a failed read.
+  - A message about one thing on one host, such as an open thread, says so in its own place.
 - The speech bubbles icon (`MessagesSquare`) starts or opens a thread. The arrow-out icon (`ExternalLink`, `ServiceLink`) only marks what leaves Ramu.
 - Base UI triggers use `render`, not `asChild`. Dialogs use `onOpenChange(open, details)`.
 - `ui.css` maps colors and type to tokens and `styles.css` holds shared sizing. Tailwind preflight is off because Monaco and xterm style themselves.

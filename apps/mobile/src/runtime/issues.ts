@@ -66,10 +66,14 @@ export function useHostIssues(state: IssueListState) {
     }
   }, [read])
   const onlineHosts = online.split(',').filter(Boolean)
-  const lists = store.computers.flatMap((pc): { host: string; list: IssueList; stale: boolean }[] => {
-    const list = issues.get(pc.id, state)
-    return list ? [{ host: pc.id, list, stale: !onlineHosts.includes(pc.id) }] : []
-  })
+  const lists = store.computers.flatMap(
+    (pc): { host: string; list: IssueList; stale: boolean; at: number | null }[] => {
+      const list = issues.get(pc.id, state)
+      return list
+        ? [{ host: pc.id, list, stale: !onlineHosts.includes(pc.id), at: issues.savedAt(pc.id, state) ?? null }]
+        : []
+    },
+  )
   const limit = issueListLimit(ISSUE_LIMIT, pages.get(state) ?? 1)
   return {
     lists,

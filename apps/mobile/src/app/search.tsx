@@ -15,6 +15,8 @@ import { settingsHref } from '../runtime/settingsModel'
 import { font, space, useTheme } from '../theme'
 import { Marked } from '../components/Marked'
 import { ListSearch } from '../components/ListSearch'
+import { OfflineHostsLine } from '../components/OfflineHosts'
+import { useAwayHosts } from '../runtime/awayHosts'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { useSay, useT } from '../i18n'
@@ -71,6 +73,14 @@ export default function SearchScreen() {
     }, []),
   )
   const multi = store.computers.length > 1
+  const offline = {
+    hosts: store.computers,
+    away: useAwayHosts(store.computers),
+    saved: (id: string) =>
+      store.chats.some((chat) => chat.computerId === id)
+        ? { at: store.computers.find((pc) => pc.id === id)?.lastSeen || null }
+        : null,
+  }
   const label = (computerId: string, projectId: string) =>
     [
       projectId === STANDALONE
@@ -454,6 +464,16 @@ export default function SearchScreen() {
                 accessibilityLabel={say('Include archived')}
               />
             </Row>
+            {q.length >= 2 ? (
+              <>
+                <View style={{ height: space.xs }} />
+                <OfflineHostsLine
+                  {...offline}
+                  floating
+                  note={say('What was said in its threads can’t be searched until then.')}
+                />
+              </>
+            ) : null}
           </>
         }
         ListEmptyComponent={

@@ -97,6 +97,7 @@ import * as phoneScale from '../src/theme/scale.ts'
 import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
 const threadGroups = appModule('runtime/threadGroups')
+const offlineHosts = sharedModule('offlineHosts')
 const transcriptFolds = appModule('runtime/openFolds')
 
 const require = createRequire(import.meta.url)
@@ -167,6 +168,19 @@ const helperModules = {
   '@ramu/shared/providers/providers': providerNames,
   '@ramu/shared/search/matchWords': matchWords,
 }
+/** The offline line as its pages see it; its own test below draws the real one. */
+const offlineLine = {
+  OfflineHostsLine: 'OfflineHostsLine',
+  OfflineMark: 'OfflineMark',
+  useOfflineEmpty: ({ hosts, away, saved }) => {
+    const offline = hosts.filter((host) => away.has(host.id)).map((host) => ({ ...host, saved: saved(host.id) }))
+    const notice = offlineHosts.offlineNotice(offline, hosts.length, english)
+    return notice?.kind === 'empty' ? { type: 'Nothing', key: null, props: { title: notice.title } } : null
+  },
+}
+const awayHostsStub = {
+  useAwayHosts: (hosts) => new Set(hosts.filter((host) => host.status === 'offline').map((host) => host.id)),
+}
 function load(file, os, given = {}, globals = {}) {
   const overrides = Object.fromEntries(
     Object.entries(given).map(([id, mock]) => [
@@ -233,6 +247,10 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/questionOptions': questionOptions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
+    '../runtime/awayHosts': awayHostsStub,
+    './OfflineHosts': offlineLine,
+    '../components/OfflineHosts': offlineLine,
+    '@ramu/shared/offlineHosts': offlineHosts,
     // Screens with no command to move; the hook and the button have their own tests below.
     '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
     './QuietLink': { QuietLink: function QuietLink() {} },
@@ -10076,7 +10094,7 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
   const list = (available, issues = []) => ({ available, trackers: [], projects: [], issues, total: 0, errors: [] })
   const cases = [
     { status: 'online', issues: { lists: [], loaded: true, available: false }, title: 'Issues need a newer Ramu' },
-    { status: 'offline', issues: { lists: [], loaded: true, available: false }, title: 'Host is offline' },
+    { status: 'offline', issues: { lists: [], loaded: true, available: false }, title: 'Mini is offline' },
     {
       status: 'online',
       issues: { lists: [{ host: 'a', list: list(false), stale: false }], loaded: true, available: false },
@@ -10092,7 +10110,9 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
     const hooks = hookHarness()
     const { WorkIssues } = load('components/WorkIssues.tsx', 'ios', {
       react: hooks.react,
-      '../runtime/store': { useStore: () => ({ language: 'en', computers: [{ id: 'a', status }], projects: [] }) },
+      '../runtime/store': {
+        useStore: () => ({ language: 'en', computers: [{ id: 'a', name: 'Mini', status }], projects: [] }),
+      },
       '../runtime/issues': {
         useHostIssues: () => ({
           more: false,
@@ -16679,7 +16699,11 @@ test('every pull request row opens in full on the phone, a repository in no proj
     },
     './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
     '../runtime/pullRequestCopy': {
-      pullRequestCopy: { read: (_host, _method, closed) => (closed ? undefined : repos), keep() {} },
+      pullRequestCopy: {
+        read: (_host, _method, closed) => (closed ? undefined : repos),
+        savedAt: () => 1_000,
+        keep() {},
+      },
     },
     '../runtime/identities': {
       useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
@@ -16740,7 +16764,6 @@ test('every pull request row opens in full on the phone, a repository in no proj
   // The sign-in notice is one per host and service, handed to the notices above the list.
   const notices = find(header(render()), 'PullRequestListNotices')
   assert.deepEqual([...notices.props.repos.map((entry) => entry.repoName)], ['ai-brain-web'])
-  assert.deepEqual([...notices.props.offline], [])
   // All open lists the review asked of you under its own heading with its count, matching desktop.
   assert.deepEqual(
     { ...listOf(render()).props.data[0] },
@@ -16768,11 +16791,20 @@ test('every pull request row opens in full on the phone, a repository in no proj
   assert.equal(listOf(render()).props.contentContainerStyle.flexGrow, undefined)
   assert.ok(listOf(render()).props.contentContainerStyle.paddingBottom > 0)
   assert.equal(typeof listOf(render()).props.refreshControl.props.onRefresh, 'function')
-  // Offline, the kept rows stay, the host is named as last known, and there is nothing to pull to refresh.
+  // Offline, the kept rows stay and are marked, the line says since when, the sign-in still to do stays above it, and
+  // there is nothing to pull to refresh.
+  assert.equal(rowsOf(render())[0].props.offline, false)
   status = 'offline'
   const offline = render()
-  assert.equal(rowsOf(offline).length, 1)
-  assert.deepEqual([...find(header(offline), 'PullRequestListNotices').props.offline], ['a'])
+  assert.deepEqual(
+    [...rowsOf(offline)].map((each) => each.props.offline),
+    [true],
+  )
+  const line = find(header(offline), 'OfflineHostsLine')
+  assert.deepEqual([...line.props.away], ['a'])
+  assert.deepEqual({ ...line.props.saved('a') }, { at: 1_000 })
+  assert.equal(line.props.saved('b'), null)
+  assert.equal(find(header(offline), 'PullRequestListNotices').props.repos.length, 1)
   assert.equal(listOf(offline).props.refreshControl, undefined)
   hooks.dispose()
 })
@@ -17066,6 +17098,107 @@ test('Load on the phone keeps comments, viewed ticks, the open file and the plac
   assert.equal(open(before).props.current, 'b.ts')
   assert.equal(open([file('0.ts', ''), ...after]).props.current, 'b.ts')
   viewer.dispose()
+})
+
+test('pull request notices past the first three fold into one line, which shows them all', async () => {
+  const hooks = hookHarness()
+  const { PullRequestListNotices } = load('components/PullRequestListNotices.tsx', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/pullRequests': sharedModule('pullRequests'),
+    '@ramu/shared/pullRequestAccess': sharedModule('pullRequestAccess'),
+    '../runtime/pullRequestList': await import('../src/runtime/pullRequestList.ts'),
+    '../runtime/store': { useStore: () => ({ drafts: {}, computers: [], setDraft() {} }) },
+    '../runtime/hostSettingsLink': { hostSettingsLink: () => '/settings' },
+    './Logos': { BrandIcon: 'BrandIcon' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+  })
+  const render = (count) => {
+    const failed = Object.fromEntries(Array.from({ length: count }, (_, index) => [`host-${index}`, 'Failed']))
+    return hooks.render(() => PullRequestListNotices({ repos: [], failed, manyHosts: true, onRetry: async () => {} }))
+  }
+  const shown = (tree) => nodes(tree).filter((node) => node.type?.name === 'NoticeLine').length
+  const more = (tree) => nodes(tree).find((node) => /more notices/.test(node.props?.title ?? ''))
+  assert.equal(shown(render(4)), 4)
+  assert.equal(more(render(4)), undefined)
+  assert.equal(shown(render(6)), 3)
+  assert.equal(more(render(6)).props.title, '3 more notices')
+  more(render(6)).props.onPress()
+  assert.equal(shown(render(6)), 6)
+  hooks.dispose()
+})
+
+test('the offline line opens to each host, when it was last read and Try again, and holds its place without one', () => {
+  const HOUR = 3_600_000
+  const open = (hosts, saved, props = {}) => {
+    const hooks = hookHarness()
+    const retried = []
+    const { OfflineHostsLine } = load('components/OfflineHosts.tsx', 'ios', {
+      react: hooks.react,
+      '../runtime/store': { useStore: () => ({ retry: (id) => retried.push(id) }) },
+      '../i18n': {
+        useSay: () => english,
+        useT: () => ({ connecting: 'Connecting…', paused: 'Paused', manageHosts: 'Manage hosts' }),
+      },
+      './NeedsYouParts': { Nothing: 'Nothing' },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    })
+    const away = new Set(hosts.filter((host) => host.away).map((host) => host.id))
+    const render = () =>
+      hooks.render(() => OfflineHostsLine({ hosts, away, saved: (id) => saved[id] ?? null, ...props }))
+    return { render, retried, hooks }
+  }
+  const words = (tree) =>
+    nodes(tree)
+      .map((node) => node.props.children)
+      .filter((child) => typeof child === 'string')
+  const name = 'A very long host name '.repeat(8).trim()
+  const hosts = [
+    { id: 'a', name, status: 'offline', away: true },
+    { id: 'b', name: 'Mini', status: 'connecting', away: true },
+    { id: 'c', name: 'Server', status: 'paused', away: true },
+    { id: 'd', name: 'Studio', status: 'online' },
+  ]
+  const at = Date.now() - 2 * HOUR
+
+  // A long name is cut and the time never is; the whole row is one full touch target, read as one sentence.
+  const one = open([hosts[0], hosts[3]], { a: { at } })
+  const press = find(one.render(), 'Pressable')
+  assert.equal(press.props.accessibilityLabel, `${name} is offline, updated 2h ago`)
+  assert.equal(press.props.style({ pressed: false }).height, 44)
+  const [cut, time] = nodes(press).filter((node) => node.type === 'T')
+  assert.equal(cut.props.numberOfLines, 1)
+  assert.equal(cut.props.style.flexShrink, 1)
+  assert.equal(time.props.style.flexShrink, 0)
+  one.hooks.dispose()
+
+  const several = open(hosts, { a: { at }, c: { at: null } })
+  let tree = several.render()
+  assert.deepEqual(words(find(tree, 'Pressable')), ['3 hosts offline', '· showing saved lists'])
+  assert.equal(find(tree, 'Sheet').props.open, false)
+  find(tree, 'Pressable').props.onPress()
+  tree = several.render()
+  assert.equal(find(tree, 'Sheet').props.open, true)
+  const listed = words(find(tree, 'Sheet'))
+  for (const text of [name, 'Updated 2h ago', 'Mini', 'Nothing saved from it yet', 'Paused · Showing its saved list'])
+    assert.ok(listed.includes(text), text)
+  // Only the host that can be reached by trying is offered it; one being tried says so.
+  const actions = nodes(tree).filter((node) => node.type === 'RowAction')
+  assert.deepEqual(
+    actions.map((node) => node.props.label),
+    ['Try again'],
+  )
+  actions[0].props.onPress()
+  assert.deepEqual(several.retried, ['a'])
+  several.hooks.dispose()
+
+  // While every host answers the room stays, unless the page asked for none.
+  const none = open([hosts[3]], {})
+  assert.equal(none.render().type, 'View')
+  assert.equal(find(none.render(), 'Pressable'), undefined)
+  none.hooks.dispose()
+  const floating = open([hosts[3]], {}, { floating: true })
+  assert.equal(floating.render(), null)
+  floating.hooks.dispose()
 })
 
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {

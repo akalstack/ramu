@@ -19,6 +19,8 @@ import { Nothing } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { Chip, Row, Sheet, T, tap } from './ui'
 import { ListSearch } from './ListSearch'
+import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
+import { useAwayHosts } from '../runtime/awayHosts'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ArtifactKindMark, kindIcon, kindLabel } from './ArtifactKindMark'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
@@ -34,6 +36,8 @@ interface HostArtifacts {
   items: ArtifactInfo[]
   next: string | null
   kinds: ArtifactKind[]
+  /** When this list was read. */
+  at: number
 }
 
 /** The list's order, as the host keeps it: pinned first, then the newest change. */
@@ -110,6 +114,7 @@ export function WorkArtifacts() {
             items: more ? appendPage(all[computerId]?.items ?? [], page.items, (entry) => entry.id) : page.items,
             next: page.next,
             kinds: page.kinds,
+            at: Date.now(),
           },
         }))
       } catch {
@@ -123,6 +128,13 @@ export function WorkArtifacts() {
   )
   const pagesRef = useRef(pages)
   pagesRef.current = pages
+  const away = useAwayHosts(hosts)
+  const offline = {
+    hosts,
+    away,
+    saved: (id: string) => (pages[id] ? { at: pages[id].at } : null),
+  }
+  const offlineEmpty = useOfflineEmpty(offline, AppWindow)
   const online = hosts.filter((host) => host.status === 'online').map((host) => host.id)
   const onlineKey = online.join(',')
   useEffect(() => {
@@ -203,7 +215,7 @@ export function WorkArtifacts() {
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-                <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
+                <T weight="500" tone={away.has(host.id) ? 'text2' : 'text'} numberOfLines={1} style={{ flex: 1 }}>
                   {page.title}
                 </T>
                 {page.pinned ? <Pin size={11} color={c.text2} /> : null}
@@ -216,6 +228,7 @@ export function WorkArtifacts() {
                 <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {[say(kindLabel(page.kind)), multi ? shortHostName(host.name) : null].filter(Boolean).join(' · ')}
                 </T>
+                {away.has(host.id) ? <OfflineMark /> : null}
                 {page.lastError ? (
                   <T size={font.control} tone="bad" numberOfLines={1}>
                     {`· ${say('Has an error')}`}
@@ -226,8 +239,9 @@ export function WorkArtifacts() {
           </ArtifactRow>
         )}
         estimatedItemSize={60}
-        // The host names on each row follow how many hosts are paired, which no row's data carries.
-        extraData={multi}
+        // The host names on each row follow how many hosts are paired, and its mark which are offline, which no row's
+        // data carries.
+        extraData={`${multi} ${[...away].join(' ')}`}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: space.xl * 2 }}
         onScroll={scrolledEdge.onScroll}
@@ -263,11 +277,14 @@ export function WorkArtifacts() {
                 ) : null}
               </View>
             ) : null}
-            <View style={{ height: space.s }} />
+            <View style={{ height: space.m }} />
+            <OfflineHostsLine {...offline} />
           </>
         }
         ListEmptyComponent={
-          hosts.some((host) => pages[host.id]?.items.length) || filterKey !== '{}' ? (
+          offlineEmpty ? (
+            offlineEmpty
+          ) : hosts.some((host) => pages[host.id]?.items.length) || filterKey !== '{}' ? (
             // Kept artifacts that the search or kind leaves out are not "none yet".
             <Nothing icon={Search} title={say('No matches')} detail={say('Try other words, or another kind.')} />
           ) : (

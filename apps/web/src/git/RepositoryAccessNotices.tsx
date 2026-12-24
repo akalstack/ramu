@@ -13,22 +13,20 @@ import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
-import { DeviceIcon } from '@/components/device-icon'
 import { cn } from 'cn'
 import { t } from '../i18n'
 import { HostProvider } from '../workspace/HostProvider'
 import { projectCtx } from '../workspace/workspace'
-import { statusText, type ScopedHost } from '../workspace/computers'
+import type { ScopedHost } from '../workspace/computers'
 import { ForgeAccessPanel, forgeUnavailableText, openHostingSettings } from '../sidebar/scm/ForgeAccessPanel'
 import { PullRequestNotice, RawError } from './PullRequestNotice'
 
 type Repo = AccessRepo
 
-/** A host whose pull requests are missing: offline, or connected but its list could not be read. */
+/** A connected host whose list could not be read. */
 export interface HostTrouble {
   host: ScopedHost
-  /** Why the connected host's list failed; null while it is offline. */
-  error: string | null
+  error: string
   onRetry: () => void
 }
 
@@ -72,7 +70,7 @@ function connectLabel(group: AccessGroup): string {
 const fixedInSettings = (failure: ReadFailure) => failure === 'signed-out' || failure === 'no-access'
 
 /**
- * Why some pull requests are missing, above the list and out of its way: one card per host that is offline or failed,
+ * Why some pull requests are missing, above the list and out of its way: one card per host whose list failed,
  * and one per host and hosting service that needs a sign-in or could not be read, instead of a panel per repository.
  * Each says what happened in plain words with the action that fixes it, opens to the per-repository details, and can be
  * hidden on this device; hidden ones, and any past the first few, fold into one line that shows them again.
@@ -111,19 +109,6 @@ export function RepositoryAccessNotices({
 
   const hostCard = ({ host, error, onRetry: retryHost }: HostTrouble) => {
     const key = hostKey(host.id)
-    if (error === null)
-      return {
-        key,
-        node: (
-          <PullRequestNotice
-            key={key}
-            icon={<DeviceIcon name={host.name} size={14} />}
-            title={named(host.id)}
-            detail={`${statusText(host.status)} · ${t('Its pull requests show when it is back.')}`}
-            onDismiss={() => hide(key)}
-          />
-        ),
-      }
     return {
       key,
       node: (

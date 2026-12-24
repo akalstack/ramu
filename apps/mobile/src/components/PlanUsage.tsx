@@ -38,6 +38,8 @@ import { afterDismissals } from '../runtime/presentation'
 import { saysChanged } from '../runtime/hostSubscription'
 import type { ModelChoice } from './Composer'
 import { useKeptState } from '../runtime/keptState'
+import { useAwayHosts } from '../runtime/awayHosts'
+import { OfflineHostsLine } from './OfflineHosts'
 
 /**
  * The limit the next message's login and model are near, or null when none is or the host is unreachable. Threads held
@@ -248,7 +250,15 @@ export function PlanLimits({
   const name = (id: string) => store.computers.find((h) => h.id === id)?.name ?? id
   const config = (id: string) => store.appPreferences[id]?.providerBinaries
   const multiHost = hosts.length > 1
-  const offline = hosts.filter((id) => !store.isOnline(id))
+  const listed = store.computers.filter((host) => hosts.includes(host.id))
+  const offline = {
+    hosts: listed,
+    away: useAwayHosts(listed),
+    saved: (id: string) => {
+      const readings = accounts[id] ?? store.usage[id] ?? []
+      return readings.length ? { at: Math.max(...readings.map((reading) => reading.updatedAt)) } : null
+    },
+  }
   const rows = loginRows(
     hosts.map((id) => ({
       hostId: id,
@@ -322,12 +332,9 @@ export function PlanLimits({
             {multiHost ? `${name(id)} · ${errors[id]}` : errors[id]}
           </T>
         ))}
-        {offline.length ? (
-          <T tone="need" size={font.caption}>
-            {say('Offline: {0}. Last-known readings are shown.', { 0: offline.map(name).join(', ') })}
-          </T>
-        ) : null}
       </View>
+      <View style={{ height: space.m }} />
+      <OfflineHostsLine {...offline} floating />
       {sections.length ? (
         sections.map((section) => (
           <View key={section.provider}>
