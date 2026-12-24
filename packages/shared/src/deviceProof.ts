@@ -25,6 +25,12 @@ export interface DeviceKey {
   publicKey: string
 }
 
+/** A key whose secret this code never holds, such as one a browser made and will only sign with. */
+export interface SigningKey {
+  publicKey: string
+  sign(message: Uint8Array): Promise<Uint8Array>
+}
+
 const KEY = /^[0-9a-f]{64}$/
 const NONCE = /^[0-9a-f]{16,64}$/
 export const isDevicePublicKey = (value: unknown): value is string => typeof value === 'string' && KEY.test(value)
@@ -51,6 +57,18 @@ export function signProof(
   const nonce = bytesToHex(random(12))
   const signature = ed25519.sign(message(token, purpose, at, nonce), hexToBytes(secret))
   return `1.${at}.${nonce}.${bytesToHex(signature)}`
+}
+
+/** `signProof` with a key that signs elsewhere. */
+export async function signProofWith(
+  key: SigningKey,
+  token: string,
+  purpose: ProofPurpose,
+  at: number,
+  random: (bytes: number) => Uint8Array,
+): Promise<string> {
+  const nonce = bytesToHex(random(12))
+  return `1.${at}.${nonce}.${bytesToHex(await key.sign(message(token, purpose, at, nonce)))}`
 }
 
 export type ProofCheck =

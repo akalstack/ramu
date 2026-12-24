@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { PAIR_PAGE, parsePairInput } from '@ramu/contracts'
 import type { NetworkStatus } from '@ramu/shared/types'
-import { countdown, defaultPairUrl, pairingNetwork, pairingUrls, pairQrText } from '../src/pairingOffer'
+import {
+  countdown,
+  defaultPairUrl,
+  pairBrowserLink,
+  pairingNetwork,
+  pairingUrls,
+  pairQrText,
+} from '../src/pairingOffer'
 
 const status = (patch: Partial<NetworkStatus> = {}) =>
   ({
@@ -35,6 +42,33 @@ describe('pairing a phone', () => {
       alternates: ['https://ramu-abc.akalstack.com'],
     })
     expect(parsePairInput(pairQrText(offer, 'https://ramu-abc.akalstack.com'))).not.toHaveProperty('alternates')
+  })
+
+  it('gives a browser link only when a browser could use it: an https address, the host’s key and its page', () => {
+    const offer = {
+      code: 'K7QM2-X9RTD',
+      expiresAt: Date.now() + 60_000,
+      urls: [
+        { url: 'http://192.168.1.4:7788', interface: 'en0' },
+        { url: 'https://ramu-abc.akalstack.com', interface: 'tunnel' },
+      ],
+      sealKey: 'ab'.repeat(32),
+      browserPage: 'https://ramu.akalstack.com',
+    }
+    const link = pairBrowserLink(offer, 'Studio')!
+    expect(link.startsWith('https://ramu.akalstack.com/pair#')).toBe(true)
+    expect(parsePairInput(link)).toMatchObject({
+      url: 'https://ramu-abc.akalstack.com',
+      code: 'K7QM2-X9RTD',
+      key: offer.sealKey,
+      name: 'Studio',
+    })
+    expect(pairBrowserLink({ ...offer, browserPage: 'https://ramu.example' })).toMatch(
+      /^https:\/\/ramu\.example\/pair#/,
+    )
+    expect(pairBrowserLink({ ...offer, urls: offer.urls.slice(0, 1) })).toBeNull()
+    expect(pairBrowserLink({ ...offer, sealKey: undefined })).toBeNull()
+    expect(pairBrowserLink({ ...offer, browserPage: undefined })).toBeNull()
   })
 
   it('allows devices on every network and makes the host visible, unless that is already so or set on the command line', () => {

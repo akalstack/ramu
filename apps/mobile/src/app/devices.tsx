@@ -6,7 +6,7 @@ import QRCode from 'qrcode'
 import { ChevronDown, Link2 } from '../icons'
 import { osLine } from '@ramu/shared/deviceOs'
 import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
-import { countdown, defaultPairUrl, pairQrText } from '@ramu/shared/pairingOffer'
+import { countdown, defaultPairUrl, pairBrowserLink, pairQrText } from '@ramu/shared/pairingOffer'
 import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
 import { shareContent } from '../runtime/feedback'
 import { DeviceIcon } from '../components/DeviceIcon'
@@ -84,9 +84,9 @@ export default function Devices() {
   const others = othersCount(rows)
   const remove = (row: DeviceRow) =>
     Alert.alert(
-      row.self ? say('Remove this phone from {0}?', { 0: host.name }) : say('Remove {0}?', { 0: row.device.name }),
+      row.self ? say('Remove this device from {0}?', { 0: host.name }) : say('Remove {0}?', { 0: row.device.name }),
       row.self
-        ? say('This phone disconnects at once and must be paired again to reconnect.')
+        ? say('This device disconnects at once and must be paired again to reconnect.')
         : say('It stops working right away and must be paired again to reconnect.'),
       [
         { text: say('Cancel'), style: 'cancel' },
@@ -107,7 +107,7 @@ export default function Devices() {
     Alert.alert(
       say('Remove {0} devices?', { 0: String(others) }),
       say(
-        'Every other phone and computer paired with {0} stops working right away and must pair again. This phone keeps working, and so do linked hosts.',
+        'Every other phone and computer paired with {0} stops working right away and must pair again. This device keeps working, and so do linked hosts.',
         { 0: host.name },
       ),
       [
@@ -130,14 +130,17 @@ export default function Devices() {
           />
         ) : access === 'viewer' ? (
           <Hint>
-            {say('This phone has view-only access to {0}, so its devices are managed elsewhere.', { 0: host.name })}
+            {say('This device has view-only access to {0}, so its devices are managed elsewhere.', { 0: host.name })}
           </Hint>
         ) : access === 'request' ? (
           <View style={{ padding: space.l, gap: space.m }}>
             <T tone="text2" size={font.control}>
-              {say('Connect and remove the devices paired with {0} from this phone. The person there allows it once.', {
-                0: host.name,
-              })}
+              {say(
+                'Connect and remove the devices paired with {0} from this device. The person there allows it once.',
+                {
+                  0: host.name,
+                },
+              )}
             </T>
             <PermissionNeeded computerId={host.id} permission="settings" />
           </View>
@@ -260,7 +263,7 @@ function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; on
   ]
     .filter(Boolean)
     .join(' · ')
-  const name = row.self ? say('{0} (this phone)', { 0: device.name }) : device.name
+  const name = row.self ? say('{0} (this device)', { 0: device.name }) : device.name
   return (
     <Row
       onPress={onToggle}
@@ -288,7 +291,7 @@ function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; on
           </T>
           {row.self ? (
             <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
-              {say('This phone')}
+              {say('This device')}
             </T>
           ) : null}
         </View>
@@ -404,6 +407,7 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
   }, [hostId, offerId, invoke])
   const url = offer ? defaultPairUrl(offer.urls) : undefined
   const link = offer && url ? pairQrText(offer, url, name) : null
+  const browserLink = offer && pairBrowserLink(offer, name)
   useEffect(() => {
     let live = true
     setQr('')
@@ -462,6 +466,13 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
         <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'center' }}>
           {link ? (
             <Button kind="secondary" title={say('Share link')} onPress={() => void shareContent({ message: link })} />
+          ) : null}
+          {browserLink ? (
+            <Button
+              kind="secondary"
+              title={say('Browser link')}
+              onPress={() => void shareContent({ message: browserLink })}
+            />
           ) : null}
           <Button kind="ghost" title={say('Close')} onPress={onDone} />
         </View>

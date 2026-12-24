@@ -37,6 +37,7 @@ import {
   type PickedFile,
 } from '../runtime/pickedFiles'
 import { toBase64 } from '@ramu/shared/accountCrypto'
+import { openPicked, pickedBase64 } from '../runtime/readPicked'
 import { usePastedFiles, type PastedFile } from '../runtime/paste'
 import { useHardwareSendKeys } from '../runtime/hardwareKeys'
 import { MenuView } from '@react-native-menu/menu'
@@ -1877,7 +1878,7 @@ export function Composer({
       {viewOnly ? (
         <T tone="text2" size={font.caption} style={{ paddingTop: space.s }} accessibilityRole="alert">
           {say(
-            'This phone can view threads and answer requests, but not send messages. Ask the host owner to pair it with full access.',
+            'This device can view threads and answer requests, but not send messages. Ask the host owner to pair it with full access.',
           )}
         </T>
       ) : null}
@@ -2382,36 +2383,26 @@ export async function uploadFile(
     throw new Error(
       limit > 10_000_000 ? say('Videos must be 100 MB or smaller.') : say('Attachments must be 10 MB or smaller.'),
     )
-  const { File } = await import('expo-file-system')
-  // A file too large for one request (a video, mostly) goes to the host in parts, as it reads it from storage.
-  if (!asset.base64 && !asset.file && (asset.size ?? 0) > PART_BYTES) {
+  // A file too large for one request (a video, mostly) goes to the host in parts, as it is read from storage.
+  if (!asset.base64 && (asset.size ?? 0) > PART_BYTES) {
     const size = asset.size!
     const token = await store.invoke(computerId, 'attachments.begin', asset.name, size)
-    const handle = new File(asset.uri).open()
+    const parts = await openPicked(asset)
     try {
       for (let index = 0, sent = 0; sent < size; index++) {
-        const bytes = await handle.readBytes(Math.min(PART_BYTES, size - sent))
+        const bytes = await parts.read(Math.min(PART_BYTES, size - sent))
         if (!bytes.length) throw new Error(say('The file changed while it was being sent.'))
         await store.invoke(computerId, 'attachments.part', token, index, toBase64(bytes))
         sent += bytes.length
       }
     } finally {
-      handle.close()
+      parts.close()
     }
     const added = await store.invoke(computerId, 'attachments.finish', token)
     keepAttachment(added)
     return added
   }
-  const base64 = asset.base64
-    ? asset.base64
-    : asset.file
-      ? await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result).split(',')[1]!)
-          reader.onerror = reject
-          reader.readAsDataURL(asset.file!)
-        })
-      : await new File(asset.uri).base64()
+  const base64 = asset.base64 ?? (await pickedBase64(asset))
   if (base64.length > 13_400_000) throw new Error(say('Attachments must be 10 MB or smaller.'))
   const added = await store.invoke(computerId, 'attachments.add', asset.name, base64)
   // The phone's own copy of a picture stands in as its thumbnail, here and in the sent message.

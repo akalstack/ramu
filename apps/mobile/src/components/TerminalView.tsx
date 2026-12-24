@@ -1,7 +1,8 @@
 import { terminalOutputUpdate, type TerminalOutputState } from '@ramu/shared/workspace/terminalOutput'
-import { createElement, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { TerminalGestureOverlay, readGesture, type GestureDisplay } from './TerminalGestureOverlay'
+import { SandboxFrame } from './SandboxFrame'
 import { terminalHtml } from '../assets/terminal'
 import { useSay } from '../i18n'
 import type { TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
@@ -106,13 +107,12 @@ export default function TerminalView({
   }, [ready, keyboardAction])
   return (
     <View style={{ flex: 1 }} onLayout={(event) => setSize(event.nativeEvent.layout)}>
-      {createElement('iframe', {
-        ref: frame,
-        title: say('Host terminal'),
-        srcDoc: terminalHtml,
-        sandbox: 'allow-scripts',
-        style: { flex: 1, width: '100%', height: '100%', border: 0, background: '#0e0e10' },
-      })}
+      <SandboxFrame
+        frame={frame}
+        html={terminalHtml}
+        title={say('Host terminal')}
+        style={{ flex: 1, background: '#0e0e10' }}
+      />
       <TerminalGestureOverlay state={gesture} {...size} />
     </View>
   )

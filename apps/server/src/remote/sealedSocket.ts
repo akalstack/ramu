@@ -10,7 +10,15 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { z } from 'zod'
 import { MAX_REQUEST_BYTES, PROTOCOL_HEADER, RESUME_HEADER, SOCKET_PATH } from '@ramu/contracts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
-import { frameBytes, SEALED_DEFLATE, SEALED_VERSION, sealedHost, type SealedChannel } from '@ramu/shared/sealed'
+import {
+  frameBytes,
+  SEALED_DEFLATE,
+  SEALED_MORE,
+  SEALED_PART_BYTES,
+  SEALED_VERSION,
+  sealedHost,
+  type SealedChannel,
+} from '@ramu/shared/sealed'
 
 /** A hello and the first words after it; nobody has proved anything yet, so nothing larger is read. */
 const OPENING_BYTES = 8192
@@ -37,6 +45,8 @@ const opening = z.object({
   body: z.string().max(OPENING_BYTES).optional(),
   /** The device can read compressed frames. */
   inflate: z.boolean().optional(),
+  /** The device puts a long message back together from several frames. */
+  parts: z.boolean().optional(),
 })
 
 /** What the authentication and routes write their answer to, kept to be sealed. */
@@ -78,7 +88,7 @@ class SealedSocket extends EventEmitter {
   constructor(
     private ws: WebSocket,
     private channel: SealedChannel,
-    private inflates: boolean,
+    private reads: { inflate: boolean; parts: boolean },
   ) {
     super()
     ws.on('message', (data: Buffer) => {
@@ -107,11 +117,17 @@ class SealedSocket extends EventEmitter {
 
   send(text: string, sent?: () => void) {
     const bytes = Buffer.from(text)
-    const frame =
-      this.inflates && bytes.length >= DEFLATE_FROM
-        ? this.channel.seal(frameBytes(bytes.length, deflateRawSync(bytes, { level: 1 })), SEALED_DEFLATE)
-        : this.channel.seal(bytes)
-    this.ws.send(frame, sent)
+    // One after the other, so nothing else of this connection comes between the parts of a message.
+    const size = this.reads.parts ? SEALED_PART_BYTES : bytes.length
+    let at = 0
+    for (; bytes.length - at > size; at += size) this.ws.send(this.frame(bytes.subarray(at, at + size), SEALED_MORE))
+    this.ws.send(this.frame(bytes.subarray(at), 0), sent)
+  }
+
+  private frame(bytes: Buffer, more: number): Uint8Array {
+    return this.reads.inflate && bytes.length >= DEFLATE_FROM
+      ? this.channel.seal(frameBytes(bytes.length, deflateRawSync(bytes, { level: 1 })), SEALED_DEFLATE | more)
+      : this.channel.seal(bytes, more)
   }
 
   ping() {
@@ -132,6 +148,8 @@ export interface SealedHost {
   secret(): Promise<Uint8Array>
   /** Answers one request that arrived sealed. */
   request(req: IncomingMessage, res: ServerResponse): Promise<void>
+  /** The browser pages that may open a channel. A page anywhere else is refused before it says anything. */
+  browserOrigins?: readonly string[]
 }
 
 export interface SealedRoutes {
@@ -210,7 +228,10 @@ export function sealedUpgrades(host: SealedHost, routes: SealedRoutes, log: (mes
           await routes.socket(inner, res as unknown as ServerResponse, () => {
             limit(MAX_REQUEST_BYTES + 64)
             answer({ status: 101 })
-            return new SealedSocket(ws, channel!, asked.inflate === true) as unknown as WebSocket
+            return new SealedSocket(ws, channel!, {
+              inflate: asked.inflate === true,
+              parts: asked.parts === true,
+            }) as unknown as WebSocket
           })
           if (res.headersSent) refuse()
           return
@@ -227,6 +248,12 @@ export function sealedUpgrades(host: SealedHost, routes: SealedRoutes, log: (mes
 
   return {
     upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+      // Only a browser names an origin, and always the true one; Ramu’s apps send none, or an empty one.
+      const { origin } = req.headers
+      if (origin && !host.browserOrigins?.includes(origin)) {
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        return
+      }
       if (pending >= MAX_OPENING) {
         socket.destroy()
         return

@@ -794,7 +794,7 @@ export function BrowserViewer({
     newTab: { title: t('New tab'), icon: Plus, onPress: startNewTab },
     searchEngine: { title: t('Search engine'), icon: Search, onPress: () => setPanel('search') },
     openOnPhone: {
-      title: t('Open on this phone'),
+      title: t('Open on this device'),
       icon: Smartphone,
       onPress: () => {
         if (!tab || !phoneUrl) return
@@ -804,7 +804,7 @@ export function BrowserViewer({
           const url = computer ? phoneForwardUrl(computer.address, forward.port, forward.openPath) : null
           if (!url) {
             void invoke(chat.computerId, 'hostBrowser.phoneForwardClose', forward.id).catch(() => {})
-            throw new Error(t('This phone reaches the host through a tunnel, so the page cannot open here.'))
+            throw new Error(t('This device reaches the host through a tunnel, so the page cannot open here.'))
           }
           setPhonePage({ url, forward, fromTab: tab })
         })

@@ -1,0 +1,72 @@
+name: Browser page
+# Publishes Ramu in a browser (ramu.akalstack.com) from a release tag, only when a maintainer runs it. It goes out before
+# that version's release, which checks for it; running it for an earlier tag puts that version back.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing pushed release tag, such as v1.1.0
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: browser-page
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - name: Require the tag to be a release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: node scripts/release/release.mjs verify "$RELEASE_TAG"
+      - run: pnpm --filter @ramu/mobile build:browser
+      - uses: actions/upload-artifact@v7
+        with:
+          name: browser-page
+          path: apps/mobile/dist/browser
+          if-no-files-found: error
+          retention-days: 14
+  # On a machine of its own, so nothing that installs or builds the page is near the Cloudflare token.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Reviewers can be required for it in the repository's settings.
+    environment: browser-page
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v8
+        with:
+          name: browser-page
+          path: apps/mobile/dist/browser
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::Save CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the repository secrets first."; exit 1; fi
+          cd apps/mobile && node --run publish:browser
+      - name: Check what it serves
+        # A new address takes a moment to get its certificate.
+        run: |
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if node scripts/release/browser-page.mjs --built apps/mobile/dist/browser; then exit 0; fi
+            sleep 30
+          done
+          exit 1

@@ -2,20 +2,18 @@ import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Image, View } from 'react-native'
-import * as Device from 'expo-device'
 import { KeyRound } from '../icons'
 import type { AccountUser } from '@ramu/shared/account'
 import { translate } from '@ramu/shared/i18n'
 import { openLink } from '../runtime/feedback'
 import * as account from '../runtime/account'
+import { thisDeviceName } from '../runtime/deviceOs'
 import { secureRandom } from '../runtime/secureRandom'
 import { useStore } from '../runtime/store'
 import { BrandIcon } from './Logos'
 import { font, space, useTheme, type Appearance, type TextSize } from '../theme'
 import { RowLabel, TextRow } from './SettingRows'
 import { Button, Card, Divider, Row, SectionLabel, T } from './ui'
-
-const phoneName = () => Device.deviceName || Device.modelName || 'Ramu phone'
 
 /** The account's picture from GitHub or Google, or its initials on a neutral disc when there is none or it fails. */
 function AccountAvatar({ user, size = 36 }: { user: AccountUser; size?: number }) {
@@ -270,7 +268,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
                 disabled={busy}
                 onPress={() =>
                   void act(async () => {
-                    await account.backUpPhone(preferences(), phoneName(), await random())
+                    await account.backUpPhone(preferences(), thisDeviceName(), await random())
                     setHasKey(true)
                     setStatus(t('Backed up.'))
                   })
@@ -317,7 +315,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
                     disabled={busy}
                     onPress={() =>
                       void act(async () => {
-                        await account.requestKey(phoneName(), await random(), (code) =>
+                        await account.requestKey(thisDeviceName(), await random(), (code) =>
                           setStatus(t('Your other device should show {code}.', { code })),
                         )
                         setHasKey(true)

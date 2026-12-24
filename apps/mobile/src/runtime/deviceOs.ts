@@ -13,3 +13,6 @@ export function thisDeviceOs(): DeviceOs {
     ...(Device.modelName ? { model: Device.modelName.slice(0, 60) } : {}),
   }
 }
+
+/** The name a host lists this phone under. */
+export const thisDeviceName = (): string => Device.deviceName || Device.modelName || 'Ramu phone'

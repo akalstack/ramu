@@ -75,4 +75,5 @@ On iOS, **Live Activities** in **Settings → Notifications** shows running and 
 pnpm --filter @ramu/mobile test
 pnpm --filter @ramu/mobile typecheck
 pnpm --filter @ramu/mobile web   # phone-sized browser preview
+pnpm --filter @ramu/mobile build:browser   # Ramu in a browser, as published
 ```
