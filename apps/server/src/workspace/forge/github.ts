@@ -20,7 +20,6 @@ import type {
   PublishRepositoryInput,
   PullRequestDraft,
   PullRequestInfo,
-  PullRequestInput,
   PullRequestMergeability,
   PullRequestReviewDecision,
 } from '@ramu/shared/types'
@@ -35,7 +34,7 @@ import {
   type ForgeRemote,
 } from '@ramu/shared/forgeRemote'
 import type { ForgeAccountStore } from '../forgeAccounts'
-import type { CiRun } from './adapter'
+import type { CiRun, OpenedPullRequest, PullRequestCreateInput } from './adapter'
 import { findExecutable } from '../../providers/providerBinaries'
 import { branchExists, commitBranchInfo, currentBranch, git, headOid, publishRemote } from '../git'
 import { pushRunningHooks } from '../pushHooks'
@@ -894,35 +893,54 @@ export function draftBody(commits: { subject: string; body: string }[], issue: I
   return parts.join('\n\n')
 }
 
-export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
-  const branch = await currentBranch(cwd)
+/** The open pull request from `branch` into `base`, or null: asked before opening one, so there are never two. */
+export async function findOpenPullRequest(
+  cwd: string,
+  branch: string,
+  base: string,
+): Promise<OpenedPullRequest | null> {
+  const direct = (await directAccess(cwd)) ?? (await cliAccess(cwd).catch(() => null))
+  if (direct) {
+    const found = (await findPullRequest(direct, { branch }).catch(directFailure)) as RawPullRequest | null
+    if (found && found.state.toUpperCase() === 'OPEN' && found.baseRefName === base)
+      return { url: found.url, number: found.number }
+    // A token borrowed from `gh` does not see one opened from a fork, which `gh` below does.
+    if (await directAccess(cwd)) return null
+  }
+  const raw = JSON.parse(
+    await gh(cwd, ['pr', 'list', '--head', branch, '--base', base, '--state', 'open', '--json', 'number,url']),
+  ) as OpenedPullRequest[]
+  return raw[0] ?? null
+}
+
+export async function createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest> {
+  const branch = input.sourceBranch ?? (await currentBranch(cwd))
   if (!branch) throw new Error('Switch to a branch before opening a pull request.')
   const args = ['pr', 'create', '--head', branch, '--base', input.base, '--title', input.title, '--body', input.body]
   if (input.draft) args.push('--draft')
   try {
     const direct = await directAccess(cwd)
     if (direct)
-      await createPull(direct, {
+      return await createPull(direct, {
         title: input.title,
         body: input.body,
         head: branch,
         base: input.base,
         draft: input.draft,
       }).catch(directFailure)
-    else await gh(cwd, args)
+    // `gh` prints the new pull request's address.
+    const printed = /https:\/\/\S+\/pull\/(\d+)/.exec(await gh(cwd, args))
+    if (printed) return { url: printed[0], number: Number(printed[1]) }
+    const created = await findOpenPullRequest(cwd, branch, input.base)
+    if (created) return created
+    throw new Error('GitHub did not return the pull request it was asked to open.')
   } catch (error) {
     // A lost reply or a timeout does not say whether the pull request was created. Look at the intended branch with the
     // same account before reporting a failure, so a retry never opens a duplicate.
-    const existing = await pullRequestStatus(cwd).catch(() => null)
-    if (
-      existing?.pullRequest &&
-      existing.pullRequest.state === 'open' &&
-      existing.pullRequest.baseBranch === input.base
-    )
-      return existing
+    const existing = await findOpenPullRequest(cwd, branch, input.base).catch(() => null)
+    if (existing) return existing
     throw error
   }
-  return pullRequestStatus(cwd)
 }
 
 interface RawRepository {

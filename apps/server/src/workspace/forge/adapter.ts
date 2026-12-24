@@ -68,6 +68,14 @@ export interface CiRun {
 /** The hosting services with an adapter. */
 export type ForgeProviderId = import('@ramu/shared/types').ForgeService
 
+/** A pull request as the service names it the moment it exists. */
+export interface OpenedPullRequest {
+  url: string
+  number: number
+}
+/** `sourceBranch` is the branch that was pushed; the checkout's own where it is left out. */
+export type PullRequestCreateInput = PullRequestInput & { sourceBranch?: string }
+
 /**
  * What a hosting provider must do for a checkout (`cwd`). Everything provider-specific lives behind this: how the
  * account is found, which API or CLI is called, how a pull request and its checks are read. Callers pass a checkout
@@ -87,7 +95,10 @@ export interface ForgeAdapter {
   checkAccess(cwd: string): Promise<ForgeAccessReport>
   pullRequestStatus(cwd: string, url?: string): Promise<ForgeStatus>
   pullRequestDraft(cwd: string, issue: IssueLink | null): Promise<PullRequestDraft>
-  createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus>
+  /** Opens one and answers as soon as the service does; the caller reads its status when it wants it. */
+  createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest>
+  /** The open pull request from `branch` into `base`, or null. */
+  findOpenPullRequest(cwd: string, branch: string, base: string): Promise<OpenedPullRequest | null>
   /** The prompt for fixing failing checks, with the end of each failed job's log where the service has one. */
   checksFeedback(cwd: string, url?: string): Promise<string>
   /** The checks on one commit, for a push to the default branch; absent where the service is not followed. */

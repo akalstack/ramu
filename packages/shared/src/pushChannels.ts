@@ -20,6 +20,7 @@ export const HOST_PUSH_CHANNELS = [
   'fs:changed',
   'git:state',
   'forge:changed',
+  'pullRequestCreations:changed',
   'notices:changed',
   'aside:changed',
   'context:changed',
@@ -111,6 +112,7 @@ const NULL_PAYLOADS = new Set<string>([
   'identities:changed',
   'account:changed',
   'agentHosts:changed',
+  'pullRequestCreations:changed',
 ] satisfies { [K in keyof PushEvents]: PushEvents[K] extends null ? K : never }[keyof PushEvents][])
 
 /** Fields a client reads straight away on the busiest channels, with their type. */

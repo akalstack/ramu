@@ -1,6 +1,8 @@
+import { useRef } from 'react'
 import type { ReportPullRequest } from '@ramu/shared/chat/threadReport'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
+import { notifyError } from '../chat/Notifications'
 import { MergeBlock, mergeLabel, useMergeForm } from './PullRequestMerge'
 import { MergeWaitNotice, useMergeWait } from './PullRequestMergeWait'
 
@@ -16,6 +18,11 @@ export function ReportMergeDialog({
 }) {
   useLanguage()
   const held = useMergeWait(taskId, pr.repoId, pr.url)
+  const dismissed = useRef(false)
+  const close = () => {
+    dismissed.current = true
+    onClose()
+  }
   const form = useMergeForm({
     taskId,
     repoId: pr.repoId,
@@ -25,6 +32,9 @@ export function ReportMergeDialog({
     threadTaskId: taskId,
     enabled: true,
     onMerged: onClose,
+    onFailed: (message) => {
+      if (dismissed.current) notifyError(message, t('Merge pull request #{0}', { 0: pr.number }))
+    },
   })
   const waiting = held.wait?.state === 'waiting'
   return (
@@ -33,9 +43,8 @@ export function ReportMergeDialog({
       confirmLabel={waiting ? t('Close') : mergeLabel(form)}
       cancellable={!waiting}
       confirmDisabled={!waiting && !form.ready}
-      busy={form.busy}
-      onConfirm={() => (waiting ? onClose() : void form.merge())}
-      onCancel={onClose}
+      onConfirm={() => (waiting ? close() : void form.merge())}
+      onCancel={close}
     >
       {held.wait ? <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} /> : null}
       {!waiting && <MergeBlock form={form} button="none" />}

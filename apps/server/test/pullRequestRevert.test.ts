@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ForgeStatus, MergedPullRequest } from '@ramu/shared/types'
+import type { MergedPullRequest } from '@ramu/shared/types'
 import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import type { ForgeAdapter } from '../src/workspace/forge/adapter'
 import { ForgeError } from '../src/workspace/forge/github'
@@ -34,12 +34,10 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 /** A hosting service that answers from the test: what merged, and the pull request it opens. */
 function host(merged: MergedPullRequest, extra: Partial<ForgeAdapter> = {}) {
-  const createPullRequest = vi.fn(
-    async (_cwd: string, input: { title: string; base: string }) =>
-      ({
-        pullRequest: { url: 'https://github.com/o/r/pull/8', number: 8, title: input.title },
-      }) as unknown as ForgeStatus,
-  )
+  const createPullRequest = vi.fn(async (_cwd: string, _input: { title: string; base: string }) => ({
+    url: 'https://github.com/o/r/pull/8',
+    number: 8,
+  }))
   const adapter = {
     id: 'github',
     mergedPullRequest: vi.fn(async () => merged),

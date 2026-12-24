@@ -2237,6 +2237,19 @@ export interface RamuMethods extends ArtifactMethods {
     repoId: string,
     input: PullRequestInput,
   ): ForgeStatus & { setupError?: string }
+  /**
+   * Create pull request: answers at once and the host publishes and opens it, following
+   * `pullRequestCreations:changed`. A second call for the same checkout answers with the one already running.
+   */
+  'forge.startPullRequest'(
+    taskId: string,
+    repoId: string,
+    input: PullRequestInput,
+  ): import('./types').PullRequestCreation
+  /** The host's pull requests being created, failed ones with what the person typed, and those opened lately. */
+  'forge.pullRequestCreations'(): import('./types').PullRequestCreation[]
+  /** Forgets a failed or opened one. */
+  'forge.dismissPullRequestCreation'(id: string): void
   /** An opening message that hands failing checks or open review comments to an agent. */
   'forge.pullRequestFeedback'(taskId: string, repoId: string, kind: PullRequestFeedbackKind): string
   /** The repository's pull requests in groups for the account in use; `force` skips the host's short cache. */
@@ -2991,6 +3004,7 @@ export type PushEvents = {
   'git:state': import('./types/git').GitStateChange
   /** A pull request of the checkout at `cwd` may have changed (the agent pushed or ran a `gh pr` command): read it again. */
   'forge:changed': { cwd: string }
+  'pullRequestCreations:changed': null
   /** Another window changed a device-wide UI value (`value` null means removed). */
   'device-state:changed': { key: string; value: string | null }
 }

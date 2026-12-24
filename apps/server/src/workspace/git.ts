@@ -1107,6 +1107,33 @@ export async function push(cwd: string, expectedBranch?: string, chosenRemote?: 
     )
   await pushRunningHooks(cwd, () => git(cwd, ['push', '--set-upstream', remote, s.branch!]))
 }
+/**
+ * Publishes `branch` up to `head`, the commit the person was shown when they asked for a pull request: commits made
+ * since stay here until the next push. Without `head`, or while it is still the newest, this is the ordinary push.
+ */
+export async function pushUpTo(cwd: string, branch: string, head?: string): Promise<void> {
+  if (!head || head === (await headOid(cwd))) return push(cwd, branch)
+  const holds = (ancestor: string, ref: string) =>
+    git(cwd, ['merge-base', '--is-ancestor', ancestor, ref]).then(
+      () => true,
+      () => false,
+    )
+  if (!(await holds(head, `refs/heads/${branch}`)))
+    throw new Error(
+      `The commits on ${branch} changed since you opened the dialog. Nothing was pushed. Open it again to see what the pull request would hold.`,
+    )
+  const { remote, remotes } = await publishRemote(cwd, branch)
+  if (!remote)
+    throw new Error(
+      remotes.length
+        ? ambiguousRemoteMessage(remotes)
+        : 'Configure a Git remote or upstream before publishing this branch',
+    )
+  // A newer push already sent it: sending the older commit again would be refused.
+  if (await holds(head, `refs/remotes/${remote}/${branch}`)) return
+  await pushRunningHooks(cwd, () => git(cwd, ['push', remote, `${head}:refs/heads/${branch}`]))
+  if (!(await status(cwd)).upstream) await git(cwd, ['branch', `--set-upstream-to=${remote}/${branch}`, branch])
+}
 export async function commitDetails(cwd: string, oid: string): Promise<string> {
   if (!/^[a-f0-9]{40,64}$/.test(oid)) throw new Error('Invalid commit identifier')
   return git(cwd, ['show', '--no-ext-diff', '--no-textconv', '--format=fuller', '--stat', '--patch', oid, '--'])

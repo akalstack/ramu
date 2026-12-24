@@ -31,7 +31,6 @@ import type {
   ReviewCommentDraft,
   ReviewVerdict,
   PullRequestInfo,
-  PullRequestInput,
   PullRequestReviewDecision,
   PullRequestReaction,
   PullRequestThreadStatus,
@@ -53,6 +52,8 @@ import {
   type CiRun,
   type InvolvedPullRequest,
   type ListOptions,
+  type OpenedPullRequest,
+  type PullRequestCreateInput,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -383,12 +384,25 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
 }
 
-export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
-  const branch = await currentBranch(cwd)
+/** The open pull request from `branch` into `base`, or null. */
+export async function findOpenPullRequest(
+  cwd: string,
+  branch: string,
+  base: string,
+): Promise<OpenedPullRequest | null> {
+  const a = await access(cwd)
+  const query = `searchCriteria.sourceRefName=${q(`refs/heads/${branch}`)}&searchCriteria.targetRefName=${q(`refs/heads/${base}`)}&searchCriteria.status=active`
+  const found = await repoApi<{ value: { pullRequestId: number }[] }>(a, `/pullrequests?${query}`)
+  const id = found.value[0]?.pullRequestId
+  return id ? { url: `${webBase(a.repo)}/pullrequest/${id}`, number: id } : null
+}
+
+export async function createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest> {
+  const branch = input.sourceBranch ?? (await currentBranch(cwd))
   if (!branch) throw new Error('Switch to a branch before opening a pull request.')
   const a = await access(cwd)
   try {
-    await repoApi(a, '/pullrequests', {
+    const opened = await repoApi<{ pullRequestId: number }>(a, '/pullrequests', {
       method: 'POST',
       body: {
         title: input.title,
@@ -398,13 +412,13 @@ export async function createPullRequest(cwd: string, input: PullRequestInput): P
         ...(input.draft ? { isDraft: true } : {}),
       },
     })
+    return { url: `${webBase(a.repo)}/pullrequest/${opened.pullRequestId}`, number: opened.pullRequestId }
   } catch (error) {
     // A lost reply does not say whether it was created; look before reporting, so a retry never opens a duplicate.
-    const existing = await pullRequestStatus(cwd).catch(() => null)
-    if (existing?.pullRequest?.state === 'open' && existing.pullRequest.baseBranch === input.base) return existing
+    const existing = await findOpenPullRequest(cwd, branch, input.base).catch(() => null)
+    if (existing) return existing
     throw error
   }
-  return pullRequestStatus(cwd)
 }
 
 interface RawTimeline {
@@ -2085,6 +2099,7 @@ registerForgeAdapter({
   pullRequestStatus,
   pullRequestDraft,
   createPullRequest,
+  findOpenPullRequest,
   checksFeedback,
   branchCiRuns,
   ciRunLogs,

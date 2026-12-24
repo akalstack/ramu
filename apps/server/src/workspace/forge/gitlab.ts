@@ -37,7 +37,6 @@ import type {
   ReviewCommentDraft,
   ReviewVerdict,
   PullRequestInfo,
-  PullRequestInput,
   PullRequestReviewDecision,
   PullRequestReaction,
   PullRequestSide,
@@ -61,6 +60,8 @@ import {
   type CiRun,
   type InvolvedPullRequest,
   type ListOptions,
+  type OpenedPullRequest,
+  type PullRequestCreateInput,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -690,23 +691,36 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
   }
 }
 
-export async function createPullRequest(cwd: string, input: PullRequestInput): Promise<ForgeStatus> {
-  const branch = await currentBranch(cwd)
+/** The open merge request from `branch` into `base`, or null. */
+export async function findOpenPullRequest(
+  cwd: string,
+  branch: string,
+  base: string,
+): Promise<OpenedPullRequest | null> {
+  const [found] = await projectApi<{ iid: number; web_url: string }[]>(
+    await access(cwd),
+    `/merge_requests?state=opened&source_branch=${encodeURIComponent(branch)}&target_branch=${encodeURIComponent(base)}`,
+  )
+  return found ? { url: found.web_url, number: found.iid } : null
+}
+
+export async function createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest> {
+  const branch = input.sourceBranch ?? (await currentBranch(cwd))
   if (!branch) throw new Error('Switch to a branch before opening a merge request.')
   const a = await access(cwd)
   const title = input.draft && !/^draft:/i.test(input.title) ? `Draft: ${input.title}` : input.title
   try {
-    await gitlabApi({ ...a, origin: a.project.origin }, `/projects/${encode(a.project.path)}/merge_requests`, {
+    const opened = await projectApi<{ iid: number; web_url: string }>(a, '/merge_requests', {
       method: 'POST',
       body: { source_branch: branch, target_branch: input.base, title, description: input.body },
     })
+    return { url: opened.web_url, number: opened.iid }
   } catch (error) {
     // A lost reply does not say whether it was created; look before reporting, so a retry never opens a duplicate.
-    const existing = await pullRequestStatus(cwd).catch(() => null)
-    if (existing?.pullRequest?.state === 'open' && existing.pullRequest.baseBranch === input.base) return existing
+    const existing = await findOpenPullRequest(cwd, branch, input.base).catch(() => null)
+    if (existing) return existing
     throw error
   }
-  return pullRequestStatus(cwd)
 }
 
 /**
@@ -2440,6 +2454,7 @@ registerForgeAdapter({
   pullRequestStatus,
   pullRequestDraft,
   createPullRequest,
+  findOpenPullRequest,
   checksFeedback,
   commitChecks,
   commitChecksFeedback,

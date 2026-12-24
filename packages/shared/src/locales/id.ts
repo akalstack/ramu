@@ -5013,6 +5013,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Run gh auth login in a terminal to open pull requests and follow their checks here.':
     'Jalankan gh auth login di terminal untuk membuat pull request dan memantau check-nya di sini.',
   'Creating…': 'Membuat…',
+  'Creating pull request…': 'Membuat pull request…',
+  'Publishing the branch': 'Menerbitkan branch',
+  'Asking the service to open it': 'Meminta layanan untuk membukanya',
+  'Pull request not created': 'Pull request tidak jadi dibuat',
+  'Pull request #{0} was already open': 'Pull request #{0} sudah terbuka',
+  'Pull request #{0} created': 'Pull request #{0} dibuat',
   'Into {0}. The branch is published first if it is not on the remote yet.':
     'Ke {0}. Branch dipublikasikan dulu kalau belum ada di remote.',
   Description: 'Deskripsi',

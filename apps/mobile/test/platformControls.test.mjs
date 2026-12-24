@@ -9170,6 +9170,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
     'chat/threadReports',
     'chat/threadRow',
     'chat/threadRowView',
+    'pullRequestCreation',
     'workspace/followTargets',
   ])
     real[`@ramu/shared/${path}`] = realSharedModule(path)
@@ -9209,6 +9210,8 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       '../i18n': { useSay: () => (text) => text },
       '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
       '../runtime/accountNames': { useAccountLabel: () => () => '' },
+      '../runtime/pullRequestCreations': { usePullRequestCreations: () => [[], () => {}] },
+      './CreatePullRequest': { CreatePullRequest: 'CreatePullRequest' },
       './ui': { T: 'T', tap() {} },
       './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({ place: {} }) },
       './TranscriptRow': {
