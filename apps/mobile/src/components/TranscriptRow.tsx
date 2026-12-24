@@ -25,6 +25,12 @@ function useAsksCard(asks: boolean) {
     : undefined
 }
 
+/**
+ * A row on the transcript's page: its pressed fill reaches `ROW.pad` past the mark and the words on both sides, which
+ * stay on the transcript's own edges. Every bare pressable row in a transcript takes this, never a fill of its own.
+ */
+export const ROW_FILL = { marginHorizontal: -ROW.pad, paddingHorizontal: ROW.pad, borderRadius: radius.row } as const
+
 /** The first line's height: for its words, and for what stands beside them, which the device's text size grows too. */
 export function useFirstLine() {
   const { textSize } = useTheme()
@@ -154,10 +160,7 @@ export function TranscriptRow({
     <View accessibilityRole={alert ? 'alert' : undefined} style={card}>
       <View
         style={{
-          // The fill reaches past the mark and the words, which stay on the transcript's own edges.
-          marginHorizontal: -ROW.pad,
-          paddingHorizontal: ROW.pad,
-          borderRadius: radius.row,
+          ...ROW_FILL,
           // Opened, or with a form in it, a fill over the whole block would turn it into a large card.
           backgroundColor: pressed && !below && !(foldable && open) ? c.pressed : undefined,
         }}
@@ -352,9 +355,7 @@ export function TranscriptRowGroup({
           style={({ pressed }) => ({
             gap: ROW.line,
             paddingVertical: flags.length ? ROW.pad : TOUCH_PAD,
-            marginHorizontal: -ROW.pad,
-            paddingHorizontal: ROW.pad,
-            borderRadius: radius.row,
+            ...ROW_FILL,
             backgroundColor: pressed ? c.pressed : undefined,
           })}
         >

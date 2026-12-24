@@ -11,15 +11,15 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Row, RowSection } from '@/components/list-row'
 import { PageHeader } from '@/components/page-header'
 import { SearchField } from '@/components/search-field'
-import { InlineNote } from '@/components/inline-note'
+import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
+import { useAwayHosts } from '../workspace/awayHosts'
 import { timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { HostContent } from '../workspace/HostContent'
 import { useHostSelection } from '../workspace/HostSelection'
-import { statusText, useScopedHosts } from '../workspace/computers'
-import { DeviceIcon } from '@/components/device-icon'
+import { useScopedHosts } from '../workspace/computers'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { PageView } from './PageView'
@@ -121,6 +121,8 @@ interface HostPages {
   kinds: ArtifactKind[]
   loadMore: () => void
   projects: Map<string, string>
+  /** When this list was read. */
+  at: number
 }
 
 /** Reads one host's artifacts for the Artifacts page, below that host's `HostContent`; it draws nothing itself. */
@@ -129,7 +131,7 @@ function HostPagesFeed({
   onChange,
 }: {
   filter: ArtifactFilter
-  onChange(host: string, pages: HostPages | null): void
+  onChange(host: string, pages: Omit<HostPages, 'at'>): void
 }) {
   const host = useHost().id
   const { pages, next, kinds, loadMore } = useArtifactPages(filter)
@@ -143,7 +145,6 @@ function HostPagesFeed({
       projects: new Map(projects.map((project) => [project.id, project.name])),
     })
   }, [host, pages, next, kinds, loadMore, projects, onChange])
-  useEffect(() => () => onChange(host, null), [host, onChange])
   return null
 }
 
@@ -159,11 +160,12 @@ export function PagesPage() {
   const manyHosts = hosts.length > 1
   const [lists, setLists] = useState<Record<string, HostPages>>({})
   const report = useCallback(
-    (host: string, entry: HostPages | null) =>
+    (host: string, entry: Omit<HostPages, 'at'>) =>
       setLists((current) => {
-        if (entry) return { ...current, [host]: entry }
-        const { [host]: _gone, ...rest } = current
-        return rest
+        const before = current[host]
+        // A host that is back shows what it last gave until it has answered again.
+        if (!entry.pages && before?.pages) return current
+        return { ...current, [host]: { ...entry, at: before?.pages === entry.pages ? before.at : Date.now() } }
       }),
     [],
   )
@@ -217,24 +219,32 @@ export function PagesPage() {
   const loading = loaded.length < connected.length
   const needle = query.trim().toLowerCase()
   const shown = mergedPages(
-    connected.map((entry) => ({
+    hosts.map((entry) => ({
       items: (lists[entry.id]?.pages ?? []).map((page) => ({ page, host: entry.id })),
       next: lists[entry.id]?.next ?? null,
     })),
     (a, b) => byListOrder(a.page, b.page),
   ).filter(({ page }) => (kind === 'all' || page.pinned) && page.title.toLowerCase().includes(needle))
   // Whether any artifact is kept at all, beyond what this search and kind show.
-  const any = connected.some((entry) => lists[entry.id]?.kinds.length)
+  const any = hosts.some((entry) => lists[entry.id]?.kinds.length)
   const load = useLoadState({ hasData: any, loading })
-  const offline = hosts.filter((entry) => entry.status !== 'connected')
+  const away = useAwayHosts(hosts)
+  const offline = {
+    hosts,
+    away,
+    saved: (id: string) => (lists[id]?.pages ? { at: lists[id].at } : null),
+  }
+  const offlineEmpty = useOfflineEmpty(offline, <AppWindow />)
   // The list holds pinned ones first, so its first row says whether any is pinned.
-  const anyPinned = kind === 'pinned' || connected.some((host) => lists[host.id]?.pages?.[0]?.pinned)
+  const anyPinned = kind === 'pinned' || hosts.some((host) => lists[host.id]?.pages?.[0]?.pinned)
   const loadMore = () => {
     for (const entry of connected) if (lists[entry.id]?.next) lists[entry.id]!.loadMore()
   }
   const row = (item: ShownArtifact) => {
     const { page, host } = item
     const uses = declaredCapabilities(page.capabilities)
+    // Everything in the row's menu asks its host.
+    const acts = connected.some((entry) => entry.id === host)
     return (
       <Row
         key={shownKey(item)}
@@ -273,19 +283,23 @@ export function PagesPage() {
         onClick={() => setOpen({ id: page.id, host })}
         onContextMenu={(event) => {
           event.preventDefault()
+          if (!acts) return
           // The keyboard's menu key reports no pointer, so the menu opens at the row.
           const pointed = event.clientX || event.clientY
           openMenu(item, event.currentTarget, pointed ? { x: event.clientX, y: event.clientY } : undefined)
         }}
+        offline={away.has(host)}
         action={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('Actions for {title}', { title: page.title })}
-            onClick={(event) => openMenu(item, event.currentTarget)}
-          >
-            <MoreHorizontal size={14} />
-          </Button>
+          acts && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('Actions for {title}', { title: page.title })}
+              onClick={(event) => openMenu(item, event.currentTarget)}
+            >
+              <MoreHorizontal size={14} />
+            </Button>
+          )
         }
       />
     )
@@ -293,7 +307,7 @@ export function PagesPage() {
   const pinnedShown = shown.filter((item) => item.page.pinned)
   const recentShown = shown.filter((item) => !item.page.pinned)
   // A count is only given once every host has sent its whole list; a partial one would read as the total.
-  const complete = connected.every((entry) => !lists[entry.id]?.next)
+  const complete = hosts.every((entry) => !lists[entry.id]?.next)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {feeds}
@@ -365,20 +379,8 @@ export function PagesPage() {
               aria-label={t('Artifacts')}
               className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-4 scroll-fade-y"
             >
-              {offline.map((entry) => (
-                <InlineNote
-                  key={entry.id}
-                  className="mx-2 mb-1"
-                  icon={manyHosts ? <DeviceIcon name={entry.name} size={13} /> : undefined}
-                >
-                  {[
-                    manyHosts ? entry.name : '',
-                    t('{0}. Its artifacts show when it is back.', { '0': statusText(entry.status) }),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </InlineNote>
-              ))}
+              <OfflineHostsLine {...offline} />
+              {offlineEmpty}
               {load.state === 'first-load' && <LoadingLine />}
               {any && !shown.length && (
                 <p role="status" className="m-0 px-2 py-6 text-center text-control text-muted-foreground">
@@ -398,7 +400,7 @@ export function PagesPage() {
                   {recentShown.map(row)}
                 </RowSection>
               )}
-              {load.state === 'empty' && (
+              {load.state === 'empty' && !offlineEmpty && (
                 <Empty className={PAGE_EMPTY_CLASS}>
                   <EmptyHeader>
                     <EmptyMedia variant="icon">

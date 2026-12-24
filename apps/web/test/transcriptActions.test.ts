@@ -1,3 +1,4 @@
+import { createTurnClock } from '../src/views/agent/lib/turnClock'
 import { createElement, type PropsWithChildren } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
@@ -72,6 +73,7 @@ const render = ({
 } = {}) => {
   const turn: Turn = { key: 0, user: opening, items, ended, ...clock }
   const ctx: TranscriptContext = {
+    turnClock: createTurnClock(),
     sessionId: 'session',
     cwd: '/project',
     taskId: 'task',
@@ -223,6 +225,7 @@ it('keeps a changes card where its work ended, before a message steered in after
       turn,
       isLast: true,
       ctx: {
+        turnClock: createTurnClock(),
         sessionId: 'session',
         cwd: '/project',
         taskId: 'task',

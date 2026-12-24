@@ -14,6 +14,7 @@ import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { destinationFlag } from '@ramu/shared/routineDestination'
 import { Row, T, paletteTone } from './ui'
 import { SwipeRow } from './SwipeRow'
+import { OfflineMark } from './OfflineHosts'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 export function useRoutineCommands(computerId: string, routine: Routine) {
@@ -62,12 +63,15 @@ export function RoutineRow({
   routine,
   lastRun,
   host,
+  offline = false,
 }: {
   computerId: string
   routine: Routine
   lastRun?: RoutineRun
   /** The host that fires it, named when the list mixes hosts. */
   host?: string
+  /** What this phone last read of a host that is offline now. */
+  offline?: boolean
 }) {
   const { c } = useTheme()
   const t = useT()
@@ -127,11 +131,16 @@ export function RoutineRow({
               <T
                 weight="500"
                 numberOfLines={1}
-                tone={routine.state === 'active' ? 'text' : 'text2'}
+                tone={routine.state === 'active' && !offline ? 'text' : 'text2'}
                 style={{ flex: 1 }}
               >
                 {routine.name}
               </T>
+              {offline ? (
+                <View style={{ alignSelf: 'center' }}>
+                  <OfflineMark />
+                </View>
+              ) : null}
               {agent ? (
                 <View accessible accessibilityLabel={agent.label} style={{ alignSelf: 'center' }}>
                   <ProviderIcon provider={agent.provider} size={12} />

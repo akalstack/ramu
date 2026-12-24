@@ -42,6 +42,8 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
   }
   return {
     get,
+    /** When this phone last had this host's list; undefined for one it never had, or kept before times were. */
+    savedAt: (host: string, state: IssueListState) => keptOn(host).savedAt(readKey(state)),
     /** Whether a read of this host's list has finished since the app started, answered or not. */
     settled: (host: string, state: IssueListState) => settled.has(keyOf(host, state)),
     /** Whether a tracker is connected on one of these hosts, as last read, so Issues lists them instead of saying how. */

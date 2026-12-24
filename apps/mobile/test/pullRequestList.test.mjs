@@ -9,7 +9,7 @@ import * as pullRequests from '../../../packages/shared/src/pullRequests.ts'
 import { sharedModule } from './tsModule.mjs'
 
 const pullRequestState = sharedModule('pullRequestState')
-import { diffCount, hiddenAccess, offlineHosts, pullRequestRepoLabel } from '../src/runtime/pullRequestList.ts'
+import { diffCount, hiddenAccess, pullRequestRepoLabel } from '../src/runtime/pullRequestList.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -17,10 +17,6 @@ test('hidden access notices read back from their saved draft, and a broken one h
   assert.deepEqual(hiddenAccess(JSON.stringify(['a\ngithub\nsigned-out', 3])), ['a\ngithub\nsigned-out'])
   assert.deepEqual(hiddenAccess(undefined), [])
   assert.deepEqual(hiddenAccess('{broken'), [])
-})
-
-test('a host kept on the phone but out of reach lists its last rows as offline', () => {
-  assert.deepEqual(offlineHosts(['a', 'b', 'c'], ['b']), ['a', 'c'])
 })
 
 test('a row names its repository', () => {

@@ -12,7 +12,7 @@ import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { keptPullRequestRead } from './keptPullRequests'
+import { keptPullRequestRead, keptReadAt } from './keptPullRequests'
 import { usePullRequestPages } from './pullRequestPages'
 import { LoadMoreRow } from '@/components/load-more-row'
 import { cappedPullRequestLists, hasMorePullRequests } from '@ramu/shared/pullRequestPages'
@@ -85,6 +85,8 @@ import { projectCtx, type useWorkspace } from '../workspace/workspace'
 import { ownHostId } from '../hosts'
 import { DeviceIcon } from '@/components/device-icon'
 import { RepositoryAccessNotices } from './RepositoryAccessNotices'
+import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
+import { useAwayHosts } from '../workspace/awayHosts'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { readPullRequestLists } from './arrivingLists'
 import { useShownWrites } from './shownWrites'
@@ -296,7 +298,9 @@ export function PullRequestsPage() {
   const repositories: (RepositoryPullRequests & { host: string })[] = hostLists.flatMap(({ host, repositories }) =>
     repositories.map((repo) => ({ ...repo, host })),
   )
-  const preferred = [activeHost, ownHostId()]
+  const away = useAwayHosts(hosts)
+  // A repository several hosts have opens on one that answers.
+  const preferred = [activeHost, ownHostId(), ...hosts.map((host) => host.id)].filter((id) => !away.has(id))
   const allRows = mergedPullRequestRows(hostLists, preferred)
   // Each open pull request's place in its stack, found within its own repository's list.
   const stackPlace = new Map(repositories.flatMap((repo) => [...stackPlaces(repo.pullRequests)]))
@@ -372,8 +376,18 @@ export function PullRequestsPage() {
   const fetching = lists.some(({ query }) => query.isFetching)
   const settled = (lists.some(({ query }) => query.isSuccess) || rows.length > 0) && !loading
   const load = useLoadState({ hasData: rows.length > 0, loading: loading || reading.length > 0 })
-  // A host that is offline or could not answer has a notice above the list; the other hosts' pull requests still show.
-  const unreachable = lists.filter(({ host, query }) => host.status !== 'connected' || query.isError)
+  // A connected host that could not answer has a notice above the list; one that is offline is on the line under it.
+  const failing = lists.filter(({ host, query }) => host.status === 'connected' && query.isError)
+  const offline = {
+    hosts,
+    away,
+    saved: (id: string) => {
+      const query = lists.find(({ host }) => host.id === id)?.query
+      if (!query?.data) return null
+      return { at: query.dataUpdatedAt || keptReadAt(id, 'forge.allPullRequests', state === 'closed') }
+    },
+  }
+  const offlineEmpty = useOfflineEmpty(offline, <GitPullRequest />)
   const updatedAt = Math.max(0, ...lists.map(({ query }) => query.dataUpdatedAt))
   const openMerged = mergedPullRequestRows(
     open.map(({ host }, index) => ({ host: host.id, repositories: openPages.repositories[index] ?? [] })),
@@ -578,6 +592,7 @@ export function PullRequestsPage() {
           </>
         }
         selected={selected?.pr.url === pr.url}
+        offline={away.has(entry.host)}
         onClick={() => {
           setAsking(null)
           setSelected(entry)
@@ -650,40 +665,42 @@ export function PullRequestsPage() {
     })),
   ]
 
-  const empty = settled && !reading.length && !rows.length && (
-    <Empty className={PAGE_EMPTY_CLASS}>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <GitPullRequest />
-        </EmptyMedia>
-        <EmptyTitle>
-          {!reachable.length && !attention.length
-            ? t('No repositories with a hosting service')
-            : hasFilters
-              ? t('No pull requests match these filters')
-              : state === 'closed'
-                ? t('No merged or closed pull requests')
-                : filter === 'open'
-                  ? t('No open pull requests')
-                  : t('No pull requests here')}
-        </EmptyTitle>
-        <EmptyDescription>
-          {!reachable.length && !attention.length
-            ? t('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
-            : hasFilters || filter === 'open' || filter === 'closed'
-              ? t('Try another repository or search.')
-              : t('Try another tab or repository.')}
-        </EmptyDescription>
-      </EmptyHeader>
-      {hasFilters && (
-        <EmptyContent>
-          <Button variant="secondary" size="sm" onClick={clearFilters}>
-            {t('Clear filters')}
-          </Button>
-        </EmptyContent>
-      )}
-    </Empty>
-  )
+  const empty =
+    offlineEmpty ??
+    (settled && !reading.length && !rows.length && (
+      <Empty className={PAGE_EMPTY_CLASS}>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <GitPullRequest />
+          </EmptyMedia>
+          <EmptyTitle>
+            {!reachable.length && !attention.length
+              ? t('No repositories with a hosting service')
+              : hasFilters
+                ? t('No pull requests match these filters')
+                : state === 'closed'
+                  ? t('No merged or closed pull requests')
+                  : filter === 'open'
+                    ? t('No open pull requests')
+                    : t('No pull requests here')}
+          </EmptyTitle>
+          <EmptyDescription>
+            {!reachable.length && !attention.length
+              ? t('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
+              : hasFilters || filter === 'open' || filter === 'closed'
+                ? t('Try another repository or search.')
+                : t('Try another tab or repository.')}
+          </EmptyDescription>
+        </EmptyHeader>
+        {hasFilters && (
+          <EmptyContent>
+            <Button variant="secondary" size="sm" onClick={clearFilters}>
+              {t('Clear filters')}
+            </Button>
+          </EmptyContent>
+        )}
+      </Empty>
+    ))
 
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -822,9 +839,9 @@ export function PullRequestsPage() {
               <div className="flex flex-col gap-1 px-2 empty:hidden">
                 <RepositoryAccessNotices
                   repos={attention}
-                  hosts={unreachable.map(({ host, query }) => ({
+                  hosts={failing.map(({ host, query }) => ({
                     host,
-                    error: host.status === 'connected' ? errorText(query.error) : null,
+                    error: errorText(query.error),
                     onRetry: () => void query.refetch(),
                   }))}
                   hostName={hostName}
@@ -833,6 +850,7 @@ export function PullRequestsPage() {
                   retrying={refreshing}
                 />
               </div>
+              <OfflineHostsLine {...offline} />
               {load.state === 'first-load' && !reading.length && <LoadingLine />}
               {groups.map((entry, index) => {
                 if (entry.kind === 'all') {

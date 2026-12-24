@@ -18,8 +18,5 @@ export function hiddenAccess(saved: string | undefined): string[] {
   }
 }
 
-/** Hosts whose rows are what this phone last read: kept here, but out of reach now. */
-export const offlineHosts = (kept: string[], online: string[]) => kept.filter((id) => !online.includes(id))
-
 /** A diff's line count as a row shows it: whole below ten thousand, then in thousands (42k), as the desktop's list does. */
 export const diffCount = (lines: number) => (lines < 10_000 ? String(lines) : `${Math.round(lines / 1000)}k`)

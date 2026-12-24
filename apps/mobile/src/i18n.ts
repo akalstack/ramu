@@ -351,8 +351,6 @@ const en = {
   language: 'Language',
   usage: 'Usage',
   about: 'About',
-  offlineHint:
-    'This host is not reachable. You can still send messages and start threads. They wait in the outbox until it is back.',
   empty: 'No threads yet',
   needsYou: 'Needs you',
   /** The bottom tab's label, short enough for a quarter of a phone's width in every language. */
@@ -859,8 +857,6 @@ const id: typeof en = {
   language: 'Bahasa',
   usage: 'Pemakaian',
   about: 'Tentang',
-  offlineHint:
-    'Host ini tidak terjangkau. Kamu tetap bisa mengirim pesan dan memulai thread. Semuanya menunggu di kotak keluar sampai host kembali.',
   empty: 'Belum ada thread',
   needsYou: 'Perlu tindakanmu',
   needsYouTab: 'Untukmu',

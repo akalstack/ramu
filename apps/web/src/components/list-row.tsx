@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { RowButton } from './row-button'
 import { CountBadge } from './count-badge'
 import { SelectionGlide } from './selection-glide'
+import { OfflineMark } from './offline-mark'
 import { pickThen, useChosen } from '../lib/selection'
 
 type RowProps = {
@@ -35,6 +36,8 @@ type RowProps = {
    */
   height?: 'nav' | 'content' | 'dense'
   selected?: boolean
+  /** The row is what this device last read from a host that is offline now: a quieter title and a small mark. */
+  offline?: boolean
   /**
    * For a list whose rows each open a view: the group's name and this row's key in it. The row looks selected from the
    * click on, before its view is drawn, and the group's one highlight glides to it.
@@ -72,6 +75,7 @@ export function Row({
   action,
   height = 'content',
   selected: open = false,
+  offline = false,
   choice,
   className,
   onClick,
@@ -90,9 +94,13 @@ export function Row({
   const titleTip = typeof title === 'string' && (!asked?.trim() || asked.trim() === title.trim()) ? title : undefined
   const tooltip = titleTip === undefined ? asked : undefined
   const has = (node: ReactNode) => node !== undefined && node !== null && node !== false
-  const asideSpan = has(aside) && (
-    <span className="row-aside flex flex-none items-center gap-2.5 text-caption text-muted-foreground">{aside}</span>
+  const asideSpan = (offline || has(aside)) && (
+    <span className="row-aside flex flex-none items-center gap-2.5 text-caption text-muted-foreground">
+      {offline && <OfflineMark />}
+      {aside}
+    </span>
   )
+  const titleTone = offline ? 'text-muted-foreground' : 'text-foreground'
   // On two lines the time has the title line's end to itself, so it shows whole ("Dec 5"), never cut.
   const metaSpan = (has(meta) || has(action)) && (
     <span
@@ -123,7 +131,7 @@ export function Row({
         {leadSpan}
         <span className="row-text flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden whitespace-nowrap">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="row-title min-w-0 flex-1 truncate text-foreground" title={titleTip}>
+            <span className={cn('row-title min-w-0 flex-1 truncate', titleTone)} title={titleTip}>
               {title}
             </span>
             {metaSpan}
@@ -141,7 +149,7 @@ export function Row({
         {leadSpan}
         <span className="row-text flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden whitespace-nowrap">
           <span
-            className="row-title min-w-0 shrink-0 basis-auto truncate text-foreground [max-width:100%]"
+            className={cn('row-title min-w-0 shrink-0 basis-auto truncate [max-width:100%]', titleTone)}
             title={titleTip}
           >
             {title}

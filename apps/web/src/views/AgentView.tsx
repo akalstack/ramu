@@ -46,7 +46,6 @@ import { canMoveCommands } from '@ramu/shared/chat/workRow'
 import { toolIsRunning } from '@ramu/shared/chat/toolStatus'
 import { BackgroundButton } from './agent/components/BackgroundButton'
 import { moveToBackground } from './agent/lib/moveToBackground'
-import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
@@ -170,7 +169,10 @@ import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, WORKING_CLASS } from './agent/sty
 import type { StartingThread } from '../workspace/startingThreads'
 import { useSettling } from './agent/hooks/useSettling'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
-import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
+import { ChatSyncStatus } from '../chat/ChatMotion'
+import type { StatusLineState } from '@ramu/shared/chat/turnHeadline'
+import { TurnStatus } from './agent/components/TurnStatus'
+import { createTurnClock } from './agent/lib/turnClock'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
 import { HostNotes } from '../chat/HostNotes'
 import { holdStatus, holdWaitText, latestMovableCall } from '@ramu/shared/chat/threadStatus'
@@ -1332,7 +1334,9 @@ export const AgentView = memo(function AgentView({
   }, [allTasks])
   const liveTurnStart = thread?.turnStartedAt ?? turnStartedAt(events)
   const thinking = useMemo(() => isTurnThinking(events), [events])
+  const [turnClock] = useState(createTurnClock)
   const transcript: TranscriptContext = useSameFields<TranscriptContext>({
+    turnClock,
     sessionId: view.sessionId,
     cwd: session?.cwd ?? '',
     taskId: session?.taskId,
@@ -1409,49 +1413,25 @@ export const AgentView = memo(function AgentView({
     // One slot from Send to the end of the turn: it stays below a live tool group rather than giving way to it, and
     // after the result it stays until the agent stops working, so it leaves in the same frame the finished turn folds.
     // Either way it never leaves the end and comes back, which moved everything above it.
-    if (!(((statusLabel && (!afterResult || stayedBusy || working)) || waitingStatus) && !hostOffline)) return null
+    const atWork = (statusLabel && (!afterResult || stayedBusy || working)) || waitingStatus
+    // With the host away only a turn it last reported running is worth a word.
+    if (!atWork || (hostOffline && (!working || session?.state === 'needs-input'))) return null
     const lastTurn = turns.at(-1)
-    const lastTurnHasWork = !!lastTurn?.items.some(
-      (block) => block.kind === 'tools' || block.event.kind === 'thinking' || block.event.kind === 'earlier-work',
-    )
-    const lastTurnFinished = !!lastTurn && (lastTurn.ended || (!working && session?.state !== 'needs-input'))
-    const lastTurnOutcome = lastTurn
-      ? turnOutcome({
-          resultFailed: lastTurn.ended && !!lastTurn.failed,
-          resultInterrupted: lastTurn.ended && !!lastTurn.interrupted,
-          endedFailed: !lastTurn.ended && !!lastTurn.failed,
-          endedStopped: !lastTurn.ended && !!lastTurn.interrupted,
-          isLast: true,
-          threadStopped: stopped,
-          threadFailed: session?.state === 'failed',
-        })
-      : 'worked'
-    const topCounts =
-      !!lastTurn &&
-      ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
-        (lastTurnFinished &&
-          lastTurnOutcome === 'worked' &&
-          session?.state !== 'needs-input' &&
-          (working || !!waitingOn?.length) &&
-          lastTurnHasWork))
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
-    const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
-    const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
     // With tool calls hidden this line is where the latest call shows, as its row would: in place, until the next one or
     // the turn's end.
-    const call = toolCalls === 'hidden' && liveWorking && !waitingStatus ? latestCall(events) : null
-    const liveLabel = call
-      ? 'words' in call
-        ? call.words
-        : translate(call.label, call.values)
-      : liveWorking
-        ? workingHeadline(translate, {
-            goal: liveGoal?.status === 'active',
-            starting: session?.state === 'starting',
-            thinking: statusThinking,
-            waitingOn: statusWaiting,
-          })
-        : (statusLabel ?? '')
+    const call = toolCalls === 'hidden' && liveWorking && !waitingStatus && !hostOffline ? latestCall(events) : null
+    const state: StatusLineState = {
+      offline: hostOffline,
+      held: turnHold || openingShown ? (statusLabel ?? undefined) : undefined,
+      compacting,
+      sending: activityLabel === 'Sending…',
+      starting: activityLabel === 'Starting…' || (liveWorking && session?.state === 'starting'),
+      call: call ? ('words' in call ? call.words : translate(call.label, call.values)) : undefined,
+      waitingOn: lastTurn?.ended || waitingStatus ? waitingOn : undefined,
+      thinking: thinking && !lastTurn?.ended && !waitingStatus,
+      goal: liveGoal?.status === 'active',
+    }
     // With tool calls hidden no row carries "Run in background", so this line does.
     const move = transcript.onBackground
     const movableId =
@@ -1459,17 +1439,14 @@ export const AgentView = memo(function AgentView({
         ? latestMovableCall(events, (id) => toolIsRunning(results.get(id), true), thread?.hold)
         : null
     return () => (
-      <ChatStatus
+      <TurnStatus
         action={
           movableId && move ? <BackgroundButton key={movableId} onBackground={() => move(movableId)} /> : undefined
         }
-        label={liveLabel}
-        compacting={compacting}
+        state={state}
+        clock={turnClock}
+        since={liveTurnStart}
         icon={call ? <WorkRowIcon icon={call.icon} className={TOOL_ICON_CLASS} /> : undefined}
-        // A running turn counts at its own top; this line then only names the phase. When nothing counts there this
-        // line does.
-        since={liveWorking && !topCounts && !call ? liveTurnStart : null}
-        goal={liveGoal?.status === 'active'}
         // The starting thread's view drew this line already; it stays rather than fading in again.
         enter={!openingShown}
       />

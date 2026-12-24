@@ -1164,3 +1164,12 @@ test('a finished command closing one turn and a failed call opening the next rea
       ],
     )
 })
+
+test('a running turn under a goal says so at its top, and says Last known of it too', () => {
+  const running = [{ kind: 'user', text: 'ask', at: 1_000 }, ...tool('a', 1_100)]
+  const top = foldTurns(transcript(running), true, false, undefined, [], false, undefined, [], true).find(
+    (row) => row.kind === 'summary' && row.running,
+  )
+  assert.equal(top.label, 'Working on goal')
+  assert.equal(top.running.text, 'Working on goal for {0}')
+})

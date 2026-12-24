@@ -63,6 +63,8 @@ import { inProject, projectChoices } from '../runtime/threadProjects'
 import { rowGoal } from '../runtime/rowGoal'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
+import { OfflineHostsLine } from './OfflineHosts'
+import { useAwayHosts } from '../runtime/awayHosts'
 import { HostChip } from './HostChip'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { useBulkThreadActions } from './BulkThreadActions'
@@ -168,6 +170,17 @@ export function WorkThreads() {
       count: known.count + 1,
       attention: known.attention || item.state === 'uncertain' || item.state === 'refused',
     })
+  }
+  const listed = merged ? computers : computers.filter((host) => host.id === selected)
+  const away = useAwayHosts(listed)
+  const offline = {
+    hosts: listed,
+    away,
+    // Threads arrive as they change, so the list is as old as the host's last connection.
+    saved: (id: string) =>
+      chats.some((chat) => chat.computerId === id)
+        ? { at: listed.find((host) => host.id === id)?.lastSeen || null }
+        : null,
   }
   const [historyLimit, setHistoryLimit] = useState(20)
   const pc = computers.find((x) => x.id === selected)
@@ -823,24 +836,6 @@ export function WorkThreads() {
                 </T>
               </View>
             ) : null}
-            {!merged && pc?.status === 'offline' ? (
-              <View
-                style={{
-                  margin: space.l,
-                  marginBottom: 0,
-                  padding: space.m,
-                  borderRadius: radius.m,
-                  backgroundColor: c.fill,
-                  flexDirection: 'row',
-                  gap: space.m,
-                }}
-              >
-                <WifiOff size={16} color={c.text2} />
-                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
-                  {t.offlineHint}
-                </T>
-              </View>
-            ) : null}
             {!merged && pc?.status === 'revoked' ? (
               <Pressable
                 accessibilityRole="button"
@@ -934,6 +929,12 @@ export function WorkThreads() {
                 </HScroll>
               ) : null}
             </>
+            <View style={{ height: space.s }} />
+            <OfflineHostsLine
+              {...offline}
+              floating
+              note={say('Messages and new threads wait in the outbox until it is back.')}
+            />
           </>
         }
         ListHeaderComponentStyle={{ zIndex: 2, elevation: 2 }}
