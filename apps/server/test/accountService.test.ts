@@ -19,6 +19,8 @@ function fakeService({ hybrid = true } = {}) {
   const listed: Record<string, unknown>[] = []
   const relayed: { id: string; path: string; body: unknown; from: string; account: string }[] = []
   const replies: { id: string; reply: unknown }[] = []
+  /** What the account lists, as it keeps it whatever happens to the sessions. */
+  const accountHosts: { id: string; hostKey: string }[] = []
   let next = 1
   let held: string | null = null
   let pollEvery: number | undefined
@@ -78,6 +80,7 @@ function fakeService({ hybrid = true } = {}) {
     }
     if (path === '/api/me') return json(me)
     if (path === '/api/auth/list-accounts') return linked ? json(linked) : json({ error: 'unavailable' }, 503)
+    if (path === '/api/hosts' && method === 'GET') return json(accountHosts)
     if (path === '/api/hosts' && method === 'PUT') {
       listed.push(body)
       return json({ id: '00000000-0000-4000-8000-0000000000aa' })
@@ -151,6 +154,7 @@ function fakeService({ hybrid = true } = {}) {
     tamper: (id: string, fields: Record<string, unknown>) => Object.assign(requests.get(id)!, fields),
     backups,
     listed,
+    accountHosts,
     relayed,
     replies,
     gist: () => gist,
@@ -726,6 +730,68 @@ describe('a sign-in the account ended', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(service.listed).toEqual([])
     account.close()
+  })
+
+  describe('while an older version ran, which forgot the listing', () => {
+    const kept = { id: '00000000-0000-4000-8000-0000000000aa', hostKey: 'host-1234567890abcdef' }
+    /** What 1.1.0-rc.8 left: the name it was listed under, and whether someone signed in again on it. */
+    async function older(user: boolean) {
+      const service = fakeService()
+      service.holdMessages('Not now')
+      const made = await signedIn(service)
+      const { user: person, slot } = made.state.get('account:v1') as Record<string, unknown>
+      made.state.set('account:v1', { user: user ? person : null, slot, listedId: null, listedName: 'ada-mac' })
+      return { service, ...made }
+    }
+
+    it('is listed again after the update, or after signing in on this version', async () => {
+      const again = await older(true)
+      again.service.accountHosts.push(kept)
+      again.account.start()
+      await vi.waitFor(async () => expect((await again.account.status()).listed).toBe(true))
+      again.account.close()
+
+      const out = await older(false)
+      out.service.accountHosts.push(kept)
+      await signInAgain(out.service, out.account, 'u1')
+      await vi.waitFor(async () => expect((await out.account.status()).listed).toBe(true))
+      out.account.close()
+    })
+
+    it('stays off the list when the account does not list it, and asks only once', async () => {
+      const { service, account } = await older(true)
+      service.accountHosts.push({ ...kept, hostKey: 'another-host-key-000' })
+      const asked = () =>
+        service.fetcher.mock.calls.filter(
+          ([url, init]) => String(url).endsWith('/api/hosts') && (init?.method ?? 'GET') === 'GET',
+        ).length
+      account.start()
+      await vi.waitFor(() => expect(asked()).toBe(1))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      account.start()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      account.close()
+      expect(asked()).toBe(1)
+      expect((await account.status()).listed).toBe(false)
+      expect(service.listed).toEqual([])
+    })
+
+    it('leaves the choice made here, whatever the account still lists', async () => {
+      for (const choose of ['off', 'out'] as const) {
+        const { service, account } = await older(true)
+        service.accountHosts.push(kept)
+        if (choose === 'off') await account.setListed(false)
+        else {
+          await account.signOut()
+          await signInAgain(service, account, 'u1')
+        }
+        account.start()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        account.close()
+        expect((await account.status()).listed).toBe(false)
+        expect(service.listed).toEqual([])
+      }
+    })
   })
 
   it('never reports a backup the account did not get', async () => {

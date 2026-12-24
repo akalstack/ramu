@@ -93,6 +93,11 @@ interface State {
   endedByCopy: boolean
   /** The account to list this host in again once it is signed in there: it was listed when that sign-in ended. */
   relistFor: string | null
+  /**
+   * Whether this version knows if the host is meant to be listed. A version before it forgot that with a sign-in the
+   * account ended, so the account, which keeps the listing, is asked once.
+   */
+  listingKnown: boolean
 }
 
 export interface AccountHost {
@@ -129,6 +134,7 @@ const SIGNED_OUT = {
   listedId: null,
   endedAt: null,
   relistFor: null,
+  listingKnown: true,
 } satisfies Partial<State>
 
 export class AccountService {
@@ -195,6 +201,7 @@ export class AccountService {
       endedAt: saved?.endedAt ?? null,
       endedByCopy: saved?.endedByCopy ?? false,
       relistFor: saved?.relistFor ?? null,
+      listingKnown: saved?.listingKnown ?? false,
     }
     if (!saved?.slot) this.host.setState(STATE_KEY, state)
     return state
@@ -291,6 +298,8 @@ export class AccountService {
         endedAt: Date.now(),
         endedByCopy: byCopy,
         relistFor: state.listedId ? state.user.id : state.relistFor,
+        // A host that was not listed and never asked still has to ask.
+        listingKnown: state.listingKnown || !!state.listedId,
       })
     }
     await removed
@@ -374,14 +383,15 @@ export class AccountService {
     if (account) void this.backupNow().catch(() => {})
   }
 
-  /** Lists this host again after its sign-in ended while it was listed; tried again until the account answers. */
+  /** Lists this host again when its sign-in ended while it was listed; tried again until the account answers. */
   private async relist() {
     if (this.relistTimer) clearTimeout(this.relistTimer)
     this.relistTimer = null
-    const { user, relistFor } = this.state()
-    if (!user || relistFor !== user.id) return
+    const { user } = this.state()
+    if (!user) return
     try {
-      await this.setListed(true)
+      await this.askListing(user.id)
+      if (this.state().user?.id === user.id && this.state().relistFor === user.id) await this.setListed(true)
     } catch (error) {
       // Refused outright: asked again on the next start, not every half minute.
       const refused = error instanceof ServiceRefusal && [400, 403, 404].includes(error.status)
@@ -389,6 +399,20 @@ export class AccountService {
       this.relistTimer = setTimeout(() => void this.relist(), ACCOUNT_LIMITS.hostRetryMs)
       this.relistTimer.unref?.()
     }
+  }
+
+  /** Finds out from the account, once, whether it still lists this host, when a version before this one forgot. */
+  private async askListing(userId: string) {
+    const unknown = () => {
+      const state = this.state()
+      return state.user?.id === userId && !state.listedId && !state.listingKnown
+    }
+    if (!unknown()) return
+    const hosts = await this.call<ListedHostInfo[]>('GET', '/api/hosts')
+    // The person may have chosen, or signed out, meanwhile.
+    if (!unknown()) return
+    const listed = hosts.some((host) => host.hostKey === this.host.hostId)
+    this.save({ listingKnown: true, ...(listed ? { relistFor: userId } : {}) })
   }
 
   /** Who is signed in and with which providers; a failed provider list leaves the providers unknown, not the user. */
@@ -873,12 +897,12 @@ export class AccountService {
       if (!state.user) throw new Error('Sign in to the Ramu account first.')
       const name = this.host.hostName().slice(0, 80)
       const { id } = await this.list(name)
-      this.save({ listedId: id, listedName: name, trust: 'ask', relistFor: null })
+      this.save({ listedId: id, listedName: name, trust: 'ask', relistFor: null, listingKnown: true })
       this.startPolling()
     } else {
       if (state.listedId) await this.call('DELETE', `/api/hosts/${state.listedId}`).catch(() => {})
       this.stopPolling()
-      this.save({ listedId: null, relistFor: null })
+      this.save({ listedId: null, relistFor: null, listingKnown: true })
     }
   }
 

@@ -26,7 +26,7 @@ The account can end a sign-in. Ramu asks the account a second time before it bel
 - **A host** then shows **The Ramu account signed … out** with the date and **Sign in** in **Needs you**, on the desktop and on phones paired with it, and in **Settings → Ramu account** on that host. `ramu account status` says it too. The notice goes once the host is signed in again, and never shows after you choose **Sign out** yourself.
 - **A phone** says so when it happens, then at the top of **Settings** and in **Settings → Ramu account**.
 
-Until you sign in again, backups to the account, theme sync and Your hosts are stopped on that device. Ramu Link keeps running until Ramu next starts on that host. Paired devices keep working, and so do backups to your GitHub. Sign in to the same account and the host goes back under Your hosts if it was listed there; with another account you list it yourself.
+Until you sign in again, backups to the account, theme sync and Your hosts are stopped on that device. Ramu Link keeps running until Ramu next starts on that host. Paired devices keep working, and so do backups to your GitHub. Sign in to the same account and the host goes back under Your hosts if it was listed there, also when an older Ramu was running when the sign-in ended; with another account you list it yourself.
 
 ## Backing up settings
 
