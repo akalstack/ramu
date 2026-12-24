@@ -165,6 +165,7 @@ import { composerInset } from './agent/lib/composerInset'
 import { WorkRowIcon } from './agent/components/ToolIcon'
 import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
+import { useSettling } from './agent/hooks/useSettling'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
@@ -251,6 +252,8 @@ export const AgentView = memo(function AgentView({
     queued,
     queuePaused,
     hydrating,
+    catchingUp,
+    seeded,
     syncing,
     error,
     setError,
@@ -355,7 +358,6 @@ export const AgentView = memo(function AgentView({
   const [questionFocus, setQuestionFocus] = useState<{ requestId: string; at: number } | null>(null)
   const openQuestion = (requestId: string) => setQuestionFocus({ requestId, at: Date.now() })
   const { results, blocks, goalNotes, latestAssistant, reports, requests } = model
-  const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, hydrating)
   const steadySequences = useSteadySequences(eventSequences)
   const live = session ? LIVE.includes(session.state) : false
   const pendingApprovals = live
@@ -567,6 +569,9 @@ export const AgentView = memo(function AgentView({
     }
   }, [afterResult, statusLabel])
   const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
+  // Hidden, loading or behind its host: what gets drawn now was written while the reader was away.
+  const settling = useSettling(!visible || !pageShown || hydrating || catchingUp || hostConnecting || hostOffline)
+  const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, settling)
   const { hiddenTurns, pageTurns, showEarlierTurns, showQuote, jumpNeedle, jumping } = useTurnPaging({
     view,
     visible,
@@ -1539,7 +1544,10 @@ export const AgentView = memo(function AgentView({
       ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
       : []),
   ]
-  const transcriptRows = withStatusRow(turnRows, turnStatus, () => <div className={WORKING_CLASS} aria-hidden />)
+  // While the history is still on its way the loading shape stands: the status line alone would be drawn before it.
+  const transcriptRows = withStatusRow(turnRows, hydrating && !turnRows.length ? null : turnStatus, () => (
+    <div className={WORKING_CLASS} aria-hidden />
+  ))
   // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
   // away; never an empty column.
   const loadState = conversationLoad({
@@ -1559,6 +1567,7 @@ export const AgentView = memo(function AgentView({
             className={`agent-view flex flex-col flex-1 min-h-0 min-w-0 relative${dropping ? ' dropping' : ''}`}
             data-state={session?.state}
             data-chat-visible={visible || undefined}
+            data-settling={settling || undefined}
             onDragOver={(event) => {
               if (event.dataTransfer.types.includes(FILE_DRAG_TYPE) || event.dataTransfer.types.includes('Files')) {
                 event.preventDefault()
@@ -1755,6 +1764,7 @@ export const AgentView = memo(function AgentView({
                                 pinned={pinned}
                                 working={working}
                                 scrollToEnd={scrollToEnd}
+                                behind={seeded && catchingUp}
                                 onViewport={attach}
                                 jumpSlot={scrollButtonSlot}
                                 conversation={chatKey}

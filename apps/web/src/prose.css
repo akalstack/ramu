@@ -281,5 +281,9 @@
         opacity: 0;
       }
     }
+    /* Text already written when the reader opens or returns to a thread is simply there. */
+    [data-settling] .ramu-prose[data-streaming] > * {
+      transition: none;
+    }
   }
 }

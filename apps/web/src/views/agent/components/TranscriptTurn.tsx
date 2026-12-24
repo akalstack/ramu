@@ -92,7 +92,20 @@ function TranscriptBlock({
   const { claimArrival } = ctx
   useLayoutEffect(() => {
     if (!event || !claimArrival?.(event) || reducedMotion()) return
-    row.current?.classList.add('transcript-arrival')
+    const node = row.current
+    if (!node) return
+    node.classList.add('transcript-arrival')
+    // Taken off once played: a kept view shown again would otherwise play it again.
+    const done = (ended: AnimationEvent) => {
+      if (ended.target !== node) return
+      node.classList.remove('transcript-arrival')
+    }
+    node.addEventListener('animationend', done)
+    node.addEventListener('animationcancel', done)
+    return () => {
+      node.removeEventListener('animationend', done)
+      node.removeEventListener('animationcancel', done)
+    }
   }, [event, claimArrival])
   return (
     <div ref={row} data-block-index={index} data-step={step ? '' : undefined} data-quiet={quiet ? '' : undefined}>

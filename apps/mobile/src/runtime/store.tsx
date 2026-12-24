@@ -450,6 +450,8 @@ export interface Store extends State {
   activity: Record<string, BackgroundActivity[]>
   /** Open threads, by `scoped(computerId, sessionId)`, whose host is catching up what this phone holds of them. */
   syncing: ReadonlySet<string>
+  /** Hosts not caught up since the app was last in the background: what they bring was written while away. */
+  suspended: ReadonlySet<string>
   /** How reading each host's thread list over its current connection ended; a host still being read has no entry. */
   threadReads: Record<string, ThreadListRead>
   /** What a new chat starts with on each computer: its default model step and default access, as set in its Settings. */
@@ -611,6 +613,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     )
   }
   const [syncing, setSyncing] = useState<ReadonlySet<string>>(() => new Set())
+  const [suspended, setSuspended] = useState<ReadonlySet<string>>(() => new Set())
   const [threadReads, setThreadReads] = useState<Record<string, ThreadListRead>>({})
   const markThreadRead = (id: string, read?: ThreadListRead) =>
     setThreadReads((reads) => {
@@ -2076,12 +2079,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           void flush(computer.id)
           void learnRoutes(computer.id)
           if (pushToken.current) void registerPushOn(computer.id).catch(report)
+          // The threads on screen were last read before the connection dropped. They read as catching up from here, so
+          // nothing that arrives for them in between passes for new.
+          const shown = [...shownSessions.current].filter((key) => key.startsWith(`${computer.id}:`))
+          const caughtUp = catchUp(
+            shown,
+            (async () => {
+              await refreshing.current.get(computer.id)?.catch(() => {})
+              if (current()) await refresh(computer.id, true)
+            })(),
+          )
+          setSuspended((hosts) => {
+            if (!hosts.has(computer.id)) return hosts
+            const left = new Set(hosts)
+            left.delete(computer.id)
+            return left
+          })
           try {
-            await refreshing.current.get(computer.id)?.catch(() => {})
-            if (!current()) return
-            // The threads on screen were last read before the connection dropped.
-            const shown = [...shownSessions.current].filter((key) => key.startsWith(`${computer.id}:`))
-            await catchUp(shown, refresh(computer.id, true))
+            await caughtUp
             if (current()) void flush(computer.id)
           } catch (error) {
             if (!current()) return
@@ -2176,6 +2191,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ),
           )
       }
+      if (!foreground) setSuspended(new Set(connections.current.keys()))
       if (!foreground)
         for (const [id, connection] of connections.current) {
           generations.current.set(id, connection.generation + 1)
@@ -2369,6 +2385,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     notifications,
     activity,
     syncing,
+    suspended,
     threadReads,
     notices,
     defaults: startSettings,

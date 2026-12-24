@@ -3,7 +3,13 @@ import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import type { ReactElement } from 'react'
 
 type Slot = { current: unknown } | { deps: unknown[]; cleanup?: void | (() => void) }
-const state = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], effects: [] as (() => void)[], reduced: false }))
+const state = vi.hoisted(() => ({
+  cursor: 0,
+  slots: [] as Slot[],
+  effects: [] as (() => void)[],
+  reduced: false,
+  settling: false,
+}))
 vi.mock('react', async () => ({
   ...(await vi.importActual<typeof import('react')>('react')),
   useRef: (initial: unknown) => (state.slots[state.cursor++] ??= { current: initial }),
@@ -24,7 +30,7 @@ const animate = vi.fn(() => ({ cancel }))
 const render = (identity: string, enter = true, text = identity) => {
   state.cursor = 0
   const tree = ChatFade({ identity, animate: enter, children: text })
-  tree.props.ref.current = { animate }
+  tree.props.ref.current = { animate, closest: () => (state.settling ? {} : null) }
   state.effects.splice(0).forEach((effect) => effect())
   return tree
 }
@@ -32,6 +38,7 @@ beforeEach(() => {
   state.slots = []
   state.effects = []
   state.reduced = false
+  state.settling = false
   animate.mockClear()
   cancel.mockClear()
 })
@@ -117,4 +124,14 @@ it('does not move a sent message when motion is reduced', () => {
   state.reduced = true
   expect(useMountedSent(true, 5000).sentAnimate).not.toHaveBeenCalled()
   expect(useMountedSent(false, 5010).sentAnimate).not.toHaveBeenCalled()
+})
+
+it('shows what a view being put in place already holds without fading it in', () => {
+  state.settling = true
+  render('Working')
+  render('Running tests')
+  expect(animate).not.toHaveBeenCalled()
+  state.settling = false
+  render('Thinking')
+  expect(animate).toHaveBeenCalledTimes(1)
 })

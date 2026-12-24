@@ -39,6 +39,7 @@ import { EXIT_MS, motionMs, pulseLevel } from '../runtime/motionPhysics'
 import { ChevronDown, ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
+import { SettlingContext } from './settling'
 import { useRowResize } from './useRowResize'
 
 // The system "Reduce Motion" setting, read once at start and kept current. The startup screen waits for the first
@@ -216,13 +217,16 @@ export function ActivityText({
 
 export function Arrive({ animate, identity, children }: { animate: boolean; identity?: string; children: ReactNode }) {
   const reduced = useReducedMotion()
-  const enter = useRef(animate).current
+  // Read as it is when something changes, never a reason to play an entrance again.
+  const settling = useRef(false)
+  settling.current = useContext(SettlingContext)
+  const enter = useRef(animate && !settling.current).current
   const previousIdentity = useRef(identity)
   const progress = useSharedValue(enter && !reduced ? 0 : 1)
   useEffect(() => {
     const changed = previousIdentity.current !== identity
     previousIdentity.current = identity
-    if ((!enter && !changed) || reduced) {
+    if ((!enter && !changed) || reduced || settling.current) {
       progress.value = 1
       return
     }

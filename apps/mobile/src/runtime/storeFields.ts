@@ -30,6 +30,8 @@ export interface ChatScreenFields {
   storedEdit: string | undefined
   storedModel: string | undefined
   terminalDraft: string | undefined
+  /** The app was in the background and this host has not been caught up since. */
+  suspended: boolean
 }
 
 export function chatScreenFields(store: Store, chat: Chat | undefined, terminalKey: string): ChatScreenFields {
@@ -44,6 +46,7 @@ export function chatScreenFields(store: Store, chat: Chat | undefined, terminalK
     usage: store.usage[host],
     projects: store.projects,
     syncing: !!chat?.sessionId && store.syncing.has(`${host}:${chat.sessionId}`),
+    suspended: store.suspended.has(host),
     terminal: store.mayUse(host, 'terminal'),
     storedEdit: store.drafts[`${draft}:editing`],
     storedModel: store.drafts[`${draft}:model`],

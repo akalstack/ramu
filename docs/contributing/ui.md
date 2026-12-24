@@ -141,7 +141,7 @@ The desktop has one spring (`MOTION` in `packages/shared/src/tokens.ts`; `--spri
 - **Rows** (`RowGlide`): threads glide when the list's order changes, not while filtering or scrolling.
 - **What never moves:** typing and what grows with it (the message box), scrolling, streaming text, and what a key opens or picks.
 
-`packages/shared/src/chat/presentation.ts` is the shared reference for desktop and phone: 180 ms, a 4-point rise and one easing curve. New blocks fade and rise. History, pagination and recycled rows don't animate. System and in-app Reduce Motion turn it all off.
+`packages/shared/src/chat/presentation.ts` is the shared reference for desktop and phone: 180 ms, a 4-point rise and one easing curve. New blocks fade and rise. History, pagination and recycled rows don't animate. System and in-app Reduce Motion turn it all off. Opening or returning to a thread shows everything written so far settled: while a transcript is hidden, loading or catching up (`useSettling`), nothing it draws makes an entrance, and only what arrives afterwards does.
 
 - Nothing a key opens or closes animates. `lib/keyboardIntent.ts` marks the document from a key press until the next pointer press; `motion.css` turns off the palette's, menus', pickers', composer tray cards' and `useAppear` surfaces' motion while it is set, and `lib/dialogMotion.ts` the dialogs'.
 - Menus, pickers and popovers fade and scale from 96% out of their trigger. They use CSS transitions on Base UI's `data-starting-style` and `data-ending-style`, so closing one mid-open turns it around from where it is. They enter over `--enter-duration` and leave over the shorter `--exit-duration`, and a leaving surface lets clicks through.
