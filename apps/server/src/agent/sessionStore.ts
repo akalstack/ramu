@@ -767,6 +767,12 @@ export class SessionStore {
     ).count
   }
 
+  /** The number of the newest event, for telling whether a transcript grew: a seek, where `eventCount` reads every row. */
+  lastSeq(id: string): number {
+    const row = this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(id)
+    return (row as { seq: number | null }).seq ?? 0
+  }
+
   /** When the stretch of work now running began: `turnStartedAt` over the transcript, found by its turns' edges alone. */
   turnStartedAt(id: string): number | null {
     const start = this.workStartedAt(id)
@@ -967,7 +973,7 @@ export class SessionStore {
   hasRunningTasks(id: string): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
+        "SELECT 1 FROM agent_events INDEXED BY agent_events_running WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
       )
       .get(id)
   }
@@ -983,7 +989,7 @@ export class SessionStore {
   hasRunningEditors(id: string): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' AND COALESCE(json_extract(event, '$.taskType'), '') != 'local_bash' LIMIT 1",
+        "SELECT 1 FROM agent_events INDEXED BY agent_events_running WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' AND COALESCE(json_extract(event, '$.taskType'), '') != 'local_bash' LIMIT 1",
       )
       .get(id)
   }
@@ -991,7 +997,7 @@ export class SessionStore {
   hasNativeWork(id: string): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
+        "SELECT 1 FROM agent_events INDEXED BY agent_events_running WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
       )
       .get(id)
   }
