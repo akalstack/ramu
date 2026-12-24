@@ -69,3 +69,11 @@ it('keeps the working connection when the credential store cannot write', async 
   await expect(service.setSecret(id, 'env', 'API_TOKEN', 'x')).rejects.toThrow(/credential store/)
   expect(refs(service, id)).toEqual({})
 })
+
+it('keeps no Claude sign-in token for an MCP server either', async () => {
+  const { service, vault, input } = fixture()
+  const { id } = service.save(input)
+  await expect(service.setSecret(id, 'env', 'API_TOKEN', 'sk-ant-oat01-FAKE')).rejects.toThrow(/sign-in tokens/)
+  expect([...vault.values()]).not.toContain('sk-ant-oat01-FAKE')
+  expect(refs(service, id)).toEqual({})
+})

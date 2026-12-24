@@ -14,6 +14,7 @@ import { delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import type { ProviderConfiguration } from '@ramu/shared/providers/providers'
 import { supportsProviderAccounts, usableAccountId } from '@ramu/shared/providers/providers'
+import { claudeCredential } from '@ramu/shared/providers/claudeCredentials'
 import { scopedEnvironment, type ProviderEnvironmentValues } from '@ramu/shared/providers/environment'
 import { managedAntigravityAt } from './adapters/antigravity'
 import { providerAdapter } from './adapters'
@@ -157,6 +158,17 @@ export function configureProviderApiKeys(value: ProviderApiKeys) {
     'provider-api-keys',
     Object.values(value).flatMap((logins) => Object.values(logins ?? {}).map((key) => key.value)),
   )
+}
+/** Names of the saved variables and login keys that hold a Claude sign-in token, never their values. */
+export function heldClaudeCredentials(): string[] {
+  const variables = Object.values(customEnvironment).flat()
+  const keys = Object.values(apiKeys).flatMap((logins) => Object.values(logins ?? {}))
+  return [
+    ...new Set([
+      ...variables.filter((entry) => claudeCredential(entry.key, entry.value)).map((entry) => entry.key),
+      ...keys.filter((entry) => claudeCredential(entry.variable, entry.value)).map((entry) => entry.variable),
+    ]),
+  ]
 }
 /** Whether this login runs on a key Ramu saved for it. */
 export const providerApiKey = (provider: AgentProvider, accountId: string) => apiKeys[provider]?.[accountId]
@@ -432,11 +444,12 @@ export function providerEnvironment(
     for (const key of providerAccountClearedEnv(provider)) delete env[key]
   }
   // Variables set in Ramu win over the inherited shell; an account's own config folders still win over them.
+  // A Claude sign-in token saved earlier is never passed on; one in the person's own shell stays as they set it.
   for (const [key, value] of Object.entries(scopedEnvironment(customEnvironment, provider)))
-    if (!(key in accountEnv)) env[key] = value
+    if (!(key in accountEnv) && !claudeCredential(key, value)) env[key] = value
   // A key saved for this login wins over the same variable set for the whole provider.
   const saved = apiKeys[provider]?.[accountId]
-  if (saved) env[saved.variable] = saved.value
+  if (saved && !claudeCredential(saved.variable, saved.value)) env[saved.variable] = saved.value
   const extended =
     providerAdapter(provider).extendEnvironment?.(env, {
       overrides,

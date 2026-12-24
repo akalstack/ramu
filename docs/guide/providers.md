@@ -89,6 +89,8 @@ Antigravity takes Gemini and Agent Platform keys in its **Login** dialog. Withou
 
 **Settings → Permissions → Environment variables** adds variables to every provider process on the host, for all providers or one. Paste `.env` text to fill several rows. Values stay in the host's OS credential store, and paired devices see only names. `RAMU_*` names are reserved. Provider processes also inherit the host's own environment; values Ramu knows are secrets are redacted from transcripts ([Agent secrets](../security-model.md#agent-secrets)).
 
+Ramu never keeps a Claude.ai sign-in token: Anthropic lets only Claude Code's own sign-in handle one. Saving `CLAUDE_CODE_OAUTH_TOKEN` and its sibling token variables, or any value shaped like a subscription token or claude.ai session key (under `ANTHROPIC_AUTH_TOKEN` too), is refused, here and everywhere else a variable or secret is saved. Sign in with **Login** on the Claude card, on the desktop or the phone, or use an API key; gateway tokens and cloud credentials work as before. A token saved before this is no longer passed to agents: a Claude thread says so once, and it stays listed here until you remove it. A token you export in your own shell is yours: Ramu neither stores it nor changes what Claude gets, though an added login still clears `CLAUDE_CODE_OAUTH_TOKEN` so that it uses its own sign-in.
+
 Claude Code runs with tool search on (`ENABLE_TOOL_SEARCH=true`), so it loads the schemas of Ramu's tools and your MCP servers' tools when it needs them instead of reading all of them on every turn. Set `ENABLE_TOOL_SEARCH` to `false` here to turn it off; any other value keeps it on.
 
 ## Access modes

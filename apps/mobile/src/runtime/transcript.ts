@@ -25,6 +25,7 @@ import {
 } from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
+import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
 import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
@@ -287,6 +288,15 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({ kind: 'note', id, thread: e, ...noteTitle('“{0}” started.', { 0: e.title }) })
     else if (e.kind === 'subagent-held')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle(SUBAGENT_HOLD_LINES[e.why]) })
+    else if (e.kind === 'claude-token-held')
+      items.push({
+        kind: 'note',
+        id,
+        icon: 'recovery',
+        ...noteTitle(CLAUDE_CREDENTIAL_HELD, { 0: e.names.join(', ') }),
+        detail: CLAUDE_CREDENTIAL_HELD_DETAIL,
+        detailIsCopy: true,
+      })
     else if (e.kind === 'host-slept')
       items.push({
         kind: 'note',

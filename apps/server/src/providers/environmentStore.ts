@@ -7,14 +7,17 @@ import {
   type ProviderEnvironmentStatus,
   type ProviderEnvironmentValues,
 } from '@ramu/shared/providers/environment'
+import { CLAUDE_CREDENTIAL_PROBLEM } from '@ramu/shared/providers/claudeCredentials'
 import { HostCredentialStore, type HostCredentialScope } from '../credentials/store'
-import { configureProviderEnvironment } from './providerBinaries'
+import { configureProviderEnvironment, heldClaudeCredentials } from './providerBinaries'
 
 /** Stored in ordinary app state: names and an opaque credential reference, never values. */
 interface EnvironmentIndex {
   hostId: string
   reference?: string
   keys: Partial<Record<EnvironmentScope, string[]>>
+  /** The person was told a saved Claude token is held back. */
+  told?: true
 }
 
 const STATE_KEY = 'provider-environment'
@@ -78,6 +81,14 @@ export class ProviderEnvironmentStore {
     }
   }
 
+  /** Names of saved variables held back as Claude tokens, the first time only, so a thread can say where they are. */
+  takeHeldNotice(): string[] {
+    const index = this.index()
+    const names = index.told ? [] : heldClaudeCredentials()
+    if (names.length) this.setState(STATE_KEY, { ...index, told: true })
+    return names
+  }
+
   async save(input: ProviderEnvironmentValues): Promise<ProviderEnvironmentStatus> {
     const values: ProviderEnvironmentValues = {}
     for (const scope of ENVIRONMENT_SCOPES) {
@@ -86,7 +97,13 @@ export class ProviderEnvironmentStore {
         throw new Error(`Use at most ${MAX_ENVIRONMENT_VARIABLES} variables per provider`)
       for (const variable of list) {
         const problem = environmentProblem(variable, list)
-        if (problem) throw new Error(`${variable.key || 'A variable'}: ${problem}`)
+        // A token saved before this rule may stay as it is while other variables change; only the person removes it.
+        const kept =
+          problem === CLAUDE_CREDENTIAL_PROBLEM &&
+          Object.values(this.values).some((saved) =>
+            saved.some((entry) => entry.key === variable.key && entry.value === variable.value),
+          )
+        if (problem && !kept) throw new Error(`${variable.key || 'A variable'}: ${problem}`)
       }
       if (list.length) values[scope] = list.map(({ key, value }) => ({ key, value }))
     }
@@ -96,6 +113,7 @@ export class ProviderEnvironmentStore {
     this.setState(STATE_KEY, {
       hostId: index.hostId,
       reference,
+      ...(index.told ? { told: true as const } : {}),
       keys: Object.fromEntries(Object.entries(values).map(([scope, list]) => [scope, list.map((v) => v.key)])),
     })
     this.values = values

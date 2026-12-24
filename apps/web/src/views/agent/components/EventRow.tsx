@@ -21,7 +21,8 @@ import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
-import { Bot, CircleAlert, Minimize2, RotateCcw, Undo2 } from '@/icons'
+import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
+import { Bot, CircleAlert, KeyRound, Minimize2, RotateCcw, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
 import { ElicitationCard } from '../../../chat/ElicitationCard'
@@ -193,6 +194,18 @@ export function EventRow({
     case 'subagent-held': {
       const words = translate(SUBAGENT_HOLD_LINES[e.why])
       return <TranscriptRow label={words} role="status" icon={<Bot />} title={words} />
+    }
+    case 'claude-token-held': {
+      const words = translate(CLAUDE_CREDENTIAL_HELD, { 0: e.names.join(', ') })
+      return (
+        <TranscriptRow
+          label={words}
+          role="status"
+          icon={<KeyRound />}
+          title={words}
+          below={<p className="m-0 text-caption text-muted-foreground">{translate(CLAUDE_CREDENTIAL_HELD_DETAIL)}</p>}
+        />
+      )
     }
     case 'thread-question':
       return <ThreadQuestionCard event={e} here={taskId} />
