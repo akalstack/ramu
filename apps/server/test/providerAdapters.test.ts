@@ -33,7 +33,8 @@ describe('provider adapter registry', () => {
   })
 
   it('names executables and search directories', () => {
-    expect(providerAdapter('cursor').executableNames()).toEqual(['agent', 'cursor-agent'])
+    // Grok Build ships with Ramu, whatever `agent` or `grok` commands the computer has.
+    expect(providerAdapter('cursor').executableNames()).toEqual([])
     expect(providerAdapter('claude-code').executableNames()).toEqual(['claude'])
     expect(providerAdapter('opencode').searchDirs('/h')[0]).toBe('/h/.opencode/bin')
     expect(providerAdapter('codex').searchDirs('/h')).toEqual(['/h/.local/bin', '/opt/homebrew/bin', '/usr/local/bin'])
@@ -112,7 +113,8 @@ describe('provider adapter registry', () => {
       args: ['install', '--prefix', '/runtime/codex', '--no-audit', '--no-fund', '@openai/codex@latest'],
       pathDirs: ['.'],
     })
-    expect(() => providerAdapter('cursor').updatePlan({ ...base, findExecutable: () => null })).toThrow(
+    expect(() => providerAdapter('cursor').updatePlan(base)).toThrow('updates with it')
+    expect(() => providerAdapter('claude-code').updatePlan({ ...base, findExecutable: () => null })).toThrow(
       'Select an installed CLI before updating it.',
     )
     expect(() => providerAdapter('codex').updatePlan({ ...base, config: { codex: { binary: '/x' } } })).toThrow(

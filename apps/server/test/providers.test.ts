@@ -93,11 +93,9 @@ const mockReleases = () => {
   const fetchMock = vi.fn(
     async (url: string) =>
       new Response(
-        url.includes('cursor.com')
-          ? 'DOWNLOAD_URL="https://downloads.cursor.com/lab/2026.10.01-e373342/macos/arm64/agent-cli-package.tar.gz"'
-          : url.includes('antigravity')
-            ? JSON.stringify(antigravityManifest('1.5.13'))
-            : JSON.stringify({ version: url.includes('opencode') ? '1.3.0' : '1.4.0' }),
+        url.includes('antigravity')
+          ? JSON.stringify(antigravityManifest('1.5.13'))
+          : JSON.stringify({ version: url.includes('opencode') ? '1.3.0' : '1.4.0' }),
       ),
   )
   vi.stubGlobal('fetch', fetchMock)
@@ -122,12 +120,14 @@ it('custom executable paths override environment and are shared by runners', asy
   expect(providerBinary('codex')).toBe(bin)
   expect(findExecutable(dir)).toBe(null)
   const statuses = await service.status()
-  expect(statuses.every((s) => s.installed && s.version === '1.2.3' && s.binary === bin)).toBe(true)
+  const own = statuses.filter((s) => !s.bundled)
+  expect(own.map((s) => s.provider)).toEqual(AGENT_PROVIDERS.filter((provider) => provider !== 'cursor'))
+  expect(own.every((s) => s.installed && s.version === '1.2.3' && s.binary === bin)).toBe(true)
   const wire = readFileSync(join(dir, 'calls'), 'utf8')
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
-  expect(wire.filter((c) => c.args.includes('--version'))).toHaveLength(4)
+  expect(wire.filter((c) => c.args.includes('--version'))).toHaveLength(3)
   expect(statuses.find((s) => s.provider === 'codex')!.setupCommand).toContain(bin)
 })
 it('Claude uses the user CLI by default, never the SDK package runtime', () => {
@@ -140,21 +140,20 @@ it('reports missing binaries while preserving configuration and setup help', asy
   create()
   const statuses = await service.status({
     ...preferences.providerBinaries,
-    cursor: { binary: join(dir, 'not installed') },
+    opencode: { binary: join(dir, 'not installed') },
   })
-  expect(statuses.find((s) => s.provider === 'cursor')).toMatchObject({
+  expect(statuses.find((s) => s.provider === 'opencode')).toMatchObject({
     installed: false,
     version: null,
     updateAvailable: false,
-    installCommand: expect.stringContaining('cursor.com/install'),
+    installCommand: process.platform === 'win32' ? null : expect.stringContaining('opencode.ai'),
   })
-  expect(providerBinary('cursor')).toBe(bin)
+  expect(providerBinary('opencode')).toBe(bin)
 })
 it('uses official sources, with OpenCode on its v2 package', async () => {
   const network = mockReleases()
   await latestProviderRelease('opencode', '2.0.25')
   expect(network.mock.calls.map((c) => c[0])).toEqual(['https://registry.npmjs.org/%40opencode%2Fcli/latest'])
-  expect((await latestProviderRelease('cursor', null)).version).toBe('2026.10.01-e373342')
   expect((await latestProviderRelease('antigravity', null)).version).toBe('1.5.13')
 })
 it('manual checks still work when automatic checks are disabled and remember dismissal', async () => {
@@ -239,13 +238,18 @@ it('isolates supported account login commands and rejects unknown profiles', () 
 it('auto-updates in the daemon even when provider notices are disabled', async () => {
   vi.useFakeTimers()
   preferences.providerUpdateChecks = false
-  preferences.providerBinaries.cursor = { binary: bin, autoUpdate: true }
+  preferences.providerBinaries.opencode = { binary: bin, autoUpdate: true }
   create()
-  const available = { provider: 'cursor', binary: bin, updateAvailable: true, latestVersion: '2.0.0' } as ProviderStatus
+  const available = {
+    provider: 'opencode',
+    binary: bin,
+    updateAvailable: true,
+    latestVersion: '2.0.0',
+  } as ProviderStatus
   vi.spyOn(service, 'status').mockResolvedValue([available])
   const update = vi.spyOn(service, 'update').mockResolvedValue(available)
   await vi.advanceTimersByTimeAsync(30_000)
-  expect(update).toHaveBeenCalledExactlyOnceWith('cursor')
+  expect(update).toHaveBeenCalledExactlyOnceWith('opencode')
   service.close()
   await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
   expect(update).toHaveBeenCalledOnce()
@@ -256,7 +260,7 @@ it('refuses to replace a custom Codex binary with an unrelated npm installation'
 })
 
 it('caches and coalesces status probes, expires them, and bypasses the cache for explicit refreshes', async () => {
-  const probes = AGENT_PROVIDERS.map((provider) => {
+  const probes = AGENT_PROVIDERS.filter((provider) => !providerAdapter(provider).bundledVersion).map((provider) => {
     const adapter = providerAdapter(provider)
     vi.spyOn(adapter, 'signInState').mockResolvedValue({ signedIn: true })
     return vi.spyOn(adapter, 'probeVersion').mockResolvedValue('1.2.3')

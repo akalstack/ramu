@@ -8,7 +8,7 @@ const evaluate = (provider: AgentProvider, version: string | null) =>
 
 it('the bundled policy is valid and only audited runtimes are evaluated', () => {
   expect(validatePolicy(COMPATIBILITY_POLICY)).toEqual([])
-  expect(Object.keys(COMPATIBILITY_RUNTIME)).toEqual(['codex', 'opencode', 'claude-code', 'antigravity', 'cursor'])
+  expect(Object.keys(COMPATIBILITY_RUNTIME)).toEqual(['codex', 'opencode', 'claude-code', 'antigravity'])
 })
 
 it('covers each tested release line through its later patches and minors, and stops at the next major', () => {
@@ -35,10 +35,4 @@ it('covers each tested release line through its later patches and minors, and st
 it('reports the newest release probed in the line', () => {
   expect(evaluate('antigravity', '1.5.3')).toMatchObject({ ruleId: 'antigravity-acp-1', testedVersion: '1.5.13' })
   expect(evaluate('codex', '0.168.0')).toMatchObject({ ruleId: 'codex-app-server-0', testedVersion: '0.167.0' })
-})
-
-it('covers Cursor builds from the first one probed, by their date-style version', () => {
-  expect(evaluate('cursor', '2026.11.05-86047df')).toMatchObject({ status: 'supported', ruleId: 'cursor-acp' })
-  expect(evaluate('cursor', '2026.12.01-aaaaaaa').status).toBe('supported')
-  expect(evaluate('cursor', '2026.10.30-bbbbbbb').status).toBe('unverified')
 })

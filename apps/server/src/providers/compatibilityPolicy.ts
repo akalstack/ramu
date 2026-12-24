@@ -9,7 +9,7 @@ import type { AgentProvider } from '@ramu/shared/types'
  * newer release in the same line moves `tested` and adds its evidence; probing a new major adds a rule.
  */
 export const COMPATIBILITY_POLICY: CompatibilityPolicy = {
-  revision: 12,
+  revision: 13,
   rules: [
     {
       id: 'claude-code-sdk-2',
@@ -65,17 +65,6 @@ export const COMPATIBILITY_POLICY: CompatibilityPolicy = {
       evidence:
         "The Antigravity CLI agy 1.5.13 (darwin_arm64 from Google's CLI manifest, 2026-11-20) on macOS, started as `agy acp --gemini-dir <dir> --app-data-dir antigravity-acp`: ACP initialize answered protocol version 1 with its agentInfo version (Antigravity ACP Server 1.5.13), loadSession, session list and resume, its four sign-in methods, and HTTP and SSE MCP. No model call; with SSH_CONNECTION set, `authenticate` for a Google account refers to `agy acp --login`, which prints a Google link to https://antigravity.google/oauth-callback and reads the code back.",
     },
-    {
-      id: 'cursor-acp',
-      provider: 'cursor',
-      runtime: 'acp',
-      // Cursor numbers releases by date, so there is no major line to end at; ACP's protocol version is negotiated.
-      min: '2026.11.05-86047df',
-      tested: '2026.11.13-eacade1',
-      status: 'supported',
-      evidence:
-        'Cursor Agent 2026.11.05-86047df (from cursor.com/install, the script Ramu runs) on macOS, 2026-11-09: `cursor-agent acp` answered ACP initialize with protocol version 1, loadSession, session list, image prompts and its Cursor Login method, with no model call and no sign-in. 2026.11.13-eacade1, 2026-11-17: the same, and HTTP and SSE MCP.',
-    },
   ],
 }
 
@@ -85,5 +74,4 @@ export const COMPATIBILITY_RUNTIME: Partial<Record<AgentProvider, RuntimeKind>> 
   opencode: 'http',
   'claude-code': 'sdk',
   antigravity: 'acp',
-  cursor: 'acp',
 }
