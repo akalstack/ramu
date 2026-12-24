@@ -26,8 +26,15 @@ export type SealedVersion = 1 | 2
 /** The version byte and an X25519 key; version 2 adds the device's ML-KEM key, or the host's ciphertext for it. */
 const X25519_END = 33
 
-/** A frame's kind: its payload is raw deflate, after the plain length as four bytes. */
+/** Bits of a frame's kind. Its payload is raw deflate, after the plain length as four bytes. */
 export const SEALED_DEFLATE = 1
+/** Its payload is a part of one message, and the next frame carries more of it. Sent only to a device that asked. */
+export const SEALED_MORE = 2
+/**
+ * How much of a long message one frame carries, before it is compressed. A phone opens and inflates a frame on the
+ * thread that also answers taps, so a long thread in one frame kept every tap waiting until all of it was read.
+ */
+export const SEALED_PART_BYTES = 96 * 1024
 
 export function frameBytes(length: number, compressed: Uint8Array): Uint8Array {
   const framed = new Uint8Array(4 + compressed.length)
@@ -36,11 +43,41 @@ export function frameBytes(length: number, compressed: Uint8Array): Uint8Array {
   return framed
 }
 
-/** The text of a `SEALED_DEFLATE` payload, refusing one larger than `limit`. */
+/** The bytes of a `SEALED_DEFLATE` payload, refusing one larger than `limit`. */
 export function inflateFrame(payload: Uint8Array, limit: number): Uint8Array {
   const length = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(0)
   if (length > limit) throw new Error('A sealed message is too large')
   return inflateSync(payload.subarray(4), { out: new Uint8Array(length) })
+}
+
+/**
+ * Puts messages back together from the frames of one connection, whose order the channel has proved. Takes each
+ * frame's kind and payload and gives the message's bytes with its last frame, refusing one larger than `limit`.
+ */
+export function messageJoiner(limit: number): (kind: number, payload: Uint8Array) => Uint8Array | null {
+  let parts: Uint8Array[] = []
+  let length = 0
+  return (kind, payload) => {
+    const bytes = kind & SEALED_DEFLATE ? inflateFrame(payload, limit - length) : payload
+    length += bytes.length
+    if (length > limit) throw new Error('A sealed message is too large')
+    if (kind & SEALED_MORE) {
+      parts.push(bytes)
+      return null
+    }
+    const before = parts
+    const total = length
+    parts = []
+    length = 0
+    if (!before.length) return bytes
+    const whole = new Uint8Array(total)
+    let at = 0
+    for (const part of [...before, bytes]) {
+      whole.set(part, at)
+      at += part.length
+    }
+    return whole
+  }
 }
 
 /** Whether a value can be a host's sealing key: 32 bytes as lower-case hex. */
@@ -48,7 +85,7 @@ export const isSealKey = (value: unknown): value is string => typeof value === '
 
 /** One side of an open channel. Frames must be opened in the order they were sealed, as a WebSocket delivers them. */
 export interface SealedChannel {
-  /** `kind` is one byte the other side reads back, to tell plain payloads from compressed ones. */
+  /** `kind` is one byte the other side reads back, to tell how the payload is carried. */
   seal(payload: Uint8Array, kind?: number): Uint8Array
   /** Throws for anything changed, replayed, reordered or not from the other side; the connection is then over. */
   open(frame: Uint8Array): { kind: number; payload: Uint8Array }

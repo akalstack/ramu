@@ -8,14 +8,7 @@
 // of the host's key can answer, and every host that speaks version 2 says so in its answers. Version 1 is used only
 // after a host's own answer did not.
 import { AUTH_SCHEME, MAX_REQUEST_BYTES, PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
-import {
-  inflateFrame,
-  SEALED_DEFLATE,
-  SEALED_PATH,
-  sealedDevice,
-  type SealedChannel,
-  type SealedVersion,
-} from '@ramu/shared/sealed'
+import { messageJoiner, SEALED_PATH, sealedDevice, type SealedChannel, type SealedVersion } from '@ramu/shared/sealed'
 import type { SocketFactory } from './socket'
 
 /** A WebSocket that carries bytes, as each platform opens one. */
@@ -91,7 +84,7 @@ function open(
       try {
         if (!channel) {
           channel = exchange.finish(bytes)
-          socket.send(channel.seal(encode(JSON.stringify({ ...asked, inflate: true }))))
+          socket.send(channel.seal(encode(JSON.stringify({ ...asked, inflate: true, parts: true }))))
           return
         }
         frame = channel.open(bytes)
@@ -227,6 +220,7 @@ function connect(
 export function sealedSocketFactory(hostKey: string, device: SealedDevice): SocketFactory {
   return (url, headers, handlers) => {
     let status: number | undefined
+    const join = messageJoiner(MAX_REQUEST_BYTES)
     const socket = connect(
       url,
       hostKey,
@@ -239,13 +233,14 @@ export function sealedSocketFactory(hostKey: string, device: SealedDevice): Sock
           socket.close()
         },
         frame: (kind, payload) => {
-          let text: string
+          let text: string | null
           try {
-            text = decode(kind === SEALED_DEFLATE ? inflateFrame(payload, MAX_REQUEST_BYTES) : payload)
+            const message = join(kind, payload)
+            text = message && decode(message)
           } catch {
             return socket.close()
           }
-          handlers.onmessage(text)
+          if (text !== null) handlers.onmessage(text)
         },
         closed: (info) => handlers.onclose(status ? { status } : info),
       },
