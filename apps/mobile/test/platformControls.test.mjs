@@ -324,6 +324,11 @@ function load(file, os, given = {}, globals = {}) {
     './pictures': { subscribeThemePictures: () => () => {}, themePicturesVersion: () => 0, themePicture: () => null },
     // Pictures decode through expo-image when the build has it; the trees show the one wrapper either way.
     './SmoothImage': { SmoothImage: 'SmoothImage' },
+    // A file screen's picture viewer and the folder it steps through have their own tests.
+    './ImageViewer': { ImagePager: 'ImagePager' },
+    '../runtime/useFolderPictures': {
+      useFolderPictures: ({ path }) => ({ index: 0, paths: [path], images: [], retry() {} }),
+    },
     ...overrides,
   }
   mocks['react-native'] = { ...native, ...mocks['react-native'] }
@@ -534,6 +539,7 @@ function load(file, os, given = {}, globals = {}) {
         }
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
+      if (id.endsWith('/runtime/eventRows')) return appModule('runtime/eventRows')
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
       if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
       if (id.endsWith('/runtime/threadProjects')) return appModule('runtime/threadProjects')
@@ -4773,9 +4779,14 @@ for (const [initial, path] of [
     await settle()
     render()
     await settle()
-    const action = nodes(render()).find((node) => node.type === 'FloatingActionButton')
-    assert.equal(action.props.disabled, false)
-    action.props.onPress()
+    // A picture is added from its viewer's bar, a diff from the floating action.
+    const action = nodes(render())
+      .map((node) =>
+        node.type === 'ImagePager' ? node.props.action : node.type === 'FloatingActionButton' && node.props,
+      )
+      .find(Boolean)
+    assert.equal(action.disabled, false)
+    action.onPress()
     const context = JSON.parse(store.drafts['a:chat:task:context'])[0]
     if (initial === 'all') {
       assert.equal(calls.find((call) => call[1] === 'git.diff').at(-1), 'all')
@@ -12970,6 +12981,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
         readKeyBound: async () => true,
       },
       './refreshDepth': load('runtime/refreshDepth.ts', 'ios'),
+      './appRelease': { appRelease: () => '1.0.0' },
       './newChatHost': { newChatHost: () => 'a' },
       './workspaces': workspaceChoices,
       './transport': (() => {
@@ -13018,7 +13030,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
   const state = refs[0]
   const connections = refs[1]
   const attach = () => {
-    const connection = { controller: new AbortController(), client: { invoke } }
+    const connection = { controller: new AbortController(), client: { invoke }, read: new Map() }
     connections.current.set('a', connection)
     state.current.computers[0].status = 'online'
     return connection
@@ -13290,11 +13302,12 @@ test('an acknowledged send never leaves an empty transcript during the host snap
   const h = deliveryStoreHarness()
   h.attach()
   await h.render().send('a:chat', 'Go', 'send')
-  await settle()
-  assert.equal(h.state.current.outbox[0].state, 'accepted')
-  assert.equal(h.state.current.outbox[0].text, 'Go')
-  assert.equal(h.state.current.chats[0].items.length, 0)
-  h.release()
+  const shows = () => [...h.state.current.outbox, ...h.state.current.chats[0].items].some((row) => row.text === 'Go')
+  // The thread's folders are never answered here: the message does not wait for them.
+  for (let step = 0; step < 200 && h.state.current.outbox.length; step++) {
+    assert.ok(shows(), `step ${step}`)
+    await Promise.resolve()
+  }
   await settle()
   assert.equal(h.state.current.outbox.length, 0)
   assert.equal(h.state.current.chats[0].items[0].text, 'Go')
@@ -16799,8 +16812,9 @@ async function pullRequestScreen(given = {}) {
       review: 'Review with agent',
     },
     readinessStep: (step, outside) => (outside ? 'none' : step),
+    reviewersToAskAgain: () => [],
   }
-  const support = { supportsPullRequest: () => true, canWithdrawReview: () => false }
+  const support = { supportsPullRequest: () => true, canWithdrawReview: () => false, threadStatusChoices: () => [] }
   const calls = []
   const drafts = {}
   const host = { online: true, role: 'owner', headCommit: undefined, files: null }
@@ -16834,6 +16848,7 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestAnswers': sharedModule('pullRequestAnswers'),
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
       '@ramu/shared/forgeLinks': forgeLinks,
@@ -16850,7 +16865,8 @@ async function pullRequestScreen(given = {}) {
       '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
       '../../../runtime/pullRequestCopy': {
         pullRequestCopy: {
-          read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
+          read: (_c, method) =>
+            method === 'forge.pullRequests' ? keptList : method === 'forge.reviewThreads' ? host.threads : undefined,
           keep() {},
         },
       },
@@ -16874,6 +16890,7 @@ async function pullRequestScreen(given = {}) {
             calls.push([method, ...args])
             if (method === 'forge.pullRequests')
               return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
+            if (method === 'forge.reviewThreads') return host.threads ?? null
             if (method === 'forge.pullRequestFiles') return host.files
             if (method === 'forge.newCommits') return 2
             return null
@@ -16962,6 +16979,23 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   host.role = 'viewer'
   assert.equal(bar().props.trailingShortcut, null)
   hooks.dispose()
+})
+
+test('the phone offers Address review comments only until the author has answered them all', async () => {
+  const { hooks, host, prSummary, render } = await pullRequestScreen()
+  Object.assign(prSummary, { group: 'mine', reviewDecision: 'changes-requested', changesRequestedBy: ['ana'] })
+  const said = (author, createdAt) => ({ id: `${author}${createdAt}`, author, bot: false, body: 'Text', createdAt })
+  const thread = (id, ...comments) => ({ id, path: 'a.ts', line: 1, resolved: false, resolvable: true, comments })
+  host.threads = [thread('t1', said('ana', 1), said('bo', 2)), thread('t2', said('ana', 1))]
+  assert.equal(find(render(), 'PullRequestActionBar').props.primary.key, 'address-comments')
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { group: 'mine', reviewDecision: 'changes-requested', changesRequestedBy: ['ana'] })
+  after.host.threads = [thread('t1', said('ana', 1), said('bo', 2)), thread('t2', said('ana', 1), said('bo', 2))]
+  assert.notEqual(find(after.render(), 'PullRequestActionBar').props.primary?.key, 'address-comments')
+  assert.equal(find(after.render(), 'PullRequestHeadline').props.row.stage, 'review-required')
+  after.hooks.dispose()
 })
 
 test('Load on the phone keeps comments, viewed ticks, the open file and the place on the page', async () => {

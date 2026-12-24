@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
-import Constants from 'expo-constants'
+import { appRelease } from './appRelease'
 import { POSTHOG_HOST, telemetryKey } from '@ramu/shared/telemetry'
 import { readAppearance, readTextSize, readUsageSharing, saveUsageSharing } from '../storage'
 import { deviceFlag } from './deviceFlag'
@@ -38,9 +38,8 @@ export const setUsageSharing = sharing.set
 export const useUsageSharing = sharing.useValue
 
 function choices(language: 'en' | 'id', hosts: number): PhoneChoices {
-  const release = Constants.expoConfig?.extra?.releaseVersion
   return {
-    version: typeof release === 'string' ? release : (Constants.expoConfig?.version ?? ''),
+    version: appRelease(),
     platform: Platform.OS,
     appearance: readAppearance(),
     textSize: readTextSize(),

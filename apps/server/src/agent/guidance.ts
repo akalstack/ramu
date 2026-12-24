@@ -26,7 +26,7 @@ import { QUIET_REPLY } from '@ramu/shared/chat/quietReply'
 const BLOCKING_QUESTION_PREAMBLE = `Use Ramu's ask_user tool for clarification; it waits for the answer before returning. Native blocking questions and permission approvals still require an answer. Never assume an unanswered required decision.`
 
 const SECRET_PREAMBLE =
-  "A token, password, PIN or pairing code only the user can give: call Ramu's request_secret tool, never ask in chat or tell the user to set it up themselves. Not for access you already have."
+  "A token, password, PIN or pairing code only the user can give: call Ramu's request_secret tool, never ask in chat or have them set it up. Not for access you have, nor a Claude sign-in code or token: Claude signs in under Settings → Providers."
 
 const CHORE_SAFETY =
   "Before you delete files, move them to Ramu's trash with files_trash instead of rm; before you change existing files in place (system files included), copy them with files_backup. Either returns a step the person can undo. Before anything that needs administrator rights (sudo, system files, services), ask the person with the exact command. A step copying cannot undo, such as installing a package or stopping a service, is said before it runs, together with the command that reverses it."

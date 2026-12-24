@@ -2439,6 +2439,10 @@ const followReview = (sessionId: string, cwd: string, repoId: string, url: strin
 }
 pullRequestWrites.reviewed = followReview
 pullRequestDrafts.reviewed = followReview
+// The author answered from Ramu: every row of the pull request says so now, not at the next look.
+pullRequestDrafts.answered = (repoId, url, threads, author) =>
+  pullRequestIndex.sawThreads(repoId, url, threads, Date.now(), author)
+pullRequestWrites.answered = (repoId, cwd, url) => void pullRequestIndex.rereadThreads(repoId, cwd, url)
 const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
@@ -2579,7 +2583,11 @@ learning.sharedSkills = ({ projectId, provider, accountId, cwd }) => {
   })
 }
 agents.sessionCheckpoint = (id) => learning.checkpoint(id)
-agents.onRewound = (sessionId, seq) => send('agent:rewound', { sessionId, seq })
+agents.onRewound = (sessionId, seq) => {
+  reviews.conversationCut(sessionId)
+  learning.conversationCut(sessionId)
+  send('agent:rewound', { sessionId, seq })
+}
 agents.learningInstructions = () => learning.instructions()
 const projectOf = (session: AgentSessionInfo) => {
   try {

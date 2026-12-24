@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Minimize2, Minus, Plus, RotateCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
@@ -65,8 +65,7 @@ export interface ImageNavigation {
 /**
  * A picture on a canvas that moves as in Figma: scrolling or dragging pans, a pinch or ⌘/Ctrl and scroll zooms where
  * the pointer is, and the bar at the bottom holds the zoom (and previous/next arrows when there are multiple items).
- * It opens fitted and stays so as its frame changes size until it is moved or zoomed. Give it a `key` per picture, so
- * each opens fitted.
+ * It opens fitted and stays so as its frame changes size until it is moved or zoomed, and each new `src` opens fitted.
  */
 export function ImageCanvas({
   src,
@@ -74,13 +73,20 @@ export function ImageCanvas({
   onSize,
   onError,
   navigation,
+  notice,
+  arrowsNeedFocus = false,
 }: {
-  src: string
+  /** Null while there is no picture to draw: it is still being read, or `notice` says why it cannot be shown. */
+  src: string | null
   alt: string
   onSize?: (size: Size) => void
   onError?: () => void
   /** Previous/next controls shown at the start of the bottom toolbar and wired to the arrow keys while fitted. */
   navigation?: ImageNavigation
+  /** Drawn in the picture's place, over the frame. */
+  notice?: ReactNode
+  /** In a tab, where other things hold the keyboard too: the arrow keys work only while the focus is in here. */
+  arrowsNeedFocus?: boolean
 }) {
   useLanguage()
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -92,6 +98,14 @@ export function ImageCanvas({
   // Null while fitted, which follows the frame.
   const [moved, setMoved] = useState<ImageView | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [drawn, setDrawn] = useState(src)
+  if (drawn !== src) {
+    setDrawn(src)
+    setNatural(null)
+    setRotation(0)
+    setMoved(null)
+    setDragging(false)
+  }
   const turned = rotation % 180 !== 0
   const image = natural && (turned ? { width: natural.height, height: natural.width } : natural)
   const fitted = image && frame.width ? fitView(image, frame, insets) : null
@@ -154,6 +168,7 @@ export function ImageCanvas({
     if (event.target instanceof Element && event.target.closest('input, textarea, [role="menu"], [aria-haspopup]'))
       return
     const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key]
+    if (pan && arrowsNeedFocus && !canvasRef.current?.contains(event.target as Node)) return
     // Shift+1 and Shift+0 are Figma's, by key rather than character, since layouts differ in what Shift types.
     if (event.shiftKey && event.code === 'Digit1') fit()
     else if (event.shiftKey && event.code === 'Digit0') zoom(() => 1)
@@ -211,37 +226,51 @@ export function ImageCanvas({
         onPointerUp={() => setDragging(false)}
         onPointerCancel={() => setDragging(false)}
       >
-        <img
-          src={src}
-          alt={alt}
-          draggable={false}
-          onLoad={(event) => {
-            // A vector picture may have no size of its own.
-            const size = {
-              width: event.currentTarget.naturalWidth || 1024,
-              height: event.currentTarget.naturalHeight || 1024,
+        {src && (
+          <img
+            key={src}
+            src={src}
+            alt={alt}
+            draggable={false}
+            onLoad={(event) => {
+              // A vector picture may have no size of its own.
+              const size = {
+                width: event.currentTarget.naturalWidth || 1024,
+                height: event.currentTarget.naturalHeight || 1024,
+              }
+              setNatural(size)
+              onSize?.(size)
+            }}
+            onError={onError}
+            className="absolute top-1/2 left-1/2 max-w-none select-none [background:repeating-conic-gradient(var(--fill)_0_25%,transparent_0_50%)_0_0/16px_16px]"
+            style={
+              view && natural
+                ? {
+                    width: natural.width * view.scale,
+                    height: natural.height * view.scale,
+                    transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) rotate(${rotation}deg)`,
+                    imageRendering: view.scale >= PIXELS_FROM ? 'pixelated' : undefined,
+                  }
+                : { visibility: 'hidden' }
             }
-            setNatural(size)
-            onSize?.(size)
-          }}
-          onError={onError}
-          className="absolute top-1/2 left-1/2 max-w-none select-none [background:repeating-conic-gradient(var(--fill)_0_25%,transparent_0_50%)_0_0/16px_16px]"
-          style={
-            view && natural
-              ? {
-                  width: natural.width * view.scale,
-                  height: natural.height * view.scale,
-                  transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) rotate(${rotation}deg)`,
-                  imageRendering: view.scale >= PIXELS_FROM ? 'pixelated' : undefined,
-                }
-              : { visibility: 'hidden' }
-          }
-        />
+          />
+        )}
       </div>
+      {notice && <div className="absolute inset-0 flex flex-col overflow-auto">{notice}</div>}
       <ViewerToolbar label={t('Zoom')}>
         {navigation && navigation.count > 1 && (
           <>
-            <ViewerPager navigation={navigation} position />
+            <ViewerPager
+              position
+              navigation={{
+                ...navigation,
+                // An arrow that reaches its end is disabled and would drop the focus, and the arrow keys with it.
+                onStep: (direction) => {
+                  frameRef.current?.focus({ preventScroll: true })
+                  navigation.onStep(direction)
+                },
+              }}
+            />
             <ViewerDivider />
           </>
         )}
@@ -308,6 +337,7 @@ export function ImageCanvas({
           round
           className={VIEWER_TOOL_CLASS}
           aria-label={t('Rotate clockwise')}
+          disabled={!view}
           onClick={() => {
             setRotation((current) => (current + 90) % 360)
             fit()

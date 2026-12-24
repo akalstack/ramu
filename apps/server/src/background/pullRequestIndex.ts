@@ -2,13 +2,16 @@ import { RepeatedFailures } from './repeatedFailures'
 import { eachLimited, limiter } from '../eachLimited'
 import { FollowedReads, PartialRead } from './partialRead'
 import type {
+  PullRequestAnswers,
   PullRequestDraftBatch,
   PullRequestList,
   PullRequestListsPart,
   PullRequestPage,
   PullRequestPageRequest,
+  PullRequestReviewFacts,
   PullRequestRole,
   PullRequestSummary,
+  PullRequestThread,
   PullRequestViewerReview,
   PullRequestWaiting,
   RepositoryBinding,
@@ -18,6 +21,7 @@ import type {
   TaskPullRequest,
 } from '@ramu/shared/types'
 import { existsSync } from 'node:fs'
+import { reviewAnswers, reviewTurn } from '@ramu/shared/pullRequestAnswers'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { taskPullRequestOf } from '@ramu/shared/pullRequestState'
 import { join } from 'node:path'
@@ -43,6 +47,7 @@ import {
   listRepositoryPullRequests,
   pullRequestPage,
   resolvedAccountChoice,
+  reviewThreads,
 } from '../workspace/forge'
 import type { InvolvedPullRequest } from '../workspace/forge/adapter'
 import { bitbucketRepositoryOf, parseBitbucketRemote } from '../workspace/forge/bitbucket'
@@ -54,6 +59,9 @@ import { currentBranch } from '../workspace/git'
 const LINKS_KEY = 'pull-request-links'
 /** Pull requests removed from a thread by hand, per thread, so the branch match does not link them back. */
 const UNLINKED_KEY = 'pull-request-unlinked'
+/** Whose turn each open pull request's conversations are, as its threads last said. */
+const ANSWERS_KEY = 'pull-request-answers'
+const ANSWERS_KEPT = 500
 /** How old a repository's list may be before the background look reads it again. */
 const STALE = 3 * 60_000
 /** The same with nobody connected: dashboards that notify still need the lists, only not as often. */
@@ -75,7 +83,18 @@ interface Link {
   number: number
   snapshot: Pick<
     PullRequestSummary,
-    'title' | 'state' | 'draft' | 'checks' | 'reviewDecision' | 'mergeable' | 'openThreads' | 'waiting' | 'approvedBy'
+    | 'title'
+    | 'state'
+    | 'draft'
+    | 'checks'
+    | 'reviewDecision'
+    | 'mergeable'
+    | 'openThreads'
+    | 'waiting'
+    | 'approvedBy'
+    | 'changesRequestedBy'
+    | 'changesRequestedAt'
+    | 'answers'
   > & {
     role?: PullRequestRole
     headCommit?: string
@@ -84,6 +103,13 @@ interface Link {
     reviewedVerdict?: ReviewVerdict
     reviewedAt?: number
   }
+}
+
+/** What one read of a pull request's threads said; `at` is when the read began. */
+interface KeptAnswers {
+  at: number
+  answers: PullRequestAnswers
+  openThreads: number | null
 }
 
 interface Entry {
@@ -219,6 +245,134 @@ export class PullRequestIndex {
     if (this.saveLinks(rest.length ? { ...others, [taskId]: rest } : others)) this.changed()
   }
 
+  private answersCache: Record<string, KeptAnswers> | null = null
+
+  private keptAnswers(): Record<string, KeptAnswers> {
+    this.answersCache ??= this.workspace.getAppState<Record<string, KeptAnswers>>(ANSWERS_KEY, {})
+    return this.answersCache
+  }
+
+  private keepAnswers(changes: Record<string, KeptAnswers | null>): void {
+    if (!Object.keys(changes).length) return
+    const next: Record<string, KeptAnswers> = {}
+    const all = Object.entries({ ...this.keptAnswers(), ...changes })
+    const kept = all.flatMap(([url, entry]) => (entry ? [[url, entry] as const] : []))
+    for (const [url, entry] of kept.sort((a, b) => b[1].at - a[1].at).slice(0, ANSWERS_KEPT)) next[url] = entry
+    this.workspace.setAppState(ANSWERS_KEY, next)
+    this.answersCache = next
+  }
+
+  /**
+   * A list row with whose turn its conversations are. A list that began before the threads were last read is the older
+   * word. One that does not read threads (GitHub's) keeps what they said until someone else reviews after it: then
+   * nothing is known until the threads are read again.
+   */
+  withAnswers(pr: PullRequestSummary, readAt: number): PullRequestSummary {
+    const kept = this.keptAnswers()[pr.url]
+    if (!kept || pr.state !== 'open') return pr
+    if (kept.at >= readAt) return { ...pr, answers: kept.answers, openThreads: kept.openThreads }
+    if (pr.answers || (pr.lastReviewAt !== undefined && pr.lastReviewAt > kept.at)) return pr
+    return { ...pr, answers: kept.answers }
+  }
+
+  private answeredList<L extends { pullRequests: PullRequestSummary[] }>(list: L, readAt: number): L {
+    return { ...list, pullRequests: list.pullRequests.map((pr) => this.withAnswers(pr, readAt)) }
+  }
+
+  /** Keeps what a list said of pull requests here, for a later list that could not read their threads. */
+  private keepListed(pullRequests: readonly PullRequestSummary[], readAt: number): void {
+    const kept = this.keptAnswers()
+    const changes: Record<string, KeptAnswers | null> = {}
+    for (const pr of pullRequests) {
+      const before = kept[pr.url]
+      if (pr.state !== 'open') {
+        if (before) changes[pr.url] = null
+      } else if (pr.answers && (pr.group === 'mine' || this.threadsFor(pr.url).length)) {
+        if (before && (before.at >= readAt || JSON.stringify(before.answers) === JSON.stringify(pr.answers))) continue
+        changes[pr.url] = { at: readAt, answers: pr.answers, openThreads: pr.openThreads }
+      }
+    }
+    this.keepAnswers(changes)
+  }
+
+  /** Who opened a pull request, from its list, or the account in use for a thread's own; undefined when not known yet. */
+  private authorOf(repoId: string, url: string): string | null | undefined {
+    const listed = this.known().find((entry) => entry.pr.url === url)?.pr
+    if (listed) return listed.author
+    const own = Object.values(this.links()).some((links) =>
+      links.some((entry) => entry.url === url && entry.snapshot.role === 'author'),
+    )
+    return (own && this.viewer(repoId)) || undefined
+  }
+
+  /**
+   * The threads of a pull request as they stand now, read since `at` or changed by replies Ramu just sent. Every row of
+   * it says whose turn it is at once, with no wait for the next list.
+   */
+  sawThreads(
+    repoId: string,
+    url: string,
+    threads: readonly PullRequestThread[],
+    at: number,
+    author = this.authorOf(repoId, url),
+  ): void {
+    if (author === undefined) return
+    if ((this.keptAnswers()[url]?.at ?? 0) > at) return
+    const answers = reviewAnswers(threads, author)
+    // As the lists count them: a comment with no thread of its own is never resolved, so it is not an open one.
+    const openThreads = threads.filter((thread) => !thread.resolved && (thread.path || thread.resolvable)).length
+    this.keepAnswers({ [url]: { at, answers, openThreads } })
+    const stale = (pr: Pick<PullRequestSummary, 'state' | 'openThreads' | 'answers'>) =>
+      pr.state === 'open' && (pr.openThreads !== openThreads || JSON.stringify(pr.answers) !== JSON.stringify(answers))
+    let moved = false
+    for (const entry of this.entries.values())
+      if (entry.list?.pullRequests.some((pr) => pr.url === url && stale(pr))) {
+        moved = true
+        entry.list = {
+          ...entry.list,
+          pullRequests: entry.list.pullRequests.map((pr) => (pr.url === url ? { ...pr, answers, openThreads } : pr)),
+        }
+      }
+    const links = Object.fromEntries(
+      Object.entries(this.links()).map(([taskId, linked]) => [
+        taskId,
+        linked.map((entry) =>
+          entry.url === url && stale(entry.snapshot)
+            ? { ...entry, snapshot: { ...entry.snapshot, answers, openThreads } }
+            : entry,
+        ),
+      ]),
+    )
+    if (this.saveLinks(links) || moved) this.changed()
+  }
+
+  /** Reads a pull request's threads again after something was written in them from outside its page. */
+  async rereadThreads(repoId: string, cwd: string, url: string): Promise<void> {
+    const at = Date.now()
+    try {
+      this.sawThreads(repoId, url, await reviewThreads(cwd, url), at)
+    } catch {
+      // The next list or view of it reads them.
+    }
+  }
+
+  /** Where a pull request's review stands as last read, for a view that read the pull request alone. */
+  reviewOf(url: string): PullRequestReviewFacts | undefined {
+    const pr =
+      this.known().find((entry) => entry.pr.url === url)?.pr ??
+      Object.values(this.links())
+        .flat()
+        .find((entry) => entry.url === url)?.snapshot
+    if (!pr) return undefined
+    return {
+      reviewDecision: pr.reviewDecision,
+      openThreads: pr.openThreads,
+      ...(pr.answers ? { answers: pr.answers } : {}),
+      ...(pr.changesRequestedAt ? { changesRequestedAt: pr.changesRequestedAt } : {}),
+      ...(pr.changesRequestedBy ? { changesRequestedBy: pr.changesRequestedBy } : {}),
+    }
+  }
+
   /** Every pull request linked to a thread, newest link last, as its rows show them. */
   linksOf(task: Task): TaskPullRequest[] {
     return (this.links()[task.id] ?? []).map((entry) => this.rowOf(task, entry))
@@ -236,6 +390,8 @@ export class PullRequestIndex {
       role === 'reviewer'
         ? pullRequestReviewStage(entry.snapshot, { draftsReady, agentWorking, hasReviewDraft })
         : undefined
+    const stage = pullRequestStage(entry.snapshot, { draftsReady, agentWorking })
+    const replied = role !== 'reviewer' && stage === 'review-required' ? reviewTurn(entry.snapshot).waitingOn : null
     return {
       repoId: entry.repoId,
       number: entry.number,
@@ -243,12 +399,13 @@ export class PullRequestIndex {
       url: entry.url,
       state: entry.snapshot.state,
       draft: entry.snapshot.draft,
-      stage: pullRequestStage(entry.snapshot, { draftsReady, agentWorking }),
+      stage,
       ...(entry.snapshot.checks ? { checks: entry.snapshot.checks } : {}),
       ...(role ? { role } : {}),
       ...(reviewStage ? { reviewStage } : {}),
       ...(draftsReady && prepared ? { prepared } : {}),
       ...(role !== 'reviewer' && entry.snapshot.waiting ? { waiting: entry.snapshot.waiting } : {}),
+      ...(replied ? { replied } : {}),
     }
   }
 
@@ -277,6 +434,7 @@ export class PullRequestIndex {
       // A look that does not say (a watch reads less than the list) keeps what the list last said.
       ...((pr.waiting ?? previous?.snapshot.waiting) ? { waiting: pr.waiting ?? previous?.snapshot.waiting } : {}),
       ...(previous?.snapshot.approvedBy ? { approvedBy: previous.snapshot.approvedBy } : {}),
+      ...reviewSnapshot(previous?.snapshot ?? known ?? {}),
       ...(role ? { role } : {}),
       ...(headCommit ? { headCommit } : {}),
       ...(viewerReview ? { viewerReview } : {}),
@@ -637,7 +795,8 @@ export class PullRequestIndex {
     await eachLimited(requests, OVERVIEW_READS, async ({ repoId, cursor }, position) => {
       try {
         if (outsideRepository(repoId)) throw new Error('Pull requests found elsewhere list only their first page.')
-        const read = await pullRequestPage(this.workspace.getRepository(repoId).root, cursor)
+        const readAt = Date.now()
+        const read = this.answeredList(await pullRequestPage(this.workspace.getRepository(repoId).root, cursor), readAt)
         results[position] = {
           repoId,
           pullRequests: read.pullRequests,
@@ -753,7 +912,8 @@ export class PullRequestIndex {
     const byRepository = new Map<string, RepositoryPullRequests>()
     const found = new Map<string, string>()
     for (const { root, rows } of searches)
-      for (const { viewer, repository, pr } of rows) {
+      for (const { viewer, repository, pr: listed } of rows) {
+        const pr = this.withAnswers(listed, this.involved.get(root)?.at ?? 0)
         // The first account to find a repository is the one its rows were listed as.
         if (!found.has(repository.toLowerCase())) found.set(repository.toLowerCase(), root)
         addOutside(byRepository, seen, { repoId: outsideRepoId(repository), repository, service: 'github', viewer }, pr)
@@ -798,7 +958,8 @@ export class PullRequestIndex {
 
   private outsideOthers(rows: readonly InvolvedPullRequest[], seen: Set<string>): RepositoryPullRequests[] {
     const byRepository = new Map<string, RepositoryPullRequests>()
-    for (const { service, origin, repository, remote, viewer, pr } of rows) {
+    for (const { service, origin, repository, remote, viewer, pr: listed } of rows) {
+      const pr = this.withAnswers(listed, this.elsewhere?.at ?? 0)
       const repoId = outsideRepoId(repository, { service, origin })
       // An id this host could not take back (a path a service allows but Ramu refuses) is not listed.
       if (!outsidePlace(repoId)) continue
@@ -842,11 +1003,13 @@ export class PullRequestIndex {
   ): Promise<PullRequestList> {
     const entry = this.entries.get(repoId)
     if (!options.force && entry?.list && Date.now() - entry.at < (options.maxAge ?? STALE)) return entry.list
+    const readAt = Date.now()
     let list: PullRequestList
     if (outsidePlace(repoId)) {
       // `cwd` is already the stand-in checkout the handler found for it.
       list = await listPullRequests(cwd, { includeClosed: true })
     } else list = await listRepositoryPullRequests(cwd, repository)
+    list = this.answeredList(list, readAt)
     this.entries.set(repoId, { at: Date.now(), list, checkedOut: null })
     return list
   }
@@ -951,6 +1114,7 @@ export class PullRequestIndex {
   ): Promise<Set<string>> {
     const settled = new Set<string>()
     const changes = new Map(chunk.map(({ repoId }) => [repoId, this.changesOf(repoId)]))
+    const askedAt = Date.now()
     try {
       const [lists, branches] = await Promise.all([
         listGithubPullRequestsAcross(chunk[0]!.root, [...new Set(chunk.map((item) => item.slug))], { includeClosed }),
@@ -958,8 +1122,9 @@ export class PullRequestIndex {
       ])
       const readAt = Date.now()
       for (const [position, { repoId, slug }] of chunk.entries()) {
-        const list = lists.get(slug.toLowerCase())
-        if (!list || changes.get(repoId) !== this.changesOf(repoId)) continue
+        const read = lists.get(slug.toLowerCase())
+        if (!read || changes.get(repoId) !== this.changesOf(repoId)) continue
+        const list = this.answeredList(read, askedAt)
         const checkedOut = branches[position] ?? null
         this.entries.set(repoId, {
           at: readAt,
@@ -969,6 +1134,7 @@ export class PullRequestIndex {
           ...(list.availability === 'ready' ? {} : { retryAt: readAt + UNAVAILABLE_PAUSE }),
         })
         this.absorb(repoId, list, checkedOut)
+        this.keepListed(list.pullRequests, askedAt)
         settled.add(repoId)
       }
     } catch (error) {
@@ -1027,8 +1193,14 @@ export class PullRequestIndex {
     }
     let change = this.changesOf(repoId)
     try {
-      const attempt = () =>
-        Promise.all([listPullRequests(cwd, { includeClosed, onRows }), currentBranch(cwd).catch(() => null)])
+      let readAt = 0
+      const attempt = () => {
+        readAt = Date.now()
+        return Promise.all([
+          listPullRequests(cwd, { includeClosed, onRows }).then((read) => this.answeredList(read, readAt)),
+          currentBranch(cwd).catch(() => null),
+        ])
+      }
       let [list, checkedOut] = await attempt()
       if (change !== this.changesOf(repoId)) {
         // It may have looked before the change. One more look; if changes keep coming, the list stays due.
@@ -1043,6 +1215,7 @@ export class PullRequestIndex {
         ...(list.availability === 'ready' ? {} : { retryAt: Date.now() + UNAVAILABLE_PAUSE }),
       })
       this.absorb(repoId, list, checkedOut)
+      this.keepListed(list.pullRequests, readAt)
       return list
     } catch (error) {
       const last = this.entries.get(repoId)
@@ -1242,8 +1415,18 @@ function snapshotOf(pr: PullRequestSummary, previous?: Link['snapshot']): Link['
     ...(!forgeNewer && previous?.reviewedAt !== undefined ? { reviewedAt: previous.reviewedAt } : {}),
     ...(waiting ? { waiting } : {}),
     ...(pr.approvedBy ? { approvedBy: pr.approvedBy } : {}),
+    ...reviewSnapshot(pr),
   }
 }
+
+/** The parts of a review `reviewTurn` reads, kept with a link. */
+const reviewSnapshot = (
+  pr: Partial<Pick<PullRequestSummary, 'changesRequestedBy' | 'changesRequestedAt' | 'answers'>>,
+): Partial<Link['snapshot']> => ({
+  ...(pr.changesRequestedBy?.length ? { changesRequestedBy: pr.changesRequestedBy } : {}),
+  ...(pr.changesRequestedAt ? { changesRequestedAt: pr.changesRequestedAt } : {}),
+  ...(pr.answers ? { answers: pr.answers } : {}),
+})
 
 function withLink(links: Link[] | undefined, repoId: string, pr: PullRequestSummary): Link[] {
   const rest = (links ?? []).filter((entry) => entry.url !== pr.url)
@@ -1294,6 +1477,7 @@ function withKnownDetails(list: PullRequestList, last: PullRequestList | null | 
         ...pr,
         checks: pr.checks ?? before.checks,
         openThreads: pr.openThreads ?? before.openThreads,
+        ...(!pr.answers && before.answers && pr.lastReviewAt === undefined ? { answers: before.answers } : {}),
         ...(waiting ? { waiting } : {}),
       }
     }),

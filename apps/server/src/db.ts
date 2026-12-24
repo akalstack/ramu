@@ -128,6 +128,26 @@ const LIST_LOOKUPS = `CREATE INDEX IF NOT EXISTS agent_events_activity ON agent_
 CREATE INDEX IF NOT EXISTS agent_events_running ON agent_events(session_id)
   WHERE json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running';`
 
+/**
+ * Takes the place in the conversation from what was recorded about removed events, as `conversationCut` does when it is
+ * cleared. A learning review is made after the event it names, so one older than that event is about another. A change
+ * review of a removed turn ends past the conversation, or was made before the chat was last cleared, or ends after one
+ * made later does.
+ */
+const PLACES_AFTER_CLEAR = `UPDATE learning_jobs SET seq = -rowid, data = json_set(data, '$.seq', -rowid)
+  WHERE seq > 0 AND COALESCE((SELECT COALESCE(json_extract(e.event, '$.at'), 0) FROM agent_events e
+    WHERE e.session_id = learning_jobs.session_id AND e.seq = learning_jobs.seq), 9e15) > json_extract(data, '$.createdAt');
+CREATE TEMP TABLE review_ends AS SELECT id, task_id, session_id, created_at, json_extract(data, '$.endSeq') AS end_seq
+  FROM change_reviews WHERE session_id IS NOT NULL AND json_extract(data, '$.endSeq') > 0;
+CREATE INDEX temp.review_ends_by_session ON review_ends(session_id, created_at);
+UPDATE change_reviews SET data = json_set(data, '$.startSeq', 0, '$.endSeq', 0) WHERE id IN (
+  SELECT r.id FROM review_ends r
+  WHERE r.end_seq > (SELECT COALESCE(MAX(seq), 0) FROM agent_events WHERE session_id = r.session_id)
+    OR r.created_at < COALESCE((SELECT CAST(value AS INTEGER) FROM app_state WHERE key = 'chat-cleared:' || r.task_id), 0)
+    OR EXISTS (SELECT 1 FROM review_ends n
+      WHERE n.session_id = r.session_id AND n.created_at > r.created_at AND n.end_seq < r.end_seq));
+DROP TABLE review_ends;`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -292,6 +312,9 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
       console.warn('Could not take the account secrets out of the kept 1.x copy:', error)
     }
   },
+  // A cleared or rewound conversation numbers its events from the start again, while its learning reviews and recorded
+  // changes kept the numbers of the removed ones, so they all showed under the newest message.
+  (db) => db.exec(PLACES_AFTER_CLEAR),
 ]
 
 /** Overwrites the values rather than only unlinking them, so they do not stay readable in the file's free space. */

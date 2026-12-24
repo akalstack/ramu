@@ -16,7 +16,7 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, ChevronRight, Copy, Download, Share as ShareIcon, X, type LucideIcon } from '../icons'
+import { ChevronLeft, ChevronRight, Copy, Download, Share as ShareIcon, RotateCw, X, type LucideIcon } from '../icons'
 import { useSay } from '../i18n'
 import {
   backdropOpacity,
@@ -40,6 +40,7 @@ import {
 import { RELEASE_SPRING, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
 import { font, space } from '../theme'
 import { copyImage, saveImage, shareImage } from './imageActions'
+import { shareMedia } from '../runtime/mediaKeep'
 import { failed } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
 import { T, succeeded, tap } from './ui'
@@ -68,6 +69,47 @@ const PAGE = 2
 const CLOSE = 3
 const IDLE = 4
 
+/** One picture of the viewer. A folder's is read as the viewer nears it, so its address arrives later, or never. */
+export type ViewerImage = Pick<GalleryImage, 'alt'> & {
+  uri: string | null
+  /** What keeps a picture itself across a list that changes and an address that arrives; its address otherwise. */
+  key?: string
+  /** Why it cannot be shown. */
+  failed?: string
+}
+
+const keyOf = (image: ViewerImage | undefined) => image?.key ?? image?.uri ?? ''
+
+/**
+ * The same viewer inside a screen, for a folder's pictures: the screen's header names the picture on screen, so only the
+ * bottom bar is drawn, and it stays.
+ */
+export function ImagePager(props: PagerProps) {
+  const [box, setBox] = useState<Size | null>(null)
+  return (
+    <View
+      style={{ flex: 1, backgroundColor: '#000' }}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout
+        setBox((now) => (now?.width === width && now.height === height ? now : { width, height }))
+      }}
+    >
+      {box ? <ImageViewer {...props} box={box} /> : null}
+    </View>
+  )
+}
+
+type PagerProps = {
+  images: readonly ViewerImage[]
+  index: number
+  /** The page turned to, by swipe or arrow. */
+  onIndex(index: number): void
+  /** Offered beside share, copy and save, for the picture on screen. */
+  action?: { icon: LucideIcon; label: string; text: string; disabled?: boolean; onPress(): void }
+  /** Reads the picture on screen again after it could not be. */
+  onRetry(): void
+}
+
 /**
  * A thread's images full screen: each rests between a bar that names it and one with what can be done with it. Swipe
  * sideways between them or tap the arrows in the bottom bar, pinch or double-tap to zoom and drag to look around; tap
@@ -78,33 +120,47 @@ export function ImageViewer({
   images,
   index,
   onClose,
-}: {
-  images: readonly Pick<GalleryImage, 'uri' | 'alt'>[]
+  box,
+  onIndex,
+  action,
+  onRetry,
+}: Partial<PagerProps> & {
+  images: readonly ViewerImage[]
   index: number
-  onClose(): void
+  onClose?(): void
+  /** The room inside a screen; without it the viewer takes the window, over everything. */
+  box?: Size
 }) {
+  const screen = useWindowDimensions()
+  const { width, height } = box ?? screen
+  const embedded = !!box
   const say = useSay()
   const insets = useSafeAreaInsets()
-  const { width, height } = useWindowDimensions()
   const [page, setPage] = useState(() => Math.min(Math.max(0, index), images.length - 1))
   const [chrome, setChrome] = useState(true)
   const [busy, setBusy] = useState(false)
   const [sizes, setSizes] = useState<Record<string, Size | null>>({})
   const current = images[page] ?? images[0]
-  usePresentation('screen', !!current, onClose)
+  usePresentation('screen', !!current && !embedded, onClose ?? nothing)
   // Hiding the status bar takes its inset away on some phones; the room for it stays, so the image does not move.
   const [edges, setEdges] = useState({ width, top: insets.top, bottom: insets.bottom })
   if (edges.width !== width) setEdges({ width, top: insets.top, bottom: insets.bottom })
   else if (insets.top > edges.top || insets.bottom > edges.bottom)
     setEdges({ width, top: Math.max(insets.top, edges.top), bottom: Math.max(insets.bottom, edges.bottom) })
+  const bottomBar = edges.bottom + BOTTOM_BAR
   const rest = restBox(
     { width, height },
-    { top: edges.top + TOP_BAR, bottom: edges.bottom + BOTTOM_BAR, left: insets.left, right: insets.right },
+    {
+      top: embedded ? bottomBar : edges.top + TOP_BAR,
+      bottom: bottomBar,
+      left: insets.left,
+      right: insets.right,
+    },
   )
   const restWidth = rest.width
   const restHeight = rest.height
   const view = useViewer(index, width, images.length)
-  const size = current ? sizes[current.uri] : undefined
+  const size = current?.uri ? sizes[current.uri] : undefined
   // The gestures read the current image's bounds from here; a late size or a turn of the phone changes only the
   // bounds, never the zoom the person left.
   useEffect(() => {
@@ -120,9 +176,40 @@ export function ImageViewer({
       most: maxScale(fill, native),
     }
   }, [view.frame, width, height, restWidth, restHeight, size])
+  // A folder's list changes under the viewer (read after the first picture, a file added or removed): the strip moves
+  // with the picture on screen, keeping its zoom.
+  const shownKey = useRef(keyOf(images[page]))
+  const listed = useRef(images)
+  listed.current = images
+  const keys = images.map(keyOf).join('\n')
   useEffect(() => {
-    view.count.value = images.length
-  }, [view.count, images.length])
+    const found = listed.current.findIndex((image) => keyOf(image) === shownKey.current)
+    const at = found < 0 ? Math.min(view.page.value, listed.current.length - 1) : found
+    shownKey.current = keyOf(listed.current[at])
+    scheduleOnUI(
+      (to: number, offset: number, count: number) => {
+        'worklet'
+        // With the page, so a shorter list never turns it to another picture first.
+        view.count.value = count
+        if (view.page.value === to) return
+        cancelAnimation(view.pager)
+        view.page.value = to
+        view.heading.value = to
+        view.pager.value = offset
+      },
+      at,
+      -at * width,
+      listed.current.length,
+    )
+    setPage(at)
+  }, [keys, view, width])
+  const turned = useRef(onIndex)
+  turned.current = onIndex
+  const onPage = useCallback((next: number) => {
+    shownKey.current = keyOf(listed.current[next])
+    setPage(next)
+    turned.current?.(next)
+  }, [])
   const onSize = useCallback((uri: string, measured: Size | null) => {
     setSizes((known) => (uri in known ? known : { ...known, [uri]: measured }))
   }, [])
@@ -154,23 +241,27 @@ export function ImageViewer({
   close.current = onClose
   const { gesture: gestures, turn } = useViewerGestures(
     view,
-    useCallback((next: number) => setPage(next), []),
-    useCallback(() => setChrome((shown) => !shown), []),
-    useCallback(() => close.current(), []),
+    onPage,
+    useCallback(() => setChrome((shown) => !!embedded || !shown), [embedded]),
+    useCallback(() => close.current?.(), []),
+    !embedded,
   )
   const backdrop = useAnimatedStyle(() => ({ opacity: backdropOpacity(view.drag.value, height) }))
   const bars = useAnimatedStyle(() => ({ opacity: view.drag.value > 4 ? 0 : 1 }))
   const strip = useAnimatedStyle(() => ({ transform: [{ translateX: view.pager.value }] }))
   const run = async (action: 'share' | 'copy' | 'save') => {
-    if (!current || busy) return
+    const uri = current?.uri
+    if (!uri || busy) return
     setBusy(true)
     try {
       if (action === 'share') {
-        if (!(await shareImage(current.uri))) failed(say('Sharing is not available on this device.'))
+        // A folder's picture is shared under the type its own name says.
+        const shared = current.key ? shareMedia(uri, current.alt ?? '') : shareImage(uri)
+        if (!(await shared)) failed(say('Sharing is not available on this device.'))
       } else if (action === 'copy') {
-        await copyImage(current.uri)
+        await copyImage(uri)
         showToast('copied', undefined, { success: true })
-      } else if ((await saveImage(current.uri)) === 'saved') {
+      } else if ((await saveImage(uri)) === 'saved') {
         succeeded()
         showToast(say('Saved to Photos'), undefined, { success: true })
       } else failed(say('Allow Ramu to add photos in Settings to save images.'))
@@ -181,50 +272,43 @@ export function ImageViewer({
     }
   }
   if (!current) return null
+  const several = images.length > 1
+  const waiting = busy || !current.uri
   // Only this page and the ones beside it are drawn: each holds its picture at full size.
   const shown = [page - 1, page, page + 1].filter((at) => at >= 0 && at < images.length)
-  return (
-    <Modal
-      visible
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
-      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
-    >
-      <StatusBar hidden={!chrome} barStyle="light-content" />
-      {/* A modal is its own window, so gestures inside it need their own root. */}
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Reanimated.View
-          pointerEvents="none"
-          style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#000' }, backdrop]}
-        />
-        <GestureDetector gesture={gestures}>
-          <View collapsable={false} style={{ flex: 1, overflow: 'hidden' }}>
-            <Reanimated.View style={[{ position: 'absolute', top: 0, left: 0, width, height }, strip]}>
-              {shown.map((at) => {
-                const image = images[at]!
-                return (
-                  <ZoomableImage
-                    key={`${at}:${image.uri.slice(0, 120)}`}
-                    image={image}
-                    left={at * width}
-                    width={width}
-                    height={height}
-                    restWidth={restWidth}
-                    restHeight={restHeight}
-                    active={at === page}
-                    view={view}
-                    onSize={onSize}
-                  />
-                )
-              })}
-            </Reanimated.View>
-          </View>
-        </GestureDetector>
-        {chrome ? (
-          <>
-            {/* The bars take a touch only on their buttons: a pinch begun over them still reaches the image. */}
+  const content = (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Reanimated.View
+        pointerEvents="none"
+        style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#000' }, backdrop]}
+      />
+      <GestureDetector gesture={gestures}>
+        <View collapsable={false} style={{ flex: 1, overflow: 'hidden' }}>
+          <Reanimated.View style={[{ position: 'absolute', top: 0, left: 0, width, height }, strip]}>
+            {shown.map((at) => {
+              const image = images[at]!
+              return (
+                <ZoomableImage
+                  key={image.key ?? `${at}:${image.uri?.slice(0, 120)}`}
+                  image={image}
+                  left={at * width}
+                  width={width}
+                  height={height}
+                  restWidth={restWidth}
+                  restHeight={restHeight}
+                  active={at === page}
+                  view={view}
+                  onSize={onSize}
+                />
+              )
+            })}
+          </Reanimated.View>
+        </View>
+      </GestureDetector>
+      {chrome ? (
+        <>
+          {embedded ? null : (
+            /* The bars take a touch only on their buttons: a pinch begun over them still reaches the image. */
             <Reanimated.View
               pointerEvents="box-none"
               style={[
@@ -244,7 +328,7 @@ export function ImageViewer({
                 bars,
               ]}
             >
-              <BarButton icon={X} label={say('Close')} onPress={onClose} />
+              <BarButton icon={X} label={say('Close')} onPress={onClose ?? nothing} />
               <View pointerEvents="none" style={{ flex: 1, alignItems: 'center', paddingHorizontal: space.s }}>
                 {current.alt ? (
                   <T size={font.control} weight="600" numberOfLines={1} style={{ color: '#fff' }}>
@@ -264,78 +348,102 @@ export function ImageViewer({
               {/* As wide as Close, so the name stays centred. */}
               <View pointerEvents="none" style={{ width: 44 }} />
             </Reanimated.View>
-            <Reanimated.View
-              pointerEvents="box-none"
-              style={[
-                {
-                  position: 'absolute',
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-evenly',
-                  height: edges.bottom + BOTTOM_BAR,
-                  paddingBottom: edges.bottom,
-                  paddingLeft: insets.left + space.s,
-                  paddingRight: insets.right + space.s,
-                  backgroundColor: BAR_COLOR,
-                },
-                bars,
-              ]}
-            >
-              {images.length > 1 ? (
-                <>
-                  <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
-                    <BarButton
-                      icon={ChevronLeft}
-                      label={say('Previous image')}
-                      disabled={page <= 0}
-                      onPress={() => turn(-1)}
-                    />
-                    <BarButton
-                      icon={ChevronRight}
-                      label={say('Next image')}
-                      disabled={page >= images.length - 1}
-                      onPress={() => turn(1)}
-                    />
-                  </View>
-                  <View pointerEvents="none" style={{ width: 1, height: 24, backgroundColor: DIVIDER }} />
-                </>
-              ) : null}
-              <BarButton
-                icon={ShareIcon}
-                label={say('Share')}
-                text={say('Share')}
-                compact={images.length > 1}
-                disabled={busy}
-                onPress={() => void run('share')}
-              />
-              <BarButton
-                icon={Copy}
-                label={say('Copy image')}
-                text={say('Copy')}
-                compact={images.length > 1}
-                disabled={busy}
-                onPress={() => void run('copy')}
-              />
-              <BarButton
-                icon={Download}
-                label={say('Save to Photos')}
-                text={say('Save')}
-                compact={images.length > 1}
-                disabled={busy}
-                onPress={() => void run('save')}
-              />
-            </Reanimated.View>
-          </>
-        ) : null}
-        {/* A modal covers the app's own toasts, so what a save or share says is drawn in here too. */}
-        <UndoToast />
-      </GestureHandlerRootView>
+          )}
+          <Reanimated.View
+            pointerEvents="box-none"
+            style={[
+              {
+                position: 'absolute',
+                bottom: 0,
+                left: 0,
+                right: 0,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-evenly',
+                height: edges.bottom + BOTTOM_BAR,
+                paddingBottom: edges.bottom,
+                paddingLeft: insets.left + space.s,
+                paddingRight: insets.right + space.s,
+                backgroundColor: BAR_COLOR,
+              },
+              bars,
+            ]}
+          >
+            {several ? (
+              <>
+                <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
+                  <BarButton
+                    icon={ChevronLeft}
+                    label={say('Previous image')}
+                    disabled={page <= 0}
+                    onPress={() => turn(-1)}
+                  />
+                  <BarButton
+                    icon={ChevronRight}
+                    label={say('Next image')}
+                    disabled={page >= images.length - 1}
+                    onPress={() => turn(1)}
+                  />
+                </View>
+                <View pointerEvents="none" style={{ width: 1, height: 24, backgroundColor: DIVIDER }} />
+              </>
+            ) : null}
+            {current.failed && onRetry ? (
+              <BarButton icon={RotateCw} label={say('Retry')} text={say('Retry')} onPress={onRetry} />
+            ) : (
+              <>
+                <BarButton
+                  icon={ShareIcon}
+                  label={say('Share')}
+                  text={say('Share')}
+                  compact={several}
+                  disabled={waiting}
+                  onPress={() => void run('share')}
+                />
+                <BarButton
+                  icon={Copy}
+                  label={say('Copy image')}
+                  text={say('Copy')}
+                  compact={several}
+                  disabled={waiting}
+                  onPress={() => void run('copy')}
+                />
+                <BarButton
+                  icon={Download}
+                  label={say('Save to Photos')}
+                  text={say('Save')}
+                  compact={several}
+                  disabled={waiting}
+                  onPress={() => void run('save')}
+                />
+                {action ? <BarButton {...action} compact={several} /> : null}
+              </>
+            )}
+          </Reanimated.View>
+        </>
+      ) : null}
+      {/* A modal covers the app's own toasts, so what a save or share says is drawn in here too. */}
+      {embedded ? null : <UndoToast />}
+    </GestureHandlerRootView>
+  )
+  if (embedded) return content
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
+    >
+      <StatusBar hidden={!chrome} barStyle="light-content" />
+      {/* A modal is its own window, so gestures inside it need their own root. */}
+      {content}
     </Modal>
   )
 }
+
+const nothing = () => {}
 
 /** The viewer's state on the UI thread: the current image's zoom, the page strip, and the drag that closes it. */
 type Viewer = {
@@ -373,7 +481,14 @@ function useViewer(index: number, width: number, count: number): Viewer {
  * Pinch, drag and taps for the whole viewer, made once so a render never drops a gesture in progress. Everything runs
  * on the UI thread; React hears only of a page turned, a tap for the bars, and a close.
  */
-function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: () => void, onDismiss: () => void) {
+function useViewerGestures(
+  view: Viewer,
+  onPage: (page: number) => void,
+  onTap: () => void,
+  onDismiss: () => void,
+  /** Whether a drag down closes it. */
+  closable: boolean,
+) {
   const start = useSharedValue({ scale: 1, x: 0, y: 0, focalX: 0, focalY: 0 })
   const focal = useSharedValue({ x: 0, y: 0 })
   const pinching = useSharedValue(false)
@@ -489,7 +604,7 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
             Math.abs(event.translationX) > Math.abs(event.translationY)
           )
             mode.value = PAGE
-          else mode.value = event.translationY > 0 ? CLOSE : IDLE
+          else mode.value = closable && event.translationY > 0 ? CLOSE : IDLE
           rebase.value = true
         }
         if (rebase.value) {
@@ -599,7 +714,7 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
       gesture: Gesture.Race(Gesture.Simultaneous(pinch, pan), Gesture.Exclusive(doubleTap, singleTap)),
       turn: (direction: 1 | -1) => scheduleOnUI(step, direction),
     }
-  }, [view, onTap, onDismiss, start, focal, pinching, rebase, mode, from])
+  }, [view, onTap, onDismiss, closable, start, focal, pinching, rebase, mode, from])
 }
 
 /** The bars are black in both themes, so their quiet text and dividers are not the theme's. */
@@ -667,7 +782,7 @@ const ZoomableImage = memo(function ZoomableImage({
   view,
   onSize,
 }: {
-  image: Pick<GalleryImage, 'uri' | 'alt'>
+  image: ViewerImage
   left: number
   width: number
   height: number
@@ -685,20 +800,22 @@ const ZoomableImage = memo(function ZoomableImage({
   const [measured, setMeasured] = useState(false)
   const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading')
   useEffect(() => {
+    if (!image.uri) return
+    const uri = image.uri
     let alive = true
     Image.getSize(
-      image.uri,
+      uri,
       (w, h) => {
         if (!alive) return
         const known = w && h ? { width: w, height: h } : null
         setSize(known)
         setMeasured(true)
-        onSize(image.uri, known)
+        onSize(uri, known)
       },
       () => {
         if (!alive) return
         setMeasured(true)
-        onSize(image.uri, null)
+        onSize(uri, null)
       },
     )
     return () => {
@@ -736,7 +853,7 @@ const ZoomableImage = memo(function ZoomableImage({
           moved,
         ]}
       >
-        {measured ? (
+        {measured && image.uri && !image.failed ? (
           <SmoothImage
             uri={image.uri}
             fit="contain"
@@ -747,7 +864,7 @@ const ZoomableImage = memo(function ZoomableImage({
           />
         ) : null}
       </Reanimated.View>
-      {state === 'shown' ? null : (
+      {state === 'shown' && !image.failed ? null : (
         <View
           pointerEvents="none"
           style={{
@@ -761,11 +878,11 @@ const ZoomableImage = memo(function ZoomableImage({
             padding: space.l,
           }}
         >
-          {state === 'loading' ? (
+          {state === 'loading' && !image.failed ? (
             <Spinner color="#fff" />
           ) : (
             <T size={font.control} style={{ color: QUIET, textAlign: 'center' }}>
-              {say('This image could not be loaded.')}
+              {image.failed ?? say('This image could not be loaded.')}
             </T>
           )}
         </View>

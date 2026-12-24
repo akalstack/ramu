@@ -1,3 +1,4 @@
+import { threadNeedsAuthor, threadsToAddress } from '@ramu/shared/pullRequestAnswers'
 import { ramuMessage, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { randomUUID } from 'node:crypto'
@@ -341,9 +342,11 @@ export class PullRequestWatchService {
     const watch = this.list().find((watch) => watch.cwd === cwd && watch.url === url)
     const fix = watch?.fix
     const busy = !!watch && ['starting', 'running'].includes(this.stateOf(watch.sessionId) ?? '')
+    const review = this.index?.reviewOf(url)
     return {
       sessionId: watch?.sessionId ?? null,
       threads,
+      ...(review ? { review } : {}),
       fixChecks: {
         on: this.enabled(url, 'fixChecks'),
         state: fix?.gaveUp ? 'gave-up' : !fix ? 'watching' : busy ? 'fixing' : 'waiting',
@@ -667,18 +670,26 @@ export class PullRequestWatchService {
     this.remove((watch) => watch.connectionId === connectionId)
   }
 
+  /** A pull request's threads, whose answers every row of it then shows. */
+  private async threadsOf(watch: Watch, pr: PullRequestInfo): Promise<PullRequestThread[]> {
+    const at = Date.now()
+    const threads = await reviewThreads(watch.cwd, watch.url)
+    this.index?.sawThreads(watch.repoId, watch.url, threads, at, pr.author ?? undefined)
+    return threads
+  }
+
   /** Both automatic and manual feedback use the watched thread's ordinary durable input queue. */
   async sendFeedback(cwd: string, kind: PullRequestFeedbackKind): Promise<string | null> {
     const { pullRequest: pr } = await pullRequestStatus(cwd)
     const watch = this.list().find((watch) => watch.cwd === cwd && watch.url === pr?.url)
     if (!watch || !pr || pr.state !== 'open') return null
     if (kind === 'reviews') {
-      const all = await reviewThreads(cwd, watch.url)
+      const all = await this.threadsOf(watch, pr)
       const viewer = this.index?.viewer(watch.repoId)?.toLowerCase() ?? null
       const open =
         watch.role === 'reviewer'
           ? all.filter((thread) => !!viewer && thread.comments[0]?.author?.toLowerCase() === viewer)
-          : all.filter((thread) => !thread.resolved)
+          : threadsToAddress(all, pr.author ?? viewer)
       if (!open.length) throw new Error(`Pull request #${pr.number} has no open review comments.`)
       if (!(await this.deliverReviews(watch, pr, open, null, true)))
         throw new Error('The watch or branch changed while collecting feedback. Refresh and try again.')
@@ -830,7 +841,7 @@ export class PullRequestWatchService {
    * followed up. While drafted replies wait to be sent, new comments wait too, so the agent is not interrupted.
    */
   private async pollReviews(watch: Watch, pr: PullRequestInfo): Promise<void> {
-    const threads = await this.detail('threads', watch, pr, () => reviewThreads(watch.cwd, watch.url))
+    const threads = await this.detail('threads', watch, pr, () => this.threadsOf(watch, pr))
     const current = this.list().find((entry) => entry.id === watch.id)
     if (!current) return
     if (!current.seen) {
@@ -848,7 +859,8 @@ export class PullRequestWatchService {
     if (reviewer && !viewer) return
     const relevant = reviewer
       ? threads.filter((thread) => thread.comments[0]?.author?.toLowerCase() === viewer)
-      : threads.filter((thread) => !thread.resolved)
+      : // One the author already answered, from Ramu or on the service, waits on the reviewer.
+        threads.filter((thread) => threadNeedsAuthor(thread, pr.author ?? viewer))
     const fresh = new Set(
       relevant
         .flatMap((thread) => thread.comments)

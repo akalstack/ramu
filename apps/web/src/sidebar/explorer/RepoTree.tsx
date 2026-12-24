@@ -97,7 +97,8 @@ export function RepoTree({
   const lastFile = workspaceUi?.views.find((view) => view.id === workspaceUi.activeViewId)
   const selected = active?.kind === 'file' || active?.kind === 'diff' ? active : lastFile
   const selectedMatchesSource =
-    selected && (selected.kind === 'file' ? (selected.taskId ?? ws.workspaceOf(viewTaskId)) === taskId : !borrowed)
+    selected &&
+    (selected.kind === 'file' ? ws.workspaceOf(selected.taskId ?? viewTaskId) === ws.workspaceOf(taskId) : !borrowed)
   const selectedPath =
     selectedMatchesSource &&
     selected &&

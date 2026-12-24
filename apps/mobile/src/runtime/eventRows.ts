@@ -1,14 +1,18 @@
 import { foldEventRuns, type EventFamily } from '@ramu/shared/chat/eventRuns'
-import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { reportPlacesOf } from './reportPlaces'
 import type { TranscriptItem } from './types'
+
+/** Whether a received message has anything for the person to see; `raw` is what was sent, its hidden context included. */
+export const itemMessageShown = (item: Extract<TranscriptItem, { kind: 'user' }>) =>
+  userMessageShown({ text: item.raw ?? item.text, from: item.from, attachments: item.attachments })
 
 /** Another place in the conversation or the screen already says it, so the row is empty. */
 function drawsNothing(item: TranscriptItem, places: ReturnType<typeof reportPlacesOf>): boolean {
   if (places.asked.has(item.id)) return true
   if (item.kind === 'note') return !!item.wait && !!item.limit
   if (item.kind !== 'user') return item.kind === 'end'
-  if (item.from?.kind === 'ramu') return !ramuMessageShown(item.from)
+  if (!itemMessageShown(item)) return true
   return item.from?.kind === 'thread-report' && places.left.get(item.id)?.length === 0
 }
 

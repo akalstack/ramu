@@ -2,6 +2,7 @@
 // direct API client in `forge/githubApi.ts`, `forge/gitlab.ts`, `forge/bitbucket.ts`, `forge/azure.ts`);
 // `forge/route.ts` picks one from a checkout's remote.
 // The operations below dispatch through it; GitHub's account and connection helpers are exported as they are.
+import { threadsToAddress } from '@ramu/shared/pullRequestAnswers'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import {
   listInvolvedPullRequests as githubInvolved,
@@ -165,7 +166,7 @@ export async function pullRequestFeedback(cwd: string, kind: PullRequestFeedback
   if (kind === 'checks') return adapter.checksFeedback(cwd, url)
   const { pullRequest: pr } = await adapter.pullRequestStatus(cwd, url)
   if (!pr) throw new Error('This branch has no pull request.')
-  const threads = (await adapter.reviewThreads(cwd, pr.url)).filter((thread) => !thread.resolved)
+  const threads = threadsToAddress(await adapter.reviewThreads(cwd, pr.url), pr.author ?? null)
   const prompt = reviewThreadsPrompt(pr, threads)
   if (!prompt) throw new Error(`Pull request #${pr.number} has no open review comments.`)
   return prompt

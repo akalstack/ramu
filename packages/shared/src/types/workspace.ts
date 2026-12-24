@@ -297,6 +297,14 @@ export interface Task {
   position?: number | null
   /** Messages wait in a paused queue, so nothing continues until the person says. */
   queueHeld?: boolean
+  /**
+   * The thread's main agent session: its settings, and how far its transcript is (`cursor` is what `agent.changes`
+   * counts by, `lastSeq` its last event), so a client reads only the transcripts that changed since it last did. Only
+   * the task list sets it; null before an agent starts, absent from older hosts.
+   */
+  mainSession?: { id: string; settings: AgentSettings; cursor: number; lastSeq: number } | null
+  /** The person's Stop is what paused it. */
+  queueStopped?: boolean
   /** Latest root execution outcome. */
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's timer reads from it. */

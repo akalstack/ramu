@@ -69,6 +69,6 @@ export function sameThread(a: object, b: object): boolean {
   const left = a as Record<string, unknown>
   const right = b as Record<string, unknown>
   for (const key of new Set([...Object.keys(left), ...Object.keys(right)]))
-    if (key !== 'snapshotAt' && !Object.is(left[key], right[key])) return false
+    if (key !== 'snapshotAt' && key !== 'readMark' && !Object.is(left[key], right[key])) return false
   return true
 }

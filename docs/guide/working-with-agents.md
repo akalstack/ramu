@@ -286,6 +286,8 @@ Marking a thread done ends its waiting: it leaves the line for room, stops waiti
 
 A thread you stopped, or whose queue you paused, is treated the same way until you send it a message or resume it: what other threads send it, reports from threads it started, and what Ramu notices by itself (failing checks, review comments, a site that answers again, a command that ended) wait in its paused queue instead of starting a turn. What you send it yourself still reaches it. An archived thread keeps messages and reports from other threads the same way, and nothing Ramu noticed by itself. A failed call's row says a refusal by Ramu's own tools in plain words, such as **Goal is paused; only you can resume it**; open the row for what the tool returned.
 
+While its queue is paused, a thread reads **Paused** on its row, in its details and above its queued messages, on the desktop and the phone, saying so when your **Stop** is what paused it; it never reads as running or as waiting for a turn or for room. Agents that ask about it or send to it are told the same. To continue several stopped threads at once, ask the chat or thread that started them: it can resume their messages (and their goals) when you ask it after the **Stop**, and only threads it started itself. Each transcript says **Messages resumed by** that thread, **Stop** pauses them again, and with no room on the host a resumed thread waits its place in line.
+
 A chat's or thread's menu is the same wherever you open it: on the desktop, right-click its row, use the row's **⋯**, press the context-menu key or Shift+F10 on it, or click its title; on the phone, long-press it or use **⋯** in its header. From top to bottom:
 
 - **Rename…**, **Rename workspace…** (a thread in its own worktree, on the desktop), **Pin** and **Copy** (the conversation, a link to it, its branch name).
@@ -511,6 +513,8 @@ Some steps only you can take: signing in on the thread's browser tab, approving 
 When an agent needs a token, password, PIN or pairing code only you can give, it asks with a masked card in the thread instead of in chat, on the desktop and the phone. When a page gives the value, such as a token settings page, the card has a button that opens it. **Save** sends the value to the host, which writes it to a private file only your user can read and gives the agent that file's path, never the value. The agent reads it inside the command that needs it. The value isn't stored in the thread, and the file is deleted after a day. Values that go together, such as a client ID and its secret, come on one card with a field for each, and **Save all** sends them at once, each in its own file. **Decline** tells the agent to go on without it. A card left unanswered for ten minutes, or still open when the run stops, closes, and the agent asks again only if it still needs it.
 
 When the agent names the variable a tool reads, such as `VERCEL_TOKEN`, the card on the host offers **Keep as VERCEL_TOKEN for later threads** under that field. That adds it to [**Settings → Permissions → Environment variables**](providers.md#environment-variables) for all providers, so new threads have it and don't ask again.
+
+A card never asks for a Claude sign-in code or subscription token: Claude signs in through its own **Login** in **Settings → Providers**, and Ramu refuses such a value from a card or `/secret` alike.
 
 ### Give a secret yourself
 

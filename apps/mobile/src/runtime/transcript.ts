@@ -25,6 +25,7 @@ import {
 } from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
+import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
 import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
@@ -287,6 +288,17 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({ kind: 'note', id, thread: e, ...noteTitle('“{0}” started.', { 0: e.title }) })
     else if (e.kind === 'subagent-held')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle(SUBAGENT_HOLD_LINES[e.why]) })
+    else if (e.kind === 'queue-resumed')
+      items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle('Messages resumed by “{0}”.', { 0: e.by.title }) })
+    else if (e.kind === 'claude-token-held')
+      items.push({
+        kind: 'note',
+        id,
+        icon: 'recovery',
+        ...noteTitle(CLAUDE_CREDENTIAL_HELD, { 0: e.names.join(', ') }),
+        detail: CLAUDE_CREDENTIAL_HELD_DETAIL,
+        detailIsCopy: true,
+      })
     else if (e.kind === 'host-slept')
       items.push({
         kind: 'note',
@@ -367,15 +379,16 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
     else if (e.kind === 'turn-diff' && e.diff.trim()) items.push({ kind: 'turn-diff', id, diff: e.diff })
-    // A block can open empty as a reply starts; an empty row would blink in and out at the end of the chat.
+    // A block can open empty as a reply starts, or hold only a memory citation; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
       // A reply that only repeats why the turn failed: the error card below says it.
-      if (e.text.trim() && !echoes.has(e)) {
+      const text = stripMemoryMarks(e.text)
+      if (text.trim() && !echoes.has(e)) {
         const seq = seqs?.[index]
         items.push({
           kind: 'text',
           id,
-          text: stripMemoryMarks(e.text),
+          text,
           ...(seq !== undefined && !e.agentId ? { seq } : {}),
         })
       }

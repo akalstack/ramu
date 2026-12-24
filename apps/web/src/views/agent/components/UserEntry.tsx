@@ -1,5 +1,5 @@
 import { messageSender } from '@ramu/shared/chat/messageSender'
-import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import type { ThreadReportOrigin } from '@ramu/shared/types'
 import { RamuEventRow } from './RamuEventRow'
 import { ThreadMessageCard } from './StartedThreads'
@@ -19,8 +19,8 @@ type Props = React.ComponentProps<typeof UserMessage> & {
 export function UserEntry({ reports, ...props }: Props) {
   const { event: e, actions } = props
   const sender = messageSender(e.from)
-  // Written for the agent: nothing is drawn, so nothing goes under it either.
-  if (e.from?.kind === 'ramu' && !ramuMessageShown(e.from)) return null
+  // Written for the agent, or nothing but Ramu's own words: nothing is drawn, so nothing goes under it either.
+  if (!userMessageShown(e)) return null
   // Every report in it is on the row of the thread that sent it.
   if (reports && !reports.length) return null
   if (e.from && (e.from.kind === 'ramu' || sender.kind !== 'person')) {

@@ -140,6 +140,7 @@ export function ThreadInfoSheet({
     answer: MessageCircle,
     continue: Play,
     resume: Play,
+    'resume-queue': Play,
     review: FileDiff,
     'create-pr': GitPullRequest,
     'open-pr': GitPullRequest,
@@ -149,6 +150,11 @@ export function ThreadInfoSheet({
     if (action === 'review') return onReview?.()
     if (action === 'create-pr') return setCreating(true)
     if (action === 'resume' || action === 'continue') return store.toggleGoal(chat.id)
+    if (action === 'resume-queue' && chat.sessionId)
+      return void store
+        .invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId)
+        .then(() => store.refresh(chat.computerId))
+        .catch((error: unknown) => showError(error as string, { again: true }))
     if (action === 'open-pr' && lifecycle.delivered?.url) return void Linking.openURL(lifecycle.delivered.url)
     if (action === 'archive') return void commands.toggleArchive()
     // Answer and Reply: the sheet closes onto the thread, where the question or the message box waits; a message

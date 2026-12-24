@@ -113,6 +113,7 @@ beforeEach(() => {
     autoResumeOf: () => autoResume,
     getGoal: () => goal,
     queued: () => queuedMessages,
+    pausedMessages: () => null,
     get: () => ({ id: 'session', state }),
     list: () => [{ id: 'thread-session', parentId: null, state, createdAt: 0, settings: DEFAULT_AGENT_SETTINGS }],
     context: () => null,

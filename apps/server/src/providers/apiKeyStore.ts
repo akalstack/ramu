@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { MAX_API_KEY_LENGTH, PROVIDER_KEY_VARIABLES } from '@ramu/shared/providers/apiKeys'
+import { CLAUDE_CREDENTIAL_PROBLEM, claudeCredential } from '@ramu/shared/providers/claudeCredentials'
 import type { AgentProvider } from '@ramu/shared/types'
 import { HostCredentialStore, type HostCredentialScope } from '../credentials/store'
 import { configureProviderApiKeys, type ProviderApiKeys } from './providerBinaries'
@@ -55,6 +56,7 @@ export class ProviderApiKeyStore {
       if (!PROVIDER_KEY_VARIABLES[provider].includes(variable)) throw new Error('This provider does not use that key')
       if (!key.trim() || key.length > MAX_API_KEY_LENGTH || /\s/.test(key.trim()))
         throw new Error('Enter a valid API key')
+      if (claudeCredential(variable, key)) throw new Error(CLAUDE_CREDENTIAL_PROBLEM)
     }
     // Saving over keys that could not be read would drop them; a store locked at startup is read again first.
     if (!this.loaded) await this.load()

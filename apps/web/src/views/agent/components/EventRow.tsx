@@ -17,11 +17,13 @@ import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
 import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
+import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
-import { Bot, CircleAlert, Minimize2, RotateCcw, Undo2 } from '@/icons'
+import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
+import { Bot, CircleAlert, KeyRound, Minimize2, Play, RotateCcw, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
 import { ElicitationCard } from '../../../chat/ElicitationCard'
@@ -194,6 +196,22 @@ export function EventRow({
       const words = translate(SUBAGENT_HOLD_LINES[e.why])
       return <TranscriptRow label={words} role="status" icon={<Bot />} title={words} />
     }
+    case 'queue-resumed': {
+      const words = translate('Messages resumed by “{0}”.', { '0': e.by.title })
+      return <TranscriptRow label={words} role="status" icon={<Play />} title={words} />
+    }
+    case 'claude-token-held': {
+      const words = translate(CLAUDE_CREDENTIAL_HELD, { 0: e.names.join(', ') })
+      return (
+        <TranscriptRow
+          label={words}
+          role="status"
+          icon={<KeyRound />}
+          title={words}
+          below={<p className="m-0 text-caption text-muted-foreground">{translate(CLAUDE_CREDENTIAL_HELD_DETAIL)}</p>}
+        />
+      )
+    }
     case 'thread-question':
       return <ThreadQuestionCard event={e} here={taskId} />
     case 'work-split':
@@ -243,6 +261,8 @@ export function EventRow({
         />
       )
     case 'text':
+      // Only a memory citation, which the line at the turn's end shows, or a reply still to write its first word.
+      if (!stripMemoryMarks(e.text).trim()) return null
       return (
         <AssistantText
           event={e}
@@ -257,8 +277,10 @@ export function EventRow({
         />
       )
     case 'turn-diff':
+      if (!e.diff.trim()) return null
       return <TurnDiff diff={e.diff} />
     case 'thinking':
+      if (!generating && !(thought ?? e.text).trim()) return null
       return <ThinkingRow text={thought ?? e.text} event={e} active={generating} />
     case 'earlier-work':
       return <EarlierWork event={e} sessionId={sessionId} taskId={taskId} cwd={cwd} />

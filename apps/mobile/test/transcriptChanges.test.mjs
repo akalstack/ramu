@@ -71,6 +71,9 @@ test('streamed content keeps thread metadata stable while control events update 
   const queued = updateThreadMetadata(chat, { kind: 'queue', messages: [{ id: 'next' }], paused: true })
   assert.equal(queued.queue[0].id, 'next')
   assert.equal(queued.queuePaused, true)
+  assert.equal(queued.queueStopped, false)
+  const stopped = { kind: 'queue', messages: [{ id: 'next' }], paused: true, stoppedAt: 5 }
+  assert.equal(updateThreadMetadata(chat, stopped).queueStopped, true)
 })
 
 test('startup and work labels follow execution changes immediately without publishing each token', () => {

@@ -28,6 +28,12 @@ export const CONTEXT_MARKER = '\n\n<ramu-context>\n'
 export const withHiddenContext = (typed: string, hidden: string): string =>
   hidden ? `${typed}${CONTEXT_MARKER}${hidden}\n</ramu-context>` : typed
 
+/** What Continue and Try again send: words for the agent alone, so the transcript draws no message for it. */
+export const RESUME_PROMPT = withHiddenContext('', 'Continue where you left off.')
+
+/** Whether a message is that one, whatever context was added after it. */
+export const isResumePrompt = (text: string): boolean => text.trimStart().startsWith(RESUME_PROMPT.trimStart())
+
 /** The reverse of `withHiddenContext`: what the person would type, and the hidden context after it. */
 export function splitHiddenContext(text: string): { typed: string; hidden: string } {
   const match = /\n*<ramu-context>\n?([\s\S]*?)\n?<\/ramu-context>\s*$/.exec(text)

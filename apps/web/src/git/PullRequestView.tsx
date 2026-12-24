@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { carryComments } from '@ramu/shared/review/carryComments'
 import { CountBadge } from '@/components/count-badge'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
+import { reviewTurn, withThreadAnswers } from '@ramu/shared/pullRequestAnswers'
 import { threadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import {
   pullRequestWithWrites,
@@ -63,7 +64,7 @@ import {
   type ReviewThreadFilter,
 } from '@ramu/shared/pullRequests'
 import { forgeRepoOf } from '@ramu/shared/forgeLinks'
-import { readinessStep } from '@ramu/shared/pullRequestReadiness'
+import { readinessStep, reviewersToAskAgain } from '@ramu/shared/pullRequestReadiness'
 import { ExistingCheckout } from './ExistingCheckout'
 import { PullRequestReadiness } from './PullRequestReadiness'
 import { forgeBrand } from '@ramu/shared/brands'
@@ -469,8 +470,9 @@ export function PullRequestView({
   const open = pr.state === 'open'
   const mine = pr.group === 'mine'
   const openThreads = (reviewThreads ?? []).filter((thread) => !thread.resolved)
-  // The threads were read after the list, so their count is the newer one.
-  const current = threads.data ? { ...pr, openThreads: openThreads.length } : pr
+  // The threads were read after the list, so what they say is the newer word.
+  const current = threads.data && reviewThreads ? withThreadAnswers(pr, reviewThreads) : pr
+  const turn = reviewTurn(current)
   const row = {
     pr: current,
     stage: pullRequestStage(current, { draftsReady: draftsReady(batch), agentWorking }),
@@ -480,8 +482,10 @@ export function PullRequestView({
   const suggested = readinessStep(pullRequestNextStep(row), !!outside)
   // Ramu already holds the merge; its notice offers Cancel.
   const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
-  // Open review threads go to an agent wherever the pull request is checked out, on this host or another.
-  const canAddress = open && !outside && openThreads.length > 0 && !(pr.fork && !mine)
+  // Review threads left to answer go to an agent wherever the pull request is checked out, on this host or another.
+  const canHandOver = open && !outside && openThreads.length > 0 && !(pr.fork && !mine)
+  const canAddress = canHandOver && turn.canAddress
+  const askAgain = reviewersToAskAgain(service, current)
   const takeStep = (next: PullRequestNextStep) => {
     if (next === 'resolve-conflicts' || next === 'update-branch') void updateBranch()
     else if (next === 'mark-ready') void act({ kind: 'ready' })
@@ -553,6 +557,11 @@ export function PullRequestView({
                   pr,
                   on: {
                     onReview: !mine && !outside && step !== 'review' ? () => void openThread('review') : undefined,
+                    // Everything is answered: another round is there for when the person wants one.
+                    onAddress:
+                      canHandOver && !canAddress && !batch
+                        ? () => void sendFeedbackToAgent(thread?.taskId ?? null)
+                        : undefined,
                     onReady: step !== 'mark-ready' ? () => void act({ kind: 'ready' }) : undefined,
                     // Conflicts are resolved in a thread, which needs a checkout; the service itself brings a branch up to date.
                     onUpdate:
@@ -820,6 +829,8 @@ export function PullRequestView({
                     }
                   : undefined
               }
+              askAgain={askAgain}
+              onAskAgain={() => void write('reviewers', { kind: 'reviewers', add: askAgain, remove: [] })}
               onViewConversations={() =>
                 threadsSectionRef.current?.scrollIntoView({ behavior: scrollMotion(), block: 'start' })
               }
@@ -838,9 +849,13 @@ export function PullRequestView({
                   {t('Review threads')}
                   {openThreads.length > 0 && (
                     <CountBadge
-                      need
-                      count={openThreads.length}
-                      title={t('{0} unresolved', { '0': openThreads.length })}
+                      need={turn.left > 0}
+                      count={turn.left || openThreads.length}
+                      title={
+                        turn.left
+                          ? t('{0} left to answer', { '0': turn.left })
+                          : t('{0} unresolved', { '0': openThreads.length })
+                      }
                     />
                   )}
                 </h3>
