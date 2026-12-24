@@ -405,8 +405,8 @@ export interface Store extends State {
   removeQueued(id: string, message: string): void
   /** Holds a waiting steer while the person edits it, or releases it unchanged. */
   holdQueued(id: string, message: string, held: boolean): void
-  /** Sends the edited text as a new steer in place of the waiting one. */
-  editQueued(id: string, message: string, text: string, attachments?: string[]): void
+  /** Puts the edited text and files in the held message's place. False when the host did not take them, which is reported. */
+  editQueued(id: string, message: string, text: string, attachments?: string[]): Promise<boolean>
   /** Sends one queued message now, stopping a running turn first. */
   sendQueuedNow(id: string, message: string): void
   /** Queued messages just steered or sent here that their host has not answered for yet. */
@@ -2965,11 +2965,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sessionAction(id, (pc, session) => invoke(pc, 'agent.removeQueued', session, message)),
     holdQueued: (id, message, held) =>
       sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held)),
-    editQueued: (id, message, text, attachments) =>
-      sessionAction(id, (pc, session) =>
-        // Left out when unchanged, so the host keeps the message's own attachments.
-        invoke(pc, 'agent.editQueued', session, message, text, ...(attachments ? ([attachments] as const) : [])),
-      ),
+    editQueued: async (id, message, text, attachments) => {
+      const chat = ref.current.chats.find((c) => c.id === id)
+      if (!chat?.sessionId) return false
+      try {
+        await invoke(
+          chat.computerId,
+          'agent.editQueued',
+          chat.sessionId,
+          message,
+          text,
+          // Left out when unchanged, so the host keeps the message's own attachments.
+          ...(attachments ? ([attachments] as const) : []),
+        )
+      } catch (error) {
+        report(error)
+        return false
+      }
+      void refresh(chat.computerId).catch(report)
+      return true
+    },
     queueActions,
     sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
     steerQueued: (id, message) => actOnQueued(id, message, 'steer'),

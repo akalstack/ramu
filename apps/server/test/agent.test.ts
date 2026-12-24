@@ -2204,14 +2204,81 @@ describe('busy agent messages', () => {
     const file = (id: string) => ({ id, name: `${id}.txt`, mimeType: 'text/plain', size: 1, path: `/tmp/${id}.txt` })
     await service.submit(session.id, 'read these', 'queue', [file('a'), file('b')], undefined, true)
     const id = service.queued(session.id)[0]!.id
+    const edit = (text: string, attachments?: ReturnType<typeof file>[]) => {
+      service.holdQueued(session.id, id, true)
+      service.editQueued(session.id, id, text, attachments)
+    }
     const files = () => service.queued(session.id)[0]!.attachments?.map((entry) => entry.id)
-    service.editQueued(session.id, id, 'read both')
+    edit('read both')
     expect(files()).toEqual(['a', 'b'])
-    service.editQueued(session.id, id, '', [file('b'), file('c')])
+    edit('', [file('b'), file('c')])
     expect(files()).toEqual(['b', 'c'])
-    expect(() => service.editQueued(session.id, id, ' ', [])).toThrow('Enter a message')
-    service.editQueued(session.id, id, 'no files', [])
+    expect(() => edit(' ', [])).toThrow('Enter a message')
+    edit('no files', [])
     expect(files()).toBeUndefined()
+    service.stopAll()
+  })
+
+  it('holds a waiting steer while the person edits it, then steers the new text in once', async () => {
+    const { service, session, steer, emit } = setup()
+    await until(() => service.get(session.id).state === 'running')
+    emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'test' })
+    await service.submit(session.id, 'use the old file', 'steer', [], undefined, true)
+    const { id } = service.queued(session.id)[0]!
+    service.holdQueued(session.id, id, true)
+    emit({ kind: 'tool-result', toolUseId: 'long', isError: false, summary: 'done' })
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(steer).not.toHaveBeenCalled()
+    service.editQueued(session.id, id, 'use the new file')
+    expect(service.queued(session.id)).toMatchObject([{ id, text: 'use the new file', mode: 'steer' }])
+    await until(() => service.queued(session.id).length === 0)
+    expect(steer.mock.calls.map(([text]) => text)).toEqual(['use the new file'])
+    service.stopAll()
+  })
+
+  it('keeps a steer held past the end of its turn, then sends it unchanged when the edit is cancelled', async () => {
+    const { service, session, send, complete } = setup()
+    await until(() => service.get(session.id).state === 'running')
+    const waiting = service.submit(session.id, 'before', 'steer', [], undefined, true)
+    const { id } = service.queued(session.id)[0]!
+    service.holdQueued(session.id, id, true)
+    await waiting
+    complete()
+    await until(() => service.get(session.id).state === 'idle')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(send).not.toHaveBeenCalled()
+    expect(service.queued(session.id)).toMatchObject([{ id, held: true }])
+    service.holdQueued(session.id, id, false)
+    await until(() => send.mock.calls.length === 1)
+    expect(send.mock.calls[0]![0]).toBe('before')
+    service.stopAll()
+  })
+
+  it('refuses to hold or edit a steer the agent already took, and never sends it twice', async () => {
+    const { service, session, steer } = setup()
+    await until(() => service.get(session.id).state === 'running')
+    let taken = () => {}
+    steer.mockImplementation(() => new Promise<void>((resolve) => (taken = resolve)))
+    const sent = service.submit(session.id, 'too late', 'steer', [], undefined, true)
+    const { id } = service.queued(session.id)[0]!
+    await until(() => steer.mock.calls.length === 1)
+    expect(() => service.holdQueued(session.id, id, true)).toThrow('already being sent')
+    taken()
+    await sent
+    expect(() => service.holdQueued(session.id, id, true)).toThrow('already been sent or removed')
+    expect(() => service.editQueued(session.id, id, 'changed')).toThrow('already been sent or removed')
+    expect(steer).toHaveBeenCalledTimes(1)
+    service.stopAll()
+  })
+
+  it('refuses a second device’s save once the first has saved', async () => {
+    const { service, session } = setup()
+    await service.submit(session.id, 'original', 'queue', [], undefined, true)
+    const { id } = service.queued(session.id)[0]!
+    service.holdQueued(session.id, id, true)
+    service.editQueued(session.id, id, 'from the desktop')
+    expect(() => service.editQueued(session.id, id, 'from the phone')).toThrow('no longer held')
+    expect(service.queued(session.id)[0]!.text).toBe('from the desktop')
     service.stopAll()
   })
 

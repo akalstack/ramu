@@ -11,12 +11,13 @@ vi.mock('../src/views/agent/components/MessageActions', () => ({
   MessageActions: ({ children }: { children: ReactNode }) => children,
 }))
 
-const draw = (message: object, actions = true) =>
+const draw = (message: object, actions = true, editing = false) =>
   renderToStaticMarkup(
     createElement(PendingSteer, {
       message: { id: 'a', text: 'Use the other host', mode: 'steer', ...message },
       rise: false,
-      ...(actions ? { onSendNow: () => {}, onQueue: () => {}, onCancel: () => {} } : {}),
+      editing,
+      ...(actions ? { onSendNow() {}, onEdit() {}, onRelease() {}, onQueue() {}, onCancel() {} } : {}),
     }),
   )
 
@@ -30,4 +31,23 @@ it('offers to send a waiting steer now, beside moving it to the queue and cancel
 it('offers no send while the steer is on its way, held for an edit or only being watched', () => {
   for (const html of [draw({ sending: true }), draw({ held: true }), draw({}, false)])
     expect(html).not.toContain('Send now')
+})
+
+it('offers Edit on the person’s own waiting steer only, as on a queued message', () => {
+  expect(draw({})).toContain('aria-label="Edit message"')
+  const other = { from: { kind: 'thread-message', taskId: 't', title: 'Planner', detail: 'Hi' } }
+  for (const html of [draw({ sending: true }), draw(other), draw({}, false), draw({ held: true }, true, true)])
+    expect(html).not.toContain('Edit message')
+})
+
+it('says a steer is open here, and gives one held elsewhere a way back', () => {
+  const here = draw({}, true, true)
+  expect(here).toContain('Open in the message box')
+  expect(here).toContain('Held while editing')
+  expect(here).not.toContain('<button')
+  const elsewhere = draw({ held: true })
+  expect(elsewhere).toContain('Held while editing')
+  expect(elsewhere).toContain('aria-label="Release message"')
+  expect(elsewhere).toContain('aria-label="Edit message"')
+  expect(draw({})).not.toContain('Release message')
 })

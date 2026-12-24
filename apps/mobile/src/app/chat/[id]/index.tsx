@@ -737,16 +737,20 @@ function ChatView({
   const onPhone = (id: string) => waitingHere.some((o) => o.id === id)
   const queuedEdit = useQueuedEdit({
     draftKey: chatDraftKey,
-    queue: [...(chat?.queue ?? []), ...waitingHere.map(outboxAsQueued)],
+    queue: chat ? [...(chat.queue ?? []), ...waitingHere.map(outboxAsQueued)] : null,
+    onPhone,
+    drafts: () => latest().drafts,
     setDraft: store.setDraft,
     hold: (id, held) => {
       if (onPhone(id)) store.holdOutbox(id, held)
       else if (chat) store.holdQueued(chat.id, id, held)
     },
-    save: (id, text, attachments) => {
-      if (onPhone(id)) store.editOutbox(id, text, attachments)
-      else if (chat) store.editQueued(chat.id, id, text, attachments)
+    save: async (id, text, attachments) => {
+      if (!onPhone(id)) return !!chat && store.editQueued(chat.id, id, text, attachments)
+      store.editOutbox(id, text, attachments)
+      return true
     },
+    notify: (notice) => showError(tr(notice)),
   })
   // Editing a sent message keeps its place with the draft text: leaving the chat or restarting does not drop it.
   const editDraftKey = chat ? `${chat.computerId}:chat:${chat.taskId || chat.id}:editing` : null
@@ -1240,10 +1244,13 @@ function ChatView({
           steer ? (
             <PendingSteerFooter
               message={steer.message}
+              editing={queuedEdit.edit?.id === steer.message.id}
               {...(steer.local || viewOnly || offline
                 ? {}
                 : {
                     onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
+                    onEdit: () => queuedEdit.open(steer.message),
+                    onRelease: () => store.holdQueued(chat!.id, steer.message.id, false),
                     onQueue: () => {
                       releaseSteer(steers.current, steer.key)
                       store.deferQueued(chat!.id, steer.message.id)
@@ -2574,8 +2581,8 @@ function ChatView({
                           running={running}
                           model={staged?.chatId === chat.id ? staged.model : currentModel}
                           onModel={changeModel}
-                          onSend={async (text, mode, attachments, context) => {
-                            if (queuedEdit.edit) return queuedEdit.submit(text, attachments)
+                          onSend={async (text, mode, attachments, context, files) => {
+                            if (queuedEdit.edit) return queuedEdit.submit(text, files)
                             if (editing) return submitEdit(text, mode, attachments, context)
                             // Its agent has not started: the message waits with the brief, shown as queued.
                             if (parked.data) {
@@ -2717,6 +2724,7 @@ function ChatView({
                           isQueuedOnPhone={onPhone}
                           onRemoveQueued={(q) => {
                             if (onPhone(q)) return store.cancelOutbox(q)
+                            queuedEdit.drop(q)
                             forgetQueued(queueTray.current, q)
                             store.removeQueued(chat.id, q)
                           }}
