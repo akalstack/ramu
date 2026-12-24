@@ -1,5 +1,5 @@
 import { hostCpuCause } from './resources'
-import type { AgentSessionInfo, Project, Task } from './types'
+import type { AgentSessionInfo, Project, Task, TaskPullRequest } from './types'
 
 /** Every row is addressed by host and resource ID together. */
 export interface HostOverview {
@@ -23,6 +23,10 @@ export type HostDestination =
       sessionId?: string
       requestId?: string
       sourceSeq?: number
+      /** Opened for a failed thread: shows the error it stopped on. */
+      failure?: boolean
+      /** Opened for its pull request, which shows beside the conversation. */
+      pullRequest?: Pick<TaskPullRequest, 'repoId' | 'url' | 'number' | 'title'>
     }
   /**
    * What an alert (a notification, its toast, its row in the inbox) is about, opened the one way every alert opens: its
@@ -34,6 +38,12 @@ export type HostDestination =
   | { kind: 'needs-you' }
   | { kind: 'ramu' }
   | { kind: 'host' }
+
+function isPullRequestPlace(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const pr = value as Record<string, unknown>
+  return ['repoId', 'url', 'title'].every((key) => typeof pr[key] === 'string') && Number.isInteger(pr.number)
+}
 
 export function isHostDestination(value: unknown): value is HostDestination {
   if (!value || typeof value !== 'object') return false
@@ -47,6 +57,8 @@ export function isHostDestination(value: unknown): value is HostDestination {
         (d.requestId === undefined || (id('requestId') && id('sessionId'))) &&
         (d.sourceSeq === undefined ||
           (typeof d.sourceSeq === 'number' && Number.isInteger(d.sourceSeq) && d.sourceSeq >= 0 && id('sessionId'))) &&
+        (d.failure === undefined || (typeof d.failure === 'boolean' && id('sessionId'))) &&
+        (d.pullRequest === undefined || isPullRequestPlace(d.pullRequest)) &&
         // Older devices may still name `section: 'needs-you'`; it is accepted and ignored.
         (d.section === undefined || d.section === 'needs-you')
       )
@@ -99,6 +111,7 @@ export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
                   ? ('running' as const)
                   : task.status,
           inputSummary: task.inputSummary,
+          failure: task.failure ?? null,
           goalState: task.goalState,
           lastActiveAt: task.lastActiveAt,
           sessionId: session?.nativeTask ? (session.parentId ?? null) : (session?.id ?? null),

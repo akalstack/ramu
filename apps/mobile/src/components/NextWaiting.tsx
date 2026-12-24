@@ -3,11 +3,12 @@ import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { nextWaiting, nextWaitingPhrase } from '@ramu/shared/needsYouOrder'
+import { nextReasonText } from '@ramu/shared/needsYouReasons'
 import { ArrowRight } from '../icons'
 import { useSay } from '../i18n'
 import { waitingOrder } from '../runtime/nextWaiting'
 import { useTriageItems } from '../runtime/needsYouWaiting'
-import { threadRoute } from '../runtime/splitLayout'
+import { pullRequestRoute, waitingRoute } from '../runtime/splitLayout'
 import { useLatestStore, useStore } from '../runtime/store'
 import { font, slopFor, useTheme } from '../theme'
 import { FLOATING_PILL_HEIGHT, FloatingPill } from './FloatingPill'
@@ -18,7 +19,7 @@ const HEIGHT = FLOATING_PILL_HEIGHT
 
 /**
  * Over the transcript, once the thread on screen no longer waits on the person and others do: opens the next thread
- * that needs them, across hosts, in Needs you's order, with how many wait. It floats over the box and the
+ * that needs them, across hosts, in Needs you's order, and says what waits there. It floats over the box and the
  * transcript's end makes room for it (`onShown`). `goRef` holds the step to the next one, so a hardware keyboard's Command-Enter can send and move on.
  */
 export function NextWaitingPill({
@@ -46,12 +47,15 @@ export function NextWaitingPill({
   const at = order.findIndex((entry) => entry.host === host && entry.taskId === taskId)
   if (at >= 0) last.current = at
   const { waits, others, chats, next } = nextWaiting(order, { host, taskId }, last.current)
+  const reason = next?.reasons?.[0]
   // Replaced rather than pushed, so Back still returns to where the person came from, not through each one.
   const go = next
-    ? () =>
-        router.replace(
-          threadRoute(latest().resolveChat(next.host, next.taskId), from === 'needs-you' ? 'needs-you' : 'threads'),
-        )
+    ? () => {
+        const id = latest().resolveChat(next.host, next.taskId)
+        router.replace(waitingRoute(id, from === 'needs-you' ? 'needs-you' : 'threads', reason))
+        // Its review comes up over the thread, so Back leaves the person in the thread with Next.
+        if (reason?.kind === 'pull-request') router.push(pullRequestRoute(id, reason.pullRequest))
+      }
     : null
   if (goRef) goRef.current = go
   const shown = !waits && !!go
@@ -61,12 +65,14 @@ export function NextWaitingPill({
   }, [shown, onShown])
   if (!shown) return null
   const phrase = nextWaitingPhrase(others, chats)
-  const label = say(phrase.text, phrase.values)
+  const count = say(phrase.text, phrase.values)
+  // What comes next, once its thread has a name to say it with; a long one ends in an ellipsis.
+  const label = reason && next?.title ? nextReasonText(reason, next.title, say) : count
   return (
     <View style={[{ flexShrink: 1 }, style]}>
       <NativePressable
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={label === count ? count : `${label}. ${count}`}
         hitSlop={slopFor(HEIGHT)}
         onPress={() => {
           tap()

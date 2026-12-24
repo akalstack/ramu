@@ -1,5 +1,6 @@
 import { createContext, useContext, useRef, type ReactNode } from 'react'
 import { isHostRow } from '@ramu/shared/needsYou'
+import { nextReasonText, reasonDestination, rowReasons, type NeedsYouReason } from '@ramu/shared/needsYouReasons'
 import {
   NEEDS_YOU_ORDER,
   nextWaiting,
@@ -9,6 +10,7 @@ import {
   type WaitingThread,
 } from '@ramu/shared/needsYouOrder'
 import { isConversation } from '@ramu/shared/chat/conversations'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { ArrowRight } from '@/icons'
 import { formatKeys, NEXT_NEEDS_YOU_KEYS, useShortcutOverrides } from '../shortcutOverrides'
@@ -35,6 +37,7 @@ function waitingEntries(items: Items): (WaitingThread & { place: NeedsYouPlace }
               place,
               title: titles.get(`${row.chat.computerId}:${row.chat.taskId}`),
               waitingSince: row.chat.lastActiveAt,
+              reasons: rowReasons(row),
             },
           ],
     ),
@@ -49,6 +52,7 @@ function waitingEntries(items: Items): (WaitingThread & { place: NeedsYouPlace }
               place,
               title: titles.get(`${host}:${notice.taskId}`) ?? notice.title,
               waitingSince: notice.at,
+              reasons: [{ kind: 'reminder' as const, notice }],
             },
           ]
         : [],
@@ -64,6 +68,7 @@ function waitingEntries(items: Items): (WaitingThread & { place: NeedsYouPlace }
       place: 'held' as const,
       title: titles.get(`${host}:${held.taskId}`) ?? held.title,
       waitingSince: held.at,
+      reasons: [{ kind: 'held' as const, held }],
     })),
     ...notices('reminders', items.reminders),
   ].map((entry) => ({ ...entry, chat: chats.has(`${entry.host}:${entry.taskId}`) }))
@@ -84,7 +89,8 @@ const sameOrder = (a: readonly WaitingThread[], b: readonly WaitingThread[]) =>
       entry.taskId === b[index]?.taskId &&
       entry.chat === b[index]?.chat &&
       entry.title === b[index]?.title &&
-      entry.waitingSince === b[index]?.waitingSince,
+      entry.waitingSince === b[index]?.waitingSince &&
+      JSON.stringify(entry.reasons) === JSON.stringify(b[index]?.reasons),
   )
 
 /**
@@ -105,6 +111,15 @@ export function WaitingThreadsProvider({
   if (!sameOrder(shared.current, order)) shared.current = order
   return <OrderCtx.Provider value={shared.current}>{children}</OrderCtx.Provider>
 }
+
+const NO_REASONS: readonly NeedsYouReason[] = []
+
+/** Everything a thread needs from the person, as Needs you counts it; empty when it needs nothing. */
+export const useThreadReasons = (host: string, taskId: string | null): readonly NeedsYouReason[] =>
+  useContext(OrderCtx).find((entry) => entry.host === host && entry.taskId === taskId)?.reasons ?? NO_REASONS
+
+/** Where Next lands in a waiting thread: at its most urgent reason, as **Open thread** on its Needs you row does. */
+export const waitingDestination = (thread: WaitingThread) => reasonDestination(thread.taskId, thread.reasons?.[0])
 
 /**
  * The step from the thread on screen to the next thread that waits on the person, across hosts, in Needs you's order:
@@ -135,7 +150,7 @@ export function useNextWaiting(taskId: string | null | undefined): {
     chats,
     nextIsChat: !!next?.chat,
     next,
-    go: next ? () => select(next.host, { kind: 'task', taskId: next.taskId }) : null,
+    go: next ? () => select(next.host, waitingDestination(next)) : null,
   }
 }
 
@@ -154,7 +169,8 @@ export function sendThenNext<Context>(
 }
 
 /**
- * Floating pill just above the composer (right side) when at least one other thread needs you. Floats in the same
+ * Floating pill just above the composer (right side) when at least one other thread needs you: what comes next and where,
+ * or only how many wait while the conversation is narrow. Floats in the same
  * zero-height slot as ScrollToLatestButton so showing or hiding it never shifts layout or collides with trays, banners
  * or the scroll-to-latest button.
  */
@@ -163,16 +179,16 @@ export function NextWaitingPill({ taskId }: { taskId: string }) {
   const { others, next, go } = useNextWaiting(taskId)
   const [overrides] = useShortcutOverrides()
   if (!go || !next || others <= 0) return null
-  const label = nextWaitingCompactPhrase(others)
+  const short = nextWaitingCompactPhrase(others)
+  const count = t(short.text, short.values)
+  const reason = next.reasons?.[0]
+  // What comes next, once its thread has a name to say it with.
+  const what = !next.title ? null : reason ? nextReasonText(reason, next.title, t) : t('Next: {0}', { 0: next.title })
   const keys = 'task.nextNeedsYou' in overrides ? overrides['task.nextNeedsYou'] : NEXT_NEEDS_YOU_KEYS
   const formattedKeys = keys ? formatKeys(keys) : null
-  const tooltip = next.title
-    ? formattedKeys
-      ? t('Next: {0} ({1})', { 0: next.title, 1: formattedKeys })
-      : t('Next: {0}', { 0: next.title })
-    : formattedKeys
-      ? t('Go to next thread that needs you ({0})', { 0: formattedKeys })
-      : t('Go to next thread that needs you')
+  const tooltip = [what ?? t('Go to next thread that needs you'), formattedKeys && `(${formattedKeys})`]
+    .filter(Boolean)
+    .join(' ')
   return (
     <Button
       variant="secondary"
@@ -180,15 +196,16 @@ export function NextWaitingPill({ taskId }: { taskId: string }) {
       round
       data-next-waiting=""
       title={tooltip}
-      aria-label={next.title ? `${t(label.text, label.values)} — ${next.title}` : t(label.text, label.values)}
+      aria-label={what ? `${count} — ${what}` : count}
       onClick={(event) => {
         event.currentTarget.blur()
         go()
       }}
-      className="pointer-events-auto absolute inset-e-0 bottom-2 h-[30px] max-w-full [[data-scroll-to-latest-slot]:has([data-active='true'])_&]:max-w-[calc(50%-23px)] gap-1.5 rounded-full border border-(--line-2) px-2.5 text-caption font-medium [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] text-foreground [&:hover:not(:disabled)]:[background:linear-gradient(var(--hover),var(--hover)),var(--float-bg)] hover:text-foreground active:translate-y-0 transition-[background-color,opacity,translate,scale] duration-(--spring-duration) ease-(--spring) starting:translate-y-2 starting:scale-95 starting:opacity-0"
+      className="pointer-events-auto absolute inset-e-0 bottom-2 h-[30px] max-w-[min(100%,360px)] [[data-scroll-to-latest-slot]:has([data-active='true'])_&]:max-w-[calc(50%-23px)] gap-1.5 rounded-full border border-(--line-2) px-2.5 text-caption font-medium [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] text-foreground [&:hover:not(:disabled)]:[background:linear-gradient(var(--hover),var(--hover)),var(--float-bg)] hover:text-foreground active:translate-y-0 transition-[background-color,opacity,translate,scale] duration-(--spring-duration) ease-(--spring) starting:translate-y-2 starting:scale-95 starting:opacity-0"
     >
       <span className="size-1.5 flex-none rounded-full bg-need" aria-hidden="true" />
-      <span className="min-w-0 truncate tabular-nums">{t(label.text, label.values)}</span>
+      {what && <span className="hidden min-w-0 truncate @min-[560px]/next:inline">{what}</span>}
+      <span className={cn('min-w-0 truncate tabular-nums', what && '@min-[560px]/next:hidden')}>{count}</span>
       <ArrowRight size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
     </Button>
   )

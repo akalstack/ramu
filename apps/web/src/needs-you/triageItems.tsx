@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { briefRowHost, briefRowLook, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
+import { reasonDestination, reasonText, rowReasons, type NeedsYouReason } from '@ramu/shared/needsYouReasons'
 import { learningLine } from '@ramu/shared/learningReviews'
 import {
   placeOfRow,
@@ -14,7 +15,6 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
 import { invokeOn } from '../ipc'
 import { learningLineText } from '../learning/learningText'
-import { heldDetail } from './heldDetail'
 import { useHostSelection } from '../workspace/HostSelection'
 import { BriefDetail, useBriefRows } from './Brief'
 import { HeldThreads } from './HeldThreads'
@@ -71,7 +71,8 @@ export function useTriageItems() {
   const hostName = (id: string) => (many ? (computers.find((computer) => computer.id === id)?.name ?? '') : '')
   const online = (id: string) => computers.find((computer) => computer.id === id)?.status === 'connected'
   const hostData = (id: string) => items.hosts.find((entry) => entry.id === id)?.data
-  const openThread = (host: string, taskId: string) => select(host, { kind: 'task', taskId })
+  const openThread = (host: string, taskId: string, reason?: NeedsYouReason) =>
+    select(host, reasonDestination(taskId, reason))
   const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ')
 
   const threadItem = (row: BriefRow, group: TriageItem['group']): TriageItem => {
@@ -105,7 +106,7 @@ export function useTriageItems() {
       ...(content.at ? { at: content.at } : {}),
       where: isHostRow(row) ? hostName(host) : brief.where(host, row.chat.taskId),
       online: online(host),
-      ...(isHostRow(row) ? {} : { open: () => openThread(host, row.chat.taskId) }),
+      ...(isHostRow(row) ? {} : { open: () => openThread(host, row.chat.taskId, rowReasons(row)[0]) }),
       detail: <BriefDetail rowKey={key} />,
       ...(request?.kind === 'approval'
         ? {
@@ -135,7 +136,7 @@ export function useTriageItems() {
       host,
       lead: <GitBranch size={16} />,
       title: held.title,
-      reason: heldDetail(held),
+      reason: reasonText({ kind: 'held', held }, t),
       at: held.at,
       where: hostName(host),
       online: online(host),

@@ -11,7 +11,7 @@ export const providerCommands = (chat: Chat) =>
   (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' }))
 
 /** A request in the transcript still waiting on the person: its card there is where it is answered. */
-const isOpenRequest = (item: TranscriptItem) =>
+export const isOpenRequest = (item: TranscriptItem) =>
   (item.kind === 'permission' && item.decision === undefined) ||
   (item.kind === 'question' && item.answers === undefined) ||
   (item.kind === 'elicitation' && item.outcome === undefined) ||

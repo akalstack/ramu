@@ -6,7 +6,7 @@ import type { AgentEvent } from '@ramu/shared/types'
 export function sourceEvent(
   events: AgentEvent[],
   sequences: Map<AgentEvent, number>,
-  target: { sourceSeq?: number; focusRequestId?: string },
+  target: { sourceSeq?: number; focusRequestId?: string; focusFailure?: boolean },
 ): AgentEvent | undefined {
   if (target.focusRequestId)
     return events.findLast(
@@ -14,6 +14,10 @@ export function sourceEvent(
         'requestId' in event &&
         event.requestId === target.focusRequestId &&
         ['question', 'permission-request', 'elicitation', 'secret-request'].includes(event.kind),
+    )
+  if (target.focusFailure)
+    return events.findLast(
+      (event) => (event.kind === 'error' || (event.kind === 'result' && event.isError)) && !event.agentId,
     )
   const seq = target.sourceSeq
   if (seq === undefined) return undefined

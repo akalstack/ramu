@@ -426,6 +426,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   useLayoutEffect(() => {
     if (!visible || (!chatView && !showLauncherMain)) return
     const frame = requestAnimationFrame(() => {
+      // Opened at a request, the keyboard is already where it is answered.
+      if (body.current?.contains(document.activeElement?.closest('[data-question-request]') ?? null)) return
       const input = Array.from(
         body.current?.querySelectorAll<HTMLElement>('.main-chat [data-composer-input]') ?? [],
       ).find((element) => element.checkVisibility())

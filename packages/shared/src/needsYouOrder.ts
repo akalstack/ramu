@@ -2,6 +2,7 @@
 // badge, the page and a thread's Next waiting always agree, on the desktop and the phone.
 import type { BriefRow } from './needsYou'
 import { adjacentItem } from './navigation'
+import { placeOfReason, type NeedsYouReason } from './needsYouReasons'
 
 /** A group of Needs you, in the order the list and the page draw them. */
 export type NeedsYouPlace =
@@ -104,6 +105,10 @@ export function rowsByPlace(rows: readonly BriefRow[]): Record<NeedsYouPlace, Br
   return groups
 }
 
+/** Sorts a thread's reasons most urgent first. */
+export const byUrgency = (a: NeedsYouReason, b: NeedsYouReason) =>
+  placeRank(placeOfReason(a)) - placeRank(placeOfReason(b))
+
 /** A thread that waits on the person, on the host it lives on. */
 export interface WaitingThread {
   host: string
@@ -114,9 +119,15 @@ export interface WaitingThread {
   title?: string
   /** When the thread started waiting (ms since epoch), so oldest waiting goes first within a group. */
   waitingSince?: number
+  /** Everything it needs from the person, most urgent first; never empty for a thread Needs you counts. */
+  reasons?: NeedsYouReason[]
 }
 
 const threadKey = (thread: WaitingThread) => `${thread.host}:${thread.taskId}`
+
+/** How far down Needs you a place is: Decide, then Failed, then Ready for review, each in the one order. */
+const placeRank = (place: NeedsYouPlace) =>
+  TRIAGE_ORDER.indexOf(TRIAGE_OF_PLACE[place]) * NEEDS_YOU_ORDER.length + NEEDS_YOU_ORDER.indexOf(place)
 
 /**
  * The threads Needs you's items are about, in the order Needs you draws them (Decide, Failed, Ready for review,
@@ -124,12 +135,15 @@ const threadKey = (thread: WaitingThread) => `${thread.host}:${thread.taskId}`
  * when `waitingSince` is supplied; an item no thread can be opened for (a host's memory) is left out by the caller.
  */
 export function waitingThreads(items: readonly (WaitingThread & { place: NeedsYouPlace })[]): WaitingThread[] {
-  const rank = (place: NeedsYouPlace) =>
-    TRIAGE_ORDER.indexOf(TRIAGE_OF_PLACE[place]) * NEEDS_YOU_ORDER.length + NEEDS_YOU_ORDER.indexOf(place)
   const seen = new Set<string>()
+  const reasonsOf = new Map<string, NeedsYouReason[]>()
+  for (const item of items) {
+    const key = threadKey(item)
+    reasonsOf.set(key, [...(reasonsOf.get(key) ?? []), ...(item.reasons ?? [])])
+  }
   return [...items]
     .sort((a, b) => {
-      const byPlace = rank(a.place) - rank(b.place)
+      const byPlace = placeRank(a.place) - placeRank(b.place)
       if (byPlace !== 0) return byPlace
       if (a.waitingSince !== undefined && b.waitingSince !== undefined && a.waitingSince !== b.waitingSince) {
         return a.waitingSince - b.waitingSince
@@ -140,6 +154,7 @@ export function waitingThreads(items: readonly (WaitingThread & { place: NeedsYo
       const key = threadKey({ host, taskId })
       if (seen.has(key)) return []
       seen.add(key)
+      const reasons = reasonsOf.get(key)!.sort(byUrgency)
       return [
         {
           host,
@@ -147,6 +162,7 @@ export function waitingThreads(items: readonly (WaitingThread & { place: NeedsYo
           ...(chat ? { chat } : {}),
           ...(title ? { title } : {}),
           ...(waitingSince !== undefined ? { waitingSince } : {}),
+          ...(reasons.length ? { reasons } : {}),
         },
       ]
     })

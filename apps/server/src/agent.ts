@@ -1130,6 +1130,9 @@ export class AgentService {
     return this.parts.store.currentStep(...args)
   }
 
+  failureReason(...args: Parameters<SessionStore['failureReason']>) {
+    return this.parts.store.failureReason(...args)
+  }
   lastMessagePreview(...args: Parameters<SessionStore['lastMessagePreview']>) {
     return this.parts.store.lastMessagePreview(...args)
   }

@@ -126,3 +126,12 @@ describe('an alert click', () => {
     expect(needsRefresh({ kind: 'alert', taskId: 'thread' }, { tasks, projects: [] } as never)).toBe(false)
   })
 })
+
+it('opens a failed thread at its error, and a thread for its pull request with that beside it', () => {
+  const store = { tasks: [{ id: 't' }], openTask: vi.fn(), openView: vi.fn() } as unknown as DestinationTarget
+  applyDestination(store, { kind: 'task', taskId: 't', sessionId: 's', failure: true })
+  expect(store.openView).toHaveBeenLastCalledWith('t', { kind: 'agent', sessionId: 's', focusFailure: true })
+  const pullRequest = { repoId: 'r', url: 'u', number: 7, title: 'Fix' }
+  applyDestination(store, { kind: 'task', taskId: 't', sessionId: 's', pullRequest })
+  expect(store.openView).toHaveBeenLastCalledWith('t', { kind: 'pull-request', ...pullRequest })
+})

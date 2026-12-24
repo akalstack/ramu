@@ -102,7 +102,7 @@ it('shows compact count, next thread title on hover, and opens oldest waiting fi
   )
   const html = render(shown, 'answered')
   expect(html).toContain('4 need you · Next')
-  expect(state.buttons[0]!.title).toBe('Next: Remote studio question (⌥⌘N)')
+  expect(state.buttons[0]!.title).toBe('Next: question in Remote studio question (⌥⌘N)')
   // Decide before Failed, and oldest waiting first within questions: studio:ask (100) before mac:other (300).
   const blur = vi.fn()
   state.buttons[0]!.onClick!({ currentTarget: { blur } } as never)
@@ -115,7 +115,7 @@ it('skips the current thread and hides only when no other thread needs you', () 
   const two = items({ questions: [question('mac', 'ask', 100), question('mac', 'other', 200)] })
   const html = render(two, 'ask')
   expect(html).toContain('1 needs you · Next')
-  expect(state.buttons[0]!.title).toBe('Next: Update billing copy (⌥⌘N)')
+  expect(state.buttons[0]!.title).toBe('Next: question in Update billing copy (⌥⌘N)')
   state.buttons[0]!.onClick!({ currentTarget: { blur() {} } } as never)
   expect(state.select).toHaveBeenCalledWith('mac', { kind: 'task', taskId: 'other' })
 
@@ -127,10 +127,31 @@ it('skips the current thread and hides only when no other thread needs you', () 
   expect(render(items({ questions: [question('studio', 'ask')] }), 'ask')).toContain('1 needs you · Next')
 })
 
+it('says what comes next when there is room, and opens it at its request', () => {
+  const asking = question('studio', 'ask') as Extract<BriefRow, { kind: 'blocker' }>
+  asking.chat.inputSummary = {
+    count: 1,
+    approvals: 0,
+    connectors: 0,
+    requests: [{ requestId: 'q1', sessionId: 'chat', kind: 'question', title: 'Which one?' }],
+  } as never
+  const html = render(items({ questions: [asking] }), 'answered')
+  // The wide words and the short count are both drawn; the container's width picks one.
+  expect(html).toContain('Next: question in Remote studio question</span>')
+  expect(html).toContain('1 needs you · Next</span>')
+  state.buttons[0]!.onClick!({ currentTarget: { blur() {} } } as never)
+  expect(state.select).toHaveBeenCalledWith('studio', {
+    kind: 'task',
+    taskId: 'ask',
+    sessionId: 'chat',
+    requestId: 'q1',
+  })
+})
+
 it('respects custom shortcut overrides in the tooltip', () => {
   state.overrides = { 'task.nextNeedsYou': null }
   render(items({ questions: [question('mac', 'ask')] }), 'answered')
-  expect(state.buttons[0]!.title).toBe('Next: Review API schema')
+  expect(state.buttons[0]!.title).toBe('Next: question in Review API schema')
 })
 
 it('orders waitingOrderFromItems oldest waiting first within a place', () => {

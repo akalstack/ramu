@@ -107,6 +107,8 @@ import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTimi
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { ThreadChips } from '../../../components/ThreadChips'
+import { NeedsYouLine } from '../../../components/NeedsYouLine'
+import { isOpenRequest } from '../../../runtime/threadActivity'
 import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
 import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
@@ -278,12 +280,14 @@ const OPENED_SETTLE_MS = 250
 const TYPING_MS = 220
 
 export default function ChatScreen() {
-  const { id, from, started, approve, view, tab } = useLocalSearchParams<{
+  const { id, from, started, approve, asks, view, tab } = useLocalSearchParams<{
     id: string
     from?: string
     started?: ThreadArrival
     /** Opened to answer an approval (a notification, Needs you): its sheet comes up over the thread. */
     approve?: string
+    /** Opened to answer its questions or a sign-in (Next): they come up over the thread. */
+    asks?: string
     /** Opened for a place a thread asked the person to go (Needs you): this viewer comes up over the thread. */
     view?: string
     /** The browser tab that viewer opens on. */
@@ -297,6 +301,7 @@ export default function ChatScreen() {
         id={id}
         started={started}
         approve={approve === '1'}
+        asks={asks === '1'}
         view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
       />
     </ThreadSplit>
@@ -307,11 +312,13 @@ function ChatView({
   id,
   started,
   approve = false,
+  asks = false,
   view,
 }: {
   id: string
   started?: ThreadArrival
   approve?: boolean
+  asks?: boolean
   view?: { viewer: ThreadViewer; tabId?: string }
 }) {
   const [approving, setApproving] = useState(approve)
@@ -342,7 +349,12 @@ function ChatView({
   const lookup = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
   const archivedBy = chat?.status === 'archived' ? archivedByText(chat.archivedBy, tr) : null
   const hostIdentities = useHostIdentities(chat?.computerId)
-  const { seeFailure } = useBackgroundWork()
+  const { seeFailure, failureSeen } = useBackgroundWork()
+  // The failure this thread was opened with. Seeing it takes it off the count, so the line above the message box keeps
+  // saying it here until the person retries, sends something, closes it or leaves.
+  const [openedFailure, setOpenedFailure] = useState<number | null>(null)
+  const latestSeen = useRef(failureSeen)
+  latestSeen.current = failureSeen
   const [continueHost, setContinueHost] = useState<string | null>(null)
   // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
   const [startFrom, setStartFrom] = useState<string | null>(null)
@@ -357,7 +369,9 @@ function ChatView({
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
   useFocusEffect(
     useCallback(() => {
-      if (failedAt !== null) seeFailure({ id, lastActiveAt: failedAt })
+      if (failedAt === null) return
+      if (!latestSeen.current({ id, lastActiveAt: failedAt })) setOpenedFailure(failedAt)
+      seeFailure({ id, lastActiveAt: failedAt })
     }, [failedAt, id, seeFailure]),
   )
   const { c } = useTheme()
@@ -2565,10 +2579,22 @@ function ChatView({
                                     {startSwitch}
                                   </T>
                                 ) : null}
+                                {!chat.pending && !offline ? (
+                                  <NeedsYouLine
+                                    chat={chat}
+                                    asked={loadState === 'loading' || chat.items.some(isOpenRequest)}
+                                    opened={
+                                      openedFailure !== null && chat.status === 'failed' && !chat.doneAt ? chat : null
+                                    }
+                                    onCloseFailure={() => setOpenedFailure(null)}
+                                    onContinue={followSend}
+                                  />
+                                ) : null}
                                 <ThreadChips
                                   key={`${chat.computerId}:${chat.taskId}`}
                                   inlineStatus
                                   onShowRequest={showRequest}
+                                  openRequests={asks}
                                   // The goal chip opens the goal's own sheet.
                                   onShowGoal={() => {
                                     setGoalOpen(true)

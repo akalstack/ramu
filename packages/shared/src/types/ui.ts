@@ -9,6 +9,8 @@ export type ViewDescriptor =
       sourceSeq?: number
       sourceRequestId?: string
       focusRequestId?: string
+      /** Shows the error the thread stopped on, once. */
+      focusFailure?: boolean
     }
   | {
       kind: 'file'
