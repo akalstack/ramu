@@ -700,10 +700,17 @@ export class AccountService {
   async keyRequests(): Promise<{ id: string; name: string; code: string | null; expiresAt: number }[]> {
     if (!(await this.backupKey())) return []
     const requests = await this.call<KeyRequestInfo[]>('GET', '/api/key-requests')
-    return requests.map((request) => {
+    return requests.flatMap((request) => {
       const exchange = this.answering.get(request.id)
-      const code = exchange ? exchange.code(request) : null
-      return { id: request.id, name: request.name, code, expiresAt: request.expiresAt }
+      try {
+        const code = exchange ? exchange.code(request) : null
+        return [{ id: request.id, name: request.name, code, expiresAt: request.expiresAt }]
+      } catch {
+        // Changed on the way: it is turned down, and the other requests still show.
+        this.answering.delete(request.id)
+        void this.denyKeyRequest(request.id).catch(() => {})
+        return []
+      }
     })
   }
 

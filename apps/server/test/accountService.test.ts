@@ -595,8 +595,10 @@ describe('handing the backup key to a new device', () => {
     await account.answerKeyRequest(phone.requestId)
     await phone.reveal()
     service.tamper(phone.requestId, { requesterKem: null })
-    await expect(account.keyRequests()).rejects.toThrow('Invalid key')
-    await expect(account.approveKeyRequest(phone.requestId)).rejects.toThrow(/not shown its number/)
-    expect(service.keyRequest(phone.requestId).envelope).toBeNull()
+    const other = await asking(service)
+    // It is turned down rather than shown, and does not hide the request beside it.
+    expect(await account.keyRequests()).toMatchObject([{ id: other.requestId, code: null }])
+    await expect(account.approveKeyRequest(phone.requestId)).rejects.toThrow('Start answering')
+    expect(service.requests.has(phone.requestId)).toBe(false)
   })
 })

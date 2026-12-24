@@ -8,6 +8,7 @@ import {
   nodeSealed,
   runtimeInvoke,
   sealedRequest,
+  sealedSocketFactory,
   type ByteSocketFactory,
 } from '@ramu/client-runtime'
 import { sealedDevice, sealedHost, sealPublicKey } from '@ramu/shared/sealed'
@@ -202,9 +203,11 @@ it('connects to a host from before version 2, only after that host itself showed
     { path: '/health', authorization: undefined },
     { path: '/renew', authorization: `Bearer ${TOKEN}` },
   ])
-  // It is remembered for a while, so the next request needs one connection.
+  // It is remembered for a while, so reading from it needs one connection; what hands over a token asks again.
+  await sealedRequest(`${host.url}/identity`, sealKey, nodeSealed, { method: 'GET' })
+  expect(host.hellos.splice(0)).toEqual([2, 1, 1, 1])
   await ask()
-  expect(host.hellos).toEqual([2, 1, 1, 1])
+  expect(host.hellos).toEqual([2, 1, 1])
 })
 
 it('answers a device from before version 2 as before', async () => {
@@ -257,11 +260,24 @@ it('moves to version 2 as soon as a host it knew as older was updated', async ()
   expect(host.hellos).toEqual([2, 1, 1])
   const { url } = await start()
   const watched = cuttingV2(0)
-  // A read starts over in version 2; its answer in version 1 is dropped.
+  // One answer still arrives in version 1, and it says what the host now speaks.
+  await sealedRequest(`${url}/identity`, sealKey, watched.device, { method: 'GET' })
   await sealedRequest(`${url}/identity`, sealKey, watched.device, { method: 'GET' })
   expect(watched.tried).toEqual([1, 2])
-  await sealedRequest(`${url}/identity`, sealKey, watched.device, { method: 'GET' })
-  expect(watched.tried).toEqual([1, 2, 2])
+
+  // A socket does not go on in version 1: it ends, and the next one, with its own proof, is in version 2.
+  await sealedRequest(`${host.url}/renew`, sealKey, nodeSealed, { method: 'POST', token: TOKEN })
+  const connect = () =>
+    new Promise<string>((resolve) => {
+      const socket = sealedSocketFactory(sealKey, watched.device)(
+        `${url}/socket`,
+        { Authorization: `Bearer ${TOKEN}` },
+        { onopen: () => (resolve('open'), socket.close()), onmessage: () => {}, onclose: () => resolve('closed') },
+      )
+    })
+  watched.tried.length = 0
+  expect([await connect(), await connect()]).toEqual(['closed', 'open'])
+  expect(watched.tried).toEqual([1, 2])
 })
 
 it('drops hellos cut short or oversized, and still serves the next device', async () => {

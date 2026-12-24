@@ -16,7 +16,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
 // The browser build on every runtime: the Node one declares its own `require`, which a bundle that has one rejects.
 import { inflateSync } from 'fflate/browser'
-import { KEM_CIPHERTEXT_BYTES, KEM_PUBLIC_BYTES, kemDecapsulate, kemEncapsulate, kemKeys } from './kem.ts'
+import { KEM_CIPHERTEXT_BYTES, KEM_PUBLIC_BYTES, kemDecapsulate, kemEncapsulate, kemKeys } from '@ramu/shared/kem'
 
 /** The WebSocket upgrade that carries the sealed channel. */
 export const SEALED_PATH = '/sealed'

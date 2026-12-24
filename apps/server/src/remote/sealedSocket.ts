@@ -181,10 +181,14 @@ export function sealedUpgrades(host: SealedHost, routes: SealedRoutes, log: (mes
     ws.once('close', settle)
 
     let channel: SealedChannel | null = null
+    let greeted = false
     const first = (data: Buffer, binary: boolean) =>
       void (async () => {
         if (!binary) throw new Error('Not sealed')
         if (!channel) {
+          // One hello: a second one while the first is answered would replace its keys.
+          if (greeted) throw new Error('Not sealed')
+          greeted = true
           const answer = sealedHost(await host.secret(), data, (bytes) => new Uint8Array(randomBytes(bytes)))
           channel = answer.channel
           ws.send(answer.hello)

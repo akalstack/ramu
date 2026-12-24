@@ -8,7 +8,8 @@
 // commits to an ML-KEM key together with its X25519 one, and the host answers the reveal with a ciphertext for it. The
 // number covers everything fixed before the reveal, both of the device's keys included. The ciphertext comes after it, so
 // it must stay out of the number: whoever chose it could try ciphertexts until two numbers agreed. It is bound instead
-// into the token and the key that checks the approval, which nobody without the X25519 secret can reproduce.
+// into the token and the key that checks the approval, which nobody without the X25519 secret can reproduce. The device
+// proves it derived the same ones before the host shows the request, so a changed ciphertext never reaches a person.
 //
 // Either side may be older, and then version 1 runs. A host that knows version 2 marks every request id it gives, and
 // the id is part of the number in both versions, so nobody in between can hide that the host could do better.
@@ -18,7 +19,7 @@ import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
-import { KEM_CIPHERTEXT_BYTES, KEM_PUBLIC_BYTES, kemDecapsulate, kemEncapsulate, kemKeys } from './kem.ts'
+import { KEM_CIPHERTEXT_BYTES, KEM_PUBLIC_BYTES, kemDecapsulate, kemEncapsulate, kemKeys } from '@ramu/shared/kem'
 
 /** Each is a JSON `POST`, accepted only while the host has an unused pairing offer. */
 export const PAIR_REQUEST_PATH = '/pair/request'
@@ -180,6 +181,10 @@ export function pairHybridHost(
   return { ...hybridSecrets(secret, transcript.deviceKey, transcript, ciphertext, shared), kem: bytesToHex(ciphertext) }
 }
 
+/** The device's proof, sent with each wait in version 2, that both sides derived the same secrets. */
+export const pairConfirm = (macKey: Uint8Array): string =>
+  bytesToHex(hmac(sha256, macKey, utf8ToBytes('ramu-pair-confirm:2')))
+
 type Approved = Extract<PairWaitAnswer, { state: 'approved' }>
 export const pairResultMac = (macKey: Uint8Array, result: Omit<Approved, 'state' | 'mac'>): string =>
   bytesToHex(
@@ -278,7 +283,8 @@ export async function requestPairing(input: {
     deviceKey: keys.publicKey,
     hostKey: answer.hostKey,
   }
-  // Before the reveal, so a host key that is not one is refused without showing this device's.
+  // A host key that is not one is refused before this device reveals its own.
+  agree(keys.secret, answer.hostKey, transcript)
   const older = hybrid ? null : pairSecrets(keys.secret, answer.hostKey, transcript)
   const revealed = await input.post(
     PAIR_REVEAL_PATH,
@@ -301,7 +307,11 @@ export async function requestPairing(input: {
   }
   input.onCode(secrets.code, answer.expiresAt)
   while (!input.signal.aborted) {
-    const waited = await input.post(PAIR_WAIT_PATH, { requestId: answer.requestId }, input.signal)
+    const waited = await input.post(
+      PAIR_WAIT_PATH,
+      { requestId: answer.requestId, ...(hybrid ? { confirm: pairConfirm(secrets.macKey) } : {}) },
+      input.signal,
+    )
     if (waited.status !== 200) throw failure(waited)
     const result = waited.body as PairWaitAnswer
     if (result?.state === 'approved') {

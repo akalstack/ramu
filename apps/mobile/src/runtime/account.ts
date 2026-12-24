@@ -141,10 +141,17 @@ const answering = new Map<string, KeyApprover>()
 export async function keyRequests(): Promise<{ id: string; name: string; code: string | null }[]> {
   if (!(await backupKey())) return []
   const requests = await call<KeyRequestInfo[]>('GET', '/api/key-requests')
-  return requests.map((request) => {
+  return requests.flatMap((request) => {
     const exchange = answering.get(request.id)
-    const code = exchange ? exchange.code(request) : null
-    return { id: request.id, name: request.name, code }
+    try {
+      const code = exchange ? exchange.code(request) : null
+      return [{ id: request.id, name: request.name, code }]
+    } catch {
+      // Changed on the way: it is turned down, and the other requests still show.
+      answering.delete(request.id)
+      void denyKeyRequest(request.id).catch(() => {})
+      return []
+    }
   })
 }
 

@@ -8,6 +8,7 @@ import {
   PAIR_REQUEST_TTL_MS,
   isPairKey,
   pairCommit,
+  pairConfirm,
   pairHybridCommit,
   pairHybridHost,
   pairKeys,
@@ -55,7 +56,8 @@ interface Request {
   hostSecret: Uint8Array
   hostKey: string
   expiresAt: number
-  state: 'committed' | 'revealed' | 'approved' | 'denied'
+  /** `unconfirmed`: a version 2 device revealed its keys but has not proved it derived the same secrets. */
+  state: 'committed' | 'unconfirmed' | 'revealed' | 'approved' | 'denied'
   /** Another host asking for a host pairing for its agents, which only the account relays. */
   kind?: 'host'
   code?: string
@@ -205,7 +207,7 @@ export class PairingRequests {
       this.requests.delete(request.id)
       throw new PairingError(401, 'The pairing request did not match.')
     }
-    request.state = 'revealed'
+    request.state = secrets.kem ? 'unconfirmed' : 'revealed'
     request.code = secrets.code
     request.token = secrets.token
     request.macKey = secrets.macKey
@@ -217,7 +219,7 @@ export class PairingRequests {
         throw new PairingError(403, refused)
       }
     }
-    this.options.changed?.()
+    if (request.state === 'revealed') this.options.changed?.()
     return { ok: true, ...(secrets.kem ? { kem: secrets.kem } : {}) }
   }
 
@@ -329,9 +331,17 @@ export class PairingRequests {
   /** Answers when the person at the host decides, or `pending` after a while so the device asks again. */
   wait(peer: string, body: unknown, signal?: AbortSignal): Promise<PairWaitAnswer> {
     this.sweep()
-    const input = body as { requestId?: unknown } | null
+    const input = body as { requestId?: unknown; confirm?: unknown } | null
     const request = typeof input?.requestId === 'string' ? this.requests.get(input.requestId) : undefined
     if (!request || request.peer !== peer) return Promise.resolve({ state: 'expired' })
+    if (request.state === 'unconfirmed') {
+      if (input?.confirm !== pairConfirm(request.macKey!)) {
+        this.requests.delete(request.id)
+        return Promise.reject(new PairingError(401, 'The pairing request did not match.'))
+      }
+      request.state = 'revealed'
+      this.options.changed?.()
+    }
     const settled = (answer: PairWaitAnswer): PairWaitAnswer => {
       if (answer.state !== 'pending') this.requests.delete(request.id)
       return answer

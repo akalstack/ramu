@@ -86,23 +86,26 @@ function open(
       socket.send(exchange.hello)
     },
     onbytes: (bytes) => {
+      let frame: { kind: number; payload: Uint8Array }
+      let answer: Answer | null = null
       try {
         if (!channel) {
           channel = exchange.finish(bytes)
           socket.send(channel.seal(encode(JSON.stringify({ ...asked, inflate: true }))))
           return
         }
-        const { kind, payload } = channel.open(bytes)
-        if (answered) handlers.frame(kind, payload)
-        else {
-          answered = true
-          handlers.answer(JSON.parse(decode(payload)) as Answer)
-        }
+        frame = channel.open(bytes)
+        if (!answered) answer = JSON.parse(decode(frame.payload)) as Answer
       } catch {
         // Not the host this device knows, or something changed on the way.
         failed = 'ESEALED'
         socket.close()
+        return
       }
+      // Outside the check above: an error in what the app does with a frame is not a sign of tampering.
+      if (!answer) return handlers.frame(frame.kind, frame.payload)
+      answered = true
+      handlers.answer(answer)
     },
     onclose: (info) => handlers.closed(failed ? { code: failed } : info, opened && !channel && !failed),
   })
@@ -114,7 +117,7 @@ function open(
   }
 }
 
-/** How long a host that proved it knows only version 1 is asked in it straight away. */
+/** How long a host that proved it knows only version 1 is read from in it straight away. */
 const OLDER_HOST_MS = 10 * 60_000
 /** Those hosts by key, with when they last proved it. A restart of this app asks again. */
 const olderHosts = new Map<string, number>()
@@ -191,18 +194,21 @@ function connect(
       {
         ...handlers,
         answer: (answer) => {
-          if (!speaksV2(answer)) return handlers.answer(answer)
-          // The host was updated since it was last asked. A read can start over; a change it already made must not.
-          olderHosts.delete(hostKey)
-          if (asked.method !== 'GET') return handlers.answer(answer)
+          if (speaksV2(answer)) olderHosts.delete(hostKey)
+          if (!speaksV2(answer) || answer.status !== 101) return handlers.answer(answer)
+          // The host was updated since it showed its age, and a socket would go on in version 1: it ends here, and the
+          // caller connects again, with a fresh proof of its device key.
           const before = current
-          v2(true)
+          current = null
           before?.close()
+          finish({})
         },
         closed: finish,
       },
     )
-  if (Date.now() - (olderHosts.get(hostKey) ?? -Infinity) < OLDER_HOST_MS) v1()
+  // A change hands over a code or a new token, so the host's age is asked again each time.
+  const older = asked.method === 'GET' && Date.now() - (olderHosts.get(hostKey) ?? -Infinity) < OLDER_HOST_MS
+  if (older) v1()
   else v2(true)
   return {
     send: (text: string) => current?.send(text),
@@ -228,8 +234,15 @@ export function sealedSocketFactory(hostKey: string, device: SealedDevice): Sock
           status = answer.status
           socket.close()
         },
-        frame: (kind, payload) =>
-          handlers.onmessage(decode(kind === SEALED_DEFLATE ? inflateFrame(payload, MAX_REQUEST_BYTES) : payload)),
+        frame: (kind, payload) => {
+          let text: string
+          try {
+            text = decode(kind === SEALED_DEFLATE ? inflateFrame(payload, MAX_REQUEST_BYTES) : payload)
+          } catch {
+            return socket.close()
+          }
+          handlers.onmessage(text)
+        },
         closed: (info) => handlers.onclose(status ? { status } : info),
       },
     )

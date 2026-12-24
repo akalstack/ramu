@@ -170,7 +170,7 @@ it('a request the account relayed gets the host’s addresses sealed to that dev
       if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin(peer, body) }
       if (path === PAIR_REVEAL_PATH) {
         const revealed = pairing.reveal(peer, body)
-        setTimeout(() => pairing.approve(pairing.list()[0]!.id, 'owner'), 10)
+        void answerAtHost(pairing, (id) => pairing.approve(id, 'owner'))
         return { status: 200, body: revealed }
       }
       const waited = await pairing.wait(peer, body)
@@ -369,4 +369,35 @@ it('refuses a reveal without, or with other than, the ML-KEM key committed to, a
     expect(() => pairing.begin('account:phone', { commit: 'a'.repeat(64), hybridCommit })).toThrow(
       'Invalid pairing request',
     )
+})
+
+it('never shows a request whose ML-KEM ciphertext was changed on the way, so no stray device is left', async () => {
+  const { devices, pairing } = relayedHost()
+  const pair = (change: (kem: string) => string) =>
+    requestPairing({
+      post: async (path, body) => {
+        try {
+          if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin('account:phone', body) }
+          if (path === PAIR_REVEAL_PATH) {
+            const { kem } = pairing.reveal('account:phone', body)
+            // Nothing to approve until the device proved its side.
+            expect(pairing.list()).toEqual([])
+            return { status: 200, body: { ok: true, kem: change(kem!) } }
+          }
+          const waiting = pairing.wait('account:phone', body)
+          if (pairing.list()[0]) pairing.approve(pairing.list()[0]!.id, 'viewer')
+          return { status: 200, body: await waiting }
+        } catch (error) {
+          return { status: 401, body: { error: (error as Error).message } }
+        }
+      },
+      name: 'Phone',
+      random,
+      onCode() {},
+      signal: AbortSignal.timeout(2_000),
+    })
+  await expect(pair((kem) => (kem.startsWith('0') ? '1' : '0') + kem.slice(1))).rejects.toThrow('did not match')
+  expect(devices.list()).toEqual([])
+  await expect(pair((kem) => kem)).resolves.toMatchObject({ role: 'viewer' })
+  expect(devices.list()).toHaveLength(1)
 })
