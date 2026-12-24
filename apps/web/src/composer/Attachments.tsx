@@ -30,7 +30,6 @@ import { ViewerAction, ViewerDialog, ViewerNavButton, ViewerToolbar } from '../c
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { attachmentImage, forgetAttachmentImage, loadAttachmentImage } from './attachmentImages'
 import { showInWindow } from '../chat/windowViewer'
-import { useComputers } from '../workspace/computers'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { notifyError } from '../chat/Notifications'
 import { isModelFile, ModelViewer } from '../interactive/ModelViewer'
@@ -97,7 +96,6 @@ function AttachmentPreview({
     const image = kept()
     return image ? { image } : null
   })
-  const computers = useComputers()
   const [loadError, setLoadError] = useState(false)
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const actions = useAttachmentActions(file)
@@ -116,13 +114,16 @@ function AttachmentPreview({
       : isModelFile(file)
         ? Promise.resolve({ model: true as const })
         : playableMedia(file.mimeType)
-          ? // Streamed from its host by a short-lived address for this one file, so seeking works without a download.
-            host.invoke('attachments.stream', file.id).then(({ path, local }) => {
-              const remote = computers?.computers.find((entry) => entry.id === host.id)?.url
-              const media = host.isLocal && local ? local : remote ? `${remote.replace(/\/+$/, '')}${path}` : local
-              if (!media) throw new Error('No address for this host')
-              return { media }
-            })
+          ? // Streamed, so seeking works without a download: another host's file through this app, which reads it over
+            // that host's own encrypted connection, and this computer's from its service.
+            host.isLocal
+            ? host.invoke('attachments.stream', file.id).then(({ local }) => {
+                if (!local) throw new Error('No address for this host')
+                return { media: local }
+              })
+            : Promise.resolve({
+                media: `ramu-media://attachment/${encodeURIComponent(host.id)}/${file.id}?type=${encodeURIComponent(file.mimeType)}`,
+              })
           : isImage(file)
             ? loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id)).then(
                 (image) => ({
