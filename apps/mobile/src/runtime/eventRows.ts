@@ -68,3 +68,24 @@ export function closeRows(rows: readonly TranscriptItem[], items: readonly Trans
   }
   return close
 }
+
+/** The agent's words and work, which sit close together while its turn is at work. */
+const step = (item: TranscriptItem) =>
+  ['text', 'thinking', 'tool', 'tools', 'agents', 'earlier-work'].includes(item.kind) ||
+  (item.kind === 'summary' && !!item.earlier)
+
+/**
+ * The rows with a small gap under them: a step of the turn at work with another right after it, so they read as one
+ * block. The gap is the same whether a note is quiet yet, so nothing moves when it becomes one.
+ */
+export function stepRows(rows: readonly TranscriptItem[]): string[] {
+  const top = rows.findLastIndex((row) => row.kind === 'summary' && !!row.live)
+  const live = rows[top]
+  const from = live?.kind === 'summary' ? live.live?.from : undefined
+  const at = from === undefined ? -1 : rows.findIndex((row, index) => index > top && row.id === from)
+  if (at < 0) return []
+  return rows.flatMap((row, index) => {
+    const next = rows[index + 1]
+    return index >= at && next && step(row) && step(next) ? [row.id] : []
+  })
+}

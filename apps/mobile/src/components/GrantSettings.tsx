@@ -19,6 +19,7 @@ import { space } from '../theme'
 import { RowLabel, ToggleRow } from './SettingRows'
 import { Button, Card, Divider, Row, SectionLabel } from './ui'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 type Host = ReturnType<typeof useHostSettings>
 type HostGrants = Omit<GrantInput, 'preferences'>
@@ -99,10 +100,7 @@ export function GrantSettings({ host, locked }: { host: Host; locked: boolean })
     // to paste, a manifest to copy), which its Chats page leaves out.
     if (!sectionById(grant.section) || grant.section === 'chat-apps')
       return showToast(say('{0} are set in Ramu on the host.', { 0: say(grant.title) }))
-    router.push({
-      pathname: '/settings/[section]',
-      params: { section: grant.section, ...(grant.target ? { target: grant.target } : {}) },
-    })
+    router.push(hostSettingsLink(store, hostId, grant.section, grant.target))
   }
   const turn = (grant: Grant, on: boolean) => {
     const edit = grantSettingEdit(grant, on)

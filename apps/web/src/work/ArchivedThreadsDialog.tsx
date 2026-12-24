@@ -20,6 +20,7 @@ import { TOAST_MS } from '../chat/notificationCenter'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
+import { useHost } from '../workspace/HostProvider'
 import { openThread } from '../navigation/openThread'
 import { ramuHosts } from '../navigation/hostGroups'
 import { threadProjectName } from '../sidebar/projects/threadLists'
@@ -45,6 +46,7 @@ const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>()
 export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
+  const { id: shownHost } = useHost()
   const { select } = useHostSelection()
   const computers = useComputers()?.computers ?? []
   const own = ownHostId()
@@ -111,7 +113,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
 
   const open = ({ host, task }: ArchivedRow) => {
     onClose()
-    if (host === own) openThread(ws, task.id)
+    if (host === shownHost) openThread(ws, task.id)
     else select(host, { kind: 'task', taskId: task.id })
   }
 
@@ -191,7 +193,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="flex h-11 flex-none items-center gap-2 border-b border-(--line) px-5">
           <Archive size={16} className="text-muted-foreground" />
-          <DialogTitle className="text-control font-semibold">{t('Archived')}</DialogTitle>
+          <DialogTitle className="m-0! pr-0 text-control! font-semibold">{t('Archived')}</DialogTitle>
           <span className="truncate text-caption text-muted-foreground">{t('Chats and threads you archived')}</span>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" role="list" aria-label={t('Archived')}>
@@ -219,7 +221,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
                     {t('Unarchive')}
                   </Button>
                   <Button
-                    size="icon-sm"
+                    size="icon-xs"
                     variant="ghost"
                     aria-label={t('Delete')}
                     title={t('Delete')}

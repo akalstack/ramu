@@ -1,3 +1,5 @@
+import { HostLabel } from '@/components/host-picker'
+import { GHOST_BUTTON_CLASS } from '@/components/button-classes'
 import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
 import { cn } from 'cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -20,8 +22,8 @@ import {
   CircleX,
   ChevronDown,
   ChevronRight,
-  Laptop,
   MessageSquare,
+  MessagesSquare,
   Pause,
   Pencil,
   Play,
@@ -30,11 +32,10 @@ import {
   Webhook,
   X,
   Zap,
-  SquarePen,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
-import { PageHeader } from '@/components/page-header'
+import { DETAIL_COLUMN_CLASS, DetailHeader, PageHeader, ToolbarButton } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
 import { CHIP_CLASS } from '@/components/button-classes'
@@ -77,6 +78,7 @@ import { routineAgent } from '@ramu/shared/chat/threadProviders'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useModelSets } from '../models/ModelSets'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from '../workspace/workspace'
+import { HostContent } from '../workspace/HostContent'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { useComputers } from '../workspace/computers'
 import { invokerFor } from '../ipc'
@@ -320,14 +322,8 @@ export function RoutinesPage({
         </HostProvider>
       ))}
       <PageHeader
-        title={
-          <>
-            <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
-              <CalendarClock size={16} className="text-muted-foreground" />
-              {t('Routines')}
-            </h1>
-          </>
-        }
+        icon={CalendarClock}
+        title={t('Routines')}
         tabs={
           <PageTabs
             label={t('Show')}
@@ -341,9 +337,7 @@ export function RoutinesPage({
         }
         actions={
           <>
-            <Button
-              size="sm"
-              variant="ghost"
+            <ToolbarButton
               disabled={viewOnly}
               onClick={() =>
                 // An open new routine keeps what was typed in it; anything else gives way to a new one.
@@ -355,15 +349,14 @@ export function RoutinesPage({
               }
             >
               {t('Templates')}
-            </Button>
+            </ToolbarButton>
             {!none && (
               <Button
-                size="sm"
                 title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
                 disabled={viewOnly}
                 onClick={() => setEditing({ host: newHost, target: 'new' })}
               >
-                <Plus size={13} />
+                <Plus size={14} />
                 {t('New routine')}
                 <kbd>{formatKeys('mod+n')}</kbd>
               </Button>
@@ -421,7 +414,7 @@ export function RoutinesPage({
         }
         detail={
           editing || (shownRoutine && shown && shownData) ? (
-            <div className={cn('flex w-full max-w-[820px] flex-col gap-4 px-7 pt-5 pb-10', alone && 'mx-auto')}>
+            <div className={cn(DETAIL_COLUMN_CLASS, 'max-w-[820px] gap-4', alone && 'mx-auto')}>
               {editing ? (
                 <HostProvider hostId={editing.host}>
                   <RoutineEditor
@@ -439,7 +432,7 @@ export function RoutinesPage({
                   />
                 </HostProvider>
               ) : shownRoutine && shown && shownData ? (
-                <HostProvider hostId={shown.host}>
+                <RoutineOnHost host={shown.host}>
                   <RoutineDetail
                     key={`${shown.host}:${shownRoutine.id}`}
                     routine={shownRoutine}
@@ -460,7 +453,7 @@ export function RoutinesPage({
                         })
                     }}
                   />
-                </HostProvider>
+                </RoutineOnHost>
               ) : null}
             </div>
           ) : null
@@ -581,6 +574,18 @@ const weekdayName = (day: number) => Info.weekdays('short', { locale: formatLoca
 const UPCOMING = 3
 
 /**
+ * A routine read on its own host, so its project and threads are found there; one that is away has no store to read, and
+ * shows what the list already holds.
+ */
+function RoutineOnHost({ host, children }: { host: string; children: ReactNode }) {
+  return (
+    <HostContent host={host} fallback={<HostProvider hostId={host}>{children}</HostProvider>}>
+      {children}
+    </HostContent>
+  )
+}
+
+/**
  * The chosen routine beside the list: where and how it runs, its actions (Run now first), any note about it, its
  * prompt, its schedule with the next few runs, and its recent runs with a way into each run's thread.
  */
@@ -653,11 +658,6 @@ function RoutineDetail({
   const isolated = s.workspaceId && (ws.workspaces.find((w) => w.id === s.workspaceId)?.name ?? t('Isolated workspace'))
   const standby = failover?.standbys[s.id]
   const standbyName = standby ? (failover?.links.find((link) => link.hostId === standby)?.name ?? standby) : null
-  const where =
-    failover &&
-    (standbyName
-      ? t('On {0}, standby {1}', { 0: failover.hostName, 1: standbyName })
-      : t('On {0}', { 0: failover.hostName }))
   const targetTask = ws.tasks.find((task) => task.id === s.targetTaskId)
   const destination = routineDestination(s, targetTask)
   const note = destinationNote(destination)
@@ -671,23 +671,32 @@ function RoutineDetail({
   const source = s.sourceTaskId === s.targetTaskId ? undefined : ws.tasks.find((task) => task.id === s.sourceTaskId)
   const zone = webhook || forge || checks || s.timezone === systemTimezone() ? null : s.timezone
   return (
-    <article className="routine-card flex flex-col gap-4" aria-label={s.name}>
-      <header className="flex flex-col gap-2">
-        <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-(--text-3) [&_svg]:size-[13px]">
-          {webhook ? <Webhook /> : forge ? <BrandIcon brand="github" /> : checks ? <CircleX /> : <CalendarClock />}
-          <span>{webhook ? t('On request') : forge ? t('On GitHub') : checks ? t('On CI') : t('Schedule')}</span>
-          {where && (
+    <article className="routine-card flex min-w-0 flex-col gap-4" aria-label={s.name}>
+      <DetailHeader
+        lead={
+          <>
+            <span className="flex flex-none [&_svg]:size-3.5" aria-hidden="true">
+              {webhook ? <Webhook /> : forge ? <BrandIcon brand="github" /> : checks ? <CircleX /> : <CalendarClock />}
+            </span>
+            <span className="min-w-0 truncate">
+              {webhook ? t('On request') : forge ? t('On GitHub') : checks ? t('On CI') : t('Schedule')}
+            </span>
+          </>
+        }
+        actions={
+          failover && (
             <>
-              <Sep />
-              <Laptop />
-              <span className="min-w-0 truncate">{where}</span>
+              <HostLabel name={failover.hostName} />
+              {standbyName && (
+                <span className="min-w-0 truncate" title={standbyName}>
+                  {t('Standby: {0}', { 0: standbyName })}
+                </span>
+              )}
             </>
-          )}
-        </p>
-        <h1 className="m-0 text-[length:var(--font-heading)] leading-[1.3] font-semibold [overflow-wrap:anywhere]">
-          {s.name}
-        </h1>
-      </header>
+          )
+        }
+        title={s.name}
+      />
       <div className="flex flex-wrap items-center gap-1.5">
         {wait ? (
           // A wait runs on its event or at its deadline; the only thing to do before then is call it off.
@@ -739,7 +748,7 @@ function RoutineDetail({
                 <ChevronDown size={13} />
               </>
             }
-            className="ghost inline-flex h-auto min-h-6 items-center gap-1.5 rounded-(--radius-chip) border-transparent bg-transparent px-2 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground aria-expanded:bg-fill-hover"
+            className={GHOST_BUTTON_CLASS}
             align="end"
             disabled={busy}
             items={[
@@ -868,7 +877,7 @@ function RoutineDetail({
                       title={destination.kind === 'chat' ? t('Open chat') : t('Open thread')}
                       onClick={() => ws.openTask(targetTask.id)}
                     >
-                      {destination.kind === 'chat' ? <MessageSquare size={13} /> : <SquarePen size={13} />}
+                      {destination.kind === 'chat' ? <MessageSquare size={13} /> : <MessagesSquare size={13} />}
                       <span className="truncate">{destination.title}</span>
                     </Button>
                   ) : (
@@ -963,13 +972,6 @@ function RoutineDetail({
     </article>
   )
 }
-
-/** The dot between facts on the detail's top line. */
-const Sep = () => (
-  <span aria-hidden className="size-[3px] flex-none rounded-full bg-current opacity-60">
-    {' '}
-  </span>
-)
 
 /** One fact of the schedule: its name in the third text colour, its value beside it. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {

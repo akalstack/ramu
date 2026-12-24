@@ -42,6 +42,7 @@ import {
 } from '../styles'
 import { ScrollToLatestButton, TRANSCRIPT_END_SPACE_CLASS } from './ScrollToLatestButton'
 import { OpenRows, rememberedRows } from '../lib/openRows'
+import { ReaderPlace, TranscriptReader } from '../lib/readerPlace'
 
 /**
  * Every way the end can move: new rows, rows growing as a reply streams or folding. The viewport resizing is kept at the
@@ -159,6 +160,7 @@ export function TranscriptList({
   const [selected, setSelected] = useState<string[]>([])
   // What the reader opened in this conversation, kept however often its rows are drawn again.
   const [openRows] = useState(() => rememberedRows(conversation))
+  const [reader] = useState(() => new ReaderPlace(!opening.end))
   // The rows in the page, and what is told when any of them changes height.
   const rowElements = useRef(new Set<Element>())
   const rowSizes = useRef<ResizeObserver | null>(null)
@@ -180,6 +182,7 @@ export function TranscriptList({
     const gap = () => viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
     const sync = () => {
       setFollowing(!state.released)
+      reader.set(state.released)
       setAway(awayFromEnd(state, gap()))
     }
     const inside = (event: Event) => event.target instanceof Node && viewport.contains(event.target)
@@ -399,7 +402,7 @@ export function TranscriptList({
       stopSizes?.()
       stopFollow?.()
     }
-  }, [viewport, stick, anchor])
+  }, [viewport, stick, anchor, reader])
 
   // Back at the end after the list stopped following (content shrank to meet the view, say): it follows again.
   useLayoutEffect(() => {
@@ -410,6 +413,7 @@ export function TranscriptList({
   const toEnd = (behavior: ScrollBehavior) => {
     wentToEnd(intent.current)
     setFollowing(true)
+    reader.set(false)
     setAway(false)
     void list.current?.scrollToEnd({ animated: behavior === 'smooth' })
   }
@@ -490,53 +494,55 @@ export function TranscriptList({
 
   return (
     <OpenRows.Provider value={openRows}>
-      <LegendList<TranscriptRow>
-        ref={attach}
-        data={rows}
-        keyExtractor={keyOf}
-        getItemType={typeOf}
-        // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
-        // leaves one more below the last row.
-        renderItem={({ item, index }) => (
-          <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
-            {item.render()}
-          </div>
-        )}
-        estimatedItemSize={ESTIMATED_ROW_PX}
-        initialScrollAtEnd={opening.end}
-        {...(opening.end ? {} : { initialScrollIndex: { index: opening.index, viewOffset: opening.viewOffset } })}
-        alwaysRender={everything ? { top: rows.length } : { keys: keep }}
-        maintainScrollAtEnd={following ? FOLLOW_END : false}
-        maintainScrollAtEndThreshold={1}
-        maintainVisibleContentPosition={KEEP_IN_VIEW}
-        onReady={() => {
-          landed.current = true
-          setReady(true)
-        }}
-        onStartReached={
-          onEarlier &&
-          (() => {
-            if (landed.current && intent.current.released) onEarlier()
-          })
-        }
-        onStartReachedThreshold={EARLIER_WITHIN}
-        ListHeaderComponent={<div className={place.head}>{header}</div>}
-        ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
-        contentContainerClassName={place.column}
-        role="region"
-        tabIndex={0}
-        aria-label={translate('Conversation')}
-        // Hidden until it has landed where it opens, so the jump there is never seen.
-        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
-      />
-      {jumpSlot === undefined ? (
-        <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
-      ) : jumpSlot ? (
-        createPortal(
-          <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />,
-          jumpSlot,
-        )
-      ) : null}
+      <TranscriptReader.Provider value={reader}>
+        <LegendList<TranscriptRow>
+          ref={attach}
+          data={rows}
+          keyExtractor={keyOf}
+          getItemType={typeOf}
+          // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
+          // leaves one more below the last row.
+          renderItem={({ item, index }) => (
+            <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
+              {item.render()}
+            </div>
+          )}
+          estimatedItemSize={ESTIMATED_ROW_PX}
+          initialScrollAtEnd={opening.end}
+          {...(opening.end ? {} : { initialScrollIndex: { index: opening.index, viewOffset: opening.viewOffset } })}
+          alwaysRender={everything ? { top: rows.length } : { keys: keep }}
+          maintainScrollAtEnd={following ? FOLLOW_END : false}
+          maintainScrollAtEndThreshold={1}
+          maintainVisibleContentPosition={KEEP_IN_VIEW}
+          onReady={() => {
+            landed.current = true
+            setReady(true)
+          }}
+          onStartReached={
+            onEarlier &&
+            (() => {
+              if (landed.current && intent.current.released) onEarlier()
+            })
+          }
+          onStartReachedThreshold={EARLIER_WITHIN}
+          ListHeaderComponent={<div className={place.head}>{header}</div>}
+          ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
+          contentContainerClassName={place.column}
+          role="region"
+          tabIndex={0}
+          aria-label={translate('Conversation')}
+          // Hidden until it has landed where it opens, so the jump there is never seen.
+          className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
+        />
+        {jumpSlot === undefined ? (
+          <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
+        ) : jumpSlot ? (
+          createPortal(
+            <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />,
+            jumpSlot,
+          )
+        ) : null}
+      </TranscriptReader.Provider>
     </OpenRows.Provider>
   )
 }

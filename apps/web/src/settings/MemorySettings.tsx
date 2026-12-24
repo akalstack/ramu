@@ -270,7 +270,6 @@ export function MemoryBrowser() {
           {
             key: 'scope',
             label: t('Scope'),
-            width: 'wide',
             value: scopeFilter,
             options: [
               { value: 'all', label: t('Everything') },
@@ -294,7 +293,6 @@ export function MemoryBrowser() {
           <>
             <Button
               variant="secondary"
-              size="lg"
               className="flex-none"
               disabled={!importHost}
               title={
@@ -310,7 +308,6 @@ export function MemoryBrowser() {
             </Button>
             <Button
               variant="secondary"
-              size="lg"
               className="flex-none"
               title={multi ? t('Saves on {0}', { 0: hostName(addHost) }) : undefined}
               onClick={() =>
@@ -656,6 +653,8 @@ function MemorySource({ memory }: { memory: Memory }) {
       size="sm"
       className="ghost bg-transparent border-transparent hover:bg-hover small"
       onClick={() => {
+        // Settings covers the window, so the thread would open behind it.
+        window.dispatchEvent(new Event('ramu:settings-close'))
         ws.openTask(source.taskId)
         if (source.sessionId && source.eventSeq !== undefined) {
           ws.openView(source.taskId, { kind: 'agent', sessionId: source.sessionId, sourceSeq: source.eventSeq })

@@ -17,7 +17,9 @@ import {
 import { requestBrowserNavigation } from '../views/browserNavigation'
 import { requestBrowserTab } from '../views/browserPane'
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
-import { showChat } from './layoutPrefs'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { changesKey, changesRequest, chooseChanges } from '../changes/changesChoice'
+import { settleThreadAsked, showChat, showFileColumn } from './layoutPrefs'
 import { persistentTaskUi } from '@ramu/shared/workspace/sourceNavigation'
 import { animatePanelChange, type PanelMotionScope } from './panelMotion'
 import { t, useLanguage } from '../i18n'
@@ -87,7 +89,9 @@ import {
   focus,
   activeViewAfterClose,
   nextReturnViewId,
+  columnFor,
   isPreviewable,
+  placeView,
   activeAfterRefresh,
   isProjectCtx,
   isWorkspaceCtx,
@@ -144,7 +148,7 @@ export interface WorkspaceApi {
   markRead(taskIds: readonly string[]): void
   newTask(projectId?: string): void
   cancelNewTask(): void
-  /** Opens a project as a workspace: its files, terminals and changes, no task needed. */
+  /** Opens a project on its Files, whatever was on screen; no thread needed. */
   openProject(projectId: string): void
   /** Display name for a context: a task title or a project name. */
   titleOf(ctx: string): string
@@ -175,7 +179,10 @@ export interface WorkspaceApi {
   /** Turns a preview tab into a regular one, so the next preview no longer replaces it. */
   keepView(taskId: string, viewId: string): void
   reopenClosedView(taskId: string): void
-  renameFileViews(taskId: string, repoId: string, path: string, destination: string): void
+  /** Whether this window closed a tab there that `reopenClosedView` can bring back. */
+  canReopenView(taskId: string): boolean
+  /** `owner` limits it to the tabs that show that checkout beside this one; without it, to this checkout's own. */
+  renameFileViews(taskId: string, repoId: string, path: string, destination: string, owner?: string): void
   /** Reorders an editor tab: places it before (or after) `targetId`. */
   moveView(taskId: string, viewId: string, targetId: string, after: boolean): void
   closeView(taskId: string, viewId: string): void
@@ -227,6 +234,11 @@ export function useWorkspace(): WorkspaceApi {
   const ws = useContext(Ctx)
   if (!ws) throw new Error('WorkspaceProvider missing')
   return ws
+}
+
+/** Gives everything below `store`, a version of the store above it, to `useWorkspace()`. */
+export function WorkspaceStore({ store, children }: { store: WorkspaceApi; children: ReactNode }) {
+  return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
 
 /** The store on screen, or null where none is (a live view window), for content shown in both. */
@@ -404,9 +416,10 @@ export function HostStore({
       toTask(taskId)
     }
     const newTask = (projectId?: string) => navigate({ kind: 'new', ...(projectId ? { projectId } : {}) })
+    const openProject = (projectId: string) => navigate({ kind: 'project', projectId })
     return {
       ...shell,
-      api: { ...shell.api, openTask: (taskId: string) => toTask(taskId), openView, newTask },
+      api: { ...shell.api, openTask: (taskId: string) => toTask(taskId), openView, newTask, openProject },
       actions: { ...shell.actions, openTask: (taskId: string) => toTask(taskId), openView, newTask },
     }
   }, [shell, navigate])
@@ -1144,6 +1157,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           }
           const ctx = projectCtx(target)
           void refreshBindings(ctx)
+          // A workspace maximized over its chat side would hide the message box.
+          showChat(ctx, storage)
           // Same project: keep the open file or terminal beside New chat. Another project starts on New chat alone.
           if (target !== current) updateTaskUi(ctx, (state) => ({ ...state, activeViewId: null }))
           setUi((u) => ({
@@ -1159,8 +1174,20 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const ctx = projectCtx(projectId)
         setComposing(null)
         void refreshBindings(ctx).catch(() => {})
+        // Files opens in the project named here: the context on screen is still the one being left.
+        const added: ViewDescriptor = { kind: 'explorer', id: crypto.randomUUID() }
+        settleThreadAsked(ctx)
+        showFileColumn()
+        updateTaskUi(ctx, (state) => {
+          // A file or change left on screen there already has the project's files beside it.
+          const shown = state.views.find((view) => view.id === state.activeViewId)
+          if (columnFor(shown) === 'own') return state
+          const files = state.views.find((view) => view.kind === 'explorer')
+          return focus(files ? state : { ...state, views: [...state.views, added] }, files ?? added)
+        })
         setUi((u) => ({
           ...activateWorkspaceContext(u, ctx),
+          sidebar: 'projects',
           openTaskIds: u.openTaskIds.includes(ctx) ? u.openTaskIds : [...u.openTaskIds, ctx],
         }))
       },
@@ -1186,8 +1213,14 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       setSidebar: (sidebar) => {
         const tool = workspaceToolOf(sidebar)
         const taskId = ui.activeTaskId
-        if (!tool || !taskId) return setUi((u) => ({ ...u, sidebar }))
-        api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
+        if (!tool) return setUi((u) => ({ ...u, sidebar }))
+        // A tool with no thread or project open has nothing to show; the start screen stays.
+        if (!taskId) return setUi((u) => ({ ...u, sidebar: 'projects' }))
+        const state = effectiveUi[taskId]
+        const shown = state?.views.find((view) => view.id === state.activeViewId)
+        // The files and their search are already beside a file or a change: they need no tab of their own.
+        if (tool !== 'scm' && columnFor(shown) === 'own') showFileColumn()
+        else api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
         setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects' }))
       },
       showSection: (sidebar, activeTaskId) => {
@@ -1250,6 +1283,31 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (view.kind === 'agent')
           view = { ...view, sourceRequestId: view.sourceSeq || view.focusRequestId ? crypto.randomUUID() : undefined }
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
+        if (view.kind !== 'agent') settleThreadAsked(owner)
+        // A thread has one Changes tab: its own changes open there, at the file or run asked for. A chat's Changes
+        // shows the project picked in it, so what the chat itself changed keeps a tab of its own.
+        const isOwn = (id: string) => {
+          const task = id === taskId ? tasks.find((entry) => entry.id === id) : undefined
+          return !!task && !isConversation(task)
+        }
+        const request = changesRequest(view, isOwn)
+        if (request) {
+          chooseChanges(changesKey(hostId, owner), request)
+          view = { kind: 'scm' }
+        } else if (view.kind === 'scm')
+          // Opened without naming a run: an earlier one opened before gives way to the thread's latest.
+          chooseChanges(changesKey(hostId, owner), { review: null, reviewFile: null })
+        const standIns =
+          view.kind === 'scm'
+            ? viewsOf(taskId).flatMap((entry) =>
+                (entry.kind === 'review' || entry.kind === 'checkout') && isOwn(entry.taskId) ? [entry.id] : [],
+              )
+            : []
+        // Changes is opened for the changed files, which a search left open in the column would cover.
+        if (view.kind === 'scm') setUi((u) => (u.sidebar === 'search' ? { ...u, sidebar: 'projects' } : u))
+        // Files is its column, so opening it brings a hidden one back.
+        if (view.kind === 'explorer') showFileColumn()
+        const browsing = view.kind === 'file' && view.preview === true
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
         const key = viewKey(view)
         // The workspace has one Browser pane; opening a page or tab shows it there instead of adding another.
@@ -1304,17 +1362,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             (base.kind === 'agents' || base.kind === 'command') && returnViewId !== undefined
               ? { ...base, returnViewId }
               : base
-          // The new preview replaces the previous one, unless that one has unsaved edits.
-          const keep = s.views.filter(
-            (entry) =>
-              existing ||
-              !isPreviewable(shown) ||
-              !shown.preview ||
-              !isPreviewable(entry) ||
-              !entry.preview ||
-              dirty[entry.id],
-          )
-          const views = existing ? s.views.map((entry) => (entry.id === shown.id ? shown : entry)) : [...keep, shown]
+          const views = placeView(s, shown, { browsing, standIns, dirty })
           return focus(
             {
               ...s,
@@ -1338,17 +1386,19 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const { id: _id, ...input } = view
         api.openView(taskId, { ...input, preview: false })
       },
+      canReopenView: (taskId) => !!closedEditors.current[workspaceOf(taskId)]?.length,
       reopenClosedView(taskId) {
         const view = closedEditors.current[workspaceOf(taskId)]?.pop()
         if (view) api.openView(taskId, view)
       },
-      renameFileViews(taskId, repoId, path, destination) {
+      renameFileViews(taskId, repoId, path, destination, owner) {
         updateTaskUi(workspaceOf(taskId), (state) => ({
           ...state,
           views: state.views.map((view) => {
             if (
               (view.kind !== 'file' && view.kind !== 'diff') ||
               view.repoId !== repoId ||
+              (view.taskId ? workspaceOf(view.taskId) : undefined) !== (owner ? workspaceOf(owner) : undefined) ||
               (view.kind === 'diff' && view.oid) ||
               (view.path !== path && !view.path.startsWith(`${path}/`))
             )
@@ -1427,6 +1477,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (!view) return
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
+        if (view.kind !== 'agent') settleThreadAsked(owner)
         updateTaskUi(owner, (s) => focus(s, view))
         if (owner !== taskId) updateTaskUi(taskId, (s) => ({ ...s, activeViewId: viewId }))
       },

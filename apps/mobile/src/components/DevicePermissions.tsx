@@ -10,6 +10,7 @@ import {
   type PermissionGrant,
 } from '@ramu/shared/devicePermissions'
 import { useStore } from '../runtime/store'
+import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
 import { Button, Card, Divider, Row, SectionLabel, T } from './ui'
 import { Hint, RowLabel } from './SettingRows'
@@ -93,6 +94,7 @@ export function PhonePermissions({ computerId }: { computerId: string }) {
                     onPress={() =>
                       void store
                         .invoke(computerId, 'device.requestPermission', permission)
+                        .catch((error) => showError(error, { again: true }))
                         .finally(() => store.reloadPermissions(computerId))
                     }
                   />
@@ -136,7 +138,7 @@ export function RequestPermission({
       onPress={() =>
         void store.invoke(computerId, 'device.requestPermission', permission).then(
           () => setAsked(permission),
-          () => setAsked(permission),
+          (error) => showError(error, { again: true }),
         )
       }
     />

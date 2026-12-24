@@ -8,7 +8,7 @@ let events: { type: string; detail: unknown }[]
 beforeEach(() => {
   events = []
   const target = new EventTarget()
-  for (const type of ['ramu:settings-close', 'ramu:section', 'ramu:tool-settings-target'])
+  for (const type of ['ramu:navigate', 'ramu:section', 'ramu:tool-settings-target'])
     target.addEventListener(type, (event) => events.push({ type, detail: (event as CustomEvent).detail }))
   vi.stubGlobal('window', target)
 })
@@ -24,10 +24,10 @@ it('sends the old Settings sections for connectors, MCP servers and skills to Cu
   for (const other of ['git', 'appearance', 'customize', undefined]) expect(toolPageOf(other)).toBeNull()
 })
 
-it('closes Settings and opens the Customize place on the asked section', () => {
+it('closes what is over the window and opens the Customize place on the asked section', () => {
   openToolSettings('mcp', 'linear')
   expect(events).toEqual([
-    { type: 'ramu:settings-close', detail: null },
+    { type: 'ramu:navigate', detail: null },
     { type: 'ramu:section', detail: 'customize' },
     { type: 'ramu:tool-settings-target', detail: { section: 'mcp', item: 'linear' } },
   ])

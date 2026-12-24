@@ -8,10 +8,10 @@ import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 
 /** An installed plugin's row menu; without `onRemove` the host cannot remove it. */
-export const pluginRowMenu = (name: string, onOpen: () => void, onRemove: (() => void) | undefined) => ({
+export const pluginRowMenu = (name: string, onOpen: (() => void) | undefined, onRemove: (() => void) | undefined) => ({
   label: t('Actions for {name}', { name: displayName(name) }),
   items: [
-    { key: 'details', label: t('Details'), onSelect: onOpen },
+    ...(onOpen ? [{ key: 'details', label: t('Details'), onSelect: onOpen }] : []),
     ...(onRemove ? [{ key: 'remove', label: t('Remove'), danger: true, onSelect: onRemove }] : []),
   ] satisfies MenuEntry[],
 })

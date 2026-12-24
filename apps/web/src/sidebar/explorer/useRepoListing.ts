@@ -113,11 +113,14 @@ export function useRepoListing(
     }
   }, [open, setOpen, load])
 
-  // A folder link in chat opens that folder here, with its parents, and scrolls it into view.
-  const revealFolder = useCallback(
-    (path: string) => {
+  // A folder link in chat opens that folder here, with its parents, and scrolls it into view; a file's folders open.
+  const revealPath = useCallback(
+    (path: string, isFile = false) => {
       const parts = path ? path.split('/') : []
-      const folders = ['', ...parts.map((_, index) => parts.slice(0, index + 1).join('/'))]
+      const folders = [
+        '',
+        ...parts.slice(0, isFile ? -1 : undefined).map((_, index) => parts.slice(0, index + 1).join('/')),
+      ]
       setOpen((current) => new Set([...current, ...folders]))
       void Promise.all(folders.map(load)).then(() =>
         requestAnimationFrame(() =>
@@ -132,14 +135,14 @@ export function useRepoListing(
   useEffect(() => {
     const reveal = (event: Event) => {
       const { repoId, path } = (event as CustomEvent<{ repoId: string; path: string }>).detail
-      if (repoId === binding.repoId) revealFolder(path)
+      if (repoId === binding.repoId) revealPath(path)
     }
     window.addEventListener('ramu:explorer-reveal', reveal)
     return () => window.removeEventListener('ramu:explorer-reveal', reveal)
-  }, [binding.repoId, revealFolder])
+  }, [binding.repoId, revealPath])
 
   const reloadAll = async () => {
     await Promise.all([...open].map(load))
   }
-  return { open, setOpen, children, load, toggle, reloadAll, revealFolder }
+  return { open, setOpen, children, load, toggle, reloadAll, revealPath }
 }

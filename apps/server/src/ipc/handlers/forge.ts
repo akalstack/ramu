@@ -767,7 +767,9 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
-        return redacted(() => forge.pullRequestFiles(cwd, url))
+        const read = await redacted(() => forge.pullRequestFiles(cwd, url))
+        if (read?.head) ctx.pullRequestIndex?.sawHead(repoId, url, read.head)
+        return read
       },
     },
     'forge.pullRequestViews': {

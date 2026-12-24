@@ -116,6 +116,8 @@ const button = (time, place, { viewerHere = true } = {}) => {
     'react-native': { Alert: { alert: (text) => alerts.push(text) }, Linking: {}, View: 'View' },
     'expo-router': { useRouter: () => ({ push: (to) => opened.push(to), navigate: (to) => opened.push(to) }) },
     '../i18n': { useSay: () => (text) => text },
+    '../runtime/store': { useStore: () => ({}) },
+    '../runtime/hostSettingsLink': { hostSettingsLink: (_store, host, section) => ({ host, section }) },
     './ui': { Button: 'Button', SHEET_SETTLE_MS: 400 },
   })
   if (viewerHere) view.exports.OpenThreadViewer.value = (viewer, tabId) => opened.push({ viewer, tabId })
@@ -146,6 +148,13 @@ for (const place of [
     time.tick(1)
     assert.equal(opened.length, 1)
   })
+
+test('a Settings place opens for the host of the thread that asks', () => {
+  const place = { kind: 'settings', section: 'git', label: 'Open' }
+  const { view, opened } = button(clock(), place)
+  find(view.draw({ place, computerId: 'server' }), 'Button').props.onPress()
+  assert.deepEqual(opened, [{ host: 'server', section: 'git' }])
+})
 
 test('a press still opens when the system never reports the sheet gone', () => {
   const time = clock()

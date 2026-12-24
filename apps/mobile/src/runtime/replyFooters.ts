@@ -15,7 +15,8 @@ export function replyFooters(rows: readonly TranscriptItem[], running: boolean):
     const row = rows[index]!
     if (startsTurn(row)) nextIsUser = true
     else if (row.kind === 'text') {
-      if (nextIsUser) footers.push(row.id)
+      // A turn that ended mid-work ends on a note, which is no answer to copy.
+      if (nextIsUser && !row.quiet) footers.push(row.id)
       nextIsUser = false
     }
   }

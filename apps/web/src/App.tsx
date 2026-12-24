@@ -115,6 +115,7 @@ import { useAddProject } from './workspace/addProject'
 import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
+import { NAVIGATE_EVENT } from './workspace/navigateEvent'
 import { useNavHistory } from './navigation/useNavHistory'
 import { useEscapeLeavesThread } from './navigation/leaveThread'
 import { reselectShowsThreadList } from './navigation/railReselect'
@@ -131,7 +132,10 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
-import { NEW_CHAT, NEW_CHAT_EVENT } from './workspace/workspaceModel'
+import { EMPTY_TASK_UI, NEW_CHAT, NEW_CHAT_EVENT, panelTabs } from './workspace/workspaceModel'
+import { useChatHidden, useThreadAsked } from './workspace/layoutPrefs'
+import { panelContent } from './workspace/panelWidth'
+import { useSidebarGivesRoom } from './workspace/useRoom'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
 const NARROW_WINDOW = 900
@@ -236,13 +240,34 @@ function Shell() {
       host: shownHost,
       sidebar: ui.sidebar,
       taskId: threadShown && !ws.composing ? ui.activeTaskId : null,
+      composing: threadShown ? ws.composing : null,
     },
     select,
   })
   // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
   useEscapeLeavesThread(threadFillsPane, () => navHistory.backOr(() => ws.showSection('projects', null)))
+  const { preferences } = useAppSettings()
+  // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
   // In a narrow window the sidebar folds away and its toggle brings it back over the same space.
-  const narrow = useNarrowWindow()
+  const narrowWindow = useNarrowWindow()
+  // With the panel open it does so as soon as the chat and the panel do not both fit beside it.
+  const shownWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : ''
+  const [chatHidden] = useChatHidden(shownWorkspace)
+  const threadAsked = useThreadAsked(shownWorkspace)
+  const panelBeside =
+    threadFillsPane &&
+    !chatHidden &&
+    !threadAsked &&
+    !!ui.activeTaskId &&
+    // A project shown on its files alone has no chat to make room for.
+    (!isWorkspaceCtx(ui.activeTaskId) || !!ws.composing) &&
+    ws.workspaceVisible(ui.activeTaskId)
+  const givesRoom = useSidebarGivesRoom(
+    panelBeside ? panelContent(panelTabs(ws.taskUi[shownWorkspace] ?? EMPTY_TASK_UI)) : null,
+    sidebarWidth,
+  )
+  const narrow = narrowWindow || givesRoom
   const [narrowOpen, setNarrowOpen] = useState(false)
   const sidebarCollapsed = narrow ? !narrowOpen : sidebarHidden
   const narrowRef = useRef(narrow)
@@ -261,6 +286,7 @@ function Shell() {
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
     if (next === 'usage') return setUsageOpen(true)
+    closeResources()
     if (next === section) {
       // Pressing Threads again goes back to its list, which kept its filters and scroll, never to the thread left last.
       if (next === 'threads' && reselectShowsThreadList(ui, !!ws.composing)) ws.showSection('projects', null)
@@ -281,9 +307,6 @@ function Shell() {
   useEffect(() => {
     if ((section as string) === 'ramu') ws.setSidebar(sectionSidebar('threads'))
   }, [section, ws])
-  const { preferences } = useAppSettings()
-  // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
-  const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
   const currentSidebarWidth = useRef(sidebarWidth)
   currentSidebarWidth.current = sidebarWidth
   // The sidebar, main area and tools column are panels of one group. Their default sizes always mirror the
@@ -356,6 +379,18 @@ function Shell() {
     window.addEventListener(ARCHIVED_THREADS_EVENT, open)
     return () => window.removeEventListener(ARCHIVED_THREADS_EVENT, open)
   }, [])
+  // What opens somewhere else, such as a notification, is never left behind a page drawn over the window.
+  useEffect(() => {
+    const leave = () => {
+      closeSettings()
+      setUsageOpen(false)
+      setSearchingChats(false)
+      setArchivedOpen(false)
+      closeResources()
+    }
+    window.addEventListener(NAVIGATE_EVENT, leave)
+    return () => window.removeEventListener(NAVIGATE_EVENT, leave)
+  }, [closeSettings])
   const [connectingPhone, setConnectingPhone] = useState(false)
   useEffect(() => {
     const open = () => setConnectingPhone(true)
@@ -459,6 +494,13 @@ function Shell() {
       ws.newTask()
     }
   }
+  /** Brings the open thread in front of the page over it, for what opens in its panel. */
+  const showThreadPane = () => {
+    closeResources()
+    if (!threadShown) ws.showSection('projects')
+  }
+  const latestShowThreadPane = useRef(showThreadPane)
+  latestShowThreadPane.current = showThreadPane
   // Undefined with chats off on every host, so only threads are offered.
   const openNewChat = useStartChat()
   const canChat = !!openNewChat
@@ -524,13 +566,11 @@ function Shell() {
             if (newActionOf(section) === 'routine') setCreateRoutineRequested(true)
             else startThread()
           },
-          showSidebar: (tab) => {
-            if (tab === 'projects') setSidebarHidden(false)
-            ws.setSidebar(tab)
-          },
+          leavePages: closeResources,
           showSearch: () => {
             ws.setSidebar('search')
-            window.dispatchEvent(new Event('ramu:focus-search'))
+            // Once the panel shows it: a hidden field takes no focus.
+            requestAnimationFrame(() => window.dispatchEvent(new Event('ramu:focus-search')))
           },
         },
       ),
@@ -581,7 +621,10 @@ function Shell() {
             title: t('Run action: {0}', { '0': action.name }),
             category: t('Actions'),
             keys: action.keys,
-            run: () => runProjectAction(ws, actionContext, action),
+            run: () => {
+              showThreadPane()
+              runProjectAction(ws, actionContext, action)
+            },
           }))
         : []),
     ],
@@ -643,9 +686,10 @@ function Shell() {
           )
         const asLink = () => {
           const taskId = ws.ui.activeTaskId
-          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId)
+          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId) {
+            latestShowThreadPane.current()
             ws.openView(taskId, { kind: 'browser', url })
-          else void ramu.invoke('app.openExternal', url).catch(() => {})
+          } else void ramu.invoke('app.openExternal', url).catch(() => {})
         }
         // Listing every pull request can take seconds on a large forge, and a click must not hang on it: open and
         // closed are asked together, and with no answer soon the link opens as an ordinary one instead.
@@ -672,8 +716,10 @@ function Shell() {
     () =>
       ramu.on('browser:open-link', ({ url }) => {
         const taskId = ws.ui.activeTaskId
-        if (taskId) ws.openView(taskId, { kind: 'browser', url })
-        else void ramu.invoke('app.openExternal', url).catch(() => {})
+        if (taskId) {
+          latestShowThreadPane.current()
+          ws.openView(taskId, { kind: 'browser', url })
+        } else void ramu.invoke('app.openExternal', url).catch(() => {})
       }),
     [ws],
   )
@@ -890,7 +936,7 @@ function Shell() {
           </div>
         </div>
         <SidebarPeek
-          enabled={sidebarCollapsed && !narrow}
+          enabled={sidebarCollapsed && !narrowWindow}
           width={expandedWidth}
           locationKey={`${ui.sidebar}:${ui.activeTaskId ?? ''}`}
         >
@@ -1014,7 +1060,15 @@ function Shell() {
           />
         )}
         {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
-        {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
+        {palette && (
+          <Palette
+            ws={ws}
+            commands={commands}
+            mode={palette}
+            onShowThread={showThreadPane}
+            onClose={() => setPalette(null)}
+          />
+        )}
         {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
         {archivedOpen && <ArchivedThreadsDialog onClose={() => setArchivedOpen(false)} />}
         <Notifications />

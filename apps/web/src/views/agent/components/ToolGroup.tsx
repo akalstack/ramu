@@ -1,4 +1,4 @@
-import { memo, useContext, useState, type ComponentProps, type Ref } from 'react'
+import { memo, useContext, type ComponentProps, type Ref } from 'react'
 import { cn } from 'cn'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
@@ -14,6 +14,7 @@ import { fileToolDiffs, fileToolLine, fileToolRead } from '@ramu/shared/chat/fil
 import { FileToolCounts } from './FileToolCounts'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FoldPanel } from '../../../chat/FoldPanel'
+import { BackgroundButton } from './BackgroundButton'
 import { blockOpenKeys, EventSequences, runNames, useFold, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
 import { Check, ChevronRight, Lightbulb, X } from '@/icons'
@@ -30,7 +31,7 @@ import { useScrollFade } from '../hooks/useScrollFade'
 import { ShadowPre } from './ShadowPre'
 import { ToolIcon } from './ToolIcon'
 import { ThinkingRow } from './ThinkingRow'
-import { mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
+import { isMovableCall, mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
 import type { ToolEntry } from '../lib/toolThinking'
 import { RamuToolBody } from './RamuToolBody'
 import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
@@ -95,30 +96,6 @@ function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, activ
   // path or pattern. A provider's title and Ramu's own words stay in the row's sans.
   const code = file ? file.name : !humanTitle && rowSubjectIsCode(t.name, toolKind(t)) ? summary : undefined
   return { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line, code }
-}
-
-/**
- * "Run in background" as a quiet link. Claude can take a few seconds to hand the command over, so the link says it is
- * moving in the same place until the call answers; a failure is reported by the view and the link returns.
- */
-function BackgroundLink({ label, onBackground }: { label: string; onBackground: () => void | Promise<void> }) {
-  const [moving, setMoving] = useState(false)
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={WORK_ROW_TAG_CLASS}
-      title={translate('Let the agent carry on while this keeps running')}
-      aria-busy={moving || undefined}
-      onClick={() => {
-        if (moving) return
-        setMoving(true)
-        void Promise.resolve(onBackground()).finally(() => setMoving(false))
-      }}
-    >
-      {translate(moving ? 'Moving to background…' : label)}
-    </Button>
-  )
 }
 
 /**
@@ -410,7 +387,7 @@ const ToolCall = memo(function ToolCall({
   const { toolRunning, summary, file, line, code } = shown
   const failed = failedResult(t, r)
   const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
-  const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
+  const movable = !!onBackground && toolRunning && isMovableCall(t.name, !!queued)
   const goalTool = isGoalRamuTool(t)
   // The row as the phone draws it too: its mark, its line, how it stands and the quiet tag beside it.
   const model = toolWorkRow({
@@ -480,14 +457,12 @@ const ToolCall = memo(function ToolCall({
         )}
         <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
-      {/* The phone's quiet tag, beside the row's line rather than inside it: pressing it must not open the row. */}
-      {model.tag?.action === 'background' && (
-        <BackgroundLink label={model.tag.label} onBackground={() => onBackground?.(t.toolUseId)} />
-      )}
+      {/* The phone's quiet button, beside the row's line rather than inside it: pressing it must not open the row. */}
+      {model.tag?.action === 'background' && <BackgroundButton onBackground={() => onBackground?.(t.toolUseId)} />}
       {goalTool && onOpenGoal && (
         <Button
           variant="ghost"
-          size="sm"
+          size="xs"
           className={WORK_ROW_TAG_CLASS}
           title={translate('Open goal')}
           onClick={onOpenGoal}

@@ -8,6 +8,7 @@ import { invokeUncachedOn } from '../ipc'
 import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { useHost } from './HostProvider'
 import { errorText } from '../lib/errors'
+import { setSavedPanelTarget } from './panelTarget'
 import { useWorkspace } from './workspace'
 import { showInExplorer } from '../sidebar/explorer/explorerReveal'
 
@@ -21,19 +22,22 @@ export function useOpenFileMatch(taskId: string | undefined) {
   return useCallback(
     (file: FileLinkMatch) => {
       if (!taskId) return
-      const showInFiles = () =>
+      const showInFiles = () => {
+        // A chat's Files may be on another project; the link names one of the chat's own folders.
+        setSavedPanelTarget(hostId, taskId, null)
         showInExplorer(ws.setSidebar, {
           hostId,
           workspace: ws.workspaceOf(taskId),
           repoId: file.repoId,
           path: file.path,
         })
+      }
       // A folder outside this thread's folders, such as a repository the agent just cloned: its project opens when
       // Ramu has it. Otherwise Finder shows one on this computer, and Files one on another host, whose disk Finder
       // cannot show.
       if (file.kind === 'folder' && file.repoId === HOST_FILES_REPO) {
         const project = ws.projects.find((entry) => entry.root?.replace(/\/+$/, '') === `/${file.path}`)
-        if (project) return void ws.newTask(project.id)
+        if (project) return ws.openProject(project.id)
         if (!isLocal) return showInFiles()
         return void invoke('files.reveal', taskId, HOST_FILES_REPO, file.path).catch((error) =>
           notifyError(errorText(error), t('Couldn’t open {0}', { '0': file.path })),

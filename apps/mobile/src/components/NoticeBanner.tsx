@@ -17,7 +17,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { isThreadViewed } from '../runtime/threadViewing'
 import { Glass } from './Glass'
-import { T, tap } from './ui'
+import { IconButton, T, tap } from './ui'
 import { ENTER_EASING, useReducedMotion } from './Motion'
 import { EXIT_MS, flickPasses, motionMs, RELEASE_SPRING, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
 import { useSay } from '../i18n'
@@ -30,13 +30,13 @@ const SHOW_MS_INPUT = 9000
 const SWIPE_AWAY = 40
 /** The navigation bar's height: the notice drops in under it, so the screen's title and back button stay in reach. */
 const NAV_BAR = 44
-/** The ✕: a circle, reaching the 44pt touch target with slop. */
+/** The round ✕, which reaches the 44pt touch target with slop. */
 const CLOSE = 32
 
 /**
  * The in-app notification, shown over every screen like the desktop's update toast. It slides in under the navigation
  * bar, leaves by itself after a few seconds or with a swipe up, and is skipped when you are already looking at that
- * chat. Its two lines take the banner corner and its ✕ is a circle.
+ * chat. It shares the toast's corner, and its ✕ is a circle.
  */
 export function NoticeBanner() {
   const say = useSay()
@@ -131,7 +131,7 @@ export function NoticeBanner() {
           slideStyle,
         ]}
       >
-        <Glass floating radius={radius.m}>
+        <Glass floating radius={radius.notice}>
           <View
             style={{
               flexDirection: 'row',
@@ -139,7 +139,6 @@ export function NoticeBanner() {
               gap: space.m,
               paddingLeft: space.l,
               paddingRight: space.s,
-              paddingVertical: space.s,
             }}
           >
             <Pressable
@@ -165,22 +164,7 @@ export function NoticeBanner() {
                 </T>
               </View>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={say('Move to activity')}
-              hitSlop={(44 - CLOSE) / 2}
-              onPress={park}
-              style={({ pressed }) => ({
-                width: CLOSE,
-                height: CLOSE,
-                borderRadius: radius.control,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: pressed ? c.pressed : 'transparent',
-              })}
-            >
-              <X size={15} color={c.text2} />
-            </Pressable>
+            <IconButton icon={X} label={say('Move to activity')} size={CLOSE} onPress={park} />
           </View>
         </Glass>
       </Reanimated.View>

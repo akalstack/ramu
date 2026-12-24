@@ -1,3 +1,17 @@
+import {
+  DETAIL_COLUMN_CLASS,
+  DetailHeader,
+  ListToolbar,
+  ServiceLink,
+  RefreshButton,
+  ToolbarFilter,
+  ToolbarSearch,
+} from '@/components/page-header'
+import { HostLabel, hostPlaceName } from '@/components/host-picker'
+import { InlineNote } from '@/components/inline-note'
+import { RowSection } from '@/components/list-row'
+import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { ListDetail } from '@/components/list-detail'
 import { Pill } from '@/components/tone'
 import { useEffect, useRef, useState } from 'react'
@@ -20,7 +34,7 @@ import {
 import { forgeBrand } from '@ramu/shared/brands'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { Computer } from '@ramu/shared/types'
-import { CircleDot, ExternalLink, RefreshCw, UserRound, UsersRound } from '@/icons'
+import { CircleDot, UserRound, UsersRound } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
@@ -50,7 +64,6 @@ import { keptPullRequestRead } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
 import { IssueRowStart, IssueStart } from './IssueStart'
 import { addConnector } from '../connectors/openToolSettings'
-import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
@@ -309,14 +322,8 @@ export function IssuesPage() {
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader
-        title={
-          <>
-            <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
-              <CircleDot size={16} className="text-muted-foreground" aria-hidden="true" />
-              {t('Issues')}
-            </h1>
-          </>
-        }
+        icon={CircleDot}
+        title={t('Issues')}
         tabs={
           <PageTabs
             label={t('State')}
@@ -333,18 +340,12 @@ export function IssuesPage() {
           />
         }
         actions={
-          <>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('Refresh issues')}
-              title={t('Assigned to you, mentioning you or in your projects')}
-              disabled={refreshing}
-              onClick={() => void refresh()}
-            >
-              <RefreshCw size={14} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />
-            </Button>
-          </>
+          <RefreshButton
+            label={t('Refresh issues')}
+            title={t('Assigned to you, mentioning you or in your projects')}
+            busy={refreshing}
+            onClick={() => void refresh()}
+          />
         }
       />
       <ListDetail
@@ -353,8 +354,8 @@ export function IssuesPage() {
         list={
           <>
             {(trackers.length > 0 || projects.length > 0 || searching) && (
-              <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
-                <div ref={searchRef} className="min-w-0 flex-1">
+              <ListToolbar>
+                <ToolbarSearch ref={searchRef}>
                   <SearchField
                     value={search}
                     onChange={setSearch}
@@ -363,57 +364,74 @@ export function IssuesPage() {
                     size="sm"
                     shortcut="/"
                   />
-                </div>
+                </ToolbarSearch>
                 {trackers.length > 0 && (
-                  <ChipMenu
-                    label={t('Tracker')}
-                    value={tracker}
-                    onChange={setTracker}
-                    options={[
-                      { value: ALL, label: t('All trackers') },
-                      ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
-                    ]}
-                  />
+                  <ToolbarFilter
+                    chosen={tracker !== ALL}
+                    clearLabel={t('Clear {0} filter', { '0': t('Tracker') })}
+                    onClear={() => setTracker(ALL)}
+                  >
+                    <ChipMenu
+                      label={t('Tracker')}
+                      value={tracker}
+                      onChange={setTracker}
+                      options={[
+                        { value: ALL, label: t('All trackers') },
+                        ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
+                      ]}
+                    />
+                  </ToolbarFilter>
                 )}
                 {identityNames.length > 0 && (
-                  <Combobox
-                    bare
-                    label={t('Identity')}
-                    value={shownIdentity}
-                    onChange={setIdentity}
-                    className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-32')}
-                    options={[
-                      { value: ALL, label: t('All identities') },
-                      ...identityNames.map((name) => ({ value: name, label: name })),
-                    ]}
-                  />
+                  <ToolbarFilter
+                    chosen={shownIdentity !== ALL}
+                    clearLabel={t('Clear identity filter')}
+                    onClear={() => setIdentity(ALL)}
+                  >
+                    <Combobox
+                      bare
+                      label={t('Identity')}
+                      value={shownIdentity}
+                      onChange={setIdentity}
+                      className={TOOLBAR_CONTROL_CLASS}
+                      options={[
+                        { value: ALL, label: t('All identities') },
+                        ...identityNames.map((name) => ({ value: name, label: name })),
+                      ]}
+                    />
+                  </ToolbarFilter>
                 )}
                 {projects.length > 0 && (
-                  <Combobox
-                    bare
-                    label={t('Project')}
-                    searchPlaceholder={t('Search projects')}
-                    value={project}
-                    onChange={setProject}
-                    className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-44')}
-                    options={[
-                      { value: ALL, label: t('All projects') },
-                      ...projects.map((name) => ({ value: name, label: name })),
-                    ]}
-                  />
+                  <ToolbarFilter
+                    chosen={project !== ALL}
+                    clearLabel={t('Clear {0} filter', { '0': t('Project') })}
+                    onClear={() => setProject(ALL)}
+                  >
+                    <Combobox
+                      bare
+                      label={t('Project')}
+                      searchPlaceholder={t('Search projects')}
+                      value={project}
+                      onChange={setProject}
+                      className={TOOLBAR_CONTROL_CLASS}
+                      options={[
+                        { value: ALL, label: t('All projects') },
+                        ...projects.map((name) => ({ value: name, label: name })),
+                      ]}
+                    />
+                  </ToolbarFilter>
                 )}
-              </div>
+              </ListToolbar>
             )}
-            <div className="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 scroll-fade-y">
               {errors.map((error) => (
-                <p
+                <InlineNote
                   key={error.key}
-                  role="status"
-                  className="m-0 mt-2 flex min-h-8 items-center gap-2 rounded-(--radius-s) bg-(--sunken) px-2.5 py-1.5 text-caption text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)]"
+                  className="mx-2 mb-2"
+                  icon={<StatusGlyph status="failed" size={12} label={null} />}
                 >
-                  <StatusGlyph status="failed" size={12} label={null} />
-                  <span className="min-w-0 flex-1">{error.text}</span>
-                </p>
+                  {error.text}
+                </InlineNote>
               ))}
               {remote.notes.map((note) => (
                 <p key={note.key} role="status" className="m-0 px-2 pt-2 text-caption text-muted-foreground">
@@ -427,18 +445,20 @@ export function IssuesPage() {
               )}
               {load.state === 'first-load' && !remote.searching && <LoadingLine />}
               {groups.map((group) => (
-                <section key={group.group} aria-label={ISSUE_GROUP_LABEL[group.group]()} className="flex flex-col">
-                  <h2 className="m-0 flex h-8 items-center gap-1.5 px-2 pt-2 text-caption font-medium text-muted-foreground">
-                    {group.group === 'yours' ? (
-                      <UserRound size={13} className="text-(--text-3)" aria-hidden="true" />
+                <RowSection
+                  key={group.group}
+                  title={ISSUE_GROUP_LABEL[group.group]()}
+                  lead={
+                    group.group === 'yours' ? (
+                      <UserRound size={13} className="flex-none" aria-hidden="true" />
                     ) : (
-                      <UsersRound size={13} className="text-(--text-3)" aria-hidden="true" />
-                    )}
-                    {ISSUE_GROUP_LABEL[group.group]()}
-                    <span className="font-normal text-(--text-3) tabular-nums">{group.rows.length}</span>
-                  </h2>
+                      <UsersRound size={13} className="flex-none" aria-hidden="true" />
+                    )
+                  }
+                  count={group.rows.length}
+                >
                   {group.rows.map(row)}
-                </section>
+                </RowSection>
               ))}
               {searching &&
                 cappedSearchNotes(remote.answered.flatMap(({ list }) => list.capped ?? [])).map((note) => (
@@ -457,15 +477,22 @@ export function IssuesPage() {
                 />
               )}
               {load.state === 'empty' && (
-                <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
-                  {searching
-                    ? t('No issues match “{0}”', { '0': search.trim() })
-                    : state === 'open'
-                      ? t('No open issues')
-                      : state === 'closed'
-                        ? t('No closed issues')
-                        : t('No issues')}
-                </p>
+                <Empty className={PAGE_EMPTY_CLASS}>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CircleDot />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {searching
+                        ? t('No issues match “{0}”', { '0': search.trim() })
+                        : state === 'open'
+                          ? t('No open issues')
+                          : state === 'closed'
+                            ? t('No closed issues')
+                            : t('No issues')}
+                    </EmptyTitle>
+                  </EmptyHeader>
+                </Empty>
               )}
               {noTracker && <ConnectTrackers />}
             </div>
@@ -478,6 +505,7 @@ export function IssuesPage() {
               row={open}
               trackerName={trackerName(open.issue.tracker)}
               hostName={hostName(open.host)}
+              place={computers.length > 1 ? hostPlaceName(open.host, hostName(open.host)) : null}
               online={isOnline(open.host)}
               source={sourceOf(open.host)}
             />
@@ -555,12 +583,15 @@ function IssueView({
   row,
   trackerName,
   hostName,
+  place,
   online,
   source,
 }: {
   row: IssueRow
   trackerName: string
   hostName: string
+  /** The host it is worked on, named only when there are several. */
+  place: string | null
   online: boolean
   source: HostThreads | undefined
 }) {
@@ -569,74 +600,59 @@ function IssueView({
   const { select } = useHostSelection()
   const pulls = useOpenPullRequestRows()
   const { issue, host } = row
-  const openInBrowser = t('Open {0} in the browser', { '0': issue.key })
   const glyphOf = (taskId: string) => {
     const task = source?.tasks.find((entry) => entry.id === taskId)
     const status = task ? threadStatus(task, false) : null
     return status ? statusKind(status) : task?.doneAt ? 'done' : 'idle'
   }
   return (
-    <article className="flex w-full max-w-[760px] flex-col gap-4 px-7 pt-[22px] pb-10" aria-label={issue.title}>
-      {/* Laid out as the pull request page: where it lives on top, the title, then where it stands. */}
-      <header className="flex flex-col gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
-          <TrackerMark tracker={issue.tracker} />
-          <span className="min-w-0 truncate" title={trackerName}>
-            {issue.key}
-          </span>
-          <span className="flex-1" />
-          {hostName && (
-            <span className="inline-flex flex-none items-center gap-1">
-              <DeviceIcon name={hostName} size={12} />
-              {hostName}
+    <article className={cn(DETAIL_COLUMN_CLASS, 'max-w-[760px] gap-4')} aria-label={issue.title}>
+      <DetailHeader
+        lead={
+          <>
+            <TrackerMark tracker={issue.tracker} />
+            <span className="min-w-0 truncate" title={trackerName}>
+              {issue.key}
             </span>
+          </>
+        }
+        actions={
+          <>
+            {place && <HostLabel name={place} />}
+            <ServiceLink href={issue.url} label={t('Open {0} in the browser', { '0': issue.key })} />
+          </>
+        }
+        title={issue.title}
+      >
+        {[
+          issue.status || issue.state === 'closed' ? (
+            <span
+              key="state"
+              className={cn('font-medium', issue.state === 'closed' ? 'text-muted-foreground' : 'text-ok')}
+            >
+              {issue.status || t('Closed')}
+            </span>
+          ) : null,
+          issue.assignedToMe ? <YoursTag key="yours" /> : null,
+          row.projectName ? <span key="project">{row.projectName}</span> : null,
+          issue.updatedAt > 0 ? (
+            <span key="updated" className="tabular-nums" title={new Date(issue.updatedAt).toLocaleString()}>
+              {t('Updated {0}', { '0': timeAgo(issue.updatedAt) })}
+            </span>
+          ) : null,
+        ]
+          .filter(Boolean)
+          .flatMap((item, index) =>
+            index
+              ? [
+                  <span key={`dot${index}`} aria-hidden="true">
+                    ·
+                  </span>,
+                  item,
+                ]
+              : [item],
           )}
-          <Button
-            variant="ghost"
-            size="xs"
-            className="flex-none"
-            aria-label={openInBrowser}
-            title={openInBrowser}
-            onClick={() => void ramu.invoke('app.openExternal', issue.url).catch(() => {})}
-          >
-            <ExternalLink size={12} aria-hidden />
-            {t('Open in browser')}
-          </Button>
-        </div>
-        <h1 className="m-0 text-heading leading-snug font-semibold tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]">
-          {issue.title}
-        </h1>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-(--text-3)">
-          {[
-            issue.status || issue.state === 'closed' ? (
-              <span
-                key="state"
-                className={cn('font-medium', issue.state === 'closed' ? 'text-muted-foreground' : 'text-ok')}
-              >
-                {issue.status || t('Closed')}
-              </span>
-            ) : null,
-            issue.assignedToMe ? <YoursTag key="yours" /> : null,
-            row.projectName ? <span key="project">{row.projectName}</span> : null,
-            issue.updatedAt > 0 ? (
-              <span key="updated" className="tabular-nums" title={new Date(issue.updatedAt).toLocaleString()}>
-                {t('Updated {0}', { '0': timeAgo(issue.updatedAt) })}
-              </span>
-            ) : null,
-          ]
-            .filter(Boolean)
-            .flatMap((item, index) =>
-              index
-                ? [
-                    <span key={`dot${index}`} aria-hidden="true">
-                      ·
-                    </span>,
-                    item,
-                  ]
-                : [item],
-            )}
-        </div>
-      </header>
+      </DetailHeader>
       <IssueStart row={row} source={source} online={online} hostName={hostName} />
       {issue.excerpt ? (
         <p className="m-0 text-body leading-relaxed whitespace-pre-wrap text-muted-foreground">{issue.excerpt}</p>

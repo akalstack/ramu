@@ -88,6 +88,7 @@ export function AgentsTab({ view }: { view: AgentsView }) {
         onOpenNewTab={openInNewTab}
         onClose={close}
         onStop={host.onStopTask}
+        onBackground={host.onBackground}
         readOnly={host.readOnly}
         sessionId={view.sessionId}
         onMessage={host.onMessageTask}

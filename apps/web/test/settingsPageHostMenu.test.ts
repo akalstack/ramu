@@ -125,7 +125,7 @@ async function choose(name: string) {
   const menu = await screen.findByRole('menu')
   const item = within(menu)
     .getAllByRole('menuitemradio')
-    .find((entry) => entry.textContent === name)!
+    .find((entry) => entry.textContent === name || entry.textContent === `${name}Offline`)!
   // The menu acts on a pointer press and release, as a person's click gives it.
   fireEvent.pointerDown(item)
   fireEvent.mouseDown(item)
@@ -143,7 +143,7 @@ it('lists every host, offline ones included, under Every host', async () => {
     within(menu)
       .getAllByRole('menuitemradio')
       .map((item) => item.textContent),
-  ).toEqual(['Every host', 'Laptop', 'Server', 'Ahmads-mini'])
+  ).toEqual(['Every host', 'Laptop', 'Server', 'Ahmads-miniOffline'])
 })
 
 // The page body is drawn again while a newly chosen host loads, so each check reads the row anew.

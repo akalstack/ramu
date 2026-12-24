@@ -1,4 +1,7 @@
+import { isMovableCall } from '@ramu/shared/chat/workRow'
 import { HostLinkButton } from './HostLinkButton'
+import { QuietLink } from './QuietLink'
+import { useMoveCommand } from '../runtime/useMoveCommand'
 import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
@@ -137,7 +140,7 @@ import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCar
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
 import { RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
-import { TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
+import { QuietText, TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
@@ -225,7 +228,7 @@ const workIcons: Record<Exclude<WorkRowMark, 'ramu'>, Icon> = {
 }
 
 /** The mark of a row of work: its tool's kind, or Ramu's own. A failed call only tints it, and says so. */
-function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: string; failedLabel?: string }) {
+export function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: string; failedLabel?: string }) {
   const { c } = useTheme()
   const tint = failedLabel ? c.bad : color
   const I = icon === 'ramu' ? null : workIcons[icon]
@@ -267,7 +270,9 @@ export const CancelPendingSettings = createContext<() => void>(() => {})
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
  * where it can't, so rows don't offer it.
  */
-const BackgroundTool = createContext<((toolUseId: string) => Promise<void>) | undefined>(undefined)
+const BackgroundTool = createContext<{ move: (toolUseId: string) => Promise<void>; hold: Chat['hold'] } | undefined>(
+  undefined,
+)
 
 const NO_KEYS: readonly Inside[] = []
 
@@ -331,31 +336,20 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         void store.invoke(computerId, 'skills.list', taskId).then(
           (skills) => {
             const skill = skills.find((entry) => entry.name === name.replace(/^[$/]/, ''))
-            if (!skill) return
+            if (!skill) return showError(say('This skill is no longer on the host.'), { again: true })
             Alert.alert(skill.name, [skill.description, skill.path].filter(Boolean).join('\n\n'), [
               { text: say('Open'), onPress: () => void files.openLink(skill.path) },
               { text: say('Close'), style: 'cancel' },
             ])
           },
-          () => {},
+          (error) => showError(error, { again: true }),
         )
       },
     }
   }, [computerId, taskId, latestStore, linkChecks, router, openInRamuBrowser])
   const openRows = openRowsOf(useContext(RowsConversation) ?? chat.id)
-  const { sessionId } = chat
-  const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && !viewOnly
-  const background = useMemo(
-    () =>
-      movable
-        ? (toolUseId: string) =>
-            latestStore()
-              .invoke(computerId, 'agent.backgroundTool', sessionId!, toolUseId)
-              .then(() => {})
-              .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-        : undefined,
-    [movable, computerId, sessionId, latestStore],
-  )
+  const move = useMoveCommand(chat)
+  const background = useMemo(() => (move ? { move, hold: chat.hold } : undefined), [move, chat.hold])
   return (
     <ReferenceContext.Provider value={actions}>
       <BackgroundTool.Provider value={background}>
@@ -559,14 +553,16 @@ export function MessageActions({
   const openRef = useRef<() => void>(() => {})
   const canAsk = !!menu && !menu.readOnly
   // The same menu while what it offers is, so a message's native text is not given new menu items on every render.
+  const inChat = menu?.inChat
   const selection = useMemo(
     () => ({
+      inChat,
       quote: (picked: string) => latestMenu.current?.quote(picked),
       quoteNew: (picked: string) => latestMenu.current?.quoteNew(picked),
       aside: canAsk ? (picked: string) => latestMenu.current?.aside(picked, from) : undefined,
       more: () => openRef.current(),
     }),
-    [canAsk, from],
+    [canAsk, from, inChat],
   )
   const open = () => {
     if (!text.trim()) return
@@ -1130,7 +1126,9 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           from="assistant"
           seq={meta?.streaming ? undefined : item.seq}
         >
-          <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
+          <QuietText on={!!item.quiet}>
+            <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
+          </QuietText>
           {meta?.footer && !meta.streaming ? <ReplyFooter at={item.at} text={item.text} seq={item.seq} /> : null}
         </MessageActions>
       )
@@ -1205,7 +1203,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           memoryKey={item.id}
           running={item.running}
           empty={!item.items.length}
-          inside={item.items.flatMap(openKeysOf)}
+          earlier={!!item.earlier}
+          inside={openKeysOf(item).slice(1)}
           computerId={chat.computerId}
         >
           {item.items.map((child) => (
@@ -1571,6 +1570,7 @@ function TurnSummary({
   memoryKey,
   running,
   empty = false,
+  earlier = false,
   computerId,
   inside = NO_KEYS,
   children,
@@ -1582,6 +1582,8 @@ function TurnSummary({
   running?: Extract<TranscriptItem, { kind: 'summary' }>['running']
   /** A turn still running: its steps show under this row instead of folding into it, so there is nothing to open. */
   empty?: boolean
+  /** The older steps of a turn at work: a plain line among its steps, not a heading over them. */
+  earlier?: boolean
   /** The disclosures of the steps it folds. */
   inside?: readonly Inside[]
   children: ReactNode
@@ -1614,10 +1616,14 @@ function TurnSummary({
           flexDirection: 'row',
           alignItems: 'center',
           gap: 4,
-          paddingTop: 6,
-          paddingBottom: 8,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: c.line,
+          ...(earlier
+            ? { paddingVertical: 4 }
+            : {
+                paddingTop: 6,
+                paddingBottom: 8,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: c.line,
+              }),
         }}
       >
         {/* A section heading over the steps, so its chevron stays beside the label as on the desktop; the row is the target. */}
@@ -2125,58 +2131,6 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
   )
 }
 
-/**
- * A quiet link beside a work row's line: muted underlined words with no fill or border, and a faint rounded fill only
- * while pressed. The press area is padded out to 44pt without making the row taller. A press that takes a moment
- * (`busyLabel`) says so in the same place until it answers.
- */
-function QuietLink({
-  label,
-  busyLabel,
-  hint,
-  onPress,
-}: {
-  label: string
-  busyLabel?: string
-  hint?: string
-  onPress: () => void | Promise<void>
-}) {
-  const { c } = useTheme()
-  const [busy, setBusy] = useState(false)
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={{ busy }}
-      disabled={busy}
-      hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
-      onPress={() => {
-        tap()
-        if (!busyLabel) return void onPress()
-        setBusy(true)
-        void Promise.resolve(onPress()).finally(() => setBusy(false))
-      }}
-      style={({ pressed }) => ({
-        flexShrink: 0,
-        paddingHorizontal: 6,
-        paddingVertical: 1,
-        borderRadius: radius.s,
-        backgroundColor: pressed ? c.pressed : undefined,
-      })}
-    >
-      <T
-        size={font.caption}
-        tone="text2"
-        numberOfLines={1}
-        style={busy ? undefined : { textDecorationLine: 'underline' }}
-      >
-        {busy && busyLabel ? busyLabel : label}
-      </T>
-    </Pressable>
-  )
-}
-
 /** A refusal by Ramu's own tools in the person's words, under its closed row, as on the desktop. */
 function ToolRefusal({ output }: { output: string | undefined }) {
   const say = useSay()
@@ -2264,7 +2218,8 @@ function ToolRow({
   const openGoal = useContext(MessageMenu)?.openGoal
   const goalTool =
     item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
-  const movable = !!background && running && !item.ramu && item.verb === 'Bash'
+  const movable =
+    !!background && running && !item.ramu && isMovableCall(item.source.name, !!queuedCall(background.hold, item.id))
   // The row as the desktop draws it too: its mark, its line, how it stands and the quiet tag beside it.
   const model = toolWorkRow({
     name: item.source.name,
@@ -2343,7 +2298,7 @@ function ToolRow({
             label={say(model.tag.label)}
             busyLabel={say('Moving to background…')}
             hint={say('Let the agent carry on while this keeps running')}
-            onPress={() => background(item.id)}
+            onPress={() => background.move(item.id)}
           />
         ) : null}
         {goalTool && openGoal ? <QuietLink label={say('Goal')} onPress={openGoal} /> : null}
@@ -2715,6 +2670,7 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
   const answered = (q: AgentQuestion) => (picked[key(q)]?.length ?? 0) > 0 || Boolean(other[key(q)]?.trim())
   const value = (q: AgentQuestion) => [...(picked[key(q)] ?? []), other[key(q)]?.trim()].filter(Boolean).join(', ')
   return {
+    computerId: chat?.computerId ?? store.selected,
     picked,
     other,
     started: item.questions.some(answered),
@@ -2966,7 +2922,7 @@ function QuestionForm({
                 <Markdown text={q.detail} density="compact" />
               </ScrollView>
             ) : null}
-            {q.open ? <ActionPlaceButton place={q.open} onLeave={onLeave} /> : null}
+            {q.open ? <ActionPlaceButton place={q.open} computerId={state.computerId} onLeave={onLeave} /> : null}
             <QuestionOptions q={q} picked={state.picked[key] ?? []} onPick={(label) => state.pick(q, label)} />
             <TextField
               placeholder={say(q.options.length ? 'Other answer…' : 'Your answer…')}

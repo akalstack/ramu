@@ -243,7 +243,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On {0}': 'Di {0}',
   'Merged into {0}': 'Digabung ke {0}',
   'Landed on {0} as {1}': 'Masuk ke {0} sebagai {1}',
-  'On {0}, standby {1}': 'Di {0}, cadangan {1}',
   'Move {0} to another host': 'Pindahkan {0} ke host lain',
   'Move to': 'Pindahkan ke',
   '{0} moved to {1} while {2} was offline.': '{0} dipindahkan ke {1} saat {2} offline.',
@@ -909,8 +908,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'follow threads and answer approvals': 'ikuti thread dan jawab persetujuan',
   'Devices on your network or VPN can reach this host. Ramu does not encrypt that connection, so use a network you trust.':
     'Perangkat di jaringan atau VPN-mu bisa menjangkau host ini. Ramu tidak mengenkripsi koneksi itu, jadi pakai jaringan yang kamu percaya.',
-  '1 folder': '1 folder',
-  '{0} folders': '{0} folder',
   checkout: 'checkout',
   clipboard: 'papan klip',
   rename: 'ganti nama',
@@ -1478,6 +1475,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review comments on {0}': 'Komentar review di {0}',
   '1 new commit': '1 commit baru',
   '{0} new commits': '{0} commit baru',
+  'Changed since you opened it': 'Berubah sejak kamu membukanya',
+  'Offline · you can load them once {0} is back': 'Offline · bisa dimuat setelah {0} kembali',
+  'Could not load them: {0}': 'Tidak bisa dimuat: {0}',
+  'Its lines changed': 'Barisnya berubah',
+  'The lines of 1 comment changed. It goes in your review’s summary.':
+    'Baris dari 1 komentar berubah. Komentar itu masuk ke ringkasan review kamu.',
+  'The lines of {0} comments changed. They go in your review’s summary.':
+    'Baris dari {0} komentar berubah. Komentar itu masuk ke ringkasan review kamu.',
+  'The lines you were commenting on changed. Your text is kept: choose the lines again.':
+    'Baris yang sedang kamu komentari berubah. Teksmu disimpan: pilih lagi barisnya.',
   'New commits': 'Commit baru',
   Load: 'Muat',
   Guide: 'Panduan',
@@ -1947,8 +1954,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next {0}': 'Berikutnya {0}',
   'Previous thread': 'Thread sebelumnya',
   'Open thread': 'Buka thread',
-  'Hide file tree': 'Sembunyikan pohon file',
-  'Show file tree': 'Tampilkan pohon file',
   '1 file': '1 file',
   '{0} files': '{0} file',
   'Split needs a wider pane': 'Mode bagi butuh panel yang lebih lebar',
@@ -2773,6 +2778,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
+  'No files yet': 'Belum ada file',
   'No uncommitted changes.': 'Tidak ada perubahan yang belum di-commit.',
   'No file changes to restore': 'Tidak ada perubahan file untuk dipulihkan',
   'No profiles were found. Close {0} and try again, or sign in manually.':
@@ -2980,6 +2986,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep working while commands run': 'Tetap bekerja selagi perintah berjalan',
   'Run in background': 'Jalankan di latar belakang',
   'Moving to background…': 'Memindahkan ke latar belakang…',
+  'Only a running Claude thread can move a command to the background.':
+    'Hanya thread Claude yang sedang berjalan yang bisa memindahkan perintah ke latar belakang.',
+  'This command can’t be moved to the background. It may have just finished.':
+    'Perintah ini tidak bisa dipindahkan ke latar belakang. Mungkin baru saja selesai.',
   'Move long-running Claude commands to the background after this delay. Off leaves this to Run in background.':
     'Pindahkan perintah Claude yang berjalan lama ke latar belakang setelah jeda ini. Jika mati, pakai Jalankan di latar belakang.',
   'After 30 seconds': 'Setelah 30 detik',
@@ -6581,8 +6591,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Icon: 'Ikon',
   'Import CSV into {collection}': 'Impor CSV ke {collection}',
   'Imported {count} records': '{count} catatan diimpor',
-  'Its records, photos, runs and share links are deleted too. Threads keep their cards.':
-    'Catatan, foto, run, dan tautan berbaginya juga dihapus. Thread tetap menyimpan kartunya.',
   'Keep as a panel': 'Simpan sebagai panel',
   'Keep them': 'Biarkan',
   'Keeps records on this host: {list}': 'Menyimpan catatan di host ini: {list}',
@@ -8396,6 +8404,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Function keys': 'Tombol fungsi',
   Symbols: 'Simbol',
   'Stopped after {0}': 'Dihentikan setelah {0}',
+  'Interrupted after {0}': 'Terhenti setelah {0}',
+  'Continued with your next message': 'Dilanjutkan dengan pesanmu berikutnya',
   'Limit reached · resuming automatically': 'Batas tercapai · lanjut otomatis',
   'Message to {0}': 'Pesan untuk {0}',
   'Temporary profile · not shared': 'Profil sementara · tidak dibagikan',
@@ -8568,6 +8578,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Removing…': 'Menghapus…',
   'Remove with AI': 'Hapus dengan AI',
   'Install as it is': 'Pasang apa adanya',
+  'This skill is no longer on the host.': 'Skill ini sudah tidak ada di host.',
   'This skill is too long for AI to clean. Install it as it is, or edit a copy after installing.':
     'Skill ini terlalu panjang untuk dibersihkan AI. Pasang apa adanya, atau edit salinannya setelah dipasang.',
   'Not safe as it is': 'Tidak aman seperti ini',
@@ -8760,6 +8771,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A free Ramu Link address that reaches this host from anywhere':
     'Alamat Ramu Link gratis yang menjangkau host ini dari mana saja',
   Alpha: 'Alfa',
+  Beta: 'Beta',
+  'Release candidate': 'Kandidat rilis',
   Diagnostics: 'Diagnostik',
   Documentation: 'Dokumentasi',
   'Guides to every feature, from remote access to connectors.':
@@ -8778,7 +8791,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Source code': 'Kode sumber',
   'Talk a feature through with the team before anyone builds it.':
     'Diskusikan fitur dengan tim sebelum ada yang membangunnya.',
-  'Version {0} · Alpha': 'Versi {0} · Alfa',
   'What’s new': 'Yang baru',
   'Work with AI agents on any of your computers, from anywhere.':
     'Bekerja dengan agen AI di komputer mana pun milikmu, dari mana saja.',
@@ -10356,7 +10368,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} hosts': '{0} host',
   '{0} of {1} online': '{0} dari {1} online',
   Docs: 'Dokumen',
-  'Show Docs': 'Tampilkan Dokumen',
+  'Show Artifacts': 'Tampilkan artefak',
   'Answer in the thread': 'Jawab di thread',
   'Waiting for you below': 'Menunggu kamu di bawah',
   Decide: 'Putuskan',
@@ -12053,7 +12065,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Perangkat ini hanya boleh melihat {0}. Perbarui Ramu di host itu, di Pengaturan → Tentang.',
   'Updating Ramu on {0} from here needs Change settings there.':
     'Memperbarui Ramu di {0} dari sini perlu izin Ubah pengaturan di sana.',
-  'Version {0} on {1} · Alpha': 'Versi {0} di {1} · Alpha',
+  'Version {0} on {1}': 'Versi {0} di {1}',
   'Updates on {0}': 'Pembaruan di {0}',
   '{0} didn’t accept a change to {1}, so it was dropped: {2}':
     '{0} tidak menerima perubahan pada {1}, jadi perubahan itu dibuang: {2}',
@@ -12359,7 +12371,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Create pull request…': 'Buat pull request…',
   'Current branch': 'Branch saat ini',
   'Hide file list': 'Sembunyikan daftar file',
-  'More Git actions': 'Aksi Git lainnya',
   'No differences with {0}.': 'Tidak ada perbedaan dengan {0}.',
   'Push ({0})': 'Push ({0})',
   'Saves the changes to these files and removes them from the checkout.': 'Menyimpan perubahan file ini dan mengeluarkannya dari checkout.',
@@ -12394,8 +12405,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search projects or worktrees…': 'Cari proyek atau worktree…',
   'Started in {0}': 'Dimulai di {0}',
   'This chat': 'Chat ini',
-  'This chat has no repository. Pick a project or worktree above.':
-    'Chat ini tidak punya repositori. Pilih proyek atau worktree di atas.',
+  'This chat has no repository. Pick a project or worktree above the file list.':
+    'Chat ini tidak punya repositori. Pilih proyek atau worktree di atas daftar file.',
   '{0} is running — changes are read-only here.': '{0} sedang berjalan — perubahan hanya baca di sini.',
   'More ways to start': 'Cara lain untuk memulai',
   'Start another thread': 'Mulai thread lain',
@@ -12560,4 +12571,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Excel workbook': 'Buku kerja Excel',
   'View table': 'Lihat tabel',
   'Open this file in an app on your phone.': 'Buka file ini di aplikasi di ponsel Anda.',
+  'All artifacts': 'Semua artefak',
+  'Standby: {0}': 'Cadangan: {0}',
+  'Its versions, records, photos, runs and share links are deleted too. Threads keep their cards. This can’t be undone.':
+    'Versi, catatan, foto, proses, dan tautan berbaginya juga dihapus. Utas tetap menyimpan kartunya. Ini tidak dapat diurungkan.',
+  'Its published site stays online.': 'Situs yang sudah diterbitkan tetap daring.',
+  'Actions for {title}': 'Tindakan untuk {title}',
+  'Export {name} as CSV': 'Ekspor {name} sebagai CSV',
+  'Connect this phone to the host that shared it, then try again.':
+    'Hubungkan ponsel ini ke host yang membagikannya, lalu coba lagi.',
+  'Paste a share link from another host paired with this phone. The artifact’s code comes over; its records and values stay there.':
+    'Tempel tautan berbagi dari host lain yang dipasangkan dengan ponsel ini. Kode artefaknya disalin; catatan dan nilainya tetap di sana.',
+  'Deleted {0}': '{0} dihapus',
+  'Could not delete the artifact': 'Tidak bisa menghapus artefak',
+  'This device can only view this host.': 'Perangkat ini hanya bisa melihat host ini.',
+  'Save permissions': 'Simpan izin',
 }

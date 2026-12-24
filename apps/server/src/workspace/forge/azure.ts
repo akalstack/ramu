@@ -1492,6 +1492,17 @@ export async function pullRequestFiles(cwd: string, url: string): Promise<{ file
   return { files, more: (page.nextTop ?? 0) > 0 }
 }
 
+/** Counted in the pull request's own commits, newest first; a `base` missing there was rewritten away or is too old. */
+export async function commitsBetween(cwd: string, url: string, base: string, head: string): Promise<number | null> {
+  const page = await repoApi<{ value: { commitId: string }[] }>(
+    await access(cwd),
+    `/pullrequests/${idOf(url)}/commits?$top=100`,
+  )
+  if (page.value[0]?.commitId !== head) return null
+  const at = page.value.findIndex((commit) => commit.commitId === base)
+  return at > 0 ? at : null
+}
+
 interface FilePosition {
   line?: number
   offset?: number
@@ -2089,6 +2100,7 @@ registerForgeAdapter({
   pullRequestBody,
   pullRequestTimeline,
   pullRequestFiles,
+  commitsBetween,
   reviewThreads,
   replyToThread,
   resolveThread,

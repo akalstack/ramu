@@ -18,7 +18,6 @@ import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { VirtualList } from '../lib/VirtualList'
 import { useAppSettings } from '../settings/AppSettings'
-import { NoTask } from './ExplorerPanel'
 import { deviceStorage } from '../deviceStorage'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from '../git/hostQuery'
@@ -39,15 +38,8 @@ const initial: SearchOptions = {
   exclude: '',
 }
 
-export function SearchPanel() {
-  useLanguage()
-  const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
-  if (!taskId) return <NoTask />
-  return <WorkspaceSearch key={ws.workspaceOf(taskId)} taskId={taskId} />
-}
-
-function WorkspaceSearch({ taskId }: { taskId: string }) {
+/** Search and replace in `taskId`'s checkout, the one the Files tab lists; a read-only one offers no replace. */
+export function SearchPanel({ taskId, readOnly = false }: { taskId: string; readOnly?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -146,7 +138,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
     }
     return groups
   }, [result.matches])
-  const canReplace = !!options.query && !!result.matches.length && !busy && !replaceBusy
+  const canReplace = !!options.query && !!result.matches.length && !busy && !replaceBusy && !readOnly
   const applyReplace = async () => {
     if (!canReplace || replacing.current) return
     replacing.current = true
@@ -193,6 +185,20 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
       setReplaceBusy(false)
     }
   }
+  const openMatch = (match: SearchMatch, preview: boolean) =>
+    taskId &&
+    ws.openView(taskId, {
+      kind: 'file',
+      repoId: match.repoId,
+      path: match.path,
+      preview,
+      selection: {
+        line: match.line,
+        column: match.column,
+        endColumn: match.endColumn,
+        requestId: crypto.randomUUID(),
+      },
+    })
   const toggle = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -332,20 +338,10 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         className="search-match [&_mark]:bg-search-match [&_mark]:text-foreground [&_mark]:rounded-xs [&_mark]:underline [&_mark]:decoration-accent [&_mark]:underline-offset-2 flex items-center gap-2 w-full p-[4px_12px_4px_8px] [border:0] [border-radius:0] text-left bg-transparent justify-start"
         style={style}
         title={`${match.path}:${match.line}:${match.column}\n${match.text}`}
-        onClick={() =>
-          ws.openView(taskId, {
-            kind: 'file',
-            repoId: match.repoId,
-            path: match.path,
-            preview: true,
-            selection: {
-              line: match.line,
-              column: match.column,
-              endColumn: match.endColumn,
-              requestId: crypto.randomUUID(),
-            },
-          })
-        }
+        onClick={(event) => openMatch(match, !(event.metaKey || event.ctrlKey))}
+        onAuxClick={(event) => {
+          if (event.button === 1) openMatch(match, false)
+        }}
       >
         <span className="muted text-muted-foreground search-line-number flex-none w-7 text-right text-caption">
           {match.line}
@@ -439,6 +435,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
           variant="ghost"
           className="ghost bg-transparent border-transparent aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
           aria-expanded={replaceOpen}
+          disabled={readOnly}
           onClick={() => setReplaceOpen((open) => !open)}
         >
           <ChevronRight

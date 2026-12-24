@@ -13,7 +13,9 @@ import {
 } from '@ramu/shared/providers/accountLabel'
 import type { AccountLogin, ProviderConfiguration } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
+import { cn } from 'cn'
 import { Eye, EyeOff } from '@/icons'
+import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
@@ -76,7 +78,7 @@ export function useAccountLabel(place: AccountPlace) {
   )
 }
 
-/** The toggle of a place whose content is the logins: the same ghost button, eye and words, wherever it is. */
+/** The toggle of a place whose content is the logins: the same eye and words wherever it is, at the size of the row it is in. */
 export function AccountNamesToggle({ place }: { place: AccountTogglePlace }) {
   useLanguage()
   const shown = useAccountNamesShown(place)
@@ -85,8 +87,8 @@ export function AccountNamesToggle({ place }: { place: AccountTogglePlace }) {
   return (
     <Button
       variant="ghost"
-      size="sm"
-      className="min-w-0 max-w-40 flex-none"
+      size={place === 'usage' ? 'default' : 'sm'}
+      className={cn('min-w-0 max-w-40 flex-none', place === 'usage' && TOOLBAR_CONTROL_CLASS)}
       aria-label={label}
       title={label}
       onClick={() => setAccountNamesShownIn(place, !shown)}

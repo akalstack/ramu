@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { BookOpen, Bug, ExternalLink, Lightbulb, Scale } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
+import { releaseChannel } from '@ramu/shared/releaseChannel'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
@@ -117,6 +118,9 @@ function About({ draft, onChange, busy }: AboutProps) {
     )
   }, [invoke, other])
   const version = other ? (updates.state?.currentVersion ?? updates.service?.version ?? null) : ownVersion
+  const channel = version ? releaseChannel(version) : null
+  const channelLabel =
+    channel === 'alpha' ? t('Alpha') : channel === 'beta' ? t('Beta') : channel === 'rc' ? t('Release candidate') : null
   const available = useUsageSharingAvailable(invoke)
   const platform = navigator.userAgent.includes('Mac') ? 'macOS' : 'Linux'
   return (
@@ -125,13 +129,12 @@ function About({ draft, onChange, busy }: AboutProps) {
         <AnimatedMark size={52} />
         <div className="flex min-w-0 flex-col gap-1">
           <strong className="text-[17px] font-semibold">Ramu</strong>
-          <span className="text-caption text-muted-foreground">
-            {!version
-              ? t('Alpha')
-              : other
-                ? t('Version {0} on {1} · Alpha', { 0: version, 1: other.name })
-                : t('Version {0} · Alpha', { 0: version })}
-          </span>
+          {version && (
+            <span className="text-caption text-muted-foreground">
+              {other ? t('Version {0} on {1}', { 0: version, 1: other.name }) : t('Version {0}', { 0: version })}
+              {channelLabel && ` · ${channelLabel}`}
+            </span>
+          )}
           <span className="text-control text-muted-foreground">
             {t('Work with AI agents on any of your computers, from anywhere.')}
           </span>

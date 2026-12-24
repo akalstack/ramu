@@ -23,7 +23,7 @@ import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
 import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
-import { openChanges, openSources } from './panelOpen'
+import { openSourceControl, openSources } from './panelOpen'
 import { FoldRow, Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
@@ -184,7 +184,7 @@ function ChangesRow({ taskId }: { taskId: string }) {
       icon={<GitBranch aria-hidden="true" />}
       onClick={() => {
         setSummaryPane(false)
-        openChanges(ws, taskId, changes.statuses)
+        openSourceControl(ws, taskId)
       }}
       value={
         lines ? (
