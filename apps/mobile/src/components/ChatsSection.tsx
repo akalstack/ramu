@@ -179,6 +179,7 @@ export function ChatsHead({
   attention,
   chatsWithThreads,
   onStart,
+  right,
 }: {
   /** Where Turn off turns chats off. */
   host: string
@@ -188,6 +189,8 @@ export function ChatsHead({
   chatsWithThreads: readonly FoldableChat[]
   /** Opens New chat where one starts. */
   onStart: () => void
+  /** A short note before "+", such as the list syncing. */
+  right?: ReactNode
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -218,7 +221,8 @@ export function ChatsHead({
           if (event.nativeEvent.actionName === 'turnOff') setMenu(true)
         }}
         style={({ pressed }) => ({
-          flex: 1,
+          // Keeps its own width, so a long note beside it shortens rather than the heading.
+          flexGrow: 1,
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.xs,
@@ -244,6 +248,7 @@ export function ChatsHead({
           />
         ) : null}
       </Pressable>
+      {right}
       <IconButton icon={Plus} size={32} label={say('New chat')} onPress={onStart} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
         {chatsWithThreads.length ? (
@@ -277,6 +282,7 @@ export function ChatAppHead({
   attention,
   hostName,
   kind,
+  right,
 }: {
   group: ConversationGroup<Chat>
   count: number
@@ -285,41 +291,47 @@ export function ChatAppHead({
   /** Set when another shown host links an app of the same name, so each says where it is. */
   hostName: string | undefined
   kind: ChannelKind | undefined
+  /** A short note at the end, outside the button so it is read on its own. */
+  right?: ReactNode
 }) {
   const { c } = useTheme()
   const say = useSay()
   const store = useStore()
   const name = hostName ? `${group.name} · ${shortHostName(hostName)}` : group.name
   return (
-    <TouchRow
-      height={36}
-      accessibilityRole="button"
-      accessibilityLabel={`${name} · ${count}`}
-      accessibilityState={{ expanded: !folded }}
-      onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
-      style={(pressed) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        minHeight: 36,
-        paddingHorizontal: space.l,
-        paddingTop: space.xs,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />}
-      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {name}
-      </T>
-      <Disclosure open={!folded} size={12} color={c.text2} />
-      {folded && attention ? (
-        <StatusGlyph
-          status={attention}
-          size={12}
-          label={attention === 'needs-you' ? say('A chat needs you') : say('A chat is working')}
-        />
-      ) : null}
-    </TouchRow>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <TouchRow
+        height={36}
+        accessibilityRole="button"
+        accessibilityLabel={`${name} · ${count}`}
+        accessibilityState={{ expanded: !folded }}
+        onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
+        style={(pressed) => ({
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          minHeight: 36,
+          paddingHorizontal: space.l,
+          paddingTop: space.xs,
+          opacity: pressed ? 0.6 : 1,
+        })}
+      >
+        {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />}
+        <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {name}
+        </T>
+        <Disclosure open={!folded} size={12} color={c.text2} />
+        {folded && attention ? (
+          <StatusGlyph
+            status={attention}
+            size={12}
+            label={attention === 'needs-you' ? say('A chat needs you') : say('A chat is working')}
+          />
+        ) : null}
+      </TouchRow>
+      {right ? <View style={{ flexShrink: 1, paddingRight: space.l, paddingTop: space.xs }}>{right}</View> : null}
+    </View>
   )
 }
 
