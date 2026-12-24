@@ -35,7 +35,6 @@ import {
   needsExtraConfirm,
   permissionDiff,
   pluginSignals,
-  RAMU_INDEX_KEY,
   RAMU_PLUGIN_INDEX,
   widensPermissions,
   type IndexEntry,
@@ -64,9 +63,12 @@ import {
   skillScripts,
   type PluginContents,
 } from './folder'
+import { BUILT_IN_INDEX_KEYS, IndexKeys } from './indexKeys'
 import { fetchGitSource, signerName, signingKey, verifyCommit } from './source'
 
 export const PLUGINS_STATE = 'plugins:v2'
+/** The signed key lists this host accepted from the index, oldest first. */
+export const INDEX_KEYS_STATE = 'plugins:indexKeys'
 
 /** A plugin linked from a folder someone else owns: Ramu reads it there and never deletes it. */
 const keepsFolder = (record: { source: { kind: string } }) =>
@@ -200,7 +202,8 @@ export interface PluginHost {
   }
   projects?(): readonly string[]
   changed(): void
-  index?: { url: string; key: string }
+  /** Another index and the key list it starts from, for tests. */
+  index?: { url: string; keys: unknown }
   run?: typeof git
 }
 
@@ -216,7 +219,9 @@ export class PluginService {
   constructor(private readonly host: PluginHost) {
     this.index = new PluginIndex({
       url: host.index?.url ?? RAMU_PLUGIN_INDEX,
-      key: host.index?.key ?? RAMU_INDEX_KEY,
+      keys: new IndexKeys(host.index?.keys ?? BUILT_IN_INDEX_KEYS, host.getState(INDEX_KEYS_STATE, null), (lists) =>
+        host.setState(INDEX_KEYS_STATE, lists),
+      ),
       dir: join(host.dir, 'index'),
       ...(host.run ? { run: host.run } : {}),
     })

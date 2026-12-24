@@ -8,7 +8,9 @@ import type { ManagedSkill } from '@ramu/shared/types'
 import { ConnectorService } from '../src/connectors/service'
 import { HostCredentialStore } from '../src/credentials/store'
 import { PluginService } from '../src/plugins/service'
+import { BUILT_IN_INDEX_KEYS } from '../src/plugins/indexKeys'
 import { readPluginFolder } from '../src/plugins/folder'
+import { keyList } from './fixtures/indexKeys'
 
 const root = mkdtempSync(join(tmpdir(), 'ramu-plugins-'))
 const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
@@ -207,7 +209,7 @@ function setup(indexPub?: string) {
     mcp,
     changed: () => {},
     officialRepoUrl: (name) => join(root, name),
-    index: { url: index, key: indexPub ?? indexKey.pub },
+    index: { url: index, keys: keyList(1, [{ line: indexPub ?? indexKey.pub }]) },
   })
   return { plugins, connectors, skills, connections, state, mcp }
 }
@@ -394,7 +396,7 @@ describe('removing', () => {
   })
 
   it('never takes a connector, skill or server the person had', async () => {
-    const host = setup('unused')
+    const host = setup(`ssh-ed25519 ${BUILT_IN_INDEX_KEYS.keys[0]!.key}`)
     const theirs = await host.connectors.add('linear')
     host.skills.push({ ...host.skills[0]!, id: 'mine', name: 'mine' })
     host.connections.push({ ...host.connections[0]!, id: 'my-server', name: 'my-server' })

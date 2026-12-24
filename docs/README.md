@@ -48,6 +48,7 @@ For people working on Ramu. Start with [CONTRIBUTING.md](../CONTRIBUTING.md).
 - [Architecture](contributing/architecture.md): how a call travels from the UI to the server, and where code goes.
 - [Code conventions](contributing/code-style.md), [UI development](contributing/ui.md), [Localization](contributing/localization.md).
 - [Packaging](contributing/packaging.md): build and test installers.
+- [Signing keys](contributing/signing-keys.md): what is signed, who holds each key and how to replace one.
 - [Roadmap](roadmap.md): unfinished work.
 
 ## Security

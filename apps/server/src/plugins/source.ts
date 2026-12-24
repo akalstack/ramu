@@ -2,7 +2,9 @@
 // and never runs hooks or submodules. When an index names the author's signing key, the pinned commit must be signed
 // by that key alone, checked with `git verify-commit` against a keyring or allowed-signers file holding only it.
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { signingKeyKind } from '@ramu/shared/plugins'
 import { git } from '../workspace/git'
 
 const SHA = /^[0-9a-f]{40}$/
@@ -77,9 +79,8 @@ export type SigningKey = { kind: 'ssh'; key: string } | { kind: 'gpg'; key: stri
 
 export function signingKey(text: string): SigningKey {
   const trimmed = text.trim()
-  if (/^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp\d+|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]+( .*)?$/.test(trimmed))
-    return { kind: 'ssh', key: trimmed.split('\n')[0]! }
-  if (trimmed.includes('-----BEGIN PGP PUBLIC KEY BLOCK-----')) return { kind: 'gpg', key: trimmed }
+  const kind = signingKeyKind(trimmed)
+  if (kind) return { kind, key: trimmed }
   throw new Error('A signing key is an SSH public key line or an armored GPG public key.')
 }
 
@@ -89,6 +90,20 @@ export function signerName(key: SigningKey, fallback: string): string {
   return fallback
 }
 
+/**
+ * Git checks a commit with the program for the kind of signature it carries, whatever key was asked about: a PGP
+ * signature would be judged by the keyring of the person running Ramu, and an SSH one by their allowed signers. So
+ * every other kind gets a program that doesn't exist, and `key`'s own kind the standard one rather than one the person
+ * configured, which may look at keys of theirs.
+ */
+const only = (kind: SigningKey['kind'], none: string): string[] =>
+  [
+    ...['gpg.program', 'gpg.openpgp.program'].map((name) => `${name}=${kind === 'gpg' ? 'gpg' : none}`),
+    `gpg.ssh.program=${kind === 'ssh' ? 'ssh-keygen' : none}`,
+    `gpg.x509.program=${none}`,
+    'gpg.minTrustLevel=undefined',
+  ].flatMap((setting) => ['-c', setting])
+
 /** Whether `commit` in `repo` is signed by `key` and no other. */
 export async function verifyCommit(
   repo: string,
@@ -96,24 +111,29 @@ export async function verifyCommit(
   key: SigningKey,
   run: typeof git = git,
 ): Promise<boolean> {
-  const home = await mkdtemp(join(repo, '.git', 'verify-'))
+  // Not beside the clone: GnuPG refuses a home whose path is too long for its sockets, as plugin folders on a Mac are.
+  const home = await mkdtemp(join(tmpdir(), 'ramu-verify-'))
+  const none = join(home, 'no-program')
   try {
     if (key.kind === 'ssh') {
       const signers = join(home, 'allowed_signers')
       await writeFile(signers, `* namespaces="git" ${key.key}\n`, { mode: 0o600 })
-      await run(repo, ['-c', `gpg.ssh.allowedSignersFile=${signers}`, 'verify-commit', commit])
+      await run(repo, [...only('ssh', none), '-c', `gpg.ssh.allowedSignersFile=${signers}`, 'verify-commit', commit])
       return true
     }
     const env = { GNUPGHOME: home }
-    await run(repo, ['-c', 'gpg.program=gpg', 'status'], { env })
     const { execFile } = await import('node:child_process')
     await new Promise<void>((resolve, reject) => {
-      const child = execFile('gpg', ['--batch', '--import'], { env: { ...process.env, ...env } }, (error) =>
-        error ? reject(error) : resolve(),
+      // Importing a public key needs no agent, and one started here would outlive the check.
+      const child = execFile(
+        'gpg',
+        ['--batch', '--no-autostart', '--import'],
+        { env: { ...process.env, ...env } },
+        (error) => (error ? reject(error) : resolve()),
       )
       child.stdin?.end(key.key)
     })
-    await run(repo, ['verify-commit', commit], { env })
+    await run(repo, [...only('gpg', none), 'verify-commit', commit], { env })
     return true
   } catch {
     return false

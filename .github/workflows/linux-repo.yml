@@ -8,6 +8,10 @@ on:
         description: Published release whose .deb and .rpm files the repositories should offer
         required: true
         type: string
+      force:
+        description: Build and sign the indexes again even when they already offer this release, after a change of key
+        default: false
+        type: boolean
 permissions:
   contents: write
 concurrency:
@@ -19,6 +23,7 @@ jobs:
     timeout-minutes: 20
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      FORCE: ${{ inputs.force || false }}
       # The site deploys from here once a Cloudflare token is saved; until then the next manual deploy serves the indexes.
       DEPLOY_SITE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
@@ -27,7 +32,7 @@ jobs:
           ref: main
       - name: Check whether the indexes already offer this release
         run: |
-          if grep -q "^Filename: pool/$TAG/" apps/site/public/apt/dists/stable/main/binary-amd64/Packages 2>/dev/null; then
+          if [ "$FORCE" != true ] && grep -q "^Filename: pool/$TAG/" apps/site/public/apt/dists/stable/main/binary-amd64/Packages 2>/dev/null; then
             echo "BUILD_INDEXES=false" >> "$GITHUB_ENV"
           else
             echo "BUILD_INDEXES=true" >> "$GITHUB_ENV"
