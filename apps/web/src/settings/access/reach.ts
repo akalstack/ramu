@@ -15,8 +15,6 @@ export interface ListenDraft {
   host: string
   port: string
   discoverable?: boolean
-  /** Refuse unsealed connections from outside this network. */
-  sealedOnly?: boolean
 }
 
 export interface TunnelDraft {

@@ -79,7 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, development = f
   const tls = env.RAMU_TLS_CERT && env.RAMU_TLS_KEY ? { cert: env.RAMU_TLS_CERT, key: env.RAMU_TLS_KEY } : null
   if (listen && !isLoopbackHost(listen.host) && !tls && env.RAMU_ALLOW_PLAINTEXT_REMOTE !== '1') {
     throw new Error(
-      `Refusing to listen on ${listen.host}: traffic is not encrypted. Bind 127.0.0.1 and tunnel it (SSH, a TLS proxy), serve HTTPS with --tls-cert and --tls-key, or pass --private-network if every device that can reach this address is on a network you trust, such as a VPN (Tailscale, NetBird, ZeroTier, WireGuard).`,
+      `Refusing to listen on ${listen.host}: an older Ramu app that connects there is not encrypted. Bind 127.0.0.1 and tunnel it (SSH, a TLS proxy), serve HTTPS with --tls-cert and --tls-key, or pass --private-network if every device that can reach this address is on a network you trust, such as a VPN (Tailscale, NetBird, ZeroTier, WireGuard).`,
     )
   }
   const lifetime = env.RAMU_DEVICE_TOKEN_DAYS ?? '30'

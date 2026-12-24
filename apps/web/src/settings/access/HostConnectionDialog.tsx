@@ -118,12 +118,13 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
                   ? ` · ${t('Paired {0}', { 0: new Date(computer.pairedAt).toLocaleDateString() })}`
                   : ''}
               </p>
-              {!computer.encrypted &&
-                [computer.url ?? '', ...routes].some((route) => networkName(hostOfUrl(route)) === 'Ramu Link') && (
-                  <p className="m-0 text-caption text-muted-foreground">
-                    {t('Connect once on your network, or pair again, to encrypt this connection end to end.')}
-                  </p>
-                )}
+              {!computer.encrypted && (
+                <p className="m-0 text-caption text-muted-foreground">
+                  {t(
+                    'Update Ramu on that host, then connect once on its network, or pair again, to encrypt this connection end to end.',
+                  )}
+                </p>
+              )}
             </div>
             {routes.length > 1 && (
               <div className="flex items-center justify-between gap-4">

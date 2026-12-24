@@ -1,6 +1,8 @@
 // `ramu devices`: paired devices, what each may use, and unused pairing offers. Works whether or not Ramu is running.
 import { defineCommand } from 'citty'
 import { DEVICE_PERMISSIONS, PERMISSION_LABEL, isDevicePermission } from '@ramu/shared/devicePermissions'
+import { deviceRefusalText } from '@ramu/shared/deviceChanges'
+import { translate } from '@ramu/shared/i18n'
 import type { NetworkStatus } from '@ramu/shared/types/remote'
 import { DeviceStore, isHostAccess } from '../remote/devices'
 import { config, fail, leaf, tryInvoke } from './shared'
@@ -25,6 +27,10 @@ const list = leaf('devices list', {
       console.log(
         `${device.id}  ${device.name.padEnd(24)}  paired ${ago(device.createdAt)}  last seen ${ago(device.lastSeenAt)}  ${device.role}  expires ${ago(device.expiresAt)}`,
       )
+      if (device.refused)
+        console.log(
+          `          ${translate('en', deviceRefusalText(device.refused), { 0: device.name })} (${ago(device.refused.at)})`,
+        )
       if (device.kind === 'host')
         console.log(
           `          a paired host: starts and follows threads only, at most ${device.maxAccess ?? 'edits'} access`,

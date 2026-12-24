@@ -27,6 +27,8 @@ async function fixture(hostId?: string, routes?: () => string[], behindTunnel = 
     now: () => now,
   })
   const server: Server = createServer(async (req, res) => {
+    // Only a sealed request may carry a code or a token through a tunnel (`sealedRoutes.test.ts`).
+    if (behindTunnel) Object.assign(req.socket, { sealed: true })
     const device = await access.accept(req, res)
     if (device === undefined) return
     if (!deviceMayInvoke(device ?? undefined, 'agent.start') && req.url === '/act') {

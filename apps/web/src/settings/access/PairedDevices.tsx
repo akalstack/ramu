@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, MoreHorizontal } from '@/icons'
 import type { DeviceChange, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
-import { deviceChangeText } from '@ramu/shared/deviceChanges'
+import { deviceChangeText, deviceRefusalText } from '@ramu/shared/deviceChanges'
 import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
 import { osLine } from '@ramu/shared/deviceOs'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
@@ -300,6 +300,11 @@ function PairedDeviceRow({
         <span className="truncate text-caption text-muted-foreground">
           {[deviceSummary(device), t('last seen {0}', { 0: seen }), expiry].filter(Boolean).join(' · ')}
         </span>
+        {device.refused && (
+          <span className="text-caption text-need">
+            {`${t(deviceRefusalText(device.refused), { 0: device.name })} ${timeAgo(device.refused.at)}`}
+          </span>
+        )}
       </span>
     </>
   )
@@ -321,6 +326,7 @@ function PairedDeviceRow({
       2: seen,
     }),
     expiry,
+    device.refused ? t(deviceRefusalText(device.refused), { 0: device.name }) : '',
   ]
     .filter(Boolean)
     .join(', ')

@@ -157,8 +157,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No address yet': 'Belum ada alamat',
   'Or sign in to your Ramu account on both devices to connect from anywhere.':
     'Atau masuk ke akun Ramu di kedua perangkat untuk terhubung dari mana saja.',
-  'Other devices can’t reach this host yet. Allow devices on this network, and the code appears here. Ramu does not encrypt this connection, so use it on a network or VPN you trust.':
-    'Perangkat lain belum bisa menjangkau host ini. Izinkan perangkat di jaringan ini, dan kodenya muncul di sini. Ramu tidak mengenkripsi koneksi ini, jadi pakai di jaringan atau VPN yang kamu percaya.',
+  'Other devices can’t reach this host yet. Allow devices on this network, and the code appears here. Ramu’s apps connect encrypted end to end.':
+    'Perangkat lain belum bisa menjangkau host ini. Izinkan perangkat di jaringan ini, dan kodenya muncul di sini. Aplikasi Ramu tersambung dengan enkripsi ujung ke ujung.',
   'Pair another': 'Pasangkan yang lain',
   'Pair it once to follow threads, review changes and answer approvals from your phone.':
     'Pasangkan sekali untuk mengikuti thread, meninjau perubahan, dan menjawab persetujuan dari ponselmu.',
@@ -202,6 +202,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update this host': 'Perbarui host ini',
   'Runs an older Ramu': 'Menjalankan Ramu lama',
   'Update Ramu to connect': 'Perbarui Ramu untuk terhubung',
+  '{0} was turned away: it connected from outside without encryption. Update Ramu on it, then connect it once on this network, or pair it again with a link or QR code.':
+    '{0} ditolak: perangkat itu tersambung dari luar tanpa enkripsi. Perbarui Ramu di sana, lalu sambungkan sekali di jaringan ini, atau pasangkan lagi dengan tautan atau kode QR.',
+  '{0} was turned away: it connected without the encryption it used before. Update Ramu on it, or pair it again.':
+    '{0} ditolak: perangkat itu tersambung tanpa enkripsi yang sebelumnya dipakai. Perbarui Ramu di sana, atau pasangkan lagi.',
   'Needs its encryption key': 'Butuh kunci enkripsinya',
   'This host takes only encrypted connections from outside its network, and this device does not have its key. Connect once on its network or VPN, or pair again with its link or QR code.':
     'Host ini hanya menerima koneksi terenkripsi dari luar jaringannya, dan perangkat ini belum punya kuncinya. Hubungkan sekali di jaringan atau VPN host, atau pasangkan lagi dengan tautan atau kode QR-nya.',
@@ -937,8 +941,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'finishes, needs input or fails': 'selesai, butuh masukan, atau gagal',
   'once a day': 'sekali sehari',
   'follow threads and answer approvals': 'ikuti thread dan jawab persetujuan',
-  'Devices on your network or VPN can reach this host. Ramu does not encrypt that connection, so use a network you trust.':
-    'Perangkat di jaringan atau VPN-mu bisa menjangkau host ini. Ramu tidak mengenkripsi koneksi itu, jadi pakai jaringan yang kamu percaya.',
   checkout: 'checkout',
   clipboard: 'papan klip',
   rename: 'ganti nama',
@@ -4630,10 +4632,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Pairing code': 'Kode pemasangan',
   'Pairing…': 'Memasangkan…',
   Port: 'Port',
-  'Ramu does not encrypt this connection. Anyone on that network could read what a paired device sends. Turn it on only for a VPN such as Tailscale, NetBird or ZeroTier, or a network you trust. Devices still need a pairing code.':
-    'Ramu tidak mengenkripsi koneksi ini. Siapa pun di jaringan itu bisa membaca yang dikirim perangkat terpasang. Aktifkan hanya untuk VPN seperti Tailscale, NetBird, atau ZeroTier, atau jaringan yang kamu percaya. Perangkat tetap butuh kode pemasangan.',
-  'Ramu does not encrypt this connection. Use it on a VPN or a network you trust.':
-    'Ramu tidak mengenkripsi koneksi ini. Pakai di VPN atau jaringan yang kamu percaya.',
+  'Devices you pair can connect on your network or VPN, encrypted end to end. An older Ramu app is not encrypted there until you update it. Devices still need a pairing code.':
+    'Perangkat yang kamu pasangkan bisa tersambung di jaringan atau VPN-mu, terenkripsi ujung ke ujung. Aplikasi Ramu versi lama tidak terenkripsi di sana sampai kamu memperbaruinya. Perangkat tetap butuh kode pemasangan.',
+  'Devices you pair can connect from anywhere, encrypted end to end. An older Ramu app connects only on your network, and is not encrypted there until you update it. Devices still need a pairing code.':
+    'Perangkat yang kamu pasangkan bisa tersambung dari mana saja, terenkripsi ujung ke ujung. Aplikasi Ramu versi lama hanya tersambung di jaringanmu, dan tidak terenkripsi di sana sampai kamu memperbaruinya. Perangkat tetap butuh kode pemasangan.',
   Revoke: 'Cabut',
   'Set when Ramu was started with --listen. Change it there.':
     'Diatur saat Ramu dijalankan dengan --listen. Ubah di sana.',
@@ -5282,8 +5284,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ubah ini di host, atau dari perangkat dengan akses penuh dan izin Ubah pengaturan melalui koneksi terenkripsi (HTTPS, Ramu Link, atau Tailscale) atau dari jaringan host itu sendiri setelah host memercayainya.',
   'This device can only view this host. Changing accounts, keys, connectors, MCP servers and plugins needs full access.':
     'Perangkat ini hanya dapat melihat host ini. Mengubah akun, kunci, konektor, server MCP, dan plugin memerlukan akses penuh.',
-  'This connection is not encrypted, so accounts, keys, connectors, MCP servers and plugins can’t be changed from here: they carry sign-ins and keys. Use the Ramu app, an HTTPS link, Ramu Link or Tailscale, or change them on the host.':
-    'Koneksi ini tidak terenkripsi, jadi akun, kunci, konektor, server MCP, dan plugin tidak dapat diubah dari sini: semuanya membawa data masuk dan kunci. Gunakan aplikasi Ramu, tautan HTTPS, Ramu Link, atau Tailscale, atau ubah di host.',
+  'This connection is not encrypted, so accounts, keys, connectors, MCP servers and plugins can’t be changed from here: they carry sign-ins and keys. Use an updated Ramu app or a VPN such as Tailscale, or change them on the host.':
+    'Koneksi ini tidak terenkripsi, jadi akun, kunci, konektor, server MCP, dan plugin tidak dapat diubah dari sini: semuanya membawa data masuk dan kunci. Gunakan aplikasi Ramu yang sudah diperbarui atau VPN seperti Tailscale, atau ubah di host.',
   'This device needs the Change settings permission on this host to change accounts, keys, connectors, MCP servers and plugins.':
     'Perangkat ini memerlukan izin Ubah pengaturan di host ini untuk mengubah akun, kunci, konektor, server MCP, dan plugin.',
   'Only the names are shown here.': 'Hanya nama yang ditampilkan di sini.',
@@ -9067,12 +9069,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Sekali sehari, mengirim opsi dan fitur yang dipakai, berupa hitungan dan pilihan, untuk membantu mengembangkan Ramu. Tidak pernah nama, path, prompt, kode, atau akunmu.',
   'Once a day, this phone sends its appearance, text size, language and number of hosts. Never names, addresses, messages or your account.':
     'Sekali sehari, ponsel ini mengirim tampilan, ukuran teks, bahasa, dan jumlah host-nya. Tidak pernah nama, alamat, pesan, atau akunmu.',
-  'Devices that connect from anywhere use an encrypted HTTPS link.':
-    'Perangkat yang terhubung dari mana saja memakai tautan HTTPS terenkripsi.',
-  'Devices that connect directly on your network aren’t encrypted. Use that on a VPN or a network you trust.':
-    'Perangkat yang terhubung langsung di jaringanmu tidak terenkripsi. Gunakan itu di VPN atau jaringan yang kamu percaya.',
-  'Devices that connect from anywhere use an encrypted HTTPS link. Devices on your network can also connect directly, and Ramu does not encrypt that: anyone on the network could read what they send. Use it on a VPN or a network you trust. Devices still need a pairing code.':
-    'Perangkat yang terhubung dari mana saja memakai tautan HTTPS terenkripsi. Perangkat di jaringanmu juga bisa terhubung langsung, dan Ramu tidak mengenkripsinya: siapa pun di jaringan itu bisa membaca yang dikirim. Gunakan di VPN atau jaringan yang kamu percaya. Perangkat tetap perlu kode pairing.',
+  'Ramu’s apps connect encrypted end to end, on your network and from anywhere.':
+    'Aplikasi Ramu tersambung dengan enkripsi ujung ke ujung, di jaringanmu dan dari mana saja.',
   'Ramu can save {0}': 'Ramu dapat menyimpan {0}',
   'Saved, then undone': 'Disimpan, lalu dibatalkan',
   'What it wrote': 'Yang ditulisnya',
@@ -10702,6 +10700,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Used {0} tools': '{0} alat dipakai',
   'Catching up on messages…': 'Memuat pesan terbaru…',
   'Catching up on threads…': 'Memuat thread terbaru…',
+  'Catching up on chats and threads…': 'Memuat chat dan thread terbaru…',
   'On main': 'Di main',
   'Not yet': 'Belum',
   'Approve with suggestions': 'Setujui dengan saran',
@@ -12105,12 +12104,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Updates on {0}': 'Pembaruan di {0}',
   '{0} didn’t accept a change to {1}, so it was dropped: {2}':
     '{0} tidak menerima perubahan pada {1}, jadi perubahan itu dibuang: {2}',
-  'Require end-to-end encryption from outside': 'Wajibkan enkripsi ujung ke ujung dari luar',
-  'Refuses phones, computers and browsers that connect from outside your network without it, such as apps not updated yet. A browser can’t be encrypted end to end, so it only works on your network.':
-    'Menolak ponsel, komputer, dan browser yang tersambung dari luar jaringanmu tanpanya, misalnya aplikasi yang belum diperbarui. Browser tidak bisa dienkripsi ujung ke ujung, jadi hanya bisa dipakai di jaringanmu.',
   'Encrypted end to end': 'Terenkripsi ujung ke ujung',
-  'Connect once on your network, or pair again, to encrypt this connection end to end.':
-    'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
+  'Update Ramu on that host, then connect once on its network, or pair again, to encrypt this connection end to end.':
+    'Perbarui Ramu di host itu, lalu sambungkan sekali di jaringannya, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
   Scratchpad: 'Scratchpad',
   Scratchpads: 'Scratchpad',
   'Scratchpad actions': 'Tindakan scratchpad',

@@ -5,6 +5,7 @@ import { SvgXml } from 'react-native-svg'
 import QRCode from 'qrcode'
 import { ChevronDown, Link2 } from '../icons'
 import { osLine } from '@ramu/shared/deviceOs'
+import { deviceRefusalText } from '@ramu/shared/deviceChanges'
 import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
 import { countdown, defaultPairUrl, pairBrowserLink, pairQrText } from '@ramu/shared/pairingOffer'
 import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
@@ -298,6 +299,11 @@ function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; on
         <T size={font.caption} tone="text2" numberOfLines={2}>
           {detail}
         </T>
+        {device.refused ? (
+          <T size={font.caption} tone="need">
+            {say(deviceRefusalText(device.refused), { 0: device.name })}
+          </T>
+        ) : null}
       </View>
       <ChevronDown size={16} color={c.text2} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
     </Row>
