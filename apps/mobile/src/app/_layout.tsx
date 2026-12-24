@@ -3,6 +3,7 @@ import { SettingQueue } from '../components/SettingQueue'
 import { PhoneThemeSync } from '../components/PhoneThemeSync'
 import { ComputerUseProvider } from '../runtime/computerUse'
 import { LiveActivityMonitor } from '../components/LiveActivityMonitor'
+import { Alerts } from '../components/Alerts'
 import { StartupScreen } from '../components/StartupScreen'
 import { PushRouting } from '../components/PushRouting'
 import { NoticeBanner } from '../components/NoticeBanner'
@@ -213,6 +214,7 @@ export default function RootLayout() {
                 <NeedsYouWaitingProvider>
                   <ComputerUseProvider>
                     <Navigator />
+                    <Alerts />
                   </ComputerUseProvider>
                 </NeedsYouWaitingProvider>
               </BackgroundWorkProvider>

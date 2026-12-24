@@ -367,19 +367,23 @@ export function saveLastPlace(path: string) {
   }
 }
 
-/** A separate, bounded content cache; never rewrites account/draft storage. */
+const inMemory = new Map<string, string>()
+/**
+ * A separate, bounded content cache; never rewrites account/draft storage. A browser may be someone else's computer, so
+ * there it lasts only as long as the page.
+ */
 export const contentStorage = {
   getItem(key: string): string | null {
     try {
       return Platform.OS === 'web'
-        ? localStorage.getItem(key)
+        ? (inMemory.get(key) ?? null)
         : new File(/\.states$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).textSync()
     } catch {
       return null
     }
   },
   setItem(key: string, value: string) {
-    if (Platform.OS === 'web') localStorage.setItem(key, value)
+    if (Platform.OS === 'web') inMemory.set(key, value)
     else new File(/\.states$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).writeSync(value)
   },
 }

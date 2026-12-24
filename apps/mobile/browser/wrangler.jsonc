@@ -1,7 +1,7 @@
 {
   // app.getramu.dev: Ramu in a browser, the build in ../dist/browser served as static files. It has no Worker script, no
   // storage and no logs of its own, so there is nothing here that could hold a person's data.
-  // Deploy with `pnpm --filter @ramu/mobile deploy:browser`.
+  // Deploy with `build:browser` and then `publish:browser` of @ramu/mobile.
   "name": "ramu-app",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,

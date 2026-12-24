@@ -21,7 +21,7 @@
     "android": "expo run:android",
     "web": "expo start --web",
     "build:browser": "node scripts/build-browser.mjs",
-    "deploy:browser": "pnpm build:browser && npx --yes wrangler@4.162.0 deploy --config browser/wrangler.jsonc",
+    "publish:browser": "npx --yes wrangler@4.162.0 deploy --config browser/wrangler.jsonc",
     "export:ios": "expo export --platform ios --output-dir dist/ios",
     "typecheck": "node ../../packages/shared/scripts/rpcResults.ts && tsc -p tsconfig.json --noEmit",
     "test": "node ../../scripts/node-test.mjs node --test --test-timeout=60000 test/*.test.mjs",

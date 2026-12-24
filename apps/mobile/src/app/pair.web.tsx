@@ -15,25 +15,32 @@ import { onPairLink, takePairLink } from '../runtime/pairLink'
 import { browserReaches, savedHostFor } from '../runtime/browserPairing'
 import { pairProblem, pairedName, unreachable, type PairProblem } from '../runtime/pairingModel'
 
-type Step =
-  { kind: 'idle' } | { kind: 'pairing'; host: string } | { kind: 'asking'; host: string; number: string | null }
+type Offer = PairInput & { code: string; key: string }
+
+function readPairLink(link: string): PairInput | 'expired' | 'invalid' {
+  try {
+    return parsePairInput(link)
+  } catch (error) {
+    return error instanceof Error && /expired/i.test(error.message) ? 'expired' : 'invalid'
+  }
+}
 
 /**
  * Pairing in a browser. A link from the host fills it in and one tap pairs: never without the tap, since any page could
- * open a link to someone else's host. A link with no code, or a typed address, asks the host instead, where a person
- * allows it once both screens show the same number. Only then is the host's key known without trusting the tunnel.
+ * open a link to someone else's host. The link has to carry the host's key, which the page can trust from nowhere else:
+ * a host's bare address only says which host to get a link from.
  */
 export default function PairInBrowser() {
-  const { pair, pairByRequest, computers, select, ready } = useStore()
+  const { pair, computers, select, ready } = useStore()
   const router = useRouter()
   const t = useT()
   const say = useSay()
-  const [offer, setOffer] = useState<PairInput | null>(null)
+  const [offer, setOffer] = useState<Offer | null>(null)
+  /** The host whose bare address was opened. */
+  const [host, setHost] = useState('')
   const [text, setText] = useState('')
-  const [step, setStep] = useState<Step>({ kind: 'idle' })
+  const [pairing, setPairing] = useState(false)
   const [problem, setProblem] = useState<PairProblem | null>(null)
-  const asking = useRef<AbortController | null>(null)
-  useEffect(() => () => asking.current?.abort(), [])
 
   const open = useCallback(
     (id: string) => {
@@ -44,22 +51,23 @@ export default function PairInBrowser() {
   )
   const readLink = useCallback(
     (link: string) => {
-      setProblem(null)
-      try {
-        const next = parsePairInput(link)
-        const saved = savedHostFor(next, computers)
-        if (saved) return open(saved.id)
-        if (!browserReaches(next.url, location.protocol)) {
-          return setProblem({
-            kind: 'other',
-            detail: say('A browser needs an address that starts with https://. Turn on Ramu Link on the computer.'),
-          })
-        }
-        setOffer(next)
-      } catch (error) {
+      const next = readPairLink(link)
+      if (typeof next === 'string') {
         setOffer(null)
-        setProblem({ kind: error instanceof Error && /expired/i.test(error.message) ? 'expired' : 'invalid' })
+        return setProblem({ kind: next })
       }
+      const saved = savedHostFor(next, computers)
+      if (saved) return open(saved.id)
+      if (!browserReaches(next.url, location.protocol))
+        return setProblem({
+          kind: 'other',
+          detail: say('A browser needs an address that starts with https://. Turn on Ramu Link on the computer.'),
+        })
+      const { code, key } = next
+      setProblem(null)
+      setOffer(code && key ? { ...next, code, key } : null)
+      setHost(code && key ? '' : pairedName(next))
+      setText('')
     },
     [computers, open, say],
   )
@@ -78,51 +86,24 @@ export default function PairInBrowser() {
   useEffect(() => {
     if (!ready) return
     if (!computers.length) waiting.current = true
-    else if (waiting.current && step.kind === 'idle' && !offer) router.replace('/')
-  }, [ready, computers.length, step.kind, offer, router])
+    else if (waiting.current && !pairing && !offer) router.replace('/')
+  }, [ready, computers.length, pairing, offer, router])
 
-  const attempt = async (work: () => Promise<unknown>, host: string) => {
+  const accept = async (from: Offer) => {
     setProblem(null)
-    const controller = asking.current
-    const failed = await work().then(
+    setPairing(true)
+    const failed = await pairAtFirstReachable(
+      [from.url, ...(from.alternates ?? []).filter((url) => browserReaches(url, location.protocol))],
+      (url) => pair(from.name?.trim() ?? '', url, from.code, from.key),
+      unreachable,
+    ).then(
       () => null,
       (error: unknown) => pairProblem(error),
     )
-    if (controller?.signal.aborted) return
-    setStep({ kind: 'idle' })
+    setPairing(false)
     if (failed) return setProblem(failed)
-    showToast(fill(t.pairedWith, host))
+    showToast(fill(t.pairedWith, pairedName(from)))
     router.replace('/')
-  }
-  const pairWithCode = (from: PairInput & { code: string; key: string }) => {
-    const host = pairedName(from)
-    asking.current = null
-    setStep({ kind: 'pairing', host })
-    void attempt(
-      () =>
-        pairAtFirstReachable(
-          [from.url, ...(from.alternates ?? []).filter((url) => browserReaches(url, location.protocol))],
-          (url) => pair(from.name?.trim() ?? '', url, from.code, from.key),
-          unreachable,
-        ),
-      host,
-    )
-  }
-  const ask = (from: PairInput) => {
-    const host = pairedName(from)
-    const controller = new AbortController()
-    asking.current = controller
-    setStep({ kind: 'asking', host, number: null })
-    void attempt(
-      () =>
-        pairByRequest(
-          from.name?.trim() ?? '',
-          from.url,
-          (number) => setStep({ kind: 'asking', host, number }),
-          controller.signal,
-        ),
-      host,
-    )
   }
   const words: Record<PairProblem['kind'], [string, string]> = {
     expired: [t.pairProblemExpired, say('Copy a new browser link on the computer and open it here.')],
@@ -145,36 +126,10 @@ export default function PairInBrowser() {
               {problem.kind === 'other' && problem.detail ? problem.detail : words[problem.kind][1]}
             </Notice>
           ) : null}
-          {step.kind === 'asking' ? (
-            <Card style={{ padding: space.l, gap: space.m, alignItems: 'center' }}>
-              {step.number ? (
-                <>
-                  <T tone="text2" style={{ textAlign: 'center' }}>
-                    {say('Allow this browser on {0} if it shows this number', { 0: step.host })}
-                  </T>
-                  <T
-                    accessibilityLiveRegion="polite"
-                    weight="600"
-                    style={{ fontSize: font.largeTitle, letterSpacing: 4, fontVariant: ['tabular-nums'] }}
-                  >
-                    {step.number}
-                  </T>
-                </>
-              ) : (
-                <T tone="text2">{fill(t.pairAsking, step.host)}</T>
-              )}
-              <GlassButton
-                title={t.cancel}
-                onPress={() => {
-                  asking.current?.abort()
-                  setStep({ kind: 'idle' })
-                }}
-              />
-            </Card>
-          ) : step.kind === 'pairing' ? (
+          {offer && pairing ? (
             <View accessibilityLiveRegion="polite" style={{ alignItems: 'center', gap: space.m, padding: space.xl }}>
               <Spinner />
-              <T weight="600">{fill(t.pairPairingWith, step.host)}</T>
+              <T weight="600">{fill(t.pairPairingWith, pairedName(offer))}</T>
             </View>
           ) : offer ? (
             <Card style={{ padding: space.l, gap: space.m }}>
@@ -188,30 +143,23 @@ export default function PairInBrowser() {
                 </View>
               </View>
               <T size={font.control} tone="text2">
-                {offer.code && offer.key
-                  ? say('Pair only if this is your computer. This browser then stays paired until you remove it.')
-                  : say(
-                      'On the computer, open Connect a device in Ramu and keep it open. It asks you to allow this browser.',
-                    )}
+                {say('Pair only if this is your computer. This browser then stays paired until you remove it.')}
               </T>
-              <GlassButton
-                primary
-                title={offer.code && offer.key ? t.pairAction : say('Ask {0}', { 0: pairedName(offer) })}
-                onPress={() =>
-                  offer.code && offer.key ? pairWithCode({ ...offer, code: offer.code, key: offer.key }) : ask(offer)
-                }
-              />
+              <GlassButton primary title={t.pairAction} onPress={() => void accept(offer)} />
               <GlassButton title={say('Use another link')} onPress={() => setOffer(null)} />
             </Card>
           ) : (
             <>
+              {host ? <T weight="600">{say('This browser is not paired with {0} yet.', { 0: host })}</T> : null}
               <T tone="text2">
-                {say('On the computer, open Connect a device in Ramu, copy the browser link and open it here.')}
+                {say(
+                  'On the computer, open Connect a device in Ramu. Copy the browser link and open it here, or scan the code with a phone and choose Use Ramu in this browser.',
+                )}
               </T>
               <TextField
                 value={text}
-                label={say('Browser link or address')}
-                accessibilityLabel={say('Browser link or address')}
+                label={say('Browser link')}
+                accessibilityLabel={say('Browser link')}
                 onChangeText={setText}
                 onSubmitEditing={() => text.trim() && readLink(text.trim())}
                 placeholder="https://"

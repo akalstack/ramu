@@ -232,7 +232,7 @@ for (const name of browsers)
 
     test('opening the host’s own address leads to the page, naming the host', async () => {
       const tab = await open(hostUrl)
-      await text(tab, 'localhost')
+      await text(tab, 'This browser is not paired with localhost yet.')
       assert.equal(new URL(tab.url()).origin, pageUrl)
       assert.equal(new URL(tab.url()).hash, '', 'the address bar and history keep nothing of the link')
       await tab.close()
@@ -396,28 +396,31 @@ for (const name of browsers)
       await window.close()
     })
 
-    test('with no code it asks, and pairs once the number is allowed on the host', async () => {
-      const window = await browser.newContext({ ignoreHTTPSErrors: true })
-      await offer()
-      const tab = await open(hostUrl, window)
-      await tab.getByRole('button', { name: /^Ask/ }).click({ timeout: 15_000 })
-      const number = tab.getByText(/^\d{3} \d{3}$/)
-      await number.waitFor({ timeout: 15_000 })
-      await cli('pair', '--approve', await number.innerText())
-      await connected(tab)
-      await window.close()
-    })
-
     test('a host paired or removed in one tab is there or gone in the other', async () => {
       const window = await browser.newContext({ ignoreHTTPSErrors: true })
       const idle = await open(pageUrl, window)
-      await text(idle, 'Browser link or address')
+      await text(idle, 'Browser link')
       const tab = await pairWith((await offer()).browserLink, window)
       await connected(idle)
-      await tab.evaluate(() => {
-        for (const key of Object.keys(localStorage)) if (key.startsWith('ramu.token.')) localStorage.removeItem(key)
-      })
-      await idle.waitForFunction(() => !/Start a chat/.test(document.body.innerText), null, { timeout: 10_000 })
+      await tab.goto(`${pageUrl}/settings/remote`)
+      await tab.getByText(/^Forget /).click({ timeout: 15_000 })
+      const question = tab.getByRole('alertdialog')
+      await question.getByRole('button', { name: 'Cancel' }).click()
+      await tab.getByText(/^Forget /).click()
+      await question.getByRole('button', { name: 'Forget' }).click()
+      await text(tab, 'Pair a computer')
+      await text(idle, 'No host paired')
+      const left = await tab.evaluate(async () => [
+        ...Object.keys(localStorage).filter((key) => /token|Key/.test(key)),
+        ...(await new Promise((done) => {
+          const opening = indexedDB.open('ramu-keys')
+          opening.onsuccess = () => {
+            const all = opening.result.transaction('keys').objectStore('keys').getAllKeys()
+            all.onsuccess = () => done(all.result)
+          }
+        })),
+      ])
+      assert.deepEqual(left, [], 'no token and no key stays behind')
       await window.close()
     })
 

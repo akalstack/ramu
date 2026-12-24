@@ -188,9 +188,9 @@ Without the app, open your computer from any browser at `https://app.getramu.dev
 1. On the computer, open **Connect a device** and choose **Copy browser link** (`ramu pair` prints it too).
 2. Open the link in the browser and choose **Pair**.
 
-You can also open the host's own address: it leads to the page, which asks the computer to let this browser in. Keep **Connect a device** open there, and allow it when both show the same six-digit number.
+On a phone, scan the code under **Connect a device** and choose **Use Ramu in this browser**. Once paired, open `https://app.getramu.dev`, or the host's own address, which leads there. Paste a pairing link only when the address bar shows `app.getramu.dev`.
 
-The browser stays paired after a reload and is listed with your devices, such as **Safari on iOS**; remove it there or on the page. In a private window the pairing ends with the window. Notifications, dictation, live video of the computer's screen, the Ramu account and reading threads offline need an app. After an update, reloading the page brings the new version. [What it protects and what you trust](../security-model.md#ramu-in-a-browser).
+The browser stays paired after a reload and is listed with your devices, such as **Safari on iOS**; remove it there, or choose **Forget** on the page to delete what the browser keeps. In a private window the pairing ends with the window. Notifications, dictation, live video of the computer's screen, the Ramu account and reading threads offline need an app. After an update, reloading the page brings the new version. [What it protects and what you trust](../security-model.md#ramu-in-a-browser).
 
 #### Publish the page yourself
 

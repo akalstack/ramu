@@ -511,7 +511,6 @@ const remoteAccess = new RemoteAccess({
       : []),
   ],
   browserOrigins: config.browserOrigins,
-  pairingOffered: () => pairingOpen(),
 })
 const presence = new HostPresence(join(userData, 'presence.json'), (id) => devices.presenceKey(id))
 const stopPresenceNetwork = runtimeNetwork.subscribe(() => {

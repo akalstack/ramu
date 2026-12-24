@@ -17,6 +17,8 @@ jobs:
   publish:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Reviewers can be required for it in the repository's settings.
+    environment: browser-page
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,14 +28,19 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
-      - name: Build and publish
-        # Only this step gets the token, after everything is installed.
+      - name: Require the tag to be a release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: node scripts/release/release.mjs verify "$RELEASE_TAG"
+      - run: pnpm --filter @ramu/mobile build:browser
+      - name: Publish
+        # Only this step gets the token: nothing that builds the page can read it.
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::Save CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the repository secrets first."; exit 1; fi
-          pnpm --filter @ramu/mobile run deploy:browser
+          pnpm --filter @ramu/mobile run publish:browser
       - name: Check what it serves
         # A new address takes a moment to get its certificate.
         run: |

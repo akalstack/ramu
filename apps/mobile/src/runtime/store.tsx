@@ -1843,9 +1843,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   ): Promise<string> {
     // The host's own id says which computer this is, so pairing it again at a new address keeps its entry (and the
     // drafts, unread state and queued messages keyed to it). The address decides only for a host without an id.
-    const known =
+    const saved =
       (typeof result.hostId === 'string' ? ref.current.computers.find((c) => c.hostId === result.hostId) : undefined) ??
       ref.current.computers.find((c) => c.address === url)
+    // The id is not a secret and an address can be answered by whoever carries it. A host with another key is therefore
+    // a new entry, and never gets the drafts and queued messages meant for the one saved here.
+    const known = saved?.sealKey && result.sealKey && saved.sealKey !== result.sealKey ? undefined : saved
     const id = known?.id ?? uid()
     // A browser reaches a host only from outside its network, so it never speaks to one it cannot seal to.
     if (Platform.OS === 'web' && !result.sealKey)
