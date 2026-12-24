@@ -139,7 +139,8 @@ export function AppSidebar({
           <Search size={15} strokeWidth={1.6} />
         </TitleButton>
       </div>
-      <div className="flex-none px-2">
+      {/* The same 4px under New as above it, so its fill never touches the rows that scroll away below. */}
+      <div className="flex-none px-2 pb-1">
         <Row
           height="nav"
           className={cn(ROW_CLASS, 'sidebar-new-thread')}
@@ -156,18 +157,19 @@ export function AppSidebar({
         />
       </div>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* The hairline under the pinned New row shows only once rows have slid under it; it takes no space. */}
+        {/* Rows fade out below the pinned New row once they scroll; it takes no space. It stays under the lines that
+            stick to the top of the list (z-5 and up), which have a background of their own. */}
         <div
           aria-hidden
           data-scrolled={scrolled || undefined}
-          className="sidebar-scroll-divider pointer-events-none absolute inset-x-0 top-0 z-50 h-px bg-(--line) opacity-0 transition-opacity duration-150 data-[scrolled]:opacity-100"
+          className="sidebar-scroll-fade pointer-events-none absolute inset-x-0 top-0 z-4 h-4 bg-linear-to-b from-(--sidebar) to-transparent opacity-0 transition-opacity duration-150 data-[scrolled]:opacity-100"
         />
         <OverlayScrollArea
           // The scrollbar floats over the edge here, so the right inset equals the left one and rows reach it.
           className="min-h-0 min-w-0 flex-1 [&[data-has-overflow-y]_>_[data-slot='scroll-area-viewport']]:pr-0!"
           viewportProps={{ onScroll: (event) => setScrolled(event.currentTarget.scrollTop > 0) }}
         >
-          <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">
+          <div className="flex flex-col gap-0.5 px-2 pb-4">
             {places}
             {threads}
           </div>
@@ -234,7 +236,9 @@ export function TitleNav({
 const TITLE_BUTTON_CLASS =
   'size-(--action-size) flex-none justify-center border-transparent bg-transparent p-0 text-muted-foreground [-webkit-app-region:no-drag] hover:bg-hover hover:text-foreground'
 
-const ROW_CLASS = 'hover:bg-(--row-hover)'
+/** Keyboard focus draws its edge inside the row, so the list's top never cuts it. */
+const ROW_CLASS =
+  'hover:bg-(--row-hover) focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-(--line-strong) focus-visible:outline-solid'
 
 /** A place steps back behind the threads at work until it is pointed at or on screen. */
 const PLACE_TEXT = '[&:not(:hover,:focus-visible)_.row-title]:text-(--text-2)'
@@ -329,7 +333,8 @@ function MorePlaces({
       }
       items={items}
       className={cn(
-        'sidebar-more relative isolate flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-(--text-2) hover:bg-(--row-hover) hover:text-foreground',
+        'sidebar-more relative isolate flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-(--text-2) hover:text-foreground',
+        ROW_CLASS,
         active && 'text-foreground hover:bg-transparent',
       )}
     />

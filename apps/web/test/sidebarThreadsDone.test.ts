@@ -62,7 +62,7 @@ vi.mock('../src/i18n', async (original) => ({
   useLanguage: () => 'en',
 }))
 vi.mock('../src/Menu', () => ({ Menu: () => null }))
-vi.mock('@/components/search-field', () => ({ SearchField: () => null }))
+vi.mock('@/components/search-field', () => ({ LIST_FILTER_INPUT: '', SearchField: () => null }))
 
 const { SidebarThreads } = await import('../src/navigation/SidebarThreads')
 

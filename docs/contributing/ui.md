@@ -104,7 +104,7 @@ Fields line up with the buttons beside them: a 32px field sits next to an `lg` o
 | `Input` (`desktop-input.tsx`) | `default` 32px in forms, dialogs and settings. `sm` 28px in toolbars and filter rows. `inline` for renaming inside a row. 10px sides, `--field` fill, no outline, the 8px corner, control text, placeholder in `--text-3`. |
 | `Textarea` (`desktop-input.tsx`) | The same field, at least 64px tall, with 8px above and below. Mark a caller's own minimum height important (`min-h-20!`): the page reset clears a plain one. |
 | Focus, error, disabled | Focus draws the neutral `--line-2` edge with no glow. `aria-invalid` draws the `--bad` edge. Disabled fades to 40%. |
-| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the toolbar controls' fill and height; both sizes keep the fields' corner. The filter above a sidebar or file list has no fill until it is pointed at or focused. |
+| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the toolbar controls' fill and height; both sizes keep the fields' corner. The filter above a sidebar or file list takes `LIST_FILTER_INPUT`, a quieter fill. The sidebar's takes a navigation row's height and corner. A field's fill and the filter button beside it always show, never only on hover. |
 | `Dropdown`, `Combobox` | The field's fill and corner. The trigger is 32px in a form and 28px in a toolbar or Settings row. |
 | Menu items | At least 28px, 4px by 8px padding, 8px gap, control text, 14px muted icons, shortcuts in caption `--text-3`, 4px separators. A destructive item uses `text-bad`. |
 | `Checkbox` (`desktop-checkbox.tsx`) | 16px, a 4px corner, the primary fill when checked. |
@@ -169,7 +169,7 @@ Every visible string goes through `t()` with an Indonesian translation ([Localiz
 
 ## Navigation
 
-The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. The sidebar stays the same whatever place is open. A place with a list of its own draws it on its page under `PageHeader`, beside the content (`components/list-detail.tsx`; Customize's sections in `connectors/CustomizePage.tsx`), and gives the column up when the page is narrow. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
+The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. Only its header and New stay in place while the list scrolls: 4px above and below New, and rows fade out under it instead of meeting a line. The sidebar stays the same whatever place is open. A place with a list of its own draws it on its page under `PageHeader`, beside the content (`components/list-detail.tsx`; Customize's sections in `connectors/CustomizePage.tsx`), and gives the column up when the page is narrow. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
 
 ## Command palette
 

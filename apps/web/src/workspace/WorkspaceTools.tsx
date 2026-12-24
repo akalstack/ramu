@@ -1,5 +1,5 @@
 import { Button } from '@/components/desktop-button'
-import { SearchField } from '@/components/search-field'
+import { LIST_FILTER_INPUT, SearchField } from '@/components/search-field'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ArrowLeft } from '@/icons'
 import { fuzzy } from '@ramu/shared/fuzzy'
@@ -89,7 +89,7 @@ export function FileColumn({
             onChange={(text) => setFilter({ key, text })}
             label={t('Filter files')}
             placeholder={t('Filter files…')}
-            inputClassName="bg-transparent! hover:bg-(--row-hover)! focus:bg-fill!"
+            inputClassName={LIST_FILTER_INPUT}
           />
         )}
       </header>
