@@ -190,6 +190,47 @@ esac
   })
 })
 
+/** Whether this computer has GnuPG, which a PGP author's plugin needs. */
+const havePgp = (() => {
+  try {
+    execFileSync('gpg', ['--version'], { stdio: 'ignore' })
+    return process.platform !== 'win32'
+  } catch {
+    return false
+  }
+})()
+
+describe.runIf(havePgp)('a commit signed with PGP', () => {
+  it('passes for its author’s key alone, in a folder too deep for an agent’s socket', async () => {
+    const home = mkdtempSync('/tmp/ramu-gpg-')
+    const gpgEnv = { ...env, GNUPGHOME: home }
+    const gpg = (...args: string[]) => execFileSync('gpg', ['--batch', '--quiet', ...args], { env: gpgEnv }).toString()
+    try {
+      for (const name of ['author', 'other'])
+        gpg('--passphrase', '', '--quick-gen-key', `${name}@example.com`, 'ed25519', 'sign', 'never')
+      const dir = join(root, 'deep'.repeat(20), 'pgp')
+      mkdirSync(dir, { recursive: true })
+      run(dir, 'init', '--quiet')
+      const config = ['user.name=Test', 'user.email=author@example.com', 'user.signingkey=author@example.com']
+      execFileSync(
+        'git',
+        [...config.flatMap((entry) => ['-c', entry]), 'commit', '--quiet', '--allow-empty', '-S', '-m', 'x'],
+        { cwd: dir, env: gpgEnv },
+      )
+      const commit = run(dir, 'rev-parse', 'HEAD')
+      const armored = (name: string) => signingKey(gpg('--armor', '--export', `${name}@example.com`))
+      // Settings the person may have for their own commits.
+      run(dir, 'config', 'gpg.program', '/nonexistent')
+      run(dir, 'config', 'gpg.minTrustLevel', 'ultimate')
+      expect(await verifyCommit(dir, commit, armored('author'))).toBe(true)
+      expect(await verifyCommit(dir, commit, armored('other'))).toBe(false)
+    } finally {
+      execFileSync('gpgconf', ['--kill', 'all'], { env: gpgEnv })
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('the plugin index and its keys', () => {
   let count = 0
   /** An index repository whose commits are signed by the key given each time. */
@@ -285,6 +326,18 @@ describe('the plugin index and its keys', () => {
     await expect(open.read({ fresh: true })).rejects.toThrow(/not signed by Akalstack/)
     expect(open.cached()).toBeNull()
     expect(reader.saved()).toHaveLength(1)
+  })
+
+  it('drops what a retired key signed even when a later list cannot be used', async () => {
+    const index = repository()
+    index.commit(online)
+    const reader = host().open(index.dir)
+    await reader.read()
+    index.list(2, signed(rotated(), offline))
+    index.list(3, signed({ ...rotated(), version: 3, format: 2 }, offline))
+    index.commit(next)
+    await expect(reader.read({ fresh: true })).rejects.toThrow(/Update Ramu/)
+    expect(reader.cached()).toBeNull()
   })
 
   it('goes on with the keys it has when a list is not properly signed', async () => {

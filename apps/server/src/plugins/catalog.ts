@@ -84,14 +84,20 @@ export class PluginIndex {
     try {
       // The lists come before the commit's own check, since the commit may be signed by a key they bring. Each one
       // proves itself, and is read from Git rather than the checkout, which may convert line ends.
-      const changed = await this.options.keys.follow(async (path, limit) => {
-        const object = `${fetched.commit}:${path}`
-        const size = await run(fetched.dir, ['cat-file', '-s', object]).catch(() => null)
-        if (size === null || Number(size) > limit) return null
-        return run(fetched.dir, ['cat-file', 'blob', object]).catch(() => null)
-      })
+      const before = this.options.keys.version
+      try {
+        await this.options.keys.follow(async (path, limit) => {
+          const object = `${fetched.commit}:${path}`
+          const size = await run(fetched.dir, ['cat-file', '-s', object]).catch(() => null)
+          if (size === null || Number(size) > limit) return null
+          return run(fetched.dir, ['cat-file', 'blob', object]).catch(() => null)
+        })
+      } catch (error) {
+        this.snapshot = null
+        throw error
+      }
       // What was read before may be signed by a key that is now retired.
-      if (changed) this.snapshot = null
+      if (this.options.keys.version !== before) this.snapshot = null
       const signers = this.options.keys.signers()
       if (!signers.length) throw new Error(UNKNOWN_INDEX_KEYS)
       let signed = false

@@ -2,6 +2,7 @@
 // and never runs hooks or submodules. When an index names the author's signing key, the pinned commit must be signed
 // by that key alone, checked with `git verify-commit` against a keyring or allowed-signers file holding only it.
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { signingKeyKind } from '@ramu/shared/plugins'
 import { git } from '../workspace/git'
@@ -91,13 +92,17 @@ export function signerName(key: SigningKey, fallback: string): string {
 
 /**
  * Git checks a commit with the program for the kind of signature it carries, whatever key was asked about: a PGP
- * signature would be judged by the keyring of the person running Ramu, and an SSH one by their allowed signers. The
- * programs for every other kind are therefore ones that don't exist, so only `key`'s kind can pass.
+ * signature would be judged by the keyring of the person running Ramu, and an SSH one by their allowed signers. So
+ * every other kind gets a program that doesn't exist, and `key`'s own kind the standard one rather than one the person
+ * configured, which may look at keys of theirs.
  */
 const only = (kind: SigningKey['kind'], none: string): string[] =>
-  [...(kind === 'ssh' ? ['gpg.program', 'gpg.openpgp.program'] : ['gpg.ssh.program']), 'gpg.x509.program'].flatMap(
-    (name) => ['-c', `${name}=${none}`],
-  )
+  [
+    ...['gpg.program', 'gpg.openpgp.program'].map((name) => `${name}=${kind === 'gpg' ? 'gpg' : none}`),
+    `gpg.ssh.program=${kind === 'ssh' ? 'ssh-keygen' : none}`,
+    `gpg.x509.program=${none}`,
+    'gpg.minTrustLevel=undefined',
+  ].flatMap((setting) => ['-c', setting])
 
 /** Whether `commit` in `repo` is signed by `key` and no other. */
 export async function verifyCommit(
@@ -106,7 +111,8 @@ export async function verifyCommit(
   key: SigningKey,
   run: typeof git = git,
 ): Promise<boolean> {
-  const home = await mkdtemp(join(repo, '.git', 'verify-'))
+  // Not beside the clone: GnuPG refuses a home whose path is too long for its sockets, as plugin folders on a Mac are.
+  const home = await mkdtemp(join(tmpdir(), 'ramu-verify-'))
   const none = join(home, 'no-program')
   try {
     if (key.kind === 'ssh') {
@@ -116,11 +122,14 @@ export async function verifyCommit(
       return true
     }
     const env = { GNUPGHOME: home }
-    await run(repo, ['-c', 'gpg.program=gpg', 'status'], { env })
     const { execFile } = await import('node:child_process')
     await new Promise<void>((resolve, reject) => {
-      const child = execFile('gpg', ['--batch', '--import'], { env: { ...process.env, ...env } }, (error) =>
-        error ? reject(error) : resolve(),
+      // Importing a public key needs no agent, and one started here would outlive the check.
+      const child = execFile(
+        'gpg',
+        ['--batch', '--no-autostart', '--import'],
+        { env: { ...process.env, ...env } },
+        (error) => (error ? reject(error) : resolve()),
       )
       child.stdin?.end(key.key)
     })

@@ -245,19 +245,21 @@ export class IndexKeys {
     }
   }
 
+  get version(): number {
+    return this.list.version
+  }
+
   /** The SSH public key lines that may sign the index. */
   signers(): string[] {
     return this.list.keys.filter((key) => key.uses.includes('index')).map((key) => `${key.algorithm} ${key.key}`)
   }
 
   /** Takes in newer lists. Each is saved at once: a retired key stays retired even when the rest of the read fails. */
-  async follow(read: ReadIndexFile): Promise<boolean> {
-    const before = this.list.version
+  async follow(read: ReadIndexFile): Promise<void> {
     await followKeyLists(this.list, read, (entry, list) => {
       this.list = list
       this.accepted.push(entry)
       this.save(this.accepted)
     })
-    return this.list.version !== before
   }
 }

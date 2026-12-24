@@ -1,8 +1,11 @@
-// Checks the key lists of a plugin index checkout the way installed copies do, before they are pushed: from the list
-// built into this version of Ramu through keys/2.json, keys/3.json and so on. Reads public keys and signatures only.
+// Checks the newest commit of a plugin index checkout the way installed copies do, before it is pushed: follows its key
+// lists from the one built into this version of Ramu (keys/2.json, keys/3.json and so on), then checks the commit's
+// signature. Reads public keys and signatures only.
 //
 // Usage: node scripts/release/index-keys.mjs <index folder>
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BUILT_IN_INDEX_KEYS, followKeyLists, readKeyList } from '../../apps/server/src/plugins/indexKeys.ts'
 
@@ -17,11 +20,16 @@ const show = (list) => {
 }
 const start = readKeyList(BUILT_IN_INDEX_KEYS)
 show(start)
+// From the commit, as installed copies read it: the files on disk may have other line ends.
+const git = (...args) =>
+  execFileSync('git', ['-C', folder, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 const read = async (path, limit) => {
-  const file = join(folder, path)
-  if (!existsSync(file)) return null
-  const text = readFileSync(file, 'utf8')
-  return Buffer.byteLength(text) > limit ? null : text
+  try {
+    const text = git('cat-file', 'blob', `HEAD:${path}`)
+    return Buffer.byteLength(text) > limit ? null : text
+  } catch {
+    return null
+  }
 }
 let last
 try {
@@ -30,9 +38,9 @@ try {
   console.error(`A list is signed but can't be used: ${error.cause?.message ?? 'its version is not the next one.'}`)
   process.exit(1)
 }
-const versions = existsSync(join(folder, 'keys'))
-  ? readdirSync(join(folder, 'keys')).flatMap((name) => /^(\d+)\.json$/.exec(name)?.[1] ?? [])
-  : []
+const versions = git('ls-tree', '--name-only', 'HEAD', 'keys/')
+  .split('\n')
+  .flatMap((name) => /^keys\/(\d+)\.json$/.exec(name)?.[1] ?? [])
 const unread = versions.map(Number).filter((version) => version > last.version)
 if (unread.length) {
   console.error(
@@ -45,4 +53,18 @@ for (const use of ['index', 'keys'])
     console.error(`This version of Ramu knows no key in list ${last.version} that signs: ${use}`)
     process.exit(1)
   }
-console.log(`Installed copies of this version end at list ${last.version}.`)
+const temporary = mkdtempSync(join(tmpdir(), 'ramu-index-keys-'))
+try {
+  const signers = join(temporary, 'allowed_signers')
+  const lines = last.keys.filter((key) => key.uses.includes('index'))
+  writeFileSync(signers, lines.map((key) => `* namespaces="git" ${key.algorithm} ${key.key}\n`).join(''))
+  const none = join(temporary, 'no-program')
+  const settings = [`gpg.ssh.allowedSignersFile=${signers}`, `gpg.program=${none}`, `gpg.x509.program=${none}`]
+  git(...settings.flatMap((setting) => ['-c', setting]), 'verify-commit', 'HEAD')
+} catch {
+  console.error(`The newest commit is not signed by a key that list ${last.version} trusts for the index.`)
+  process.exitCode = 1
+} finally {
+  rmSync(temporary, { recursive: true, force: true })
+}
+if (!process.exitCode) console.log(`Installed copies of this version end at list ${last.version}.`)

@@ -54,7 +54,7 @@ Do this yourself, on a computer you trust, outside any agent session.
    { name: 'Akalstack offline key', id: 'SHA256:…', algorithm: 'ssh-ed25519', key: 'AAAA…', uses: ['keys'] },
    ```
 
-5. If no release has contained a list yet, keep `version: 1`. Otherwise set `version: 2` and publish the same list as `keys/2.json`, signed with the index's key, as below.
+5. If no release or release candidate has contained a list yet, keep `version: 1`. Otherwise set `version: 2` and publish the same list as `keys/2.json`, signed with the index's key, as below.
 
 ### Change the list
 
@@ -73,14 +73,14 @@ Do this yourself, on a computer you trust, outside any agent session.
 
    `key` is the middle part of the `.pub` line, and `id` is what `ssh-keygen -lf` prints for it.
 
-2. Sign the file with a key the current list marks `keys`. This writes `keys/2.json.sig`, which can hold several signatures one after another:
+2. Sign the file with a key the current list marks `keys`. To add another signature, run it again with the other key; one that copies trust is enough:
 
    ```sh
-   ssh-keygen -Y sign -n ramu-index-keys -f /Volumes/<stick>/ramu-offline keys/2.json
+   ssh-keygen -Y sign -n ramu-index-keys -f /Volumes/<stick>/ramu-offline < keys/2.json >> keys/2.json.sig
    ```
 
-3. Check it the way installed copies will, from this repository: `node scripts/release/index-keys.mjs <ramu-plugins checkout>`.
-4. Commit it signed with a key marked `index` in the **new** list, and push. Never edit or delete a published list: copies that were off for years walk through all of them.
+3. Commit both files, signed with a key marked `index` in the **new** list. Don't push yet.
+4. Check the commit the way installed copies will, from this repository: `node scripts/release/index-keys.mjs <ramu-plugins checkout>`. When it passes, push. Never edit or delete a published list: copies that were off for years walk through all of them.
 5. Put the same list in `BUILT_IN_INDEX_KEYS` for the next release.
 
 ### When a key is lost or leaked
@@ -88,8 +88,10 @@ Do this yourself, on a computer you trust, outside any agent session.
 | Key | Lost | Leaked |
 | --- | --- | --- |
 | Index | Make a new one; the offline key signs a list with it. | The same, at once. Check who can push to `ramu-plugins`, then release Ramu: a copy that is kept from seeing the new list trusts the old key until it is updated. |
-| Offline | Release Ramu with a new offline key built in. Older copies go on with the index's key, which can no longer be replaced for them. | The same, before the thief can also push to `ramu-plugins`. |
-| Index, with no offline key yet | Release Ramu with a new list built in. Older copies refuse the index. | The same. A thief who can also push could move copies to their own key until they are updated. |
+| Offline | Release Ramu with a new offline key built in. Older copies go on with the index's key, which can no longer be replaced for them. | At once, before the thief can: use the leaked key to sign a list with a new offline key in its place, push it, then release Ramu with that list built in. |
+| Index, with no offline key yet | Release Ramu with a new list built in. Older copies refuse the index. | At once, before the thief can: use the leaked key to sign a list with a new index key and an offline key, push it, then release Ramu with that list built in. |
+
+A release brings back every copy that installs it. Only a list you publish first protects copies that never update.
 
 ### A plugin author's key
 
@@ -105,8 +107,9 @@ APT reads `/usr/share/keyrings/ramu.gpg`, which the installer saved once. A copy
 To replace the key in use:
 
 1. If the old key isn't leaked, sign with both for as long as you can: pass `--local-user` twice to each `gpg` call in `scripts/release/linux-repo.sh`. Try `apt update` and `dnf makecache` in containers holding only the old key, then only the new one.
-2. Put the new private key in `LINUX_REPO_GPG_KEY`, run the **Linux repositories** workflow, and take a leaked key out of `ramu.gpg` and `ramu.asc`.
-3. Computers with only the old key stop at `apt update`. Tell people to run the installer again, which saves the current file.
+2. Make sure `ramu.gpg` and `ramu.asc` hold the new public key, put its private key in `LINUX_REPO_GPG_KEY`, and run the **Linux repositories** workflow with the current tag and **force** on. Without it, indexes that already offer the release keep their old signature.
+3. Check that `gpg --verify` names the new key for `https://getramu.dev/apt/dists/stable/InRelease`, and only then take a leaked key out of `ramu.gpg` and `ramu.asc`.
+4. Computers with only the old key stop at `apt update`. Tell people to run the installer again, which saves the current file.
 
 ## The Mac app
 
@@ -124,7 +127,7 @@ There is no key of Ramu's here. A device and a host can move to another kind of 
 
 Ramu's signatures are Ed25519 or chosen by others, and a signature can't be broken in hindsight the way recorded encrypted traffic can. Moving later needs:
 
-- **Plugin index lists:** a second entry in `KINDS` in `indexKeys.ts`, for example `ssh-mldsa44-ed25519` (OpenSSH 10.6), which holds as long as either of its two parts does. Old copies ignore it, so both kinds can be in one list.
+- **Plugin index lists:** a second entry in `KINDS` in `indexKeys.ts`, for example `ssh-mldsa44-ed25519` (OpenSSH 10.6), which holds as long as either of its two parts does. Old copies ignore it, so both kinds can be in one list. Each later list must still carry a signature by a key old copies know, or they stop there; and since one trusted key is enough, new copies gain nothing until the Ed25519 keys are gone from the list they use.
 - **Plugin index commits:** a commit carries one signature, and Git checks it with the computer's own `ssh-keygen`. Ramu would check the new kind itself, and newer versions would read a branch signed with it while the main branch stays signed with Ed25519 for older ones. Git's own SHA-1 commit names would need replacing too.
 - **Device proofs:** a proof kind for ML-DSA, support for it in the phone and desktop, and the exchange at renewal. A 1.1.0 host reads at most 4 KB when a device renews, so the new public key must fit in that beside the old one.
 - **Everything else** waits for Apple, npm, Google, Debian, Fedora and Flathub.
