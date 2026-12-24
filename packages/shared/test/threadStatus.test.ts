@@ -17,6 +17,7 @@ import {
   type ThreadStatus,
 } from '../src/chat/threadStatus'
 import type { Task } from '../src/types/workspace'
+import { lifecycleChip, nextAction, NEXT_ACTION_LABELS, threadLifecycle } from '../src/chat/threadLifecycle'
 
 const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
   status: 'idle' as never,
@@ -517,4 +518,12 @@ describe('a thread with paused messages', () => {
     })
     expect(threadStatus(task({ ...held, status: 'running' }), false)).toMatchObject({ kind: 'working' })
   })
+})
+
+it('says why on the details chip, and offers to resume the messages rather than a goal', () => {
+  const lifecycle = threadLifecycle(task({ queueHeld: true, queueStopped: true, executionState: 'stopped' }))
+  expect(lifecycleChip(lifecycle).label).toBe('Messages paused: you stopped this thread')
+  expect(lifecycleChip(threadLifecycle(task({ queueHeld: true }))).label).toBe('Messages paused')
+  expect(nextAction(lifecycle, false)).toBe('resume-queue')
+  expect(NEXT_ACTION_LABELS['resume-queue']).toBe('Resume messages')
 })

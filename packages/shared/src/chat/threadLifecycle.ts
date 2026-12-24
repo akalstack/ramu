@@ -318,7 +318,13 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
       return { label: 'Verified', tone: 'good' }
     case 'waiting':
       if (!wait) return { label: 'Waiting', tone: 'quiet' }
-      if (wait.on === 'person') return { label: PERSON_LABELS[wait.why], tone: asksPerson(wait) ? 'person' : 'quiet' }
+      if (wait.on === 'person') {
+        const label =
+          wait.why === 'queue-paused' && wait.stopped
+            ? 'Messages paused: you stopped this thread'
+            : PERSON_LABELS[wait.why]
+        return { label, tone: asksPerson(wait) ? 'person' : 'quiet' }
+      }
       if (wait.on === 'thread')
         return wait.title
           ? { label: 'Waiting on "{0}"', values: { 0: wait.title }, tone: 'quiet' }
@@ -351,7 +357,8 @@ export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
 }
 
 /** The one next action a thread's header offers, the same on the desktop and the phone. */
-export type NextAction = 'answer' | 'continue' | 'resume' | 'review' | 'create-pr' | 'open-pr' | 'archive'
+export type NextAction =
+  'answer' | 'continue' | 'resume' | 'resume-queue' | 'review' | 'create-pr' | 'open-pr' | 'archive'
 
 const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextAction> = {
   approval: 'answer',
@@ -360,7 +367,8 @@ const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextA
   'goal-blocked': 'resume',
   'turn-limit': 'continue',
   'goal-paused': 'resume',
-  'queue-paused': 'resume',
+  // Sends the held messages; a goal paused by the same Stop keeps its own Resume.
+  'queue-paused': 'resume-queue',
 }
 
 /**
@@ -394,6 +402,7 @@ export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   answer: 'Answer',
   continue: 'Continue',
   resume: 'Resume goal',
+  'resume-queue': 'Resume messages',
   review: 'Review changes',
   'create-pr': 'Create pull request',
   'open-pr': 'Open PR',
