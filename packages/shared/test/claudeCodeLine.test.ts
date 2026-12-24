@@ -38,7 +38,7 @@ describe('where a Claude Code plugin works', () => {
     expect(claudeCodeAvailability(plugin({ enabled: false, mirror })).names).toEqual([
       'Codex',
       'OpenCode',
-      'Cursor',
+      'Grok Build',
       'Antigravity',
     ])
   })

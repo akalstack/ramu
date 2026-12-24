@@ -48,6 +48,8 @@ describe('removeAgentCredits', () => {
   })
 
   it('keeps CRLF line endings', () => {
+    expect(removeAgentCredits('a\n\nGenerated with Grok Build\n')).toBe('a')
+    expect(removeAgentCredits('a\n\nCo-authored-by: Grok Build <agent@grok.com>\n')).toBe('a')
     expect(removeAgentCredits('a\r\nb\r\n\r\nGenerated with Cursor\r\n')).toBe('a\r\nb')
   })
 })

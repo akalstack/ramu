@@ -486,6 +486,6 @@ export const providerNames: Record<AgentProvider, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   opencode: 'OpenCode',
-  cursor: 'Cursor',
+  cursor: 'Grok Build',
   antigravity: 'Antigravity',
 }

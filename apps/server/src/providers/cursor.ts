@@ -3,7 +3,7 @@ import { streamShare } from '../agent/streamShare'
 import { readFile } from 'node:fs/promises'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
-// Cursor chats through the official TypeScript SDK (`@cursor/sdk`), running the agent loop locally in this process.
+// Grok Build (Cursor until 2026-11-30) chats through its TypeScript SDK, still published as `@cursor/sdk`, running the agent loop locally in this process.
 // The SDK has no approval callback: full access runs unsandboxed, other access levels run in Cursor's sandbox.
 import { cursorMcpServers, sessionMcpServers, configuredMcpStatus } from './discoveredMcp'
 import type { AgentOptions, ModelSelection, Run, RunResult, SDKAgent, SDKMessage, SDKUserMessage } from '@cursor/sdk'
@@ -47,7 +47,7 @@ export const cursorApiKey = (accountId?: string): string | undefined => {
   const env = providerEnvironment('cursor', undefined, accountId ?? 'default')
   const key = env.CURSOR_API_KEY || (env.RAMU_CURSOR_SDK_DIR ? storedCursorKey(env) : undefined) || undefined
   if (!key && env.RAMU_CURSOR_SDK_DIR)
-    throw new Error('This Cursor login is signed out or expired. Sign in again in Settings → Providers.')
+    throw new Error('This Grok Build login is signed out or expired. Sign in again in Settings → Providers.')
   return key
 }
 
@@ -299,7 +299,7 @@ export class CursorSession implements AgentRunner {
         this.agent = await Agent.resume(resume, this.options())
       } catch (e) {
         // Only a missing agent starts over; a network or sign-in failure keeps the thread's Cursor history.
-        if (agentMissing(e)) throw new ResumeUnavailable(`Cursor no longer has this agent: ${(e as Error).message}`)
+        if (agentMissing(e)) throw new ResumeUnavailable(`Grok Build no longer has this agent: ${(e as Error).message}`)
         throw e
       }
     } else this.agent = await Agent.create(this.options())
@@ -318,7 +318,7 @@ export class CursorSession implements AgentRunner {
 
   async send(prompt: string, attachments: Attachment[] = []): Promise<void> {
     if (this.active) throw new Error('Wait for the current turn to finish, or interrupt it first.')
-    if (!this.agent || this.stopped) throw new Error('Cursor session is not running')
+    if (!this.agent || this.stopped) throw new Error('Grok Build session is not running')
     this.text.clear()
     this.segment = 0
     this.lastKind = undefined
@@ -379,7 +379,7 @@ export class CursorSession implements AgentRunner {
       .map(([, text]) => text)
       .join('\n')
       .trim()
-    const failed = thrown ?? (result?.status === 'error' ? result.error?.message || 'Cursor failed' : undefined)
+    const failed = thrown ?? (result?.status === 'error' ? result.error?.message || 'Grok Build failed' : undefined)
     const cancelled = this.cancelled || result?.status === 'cancelled'
     const match = failed
       ? cursorUsageLimit(thrownError) || cursorUsageLimit(result?.error)
@@ -547,10 +547,10 @@ export class CursorSession implements AgentRunner {
   }
 
   replyPermission(): void {
-    throw new Error('Cursor does not ask for approvals.')
+    throw new Error('Grok Build does not ask for approvals.')
   }
 
   replyQuestion(): void {
-    throw new Error('Cursor does not ask questions through Ramu.')
+    throw new Error('Grok Build does not ask questions through Ramu.')
   }
 }

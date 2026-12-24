@@ -7,7 +7,7 @@ const FAMILIES: readonly [RegExp, AgentProvider][] = [
   [/^(?:claude|opus|sonnet|haiku|fable|mythos)(?:-|$)/, 'claude-code'],
   [/^(?:gpt|codex|o\d+)(?:-|$)/, 'codex'],
   [/^gemini(?:-|$)/, 'antigravity'],
-  [/^(?:cursor|composer)(?:-|$)/, 'cursor'],
+  [/^(?:cursor|composer|grok)(?:-|$)/, 'cursor'],
 ]
 
 /**

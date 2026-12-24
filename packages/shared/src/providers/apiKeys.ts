@@ -30,7 +30,7 @@ export const supportsApiKey = (provider: AgentProvider) => PROVIDER_KEY_VARIABLE
 export const API_KEY_ISSUERS: Record<string, string> = {
   ANTHROPIC_API_KEY: 'Anthropic',
   OPENAI_API_KEY: 'OpenAI',
-  CURSOR_API_KEY: 'Cursor',
+  CURSOR_API_KEY: 'Grok Build',
   GEMINI_API_KEY: 'Google AI Studio',
   OPENROUTER_API_KEY: 'OpenRouter',
   GROQ_API_KEY: 'Groq',

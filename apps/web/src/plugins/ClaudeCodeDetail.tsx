@@ -440,7 +440,7 @@ export function ClaudeCodeDetail({
               <span className="text-caption text-foreground">
                 {mirror
                   ? t('Claude Code updated this plugin. Review the new version for other providers.')
-                  : t('Add it to give Codex, OpenCode, Cursor and Antigravity its skills and MCP servers.')}
+                  : t('Add it to give Codex, OpenCode, Grok Build and Antigravity its skills and MCP servers.')}
               </span>
               <Button
                 size="sm"

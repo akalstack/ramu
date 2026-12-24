@@ -1,4 +1,5 @@
 // How an agent names a model for a thread it starts (`opus-5.5`), and the short list it reads to choose one.
+import { providerName, providerSearchText } from '@ramu/shared/providers/providers'
 import type { AgentModel, AgentProvider, ProviderCatalog } from '../types'
 
 /** The handle a model is addressed by: its display name, as the model menu shows it, in lower case with dashes. */
@@ -20,6 +21,8 @@ export function modelHandles(models: readonly AgentModel[]): string[] {
 
 export interface AgentModelListing {
   provider: AgentProvider
+  /** What the person calls the provider, which its id may not say (`cursor` is Grok Build). */
+  providerName: string
   /** Why the provider cannot be used now, such as signed out. */
   unavailable?: string
   models: {
@@ -47,7 +50,7 @@ export function agentModelList(
 ): AgentModelListing[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const matches = (model: AgentModel) => {
-    const text = `${model.provider} ${model.name} ${model.id} ${modelHandle(model)}`.toLowerCase()
+    const text = `${providerSearchText(model.provider)} ${model.name} ${model.id} ${modelHandle(model)}`.toLowerCase()
     return words.every((word) => text.includes(word))
   }
   return catalogs.flatMap((catalog) => {
@@ -58,6 +61,7 @@ export function agentModelList(
     return [
       {
         provider: catalog.provider,
+        providerName: providerName(catalog.provider),
         ...(catalog.error ? { unavailable: catalog.error } : {}),
         models: models.slice(0, perProvider).map((model) => {
           const subagent = subagentModel?.(catalog.provider, model.id)

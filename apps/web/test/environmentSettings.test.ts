@@ -57,7 +57,7 @@ it('lists only enabled providers, and shows names without values to other client
   expect(html).toContain('<code class="text-caption">OPENAI_BASE_URL</code>')
   expect(html).not.toContain('Copy as .env')
   expect(html).toContain('Claude')
-  expect(html).not.toContain('Cursor')
+  expect(html).not.toContain('Grok Build')
 })
 
 it('offers a retry when saved values cannot be read', () => {

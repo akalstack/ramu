@@ -177,7 +177,7 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
     ['claude-code', 'Claude Code'],
     ['codex', 'Codex'],
     ['opencode', 'OpenCode'],
-    ['cursor', 'Cursor'],
+    ['cursor', 'Grok Build'],
     ['antigravity', 'Antigravity'],
   ]
   return (

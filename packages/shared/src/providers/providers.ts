@@ -4,9 +4,11 @@ import type { CompatibilityResult } from './compatibility'
 
 export const AGENT_PROVIDERS = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const
 export const providerName = (provider: AgentProvider): string =>
-  ({ 'claude-code': 'Claude', codex: 'Codex', opencode: 'OpenCode', cursor: 'Cursor', antigravity: 'Antigravity' })[
+  ({ 'claude-code': 'Claude', codex: 'Codex', opencode: 'OpenCode', cursor: 'Grok Build', antigravity: 'Antigravity' })[
     provider
   ]
+/** What a search for this provider also matches: Cursor became Grok Build, and people still type the old name. */
+export const providerSearchText = (provider: AgentProvider): string => `${providerName(provider)} ${provider}`
 export const isAcpProvider = (provider: AgentProvider): provider is 'cursor' | 'antigravity' | 'opencode' =>
   provider === 'cursor' || provider === 'antigravity' || provider === 'opencode'
 
@@ -411,7 +413,7 @@ export function modelStepLabel(
 export const SUBSCRIPTION_TERMS: Partial<Record<AgentProvider, { owner: string; url: string }>> = {
   'claude-code': { owner: 'Anthropic', url: 'https://www.anthropic.com/legal/consumer-terms' },
   codex: { owner: 'OpenAI', url: 'https://openai.com/policies/terms-of-use/' },
-  cursor: { owner: 'Cursor', url: 'https://cursor.com/terms-of-service' },
+  cursor: { owner: 'Grok Build', url: 'https://cursor.com/terms-of-service' },
 }
 
 const englishLoginText = (text: string, values: Record<string, string | number> = {}) =>

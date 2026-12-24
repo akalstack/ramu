@@ -41,3 +41,11 @@ it('names what the provider’s own sub-agent tool takes for a model, only where
   expect(claude!.models.map((entry) => entry.subagent)).toEqual(['sonnet', 'opus'])
   expect(codex!.models.every((entry) => entry.subagent === undefined)).toBe(true)
 })
+
+it('lets an agent find Grok Build by the name the person uses, and by its old one', () => {
+  const grokBuild: ProviderCatalog = { provider: 'cursor', models: [model('cursor', 'composer-2.5', 'Composer 2.5')] }
+  for (const query of ['grok build', 'cursor'])
+    expect(agentModelList([...catalogs, grokBuild], query)).toMatchObject([
+      { provider: 'cursor', providerName: 'Grok Build' },
+    ])
+})

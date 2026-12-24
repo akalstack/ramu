@@ -32,7 +32,7 @@ describe('a started thread’s card', () => {
 
   it('names the model beside the mark, or the provider where no model is known', () => {
     expect(threadModelWords({ name: 'Fix', model: 'claude-sonnet-5-5', effort: 'high' }, say)).toContain('High')
-    expect(threadModelWords({ name: 'Fix', provider: 'cursor' }, say)).toBe('Cursor')
+    expect(threadModelWords({ name: 'Fix', provider: 'cursor' }, say)).toBe('Grok Build')
   })
 })
 
