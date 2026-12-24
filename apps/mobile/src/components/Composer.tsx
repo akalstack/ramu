@@ -43,6 +43,7 @@ import { markdownRuns, type MarkdownMark } from '@ramu/shared/chat/markdownRuns'
 import { editShown, shownDraft, type ShownAtom } from '../runtime/inlineQuotes'
 import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
 import { SecretGuardNotice, SecretSheet } from './SecretSheet'
+import { formatSize } from '@ramu/shared/formatSize'
 import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { typedPullRequest } from '@ramu/shared/chat/linkChips'
 import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
@@ -196,9 +197,9 @@ type ModelStep = {
  */
 const COMPOSER_CHIP = 32
 const COMPOSER_CHIP_SLOP = { top: 6, bottom: 6, left: 2, right: 2 }
-// The message field grows to this height, then scrolls. Its padding is 6pt above and below the words.
-const FIELD_MAX_HEIGHT = 140
-const FIELD_PADDING = 12
+const FIELD_LINE = 21
+// The message field grows to this height, then scrolls: whole lines, so none is cut in half at its end.
+const FIELD_MAX_HEIGHT = FIELD_LINE * 6
 
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
@@ -1805,6 +1806,7 @@ export function Composer({
                   key={a.id}
                   icon={<FileIcon path={a.name} size={13} />}
                   label={a.name}
+                  note={formatSize(a.size)}
                   ellipsize="middle"
                   // Read before sending, as on the desktop.
                   open={() => setReading(a)}
@@ -1916,9 +1918,7 @@ export function Composer({
               fieldHeight.current = height
               if (!text) emptyFieldHeight.current = height
             }}
-            onContentSizeChange={(event) =>
-              setOverflowing(event.nativeEvent.contentSize.height + FIELD_PADDING > FIELD_MAX_HEIGHT)
-            }
+            onContentSizeChange={(event) => setOverflowing(event.nativeEvent.contentSize.height > FIELD_MAX_HEIGHT)}
             scrollEnabled={overflowing}
             multiline
             editable={!busy && !viewOnly && !dictating && !guardBusy}
@@ -1933,14 +1933,16 @@ export function Composer({
               flex: 1,
               color: c.text,
               fontSize: font.body,
-              lineHeight: 21,
+              lineHeight: FIELD_LINE,
               maxHeight: FIELD_MAX_HEIGHT,
-              minHeight: 36,
-              // With the field's own 6pt and the 6pt above it, the words sit 12pt from the top and 14pt from the side.
+              minHeight: 24,
+              // Room outside the field, not padding inside it, which would scroll away with the words and let them run
+              // up against the files above. With the 6pt above, the words sit 12pt from the top and 14pt from the side.
+              marginVertical: 6,
               paddingLeft: 14,
               paddingRight: 10,
-              paddingTop: 6,
-              paddingBottom: 6,
+              paddingTop: 0,
+              paddingBottom: 0,
               // The web preview draws a browser focus ring on the field; the caret is the field's focus.
               ...(Platform.OS === 'web' ? { outlineStyle: 'none' as never } : null),
             }}
@@ -2537,7 +2539,14 @@ function ArrivingFile({ file }: { file: PickedFile }) {
       ) : null}
       <Spinner size={picture ? undefined : 12} color={picture ? c.text : c.text2} />
       {picture ? null : (
-        <T size={font.control} weight="500" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T
+          size={font.control}
+          weight="500"
+          tone="text2"
+          numberOfLines={1}
+          ellipsizeMode="middle"
+          style={{ flexShrink: 1 }}
+        >
           {file.name}
         </T>
       )}
@@ -2548,6 +2557,7 @@ function ArrivingFile({ file }: { file: PickedFile }) {
 function ContextChip({
   icon: I,
   label,
+  note,
   detail,
   open,
   remove,
@@ -2555,6 +2565,8 @@ function ContextChip({
 }: {
   icon: typeof FileText | ReactNode
   label: string
+  /** A quiet word after the label, such as a file's size. */
+  note?: string
   detail?: string
   /** Opens what the chip stands for, such as a pinned file in the file screen. */
   open?: () => void
@@ -2572,6 +2584,11 @@ function ContextChip({
       <T size={font.control} weight="500" numberOfLines={1} ellipsizeMode={ellipsize} style={{ flexShrink: 1 }}>
         {label}
       </T>
+      {note ? (
+        <T size={font.caption} tone="text3">
+          {note}
+        </T>
+      ) : null}
     </>
   )
   return (
