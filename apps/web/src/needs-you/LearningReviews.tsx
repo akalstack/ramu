@@ -39,7 +39,13 @@ export function LearningReviewDetail({
       at={job.createdAt}
       disabled={!online || !taskId}
       onOpen={() =>
-        taskId && select(computerId, { kind: 'task', taskId, sessionId: job.sessionId, sourceSeq: job.seq })
+        taskId &&
+        select(computerId, {
+          kind: 'task',
+          taskId,
+          sessionId: job.sessionId,
+          ...(job.seq > 0 ? { sourceSeq: job.seq } : {}),
+        })
       }
       actions={<LearningReviewActions host={computerId} job={job} line={line} readOnly={viewOnly || !online} />}
     />

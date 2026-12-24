@@ -104,3 +104,14 @@ it('shows a turn of several reviews as one set: each file once, newest copy open
     undone: true,
   })
 })
+
+it('gives no turn the changes of a conversation that was cleared, however many there are', () => {
+  const stale = Array.from({ length: 5 }, (_, at) => ({
+    ...revision(`old-${at}`, 'chat', at),
+    sessionId: 'session',
+    startSeq: 500 + at,
+    endSeq: 510 + at,
+  }))
+  const cut = { ...revision('cut', 'chat', 9), sessionId: 'session', startSeq: 0, endSeq: 0 }
+  expect(reviewsByTurn([...stale, cut], 'session', [{ key: 1, sequences: [1, 2, 9] }]).size).toBe(0)
+})

@@ -367,15 +367,16 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
     else if (e.kind === 'turn-diff' && e.diff.trim()) items.push({ kind: 'turn-diff', id, diff: e.diff })
-    // A block can open empty as a reply starts; an empty row would blink in and out at the end of the chat.
+    // A block can open empty as a reply starts, or hold only a memory citation; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
       // A reply that only repeats why the turn failed: the error card below says it.
-      if (e.text.trim() && !echoes.has(e)) {
+      const text = stripMemoryMarks(e.text)
+      if (text.trim() && !echoes.has(e)) {
         const seq = seqs?.[index]
         items.push({
           kind: 'text',
           id,
-          text: stripMemoryMarks(e.text),
+          text,
           ...(seq !== undefined && !e.agentId ? { seq } : {}),
         })
       }

@@ -79,8 +79,8 @@ it('lists reviews waiting for the person, newest first, and finds the one for a 
     job({ id: 'c', status: 'applied', changes }),
   ]
   expect(waitingReviews(jobs).map((entry) => entry.id)).toEqual(['b', 'a'])
-  expect(reviewsForTurn(jobs, 's', 1, 9).map((entry) => entry.id)).toEqual(['b'])
-  expect(reviewsForTurn(jobs, 'other', 1, 9)).toEqual([])
+  expect(reviewsForTurn(jobs, 's', [6, 9]).map((entry) => entry.id)).toEqual(['b'])
+  expect(reviewsForTurn(jobs, 'other', [6, 9])).toEqual([])
 })
 
 it('lists the skill fixes made during a turn before the review of the whole turn', () => {
@@ -91,5 +91,17 @@ it('lists the skill fixes made during a turn before the review of the whole turn
     job({ id: 'other-turn-fix', seq: 3, inUse: true }),
     job({ id: 'other-turn', seq: 4 }),
   ]
-  expect(reviewsForTurn(jobs, 's', 5, 20).map((entry) => entry.id)).toEqual(['early-fix', 'later-fix', 'review'])
+  expect(reviewsForTurn(jobs, 's', [5, 9, 20]).map((entry) => entry.id)).toEqual(['early-fix', 'later-fix', 'review'])
+})
+
+it('keeps the review of each result a carried-on turn ended on, and none whose events are gone or not read yet', () => {
+  const jobs = [
+    job({ id: 'second', seq: 20 }),
+    job({ id: 'first', seq: 9 }),
+    job({ id: 'past-the-end', seq: 800 }),
+    job({ id: 'cleared', seq: -3 }),
+    job({ id: 'cleared-fix', seq: -4, inUse: true }),
+  ]
+  expect(reviewsForTurn(jobs, 's', [5, 9, 14, 20]).map((entry) => entry.id)).toEqual(['first', 'second'])
+  expect(reviewsForTurn(jobs, 's', [])).toEqual([])
 })
