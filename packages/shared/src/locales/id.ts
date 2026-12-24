@@ -10700,6 +10700,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Used {0} tools': '{0} alat dipakai',
   'Catching up on messages…': 'Memuat pesan terbaru…',
   'Catching up on threads…': 'Memuat thread terbaru…',
+  'Catching up on chats and threads…': 'Memuat chat dan thread terbaru…',
   'On main': 'Di main',
   'Not yet': 'Belum',
   'Approve with suggestions': 'Setujui dengan saran',

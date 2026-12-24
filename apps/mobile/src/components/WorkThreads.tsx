@@ -525,31 +525,39 @@ export function WorkThreads() {
     store.notices,
     store.chats,
   ])
-  // A list read again says so on the Threads label, since syncing reads the threads: never under Chats, which leads the
-  // list. Without a Threads label (only pinned or filtered threads) the first section's label says it instead.
-  const firstLabel = (rows.find((row) => row.key === 'label:open') ?? rows.find((row) => row.kind === 'label'))?.key
+  // A list read again says so once, on whatever heading leads: Chats while it shows, else the Threads label, else the
+  // first label (only pinned or filtered threads), else a chat app's heading (chats off and nothing below them).
+  const syncAt = (
+    rows.find((row) => row.kind === 'chats-head') ??
+    rows.find((row) => row.key === 'label:open') ??
+    rows.find((row) => row.kind === 'label') ??
+    rows.find((row) => row.kind === 'chats-group')
+  )?.key
+  const syncNote = (key: string) =>
+    refreshing && key === syncAt ? (
+      <View
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={say('Catching up on chats and threads…')}
+        accessibilityLiveRegion="polite"
+        style={{ flexShrink: 1 }}
+      >
+        <T size={font.caption} tone="text2" numberOfLines={1}>
+          {say('Syncing…')}
+        </T>
+      </View>
+    ) : undefined
   const renderRow = (row: HomeRow) => {
     if (row.kind === 'label')
       return (
         <SectionLabel
           right={
-            refreshing && row.key === firstLabel ? (
-              <View
-                accessible
-                accessibilityRole="text"
-                accessibilityLabel={say('Catching up on threads…')}
-                accessibilityLiveRegion="polite"
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-              >
-                <T size={font.caption} tone="text2">
-                  {say('Syncing…')}
-                </T>
-              </View>
-            ) : row.right ? (
+            syncNote(row.key) ??
+            (row.right ? (
               <T size={font.caption} tone="text2">
                 {translate(store.language, row.right)}
               </T>
-            ) : undefined
+            ) : undefined)
           }
         >
           {translate(store.language, row.text)}
@@ -603,6 +611,7 @@ export function WorkThreads() {
           attention={row.attention}
           chatsWithThreads={chatsPart.chats}
           onStart={newWork.startChat}
+          right={syncNote(row.key)}
         />
       ) : row.kind === 'chats-group' ? (
         <ChatAppHead
@@ -612,6 +621,7 @@ export function WorkThreads() {
           attention={row.attention}
           hostName={row.namesHost ? computers.find((host) => host.id === row.group.host)?.name : undefined}
           kind={channelKind(row.group.host, row.group.channelId)}
+          right={syncNote(row.key)}
         />
       ) : row.kind === 'chats-start' ? (
         <StartChatRow onStart={newWork.startChat} />
