@@ -95,3 +95,8 @@ it('offers the Pull requests page only where it is shown somewhere else', () => 
   expect(labels('github')).not.toContain('Open in Pull requests')
   expect(labels('github', {}, { onOpenPage() {} })).toContain('Open in Pull requests')
 })
+
+it('offers another round on answered comments from the menu, only when it is handed one', () => {
+  expect(labels('bitbucket', {}, { onAddress() {} })).toContain('Address review comments again')
+  expect(labels('bitbucket')).not.toContain('Address review comments again')
+})

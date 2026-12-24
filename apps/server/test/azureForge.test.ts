@@ -1086,3 +1086,47 @@ it('re-queues what it can when one build is refused, and counts builds already g
     fake.done()
   }
 })
+
+it('lists whose turn a pull request is, and when a reviewer last voted to wait', async () => {
+  const says = (id: number, name: string, minute: number) => ({
+    id,
+    commentType: 'text',
+    content: 'Text',
+    publishedDate: `2026-01-02T00:0${minute}:00Z`,
+    author: { id: `u-${name.toLowerCase()}`, displayName: name },
+  })
+  const vote = (value: number, minute: number) => ({
+    id: 90 + minute,
+    publishedDate: `2026-01-02T00:0${minute}:00Z`,
+    properties: { CodeReviewThreadType: { $value: 'VoteUpdate' }, CodeReviewVoteResult: { $value: value } },
+    comments: [],
+  })
+  const open = { id: 5, status: 'active', threadContext: { filePath: '/a.ts' }, comments: [says(1, 'Bo', 1)] }
+  const fake = fakeAzure((_method, path) => {
+    if (path === '/_apis/connectionData') return json({ authenticatedUser: { id: 'u-ana' } })
+    if (path.startsWith('/git/repositories/site/pullrequests?'))
+      return json({ value: [{ ...listRow, reviewers: [{ id: 'u-bo', displayName: 'Bo', vote: -5 }] }] })
+    if (path === `${pr}/threads`) return json({ value: [open, vote(-5, 2), vote(10, 4)] })
+    return undefined
+  })
+  try {
+    const read = async () => {
+      const list = await forgeAdapter('azure').listPullRequests(fake.dir, { includeClosed: false })
+      return list.pullRequests[0]!
+    }
+    expect(await read()).toMatchObject({
+      reviewDecision: 'changes-requested',
+      openThreads: 1,
+      changesRequestedAt: Date.parse('2026-01-02T00:02:00Z'),
+      answers: { waiting: 1, on: [] },
+    })
+    open.comments.push(says(2, 'Ana', 5))
+    expect((await read()).answers).toEqual({
+      waiting: 0,
+      on: ['Bo'],
+      repliedAt: Date.parse('2026-01-02T00:05:00Z'),
+    })
+  } finally {
+    fake.done()
+  }
+})

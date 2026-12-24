@@ -112,6 +112,9 @@ export class PullRequestDrafts {
   /** Set by the server: a review went out from a thread, which then follows the author's answers. */
   reviewed: (sessionId: string, cwd: string, repoId: string, url: string, verdict?: ReviewVerdict) => void = () => {}
 
+  /** Set by the server: replies went out, and these are the threads with them in place. */
+  answered: (repoId: string, url: string, threads: PullRequestThread[], author: string) => void = () => {}
+
   /** People to ask for review again: everyone trusted who commented in the round, except the person and bots. */
   reviewersOf(repoId: string, threads: PullRequestThread[]): string[] {
     const viewer = this.viewer(repoId)?.toLowerCase()
@@ -580,14 +583,18 @@ export class PullRequestDrafts {
       this.upsert(batch)
     }
     const due = batch.drafts.filter((draft) => draft.outcome !== 'skipped' && draft.postedId == null)
-    const { posted, failed, postedIds } = await this.postReplies(
+    // The author's replies are posted as whoever opened the pull request.
+    const account = (role === 'author' ? status.pullRequest.author : null) ?? this.viewer(batch.repoId)
+    const { posted, failed, postedIds, threads } = await this.postReplies(
       cwd,
       batch.url,
       due,
       found.createdAt,
       input.resolveFixed,
       record,
+      account,
     )
+    if (role === 'author' && account) this.answered(batch.repoId, batch.url, threads, account)
     // Replies still waiting for the person keep the round open: review is asked for again once they are sent.
     const waiting = batch.drafts.some(
       (draft) => draft.outcome !== 'skipped' && draft.postedId == null && (draft.reply || draft.outcome === 'resolved'),
@@ -647,10 +654,19 @@ export class PullRequestDrafts {
     since: number,
     resolve: boolean,
     record: (threadId: string, change: Partial<ReviewReplyDraft>) => void,
-  ): Promise<{ posted: number; failed: SendRepliesResult['failed']; postedIds: string[] }> {
+    /** Who the replies are posted as, for the threads this returns. */
+    account: string | null = null,
+  ): Promise<{
+    posted: number
+    failed: SendRepliesResult['failed']
+    postedIds: string[]
+    /** The threads as the replies left them. */
+    threads: PullRequestThread[]
+  }> {
     const threads = await reviewThreads(cwd, url)
     const failed: SendRepliesResult['failed'] = []
     const postedIds: string[] = []
+    const sentIds = new Map<string, string>()
     let posted = 0
     const bodyOf = (draft: ReviewReplyDraft) =>
       draft.outcome === 'fixed' && draft.commit ? `${draft.reply}\n\nFixed in ${draft.commit}.` : draft.reply
@@ -676,6 +692,7 @@ export class PullRequestDrafts {
         outgoing.forEach(({ draft }, index) => {
           record(draft.threadId, { postedId: ids[index]!, error: null })
           postedIds.push(ids[index]!)
+          sentIds.set(draft.threadId, ids[index]!)
           posted++
         })
       } catch (error) {
@@ -691,6 +708,7 @@ export class PullRequestDrafts {
           const id = await replyToThread(cwd, url, draft.threadId, body)
           record(draft.threadId, { postedId: id, error: null })
           postedIds.push(id)
+          sentIds.set(draft.threadId, id)
           posted++
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
@@ -698,12 +716,31 @@ export class PullRequestDrafts {
           failed.push({ threadId: draft.threadId, error: message })
         }
       }
+    let after = threads
+    const settled = (threadId: string, change: (thread: PullRequestThread) => PullRequestThread) => {
+      after = after.map((thread) => (thread.id === threadId ? change(thread) : thread))
+    }
+    // Never behind the comments they answer, however this computer's clock compares with the service's.
+    const sentAt = Math.max(Date.now(), ...threads.flatMap((thread) => thread.comments.map((c) => c.createdAt + 1)))
+    for (const { draft, body } of outgoing) {
+      const id = sentIds.get(draft.threadId)
+      if (id === undefined) continue
+      const reply = { id, author: account, bot: false, trusted: true, body, createdAt: sentAt }
+      settled(draft.threadId, (thread) => ({ ...thread, comments: [...thread.comments, reply] }))
+    }
+    // Anything the author writes answers the comments that have no thread of their own.
+    if (sentIds.size)
+      after = after.map((thread) => (thread.answeredAt === undefined ? thread : { ...thread, answeredAt: sentAt }))
     for (const draft of due) {
       if (failed.some((entry) => entry.threadId === draft.threadId)) continue
       const thread = threads.find((entry) => entry.id === draft.threadId)
       if (!thread?.resolvable) continue
       const settle = draft.outcome === 'fixed' || draft.outcome === 'resolved'
-      if (settle && resolve && !thread.resolved) await resolveThread(cwd, url, draft.threadId).catch(() => {})
+      if (settle && resolve && !thread.resolved)
+        await resolveThread(cwd, url, draft.threadId).then(
+          () => settled(draft.threadId, (entry) => ({ ...entry, resolved: true })),
+          () => {},
+        )
       if (draft.outcome === 'follow-up' && thread.resolved)
         await setThreadStatus(cwd, url, draft.threadId, 'active').catch(() => {})
     }
@@ -711,7 +748,7 @@ export class PullRequestDrafts {
     for (const draft of due)
       if (!draft.reply && draft.outcome === 'resolved' && !failed.some((entry) => entry.threadId === draft.threadId))
         record(draft.threadId, { postedId: '', error: null })
-    return { posted, failed, postedIds }
+    return { posted, failed, postedIds, threads: after }
   }
 
   /**

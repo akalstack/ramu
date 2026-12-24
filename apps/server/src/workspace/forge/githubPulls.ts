@@ -31,6 +31,7 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor, type ListState } from '@ramu/shared/listPages'
 import { ForgeError, forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from './github'
+import { timelineEvent, type TimelineNode } from './githubTimeline'
 import { FILES_PAGE, boundedPatch, restartEach, type ListOptions, type RerunReport } from './adapter'
 import { asCandidates, attempt, recentPeople, RECENT_PULL_REQUESTS, type RecentPerson } from './problems'
 import { matchesWords } from '@ramu/shared/search/matchWords'
@@ -46,7 +47,8 @@ const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
   author { login avatarUrl(size: 64) }
   assignees(first: 5) { nodes { login avatarUrl(size: 64) } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
-  latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+  latestOpinionatedReviews(first: 20) { nodes { state submittedAt author { login } } }
+  recentReviews: reviews(last: 5) { nodes { state submittedAt author { login } } }
   viewerLatestReview { state submittedAt commit { oid } }
   reviewThreads(first: 20) { nodes { isResolved } }
   commits(last: 1) { nodes { commit { committedDate pushedDate statusCheckRollup { state } } } }
@@ -59,7 +61,8 @@ const PR_FRAGMENT = `fragment pr on PullRequest {
   author { login avatarUrl(size: 64) }
   assignees(first: 5) { nodes { login avatarUrl(size: 64) } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
-  latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+  latestOpinionatedReviews(first: 20) { nodes { state submittedAt author { login } } }
+  recentReviews: reviews(last: 5) { nodes { state submittedAt author { login } } }
   viewerLatestReview { state submittedAt commit { oid } }
   reviewThreads(first: 100) {
     nodes {
@@ -83,6 +86,12 @@ interface RawListThreadComment {
   id?: string
   author: { login: string } | null
   createdAt: string
+}
+
+interface RawListReview {
+  state: string
+  submittedAt?: string | null
+  author: { login: string } | null
 }
 
 export interface RawListPullRequest {
@@ -109,7 +118,9 @@ export interface RawListPullRequest {
   autoMergeRequest?: { enabledAt: string | null } | null
   reviewRequests?: { nodes: { requestedReviewer: { login?: string; slug?: string } | null }[] }
   /** Each reviewer's latest review that approves or requests changes. */
-  latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
+  latestOpinionatedReviews?: { nodes: RawListReview[] }
+  /** The newest reviews. A reply in a review thread is a review of its own, so these also say when someone answered. */
+  recentReviews?: { nodes: RawListReview[] }
   viewerLatestReview?: { state: string; submittedAt?: string | null; commit: { oid: string } | null } | null
   reviewThreads?: {
     nodes: {
@@ -299,6 +310,17 @@ export function parseListPullRequest(
       .filter((review) => review.state === verdict && review.author)
       .map((review) => review.author!.login)
   const viewerReview = parseViewerReview(raw, viewer)
+  const newest = (reviews: RawListReview[]) => Math.max(0, ...reviews.map((review) => parseTime(review.submittedAt)))
+  const changesRequestedAt = newest(
+    (raw.latestOpinionatedReviews?.nodes ?? []).filter((review) => review.state === 'CHANGES_REQUESTED'),
+  )
+  const lastReviewAt = newest(
+    (raw.recentReviews?.nodes ?? []).filter(
+      (review) =>
+        !['APPROVED', 'PENDING', 'DISMISSED'].includes(review.state) &&
+        review.author?.login.toLowerCase() !== author?.toLowerCase(),
+    ),
+  )
   return {
     number: raw.number,
     title: raw.title,
@@ -323,6 +345,8 @@ export function parseListPullRequest(
     ...(raw.latestOpinionatedReviews
       ? { approvedBy: reviewed('APPROVED'), changesRequestedBy: reviewed('CHANGES_REQUESTED') }
       : {}),
+    ...(changesRequestedAt ? { changesRequestedAt } : {}),
+    ...(lastReviewAt ? { lastReviewAt } : {}),
     ...(viewerReview ? { viewerReview } : {}),
     group:
       author && author.toLowerCase() === viewer.toLowerCase()
@@ -885,6 +909,8 @@ interface RawThreads {
           createdAt: string
         }[]
       }
+      /** The latest history, where the read has it (`githubView`), for the author's comments outside review threads. */
+      timelineItems?: { nodes: TimelineNode[] }
     } | null
   }
 }
@@ -975,6 +1001,17 @@ export function parseReviewThreads(raw: RawThreadsPullRequest): PullRequestThrea
       resolvable: thread.isResolved ? thread.viewerCanUnresolve === true : thread.viewerCanResolve,
       comments: thread.comments.nodes.map(comment),
     }))
+  // A review's own text has no thread to answer it in: whatever the author writes next, anywhere, answers it.
+  const authorSpokeAt = Math.max(
+    0,
+    ...inline.flatMap((thread) =>
+      thread.comments.filter((entry) => entry.author?.toLowerCase() === author).map((entry) => entry.createdAt),
+    ),
+    ...(raw.timelineItems?.nodes ?? []).flatMap((node) => {
+      const event = node.__typename === 'IssueComment' ? timelineEvent(node) : null
+      return event?.actor?.toLowerCase() === author ? [event.at] : []
+    }),
+  )
   const summaries: PullRequestThread[] = raw.reviews.nodes
     .filter((review) => review.body.trim() && review.state !== 'DISMISSED' && review.state !== 'PENDING')
     .map((review) => ({
@@ -984,6 +1021,8 @@ export function parseReviewThreads(raw: RawThreadsPullRequest): PullRequestThrea
       outdated: false,
       resolved: false,
       resolvable: false,
+      // An approval asks for nothing.
+      answeredAt: review.state === 'APPROVED' ? Date.parse(review.createdAt) || 0 : authorSpokeAt,
       comments: [comment(review)],
     }))
   return [...summaries, ...inline]

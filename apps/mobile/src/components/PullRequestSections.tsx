@@ -12,6 +12,7 @@ import type {
 } from '@ramu/shared/types'
 import { forgeProblemText, problemOf } from '@ramu/shared/forgeScopes'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
+import { reviewTurn } from '@ramu/shared/pullRequestAnswers'
 import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { control, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
@@ -211,9 +212,16 @@ export function CurrentPullRequest({
         />
       </>
     )
+  // The host's newest word on the review comes with the watch, which every change there reads again.
+  const listed = summary?.url === pr.url ? { ...summary, ...watch?.review } : null
+  const turn = reviewTurn({
+    openThreads: null,
+    ...(listed ?? watch?.review),
+    reviewDecision: pr.reviewDecision ?? watch?.review?.reviewDecision ?? null,
+  })
   const stage = pullRequestStage(
-    summary?.url === pr.url
-      ? summary
+    listed
+      ? listed
       : {
           state: pr.state,
           draft: pr.draft,
@@ -221,13 +229,13 @@ export function CurrentPullRequest({
           reviewDecision: pr.reviewDecision,
           mergeable: 'unknown',
           openThreads: null,
+          ...watch?.review,
         },
     { draftsReady },
   )
   // The same status its list row and detail show where the service's own list read it; the thread's own read of the
   // pull request is all there is before that.
-  const badge =
-    summary?.url === pr.url ? pullRequestStatusOf({ pr: summary, stage }).badge : pullRequestStageBadge(stage)
+  const badge = listed ? pullRequestStatusOf({ pr: listed, stage }).badge : pullRequestStageBadge(stage)
   const watchedThread = watch?.sessionId ? watch.threads.find((thread) => thread.id === watch.sessionId) : null
   const canPick = !readOnly && !watching && !!watch && (!!watch.threads.length || !!watch.sessionId)
   const chooseWatch = async (sessionId: string | null) => {
@@ -326,7 +334,7 @@ export function CurrentPullRequest({
               {say('Approved')}
             </T>
           ) : pr.reviewDecision === 'changes-requested' ? (
-            <T size={font.caption} tone="need">
+            <T size={font.caption} tone={turn.waitingOn ? 'text2' : 'need'}>
               {say('Changes requested')}
             </T>
           ) : null}
@@ -341,7 +349,7 @@ export function CurrentPullRequest({
           onPress={() => openPullRequest(router, chat.id, repoId, pr.url)}
         />
       ) : null}
-      {pr.state === 'open' && !readOnly ? (
+      {pr.state === 'open' && !readOnly && (failing || turn.canAddress) ? (
         <View style={{ flexDirection: 'row', gap: space.s }}>
           {failing ? (
             <Button
@@ -354,15 +362,17 @@ export function CurrentPullRequest({
               style={{ flex: 1 }}
             />
           ) : null}
-          <Button
-            kind="secondary"
-            icon={MessageSquare}
-            title={starting === 'reviews' ? say('Starting…') : say('Address review comments')}
-            disabled={!!starting && starting !== 'reviews'}
-            busy={starting === 'reviews'}
-            onPress={() => void handOff('reviews')}
-            style={{ flex: 1 }}
-          />
+          {turn.canAddress ? (
+            <Button
+              kind="secondary"
+              icon={MessageSquare}
+              title={starting === 'reviews' ? say('Starting…') : say('Address review comments')}
+              disabled={!!starting && starting !== 'reviews'}
+              busy={starting === 'reviews'}
+              onPress={() => void handOff('reviews')}
+              style={{ flex: 1 }}
+            />
+          ) : null}
         </View>
       ) : null}
       {pr.state === 'open' && watch ? (

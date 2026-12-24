@@ -1,6 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PullRequestListsPart, PullRequestSummary, RepositoryBinding, Task } from '@ramu/shared/types'
+import type {
+  PullRequestListsPart,
+  PullRequestSummary,
+  PullRequestThread,
+  RepositoryBinding,
+  Task,
+} from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
@@ -10,6 +16,7 @@ import {
   listInvolvedPullRequests,
   listPullRequests,
   listRepositoryPullRequests,
+  reviewThreads,
 } from '../src/workspace/forge'
 import { currentBranch } from '../src/workspace/git'
 import { standInCheckout } from '../src/workspace/forge/standIn'
@@ -25,6 +32,7 @@ vi.mock('../src/workspace/forge', async (load) => {
     listInvolvedPullRequests: vi.fn(),
     listInvolvedElsewhere: vi.fn(),
     listRepositoryPullRequests: vi.fn(),
+    reviewThreads: vi.fn(),
   }
 })
 vi.mock('../src/workspace/forge/standIn', () => ({ standInCheckout: vi.fn() }))
@@ -123,6 +131,107 @@ describe('live updates', () => {
     expect(reads()).toBe(first)
     await at(10 * 60_000)
     expect(reads()).toBe(first + 1)
+  })
+})
+
+describe('whose turn the review is', () => {
+  const URL_ONE = 'https://github.com/o/r/pull/1'
+  const NOW = 1_000_000_000_000
+  const asked: Partial<PullRequestSummary> = {
+    reviewDecision: 'changes-requested',
+    changesRequestedBy: ['ana'],
+    checks: 'success',
+  }
+  const listAs = (extra: Partial<PullRequestSummary>) =>
+    vi.mocked(listPullRequests).mockResolvedValue({
+      availability: 'ready',
+      viewer: 'me',
+      pullRequests: [pr({ ...asked, openThreads: 1, changesRequestedAt: NOW - 5_000, ...extra })],
+    })
+  const talk = (...authors: string[]): PullRequestThread[] => [
+    {
+      id: 't1',
+      path: 'src/a.ts',
+      line: 1,
+      outdated: false,
+      resolved: false,
+      resolvable: true,
+      comments: authors.map((author, position) => ({
+        id: `c${position}`,
+        author,
+        bot: false,
+        trusted: true,
+        body: 'Text',
+        createdAt: NOW - 4_000 + position,
+      })),
+    },
+  ]
+  const row = (from = index) => from.forTask(tasks[0]!)
+
+  it('says replied on the thread’s row and in the list as soon as the replies are out, and after a restart', async () => {
+    listAs({ lastReviewAt: NOW - 4_000 })
+    await at(0)
+    expect(row()).toMatchObject({ stage: 'changes-requested' })
+    expect(row()).not.toHaveProperty('replied')
+    vi.mocked(changed).mockClear()
+    index.sawThreads('repo', URL_ONE, talk('ana', 'me'), NOW + 1_000, 'me')
+    expect(changed).toHaveBeenCalled()
+    expect(row()).toMatchObject({ stage: 'review-required', replied: ['ana'] })
+    expect(index.known()[0]!.pr.answers).toMatchObject({ waiting: 0, on: ['ana'] })
+    expect(index.reviewOf(URL_ONE)).toMatchObject({ reviewDecision: 'changes-requested', answers: { waiting: 0 } })
+    // GitHub's list says nothing of answers: what the threads said stands.
+    await at(10 * 60_000)
+    expect(row()).toMatchObject({ replied: ['ana'] })
+    const again = new PullRequestIndex(ws, { list: () => [] } as unknown as AgentService, () => {}, '/stand-ins')
+    expect(row(again)).toMatchObject({ stage: 'review-required', replied: ['ana'] })
+    await again.tick()
+    expect(row(again)).toMatchObject({ stage: 'review-required', replied: ['ana'] })
+    await again.stop()
+  })
+
+  it('needs the author again once someone reviews after the threads were read', async () => {
+    listAs({ lastReviewAt: NOW - 4_000 })
+    await at(0)
+    index.sawThreads('repo', URL_ONE, talk('ana', 'me'), NOW + 1_000, 'me')
+    listAs({ lastReviewAt: NOW + 60_000 })
+    await at(10 * 60_000)
+    expect(row()).toMatchObject({ stage: 'changes-requested' })
+    expect(row()).not.toHaveProperty('replied')
+  })
+
+  it('takes a list that read the threads itself over an earlier word, but not one that began before the replies', async () => {
+    const waiting = { answers: { waiting: 1, on: [] } }
+    listAs(waiting)
+    await at(0)
+    expect(row()).toMatchObject({ stage: 'changes-requested' })
+    // The list is on its way when the replies go out.
+    let release = () => {}
+    const list = await vi.mocked(listPullRequests)('/repo', { includeClosed: false })
+    vi.mocked(listPullRequests).mockImplementationOnce(
+      () => new Promise((done) => (release = () => done(structuredClone(list)))),
+    )
+    vi.setSystemTime(NOW + 10 * 60_000)
+    const reading = index.tick()
+    await vi.waitFor(() => expect(vi.mocked(listPullRequests).mock.calls.length).toBe(3))
+    index.sawThreads('repo', URL_ONE, talk('ana', 'me'), NOW + 10 * 60_000 + 500, 'me')
+    release()
+    await reading
+    expect(row()).toMatchObject({ replied: ['ana'] })
+    // The reviewer comes back, and the next list says so.
+    await at(20 * 60_000)
+    expect(row()).toMatchObject({ stage: 'changes-requested' })
+  })
+
+  it('reads the threads again after a comment posted from Ramu, and keeps what it knew when that fails', async () => {
+    listAs({})
+    await at(0)
+    vi.setSystemTime(NOW + 1_000)
+    vi.mocked(reviewThreads).mockResolvedValue(talk('ana', 'me'))
+    await index.rereadThreads('repo', '/repo', URL_ONE)
+    expect(row()).toMatchObject({ replied: ['ana'] })
+    vi.mocked(reviewThreads).mockRejectedValue(new Error('No network'))
+    await index.rereadThreads('repo', '/repo', URL_ONE)
+    expect(row()).toMatchObject({ replied: ['ana'] })
   })
 })
 

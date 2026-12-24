@@ -24,6 +24,7 @@ const ALL: Record<PullRequestCapability, true> = {
   'delete-comment': true,
   reactions: true,
   reviewers: true,
+  're-request-review': true,
   'remove-reviewers': true,
   labels: true,
   assignees: true,
@@ -41,12 +42,20 @@ const ALL: Record<PullRequestCapability, true> = {
 export const PULL_REQUEST_SUPPORT: Record<ForgeService, Record<PullRequestCapability, boolean>> = {
   // Thread statuses beyond resolved, and votes between approving and waiting, are Azure DevOps's own.
   github: { ...ALL, 'approve-with-suggestions': false, reject: false, 'thread-status': false },
-  gitlab: { ...ALL, 'approve-with-suggestions': false, reject: false, 'thread-status': false },
+  // GitLab and Bitbucket keep a reviewer who already answered on the list, and their API asks nobody a second time.
+  gitlab: {
+    ...ALL,
+    'approve-with-suggestions': false,
+    reject: false,
+    'thread-status': false,
+    're-request-review': false,
+  },
   bitbucket: {
     ...ALL,
     'approve-with-suggestions': false,
     reject: false,
     suggestion: false,
+    're-request-review': false,
     'thread-status': false,
     reactions: false,
     labels: false,
@@ -82,6 +91,7 @@ const MISSING: Record<PullRequestCapability, string> = {
   'delete-comment': 'deleting comments',
   reactions: 'reactions',
   reviewers: 'reviewers',
+  're-request-review': 'a way to ask a reviewer again',
   'remove-reviewers': 'removing reviewers',
   labels: 'labels',
   assignees: 'assignees',

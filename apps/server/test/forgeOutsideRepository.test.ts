@@ -52,6 +52,7 @@ const setup = () =>
       list,
       invalidate,
       sawHead,
+      sawThreads: () => {},
       tick: async () => {},
       threadsFor: () => [],
       viewer: () => 'me',

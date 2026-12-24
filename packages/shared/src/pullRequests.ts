@@ -1,3 +1,4 @@
+import { repliedText, reviewTurn } from '@ramu/shared/pullRequestAnswers'
 import type {
   ForgeService,
   MergeRules,
@@ -25,7 +26,8 @@ export interface PullRequestLocalState {
 
 /** The one stage a pull request is in, most pressing first, so every surface names it the same way. */
 export function pullRequestStage(
-  pr: Pick<PullRequestSummary, 'state' | 'draft' | 'checks' | 'reviewDecision' | 'mergeable' | 'openThreads'>,
+  pr: Pick<PullRequestSummary, 'state' | 'draft' | 'checks' | 'reviewDecision' | 'mergeable' | 'openThreads'> &
+    Partial<Pick<PullRequestSummary, 'answers' | 'changesRequestedAt' | 'changesRequestedBy' | 'waiting'>>,
   local: PullRequestLocalState = {},
 ): PullRequestStage {
   if (pr.state === 'merged') return 'merged'
@@ -34,12 +36,19 @@ export function pullRequestStage(
   if (local.agentWorking) return 'agent-working'
   if (pr.mergeable === 'conflicts') return 'conflicts'
   if (pr.checks === 'failure') return 'checks-failing'
-  if (pr.reviewDecision === 'changes-requested') return 'changes-requested'
+  const turn = reviewTurn(pr)
+  // Requested changes the author has answered wait on the reviewer again.
+  if (pr.reviewDecision === 'changes-requested') return turn.waitingOn ? 'review-required' : 'changes-requested'
   if (pr.draft) return 'draft'
   if (pr.checks === 'pending') return 'checks-pending'
-  if (pr.reviewDecision === 'approved' && !pr.openThreads && pr.mergeable !== 'blocked') return 'ready'
+  if (pr.reviewDecision === 'approved' && !turn.needsAuthor && !holdsForReviewers(pr)) return 'ready'
   return 'review-required'
 }
+
+/** Whether an approved pull request still waits for its answered conversations: the service holds the merge for them. */
+export const holdsForReviewers = (
+  pr: Pick<PullRequestSummary, 'mergeable'> & Partial<Pick<PullRequestSummary, 'waiting'>>,
+) => pr.mergeable === 'blocked' || !!pr.waiting?.conversations
 
 /**
  * What an open pull request waits on people for, from what the service reports of it and, when known, the rules of the
@@ -310,10 +319,14 @@ export function pullRequestWaitingDetail(
  * "needs 1 more approval from @ana" instead of "Waiting on review". Review threads show where the person's review stands.
  */
 export function pullRequestStageDetail(
-  pr: Pick<TaskPullRequest, 'stage' | 'waiting' | 'reviewStage'>,
+  pr: Pick<TaskPullRequest, 'stage' | 'waiting' | 'reviewStage' | 'replied'>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): string {
   if (pr.reviewStage) return t(PULL_REQUEST_REVIEW_STAGE_LABEL[pr.reviewStage])
+  if (pr.replied) {
+    const { label, values } = repliedText(pr.replied)
+    return t(label, values)
+  }
   return pullRequestWaitingDetail(pr.stage, pr.waiting, t) ?? t(PULL_REQUEST_STAGE_LABEL[pr.stage])
 }
 
@@ -322,7 +335,7 @@ export function pullRequestStageDetail(
  * something, otherwise its stage. Both apps pass their own `t`.
  */
 export function pullRequestRowDetail(
-  pr: Pick<TaskPullRequest, 'number' | 'stage' | 'prepared' | 'waiting' | 'reviewStage'>,
+  pr: Pick<TaskPullRequest, 'number' | 'stage' | 'prepared' | 'waiting' | 'reviewStage' | 'replied'>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): string {
   const what =
@@ -341,9 +354,9 @@ export function stageNeedsYou(stage: PullRequestStage): boolean {
 
 /** Ready for review with nobody asked to review it: the wait cannot end until the person asks someone. */
 export function pullRequestNeedsReviewer(
-  pr: Pick<TaskPullRequest, 'stage' | 'waiting' | 'role' | 'reviewStage'>,
+  pr: Pick<TaskPullRequest, 'stage' | 'waiting' | 'role' | 'reviewStage' | 'replied'>,
 ): boolean {
-  if (pr.role === 'reviewer' || pr.reviewStage) return false
+  if (pr.role === 'reviewer' || pr.reviewStage || pr.replied) return false
   return pr.stage === 'review-required' && !!pr.waiting && pr.waiting.approvals !== 0 && pr.waiting.from.length === 0
 }
 

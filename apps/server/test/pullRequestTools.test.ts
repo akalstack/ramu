@@ -39,7 +39,7 @@ function link(owner: string | null, watch: (cwd: string, repoId: string, url: st
     } as unknown as PullRequestWrites,
     { get: () => ({ taskId: 'task' }) } as unknown as AgentService,
     { getTask: () => ({ id: 'task' }) } as unknown as Workspace,
-    { link: vi.fn(), linksOf: () => [] } as unknown as PullRequestIndex,
+    { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
     watches,
   )
   return { call: () => tools.get('pull_request_link')!({ pullRequest: '7' }), watches }
@@ -82,7 +82,7 @@ function opening(access: 'full' | 'edits', allowed = true, repos = ['web'], avai
     {
       listBindings: () => repos.map((name) => ({ repoId: `${name}-id`, repoName: name, cwd: `/${name}` })),
     } as unknown as Workspace,
-    { link: vi.fn(), linksOf: () => [] } as unknown as PullRequestIndex,
+    { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
     { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
     {
       draft: async () => ({ title: 'x', body: 'y', base: 'main', branch: 'fix-login', issue: null }),
@@ -189,7 +189,7 @@ function tooling(role: 'author' | 'reviewer', service: 'github' | 'bitbucket' = 
     } as unknown as PullRequestWrites,
     { get: () => ({ taskId: 'task' }) } as unknown as AgentService,
     { getTask: () => ({ id: 'task' }) } as unknown as Workspace,
-    { link: vi.fn(), linksOf: () => [] } as unknown as PullRequestIndex,
+    { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
     { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), drafts: { postedIds: () => [] } },
   )
   const call = async (name: string, args: Record<string, unknown>) => {
@@ -323,7 +323,7 @@ it('lists pull requests by state, words and a limit per repository, all open one
     {} as PullRequestWrites,
     { get: () => ({ taskId: 'task', covers: ['/repo'] }) } as unknown as AgentService,
     { listBindings: () => [{ cwd: '/repo', repoName: 'r', repoId: 'repo' }] } as unknown as Workspace,
-    {} as PullRequestIndex,
+    { withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
     { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
   )
   const pr = (number: number, state: string, title: string, author: string) => ({
@@ -409,7 +409,7 @@ function stacking(access: 'full' | 'edits', allowed = true) {
       listBindings: () => [{ repoId: 'repo', repoName: 'web', cwd: '/repo' }],
       getTask: () => ({ id: 'task', projectId: 'project' }),
     } as unknown as Workspace,
-    { link: vi.fn(), linksOf: () => [] } as unknown as PullRequestIndex,
+    { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
     { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
     { draft: vi.fn(), create: vi.fn(), stack, rebaseStack, mergeStack },
   )
