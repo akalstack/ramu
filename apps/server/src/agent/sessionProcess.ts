@@ -127,6 +127,7 @@ export interface SessionProcessHost
       | 'get'
       | 'hasRunningTasks'
       | 'isRecoveryPending'
+      | 'queuePaused'
       | 'queued'
       | 'task'
       | 'eventCount'
@@ -159,6 +160,8 @@ export interface SessionProcessHost
   /** The summary a continued session starts from, within `budget` characters. */
   continuationSummary(id: string, budget: number): string
   shutdown(): AgentService['shutdown']
+  /** Remembers the person's Stop, which holds the thread's messages until something lifts it. */
+  markStop(id: string, mark: { at: number }): void
   toolConnection(): AgentService['toolConnection']
   usage(): AgentService['usage']
   providerTitle(): AgentService['providerTitle']
@@ -1101,7 +1104,11 @@ export class SessionProcess {
     this.host.revisions.set(id, (this.host.revisions.get(id) ?? 0) + 1)
     // A Stop holds what is queued. The service going down is not one: held then, an idle thread's waiting reports
     // would stay held after the restart until the person sent something.
-    if (!this.host.shutdown()) this.host.pauseQueue(id)
+    if (!this.host.shutdown()) {
+      if (interrupted || (this.host.queued(id).length && !this.host.queuePaused(id)))
+        this.host.markStop(id, { at: Date.now() })
+      this.host.pauseQueue(id)
+    }
     this.halt(id)
     // A turn the service's shutdown cuts off was not stopped by anyone: its state stays for the next start to read.
     if (interrupted && !this.host.shutdown() && !['failed', 'stopped'].includes(this.host.get(id).state))
@@ -1126,6 +1133,7 @@ export class SessionProcess {
     if (goal?.status === 'active' && !startedWork(this.db, id))
       this.host.saveGoal(id, { ...goal, status: 'blocked', reason: NOT_STARTED, updatedAt: Date.now() })
     else if (goal && goal.status !== 'completed' && !goal.closed) this.host.controlGoal(id, 'pause')
+    this.host.markStop(id, { at: Date.now() })
     this.host.pauseQueue(id)
     this.host.stopAwaiting(id)
     if (this.host.runners.has(id)) await this.host.runners.get(id)!.interrupt()

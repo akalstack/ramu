@@ -50,7 +50,8 @@ export function threadOutcome(
   if (session.state !== 'idle' && session.state !== 'restored') return { status: 'running', error: null }
   const goal = agents.getGoal(session.id)
   if (goalContinues(goal)) return { status: 'running', error: null }
-  if (agents.queued(session.id).length) return { status: 'running', error: null }
+  // Held messages are not about to run: the last turn says how the thread stands.
+  if (agents.queued(session.id).length && !agents.pausedMessages(session.id)) return { status: 'running', error: null }
   // A turn that ended while its sub-agents, or the background commands it said it waits on, still work is a pause, not
   // the end: the provider wakes it again with their results.
   if (readSessionHelperSummary(db, session.id).active > 0 || agents.commandWakes?.summary({ sessionId: session.id }))

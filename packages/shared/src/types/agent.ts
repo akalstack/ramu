@@ -497,6 +497,14 @@ export interface QueuedWait {
   on?: string
 }
 
+/** Why a thread's messages are paused: the person stopped it, it is marked done, or a message could not be sent. */
+export interface PausedMessages {
+  messages: number
+  why: 'stopped' | 'done' | 'held'
+  /** When the person stopped it. */
+  stoppedAt?: number
+}
+
 export interface QueuedMessage {
   id: string
   text: string
@@ -719,7 +727,11 @@ type AgentEventBody =
       kind: 'queue'
       messages: QueuedMessage[]
       paused?: boolean
+      /** When the person's Stop paused it; absent when something else did. */
+      stoppedAt?: number
     }
+  /** The thread that started this one resumed its paused messages, when the person asked it to. */
+  | { kind: 'queue-resumed'; by: { taskId: string; title: string } }
   | {
       kind: 'user'
       text: string

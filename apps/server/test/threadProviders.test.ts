@@ -25,6 +25,7 @@ it('lists every agent that worked in a thread, from handoffs and helpers, with t
       goalOf: () => null,
       stoppedByPerson: () => false,
       queuePaused: (id: string) => id === 'main',
+      pausedMessages: (id: string) => (id === 'main' ? { messages: 1, why: 'held' } : null),
       queued: () => [{ id: 'm', text: 'next', mode: 'queue' }],
       // A Cursor helper started first; the main session began on Claude and handed off to Codex.
       listByTask: () => new Map([['t', [session('helper', 'cursor', 2), session('main', 'codex', 3)]]]),

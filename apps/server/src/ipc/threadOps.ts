@@ -7,7 +7,7 @@ import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
-import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
+import type { AgentSessionInfo, PausedMessages, ThreadHold } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
 import { providerAccountId } from '../providers/providerBinaries'
@@ -91,6 +91,12 @@ function threadHoldsWith(
  * Runs work a thread action sets off once the action has answered: the person's lists show the change while
  * processes stop and resources are given back.
  */
+/** A row's held messages; false is sent too, so a client that holds an older true lets it go. */
+const heldQueue = (paused: PausedMessages | null) => ({
+  queueHeld: !!paused,
+  queueStopped: paused?.why === 'stopped',
+})
+
 const afterAnswer = (work: () => void) =>
   setImmediate(() => {
     try {
@@ -275,8 +281,7 @@ export function threadOps({
         inputSummary,
         failure: main && task.status === 'failed' && !task.doneAt ? agents.failureReason(main.id) : null,
         executionState,
-        // Sent as false too, so a client that holds an older true lets it go.
-        queueHeld: !!main && !task.doneAt && agents.queuePaused(main.id) && agents.queued(main.id).length > 0,
+        ...heldQueue(main && !task.doneAt ? agents.pausedMessages(main.id) : null),
         helperSummary: helpers.get(task.id) ?? null,
         hold: holdOf(task.id),
         waitsOn: threads?.waitsOn(task.id) ?? null,

@@ -297,6 +297,8 @@ export interface Task {
   position?: number | null
   /** Messages wait in a paused queue, so nothing continues until the person says. */
   queueHeld?: boolean
+  /** The person's Stop is what paused it. */
+  queueStopped?: boolean
   /** Latest root execution outcome. */
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's timer reads from it. */
