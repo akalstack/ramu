@@ -164,3 +164,21 @@ test('An approval sheet shows the exact command in full, the host and folder it 
   // An older host does not send the folder; the sheet still says which host.
   assert.equal(approvalSheetText({ view: approvalView(event), command: event.detail }, 'MacBook').where, 'MacBook')
 })
+
+test('a host the Ramu account signed out waits on the person, once per host', () => {
+  const model = needsYouModel({
+    host: null,
+    chats: [],
+    computers: [{ id: 'mac' }, { id: 'away' }],
+    online: (id) => id === 'mac',
+    work: () => ({ learning: null, resources: { memory: null, low: null, accountEndedAt: NOW } }),
+    failureSeen: () => false,
+    now: NOW,
+  })
+  assert.equal(model.needsYou, 1)
+  const items = triageItems({ model, notices: {}, host: null, held: [], stranded: [] })
+  assert.deepEqual(
+    items.map((item) => [item.host, item.place, item.row.kind]),
+    [['mac', 'other', 'account-ended']],
+  )
+})

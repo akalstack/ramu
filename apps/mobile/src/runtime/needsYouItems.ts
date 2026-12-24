@@ -62,6 +62,10 @@ export function needsYouModel(input: {
       const low = input.work(c.id)?.resources?.lowDisk
       return low ? [{ computerId: c.id, low }] : []
     }),
+    accountEnded: computers.flatMap((c) => {
+      const at = input.work(c.id)?.resources?.accountEndedAt
+      return at ? [{ computerId: c.id, at }] : []
+    }),
     overloaded: computers.flatMap((c) => {
       const overload = hostCpuCause(input.work(c.id)?.resources)
       // The phone names the thread from its own list where it shows the row.
@@ -103,7 +107,7 @@ function rowId(host: string, row: BriefRow): string {
  */
 export function triageItems(input: {
   model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'> &
-    Partial<Pick<NeedsYouModel, 'lowDisk' | 'overloaded' | 'learningReviews'>>
+    Partial<Pick<NeedsYouModel, 'lowDisk' | 'accountEnded' | 'overloaded' | 'learningReviews'>>
   notices: Readonly<Record<string, readonly NeedsYouNotice[] | undefined>>
   host: string | null
   held: readonly { host: string; held: HeldThread }[]

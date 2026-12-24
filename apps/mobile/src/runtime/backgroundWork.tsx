@@ -149,7 +149,8 @@ export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
         }, 250)
       }
       const off = storeRef.current.subscribe(id, (...[channel, payload]) => {
-        if (channel === 'background:changed') {
+        if (channel === 'account:changed') readResources()
+        else if (channel === 'background:changed') {
           if (payload?.scope !== 'reviews') soon('routines')
         } else if (channel === 'memory:changed') soon('learning')
         else if (channel === 'background:connection') {

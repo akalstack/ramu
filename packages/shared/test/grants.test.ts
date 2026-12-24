@@ -90,11 +90,13 @@ describe('What Ramu can do', () => {
 describe('what each settings group opens on', () => {
   it('puts each item under the group whose page fixes it', () => {
     const items = settingsAttention({
+      accountEnded: { on: '1/2/2027', device: 'host' },
       signedOut: ['Codex'],
       outdatedHosts: ['old-laptop'],
       appUpdate: '2.0.1',
     })
     expect(items.map((item) => [item.group, item.action, item.section])).toEqual([
+      ['You', 'Sign in', 'account'],
       ['You', 'Sign in', 'providers'],
       ['Hosts and devices', 'Update', 'remote'],
       ['App', 'Update', 'about'],

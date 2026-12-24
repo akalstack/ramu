@@ -77,7 +77,7 @@ Choosing an issue shows its details. **Start thread** (**New thread** on the pho
 
 Items are grouped most urgent first:
 
-- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, and due reminders.
+- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), and due reminders.
 - **Failed:** failed threads you haven't opened, and threads stuck on an offline host.
 - **Ready for review:** pull requests waiting on you.
 

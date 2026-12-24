@@ -196,6 +196,8 @@ export interface AttentionInput {
   grants?: Grant[]
   /** Providers turned on here whose sign-in has ended. */
   signedOut?: string[]
+  /** The day the Ramu account signed this host, or this phone, out, as the reader sees dates. */
+  accountEnded?: { on: string; device: 'host' | 'phone' } | null
   /** Linked hosts running an older Ramu than this app. */
   outdatedHosts?: string[]
   /** A newer Ramu for this host, when there is one. */
@@ -205,6 +207,17 @@ export interface AttentionInput {
 /** What needs the person, each under the group whose page fixes it. */
 export function settingsAttention(input: AttentionInput): SettingsAttention[] {
   const items: SettingsAttention[] = []
+  if (input.accountEnded)
+    items.push({
+      group: 'You',
+      text:
+        input.accountEnded.device === 'phone'
+          ? 'The Ramu account signed this phone out on {0}'
+          : 'The Ramu account signed this host out on {0}',
+      values: { 0: input.accountEnded.on },
+      action: 'Sign in',
+      section: 'account',
+    })
   for (const provider of input.signedOut ?? [])
     items.push({
       group: 'You',

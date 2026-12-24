@@ -10,7 +10,17 @@ import {
   type NeedsYouPlace,
   type TriageGroup,
 } from '@ramu/shared/needsYouOrder'
-import { BellRing, CloudOff, Cpu, GitBranch, GitPullRequest, HardDrive, MemoryStick, Sparkles } from '@/icons'
+import {
+  BellRing,
+  CloudOff,
+  Cpu,
+  GitBranch,
+  GitPullRequest,
+  HardDrive,
+  MemoryStick,
+  Sparkles,
+  UserRound,
+} from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
 import { invokeOn } from '../ipc'
@@ -92,6 +102,8 @@ export function useTriageItems() {
           <MemoryStick size={16} />
         ) : row.kind === 'low-disk' ? (
           <HardDrive size={16} />
+        ) : row.kind === 'account-ended' ? (
+          <UserRound size={16} />
         ) : row.kind === 'overloaded' ? (
           <Cpu size={16} />
         ) : row.kind === 'pull-request' ? (

@@ -1,6 +1,26 @@
 // Friendly Indonesian copy. Keep English technical terms when an Indonesian equivalent feels uncommon or forced.
 // English source copy is the key and the fallback for new strings.
 export const indonesian: Readonly<Record<string, string>> = {
+  'The Ramu account signed {0} out': 'Akun Ramu mengeluarkan {0}',
+  'The Ramu account signed this host out on {0}': 'Akun Ramu mengeluarkan host ini pada {0}',
+  'The Ramu account signed this phone out on {0}': 'Akun Ramu mengeluarkan ponsel ini pada {0}',
+  'The Ramu account signed this phone out. Sign in again in Settings.':
+    'Akun Ramu mengeluarkan ponsel ini. Masuk lagi di Pengaturan.',
+  'The Ramu account signed this host out. Sign in again.': 'Akun Ramu mengeluarkan host ini. Masuk lagi.',
+  'The Ramu account did not accept this request. Try again in a moment.':
+    'Akun Ramu tidak menerima permintaan ini. Coba lagi sebentar lagi.',
+  'Until you sign in again, backups to the account, theme sync and Your hosts are stopped. Ramu Link stops when Ramu next starts on that host.':
+    'Sampai Anda masuk lagi, cadangan ke akun, sinkronisasi tema, dan Host Anda berhenti. Ramu Link berhenti saat Ramu dimulai lagi di host itu.',
+  'Until you sign in again, this phone’s backup, theme sync and Your hosts are stopped. Hosts it is paired with keep working.':
+    'Sampai Anda masuk lagi, cadangan ponsel ini, sinkronisasi tema, dan Host Anda berhenti. Host yang sudah dipasangkan tetap berfungsi.',
+  'Can’t reach the Ramu account': 'Akun Ramu tidak dapat dihubungi',
+  'This phone is still signed in. Check the connection.': 'Ponsel ini masih masuk. Periksa koneksinya.',
+  'Check the code matches, then choose Approve.': 'Periksa kodenya cocok, lalu pilih Approve.',
+  'Stopped until this host is signed in again.': 'Berhenti sampai host ini masuk lagi.',
+  'Not backed up to your Ramu account': 'Belum dicadangkan ke akun Ramu Anda',
+  'This host is signed out.': 'Host ini sudah keluar.',
+  'This host is signed out. Last backup to your GitHub: {time}.':
+    'Host ini sudah keluar. Cadangan terakhir ke GitHub Anda: {time}.',
   '{0}': '{0}',
   binary: 'biner',
   'onto {0} at {1}': 'ke {0} di {1}',
