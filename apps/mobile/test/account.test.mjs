@@ -149,3 +149,18 @@ test('with a new token saved and no answer, the phone stays signed in and sends 
   assert.ok((await account.accountEndedAt()) > 0)
   assert.equal(errors.length, 1)
 })
+
+test('a copy that renewed the sign-in first is told apart, and forgotten with the next sign-out', async () => {
+  const { account, store, state, asked } = phone(SIGNED_IN)
+  state.answer = (path) => (path === '/api/session/renew' ? 409 : path === '/api/me' ? 401 : 200)
+  await account.renewSession()
+  assert.ok((await account.accountEndedAt()) > 0)
+  assert.equal(await account.accountEndedByCopy(), true)
+  assert.deepEqual(
+    asked.filter((call) => call.path === '/api/auth/sign-out').map((call) => call.token),
+    ['token-1'],
+  )
+  await account.signOut()
+  assert.equal(await account.accountEndedByCopy(), false)
+  assert.equal(store.size, 0)
+})

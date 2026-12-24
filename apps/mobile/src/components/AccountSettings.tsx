@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Image, View } from 'react-native'
 import * as Device from 'expo-device'
 import { KeyRound } from '../icons'
-import type { AccountUser } from '@ramu/shared/account'
+import { ACCOUNT_DEVICES_URL, SIGN_IN_COPIED, type AccountUser } from '@ramu/shared/account'
 import { translate } from '@ramu/shared/i18n'
 import { openLink } from '../runtime/feedback'
 import * as account from '../runtime/account'
@@ -90,6 +90,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
   // Signed in, but the account has not answered yet, so who that is stays unknown.
   const [unreachable, setUnreachable] = useState(false)
   const [endedAt, setEndedAt] = useState<number | null>(null)
+  const [endedByCopy, setEndedByCopy] = useState(false)
   const [signIn, setSignIn] = useState<{ userCode: string; url: string } | null>(null)
   const [requests, setRequests] = useState<{ id: string; name: string; code: string | null }[]>([])
   const [hasKey, setHasKey] = useState(false)
@@ -100,6 +101,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
     setUnreachable(read === undefined)
     setUser(read ?? null)
     setEndedAt(await account.accountEndedAt())
+    setEndedByCopy(await account.accountEndedByCopy())
     setHasKey(await account.hasBackupKey())
   }
   useEffect(() => {
@@ -210,6 +212,15 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
             />
           </Row>
         )}
+        {!user && endedAt && endedByCopy ? (
+          <>
+            <Divider inset={space.l} />
+            <Row style={{ paddingVertical: space.m }}>
+              <RowLabel title={t('Check sign-ins')} help={t(SIGN_IN_COPIED)} />
+              <Button kind="secondary" title={t('Open')} onPress={() => void openLink(ACCOUNT_DEVICES_URL)} />
+            </Row>
+          </>
+        ) : null}
       </Card>
       {user ? (
         <>

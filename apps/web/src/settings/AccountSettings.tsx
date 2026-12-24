@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, CircleAlert, Copy, Download, ExternalLink, UserRound } from '@/icons'
-import { HOST_SIGN_IN_ENDED, type AccountStatus, type RestoreChoice } from '@ramu/shared/account'
+import {
+  ACCOUNT_DEVICES_URL,
+  HOST_SIGN_IN_ENDED,
+  SIGN_IN_COPIED,
+  type AccountStatus,
+  type RestoreChoice,
+} from '@ramu/shared/account'
 import type { SettingsExport, TransferChange } from '@ramu/shared/settingsTransfer'
 import { defaultGroups } from '@ramu/shared/settingsTransfer'
 import { Button } from '@/components/desktop-button'
@@ -68,11 +74,13 @@ function RecoveryCode({ code, onClose }: { code: string; onClose: () => void }) 
 /** The account ended this host's sign-in: when, what stopped, and the way back in. */
 function SignInEndedCard({
   at,
+  byCopy,
   busy,
   disabled,
   onSignIn,
 }: {
   at: number
+  byCopy: boolean
   busy: boolean
   disabled: boolean
   onSignIn: () => void
@@ -85,12 +93,20 @@ function SignInEndedCard({
           <strong className="text-control font-medium">
             {t('The Ramu account signed this host out on {0}', { 0: new Date(at).toLocaleDateString() })}
           </strong>
+          {byCopy && <span className="text-caption">{t(SIGN_IN_COPIED)}</span>}
           <span className="text-caption text-muted-foreground">{t(HOST_SIGN_IN_ENDED)}</span>
         </div>
       </div>
-      <Button variant="default" className="self-start" disabled={disabled || busy} onClick={onSignIn}>
-        {t('Sign in')}
-      </Button>
+      <div className="flex gap-2">
+        <Button variant="default" disabled={disabled || busy} onClick={onSignIn}>
+          {t('Sign in')}
+        </Button>
+        {byCopy && (
+          <Button variant="secondary" onClick={() => void onThisComputer('app.openExternal', ACCOUNT_DEVICES_URL)}>
+            {t('Check sign-ins')}
+          </Button>
+        )}
+      </div>
     </article>
   )
 }
@@ -529,7 +545,13 @@ export function AccountSettings() {
           </div>
         </>
       ) : status.endedAt ? (
-        <SignInEndedCard at={status.endedAt} busy={busy} disabled={viewOnly} onSignIn={signIn} />
+        <SignInEndedCard
+          at={status.endedAt}
+          byCopy={!!status.endedByCopy}
+          busy={busy}
+          disabled={viewOnly}
+          onSignIn={signIn}
+        />
       ) : (
         <SignInCard busy={busy} disabled={viewOnly} onSignIn={signIn} />
       )}

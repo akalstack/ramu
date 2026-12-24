@@ -37,6 +37,10 @@ export function fakeSessionService(first: string) {
     answer(path: string, token: string, body?: unknown): number {
       seen.push({ path, token })
       if (!accepts(token)) return 401
+      if (path === '/api/auth/sign-out') {
+        session = null
+        return 200
+      }
       if (path !== '/api/session/renew') return 200
       const { token: next } = body as { token: string }
       if (!/^[0-9a-f]{64}$/.test(next)) return 400

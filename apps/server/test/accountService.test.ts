@@ -810,8 +810,24 @@ describe('renewing the sign-in on this host', () => {
     rules.end()
     await account.hosts().catch(() => {})
     expect((await account.status()).endedAt).toBeGreaterThan(0)
+    expect((await account.status()).endedByCopy).toBe(false)
     expect(await account.bearer()).toBeNull()
     expect(vault.size).toBe(0)
+  })
+
+  it('says when a copy of the sign-in had renewed it, until the next one, and ends it for the copy too', async () => {
+    const copied = 'c'.repeat(64)
+    const { rules, account, vault } = await due()
+    rules.answer('/api/session/renew', 'session-token', { token: copied })
+    rules.answer('/api/me', copied)
+    account.start()
+    await vi.waitFor(async () => expect(await account.status()).toMatchObject({ signedIn: false, endedByCopy: true }))
+    account.close()
+    expect((await account.status()).endedAt).toBeGreaterThan(0)
+    expect(vault.size).toBe(0)
+    await vi.waitFor(() => expect(rules.current()).toBeNull())
+    await account.signOut()
+    expect(await account.status()).toMatchObject({ endedAt: null, endedByCopy: false })
   })
 
   it('signs out at the account too, with the token it knows', async () => {

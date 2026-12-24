@@ -17,6 +17,8 @@ A device stays signed in while you use it: Ramu replaces its sign-in with a new 
 
 Each sign-in belongs to one device. If you copy a computer or phone to another one with its credential store, such as with a migration tool or a full backup, and use Ramu on both, the account takes the second for a stolen copy and signs both out. Sign in again on each. Restoring a device from an older backup can sign it out in the same way.
 
+The notice then says that the account was used from a copy of the sign-in, and points to [your sign-ins](https://account.akalstack.com/devices). If you didn't copy or restore a device, someone else may have the sign-in: check that list and end what you don't know.
+
 ### When the account signs a device out
 
 The account can end a sign-in. Ramu asks the account a second time before it believes that, so a network failure or a fault at the account never signs you out: offline, you stay signed in.

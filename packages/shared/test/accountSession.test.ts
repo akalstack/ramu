@@ -14,7 +14,7 @@ function device(saved: SavedSession | null = { token: OLD, savedAt: Date.now() }
   const service = fakeSessionService(OLD)
   const storage = { saved, failing: false }
   const warnings: string[] = []
-  const state = { ended: 0 }
+  const state = { ended: 0, byCopy: null as boolean | null }
   /** `lost`: the account did it and the answer never came. A number answers instead of the account. */
   let fault: (path: string, token: string) => Fault = () => null
   const start = () =>
@@ -24,9 +24,10 @@ function device(saved: SavedSession | null = { token: OLD, savedAt: Date.now() }
         if (storage.failing) throw new Error('locked')
         storage.saved = structuredClone(session)
       },
-      ended: async () => {
+      ended: async (byCopy) => {
         storage.saved = null
         state.ended++
+        state.byCopy = byCopy
       },
       send: async (_method, path, token, body) => {
         const wrong = fault(path, token)
@@ -284,6 +285,81 @@ it('ends only when the account refuses both tokens', async () => {
   await expect(unknown.start().token()).rejects.toThrow(/cannot be reached/)
   expect(unknown.state.ended).toBe(0)
   expect(unknown.storage.saved).toEqual({ token: OLD, next })
+})
+
+/** The sign-outs the account was sent, by token. */
+const signOuts = (made: ReturnType<typeof device>) =>
+  made.service.seen.filter((entry) => entry.path === '/api/auth/sign-out').map((entry) => entry.token)
+
+it('ends the sign-in for a copy that renewed it first, with one last use of the old token', async () => {
+  const copied = 'c'.repeat(64)
+  for (const next of [undefined, 'b'.repeat(64)]) {
+    const made = device({ token: OLD, ...(next ? { next } : {}) })
+    made.service.answer('/api/session/renew', OLD, { token: copied })
+    made.service.answer('/api/me', copied)
+    const session = made.start()
+    await session.renew()
+    expect(made.state).toEqual({ ended: 1, byCopy: true })
+    expect(made.storage.saved).toBeNull()
+    expect(signOuts(made)).toEqual([OLD])
+    expect(made.service.answer('/api/me', copied)).toBe(401)
+    // Nothing is left to send it again with.
+    await session.renew()
+    expect(await session.token()).toBeNull()
+    expect(signOuts(made)).toEqual([OLD])
+  }
+})
+
+it('is signed out with the notice whatever the last sign-out gets, and asks once', async () => {
+  for (const wrong of ['offline', 401, 429, 500] as const) {
+    const made = device({ token: OLD })
+    let sent = 0
+    made.fault((path) => {
+      if (path === '/api/auth/sign-out') sent++
+      return path === '/api/auth/sign-out' ? wrong : path === '/api/me' ? 401 : 409
+    })
+    const session = made.start()
+    await session.renew()
+    pass(DAY)
+    await session.renew()
+    expect(sent).toBe(1)
+    expect(made.state).toEqual({ ended: 1, byCopy: true })
+    expect(made.storage.saved).toBeNull()
+  }
+})
+
+it('signs out at the account by itself in no other case', async () => {
+  const answers = ['offline', 'lost', 200, 400, 401, 403, 404, 409, 429, 500, 503] as const
+  for (const renewal of answers)
+    for (const me of ['offline', 200, 401, 429, 500] as const)
+      for (const next of [undefined, 'b'.repeat(64)]) {
+        const made = device({ token: OLD, ...(next ? { next } : {}) })
+        let sent = 0
+        made.fault((path) => {
+          if (path === '/api/auth/sign-out') sent++
+          return path === '/api/session/renew' ? renewal : path === '/api/me' ? me : null
+        })
+        const session = made.start()
+        await session.renew()
+        await session.refused(OLD)
+        const copied = renewal === 409 && me === 401
+        expect([renewal, me, sent, made.state.byCopy === true]).toEqual([renewal, me, copied ? 1 : 0, copied])
+      }
+})
+
+it('leaves a new sign-in alone when the old one turns out to be copied', async () => {
+  const made = device({ token: OLD })
+  const fresh = { token: 'd'.repeat(64), savedAt: Date.now() }
+  let sent = 0
+  made.fault((path) => {
+    if (path === '/api/auth/sign-out') sent++
+    if (path === '/api/me') made.storage.saved = fresh
+    return path === '/api/me' ? 401 : 409
+  })
+  await made.start().renew()
+  expect(made.storage.saved).toEqual(fresh)
+  expect(made.state.ended).toBe(0)
+  expect(sent).toBe(0)
 })
 
 it('answers a refused request with the token that holds, or the end of the sign-in', async () => {

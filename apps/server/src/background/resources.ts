@@ -297,6 +297,9 @@ export class ResourceService {
   /** When the Ramu account signed this host out; reported with the memory reading, which every app already follows. */
   accountEndedAt: () => number | null = () => null
 
+  /** With it, whether another copy of the sign-in had renewed it. */
+  accountEndedByCopy: () => boolean = () => false
+
   /** How promptly the service has answered lately, from its loop watch. */
   responsiveness: () => ServiceResponsiveness | null = () => null
 
@@ -339,7 +342,7 @@ export class ResourceService {
       ...(this.cpuReading ? { cpu: { used: this.cpuReading.used, cores: this.cores() } } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
       ...(lowDisk ? { lowDisk } : {}),
-      ...(accountEndedAt ? { accountEndedAt } : {}),
+      ...(accountEndedAt ? { accountEndedAt, accountEndedByCopy: this.accountEndedByCopy() } : {}),
       ...this.responsive(),
       automaticAgents: this.automaticLimits().agents,
       automaticHeavyCommands: this.automaticLimits().heavyCommands,

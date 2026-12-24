@@ -1,12 +1,13 @@
 // `ramu account`: sign this host in to the optional Ramu account.
 import { spinner } from '@clack/prompts'
 import { defineCommand } from 'citty'
-import { HOST_SIGN_IN_ENDED } from '@ramu/shared/account'
+import { HOST_SIGN_IN_ENDED, SIGN_IN_COPIED } from '@ramu/shared/account'
 import { call, fail, interactive, leaf, sleep } from './shared'
 
 type Status = {
   signedIn: boolean
   endedAt: number | null
+  endedByCopy?: boolean
   user: { email: string } | null
   pendingSignIn: unknown
   backup: { account: boolean; github: boolean; lastBackupAt: number | null; error: string | null }
@@ -57,7 +58,7 @@ const status = leaf('account status', {
       current.signedIn
         ? `Signed in as ${current.user?.email}`
         : current.endedAt
-          ? `The Ramu account signed this host out on ${new Date(current.endedAt).toLocaleString()} (ramu account login). ${HOST_SIGN_IN_ENDED}`
+          ? `The Ramu account signed this host out on ${new Date(current.endedAt).toLocaleString()} (ramu account login). ${current.endedByCopy ? `${SIGN_IN_COPIED} ` : ''}${HOST_SIGN_IN_ENDED}`
           : 'Not signed in (ramu account login)',
     )
     const backup = current.backup

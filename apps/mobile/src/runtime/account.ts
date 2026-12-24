@@ -36,6 +36,8 @@ const SLOT = 'ramu-account-phone-slot'
 const AUTO = 'ramu-account-phone-backup'
 /** When the account signed this phone out, until the next sign-in or a sign-out here. */
 const ENDED = 'ramu-account-ended'
+/** With it, set when another copy of the sign-in had renewed it. */
+const ENDED_BY_COPY = 'ramu-account-ended-by-copy'
 /** Who signed in, as last read, so an offline phone still shows its account. */
 const USER = 'ramu-account-user'
 
@@ -86,6 +88,9 @@ export async function accountEndedAt(): Promise<number | null> {
   return Number(await SecureStore.getItemAsync(ENDED)) || null
 }
 
+/** Whether that was because another copy of the sign-in, such as on a restored phone, had renewed it. */
+export const accountEndedByCopy = async () => !!(await SecureStore.getItemAsync(ENDED_BY_COPY))
+
 async function request(method: string, path: string, token: string | null, body?: unknown, signal?: AbortSignal) {
   return fetch(`${ACCOUNT_URL}${path}`, {
     method,
@@ -98,7 +103,8 @@ async function request(method: string, path: string, token: string | null, body?
 const session = new AccountSession({
   read: readSession,
   write: writeSession,
-  ended: async () => {
+  ended: async (byCopy) => {
+    if (byCopy) await SecureStore.setItemAsync(ENDED_BY_COPY, '1')
     await SecureStore.setItemAsync(ENDED, String(Date.now()))
     for (const key of [SESSION, RENEWAL, USER]) await SecureStore.deleteItemAsync(key)
     changed()
@@ -193,7 +199,7 @@ export async function startSignIn(): Promise<{
         await session.change(async () => {
           await SecureStore.deleteItemAsync(USER)
           await writeSession({ token, savedAt: Date.now() })
-          await SecureStore.deleteItemAsync(ENDED)
+          for (const key of [ENDED, ENDED_BY_COPY]) await SecureStore.deleteItemAsync(key)
         })
         changed()
         return true
@@ -219,7 +225,7 @@ const forgetSession = () =>
   session.change(async () => {
     // Signing out works even when what is saved cannot be read.
     const saved = await readSession().catch(() => null)
-    for (const key of [SESSION, RENEWAL, USER, ENDED]) await SecureStore.deleteItemAsync(key)
+    for (const key of [SESSION, RENEWAL, USER, ENDED, ENDED_BY_COPY]) await SecureStore.deleteItemAsync(key)
     changed()
     return saved
   })

@@ -63,8 +63,9 @@ export function needsYouModel(input: {
       return low ? [{ computerId: c.id, low }] : []
     }),
     accountEnded: computers.flatMap((c) => {
-      const at = input.work(c.id)?.resources?.accountEndedAt
-      return at ? [{ computerId: c.id, at }] : []
+      const resources = input.work(c.id)?.resources
+      const at = resources?.accountEndedAt
+      return at ? [{ computerId: c.id, at, byCopy: resources?.accountEndedByCopy }] : []
     }),
     overloaded: computers.flatMap((c) => {
       const overload = hostCpuCause(input.work(c.id)?.resources)

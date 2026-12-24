@@ -34,8 +34,11 @@ export interface SessionDevice {
   read(): Promise<SavedSession | null>
   /** Replaces the kept sign-in and resolves only once it is safely stored. */
   write(session: SavedSession): Promise<void>
-  /** Forgets the kept sign-in, which the account ended, and says so to the person. */
-  ended(): Promise<void>
+  /**
+   * Forgets the kept sign-in, which is over, and says so to the person. `byCopy`: another copy of it, such as on a
+   * restored or cloned device, had renewed it.
+   */
+  ended(byCopy: boolean): Promise<void>
   /** One request to the account with this token, given up after `SESSION_RENEWAL.requestMs`. */
   send(method: 'GET' | 'POST', path: string, token: string, body?: unknown): Promise<Response>
   /** Cryptographically secure random bytes, or null when this device has none. */
@@ -172,10 +175,10 @@ export class AccountSession {
     })
   }
 
-  private end(from: SavedSession): Promise<boolean> {
+  private end(from: SavedSession, byCopy = false): Promise<boolean> {
     return this.change(async () => {
       if (!(await this.still(from))) return false
-      await this.device.ended()
+      await this.device.ended(byCopy)
       return true
     })
   }
@@ -231,8 +234,14 @@ export class AccountSession {
     if (answer === 'taken') return this.take(saved, next)
     if (answer === 'unknown') return
     // Both refused: the sign-in is over. Neither one alone says so.
-    if (replaced) await this.end(saved)
-    else this.trustCurrent(next)
+    if (!replaced) return this.trustCurrent(next)
+    const byCopy = status === 409
+    // The one use of a replaced token on purpose. A 409 with a new token the account never took means that another copy
+    // of this sign-in renewed it. Everywhere else the old token is kept back so as not to end a sign-in that is good;
+    // this one is already over here, and only the copy still has it, so ending it for the copy too is what is wanted.
+    // Sent once: past the old token's ten minutes, sending it ends the sign-in whatever the request was.
+    if ((await this.end(saved, byCopy)) && byCopy)
+      void this.device.send('POST', '/api/auth/sign-out', saved.token, {}).catch(() => {})
   }
 
   /** The account took `next`: it is the token now, even if storing that fails, which the next check does again. */
