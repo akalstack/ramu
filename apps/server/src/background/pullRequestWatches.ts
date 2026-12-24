@@ -1,6 +1,8 @@
 import { ramuMessage, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { feedbackSettled, feedbackUrl } from '../agent/staleFeedback'
 import type {
   AppPreferences,
   ForgeCheck,
@@ -12,6 +14,7 @@ import type {
   PullRequestRole,
   PullRequestWatchStatus,
   PullRequestThread,
+  QueuedMessage,
 } from '@ramu/shared/types'
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
@@ -38,6 +41,7 @@ import { limiter } from '../eachLimited'
 import { RepeatedFailures } from './repeatedFailures'
 
 const KEY = 'pull-request-watches'
+const MERGED = 'Pull request {0} was merged'
 const INTERVAL = 60_000
 const RATE_LIMIT_PAUSE = 10 * 60_000
 /**
@@ -747,6 +751,7 @@ export class PullRequestWatchService {
           : kind === 'checks' || kind === 'conflicts'
             ? `${kind}:${watch.branch}`
             : undefined,
+        manual,
       )
       this.save(
         this.list().map((entry) =>
@@ -995,8 +1000,10 @@ export class PullRequestWatchService {
   }
 
   private async poll(): Promise<void> {
-    await this.pollWatches()
+    const statuses = new Map<string, ReturnType<typeof pullRequestStatus>>()
+    await this.pollWatches(statuses)
     const now = Date.now()
+    await this.clearQueues(statuses, now)
     for (const push of this.pushes()) {
       if (this.stopping || this.nextPoll > now + INTERVAL) return
       if (!this.validPush(push, now)) {
@@ -1012,7 +1019,7 @@ export class PullRequestWatchService {
     }
   }
 
-  private async pollWatches(): Promise<void> {
+  private async pollWatches(seen: Map<string, ReturnType<typeof pullRequestStatus>>): Promise<void> {
     // Watches of one pull request read with one account are asked about once per poll, not once per checkout.
     const statuses = new Map<string, ReturnType<typeof pullRequestStatus>>()
     const urgent = new Set(this.urgent)
@@ -1033,6 +1040,7 @@ export class PullRequestWatchService {
       // A watch that ends before its result is used must not leave the read's failure unhandled.
       pending.catch(() => {})
       statuses.set(statusKey(watch), pending)
+      seen.set(watch.url, pending)
     }
     for (const watch of this.list()) {
       if (this.stopping) return
@@ -1062,7 +1070,7 @@ export class PullRequestWatchService {
           continue
         }
         if (!pr || pr.state !== 'open') {
-          this.dropStaleGreen(watch)
+          this.dropFeedback(watch)
           this.remove((entry) => entry.id === watch.id)
           continue
         }
@@ -1209,17 +1217,71 @@ export class PullRequestWatchService {
     )
   }
 
-  /** Removes a still-queued "Checks passed" notice for a PR that has merged or closed. */
-  private dropStaleGreen(watch: Pick<Watch, 'sessionId' | 'url'>): void {
-    try {
-      const greenAbout = `green:${watch.url}`
-      for (const entry of this.agents.queued(watch.sessionId)) {
-        const legacy =
-          entry.from?.kind === 'ramu' &&
-          entry.from.title === 'Checks passed on {0}' &&
-          entry.from.values?.['0'] === watch.url
-        if (entry.about === greenAbout || legacy) this.agents.removeQueued(watch.sessionId, entry.id)
+  /**
+   * Whether feedback Ramu queued by itself no longer applies. A read that fails or says nothing keeps the message:
+   * only what the service states takes one back.
+   */
+  async isStale(
+    message: QueuedMessage,
+    fallback?: string,
+    reads = new Map<string, ReturnType<typeof pullRequestStatus>>(),
+  ): Promise<boolean> {
+    const url = feedbackUrl(message)
+    const made = message.checkout?.cwd
+    const cwd = made && existsSync(made) ? made : (fallback ?? made)
+    if (!url || !cwd) return false
+    let pending = reads.get(url)
+    if (!pending) reads.set(url, (pending = pullRequestStatus(cwd, url)))
+    const status = await pending.catch(() => null)
+    return status?.availability === 'ready' && !!status.pullRequest && feedbackSettled(message, status.pullRequest)
+  }
+
+  /**
+   * Brings every thread's waiting feedback up to date, watched or not: what no longer applies leaves the queue, and
+   * what waits for its checkout says why. Queues left behind by an earlier version or a restart are cleared here too.
+   */
+  private async clearQueues(reads: Map<string, ReturnType<typeof pullRequestStatus>>, now: number): Promise<void> {
+    // A watched pull request is read on the watch's own cadence; any other only now and then, within the same limits.
+    const watched = new Set(this.list().map((watch) => watch.url))
+    const skip = (url: string) =>
+      !reads.has(url) &&
+      (watched.has(url) ||
+        this.nextPoll > now + INTERVAL ||
+        now - (this.lastRead.get(url) ?? -Infinity) < LIVE_SAFETY_MS)
+    for (const task of this.workspace.listTasks()) {
+      if (task.status === 'archived') continue
+      for (const session of this.agents.list(task.id)) {
+        if (this.stopping) return
+        const queued = this.agents.queued(session.id).filter((message) => message.from?.kind === 'ramu')
+        if (!queued.length) continue
+        const stale: string[] = []
+        for (const message of queued) {
+          const url = feedbackUrl(message)
+          if (!url || skip(url)) continue
+          if (!reads.has(url)) this.lastRead.set(url, now)
+          if (await this.isStale(message, session.covers[0], reads)) stale.push(message.id)
+        }
+        // A done thread has nothing left to do about a merge.
+        if (task.doneAt)
+          stale.push(
+            ...queued
+              .filter((message) => message.from?.kind === 'ramu' && message.from.title === MERGED)
+              .map((m) => m.id),
+          )
+        if (stale.length) this.agents.dropQueued(session.id, stale)
+        await this.agents.markWaits(session.id)
       }
+    }
+  }
+
+  /** A pull request that merged or closed takes its waiting feedback with it. */
+  private dropFeedback(watch: Pick<Watch, 'sessionId' | 'url'>): void {
+    try {
+      const stale = this.agents
+        .queued(watch.sessionId)
+        .filter((message) => feedbackUrl(message) === watch.url)
+        .map((message) => message.id)
+      if (stale.length) this.agents.dropQueued(watch.sessionId, stale)
     } catch {
       // The session may already be gone.
     }
@@ -1231,7 +1293,7 @@ export class PullRequestWatchService {
    * messages (stopped, archived, moved) is not told.
    */
   private async endMerged(watch: Watch, pr: PullRequestInfo): Promise<void> {
-    this.dropStaleGreen(watch)
+    this.dropFeedback(watch)
     // A thread with nothing else to do is marked done and reports itself: a turn to say so would only cost tokens and
     // hold a place in line. Its other pull requests, watched or linked, are still its work.
     const settle =
@@ -1247,7 +1309,7 @@ export class PullRequestWatchService {
           watch.sessionId,
           mergedPrompt(pr),
           { cwd: watch.cwd, branch: watch.branch },
-          ramuMessage('Pull request {0} was merged', { '0': watch.url }),
+          ramuMessage(MERGED, { '0': watch.url }),
           // An update: it changes no files, and the branch is usually gone or left after a merge, so waiting for the
           // checkout to be on it would keep the notice queued for ever.
           true,
@@ -1272,7 +1334,7 @@ export class PullRequestWatchService {
           watch.sessionId,
           mergedPrompt(pr),
           { cwd: watch.cwd, branch: watch.branch },
-          ramuMessage('Pull request {0} was merged', { '0': watch.url }),
+          ramuMessage(MERGED, { '0': watch.url }),
           true,
           `merged:${watch.url}`,
         )

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
 import { MessageDispatcher, type MessageDispatcherHost } from '../src/agent/messageDispatcher'
-import { currentBranch } from '../src/workspace/git'
-vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
+import { currentBranch, switchObstacle } from '../src/workspace/git'
+vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn(), switchObstacle: vi.fn(async () => null) }))
 let messages: QueuedMessage[], paused: boolean, done: boolean
 let dispatcher: MessageDispatcher
 let send: ReturnType<typeof vi.fn>
@@ -133,7 +133,9 @@ it('keeps feedback waiting without an error while the checkout is on another bra
       undefined,
       false,
     )
-    expect(messages).toEqual([feedback])
+    expect(messages).toEqual([{ ...feedback, waits: { reason: 'branch', branch: 'fix', on: 'other' } }])
+    // Send now on a project folder delivers with the switch instruction; see staleFeedback.test.ts.
+    vi.mocked(switchObstacle).mockResolvedValueOnce('changes')
     await expect(dispatcher.sendQueuedNow('session', feedback.id)).rejects.toThrow('waiting for branch fix')
     vi.mocked(currentBranch).mockResolvedValue('fix')
     await vi.advanceTimersByTimeAsync(15_000)
@@ -208,9 +210,10 @@ it('does not rewrite the queue when checkout validation waits with no free messa
     vi.mocked(currentBranch).mockResolvedValue('other')
     await dispatcher.dispatchQueued('session')
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(queueWrites).toBe(0)
+    // Once, to say why it waits; the rechecks after that write nothing.
+    expect(queueWrites).toBe(1)
     expect(send).not.toHaveBeenCalled()
-    expect(messages).toEqual([feedback])
+    expect(messages).toEqual([{ ...feedback, waits: { reason: 'branch', branch: 'fix', on: 'other' } }])
   } finally {
     vi.useRealTimers()
   }
