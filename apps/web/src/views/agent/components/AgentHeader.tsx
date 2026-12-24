@@ -16,7 +16,7 @@ import type { AgentEvent, AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
-import { useNarrowForSummary } from '../../../workspace/summaryPane'
+import { closeSummaryPopover, useNarrowForSummary } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
 import { AgentRoster } from './AgentRoster'
 import { ThreadProgressRow, ThreadResults } from './SummaryRows'
@@ -179,7 +179,10 @@ export function AgentHeader({
           inline
           tasks={agentTasks}
           live={agentsLive}
-          onOpen={(task) => onOpenAgent(task.agentId)}
+          onOpen={(task) => {
+            closeSummaryPopover()
+            onOpenAgent(task.agentId)
+          }}
           onOpenNewTab={onOpenAgentInNewTab ? (task) => onOpenAgentInNewTab(task.agentId) : undefined}
           onStop={onStopAgent}
           readOnly={readOnly}

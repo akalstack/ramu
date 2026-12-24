@@ -61,17 +61,15 @@ export function useStartFromIssue(row: IssueRow, source: HostThreads | undefined
   return { ...target, start, copyPrompt, error, busy }
 }
 
-/** The quiet icon on an issue row: shown on hover, always on the selected row. */
+/** An issue row's own Start thread, in the row's `action` place; the opened issue has the whole choice. */
 export function IssueRowStart({
   row,
   source,
   online,
-  selected,
 }: {
   row: IssueRow
   source: HostThreads | undefined
   online: boolean
-  selected: boolean
 }) {
   useLanguage()
   const { home, start, busy } = useStartFromIssue(row, source)
@@ -84,10 +82,6 @@ export function IssueRowStart({
       title={label}
       disabled={!online || !home || busy}
       aria-busy={busy}
-      className={cn(
-        'absolute right-1.5 bottom-1.5 bg-background opacity-0 [transition:opacity_0.12s_var(--ease)] group-focus-within/issue:opacity-100 group-hover/issue:opacity-100 [@media(hover:none)]:opacity-100',
-        selected && 'opacity-100',
-      )}
       onClick={() => home && void start(home.id)}
     >
       <MessagesSquare size={13} aria-hidden />

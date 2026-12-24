@@ -12,6 +12,7 @@ import { taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRe
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
+import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { StatusGlyph } from '@/components/status-glyph'
 import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow } from '@/icons'
@@ -28,17 +29,38 @@ import { FoldRow, Row, ShortList, SummaryGroup, SummarySlot } from './summaryPar
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { listCss } from './paneSizes'
-import { setSummaryPane, useSummaryPane } from './summaryPane'
+import {
+  closeSummaryPopover,
+  setSummaryPane,
+  useNarrowForSummary,
+  useSummaryCard,
+  useSummaryPopover,
+} from './summaryPane'
 import { useWorkspace } from './workspace'
 
 /**
- * The summary's button in the title bar. The summary itself docks beside the chat like the workspace panel, and steps
- * aside when that panel opens, which shows the same things in full; the button brings it back.
+ * Whether a press, a key or the focus went to something else that floats above the page, such as a dialog a row opened.
+ * The chat draws some rows through portals, so the popover can't tell by itself that what they open belongs to it.
  */
-export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen: boolean }) {
+function inAnotherLayer({ reason, event }: { reason: string; event: Event }, popup: HTMLElement | null) {
+  const target = reason === 'focus-out' ? (event as FocusEvent).relatedTarget : event.target
+  const layer = target instanceof Element ? target.closest('[data-base-ui-portal]') : null
+  return !!layer && !layer.contains(popup)
+}
+
+/**
+ * The summary's button in the title bar. Where the chat has room the summary is a card beside the conversation (see
+ * SummaryPane), and steps aside when the workspace panel opens; with less room the button opens it as a popover.
+ */
+export function ThreadSummary({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
-  const open = useSummaryPane()
+  const card = useSummaryCard()
+  const popover = useSummaryPopover()
+  const narrow = useNarrowForSummary()
+  const open = narrow ? popover : card
+  const button = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
   const needsYou = useMemo(
     () => threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
     [taskId, ws.tasks],
@@ -48,48 +70,100 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
   const bindings = (ws.bindings[taskId] ?? []).filter((binding) => !binding.folderOnly)
   const uncommitted = useGitChangeCount(taskId, bindings) > 0
   const goalRunning = task?.goalState?.status === 'active'
-  // Another thread whose panel already stands open is not the panel opening.
-  const before = useRef({ taskId, panelOpen })
-  useEffect(() => {
-    if (panelOpen && !before.current.panelOpen && before.current.taskId === taskId) setSummaryPane(false)
-    before.current = { taskId, panelOpen }
-  }, [taskId, panelOpen])
+  // A popover belongs to the thread it was opened on, and goes with its button.
+  useEffect(() => closeSummaryPopover, [taskId])
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
-      data-summary-button=""
-      aria-label={t('Thread summary')}
-      title={t('Thread summary')}
-      aria-expanded={open}
-      onClick={() => setSummaryPane(!open)}
-    >
-      <ListChecks data-icon="inline-start" />
-      {needsYou ? (
-        <span
-          role="status"
-          aria-label={t('A started thread needs you')}
-          className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-need pointer-events-none"
-        />
-      ) : goalRunning || uncommitted ? (
-        <span
-          role="status"
-          aria-label={goalRunning ? t('The goal is running') : t('Changes not committed')}
-          className={cn(
-            'absolute right-[3px] bottom-[3px] size-1.5 rounded-full pointer-events-none',
-            goalRunning ? '[background:var(--run)]' : 'bg-muted-foreground',
-          )}
-        />
-      ) : null}
-    </Button>
+    <>
+      <Button
+        ref={button}
+        variant="ghost"
+        size="icon-sm"
+        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+        data-summary-button=""
+        aria-label={t('Thread summary')}
+        title={t('Thread summary')}
+        aria-expanded={open}
+        onClick={() => setSummaryPane(!open)}
+      >
+        <ListChecks data-icon="inline-start" />
+        {needsYou ? (
+          <span
+            role="status"
+            aria-label={t('A started thread needs you')}
+            className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-need pointer-events-none"
+          />
+        ) : goalRunning || uncommitted ? (
+          <span
+            role="status"
+            aria-label={goalRunning ? t('The goal is running') : t('Changes not committed')}
+            className={cn(
+              'absolute right-[3px] bottom-[3px] size-1.5 rounded-full pointer-events-none',
+              goalRunning ? '[background:var(--run)]' : 'bg-muted-foreground',
+            )}
+          />
+        ) : null}
+      </Button>
+      <Popover
+        open={popover}
+        onOpenChange={(next, details) => {
+          if (next) return
+          // A press on the button is the button's to answer. A dialog or list opened from a row keeps the summary, which
+          // holds it, and Escape closes that one first.
+          if (button.current?.contains(details.event.target as Node | null) && details.reason === 'outside-press')
+            return details.cancel()
+          if (inAnotherLayer(details, popup.current)) return details.cancel()
+          closeSummaryPopover()
+        }}
+      >
+        <PopoverContent
+          ref={popup}
+          anchor={button}
+          align="end"
+          finalFocus={button}
+          className="w-80 gap-0 p-0 text-control"
+          aria-label={t('Thread summary')}
+          // It is drawn from the title bar, whose own menu a right-click here would open.
+          onContextMenu={(event) => event.stopPropagation()}
+        >
+          <SummaryRows taskId={taskId} />
+        </PopoverContent>
+      </Popover>
+    </>
   )
 }
 
 /**
- * The summary beside the chat: what the thread is doing, what came of it and where it belongs, in the order every
- * device uses (`SUMMARY_GROUPS`). A row that has nothing to say is left out, so a new thread shows little but its agent.
+ * What the thread is doing, what came of it and where it belongs, in the order every device uses (`SUMMARY_GROUPS`). A
+ * row that has nothing to say is left out, so a new thread shows little but its agent.
  */
+function SummaryRows({ taskId }: { taskId: string }) {
+  useLanguage()
+  const viewOnly = useViewOnly()
+  const task = useWorkspace().task(taskId)
+  // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
+  const rows: Partial<Record<SummaryRowName, ReactNode>> = {
+    changes: <ChangesRow taskId={taskId} />,
+    'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
+    commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
+    threads: <StartedThreadRows taskId={taskId} />,
+    sources: <SourceRows taskId={taskId} />,
+  }
+  return (
+    <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col">
+      {SUMMARY_GROUPS.map((group) => (
+        <SummaryGroup key={group.name} label={t(group.name)}>
+          {group.rows.map((name) => (
+            <SummarySlot key={name} name={name} slotRef={slotRefs[name]} className={SLOT_CLASS[name]}>
+              {rows[name]}
+            </SummarySlot>
+          ))}
+        </SummaryGroup>
+      ))}
+    </OverlayScrollArea>
+  )
+}
+
+/** The summary's card beside the chat, only where the conversation keeps its room (see TaskPane). */
 export function SummaryPane({
   taskId,
   overlay = false,
@@ -114,16 +188,6 @@ export function SummaryPane({
       `${Math.round(from.left + from.width / 2 - to.left)}px ${Math.round(from.top + from.height / 2 - to.top)}px`,
     )
   }, [phase])
-  const viewOnly = useViewOnly()
-  const task = useWorkspace().task(taskId)
-  // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
-  const rows: Partial<Record<SummaryRowName, ReactNode>> = {
-    changes: <ChangesRow taskId={taskId} />,
-    'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
-    commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
-    threads: <StartedThreadRows taskId={taskId} />,
-    sources: <SourceRows taskId={taskId} />,
-  }
   return (
     // The chat gives it a column, so nothing runs under the card: an outline sets it apart, with no shadow. It is only as
     // tall as it needs, and ends in line with the icon of the title bar's last button.
@@ -140,17 +204,7 @@ export function SummaryPane({
         {...appear}
         className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10"
       >
-        <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col">
-          {SUMMARY_GROUPS.map((group) => (
-            <SummaryGroup key={group.name} label={t(group.name)}>
-              {group.rows.map((name) => (
-                <SummarySlot key={name} name={name} slotRef={slotRefs[name]} className={SLOT_CLASS[name]}>
-                  {rows[name]}
-                </SummarySlot>
-              ))}
-            </SummaryGroup>
-          ))}
-        </OverlayScrollArea>
+        <SummaryRows taskId={taskId} />
       </div>
     </aside>
   )

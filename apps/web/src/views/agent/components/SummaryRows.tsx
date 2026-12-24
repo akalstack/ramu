@@ -6,6 +6,7 @@ import { FileText, ListChecks } from '@/icons'
 import { t, useLanguage } from '../../../i18n'
 import { usePageIndex } from '../../../pages/pageIndex'
 import { useWorkspace } from '../../../workspace/workspace'
+import { closeSummaryPopover } from '../../../workspace/summaryPane'
 import { Row, RowArrow, ShortList, SUMMARY_POPOVER } from '../../../workspace/summaryParts'
 import { PlanSteps } from './PlanCard'
 
@@ -65,7 +66,10 @@ export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId
             </span>
           }
           title={page.title}
-          onClick={() => ws.openView(taskId, { kind: 'artifact', artifactId: page.id, title: page.title })}
+          onClick={() => {
+            closeSummaryPopover()
+            ws.openView(taskId, { kind: 'artifact', artifactId: page.id, title: page.title })
+          }}
         >
           <span className="min-w-0 truncate">{page.title}</span>
         </Row>
