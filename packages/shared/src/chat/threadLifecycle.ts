@@ -190,6 +190,14 @@ export function threadLifecycle(
       why: task.inputSummary.approvals ? 'approval' : 'input',
       requests: task.inputSummary.count,
     })
+  // Done wins over whatever held or waited before it was marked, such as a place in line or a thread it starts after,
+  // and over how its last run ended. Only work really going on still shows.
+  if (task.doneAt && task.status !== 'running' && !task.helperSummary?.active)
+    return delivered
+      ? with_('delivered')
+      : facts?.verified
+        ? with_('verified')
+        : with_('running', { outcome: 'finished' })
   // Waiting its turn says more than working, and a start held for room is not finished or stopped.
   if (task.hold && (task.hold.kind !== 'room' || task.status !== 'running' || task.hold.paused))
     return task.hold.kind === 'room' && !task.hold.next && !task.hold.paused

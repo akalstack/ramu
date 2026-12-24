@@ -558,6 +558,8 @@ interface HeldMessage {
   mode: 'queue' | 'steer'
   origin: Extract<MessageOrigin, { kind: 'thread-message' }>
   at: number
+  /** Its sender was told it is held: the thread it waits for was marked done unfinished. */
+  told?: boolean
 }
 
 const WAITING_FOR_APPROVAL =
@@ -764,6 +766,8 @@ interface RoomStart {
    * that left the line without this, as a Stop on earlier releases did, is queued again at the next service start.
    */
   stoppedAt?: number
+  /** The thread it was to start after, marked done unfinished; reopening that one makes it wait again. */
+  heldAfter?: { taskId: string; ref: string }
   /** Why its agent could not start, when it could not: kept with its brief, for Start now to try again. */
   failed?: string
   /** The person picked its model, effort or login while it waited, so no agent changes them. */
@@ -1082,11 +1086,17 @@ export class ThreadService {
     const waiting = this.workspace.getAppState<RoomStart | null>(key, null)
     if (!waiting) return
     if (!this.wantsRoom(taskId)) {
-      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+      // A done or archived thread keeps its brief, so reopening it puts it back where it was.
+      if (!this.workspace.hasTask(taskId) || this.agents.hasMain(taskId))
+        this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       return
     }
     if (waiting.approval || waiting.stoppedAt) return
     if (waiting.after && !this.released(waiting.after.taskId)) return
+    if (waiting.after && this.abandoned(waiting.after.taskId)) {
+      this.holdAbandoned(taskId, waiting, waiting.after)
+      return
+    }
     if (
       this.admission &&
       !this.admission.enter(
@@ -1108,6 +1118,59 @@ export class ThreadService {
         console.error(`A thread waiting for room did not start: ${messageOf(error)}`)
       })
       .finally(() => this.changed())
+  }
+
+  /**
+   * Takes a start out of the line because the thread it starts after was marked done unfinished, and tells whoever
+   * started it. **Start now** runs it anyway; reopening that thread makes it wait for it again.
+   */
+  private holdAbandoned(
+    taskId: string,
+    { after: _after, ...start }: RoomStart,
+    held: { taskId: string; ref: string },
+  ): void {
+    this.workspace.setAppState(`${ROOM_START}${taskId}`, { ...start, heldAfter: held, stoppedAt: Date.now() })
+    this.admission?.leave(taskId)
+    const link = this.db.prepare('SELECT source_task_id FROM thread_links WHERE target_task_id = ?').get(taskId) as
+      Pick<LinkRow, 'source_task_id'> | undefined
+    const title = this.lookupTitle(taskId) ?? ''
+    if (link?.source_task_id)
+      this.tellNotStarted(
+        link.source_task_id,
+        title,
+        `"${title}" (threadId ${taskId}) did not start: "${this.lookupTitle(held.taskId)}" (threadId ${held.taskId}), which it was to start after, was marked done before it finished. Nothing runs it by itself and anything set to start after it keeps waiting. Tell the person; if they want it anyway, they press Start now on it, or you ask with thread_update state queue once they say so.`,
+      )
+    this.changed()
+  }
+
+  /** Says in the thread that asked that something will not go ahead; a done or archived thread is left alone. */
+  private tellNotStarted(taskId: string, title: string, text: string): void {
+    try {
+      const task = this.workspace.getTask(taskId)
+      const target = this.latestSession(taskId)
+      if (target && !task.doneAt && task.status !== 'archived')
+        this.agents.deliverUpdate(target.id, text, {
+          kind: 'ramu',
+          title: '{0} did not start',
+          values: { '0': title },
+          detail: text,
+        })
+    } catch {
+      // The thread that asked is gone.
+    }
+  }
+
+  /** Lets starts held for an unfinished done thread wait for it again once it is open and not yet delivered. */
+  private restoreHeld(): void {
+    const rows = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'room-start:%' ORDER BY rowid").all() as {
+      key: string
+    }[]
+    for (const { key } of rows) {
+      const start = this.workspace.getAppState<RoomStart | null>(key, null)
+      if (!start?.heldAfter || this.released(start.heldAfter.taskId)) continue
+      const { heldAfter, stoppedAt: _stopped, ...waiting } = start
+      this.workspace.setAppState(key, { ...waiting, after: heldAfter })
+    }
   }
 
   /**
@@ -1183,17 +1246,29 @@ export class ThreadService {
     } catch {
       return true
     }
+    // One still waiting to start has delivered nothing.
+    if (this.parkedStart(taskId) && this.wantsRoom(taskId)) return false
     if (this.working(taskId)) return false
     // A thread in the project's own checkout committed straight onto its branch: once it stops, its work is there.
     if (!this.workspace.listBindings(taskId).some((binding) => binding.taskBranch)) return true
     return this.deliveries ? this.deliveries.delivered(taskId) : true
   }
 
+  /** Whether a thread was marked done before its work was finished, so nothing goes ahead on top of it. */
+  private abandoned(taskId: string): boolean {
+    if (!this.workspace.hasTask(taskId) || !this.workspace.getTask(taskId).doneAt) return false
+    const latest = this.latestSession(taskId)
+    if (!latest) return true
+    if (this.deliveries?.delivered(taskId)) return false
+    return threadOutcome(this.db, this.agents, latest.id).status !== 'completed'
+  }
+
   /** The thread a thread waits to see delivered before it starts or reads a held message, for its lifecycle. */
   waitsOn(taskId: string): { threadId: string; title?: string } | null {
     if (this.startStopped(taskId)) return null
     const after = this.parkedStart(taskId)?.after?.taskId ?? this.heldMessages(taskId)[0]?.after
-    if (!after || this.released(after)) return null
+    // Read only for a thread that waits: this is asked of every thread each time a list is drawn.
+    if (!after || this.workspace.getTask(taskId).doneAt || this.released(after)) return null
     const title = this.lookupTitle(after)
     return { threadId: after, ...(title ? { title } : {}) }
   }
@@ -1203,6 +1278,7 @@ export class ThreadService {
    * for a delivery reach their thread, which first catches up with the delivered work.
    */
   private async startAfterOthers(): Promise<void> {
+    this.restoreHeld()
     const rows = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'room-start:%' ORDER BY rowid").all() as {
       key: string
     }[]
@@ -1228,7 +1304,24 @@ export class ThreadService {
   /** Sends a thread the messages held for deliveries that have now happened, in order, after catching up with them. */
   private async sendHeld(taskId: string): Promise<void> {
     const messages = this.heldMessages(taskId)
-    const ready = messages.filter((message) => this.released(message.after))
+    // A done thread takes no turn by itself: what waits for it stays until it is reopened.
+    if (this.workspace.hasTask(taskId) && this.workspace.getTask(taskId).doneAt) return
+    const released = messages.filter((message) => this.released(message.after))
+    const stuck = released.filter((message) => !message.told && this.abandoned(message.after))
+    if (stuck.length) {
+      const title = this.lookupTitle(taskId) ?? ''
+      for (const message of stuck) {
+        message.told = true
+        if (message.origin.kind === 'thread-message' && message.origin.taskId)
+          this.tellNotStarted(
+            message.origin.taskId,
+            title,
+            `Your message to "${title}" (threadId ${taskId}) was not sent: "${this.lookupTitle(message.after)}" (threadId ${message.after}), which it waits for, was marked done before it finished. Tell the person; send it again without after if it should still go.`,
+          )
+      }
+      this.saveHeld(taskId, messages)
+    }
+    const ready = released.filter((message) => !this.abandoned(message.after))
     if (!ready.length) return
     const target = this.latestSession(taskId)
     if (!target || this.gone(taskId)) {
@@ -1481,7 +1574,13 @@ export class ThreadService {
         }
       }),
       waiting: start.stoppedAt
-        ? { kind: 'stopped', ...(start.failed ? { reason: start.failed } : {}) }
+        ? {
+            kind: 'stopped',
+            ...(start.failed ? { reason: start.failed } : {}),
+            ...(start.heldAfter
+              ? { after: { taskId: start.heldAfter.taskId, title: this.lookupTitle(start.heldAfter.taskId) } }
+              : {}),
+          }
         : start.after
           ? { kind: 'thread', taskId: start.after.taskId, title: this.lookupTitle(start.after.taskId) }
           : { kind: 'room', ...(position ? { position } : {}) },
@@ -1639,7 +1738,7 @@ export class ThreadService {
   requeue(taskId: string): boolean {
     const start = this.parkedStart(taskId)
     if (!start?.stoppedAt || !this.wantsRoom(taskId)) return false
-    const { stoppedAt: _stopped, failed: _failed, ...waiting } = start
+    const { stoppedAt: _stopped, failed: _failed, heldAfter: _held, ...waiting } = start
     this.workspace.setAppState(`${ROOM_START}${taskId}`, waiting)
     this.launchWaiting(taskId)
     this.changed()
@@ -1655,6 +1754,7 @@ export class ThreadService {
     if (session) this.workspace.setAppState(`${STAYS_OPEN}${taskId}`, this.lastUserSeq(session.id))
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${CLOSED_ITSELF}${taskId}`)
     if (this.parkedStart(taskId)) this.launchWaiting(taskId)
+    this.restoreHeld()
   }
 
   /**
@@ -1664,7 +1764,10 @@ export class ThreadService {
    */
   startParked(taskId: string, text: string): Promise<AgentSessionInfo> | null {
     const start = this.parkedStart(taskId)
-    if (!start || !this.wantsRoom(taskId)) return null
+    if (!start) return null
+    // Writing to a done thread reopens it, so it keeps the brief it waited with.
+    if (this.workspace.getTask(taskId).doneAt) this.workspace.setDone(taskId, false)
+    if (!this.wantsRoom(taskId)) return null
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ROOM_START}${taskId}`)
     this.admission?.leave(taskId)
     const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages

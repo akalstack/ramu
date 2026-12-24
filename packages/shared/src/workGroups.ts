@@ -12,7 +12,7 @@ export type WorkGroupKey = 'needs-you' | 'running' | 'waiting' | 'landing' | 'id
  * request; otherwise Idle.
  */
 export function workGroup(task: LifecycleTask, goal?: LifecycleGoal | null): WorkGroupKey {
-  if (task.status === 'needs-input' || task.status === 'failed') return 'needs-you'
+  if (task.status === 'needs-input' || (task.status === 'failed' && !task.doneAt)) return 'needs-you'
   const life = threadLifecycle(task, goal)
   const state = threadUiState(life)
   if (state === 'needs-you' || state === 'failed') return 'needs-you'

@@ -634,6 +634,19 @@ it('gives a chat row a one-click Archive with its Undo, and never Mark done', as
   expect(threadButtons.some((node) => node.props['aria-label'] === 'Mark thread done')).toBe(true)
 })
 
+it('draws a thread marked done as done, whatever it was waiting for when marked', () => {
+  const done = { ...task, doneAt: 5, executionState: undefined } as Task
+  const draw = (own: Task) => renderToStaticMarkup(TaskRow({ task: own, wide: true }))
+  for (const extra of [
+    { waitsOn: { threadId: 'other', title: 'Other' } },
+    { hold: { kind: 'room', host: 'mac', position: 2 } },
+  ] as Partial<Task>[]) {
+    const html = draw({ ...done, ...extra })
+    expect(html).toMatch(/class="task-title [^"]*text-\(--text-3\)/)
+    expect(html).not.toContain('Waiting')
+  }
+})
+
 it.each([
   ['a two-line row', { wide: true }],
   ['a thread under a chat', { compact: true }],

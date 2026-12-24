@@ -129,11 +129,12 @@ export interface ParkedThread {
   /**
    * Room on its host, with its place in line while it is in line, or the thread it starts after; `stopped` when a Stop
    * took it out of the line, or it could not start (`reason`, absent on older hosts), and only Start now puts it back.
+   * With `after`, the thread it was to start after was marked done before it finished.
    */
   waiting:
     | { kind: 'room'; position?: number }
     | { kind: 'thread'; taskId: string; title: string }
-    | { kind: 'stopped'; reason?: string }
+    | { kind: 'stopped'; reason?: string; after?: { taskId: string; title: string } }
 }
 
 /** One thread currently holding room on the host (working agent, heavy command, dev server or test device). */
