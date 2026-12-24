@@ -221,7 +221,11 @@ describe('settings backup on this host', () => {
     expect(entry!.versions).toHaveLength(1)
     // The service only ever sees ciphertext.
     expect(Buffer.from(entry!.versions[0]!.ciphertext, 'base64').toString('latin1')).not.toMatch(/teal|accent/)
-    expect(JSON.stringify([...first.state.values()])).not.toContain(recoveryCode!)
+    const kept = JSON.stringify([...first.state.values()])
+    expect(kept).not.toContain(recoveryCode!)
+    // The sign-in and the backup key are only in the credential store.
+    expect(kept).not.toContain('session-token')
+    for (const saved of first.vault.values()) expect(kept).not.toContain((JSON.parse(saved) as { token: string }).token)
 
     const second = await signedIn(service, 'new-mac')
     await expect(second.account.restoreChoices()).rejects.toThrow(/backup key first/)
