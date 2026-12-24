@@ -1,7 +1,7 @@
 import { Spinner } from './Spinner'
 import type { Attachment } from '@ramu/shared/types'
 import { Glass } from './Glass'
-import { glimpsedFile, oneLine, queuedText } from '@ramu/shared/chat/queueActions'
+import { glimpsedFile, oneLine, queuedText, queuedWaitText, sendable } from '@ramu/shared/chat/queueActions'
 import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { choosesSpeed, isOver, limitedLast, loginReadings, peakFor } from '@ramu/shared/providers/routing'
@@ -781,10 +781,12 @@ export function GoalQueueTray({
       ) : null}
       {queue.map((q, index) => {
         // While a turn runs the quick action steers (it waits for active tools and keeps the turn); idle, it sends.
-        const steerable = running && !!onSteer
+        const steerable = running && !!onSteer && sendable(q)
+        const sendNow = sendable(q) ? onSendNow : undefined
+        const wait = q.waits && queuedWaitText(q.waits, say)
         const actions = [
           ...(steerable ? [{ id: 'steer', title: t.steer, image: 'arrow.turn.down.right' }] : []),
-          ...(onSendNow ? [{ id: 'send', title: say('Send now'), image: 'paperplane' }] : []),
+          ...(sendNow ? [{ id: 'send', title: say('Send now'), image: 'paperplane' }] : []),
           // Another sender's message is worded for the agent, so it is not opened in the message box.
           ...(onEdit && !q.from ? [{ id: 'edit', title: say('Edit message'), image: 'pencil' }] : []),
           // Held by an edit left unfinished elsewhere (another device, or the app closed mid-edit): it waits until released.
@@ -809,11 +811,13 @@ export function GoalQueueTray({
             ? say('Sending…')
             : q.held
               ? say('Held')
-              : running && q.joins
-                ? say('Goes with the next message')
-                : q.joins && q.brief
-                  ? say('Goes with other reports')
-                  : null
+              : wait
+                ? wait.label
+                : running && q.joins
+                  ? say('Goes with the next message')
+                  : q.joins && q.brief
+                    ? say('Goes with other reports')
+                    : null
         return (
           <SwipeToRemove
             key={q.id}
@@ -830,7 +834,7 @@ export function GoalQueueTray({
                   onPressAction={({ nativeEvent }) => {
                     const choice = nativeEvent.event
                     if (choice === 'steer') onSteer?.(q.id)
-                    else if (choice === 'send') onSendNow?.(q.id)
+                    else if (choice === 'send') sendNow?.(q.id)
                     else if (choice === 'edit') onEdit?.open(q)
                     else if (choice === 'release') onEdit?.hold(q.id, false)
                     else if (choice === 'up') onMove?.(q.id, -1)
@@ -841,7 +845,7 @@ export function GoalQueueTray({
                   <View
                     accessible
                     accessibilityRole="button"
-                    accessibilityLabel={[state, words].filter(Boolean).join(', ')}
+                    accessibilityLabel={[state, words, wait?.detail].filter(Boolean).join(', ')}
                     accessibilityHint={say('Queued message actions')}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44 }}
                   >
@@ -873,20 +877,25 @@ export function GoalQueueTray({
                       onPress={() => onSteer?.(q.id)}
                     />
                   ) : null}
-                  {onSendNow ? (
+                  {sendNow ? (
                     <Button
                       kind="ghost"
                       size="sm"
                       style={compact}
                       title={say('Send now')}
                       accessibilityHint={running ? say('Send it now, without waiting for the running tool') : undefined}
-                      onPress={() => onSendNow(q.id)}
+                      onPress={() => sendNow(q.id)}
                     />
                   ) : null}
                 </>
               ) : null}
               <IconButton icon={X} label={say('Remove')} size={28} tone="text2" onPress={() => onRemove?.(q.id)} />
             </View>
+            {wait && !editing ? (
+              <T size={font.caption} tone="text2">
+                {wait.detail}
+              </T>
+            ) : null}
           </SwipeToRemove>
         )
       })}

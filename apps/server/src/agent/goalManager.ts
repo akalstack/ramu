@@ -407,12 +407,20 @@ export class GoalManager {
   }
 
   /**
+   * Whether a queued message is about to go out. Feedback waiting on its checkout is not: the goal's own work may be
+   * what clears it, and holding the goal for it left the thread reading as running with no agent at work.
+   */
+  private queuedToGo(id: string): boolean {
+    return this.host.queued(id).some((message) => !message.waits || message.waits.reason === 'turn')
+  }
+
+  /**
    * Whether the next turn has nothing to do but wait: for another thread's report, for checks, for a background task, or
    * for a message that only the end of the turn delivers.
    */
   private mustWait(id: string): boolean {
     return (
-      this.host.queued(id).length > 0 ||
+      this.queuedToGo(id) ||
       this.host.hasRunningTasks(id) ||
       this.host.awaitsChecks(id) ||
       this.host.awaitsReports(this.host.get(id).taskId)
@@ -583,7 +591,7 @@ export class GoalManager {
     if (WRITING_STATES.includes(session.state)) return // The next terminal state re-arms the goal.
     if (
       this.host.queuePaused(id) ||
-      this.host.queued(id).length ||
+      this.queuedToGo(id) ||
       this.host.steering.has(id) ||
       this.host.transitioning.has(id) ||
       this.host.isRecoveryPending(id) ||
@@ -656,7 +664,7 @@ export class GoalManager {
         !goal ||
         !goalContinues(goal) ||
         revision !== (this.host.revisions.get(id) ?? 0) ||
-        this.host.queued(id).length ||
+        this.queuedToGo(id) ||
         this.host.queuePaused(id) ||
         this.host.workspaceBusy(session.covers)
       ) {

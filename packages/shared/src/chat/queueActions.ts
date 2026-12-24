@@ -1,4 +1,4 @@
-import type { AgentEvent, QueuedMessage } from '../types'
+import type { AgentEvent, QueuedMessage, QueuedWait } from '../types'
 import { parseTaskReport } from './agentTasks'
 import { automaticCompactionOrigin } from './compaction'
 import { ramuMessageShown } from './ramuMessages'
@@ -55,6 +55,45 @@ export function queuedText(message: QueuedMessage, say: (text: string, values?: 
   if (message.from?.kind === 'thread-report' || message.from?.kind === 'thread-message')
     return [message.from.title, message.from.detail].filter(Boolean).join(': ')
   return visibleMessage(message.text).trim()
+}
+
+/** Whether Send now can deliver a waiting message: the host would only refuse the rest. */
+export const sendable = ({ waits }: QueuedMessage) => !waits || waits.reason === 'branch'
+
+/** What a row of feedback that cannot go out yet says: the short label, and what to do about it. */
+export function queuedWaitText(
+  { reason, branch, on = '' }: QueuedWait,
+  say: (text: string, values?: Record<string, string>) => string,
+): { label: string; detail: string } {
+  const values = { 0: branch, 1: on }
+  switch (reason) {
+    case 'turn':
+      return { label: say('Waits for this turn'), detail: say('Sends to {0} when the running turn ends.', values) }
+    case 'changes':
+      return {
+        label: say('Changes not committed'),
+        detail: say('Commit or discard the changes on {1}, then it sends to {0}.', values),
+      }
+    case 'elsewhere':
+      return {
+        label: say('Branch is in use'),
+        detail: say('{0} is checked out in another folder. Switch that folder to another branch.', values),
+      }
+    case 'missing':
+      return {
+        label: say('Branch is gone'),
+        detail: say('{0} no longer exists here. Restore it, or remove this message.', values),
+      }
+    case 'detached':
+      return { label: say('No branch checked out'), detail: say('Check out {0} to send it.', values) }
+    case 'folder':
+      return { label: say('Folder was removed'), detail: say('Its folder no longer exists. Remove this message.') }
+    case 'branch':
+      return {
+        label: say('Waits for its branch'),
+        detail: say('Sends when this folder is on {0}. Send now asks the agent to switch to it first.', values),
+      }
+  }
 }
 
 /** A waiting message on one line, as its row draws it: line breaks and runs of spaces become one space. */

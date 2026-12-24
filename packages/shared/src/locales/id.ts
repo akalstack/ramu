@@ -4777,6 +4777,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier steps could not be loaded, so Find may miss some.':
     'Langkah sebelumnya tidak bisa dimuat, jadi pencarian mungkin melewatkan sebagian.',
   'Goes with the next message': 'Ikut terkirim bersama pesan berikutnya',
+  'Waits for this turn': 'Menunggu giliran ini',
+  'Sends to {0} when the running turn ends.': 'Terkirim ke {0} setelah giliran yang berjalan selesai.',
+  'Commit or discard the changes on {1}, then it sends to {0}.':
+    'Commit atau buang perubahan di {1}, lalu pesan terkirim ke {0}.',
+  'Branch is in use': 'Branch sedang dipakai',
+  '{0} is checked out in another folder. Switch that folder to another branch.':
+    '{0} sedang di-checkout di folder lain. Pindahkan folder itu ke branch lain.',
+  'Branch is gone': 'Branch sudah tidak ada',
+  '{0} no longer exists here. Restore it, or remove this message.':
+    '{0} sudah tidak ada di sini. Pulihkan, atau hapus pesan ini.',
+  'No branch checked out': 'Tidak ada branch yang di-checkout',
+  'Check out {0} to send it.': 'Checkout {0} untuk mengirimnya.',
+  'Folder was removed': 'Folder sudah dihapus',
+  'Its folder no longer exists. Remove this message.': 'Foldernya sudah tidak ada. Hapus pesan ini.',
+  'Waits for its branch': 'Menunggu branch-nya',
+  'Sends when this folder is on {0}. Send now asks the agent to switch to it first.':
+    'Terkirim saat folder ini berada di {0}. Kirim sekarang meminta agen berpindah ke branch itu dulu.',
   'Goes with other reports': 'Ikut terkirim bersama laporan lain',
   'Waits a little for the others, or goes with your next message':
     'Menunggu sebentar laporan lain, atau ikut bersama pesanmu berikutnya',

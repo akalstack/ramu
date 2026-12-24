@@ -483,6 +483,20 @@ export type MessageOrigin =
       compaction?: true
     }
 
+/**
+ * What holds back pull request feedback whose checkout is on another branch. `turn`: a turn is running in that folder.
+ * `changes`: uncommitted work would travel along. `elsewhere`: another folder has the branch. `missing`: the branch is
+ * gone. `detached`: no branch is checked out. `folder`: the folder was removed. `branch`: only Send now switches the
+ * project's own folder.
+ */
+export interface QueuedWait {
+  reason: 'turn' | 'changes' | 'elsewhere' | 'missing' | 'detached' | 'folder' | 'branch'
+  /** The branch the feedback is for. */
+  branch: string
+  /** The branch the folder is on, when it has one. */
+  on?: string
+}
+
 export interface QueuedMessage {
   id: string
   text: string
@@ -503,6 +517,10 @@ export interface QueuedMessage {
   brief?: string
   /** Background feedback must still belong to the checked-out branch when it is sent. */
   checkout?: { cwd: string; branch: string }
+  /** Why it cannot go out yet, set by the host while that is so. */
+  waits?: QueuedWait
+  /** The person asked Ramu to send this feedback, so it is never removed for having gone stale. */
+  chosen?: true
   /**
    * What a status message from Ramu is about (its landing, the checks after a push). A newer one about the same thing
    * replaces this one while it waits, so the agent reads only how things stand now.

@@ -37,6 +37,7 @@ import type {
   ReportRequest,
   StartedThread,
   ThreadHelperSummary,
+  QueuedMessage,
 } from '@ramu/shared/types'
 import type { UsageService } from './providers/usage'
 import type { MemoryGuidance } from './memory/memory'
@@ -215,6 +216,10 @@ export class AgentService {
   awaitsWatchedChecks?: (sessionId: string) => boolean
   /** Set by the server: this session follows an open pull request whose checks Ramu delivers to it. */
   deliversWatchedChecks?: (sessionId: string) => boolean
+  /** Set by the server: queued pull request feedback that no longer applies. */
+  feedbackStale?: (message: import('@ramu/shared/types').QueuedMessage) => Promise<boolean>
+  /** Set by the server: whether a folder is the thread's own worktree. */
+  ownsCheckout?: (sessionId: string, cwd: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
   /** Decides which subagents and helpers may start; set by the host. */
@@ -355,6 +360,12 @@ export class AgentService {
       waitsOnOthers: (taskId) => this.waitsOnOthers?.(taskId) ?? false,
       awaitsReports: (taskId) => this.awaitsReports?.(taskId) ?? false,
       deliversWatchedChecks: (id) => this.deliversWatchedChecks?.(id) ?? false,
+      feedbackStale: async (message) => (await this.feedbackStale?.(message)) ?? false,
+      ownsCheckout: (id, cwd) => this.ownsCheckout?.(id, cwd) ?? false,
+      checkoutBusy: (id, cwd) =>
+        this.all().some(
+          (session) => session.id !== id && WRITING_STATES.includes(session.state) && session.covers.includes(cwd),
+        ),
       awaitsChecks: (id) => {
         // A provider loop never lets the turn end, so what the agent says it waits on is held while the turn runs.
         const taskId = this.get(id).taskId
@@ -1338,6 +1349,14 @@ export class AgentService {
 
   enqueueBackground(...args: Parameters<MessageDispatcher['enqueueBackground']>) {
     return this.parts.dispatcher.enqueueBackground(...args)
+  }
+
+  markWaits(...args: Parameters<MessageDispatcher['markWaits']>) {
+    return this.parts.dispatcher.markWaits(...args)
+  }
+
+  dropQueued(...args: Parameters<MessageDispatcher['dropQueued']>) {
+    return this.parts.dispatcher.dropQueued(...args)
   }
 
   wakeBackground(...args: Parameters<MessageDispatcher['wakeBackground']>) {

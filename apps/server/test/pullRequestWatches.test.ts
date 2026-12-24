@@ -109,6 +109,8 @@ beforeEach(() => {
     removeQueued,
     enqueueBackground: enqueue,
     wakeBackground: vi.fn(),
+    markWaits: vi.fn(),
+    dropQueued: (id: string, ids: string[]) => ids.forEach((messageId) => agents.removeQueued(id, messageId)),
     getGoal: () => goal,
   } as unknown as AgentService
   pr = {
