@@ -24,19 +24,54 @@ it('does not take an upward move nobody made for the reader letting go', () => {
   expect(intent.released).toBe(false)
 })
 
-it('lets go on a wheel turned up or a touch, and follows again once the reader is back at the end', () => {
+it('lets go on a wheel or finger turned up, and follows again once the reader is back at the end', () => {
   const intent = newFollowIntent(1000)
-  gestured(intent, { kind: 'wheel', deltaY: 40 })
+  gestured(intent, 40, 0)
   expect(intent.released).toBe(false)
-  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  gestured(intent, -40, 0)
   expect(intent.released).toBe(true)
   scrolled(intent, 700, 300, 0)
   scrolled(intent, 900, 100, 10)
   expect(intent.released).toBe(true)
+  gestured(intent, 40, 100)
   scrolled(intent, 1000, 0, 20)
   expect(intent.released).toBe(false)
-  gestured(intent, { kind: 'touch' })
+})
+
+it('stays let go when a scroll the list made to the end is heard after the reader turned up', () => {
+  const intent = newFollowIntent(900)
+  // New text came in and the list went to the end; the wheel is heard before that scroll is.
+  gestured(intent, -40, 0)
+  scrolled(intent, 1000, 0, 0)
   expect(intent.released).toBe(true)
+  // The reader's own scroll, then the list's correction for a row above taking its height.
+  scrolled(intent, 700, 300, 10)
+  scrolled(intent, 1000, 0, 20)
+  expect(intent.released).toBe(true)
+  // Turning back is theirs, by wheel, key or the scrollbar.
+  gestured(intent, 40, 300)
+  scrolled(intent, 1000, 0, 30)
+  expect(intent.released).toBe(false)
+  gestured(intent, -40, 0)
+  scrolled(intent, 700, 300, 40)
+  pressed(intent, 50)
+  scrolled(intent, 1000, 0, 900)
+  expect(intent.released).toBe(false)
+})
+
+it('takes a scrollbar drag by its direction, also when a fold lands its first move at the end', () => {
+  const intent = newFollowIntent(1000)
+  pressed(intent, 0, 'down')
+  gestured(intent, -25, 0)
+  // The content shrank under the drag, so the view is at the new end; the list's own scroll there is heard as well.
+  scrolled(intent, 700, 0, 500)
+  scrolled(intent, 720, 0, 510)
+  expect(intent.released).toBe(true)
+  // Dragged back down in the same press.
+  scrolled(intent, 500, 400, 600)
+  gestured(intent, 25, 400)
+  scrolled(intent, 1000, 0, 900)
+  expect(intent.released).toBe(false)
 })
 
 it('keeps following when Send shrinks the message box and the view moves up but stays at the end', () => {
@@ -84,7 +119,7 @@ it('lets go when a drag, a click or a key moves the transcript up', () => {
 
 it('goes back to where the reader left a transcript hidden behind another thread, not where the browser puts it', () => {
   const intent = newFollowIntent(7827)
-  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  gestured(intent, -40, 0)
   expect(measured(intent, 686)).toBeUndefined()
   // Another thread is shown: this one measures 0 and has no scroll position.
   expect(measured(intent, 0)).toBeUndefined()
@@ -122,7 +157,7 @@ it('keeps the last line on the message box edge as it grows or shrinks a line, w
 
 it('leaves what the reader scrolled up to read where it is as the message box changes height', () => {
   const intent = newFollowIntent(5000)
-  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  gestured(intent, -40, 0)
   expect(resized(intent, 686, 664, 5686)).toBeUndefined()
   expect(resized(intent, 664, 686, 5686)).toBeUndefined()
   expect(intent.lastTop).toBe(5000)
@@ -165,6 +200,7 @@ it('stays let go when the view itself moves to show what opened, until the reade
   expect(intent.released).toBe(true)
   expect(awayFromEnd(intent, 400)).toBe(true)
   // Scrolling down to the end follows again.
+  gestured(intent, 40, 400)
   scrolled(intent, 1400, 0, 0)
   expect(intent.released).toBe(false)
 })
@@ -172,9 +208,9 @@ it('stays let go when the view itself moves to show what opened, until the reade
 it('follows again on a wheel turned down at the end, where nothing is left to scroll', () => {
   const intent = newFollowIntent(1000)
   disclosed(intent, true)
-  gestured(intent, { kind: 'wheel', deltaY: 40 }, 300)
+  gestured(intent, 40, 300)
   expect(intent.released).toBe(true)
-  gestured(intent, { kind: 'wheel', deltaY: 40 }, 0)
+  gestured(intent, 40, 0)
   expect(intent.released).toBe(false)
 })
 
@@ -189,7 +225,7 @@ it('follows again when the disclosure that stopped it is closed back at the end,
 
   // Closing a tall one brings the end back into view for a reader who had scrolled up: they are at it again.
   disclosed(intent, true)
-  gestured(intent, { kind: 'wheel', deltaY: -40 })
+  gestured(intent, -40, 0)
   closedAt(intent, 300)
   expect(intent.released).toBe(true)
   closedAt(intent, 0)
