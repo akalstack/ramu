@@ -14,7 +14,6 @@ import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
 import {
-  applyThreadPatch,
   changeRow,
   createPendingChanges,
   threadRemoved,
@@ -22,6 +21,7 @@ import {
   withPendingChanges,
   type ThreadPatch,
 } from '@ramu/shared/chat/pendingChanges'
+import { answeredWith, applyChatPatch, type ChatPatch } from './chatPatch'
 import { relay as relayToHost } from './account'
 import { appForeground } from './chatViewport'
 import type { ListedHostInfo } from '@ramu/shared/account'
@@ -401,7 +401,8 @@ export interface Store extends State {
     answers: Record<string, string>,
   ): void
   /** Sends a secret, or a decline, straight to the host; the agent gets only a file path. */
-  answerSecret(id: string, request: string, answer: import('@ramu/shared/types').SecretAnswer): void
+  /** False when the host did not take it, which is reported: what was typed is still there to send again. */
+  answerSecret(id: string, request: string, answer: import('@ramu/shared/types').SecretAnswer): Promise<boolean>
   toggleGoal(id: string): void
   clearGoal(id: string): void
   /** Checks a thread held at a usage limit now instead of at the timer; resolves with whether it continued. */
@@ -736,13 +737,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const appPreferencesRef = useRef(appPreferences)
   appPreferencesRef.current = appPreferences
   // Quick thread actions show at once over what the hosts last said (see `changeChat`).
-  const [pending] = useState(() => createPendingChanges<ThreadPatch>())
+  const [pending] = useState(() => createPendingChanges<ChatPatch>())
   const [pendingVersion, setPendingVersion] = useState(0)
   useEffect(() => pending.subscribe(() => setPendingVersion((version) => version + 1)), [pending])
   const shownChats = useMemo(
     () =>
       pending.size
-        ? withPendingChanges(state.chats, pending, applyThreadPatch).filter(
+        ? withPendingChanges(state.chats, pending, applyChatPatch).filter(
             (chat) => !threadRemoved(pending.patches(chat.id)),
           )
         : state.chats,
@@ -2441,12 +2442,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [state.drafts] by design; it reads the latest drafts when it fires
   }, [state.drafts])
-  const sessionAction = (id: string, fn: (computer: string, session: string) => Promise<unknown>) => {
+  /**
+   * Does something to a thread on its host. `patch` shows what it does at once; a refusal takes that back and says why.
+   * Resolves with whether the host took it.
+   */
+  const sessionAction = async (
+    id: string,
+    fn: (computer: string, session: string) => Promise<unknown>,
+    patch?: ChatPatch,
+  ): Promise<boolean> => {
     const chat = ref.current.chats.find((c) => c.id === id)
-    if (chat?.sessionId)
-      void fn(chat.computerId, chat.sessionId)
-        .then(() => refresh(chat.computerId))
-        .catch(report)
+    if (!chat?.sessionId) return false
+    const run = () => fn(chat.computerId, chat.sessionId!)
+    try {
+      await (patch ? changeRow(pending, id, patch, run) : run())
+    } catch (error) {
+      report(error)
+      return false
+    }
+    void refresh(chat.computerId).catch(report)
+    return true
+  }
+  /** The goal as the person sees it, with a tap the host has not answered yet. */
+  const shownGoal = (id: string) => {
+    const chat = ref.current.chats.find((c) => c.id === id)
+    return chat ? pending.patches(id).reduce(applyChatPatch, chat).goal : null
+  }
+  const controlGoal = (id: string, action: 'pause' | 'resume' | 'clear') => {
+    const goal = ref.current.chats.find((c) => c.id === id)?.goal
+    const now = { pause: 'paused', resume: 'active', clear: 'cleared' } as const
+    void sessionAction(
+      id,
+      (pc, session) => invoke(pc, 'agent.goal.control', session, action),
+      goal ? { goalAfter: { goal, now: now[action] } } : undefined,
+    )
   }
   /** Moves a queued message into the conversation at once; a refusal puts it back and says why. */
   const actOnQueued = (id: string, message: string, action: QueueAction) => {
@@ -3069,39 +3098,81 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void flush(item.computerId)
     },
     // The desktop's Stop: the turn and its helpers, keeping the agent for the next message.
-    stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.interrupt', session)),
-    answer: (id, request, answers) =>
-      sessionAction(id, (pc, session) =>
-        answers._ === 'Dismissed'
-          ? invoke(pc, 'agent.dismissQuestion', session, request)
-          : invoke(pc, 'agent.replyQuestion', session, request, answers),
-      ),
-    decide: (id, request, decision, scope = 'once', pattern) =>
-      sessionAction(id, (pc, session) =>
-        invoke(pc, 'agent.replyPermission', session, request, decision === 'allow', undefined, scope, pattern),
-      ),
+    stop: (id) =>
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.interrupt', session), {
+        stopping: { turn: ref.current.chats.find((c) => c.id === id)?.turnStartedAt },
+      }),
+    answer: (id, request, answers) => {
+      const dismissed = answers._ === 'Dismissed'
+      void sessionAction(
+        id,
+        (pc, session) =>
+          dismissed
+            ? invoke(pc, 'agent.dismissQuestion', session, request)
+            : invoke(pc, 'agent.replyQuestion', session, request, answers),
+        { answered: request, resolve: dismissed ? answeredWith('dismissed') : answeredWith('answered', answers) },
+      )
+    },
+    decide: (id, request, decision, scope = 'once', pattern) => {
+      const allowed = scope === 'once' ? 'allowed' : `allowed-${scope}`
+      void sessionAction(
+        id,
+        (pc, session) =>
+          invoke(pc, 'agent.replyPermission', session, request, decision === 'allow', undefined, scope, pattern),
+        { answered: request, resolve: answeredWith(decision === 'allow' ? allowed : 'denied') },
+      )
+    },
     forgetApproval: (id, request, scope) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.forgetPermission', session, request, scope)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.forgetPermission', session, request, scope)),
     elicitation: (id, request, action, answers) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.replyElicitation', session, request, action, answers)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.replyElicitation', session, request, action, answers), {
+        answered: request,
+        resolve: answeredWith({ accept: 'answered', decline: 'declined', cancel: 'cancelled' }[action], answers),
+      }),
     answerSecret: (id, request, answer) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.answerSecret', session, request, answer)),
+      sessionAction(id, (pc, session) => invoke(pc, 'agent.answerSecret', session, request, answer), {
+        answered: request,
+        resolve: answeredWith(answer.type === 'save' ? 'saved' : 'declined'),
+      }),
     removeQueued: (id, message) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.removeQueued', session, message)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.removeQueued', session, message), {
+        queueAfter: (queue) => queue.filter((entry) => entry.id !== message),
+      }),
     holdQueued: (id, message, held) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held), {
+        queueAfter: (queue) =>
+          queue.map(({ held: _held, ...entry }) =>
+            entry.id === message
+              ? { ...entry, ...(held ? { held: true as const } : {}) }
+              : { ...entry, ...(_held ? { held: _held } : {}) },
+          ),
+      }),
     editQueued: async (id, message, text, attachments) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat?.sessionId) return false
       try {
-        await invoke(
-          chat.computerId,
-          'agent.editQueued',
-          chat.sessionId,
-          message,
-          text,
-          // Left out when unchanged, so the host keeps the message's own attachments.
-          ...(attachments ? ([attachments] as const) : []),
+        const { computerId, sessionId } = chat
+        await changeRow(
+          pending,
+          id,
+          {
+            queueAfter: (queue) =>
+              queue.map((entry) => {
+                if (entry.id !== message) return entry
+                const { held: _held, ...rest } = entry
+                return { ...rest, text }
+              }),
+          },
+          () =>
+            invoke(
+              computerId,
+              'agent.editQueued',
+              sessionId,
+              message,
+              text,
+              // Left out when unchanged, so the host keeps the message's own attachments.
+              ...(attachments ? ([attachments] as const) : []),
+            ),
         )
       } catch (error) {
         report(error)
@@ -3114,17 +3185,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
     steerQueued: (id, message) => actOnQueued(id, message, 'steer'),
     deferQueued: (id, message) => actOnQueued(id, message, 'queue'),
-    toggleGoal: (id) =>
-      sessionAction(id, (pc, session) =>
-        invoke(
-          pc,
-          'agent.goal.control',
-          session,
-          // Like the desktop: a goal that is not continuing (paused, blocked or at its turn limit) is resumed.
-          goalContinues(ref.current.chats.find((c) => c.id === id)?.goal) ? 'pause' : 'resume',
-        ),
-      ),
-    clearGoal: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.goal.control', session, 'clear')),
+    // Like the desktop: a goal that is not continuing (paused, blocked or at its turn limit) is resumed.
+    toggleGoal: (id) => controlGoal(id, goalContinues(shownGoal(id)) ? 'pause' : 'resume'),
+    clearGoal: (id) => controlGoal(id, 'clear'),
     retryLimitNow: async (id) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat?.sessionId) return null

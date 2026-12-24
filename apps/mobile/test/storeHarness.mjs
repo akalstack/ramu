@@ -85,7 +85,6 @@ export async function phoneStore(test, { answer, profile = {} }) {
     'runtime/socketTransport.ts': {},
     'runtime/account.ts': { relay: async () => {} },
     'runtime/toast.ts': { showError() {} },
-    'runtime/toast.tsx': { showError() {} },
     'runtime/deviceOs.ts': { thisDeviceOs: () => ({}) },
     'runtime/secureRandom.ts': { secureRandom: async () => null },
     'runtime/phoneSealed.ts': { phoneSealed: { fetch: (plain) => plain } },

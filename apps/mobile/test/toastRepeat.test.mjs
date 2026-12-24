@@ -33,3 +33,21 @@ test('an error that answers a tap shows every time, however recent the last one'
   toast.showError('Allow Ramu to add photos', { again: true })
   assert.notEqual(toast.currentToast().id, first)
 })
+
+test('a tap a slow host has not answered says so, and a quick one shows nothing', async () => {
+  const toast = load()
+  assert.equal(await toast.showProgress('Opening…', Promise.resolve(4)), 4)
+  assert.equal(toast.currentToast(), null)
+  let answer
+  const work = toast.showProgress('Opening…', new Promise((resolve) => (answer = resolve)))
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  assert.equal(toast.currentToast().message, 'Opening…')
+  // Something said meanwhile stays when the work ends.
+  toast.showToast('Saved')
+  answer()
+  await work
+  assert.equal(toast.currentToast().message, 'Saved')
+  const failing = toast.showProgress('Opening…', new Promise((_, reject) => setTimeout(reject, 200, new Error('No'))))
+  await assert.rejects(failing)
+  assert.equal(toast.currentToast(), null)
+})

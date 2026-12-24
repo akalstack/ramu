@@ -29,6 +29,7 @@ import { UserBubble, ChatReferences } from '../../../components/Transcript'
 import { Button, IconButton, T } from '../../../components/ui'
 import { Composer, type ModelChoice } from '../../../components/Composer'
 import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
+import { showError } from '../../../runtime/toast'
 
 const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 
@@ -226,7 +227,7 @@ export default function AsideScreen() {
             ids.map((asideId) => latestStore.current.invoke(chat.computerId, 'aside.delete', sessionId, asideId)),
           )
             .then(load)
-            .catch(() => {})
+            .catch((error) => showError(error, { again: true }))
         },
       },
     ])

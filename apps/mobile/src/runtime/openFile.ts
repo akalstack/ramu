@@ -5,6 +5,7 @@ import { HOST_FILES_REPO, localFileLink } from '@ramu/shared/workspace/fileLinks
 import { FileLinkChecks, type FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
 import { isTerminalUrl, terminalPathTargets, type TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { useLatestStore, type Store } from './store'
+import { showProgress } from './toast'
 import type { Chat } from './types'
 
 export type FileMode = 'file' | 'changes' | 'staged' | 'all'
@@ -72,21 +73,24 @@ export function useOpenLink(
     if (!local || !computerId || !contextId) return false
     const store = latestStore()
     try {
-      // Composer mentions carry the repository's name; resolve that prefix to its checkout first.
-      const bindings = await store.invoke(computerId, 'tasks.bindings', contextId)
-      const binding = bindings.find((entry) => local.path.startsWith(`${entry.repoName}/`))
-      const target = binding
-        ? `${binding.cwd}/${local.path.slice(binding.repoName.length + 1)}${local.line ? `:${local.line}:${local.column ?? 1}` : ''}`
-        : href
-      // Asked again on a tap: the file may have gone since the reply was drawn. A host without the batch check still
-      // answers the single one.
-      const matches = await store.invoke(computerId, 'files.resolveLinks', contextId, [target], { folders: true }).then(
-        (found) => found[0] ?? [],
-        async () => {
-          const file = await store.invoke(computerId, 'files.resolveLink', contextId, target, { folders: true })
-          return file ? [file] : []
-        },
-      )
+      const find = async () => {
+        // Composer mentions carry the repository's name; resolve that prefix to its checkout first.
+        const bindings = await store.invoke(computerId, 'tasks.bindings', contextId)
+        const binding = bindings.find((entry) => local.path.startsWith(`${entry.repoName}/`))
+        const target = binding
+          ? `${binding.cwd}/${local.path.slice(binding.repoName.length + 1)}${local.line ? `:${local.line}:${local.column ?? 1}` : ''}`
+          : href
+        // Asked again on a tap: the file may have gone since the reply was drawn. A host without the batch check still
+        // answers the single one.
+        return store.invoke(computerId, 'files.resolveLinks', contextId, [target], { folders: true }).then(
+          (found) => found[0] ?? [],
+          async () => {
+            const file = await store.invoke(computerId, 'files.resolveLink', contextId, target, { folders: true })
+            return file ? [file] : []
+          },
+        )
+      }
+      const matches = await (quiet ? find() : showProgress(say('Opening…'), find()))
       if (!matches.length) {
         if (!quiet)
           Alert.alert(

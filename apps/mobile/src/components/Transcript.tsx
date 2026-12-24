@@ -300,7 +300,8 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   const openInRamuBrowser = taskId && !viewOnly ? (openHostPage ?? undefined) : undefined
   const actions = useMemo(() => {
     // Ramu's own view when the host lists the pull request, as the Pull requests page opens it; the service otherwise.
-    const openPullRequest = (url: string) => openPullRequestLink(latestStore(), router, computerId, url)
+    const openPullRequest = (url: string) =>
+      openPullRequestLink(latestStore(), router, computerId, url, (text) => translate(latestStore().language, text))
     // A tap follows the phone's setting; the long-press menu's Open in Ramu does not.
     const tappedPullRequest = (url: string) =>
       tapPullRequest(latestStore().drafts[PULL_REQUEST_LINKS_DRAFT], url, openPullRequest, (web) => void openLink(web))
@@ -3809,18 +3810,17 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
             <Button
               kind="secondary"
               title={say('Decline')}
-              onPress={() => answerSecret(chatId, item.id, { type: 'decline' })}
+              onPress={() => void answerSecret(chatId, item.id, { type: 'decline' })}
             />
             <Button
               title={several ? say('Save all') : say('Save')}
               disabled={!filled}
               onPress={() => {
-                answerSecret(chatId, item.id, {
+                void answerSecret(chatId, item.id, {
                   type: 'save',
                   secret: secrets[0]!,
                   ...(several ? { more: secrets.slice(1).map((secret) => ({ secret })) } : {}),
-                })
-                setSecrets(fields.map(() => ''))
+                }).then((saved) => saved && setSecrets(fields.map(() => '')))
               }}
             />
           </View>

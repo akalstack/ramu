@@ -428,6 +428,8 @@ export interface Chat extends Task {
   /** Background commands the agent said it was waiting on, running or ended: they keep the last turn's clock going. */
   awaited?: import('@ramu/shared/types').AgentTask[]
   activityLabel?: string | null
+  /** The person stopped its turn and the host has not said so yet. */
+  stopping?: boolean
   /** When the running turn began, for its elapsed time. */
   turnStartedAt?: number | null
   /** What the agent is doing now, for the line above the composer. */

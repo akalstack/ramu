@@ -12,6 +12,7 @@ import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFocusEffect } from 'expo-router'
 import {
+  ActivityIndicator,
   Image,
   Alert,
   Linking,
@@ -948,6 +949,7 @@ export function Composer({
   onModel,
   onSend,
   onStop,
+  stopping,
   queuePaused,
   onResumeQueue,
   goal = null,
@@ -1012,6 +1014,8 @@ export function Composer({
     files?: import('@ramu/shared/types').Attachment[],
   ) => Promise<void | false> | void | false
   onStop?: () => void
+  /** Stop was tapped and the host has not answered yet. */
+  stopping?: boolean
   goal?: ChatGoal | null
   queue?: QueuedMessage[]
   queuePaused?: boolean
@@ -2043,7 +2047,9 @@ export function Composer({
           {running && !has && !offline ? (
             <NativePressable
               accessibilityRole="button"
-              accessibilityLabel={t.stop}
+              accessibilityLabel={stopping ? say('Stopping…') : t.stop}
+              accessibilityState={{ disabled: !!stopping, busy: !!stopping }}
+              disabled={stopping}
               hitSlop={slopFor(COMPOSER_CHIP)}
               onPress={() => {
                 tap()
@@ -2058,7 +2064,11 @@ export function Composer({
                 justifyContent: 'center',
               }}
             >
-              <Square size={13} color={c.surface} fill={c.surface} />
+              {stopping ? (
+                <ActivityIndicator size="small" color={c.surface} />
+              ) : (
+                <Square size={13} color={c.surface} fill={c.surface} />
+              )}
             </NativePressable>
           ) : onResume && !has && !running && !offline ? (
             <NativePressable

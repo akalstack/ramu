@@ -133,7 +133,6 @@ import {
   trimMarker,
   type JumpStage,
 } from '@ramu/shared/chat/messageJump'
-import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
 import {
   ParkedConversation,
@@ -202,7 +201,7 @@ import { ChatActionsSheet, useChatMenu } from '../../../components/ChatActions'
 import { runChatAction } from '../../../runtime/threadActions'
 import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
 import { moveQueued } from '../../../runtime/queueOrder'
-import { showError } from '../../../runtime/toast'
+import { showError, showProgress, showToast } from '../../../runtime/toast'
 import { composerDraftKey } from '../../../runtime/composerDrafts'
 import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
@@ -1669,7 +1668,7 @@ function ChatView({
     if (busy) return
     setBusy(true)
     try {
-      const done = await fn()
+      const done = await showProgress(tr('Working…'), fn())
       if (done !== null) say(done)
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error))
@@ -2771,6 +2770,7 @@ function ChatView({
                             draftKey={queuedEdit.draftKey}
                             nextMessages={nextMessages}
                             onStop={() => store.stop(chat.id)}
+                            stopping={chat.stopping}
                             // The goal is pinned under the header instead of sitting in the message box's tray.
                             goal={null}
                             queue={[
@@ -2784,7 +2784,7 @@ function ChatView({
                                     void store
                                       .invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!)
                                       .then(() => store.refresh(chat.computerId))
-                                      .catch(() => {})
+                                      .catch((error) => showError(error, { again: true }))
                                 : undefined
                             }
                             onToggleGoal={() => store.toggleGoal(chat.id)}
