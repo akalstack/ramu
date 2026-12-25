@@ -20,7 +20,8 @@ import { notifyError } from '../../chat/Notifications'
 import { errorText } from '../../lib/errors'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { useHost } from '../../workspace/HostProvider'
-import { useWorkspace } from '../../workspace/workspace'
+import { usePaneLive, useWorkspace } from '../../workspace/workspace'
+import { isWorkspaceCtx } from '../../workspace/workspaceModel'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { FileRowLabel } from '../FileRow'
@@ -42,18 +43,24 @@ type Pending =
  */
 export function useScratchpad(taskId: string) {
   const host = useHost()
+  const live = usePaneLive()
+  // A project's own Files belong to no thread.
+  const has = !isWorkspaceCtx(taskId)
   const query = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'scratchpad.list', taskId),
     queryFn: () => queryInvokerFor(host.id)('scratchpad.list', taskId),
+    enabled: has,
     retry: false,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: live ? REFRESH_MS : false,
   })
+  const refresh = () => {
+    if (has) void query.refetch()
+  }
   useEffect(() => {
-    const refresh = () => void query.refetch()
     window.addEventListener('ramu:refresh-explorer', refresh)
     return () => window.removeEventListener('ramu:refresh-explorer', refresh)
   })
-  return { listing: query.data, refresh: () => void query.refetch() }
+  return { listing: query.data, refresh }
 }
 
 /** The scratchpad's section once the host has listed it; a stacked section of the Files tree. */

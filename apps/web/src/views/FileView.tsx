@@ -47,6 +47,9 @@ const isDiagram = (path: string) => /\.(mmd|mermaid)$/i.test(path)
 
 type FileViewDesc = Extract<ViewDescriptor, { kind: 'file' }>
 
+/** Where a tab's file was scrolled and its caret stood when its pane left the window, until the tab is closed. */
+const places = new WeakMap<FileViewDesc, monaco.editor.ICodeEditorViewState>()
+
 interface Conflict {
   disk: string | null
   diskHash: string
@@ -90,6 +93,8 @@ function TextFileView({
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const selection = useRef(view.selection)
   selection.current = view.selection
+  const viewRef = useRef(view)
+  viewRef.current = view
   const loadRef = useRef<(() => void) | null>(null)
   const reloadRef = useRef<(() => Promise<void>) | null>(null)
   const [reloading, setReloading] = useState(false)
@@ -249,7 +254,10 @@ function TextFileView({
             setProblem(null)
             setLoading(false)
             setLoadedTick((tick) => tick + 1)
-            revealMatch()
+            const place = places.get(viewRef.current)
+            places.delete(viewRef.current)
+            if (place) editor.restoreViewState(place)
+            else revealMatch()
           },
           (e: unknown) => {
             if (!disposed) {
@@ -316,6 +324,8 @@ function TextFileView({
 
     return () => {
       disposed = true
+      const place = loaded.current ? editor.saveViewState() : null
+      if (place) places.set(viewRef.current, place)
       loadRef.current = null
       reloadRef.current = null
       off()
