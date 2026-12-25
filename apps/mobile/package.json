@@ -23,7 +23,7 @@
     "build:browser": "node scripts/build-browser.mjs",
     "publish:browser": "npx --yes wrangler@4.162.0 deploy --config browser/wrangler.jsonc",
     "export:ios": "expo export --platform ios --output-dir dist/ios",
-    "typecheck": "node ../../packages/shared/scripts/rpcResults.ts && tsc -p tsconfig.json --noEmit",
+    "typecheck": "node ../../scripts/typecheck.mjs .",
     "test": "node ../../scripts/node-test.mjs node --test --test-timeout=60000 test/*.test.mjs",
     "gen:assets": "node scripts/gen-assets.mjs",
     "gen:terminal": "node scripts/gen-terminal.mjs",

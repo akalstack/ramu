@@ -6,7 +6,7 @@
     ".": {
       "entry": ["scripts/**/*.mjs"],
       "ignoreBinaries": ["openssl", "swift"],
-      "ignoreDependencies": ["node-pty"]
+      "ignoreDependencies": ["node-pty", "typescript7", "vitest"]
     },
     "apps/desktop": {
       "entry": ["src/preload/*.ts"],

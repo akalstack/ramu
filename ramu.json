@@ -1,6 +1,6 @@
 {
   "$schema": "https://getramu.dev/schema/ramu.json",
   "stack": {
-    "quickCheck": "pnpm check:quick"
+    "quickCheck": "pnpm check:changed --compact"
   }
 }

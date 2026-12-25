@@ -29,7 +29,10 @@ Project search uses your `rg` if installed, otherwise the ripgrep inside your in
 
 ## Checks
 
-- Run `pnpm check` before submitting. It runs Prettier (`pnpm format` fixes it), ESLint (`pnpm lint`), knip (`pnpm knip`, unused code and dependencies), typechecks, tests and builds. For one package, use `pnpm --filter @ramu/server test` (or `typecheck`).
+- Before submitting, run `pnpm check:changed`. It checks what your branch changed since `origin/main`, committed or not: format, lint, types, unused code and the tests that use the changed files. `--format` formats the changed files first.
+- While working, run `pnpm test <files or folders>` for the tests you need, and `pnpm check [paths]` for format, lint and types alone. `pnpm format` fixes formatting.
+- CI runs every test. `pnpm check:all` runs everything CI's check does on your computer (every test and the builds too), which a release needs.
+- `pnpm test` leaves out test files that passed before when nothing they read has changed; `--no-cache` runs them all.
 - For desktop behavior, run `pnpm build` then `pnpm test:desktop-smoke` (on Linux, `xvfb-run -a pnpm test:desktop-smoke`). It's the single startup check, with an isolated profile and simulated providers. Add focused unit or integration tests for behavior changes (see [AGENTS.md](AGENTS.md)).
 - For packaging changes, build and test the installer with `pnpm make` ([Packaging](docs/contributing/packaging.md)).
 
