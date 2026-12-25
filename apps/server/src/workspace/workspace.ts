@@ -1586,71 +1586,76 @@ export class Workspace {
   private async setupBindings(taskId: string): Promise<RepositoryBinding[]> {
     const pending = this.listBindings(taskId).filter((b) => b.mode === 'worktree' && b.setupState !== 'ready')
     // Each repository's worktree is its own Git work, so a project of several sets them up side by side.
+    // Folders of one repository go one at a time: Git's worktree commands trip over each other there.
+    const repositories = new KeyedLock()
     await eachLimited(pending, REPOSITORY_SETUPS, async (b) => {
       const repo = this.getRepository(b.repoId)
-      try {
-        const workspaceId = this.workspaceIdOf(taskId)!
-        const baseOid = this.getAppState<Record<string, string>>(`worktree-bases:${workspaceId}`, {})[b.repoId]
-        const ownershipKey = `worktree-branch:${workspaceId}:${b.repoId}`
-        const registered = await this.registeredWorktree(repo.root, b.cwd)
-        if (!registered) {
-          const managed = this.worktreeRoots().find((candidate) => isWithin(candidate, b.cwd))
-          if (!managed) throw new Error('Worktree directory escaped the managed root')
-          await mkdir(managed, { recursive: true })
-          const root = await realpath(managed)
-          let ancestor = dirname(b.cwd)
-          while (!(await pathExists(ancestor))) ancestor = dirname(ancestor)
-          if (!isWithin(root, await realpath(ancestor))) throw new Error('Worktree directory escaped the managed root')
-          await mkdir(join(b.cwd, '..'), { recursive: true })
-          if (!isWithin(root, await realpath(dirname(b.cwd))))
-            throw new Error('Worktree directory escaped the managed root')
-          await this.renameSiblingBranch(taskId, b, repo)
-          await gitCli.git(repo.root, ['check-ref-format', '--branch', b.taskBranch!])
-          const adopted = this.getAppState<{ upstream: string | null } | null>(
-            `worktree-checkout:${workspaceId}:${b.repoId}`,
-            null,
-          )
-          if (adopted && (await gitCli.branchExists(repo.root, b.taskBranch!))) {
-            // A pull request's existing local branch: worked on as it is.
-          } else if (await gitCli.branchExists(repo.root, b.taskBranch!)) {
-            const owned = this.getAppState<string | null>(ownershipKey, null)
-            const actual = (
-              await gitCli.git(repo.root, ['rev-parse', '--verify', `refs/heads/${b.taskBranch!}`])
-            ).trim()
-            if (!owned || owned !== actual)
-              throw new Error(
-                'Worktree branch already exists without matching ownership. Resolve the conflict before retrying setup.',
-              )
-          } else {
-            const oid = baseOid ?? (await gitCli.git(repo.root, ['rev-parse', '--verify', b.baseRef!])).trim()
-            await gitCli.git(repo.root, ['branch', '--', b.taskBranch!, oid])
-            this.setAppState(ownershipKey, oid)
-          }
-          await gitCli.worktreeAddExistingBranch(repo.root, b.cwd, b.taskBranch!)
-          const admin = await adminDir(b.cwd)
-          if (admin) writeOwner(join(admin, 'ramu-owner'), this.owner)
-          if (adopted?.upstream)
-            await gitCli
-              .git(repo.root, ['branch', `--set-upstream-to=${adopted.upstream}`, '--', b.taskBranch!])
-              .catch(() => {
-                // Pushing still sets the upstream on first push; tracking is a convenience here.
-              })
-        } else if ((await gitCli.currentBranch(b.cwd)) !== b.taskBranch) {
-          throw new Error('Registered worktree no longer uses its recorded branch')
-        }
-        const cwd = await realpath(b.cwd)
-        this.db
-          .prepare(
-            "UPDATE bindings SET cwd = ?, setup_state = 'ready', setup_error = NULL WHERE task_id = ? AND repo_id = ?",
-          )
-          .run(cwd, this.workspaceIdOf(taskId)!, b.repoId)
-      } catch (err) {
-        this.db
-          .prepare("UPDATE bindings SET setup_state = 'failed', setup_error = ? WHERE task_id = ? AND repo_id = ?")
-          .run(err instanceof Error ? err.message : String(err), this.workspaceIdOf(taskId)!, b.repoId)
-      }
+      const common = await gitCli.commonGitDir(repo.root).catch(() => repo.root)
+      await repositories.run(common, () => this.setupBinding(taskId, b, repo))
     })
     return this.listBindings(taskId)
+  }
+
+  private async setupBinding(taskId: string, b: RepositoryBinding, repo: Repository): Promise<void> {
+    try {
+      const workspaceId = this.workspaceIdOf(taskId)!
+      const baseOid = this.getAppState<Record<string, string>>(`worktree-bases:${workspaceId}`, {})[b.repoId]
+      const ownershipKey = `worktree-branch:${workspaceId}:${b.repoId}`
+      const registered = await this.registeredWorktree(repo.root, b.cwd)
+      if (!registered) {
+        const managed = this.worktreeRoots().find((candidate) => isWithin(candidate, b.cwd))
+        if (!managed) throw new Error('Worktree directory escaped the managed root')
+        await mkdir(managed, { recursive: true })
+        const root = await realpath(managed)
+        let ancestor = dirname(b.cwd)
+        while (!(await pathExists(ancestor))) ancestor = dirname(ancestor)
+        if (!isWithin(root, await realpath(ancestor))) throw new Error('Worktree directory escaped the managed root')
+        await mkdir(join(b.cwd, '..'), { recursive: true })
+        if (!isWithin(root, await realpath(dirname(b.cwd))))
+          throw new Error('Worktree directory escaped the managed root')
+        await this.renameSiblingBranch(taskId, b, repo)
+        await gitCli.git(repo.root, ['check-ref-format', '--branch', b.taskBranch!])
+        const adopted = this.getAppState<{ upstream: string | null } | null>(
+          `worktree-checkout:${workspaceId}:${b.repoId}`,
+          null,
+        )
+        if (adopted && (await gitCli.branchExists(repo.root, b.taskBranch!))) {
+          // A pull request's existing local branch: worked on as it is.
+        } else if (await gitCli.branchExists(repo.root, b.taskBranch!)) {
+          const owned = this.getAppState<string | null>(ownershipKey, null)
+          const actual = (await gitCli.git(repo.root, ['rev-parse', '--verify', `refs/heads/${b.taskBranch!}`])).trim()
+          if (!owned || owned !== actual)
+            throw new Error(
+              'Worktree branch already exists without matching ownership. Resolve the conflict before retrying setup.',
+            )
+        } else {
+          const oid = baseOid ?? (await gitCli.git(repo.root, ['rev-parse', '--verify', b.baseRef!])).trim()
+          await gitCli.git(repo.root, ['branch', '--', b.taskBranch!, oid])
+          this.setAppState(ownershipKey, oid)
+        }
+        await gitCli.worktreeAddExistingBranch(repo.root, b.cwd, b.taskBranch!)
+        const admin = await adminDir(b.cwd)
+        if (admin) writeOwner(join(admin, 'ramu-owner'), this.owner)
+        if (adopted?.upstream)
+          await gitCli
+            .git(repo.root, ['branch', `--set-upstream-to=${adopted.upstream}`, '--', b.taskBranch!])
+            .catch(() => {
+              // Pushing still sets the upstream on first push; tracking is a convenience here.
+            })
+      } else if ((await gitCli.currentBranch(b.cwd)) !== b.taskBranch) {
+        throw new Error('Registered worktree no longer uses its recorded branch')
+      }
+      const cwd = await realpath(b.cwd)
+      this.db
+        .prepare(
+          "UPDATE bindings SET cwd = ?, setup_state = 'ready', setup_error = NULL WHERE task_id = ? AND repo_id = ?",
+        )
+        .run(cwd, this.workspaceIdOf(taskId)!, b.repoId)
+    } catch (err) {
+      this.db
+        .prepare("UPDATE bindings SET setup_state = 'failed', setup_error = ? WHERE task_id = ? AND repo_id = ?")
+        .run(err instanceof Error ? err.message : String(err), this.workspaceIdOf(taskId)!, b.repoId)
+    }
   }
 
   private async registeredWorktree(repoRoot: string, path: string): Promise<boolean> {

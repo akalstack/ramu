@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -22,6 +22,24 @@ beforeEach(() => {
 afterEach(() => rmSync(tmp, { recursive: true, force: true }))
 
 describe('Git management', () => {
+  it('adds a worktree while another command is still writing one, and says any other refusal at once', async () => {
+    // As Git leaves it for a moment: registered, one of its files still empty.
+    const other = join(repo, '.git', 'worktrees', 'other')
+    mkdirSync(other, { recursive: true })
+    writeFileSync(join(other, 'gitdir'), `${join(tmp, 'other', '.git')}\n`)
+    writeFileSync(join(other, 'HEAD'), 'ref: refs/heads/other\n')
+    writeFileSync(join(other, 'commondir'), '')
+    sh(repo, 'branch', 'first')
+    const written = setTimeout(() => rmSync(other, { recursive: true }), 150)
+    try {
+      await git.worktreeAddExistingBranch(repo, join(tmp, 'first'), 'first')
+      expect(sh(join(tmp, 'first'), 'branch', '--show-current')).toBe('first')
+    } finally {
+      clearTimeout(written)
+    }
+    await expect(git.worktreeAddExistingBranch(repo, join(tmp, 'again'), 'first')).rejects.toThrow(/first/)
+  })
+
   it('counts commits that only this branch holds, until another branch or a remote has them', async () => {
     expect(await git.unsavedCommits(repo)).toBe(1)
     sh(repo, 'switch', '-q', '-c', 'feature')
