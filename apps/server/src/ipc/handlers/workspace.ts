@@ -454,7 +454,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return host.native('pickDirectory', purpose ?? 'project')
       },
     },
-    'workspaces.list': { args: z.tuple([]), run: () => workspace.listWorkspaces() },
+    'workspaces.list': { args: z.tuple([]), run: () => workspace.listWorktrees() },
     'workspaces.rename': {
       args: z.tuple([id, z.string().trim().min(1).max(200), z.string().max(200)]),
       run: (workspaceId: string, name: string, before: string) =>

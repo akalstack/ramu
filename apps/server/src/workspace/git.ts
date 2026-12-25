@@ -170,6 +170,17 @@ export async function currentBranch(cwd: string): Promise<string | null> {
  * starting Git once per repository. Null when detached, not a repository or stored in a format this cannot read.
  */
 export async function checkedOutBranch(root: string): Promise<string | null> {
+  const branch = /^ref: refs\/heads\/(.+)$/m.exec((await headFile(root)) ?? '')?.[1]?.trim()
+  // Reftable repositories keep this placeholder in HEAD; their real branch is not in the file.
+  return branch && branch !== '.invalid' ? branch : null
+}
+
+/** Whether a checkout is on a commit and no branch, read the same way. */
+export async function isDetached(root: string): Promise<boolean> {
+  return /^[0-9a-f]{40,64}$/.test((await headFile(root))?.trim() ?? '')
+}
+
+async function headFile(root: string): Promise<string | null> {
   try {
     let gitDir = resolve(root, '.git')
     // A linked worktree or submodule keeps a file pointing at its real Git directory.
@@ -178,9 +189,7 @@ export async function checkedOutBranch(root: string): Promise<string | null> {
       if (!pointer) return null
       gitDir = resolve(root, pointer)
     }
-    const branch = /^ref: refs\/heads\/(.+)$/m.exec(await readFile(resolve(gitDir, 'HEAD'), 'utf8'))?.[1]?.trim()
-    // Reftable repositories keep this placeholder in HEAD; their real branch is not in the file.
-    return branch && branch !== '.invalid' ? branch : null
+    return await readFile(resolve(gitDir, 'HEAD'), 'utf8')
   } catch {
     return null
   }

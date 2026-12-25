@@ -1,4 +1,5 @@
 import { LoadingLine } from '../components/LoadingLine'
+import { WorktreePlace } from '../components/WorktreePlace'
 import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from '../components/ProjectIcon'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
@@ -1009,7 +1010,7 @@ export default function NewChat() {
                     icon={GitBranch}
                     label={
                       workspaceId
-                        ? (existingWorkspace?.name ?? choice.name ?? t.existingWorkspace)
+                        ? (existingWorkspace?.folder ?? existingWorkspace?.name ?? choice.name ?? t.existingWorkspace)
                         : mode === 'current'
                           ? t.currentCheckout
                           : t.isolatedWorktree
@@ -1378,9 +1379,7 @@ export default function NewChat() {
             <GitBranch size={17} color={c.text2} />
             <View style={{ flex: 1 }}>
               <T weight="500">{workspace.name}</T>
-              <T tone="text2" size={font.caption}>
-                {workspace.branch ?? t.existingWorkspace}
-              </T>
+              <WorktreePlace worktree={workspace} />
             </View>
             {workspaceId === workspace.id ? <Check size={16} color={c.accent} /> : null}
           </Row>

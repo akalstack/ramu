@@ -184,6 +184,8 @@ const PROJECT_PARENT = 'project-parent'
 const DELETED_RESULT_CHARS = 600
 /** Repositories of one project fetched, planned or set up at once for a new thread. */
 const REPOSITORY_SETUPS = 4
+/** Checkouts whose HEAD is read at once for a list of worktrees. */
+const HEAD_READS = 8
 const DELETED_THREADS_KEPT = 5000
 const USUAL_PROJECT_FOLDERS = ['Projects', 'Developer', 'Code', 'code', 'src', 'dev', 'repos', 'workspace'] as const
 const pathExists = (path: string) =>
@@ -625,11 +627,35 @@ export class Workspace {
     const rows = this.db
       .prepare(
         `SELECT w.id, w.project_id AS projectId, w.name, w.created_at AS createdAt,
-          (SELECT b.task_branch FROM bindings b WHERE b.task_id = w.id AND b.task_branch IS NOT NULL ORDER BY b.repo_id LIMIT 1) AS branch
+          (SELECT b.task_branch FROM bindings b WHERE b.task_id = w.id AND b.task_branch IS NOT NULL ORDER BY b.repo_id LIMIT 1) AS branch,
+          (SELECT b.cwd FROM bindings b WHERE b.task_id = w.id AND b.mode = 'worktree' ORDER BY b.repo_id LIMIT 1) AS cwd,
+          (SELECT COUNT(*) FROM bindings b WHERE b.task_id = w.id AND b.mode = 'worktree') AS checkouts
         FROM workspaces w ${projectId ? 'WHERE w.project_id = ?' : ''} ORDER BY w.created_at DESC`,
       )
-      .all(...(projectId ? [projectId] : [])) as unknown as (WorktreeWorkspace & { branch: string | null })[]
-    return rows.map(({ branch, ...row }) => (branch ? { ...row, branch } : row))
+      .all(...(projectId ? [projectId] : [])) as unknown as (WorktreeWorkspace & {
+      branch: string | null
+      cwd: string | null
+      checkouts: number
+    })[]
+    // Each checkout is in the folder made for the worktree, under its repository's name (`planWorktrees`).
+    return rows.map(({ branch, cwd, checkouts, ...row }) => ({
+      ...row,
+      ...(branch ? { branch } : {}),
+      ...(cwd ? { path: checkouts > 1 ? dirname(cwd) : cwd, folder: basename(dirname(cwd)) } : {}),
+    }))
+  }
+
+  /** The worktrees as their lists show them, each on the branch its checkout has out now rather than the one it began on. */
+  async listWorktrees(): Promise<WorktreeWorkspace[]> {
+    const worktrees = this.listWorkspaces()
+    await eachLimited(worktrees, HEAD_READS, async (worktree) => {
+      const cwd = this.listBindings(`${WORKTREE_PREFIX}${worktree.id}`).find((binding) => binding.taskBranch)?.cwd
+      if (!cwd) return
+      const branch = await gitCli.checkedOutBranch(cwd)
+      if (branch) worktree.branch = branch
+      else if (await gitCli.isDetached(cwd)) worktree.detached = true
+    })
+    return worktrees
   }
 
   getWorktreeWorkspace(id: string): WorktreeWorkspace {

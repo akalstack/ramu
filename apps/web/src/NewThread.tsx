@@ -12,6 +12,8 @@ import { prefillPrompt } from '@ramu/shared/promptLink'
 import { reducedMotion } from './workspace/panelMotion'
 import { BranchNameEditor } from './workspace/BranchNameEditor'
 import { WorkspaceNameDialog } from './workspace/WorkspaceNameDialog'
+import { WorktreePlace, worktreeTitle } from './workspace/WorktreePlace'
+import { MiddleCut } from '@/components/middle-cut'
 import { t, useLanguage } from './i18n'
 import { clipText } from '@ramu/shared/text'
 import { settingsNames, useModelSets } from './models/ModelSets'
@@ -1092,7 +1094,7 @@ export function NewThread({
       })(),
   }))
   const current = existingWorkspace
-    ? { label: existingWorkspace.name, Icon: GitBranch }
+    ? { label: existingWorkspace.folder ?? existingWorkspace.name, Icon: GitBranch }
     : workspaceId
       ? { label: workspaceDraft.choice.name ?? t('Workspace unavailable'), Icon: GitBranch }
       : mode === 'worktree'
@@ -1392,7 +1394,13 @@ export function NewThread({
                     icon={
                       <>
                         <current.Icon size={13} />{' '}
-                        <span className="chip-label">{existingWorkspace ? current.label : t(current.label)}</span>
+                        {existingWorkspace ? (
+                          <span className="chip-label" title={existingWorkspace.path}>
+                            <MiddleCut text={current.label} />
+                          </span>
+                        ) : (
+                          <span className="chip-label">{t(current.label)}</span>
+                        )}
                       </>
                     }
                     items={[
@@ -1432,16 +1440,12 @@ export function NewThread({
                         .map((w) => ({
                           key: w.id,
                           label: (
-                            <>
-                              <GitBranch size={14} />
-                              <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis">
-                                {w.name}
-                                <span className="muted text-muted-foreground block block">
-                                  {w.branch ?? t('Existing isolated worktree')}
-                                </span>
-                              </span>
-                            </>
+                            <span className="flex max-w-[320px] min-w-0 flex-1 flex-col text-left">
+                              <MiddleCut text={w.name} />
+                              <WorktreePlace worktree={w} />
+                            </span>
                           ),
+                          title: worktreeTitle(w),
                           onSelect: () => {
                             workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
                           },

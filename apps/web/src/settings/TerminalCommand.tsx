@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { TerminalCommandStatus } from '@ramu/shared/types'
+import { homePath } from '@ramu/shared/workspace/worktreePath'
 import { Button } from '@/components/desktop-button'
 import { invoke } from '../ipc'
 import { t } from '../i18n'
@@ -43,7 +44,7 @@ export function useTerminalCommand(onError: (message: string) => void) {
 }
 
 /** The command's folder, shown as the person would type it. */
-const folder = (path: string) => path.replace(/\/ramu$/, '').replace(/^\/(?:Users|home)\/[^/]+/, '~')
+const folder = (path: string) => homePath(path.replace(/\/ramu$/, ''))
 
 /** One line on where the command stands, and what to do next. */
 export function terminalCommandHelp(status: TerminalCommandStatus): string {

@@ -355,12 +355,6 @@ export function activeAfterRefresh(
   return known.has(active) ? active : (openTaskIds.at(-1) ?? null)
 }
 
-/** Whether a worktree matches a search: by its name, or by its branch, which is what a person often remembers. */
-export function worktreeMatches(worktree: { name: string; branch?: string }, query: string): boolean {
-  const wanted = query.trim().toLowerCase()
-  return worktree.name.toLowerCase().includes(wanted) || !!worktree.branch?.toLowerCase().includes(wanted)
-}
-
 /**
  * What the New tab page's search opens as a page: a web address as typed, or a host name that reads like one
  * (`localhost:3000`, `example.com/docs`); null for anything else, which searches the files. A local address opens over

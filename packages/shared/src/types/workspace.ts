@@ -96,6 +96,12 @@ export interface WorktreeWorkspace {
   createdAt: number
   /** The branch its checkout is on; absent before setup made one, and from hosts that don't say. */
   branch?: string
+  /** Its checkout is on a commit and no branch; `branch` is then the one it was made with. */
+  detached?: true
+  /** Where it is: its checkout, or the folder that holds one for each repository. Older hosts leave it out. */
+  path?: string
+  /** The folder Ramu made for it, which tells it from the project's others. Older hosts leave it out. */
+  folder?: string
 }
 
 /** A project-level chat. */

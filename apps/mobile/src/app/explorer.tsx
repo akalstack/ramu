@@ -68,6 +68,7 @@ import { worktreeRemoval } from '../runtime/worktreeRemoval'
 import { showError } from '../runtime/toast'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { ScratchpadEntry } from '../components/ScratchpadEntry'
+import { WorktreePlace } from '../components/WorktreePlace'
 
 type ExplorerScope = { host: string; context: string; label?: string }
 /**
@@ -850,9 +851,7 @@ export default function Explorer() {
                         <GitBranch size={18} color={c.text2} />
                         <View style={{ flex: 1 }}>
                           <T>{workspace.name}</T>
-                          <T tone="text2" size={font.caption}>
-                            {workspace.branch ?? t.existingWorkspace}
-                          </T>
+                          <WorktreePlace worktree={workspace} />
                         </View>
                       </Row>
                       {store.isOnline(project.computerId) &&

@@ -1,11 +1,12 @@
 import { WorktreeManager } from './WorktreeManager'
-import { type Project } from '@ramu/shared/types'
+import type { Project } from '@ramu/shared/types'
+import { worktreeMatches } from '@ramu/shared/workspace/worktreePath'
 import { t, useLanguage } from '../i18n'
-import { ChevronDown, GitBranch, Settings2 } from '@/icons'
-import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, Settings2 } from '@/icons'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Menu, type MenuEntry } from '../Menu'
 import { projectCtx, worktreeCtx, useWorkspace } from './workspace'
-import { worktreeMatches } from './workspaceModel'
+import { CheckoutPlace, WorktreePlace, worktreeTitle } from './WorktreePlace'
 import { SearchInput } from '../SearchInput'
 import { MiddleCut } from '@/components/middle-cut'
 import { STATUS_BUTTON_CLASS, STATUS_ITEM_CLASS } from '@/components/button-classes'
@@ -60,15 +61,23 @@ export function NavigationMemory() {
 }
 
 /**
- * The status bar's checkout label, which also switches between the project's checkout and its worktrees. Worktrees are
- * named after their thread, so the label says only which kind is open and the menu names them.
+ * The status bar's checkout label, which also switches between the project's checkout and its worktrees. A worktree
+ * shows as its folder, the thread's title being on screen already; the menu has the names, with where each is.
  */
 export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; isolated: boolean; path: string }) {
   useLanguage()
   const hostStorage = hostStorageFor(useHost().id)
   const ws = useWorkspace()
   const project = ws.projectOf(taskId)
-  const label = isolated ? t('Isolated worktree') : t('Current checkout')
+  const workspace = ws.workspaceOf(taskId)
+  const folder = isolated && ws.workspaces.find((entry) => worktreeCtx(entry.id) === workspace)?.folder
+  const label = folder ? (
+    <span className="max-w-[200px] min-w-0">
+      <MiddleCut text={folder} />
+    </span>
+  ) : (
+    t(isolated ? 'Isolated worktree' : 'Current checkout')
+  )
   const [query, setQuery] = useState('')
   // The project it was opened for, so deleting the open thread or the last worktree keeps the dialog and its list.
   const [managing, setManaging] = useState<Project | null>(null)
@@ -91,27 +100,21 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
         {manager}
       </>
     )
-  const workspace = ws.workspaceOf(taskId)
   const open = (context: string) => {
     if (context === workspace) return
     const previous = readLocations(hostStorage).workspaces[context]
     const task = previous ? ws.task(previous) : undefined
     ws.openTask(task && task.status !== 'archived' && ws.projectOf(previous!)?.id === project.id ? previous! : context)
   }
-  const choice = (context: string, name: string, branch?: string): MenuEntry => ({
+  const choice = (context: string, name: string, place: ReactNode, title: string): MenuEntry => ({
     key: context,
     selected: context === workspace,
-    title: [name, branch].filter(Boolean).join('\n'),
-    // The menu marks the selected entry itself. A worktree is named after its thread, so its branch goes beneath.
+    title,
+    // The menu marks the selected entry itself.
     label: (
       <span className="flex min-w-0 flex-1 flex-col text-left">
         <MiddleCut text={name} />
-        {branch && (
-          <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
-            <GitBranch size={12} aria-hidden className="flex-none" />
-            <MiddleCut text={branch} />
-          </span>
-        )}
+        {place}
       </span>
     ),
     onSelect: () => {
@@ -126,11 +129,18 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
     ...(wanted
       ? []
       : ([
-          choice(projectCtx(project.id), t('Current checkout')),
+          choice(
+            projectCtx(project.id),
+            t('Current checkout'),
+            project.root && <CheckoutPlace path={project.root} />,
+            project.root ?? '',
+          ),
           { key: 'separator', separator: true },
           { key: 'heading', heading: t('Worktrees · {0}', { 0: worktrees.length }) },
         ] satisfies MenuEntry[])),
-    ...matching.map((entry) => choice(worktreeCtx(entry.id), entry.name, entry.branch)),
+    ...matching.map((entry) =>
+      choice(worktreeCtx(entry.id), entry.name, <WorktreePlace worktree={entry} />, worktreeTitle(entry)),
+    ),
     ...(matching.length
       ? []
       : ([{ key: 'empty', label: t('No matching worktrees'), disabled: true }] satisfies MenuEntry[])),
@@ -165,7 +175,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
           </div>
         }
         className={STATUS_BUTTON_CLASS}
-        menuClassName="w-[300px] max-w-[calc(100vw_-_16px)] max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
+        menuClassName="w-[380px] max-w-[calc(100vw_-_16px)] max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
         align="start"
         icon={
           <span className="flex items-center gap-1" title={path}>
