@@ -319,6 +319,7 @@ function PartRow({
   const waiting = proposed && !withdrawn
   const open = part.taskId && !part.host ? () => openThread(store.resolveChat(computerId, part.taskId!)) : undefined
   const after = part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : ''
+  const notes = [waiting ? after : '', place ? project : ''].filter(Boolean)
   const state = say(chip.label, chip.values)
   const choices: ReactNode[] = []
   if (match && writable)
@@ -384,7 +385,7 @@ function PartRow({
       hint={!waiting && open ? say('Open thread') : undefined}
       title={part.job}
       titleLines={proposed ? 2 : 1}
-      note={[waiting && after, place && project].filter(Boolean).join(' · ') || undefined}
+      note={notes.length ? notes.join(' · ') : undefined}
       asks={single && writable && proposed}
       ongoing={!withdrawn && (proposed || part.state === 'running' || part.state === 'waiting')}
       line={part.error ? { text: part.error, tone: 'bad', preview: true } : undefined}
