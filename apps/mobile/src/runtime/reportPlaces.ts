@@ -19,6 +19,7 @@ function entriesOf(item: TranscriptItem): ReportEntry<string>[] {
   if (item.kind === 'thread-question') return [{ key: item.id, kind: 'question', question: item }]
   if (item.kind === 'note' && item.thread?.kind === 'thread-room-started')
     return [{ key: item.id, kind: 'began', taskId: item.thread.taskId }]
+  if (item.kind === 'note' && item.thread) return [{ key: item.id, kind: 'noted', taskId: item.thread.taskId }]
   if (item.kind !== 'user') return []
   const entry = messageEntry(item.id, item.from, item.at || undefined)
   return entry ? [entry] : []

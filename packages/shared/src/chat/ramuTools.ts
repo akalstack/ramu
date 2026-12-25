@@ -731,6 +731,7 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       const subject = quote(
         text(args.request) ?? text(started[0]?.title) ?? text(asked[0]?.title) ?? text(asked[0]?.subject),
       )
+      if (args.suggest === true) return reply('Suggested work', 'Suggesting work', 'message', subject)
       if (data.declined === true)
         return reply(
           many ? 'Did not start threads' : 'Did not start a thread',

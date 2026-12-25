@@ -63,6 +63,7 @@ const OWN_ENTRIES: Partial<{
       (block) =>
         sameValue([...(a.rows.get(block) ?? [])], [...(b.rows.get(block) ?? [])]) &&
         sameValue(a.left.get(block), b.left.get(block)) &&
+        sameValue([...(a.later.get(block) ?? [])], [...(b.later.get(block) ?? [])]) &&
         a.asked.has(block) === b.asked.has(block),
     ),
   waitingOn: (_turn, a, b) =>

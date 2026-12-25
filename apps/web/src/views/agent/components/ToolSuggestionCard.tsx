@@ -155,17 +155,24 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
     <TranscriptRow
       label={`${t('Suggested tool')}: ${card.title}`}
       icon={icon(14)}
-      state={{
-        text:
-          status.state === 'on'
-            ? t('On')
-            : status.state === 'dismissed'
-              ? t('Hidden for this project')
-              : t('Suggested tool'),
-        tone: status.state === 'on' ? 'good' : 'muted',
-      }}
+      // While it waits its second line says what it is.
+      state={
+        settled || !canAnswer
+          ? {
+              text:
+                status.state === 'on'
+                  ? t('On')
+                  : status.state === 'dismissed'
+                    ? t('Hidden for this project')
+                    : t('Suggested tool'),
+              tone: status.state === 'on' ? 'good' : 'muted',
+            }
+          : undefined
+      }
       title={card.title}
+      asks={canAnswer && !settled}
       note={card.description}
+      meta={[t('Suggested tool')]}
       ongoing={!settled}
       line={error ? { text: error, tone: 'bad' } : next ? { text: next, tone: 'muted' } : undefined}
       memoryKey={`tool-suggestion:${card.id}`}

@@ -75,6 +75,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
           : canAnswer
             ? say(ADMINISTER_REFUSAL)
             : ''
+  const waits = canAnswer && !settled
   const state =
     status.state === 'on'
       ? say('On')
@@ -85,7 +86,10 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
     <TranscriptRow
       label={`${state} · ${card.title}`}
       icon={<Lightbulb size={14} color={c.text2} />}
-      state={{ text: state, tone: status.state === 'on' ? 'good' : 'muted' }}
+      // While it waits, its second line says what it is.
+      state={waits ? undefined : { text: state, tone: status.state === 'on' ? 'good' : 'muted' }}
+      asks={waits}
+      meta={[say('Suggested tool')]}
       title={card.title}
       note={card.description}
       ongoing={!settled}

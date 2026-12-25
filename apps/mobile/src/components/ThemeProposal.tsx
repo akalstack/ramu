@@ -87,7 +87,8 @@ export function ThemeProposal({
       label={parsed.theme.name}
       icon={<Palette size={14} color={c.text2} />}
       title={parsed.theme.name}
-      note={extras.join(' · ')}
+      card
+      meta={[t('Theme'), ...extras]}
       ongoing
       below={
         <View style={{ gap: space.s }}>

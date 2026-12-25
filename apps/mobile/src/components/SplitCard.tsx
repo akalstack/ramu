@@ -3,16 +3,24 @@ import { Linking, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
-import { CircleAlert, CircleCheck, GitPullRequest, Workflow } from '../icons'
+import {
+  canDoHere,
+  splitPartChip,
+  type WorkSplit,
+  type WorkSplitAction,
+  type WorkSplitPart,
+} from '@ramu/shared/workCards'
+import { NO_PROJECT } from '@ramu/shared/types'
+import { CircleAlert, CircleCheck, GitPullRequest, Lightbulb, Workflow } from '../icons'
 import { useSay } from '../i18n'
 import { useAccountLabel } from '../runtime/accountNames'
 import { useStore, useStoreValue } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
+import { EventIcon } from './EventIcon'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
-import { Button, Sheet, TextField } from './ui'
+import { Button, Sheet, T, TextField } from './ui'
 import { RowAction, RowActions, RowText, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
 
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
@@ -83,6 +91,8 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
     const words = error ?? say('Loading…')
     return <TranscriptRow label={words} icon={<Workflow size={14} color={c.text2} />} title={words} />
   }
+  if (split.suggested)
+    return <SuggestedCard split={split} computerId={computerId} writable={writable} busy={busy} act={act} />
   const loginOf = ({ namedLogin }: WorkSplitPart) => {
     const login = namedLogin && labelAccount(namedLogin.provider, namedLogin.accountId)
     return login ? say('Login: {0}', { 0: login }) : ''
@@ -96,6 +106,10 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
     .map((id) => split.parts.find((part) => part.id === id))
     .filter((part): part is WorkSplitPart => !!part?.pullRequest)
   const withdrawn = !!split.withdrawn
+  const proposed = split.state === 'proposed' && !withdrawn
+  // Said once above the parts when it is the same for all of them.
+  const places = new Set(split.parts.map((part) => partPlace(part, say)))
+  const place = places.size === 1 ? [...places][0] : undefined
   const parts = split.parts.map((part) => (
     <PartRow
       key={part.id}
@@ -103,6 +117,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       splitId={split.id}
       computerId={computerId}
       single={single}
+      place={single || !place}
       starts={split.state === 'proposed'}
       withdrawn={withdrawn}
       writable={writable && !withdrawn}
@@ -229,11 +244,15 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
     <TranscriptRowGroup
       title={split.request}
       icon={<Workflow size={14} color={c.text2} />}
-      note={
-        writable && split.state === 'proposed' && unresolved
+      note={[
+        writable && proposed && unresolved
           ? say('Choose Start anyway or Wait for it first.')
-          : say(SPLIT_STATE[split.state])
-      }
+          : say(SPLIT_STATE[split.state]),
+        place,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      cards={!proposed}
       asks={writable && split.state === 'proposed'}
       actions={
         writable && split.state === 'proposed' ? (
@@ -263,6 +282,7 @@ function PartRow({
   splitId,
   computerId,
   single,
+  place,
   starts,
   withdrawn,
   writable,
@@ -276,6 +296,8 @@ function PartRow({
   splitId: string
   computerId: string
   single: boolean
+  /** Whether the row names its project, which the line above says when every part shares it. */
+  place: boolean
   /** Nothing of the request has started yet. */
   starts: boolean
   withdrawn: boolean
@@ -293,7 +315,10 @@ function PartRow({
   const chip = usePartChip(part, computerId)
   const proposed = part.state === 'proposed'
   const match = proposed ? part.match : null
-  const project = part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name
+  const project = partPlace(part, say)
+  const waiting = proposed && !withdrawn
+  const open = part.taskId && !part.host ? () => openThread(store.resolveChat(computerId, part.taskId!)) : undefined
+  const after = part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : ''
   const state = say(chip.label, chip.values)
   const choices: ReactNode[] = []
   if (match && writable)
@@ -351,22 +376,22 @@ function PartRow({
     <TranscriptRow
       label={[part.job, chip.title ? say(chip.title.text, chip.title.values) : state, project].join(', ')}
       icon={<Workflow size={14} color={c.text2} />}
-      state={{ text: state, tone: CHIP_TONE[chip.tone] }}
+      // The card's own line says that nothing on it has started.
+      state={waiting && !match ? undefined : { text: state, tone: CHIP_TONE[chip.tone] }}
+      card={!waiting}
+      meta={[say(waiting ? 'Not started' : 'Thread')]}
+      onPress={waiting ? undefined : open}
+      hint={!waiting && open ? say('Open thread') : undefined}
       title={part.job}
       titleLines={proposed ? 2 : 1}
-      note={proposed && !withdrawn ? undefined : project}
+      note={[waiting && after, place && project].filter(Boolean).join(' · ') || undefined}
       asks={single && writable && proposed}
       ongoing={!withdrawn && (proposed || part.state === 'running' || part.state === 'waiting')}
       line={part.error ? { text: part.error, tone: 'bad', preview: true } : undefined}
       memoryKey={`split:${splitId}:${part.id}`}
-      startsOpen={proposed && !withdrawn}
       actions={
         <>
           {writable && proposed ? <RowAction label={say('Edit')} busy={busy} onPress={onEdit} /> : null}
-          {/* A part on another linked host opens from that host. */}
-          {part.taskId && !part.host ? (
-            <RowAction label={say('Open')} onPress={() => openThread(store.resolveChat(computerId, part.taskId!))} />
-          ) : null}
           {writable && single && proposed && !match && starts ? (
             <RowAction label={say('Start')} primary busy={busy} onPress={() => act({ kind: 'start' })} />
           ) : null}
@@ -389,8 +414,7 @@ function PartRow({
     >
       <RowText>
         {[
-          project,
-          part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
+          waiting ? '' : after,
           part.branch ?? '',
           [part.model, part.effort].filter(Boolean).join(' · '),
           login,
@@ -400,8 +424,132 @@ function PartRow({
           .join(' · ')}
       </RowText>
       {part.goal ? <RowText>{say('Goal: {0}', { 0: part.goal })}</RowText> : null}
+      <RowText>{part.prompt}</RowText>
       {part.error ? <RowText tone="bad">{part.error}</RowText> : null}
     </TranscriptRow>
+  )
+}
+
+/** The project a part runs in, and its host when that is another one. */
+const partPlace = (part: WorkSplitPart, say: ReturnType<typeof useSay>) =>
+  part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name
+
+/**
+ * Work the agent suggests, as on the desktop: each with why, and Start thread, Do it here or a dismissal of its own. A
+ * started one is a small line here, since its thread's card is in the conversation.
+ */
+function SuggestedCard({
+  split,
+  computerId,
+  writable,
+  busy,
+  act,
+}: {
+  split: WorkSplit
+  computerId: string
+  writable: boolean
+  busy: boolean
+  act: (action: WorkSplitAction) => void
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const openThread = useOpenThread()
+  const threadOf = (taskId: string | null | undefined) =>
+    taskId ? store.chats.find((chat) => chat.computerId === computerId && chat.taskId === taskId) : undefined
+  const here = threadOf(split.taskId)
+  const open = split.withdrawn ? [] : split.parts.filter((part) => !part.taskId)
+  const started = split.parts.filter((part) => part.taskId)
+  const single = open.length === 1
+  const icon = <Lightbulb size={14} color={c.text2} />
+  const rows = open.map((part) => (
+    <TranscriptRow
+      key={part.id}
+      label={part.job}
+      icon={icon}
+      title={part.job}
+      titleLines={2}
+      asks={single && writable}
+      card={single}
+      meta={[say('Suggested')]}
+      note={part.project.id === NO_PROJECT ? undefined : part.project.name}
+      ongoing
+      memoryKey={`suggestion:${split.id}:${part.id}`}
+      line={part.error ? { text: part.error, tone: 'bad' } : undefined}
+      below={
+        part.why || writable ? (
+          <>
+            {part.why ? (
+              <T size={font.caption} tone="text2" numberOfLines={3}>
+                {part.why}
+              </T>
+            ) : null}
+            {writable ? (
+              <RowActions>
+                <RowAction
+                  label={say('Start thread')}
+                  spoken={`${say('Start thread')}: ${part.job}`}
+                  primary={single}
+                  busy={busy}
+                  onPress={() => act({ kind: 'start-part', partId: part.id })}
+                />
+                {canDoHere(part, here?.projectId) ? (
+                  <RowAction
+                    label={say('Do it here')}
+                    hint={say('Sends it to this conversation as your message')}
+                    busy={busy}
+                    onPress={() => act({ kind: 'do-here', partId: part.id })}
+                  />
+                ) : null}
+                <RowAction
+                  label={say('Dismiss')}
+                  spoken={say('Dismiss {0}', { 0: part.job })}
+                  quiet
+                  busy={busy}
+                  onPress={() => act({ kind: 'dismiss', partId: part.id })}
+                />
+              </RowActions>
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
+      <RowText>{part.prompt}</RowText>
+    </TranscriptRow>
+  ))
+  return (
+    <>
+      {single ? (
+        rows
+      ) : rows.length ? (
+        <TranscriptRowGroup
+          title={say('Suggested')}
+          icon={icon}
+          asks={writable}
+          actions={
+            writable ? (
+              <RowAction label={say('Start all')} primary busy={busy} onPress={() => act({ kind: 'start' })} />
+            ) : null
+          }
+        >
+          {rows}
+        </TranscriptRowGroup>
+      ) : null}
+      {started.map((part) => {
+        const thread = threadOf(part.taskId)
+        return (
+          <TranscriptRow
+            key={part.id}
+            label={`${say('Started')}: ${part.job}`}
+            icon={<EventIcon mark="started" />}
+            lead={say('Started')}
+            title={thread?.title || part.job}
+            hint={thread ? say('Open thread') : undefined}
+            onPress={thread ? () => openThread(thread.id) : undefined}
+          />
+        )
+      })}
+    </>
   )
 }
 

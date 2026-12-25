@@ -2447,11 +2447,13 @@ function ChatView({
                                   : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
                                     ? 'work'
                                     : // One event row becoming a run of several stays in its place too.
-                                      item.kind === 'events'
-                                      ? item.family === 'started'
-                                        ? 'threads'
-                                        : 'note'
-                                      : item.kind
+                                      item.kind === 'updates'
+                                      ? 'note'
+                                      : item.kind === 'events'
+                                        ? item.family === 'started'
+                                          ? 'threads'
+                                          : 'note'
+                                        : item.kind
                               }
                               estimatedItemSize={260}
                               drawDistance={400}

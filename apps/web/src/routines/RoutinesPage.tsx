@@ -1992,17 +1992,17 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
     <TranscriptRow
       label={routine.name}
       icon={<CalendarClock />}
+      card
       state={routine.state === 'paused' ? { text: t('Paused'), tone: 'muted' } : undefined}
       title={routine.name}
-      note={
-        isWait(routine) ? waitLabel(routine, t, formatLocale()) : formatRoutineTime(routine.nextRunAt, routine.timezone)
-      }
+      meta={[
+        t('Routine'),
+        isWait(routine)
+          ? waitLabel(routine, t, formatLocale())
+          : formatRoutineTime(routine.nextRunAt, routine.timezone),
+      ]}
       ongoing={routine.state !== 'paused'}
-      actions={
-        <Button variant="ghost" size="xs" title={t('Open routine')} onClick={open}>
-          {t('Open')}
-        </Button>
-      }
+      onPress={open}
       memoryKey={`routine:${routine.id}`}
     >
       <div className="flex min-w-0 flex-col gap-0.5 text-caption text-muted-foreground">

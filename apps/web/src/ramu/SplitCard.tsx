@@ -3,7 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus'
-import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
+import {
+  canDoHere,
+  splitPartChip,
+  type WorkSplit,
+  type WorkSplitAction,
+  type WorkSplitPart,
+} from '@ramu/shared/workCards'
 import { Button } from '@/components/desktop-button'
 import { Input, Textarea } from '@/components/desktop-input'
 import {
@@ -13,12 +19,16 @@ import {
   ExternalLink,
   GitPullRequest,
   Hourglass,
+  Lightbulb,
   Play,
   Square,
   SquarePen,
   Trash2,
   Workflow,
+  X,
 } from '@/icons'
+import { NO_PROJECT } from '@ramu/shared/types'
+import { EventIcon } from '../chat/EventIcon'
 import { notifyError } from '../chat/Notifications'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -98,8 +108,128 @@ export function WorkSplitEvent({ splitId }: { splitId: string }) {
       setBusy(false)
     }
   }
-  return <SplitCardView split={query.data} busy={busy} readOnly={viewOnly} onAct={act} />
+  const View = query.data.suggested ? SuggestedCardView : SplitCardView
+  return <View split={query.data} busy={busy} readOnly={viewOnly} onAct={act} />
 }
+
+/**
+ * Work the agent suggests: each with why, and Start thread, Do it here or a dismissal of its own. A started one is a
+ * small line here, since its thread's card is in the conversation; the rest leave the card once they are chosen.
+ */
+export function SuggestedCardView({
+  split,
+  busy,
+  readOnly,
+  onAct,
+}: {
+  split: WorkSplit
+  busy: boolean
+  readOnly: boolean
+  onAct: (action: WorkSplitAction) => Promise<boolean>
+}) {
+  useLanguage()
+  const ws = useWorkspace()
+  const here = ws.task(split.taskId ?? '')
+  const open = split.withdrawn ? [] : split.parts.filter((part) => !part.taskId)
+  const started = split.parts.filter((part) => part.taskId)
+  const single = open.length === 1
+  const rows = open.map((part) => (
+    <TranscriptRow
+      key={part.id}
+      label={part.job}
+      icon={<Lightbulb />}
+      title={part.job}
+      asks={single && !readOnly}
+      card={single}
+      ongoing
+      {...(single ? { meta: [t('Suggested')], note: suggestionPlace(part) } : { note: suggestionPlace(part) })}
+      memoryKey={`suggestion:${split.id}:${part.id}`}
+      actions={
+        !readOnly && (
+          <>
+            {canDoHere(part, here?.projectId) && (
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={busy}
+                title={t('Sends it to this conversation as your message')}
+                onClick={() => void onAct({ kind: 'do-here', partId: part.id })}
+              >
+                {t('Do it here')}
+              </Button>
+            )}
+            <Button
+              variant={single ? 'default' : 'secondary'}
+              size="xs"
+              disabled={busy}
+              onClick={() => void onAct({ kind: 'start-part', partId: part.id })}
+            >
+              {t('Start thread')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              disabled={busy}
+              aria-label={t('Dismiss {0}', { 0: part.job })}
+              title={t('Dismiss')}
+              onClick={() => void onAct({ kind: 'dismiss', partId: part.id })}
+            >
+              <X />
+            </Button>
+          </>
+        )
+      }
+      line={part.error ? { text: part.error, tone: 'bad' } : undefined}
+      below={
+        part.why && (
+          <p className="m-0 line-clamp-3 text-caption text-muted-foreground [overflow-wrap:anywhere]">{part.why}</p>
+        )
+      }
+    >
+      <p className="m-0 max-h-60 overflow-y-auto text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+        {part.prompt}
+      </p>
+    </TranscriptRow>
+  ))
+  if (!rows.length && !started.length) return null
+  return (
+    <div data-suggested-card="">
+      {single
+        ? rows
+        : rows.length > 0 && (
+            <TranscriptRowGroup
+              label={t('Suggested')}
+              icon={<Lightbulb />}
+              asks={!readOnly}
+              actions={
+                !readOnly && (
+                  <Button size="xs" disabled={busy} onClick={() => void onAct({ kind: 'start' })}>
+                    <Play data-icon="inline-start" />
+                    {t('Start all')}
+                  </Button>
+                )
+              }
+            >
+              {rows}
+            </TranscriptRowGroup>
+          )}
+      {started.map((part) => (
+        <TranscriptRow
+          key={part.id}
+          label={`${t('Started')}: ${part.job}`}
+          icon={<EventIcon mark="started" />}
+          lead={t('Started')}
+          title={ws.task(part.taskId!)?.title ?? part.job}
+          onPress={ws.task(part.taskId!) ? () => ws.openTask(part.taskId!) : undefined}
+          data-suggestion-started=""
+        />
+      ))}
+    </div>
+  )
+}
+
+/** The project a suggestion would run in; nothing for work that needs none. */
+const suggestionPlace = (part: WorkSplitPart) => (part.project.id === NO_PROJECT ? undefined : part.project.name)
 
 /**
  * A request across projects: one row per part with its state, project and next step, under one line with Start all or
@@ -123,6 +253,10 @@ export function SplitCardView({
   const single = split.parts.length === 1
   const unresolved = split.parts.some((part) => part.match && part.state === 'proposed')
   const working = split.parts.some((part) => part.state === 'running')
+  const proposed = split.state === 'proposed' && !split.withdrawn
+  // Said once above the parts when it is the same for all of them.
+  const places = new Set(split.parts.map(partPlace))
+  const place = places.size === 1 ? [...places][0] : undefined
   const pulls = split.mergeOrder
     ?.map((id) => split.parts.find((part) => part.id === id))
     .filter((part): part is WorkSplitPart => !!part?.pullRequest)
@@ -134,6 +268,7 @@ export function SplitCardView({
       single={single}
       splitState={split.state}
       withdrawn={!!split.withdrawn}
+      place={single || !place}
       busy={busy}
       readOnly={readOnly}
       editing={editing === part.id}
@@ -210,11 +345,15 @@ export function SplitCardView({
     <TranscriptRowGroup
       label={split.request}
       icon={<Workflow />}
-      note={
-        split.state === 'proposed' && unresolved && !readOnly
+      note={[
+        proposed && unresolved && !readOnly
           ? t('Choose Start anyway or Wait for it first.')
-          : t(SPLIT_STATE[split.state])
-      }
+          : t(SPLIT_STATE[split.state]),
+        place,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      cards={!proposed}
       asks={!readOnly && split.state === 'proposed'}
       actions={
         !readOnly &&
@@ -319,6 +458,7 @@ function PartRow({
   single,
   splitState,
   withdrawn,
+  place,
   busy,
   readOnly,
   editing,
@@ -331,6 +471,8 @@ function PartRow({
   single: boolean
   splitState: WorkSplit['state']
   withdrawn: boolean
+  /** Whether the row names its project, which the line above says when every part shares it. */
+  place: boolean
   busy: boolean
   readOnly: boolean
   editing: boolean
@@ -348,7 +490,9 @@ function PartRow({
   const chip = usePartChip(part)
   const labelAccount = useAccountLabel('mention')
   const login = part.namedLogin && labelAccount(part.namedLogin.provider, part.namedLogin.accountId)
-  const project = part.host ? t('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name
+  const project = partPlace(part)
+  const ws = useWorkspace()
+  const waiting = proposed && !withdrawn
   const match = !matched
     ? ''
     : part.match!.files.length
@@ -358,16 +502,22 @@ function PartRow({
     <TranscriptRow
       label={part.job}
       icon={<Workflow />}
-      state={{ text: t(chip.label, chip.values), tone: CHIP_TONE[chip.tone] }}
+      // The card's own line says that nothing on it has started.
+      state={waiting && !matched ? undefined : { text: t(chip.label, chip.values), tone: CHIP_TONE[chip.tone] }}
+      card={!waiting}
+      onPress={!waiting && canOpen ? () => ws.openTask(part.taskId!) : undefined}
+      meta={waiting ? [t('Not started')] : [t('Thread')]}
       title={part.job}
       titleText={chip.title ? `${part.job} · ${t(chip.title.text, chip.title.values)}` : part.job}
-      // The open details name it until the part starts.
-      note={proposed && !withdrawn ? undefined : project}
+      note={
+        [waiting && part.needs.length > 0 && t('After {0}', { 0: part.needs.map(jobOf).join(', ') }), place && project]
+          .filter(Boolean)
+          .join(' · ') || undefined
+      }
       asks={canEdit && single}
       ongoing={!withdrawn && (proposed || ['running', 'waiting'].includes(part.state))}
       line={part.error ? { text: part.error, tone: 'bad', preview: true } : undefined}
       memoryKey={`split:${splitId}:${part.id}`}
-      startsOpen={proposed && !withdrawn}
       aside={part.pullRequest && <PullRequestLink part={part} />}
       actions={
         <>
@@ -390,7 +540,6 @@ function PartRow({
             </Button>
           )}
           {!readOnly && chip.startNow && part.taskId && <StartNow taskId={part.taskId} how={chip.startNow} />}
-          {canOpen && <OpenThread taskId={part.taskId!} />}
           {canStart && (
             <Button variant="default" size="xs" disabled={busy} onClick={() => void onAct({ kind: 'start' })}>
               <Play data-icon="inline-start" />
@@ -442,8 +591,7 @@ function PartRow({
       }
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
-        <span className="min-w-0 truncate">{project}</span>
-        {part.needs.length > 0 && <span>{t('After {0}', { 0: part.needs.map(jobOf).join(', ') })}</span>}
+        {!waiting && part.needs.length > 0 && <span>{t('After {0}', { 0: part.needs.map(jobOf).join(', ') })}</span>}
         {part.branch && <span className="min-w-0 truncate font-mono">{part.branch}</span>}
         {part.model && (
           <span className="min-w-0 truncate">{[part.model, part.effort].filter(Boolean).join(' · ')}</span>
@@ -454,10 +602,17 @@ function PartRow({
       {part.goal && (
         <p className="m-0 text-caption break-words text-muted-foreground">{t('Goal: {0}', { 0: part.goal })}</p>
       )}
+      <p className="m-0 max-h-60 overflow-y-auto text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+        {part.prompt}
+      </p>
       {part.error && <p className="m-0 text-caption break-words text-bad">{part.error}</p>}
     </TranscriptRow>
   )
 }
+
+/** The project a part runs in, and its host when that is another one. */
+const partPlace = (part: WorkSplitPart) =>
+  part.host ? t('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name
 
 function PullRequestLink({ part, named = false }: { part: WorkSplitPart; named?: boolean }) {
   const pull = part.pullRequest!

@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { cardAgent } from '@ramu/shared/chat/threadCard'
+import { cardAgent, threadNote } from '@ramu/shared/chat/threadCard'
 import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { questionPreview } from '@ramu/shared/chat/questions'
@@ -47,6 +47,7 @@ import { Markdown, MarkdownThumbnail } from './Markdown'
 import { ChecksChip } from './PullRequestParts'
 import { ReviewChanges } from './ReviewChanges'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
+import { UndoNote, useNotedThreads } from './ThreadNotes'
 import { cardTone, RowAction, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
 import { T, tap } from './ui'
 
@@ -124,8 +125,9 @@ export function StartedThreadsCard({
   const items = useChatItems(chat)
   const threads = starts.flatMap((start) => start.threads)
   const request = starts[0]?.request
-  const places = reportPlacesOf(items).rows
-  const news = new Map(starts.flatMap((start) => [...(places.get(start.id) ?? [])]))
+  const places = reportPlacesOf(items)
+  const news = new Map(starts.flatMap((start) => [...(places.rows.get(start.id) ?? [])]))
+  const later = new Set(starts.flatMap((start) => [...(places.later.get(start.id) ?? [])]))
   const actions = <StartedActions threads={threads} chat={chat} />
   const alone = threads.length === 1 && !request
   const rows = threads.map((thread, index) => (
@@ -136,7 +138,7 @@ export function StartedThreadsCard({
       items={items}
       chat={chat}
       answerForm={answerForm}
-      alone={alone}
+      later={later.has(threadKey(thread))}
       foot={alone ? actions : undefined}
     />
   ))
@@ -165,6 +167,7 @@ export function StartedThreadsCard({
             ? say(progress.text, progress.values)
             : say('{0} threads · one report when all settle', { '0': threads.length })
       }
+      cards
       actions={actions}
     >
       {rows}
@@ -221,9 +224,9 @@ function StartedActions({ threads, chat }: { threads: StartedThread[]; chat: Cha
 }
 
 /**
- * One thread, from its start to its report, as on the desktop: its title with the next step and Open beside it, its
- * state and pull request under them, then what it asks or why it failed. Opened, it says where it runs and where its
- * work stands, then its report with the pictures in it.
+ * One thread, from its start to its report, as on the desktop: a card that opens it, with its title and state, where it
+ * runs and its pull request, then what it asks or why it failed. Its arrow shows where its work stands and its report
+ * with the pictures in it. Once its card is further up (`later`), what comes since is one small line.
  */
 function ThreadRow({
   thread,
@@ -234,7 +237,7 @@ function ThreadRow({
   items,
   chat,
   answerForm,
-  alone,
+  later = false,
   foot,
 }: {
   thread?: StartedThread
@@ -245,8 +248,8 @@ function ThreadRow({
   items?: readonly TranscriptItem[]
   chat: Chat
   answerForm?: AnswerForm
-  /** No line above it says it was started, so the row does. */
-  alone?: boolean
+  /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
+  later?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
@@ -272,11 +275,13 @@ function ThreadRow({
       : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === named.taskId)
   const goal = live ? (live.goal ?? live.goalState) : undefined
   const lifecycle = live ? threadLifecycle(live, goal, live.lifecycle) : null
+  // A small line says what came then; how the thread stands now is on its card.
+  const then = later && !!report && !question?.open
   const view = threadRowView(
     {
-      thread,
+      thread: then ? undefined : thread,
       report,
-      task: live,
+      task: then ? undefined : live,
       goal,
       ...(question
         ? {
@@ -368,8 +373,15 @@ function ThreadRow({
   const reason = words.reason ?? thread?.error
   const refs = threadRowPullRequests(delivery, prs, say)
   const commit = delivery?.commit ?? (delivery?.link?.kind === 'commit' ? delivery.link : undefined)
-  const begun = alone && view.begun
+  const begun = later && view.begun
   const mark = begun ? 'started' : view.mark
+  const asks = writable && !!view.ask && !!(form || go)
+  const small = later && !asks
+  const notedThreads = useNotedThreads(chat)
+  const [undone, setUndone] = useState(false)
+  const notedItem = items?.find((entry) => entry.kind === 'note' && entry.id === news?.note)
+  const noted = notedItem?.kind === 'note' ? notedItem.thread : undefined
+  const undoable = noted && !undone && threadNote(noted, live).undoable ? noted : undefined
   const stands = delivery?.state === 'pull-request' && prs.length ? '' : (delivery?.text ?? '')
   return (
     <>
@@ -377,19 +389,24 @@ function ThreadRow({
         label={[name, view.state, ...refs.map((pr) => pr.label), view.line?.text ?? note].filter(Boolean).join(', ')}
         glyph={mark ? undefined : view.glyph}
         icon={mark ? <EventIcon mark={mark} /> : undefined}
-        lead={begun ? say(EVENT_MARKS.started.label) : undefined}
+        lead={small && begun ? say(EVENT_MARKS.started.label) : undefined}
         state={{ text: view.state, tone: view.tone }}
         title={name}
         titleLines={2}
+        asks={asks}
+        card={!small}
+        meta={[say('Thread'), place.project, host && say('on {0}', { 0: host })]}
+        onPress={small ? undefined : go}
+        hint={go && !small ? say('Open thread') : undefined}
         note={note}
         ongoing={view.ongoing}
         line={view.line}
         at={at}
         // Merge is offered only once the checks passed, so beside it the chip would only take the room.
         aside={
-          place.project || refs.length ? (
+          (small && place.project) || refs.length ? (
             <>
-              {place.project ? <ThreadPlaceLine place={{ project: place.project }} project={project} /> : null}
+              {small && place.project ? <ThreadPlaceLine place={{ project: place.project }} project={project} /> : null}
               {refs.map((pr) => (
                 <Fragment key={pr.url}>
                   <T size={font.caption} tone="accent" onPress={() => void openLink(pr.url)}>
@@ -424,16 +441,24 @@ function ThreadRow({
                   />
                 ))
               : null}
-            {view.ask && (form || go) ? (
+            {asks ? (
               <RowAction
-                label={say(REPORT_ASK_LABELS[view.ask])}
+                label={say(REPORT_ASK_LABELS[view.ask!])}
                 tone="need"
                 primary
                 expanded={form ? answering : undefined}
                 onPress={form ? () => setAnswering(!answering) : go!}
               />
-            ) : go ? (
+            ) : small && go ? (
               <RowAction label={say('Open')} hint={say('Open thread')} onPress={go} />
+            ) : null}
+            {undoable ? (
+              <UndoNote
+                title={name}
+                disabled={notedThreads.viewer}
+                undo={() => notedThreads.undo(undoable)}
+                onUndone={() => setUndone(true)}
+              />
             ) : null}
           </>
         }
@@ -558,7 +583,23 @@ export function ThreadReports({
   // Chats recorded before reports were joined by thread can hold one thread twice.
   const all = (itemId ? reportPlacesOf(items).left.get(itemId) : undefined) ?? collapseReports([first, ...(also ?? [])])
   if (!all.length) return null
-  const row = (report: ThreadReportOrigin) => <ThreadRow key={threadKey(report)} report={report} chat={chat} at={at} />
+  const places = reportPlacesOf(items)
+  const news = itemId ? places.rows.get(itemId) : undefined
+  const row = (report: ThreadReportOrigin) => {
+    const key = threadKey(report)
+    const since = news?.get(key)
+    return (
+      <ThreadRow
+        key={key}
+        report={since?.report ?? report}
+        news={since}
+        items={items}
+        later={!!itemId && !!places.later.get(itemId)?.has(key)}
+        chat={chat}
+        at={since?.at ?? at}
+      />
+    )
+  }
   if (all.length === 1 && !request)
     return (
       <>
@@ -574,6 +615,7 @@ export function ThreadReports({
         title={request?.text ?? words}
         icon={<GitFork size={14} color={c.text2} />}
         note={request ? words : undefined}
+        cards
       >
         {(request ? requestSections(all).flatMap((section) => section.reports) : all).map(row)}
       </TranscriptRowGroup>

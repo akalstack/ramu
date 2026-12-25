@@ -8,6 +8,7 @@ import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight } from '@/icons'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { FoldPanel } from './FoldPanel'
+import { t } from '../i18n'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 
 /** The state word's colour, as the app's own roles. */
@@ -32,8 +33,11 @@ const TRIGGER =
 /** Where the words under a row's title start and end: under the title, and in line with the time at the right. */
 const UNDER = 'pr-2 pl-8'
 
-/** The plain surface of what waits on the person, so a card in a transcript always means it needs them. */
-const ASKS = 'my-2 rounded-(--radius-m) bg-fill p-1.5'
+/** What waits on the person: a card with a clear border and a plain fill, so it stands out among the quiet ones. */
+const ASKS = 'my-1.5 rounded-(--radius-m) border border-(--line-2) bg-fill p-1'
+
+/** Something to open: a light border and nothing else. */
+const CARD = 'my-1 rounded-(--radius-m) border border-(--line) p-1'
 
 /** Says a row opens, turning as it does. */
 function Caret() {
@@ -47,14 +51,18 @@ function Caret() {
 }
 
 /**
- * The one compact row every card in a transcript is drawn as, like a started sub-agent's: a status glyph (or the mark
- * of what it is), the state word, a one-line title and quiet words; at the right what belongs to it, its actions and
- * the caret. Everything else is `children`, folded until the row is opened. `line` is what must be read without opening
- * it: a question, or why something failed. The row has no surface of its own unless it `asks`; what is still going
- * reads at full strength, what has settled reads quieter.
+ * Everything a transcript says beside messages and tools is drawn as this one row, and its shape says what it is:
+ * - `asks`: a card with a border and a fill, with one main button. It waits on the person.
+ * - `card`: a quiet card with a light border, which a press anywhere opens (`onPress`). A thread, a routine, a file.
+ * - neither: a small grey line. Something that happened.
+ *
+ * A card says its title first and its state at the right, then a second line that begins with what it is (`meta`). A
+ * line says what happened (`lead`) or its state before the title. `line` is what must be read without opening it: a
+ * question, or why something failed. `children` is the rest, folded until opened. What is still going reads at full
+ * strength, what has settled reads quieter.
  *
  * A row is one block: the pointer's fill covers its title, line and status alike, and pressing any of them opens it.
- * Opened, or with something to fill in or look at `below`, it takes no fill, since that would turn it into a large card.
+ * Opened, or with something to fill in or look at `below`, it takes no fill.
  */
 export function TranscriptRow({
   label,
@@ -69,6 +77,9 @@ export function TranscriptRow({
   note,
   ongoing = false,
   asks = false,
+  card = false,
+  meta,
+  beside,
   line,
   aside,
   actions,
@@ -100,6 +111,12 @@ export function TranscriptRow({
   ongoing?: boolean
   /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
   asks?: boolean
+  /** It is something to open, on a quiet card. */
+  card?: boolean
+  /** A card's second line, beginning with what it is: "Thread", "ramu", "52m". Empty parts are left out. */
+  meta?: readonly ReactNode[]
+  /** Counts that belong to a card's title and stay whole beside it, such as changed lines. */
+  beside?: ReactNode
   /** One quiet line under the title. A `preview` says the start of what the row opens to, so it gives way to it. */
   line?: { text: ReactNode; tone: ReportTone; preview?: boolean }
   /** A pull request, counts, the time. */
@@ -112,7 +129,7 @@ export function TranscriptRow({
   /** Where the row itself stands, such as queued, with its actions: the block's last line, open or closed. */
   status?: ReactNode
   children?: ReactNode
-  /** What pressing a row without `children` does. */
+  /** What pressing a card does, or a line without `children`. */
   onPress?: () => void
   /** The data the folded part shows, so Find in conversation can look inside it. */
   holds?: unknown
@@ -122,7 +139,10 @@ export function TranscriptRow({
   onOpenChange?: (open: boolean) => void
 } & Record<`data-${string}`, string | undefined>) {
   const [open, setOpen] = useRememberedOpen(memoryKey, startsOpen)
+  const boxed = asks || card
   const foldable = !!children
+  // A card that opens something keeps its press for that; a button of its own unfolds the rest.
+  const opens = !!onPress && (boxed || !foldable)
   const unfolded = foldable && open
   const toggle = (next: boolean) => {
     setOpen(next)
@@ -149,7 +169,7 @@ export function TranscriptRow({
       >
         {glyph ? <StatusGlyph status={glyph} label={null} /> : icon}
       </span>
-      {(lead || stateWord) && (
+      {!boxed && (lead || stateWord) && (
         <span className="flex flex-none items-center gap-1.5 text-caption font-normal text-(--text-3)">
           {lead ? <span data-row-lead="">{lead}</span> : stateWord}
           <span aria-hidden="true">·</span>
@@ -158,7 +178,7 @@ export function TranscriptRow({
       <span
         className={cn(
           'min-w-0 truncate',
-          ongoing ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
+          asks || ongoing ? 'font-medium text-foreground' : 'font-normal text-muted-foreground',
           unfolded && 'group-hover/row:text-foreground',
         )}
         title={titleText}
@@ -166,8 +186,10 @@ export function TranscriptRow({
       >
         {title}
       </span>
-      {lead && stateWord}
+      {boxed && beside && <span className="flex flex-none items-center gap-2 text-caption">{beside}</span>}
+      {!boxed && lead && stateWord}
       {foldable &&
+        !(boxed && opens) &&
         (linked ? (
           <CollapsibleTrigger
             render={
@@ -185,7 +207,7 @@ export function TranscriptRow({
         ) : (
           <Caret />
         ))}
-      {note && (
+      {!boxed && note && (
         <span
           className="min-w-0 shrink-[4] truncate text-caption text-(--text-3) has-data-thread-project:min-w-14"
           data-row-note=""
@@ -195,41 +217,79 @@ export function TranscriptRow({
       )}
     </>
   )
+  const details = foldable && boxed && opens && (
+    <CollapsibleTrigger
+      render={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="group/row flex-none aria-expanded:bg-transparent"
+          aria-label={t('Details of {0}', { 0: titleText ?? label })}
+          title={t('Details')}
+        />
+      }
+      data-row-details=""
+    >
+      <Caret />
+    </CollapsibleTrigger>
+  )
+  const parts = boxed ? [...(meta ?? []), note].filter(Boolean) : []
   return (
     <Collapsible
       render={<section role={role} aria-label={label} />}
-      className={cn('min-w-0 text-control', asks && ASKS)}
+      className={cn('min-w-0 text-control', asks ? ASKS : card && CARD)}
       open={unfolded}
       onOpenChange={toggle}
       data-transcript-card=""
       {...(ongoing ? { 'data-ongoing': '' } : {})}
-      {...(asks ? { 'data-asks': '' } : {})}
+      {...(asks ? { 'data-asks': '' } : card ? { 'data-card': '' } : {})}
       {...data}
     >
       <div
-        className={cn(!unfolded && !below && HOVER)}
-        onClick={(foldable && !open) || onPress ? pressUnder : undefined}
+        className={cn((boxed ? opens : !unfolded && !below) && HOVER)}
+        onClick={opens || (foldable && !open) ? pressUnder : undefined}
         data-row-block=""
       >
         {/* Words end 8px from the fill's edge, as the line's under them do. A plain button brings that room itself; a filled one takes `mr-2`. */}
-        <div className={cn(LINE, !actions && !menu && 'pr-2')} onClick={linked && open ? pressUnder : undefined}>
-          {foldable && !linked ? (
-            <CollapsibleTrigger render={<Button variant="ghost" className={TRIGGER} />} data-row-trigger="">
-              {words}
-            </CollapsibleTrigger>
-          ) : onPress ? (
+        <div
+          className={cn(LINE, !actions && !menu && !details && 'pr-2')}
+          onClick={linked && open ? pressUnder : undefined}
+        >
+          {opens ? (
             <Button variant="ghost" className={TRIGGER} onClick={onPress} data-row-trigger="">
               {words}
             </Button>
+          ) : foldable && !linked ? (
+            <CollapsibleTrigger render={<Button variant="ghost" className={TRIGGER} />} data-row-trigger="">
+              {words}
+            </CollapsibleTrigger>
           ) : (
             <div className={cn(LINE, 'flex-1 px-2')}>{words}</div>
           )}
-          {aside && (
+          {boxed && stateWord}
+          {!boxed && aside && (
             <span className="flex flex-none items-center gap-2 text-caption text-muted-foreground">{aside}</span>
           )}
           {actions && <span className="flex flex-none items-center gap-1 empty:hidden">{actions}</span>}
           {menu}
+          {details}
         </div>
+        {boxed && (parts.length > 0 || aside) && (
+          <div
+            className={cn('flex min-w-0 items-center gap-2 pb-1.5 text-caption text-muted-foreground', UNDER)}
+            data-row-meta=""
+          >
+            <span className="flex min-w-0 items-center">
+              {parts.map((part, index) => (
+                <span key={index} className={cn('truncate', index ? 'min-w-0' : 'flex-none')}>
+                  {index > 0 && <span aria-hidden="true">&nbsp;·&nbsp;</span>}
+                  {part}
+                </span>
+              ))}
+            </span>
+            {aside && <span className="flex flex-none items-center gap-2">{aside}</span>}
+          </div>
+        )}
         {line && !(line.preview && unfolded) && (
           <p
             className={cn('m-0 truncate pb-1.5 text-caption', UNDER, TONE[line.tone])}
@@ -259,7 +319,8 @@ export function TranscriptRow({
 
 /**
  * Rows that came together, as sub-agents started together are: one quiet line that says what they are, then the rows
- * under it along one rule. With `folds` the line opens and closes them, closed at first.
+ * under it along one rule, or `cards` under it on the line's own edge. With `folds` the line opens and closes them,
+ * closed at first.
  */
 export function TranscriptRowGroup({
   label,
@@ -268,6 +329,7 @@ export function TranscriptRowGroup({
   note,
   aside,
   asks = false,
+  cards = false,
   actions,
   folds,
   children,
@@ -281,6 +343,8 @@ export function TranscriptRowGroup({
   aside?: ReactNode
   /** Something in it waits on the person, so the group sits on one card. */
   asks?: boolean
+  /** Its rows are cards of their own. */
+  cards?: boolean
   actions?: ReactNode
   /** The name its open state is kept under in the conversation, and the data its rows show, for Find. */
   folds?: { memoryKey: string; holds: unknown }
@@ -294,7 +358,10 @@ export function TranscriptRowGroup({
           {icon}
         </span>
       )}
-      <span className="min-w-0 truncate" title={typeof title === 'string' ? title : undefined}>
+      <span
+        className={cn('min-w-0 truncate', asks && 'font-medium text-foreground')}
+        title={typeof title === 'string' ? title : undefined}
+      >
         {title}
       </span>
       {folds && <Caret />}
@@ -306,7 +373,11 @@ export function TranscriptRowGroup({
       {aside && <span className="flex flex-none items-center gap-2 text-caption">{aside}</span>}
     </>
   )
-  const rows = <div className="ml-4 flex flex-col [border-left:1px_solid_var(--line)] pl-1">{children}</div>
+  const rows = (
+    <div className={cn('flex flex-col', !cards && !asks && 'ml-4 [border-left:1px_solid_var(--line)] pl-1')}>
+      {children}
+    </div>
+  )
   return (
     <Collapsible
       render={<section role="group" aria-label={label} />}

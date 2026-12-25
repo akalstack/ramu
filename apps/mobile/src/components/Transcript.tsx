@@ -140,7 +140,15 @@ import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } f
 import type { ApprovalFact } from '@ramu/shared/types'
 import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
-import { ROW_FILL, RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
+import {
+  ROW_FILL,
+  RowAction,
+  RowActions,
+  rowPreview,
+  RowText,
+  TranscriptRow,
+  TranscriptRowGroup,
+} from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
 import { QuietText, TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
@@ -193,7 +201,8 @@ import { EventIcon } from './EventIcon'
 import { IncomingMessage } from './IncomingMessage'
 import type { Inside } from '@ramu/shared/chat/openFolds'
 import { OpenRows, RowsConversation, useFold, useRememberedOpen } from './openRows'
-import { ThreadNotes } from './ThreadNotes'
+import { threadNote } from '@ramu/shared/chat/threadCard'
+import { ThreadNotes, useNotedThreads } from './ThreadNotes'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
 import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
@@ -1226,6 +1235,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'events':
       return <EventRun item={item} chat={chat} />
+    case 'updates':
+      return <UpdatesRow item={item} chat={chat} />
     case 'note':
       // As on the desktop, the limit tray above the composer says when the thread resumes; a line here would repeat it.
       if (item.wait && item.limit) return null
@@ -1263,10 +1274,10 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
       label={title}
       icon={<GitPullRequest size={14} color={c.text2} />}
       title={title}
-      note={say('Open the pull request to check and send it')}
+      card
+      meta={[say('Pull request'), say('Open the pull request to check and send it')]}
       ongoing
       onPress={open}
-      actions={<RowAction label={say('Open')} onPress={open} />}
     />
   )
 }
@@ -1369,6 +1380,29 @@ const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
   message: Send,
   answers: MessageSquareReply,
   card: MousePointerClick,
+}
+
+/** Small lines that came back to back, as one that counts them and opens to each. It says when one can be undone. */
+function UpdatesRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'updates' }>; chat: Chat }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const { threadOf } = useNotedThreads(chat)
+  const lines = item.items.flatMap((each) => (each.kind === 'events' ? each.items : [each]))
+  const undo = lines.some(
+    (line) => line.kind === 'note' && !!line.thread && threadNote(line.thread, threadOf(line.thread.taskId)).undoable,
+  )
+  return (
+    <TranscriptRowGroup
+      title={say('{0} updates', { 0: lines.length })}
+      icon={<ListChecks size={14} color={c.text2} />}
+      flags={undo ? [{ text: say('With Undo'), tone: 'muted' }] : undefined}
+      memoryKey={item.id}
+    >
+      {item.items.map((child) => (
+        <TranscriptItemView key={child.id} item={child} chat={chat} />
+      ))}
+    </TranscriptRowGroup>
+  )
 }
 
 /** Small event rows of one family back to back, as the one row they read as. */
@@ -3465,7 +3499,10 @@ function FullAccessWhy({ reason }: { reason?: string }) {
   )
 }
 
-/** What a turn changed, as on the desktop: the file or how many, its lines, and View; several files are listed inside. */
+/** How many files a turn's changes list before Show more. */
+const FIRST_FILES = 5
+
+/** What a turn changed, as on the desktop: a card that opens the changes, with each file under its arrow. */
 function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'changes' }>; chatId: string }) {
   const { c } = useTheme()
   const router = useRouter()
@@ -3477,6 +3514,8 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
       params: { id: chatId, review: file?.reviewId ?? item.reviewId, ...(file ? { file: file.id } : {}) },
     })
   }
+  const [all, setAll] = useState(false)
+  const shown = all ? item.files : item.files.slice(0, FIRST_FILES)
   const single = item.files.length === 1
   const name = (path: string) => path.split('/').pop() ?? path
   const stats = (added: number, removed: number) => (
@@ -3484,9 +3523,12 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
       <T size={font.caption} mono tone="ok">{`+${added}`}</T> <T size={font.caption} mono tone="bad">{`−${removed}`}</T>
     </T>
   )
-  const title = single
-    ? say('Edited {0}', { '0': name(item.files[0]!.path) })
-    : say('Edited {0} files', { '0': item.files.length })
+  const title = !single
+    ? say('Edited {0} files', { '0': item.files.length })
+    : item.undone
+      ? say('Edited {0}', { '0': name(item.files[0]!.path) })
+      : name(item.files[0]!.path)
+  const folder = single ? item.files[0]!.path.split('/').slice(0, -1).join('/') : ''
   const binary = item.files.every((file) => file.binary)
   return (
     <TranscriptRow
@@ -3500,15 +3542,17 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
       }
       title={title}
       ongoing={!item.undone}
-      note={item.undone ? say('Changes undone') : binary ? say('Binary') : undefined}
-      aside={item.undone || binary ? undefined : stats(item.additions, item.deletions)}
+      card={!item.undone}
+      lead={item.undone ? say('Changes undone') : undefined}
+      beside={binary ? undefined : stats(item.additions, item.deletions)}
+      meta={single ? [say('Edited'), folder, binary && say('Binary')] : undefined}
+      hint={say('View changes')}
       memoryKey={`changes:${item.id}`}
       onPress={() => open()}
-      actions={<RowAction label={say('View')} spoken={say('View changes')} onPress={() => open()} />}
     >
       {single ? null : (
         <View>
-          {item.files.map((file) => (
+          {shown.map((file) => (
             <Pressable
               key={`${file.reviewId}:${file.id}`}
               accessibilityRole="button"
@@ -3536,6 +3580,14 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
               )}
             </Pressable>
           ))}
+          {shown.length < item.files.length ? (
+            <RowActions>
+              <RowAction
+                label={say('Show {0} more', { 0: item.files.length - shown.length })}
+                onPress={() => setAll(true)}
+              />
+            </RowActions>
+          ) : null}
         </View>
       )}
     </TranscriptRow>

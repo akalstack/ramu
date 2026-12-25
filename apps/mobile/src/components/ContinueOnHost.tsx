@@ -546,15 +546,13 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
       label={words}
       icon={<ArrowUpRight size={14} color={c.text2} />}
       title={words}
+      card
+      meta={[say('Thread')]}
+      hint={say('Open thread')}
+      onPress={() => router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })}
       below={
         <>
           <RowActions>
-            <RowAction
-              label={say('Open')}
-              onPress={() =>
-                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })
-              }
-            />
             <RowAction label={say('Bring back result')} onPress={() => void bringBack()} />
             <RowAction label={say('Archive')} busy={viewOnly} onPress={archive} />
           </RowActions>

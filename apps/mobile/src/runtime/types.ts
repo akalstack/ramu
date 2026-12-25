@@ -181,6 +181,8 @@ export type TranscriptItem = (
       family: import('@ramu/shared/chat/eventRuns').EventFamily
       items: TranscriptItem[]
     }
+  /** Small lines of different kinds with nothing between them, as one line that counts them and opens to each. */
+  | { kind: 'updates'; id: string; items: TranscriptItem[] }
   /** Pull request writes the agent asked for in one turn; the card is read from the host by id. */
   | { kind: 'pull-request-writes'; id: string; cardId: string }
   /** A request a thread split across projects; the card is read from the host by id. */
@@ -362,6 +364,8 @@ export type TranscriptItem = (
   | {
       kind: 'note'
       id: string
+      /** Something that happened and asks nothing, so it may fold among other small lines. */
+      quiet?: true
       /** English, for search and previews. */
       title: string
       /** The catalog copy behind `title`; drawn with translate() so the note follows the app language. */

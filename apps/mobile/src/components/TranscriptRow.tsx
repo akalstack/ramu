@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
-import { ago } from '../i18n'
+import { ago, useSay } from '../i18n'
 import { font, radius, space, TEXT_SCALE, TOUCH_TARGET, transcriptRow as ROW, useTheme } from '../theme'
 import { Collapse, Disclosure } from './Motion'
 import { useRememberedOpen } from './openRows'
@@ -12,12 +12,14 @@ import { paletteTone, T, tap, type Tone } from './ui'
 /** A report's tone as the phone's colour roles. */
 export const cardTone = (tone: ReportTone): Tone => paletteTone(tone === 'good' ? 'ok' : tone)
 
-/** The plain surface of what waits on the person, so a card in a transcript always means it needs them. */
-function useAsksCard(asks: boolean) {
+/** The shape that says what a row is: a filled card waits on the person, a light border opens something, else a line. */
+function useSurface(asks: boolean, card = false) {
   const { c } = useTheme()
-  return asks
+  return asks || card
     ? {
-        backgroundColor: c.raised2,
+        ...(asks ? { backgroundColor: c.raised2 } : {}),
+        borderWidth: 1,
+        borderColor: asks ? c.line2 : c.line,
         borderRadius: radius.card,
         paddingHorizontal: space.m,
         marginVertical: space.xs,
@@ -54,12 +56,15 @@ const TOUCH_PAD = (TOUCH_TARGET - ROW.first) / 2
 const QUIET_PAD = (ROW.quiet - ROW.first) / 2
 
 /**
- * The one compact row every card in a transcript is drawn as, laid out as a sub-agent's row is on the phone. The first
- * line has its status glyph (or the mark of what it is), what happened (`lead`) or how it stands (`state`), the title,
- * the time and its actions; what belongs to it (`aside`, `note`) is on a second line only when there is some.
- * Everything else is `children`, folded until the row is pressed. `line` is what must be read without opening it: a
- * question, why something failed, or the start of a message. The row has no surface of its own unless it `asks`; what
- * is still going reads at full strength, what has settled reads quieter. Without `children`, a press runs `onPress`.
+ * The one row everything in a transcript beside messages and tools is drawn as, and its shape says what it is, as on
+ * the desktop: `asks` is a filled card with one main button that waits on the person, `card` is a quiet card with a
+ * light border that a press anywhere opens (`onPress`), and neither is a small grey line about something that happened.
+ *
+ * A card has its title first and its state at the right, then a line that begins with what it is (`meta`), and its
+ * actions in a row of their own under the words, so a narrow screen never cuts the title for them. A line has what
+ * happened (`lead`) or its state before the title and its actions beside it. `line` is what must be read without opening
+ * it: a question, or why something failed. `children` is the rest, folded until opened: by a press, or on a card that
+ * opens something by its own arrow. What is still going reads at full strength, what has settled reads quieter.
  *
  * A row is one block: pressed, its fill covers the mark, the title, its line, its status and its buttons alike, with the
  * same room on every side. The mark, the time and the buttons stand on the title's first line, and every other line
@@ -78,6 +83,9 @@ export function TranscriptRow({
   at,
   ongoing = false,
   asks = false,
+  card = false,
+  meta,
+  beside,
   line,
   actions,
   below,
@@ -108,6 +116,12 @@ export function TranscriptRow({
   ongoing?: boolean
   /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
   asks?: boolean
+  /** It is something to open, on a quiet card. */
+  card?: boolean
+  /** A card's second line, beginning with what it is; the time and the note join it. Empty parts are left out. */
+  meta?: readonly (string | false | null | undefined)[]
+  /** Counts that belong to a card's title and stay whole beside it, such as changed lines. */
+  beside?: ReactNode
   /** One line under the row. A `preview` says the start of what the row opens to, so it gives way to it. */
   line?: { text: string; tone: ReportTone; preview?: boolean }
   actions?: ReactNode
@@ -128,9 +142,13 @@ export function TranscriptRow({
   const { c } = useTheme()
   const [open, setOpen] = useRememberedOpen(memoryKey, startsOpen)
   const [pressed, setPressed] = useState(false)
-  const card = useAsksCard(asks)
+  const say = useSay()
+  const surface = useSurface(asks, card)
+  const boxed = asks || card
   const foldable = !!children
-  const press = foldable ? () => setOpen(!open) : onPress
+  // A card that opens something keeps its press for that; its arrow unfolds the rest.
+  const opens = !!onPress && boxed
+  const press = foldable && !opens ? () => setOpen(!open) : onPress
   const run = press
     ? () => {
         tap()
@@ -143,7 +161,8 @@ export function TranscriptRow({
       {state.text}
     </T>
   ) : null
-  const before = lead ? (
+  const words = boxed ? [...(meta ?? []), at !== undefined && ago(at), note].filter(Boolean).join(' · ') : note
+  const before = boxed ? null : lead ? (
     <T size={font.caption} weight="400" tone="text3">
       {lead}
     </T>
@@ -152,12 +171,13 @@ export function TranscriptRow({
   )
   const hasWords = typeof title === 'string'
   const first = useFirstLine()
-  const second = !!note || !!aside || !!(lead && stateWord)
-  const under = !!preview || !!below || !!status || (foldable && open)
+  const second = !!words || !!aside || (!boxed && !!(lead && stateWord))
+  const under = !!preview || !!below || !!status || (foldable && open) || (boxed && !!actions)
   // Told by what the row has rather than what shows now, so opening it never moves its first line.
+  const strong = asks || ongoing
   const pad = second || line || below || status ? ROW.pad : press || hold || actions ? TOUCH_PAD : QUIET_PAD
   return (
-    <View accessibilityRole={alert ? 'alert' : undefined} style={card}>
+    <View accessibilityRole={alert ? 'alert' : undefined} style={surface}>
       <View
         style={{
           ...ROW_FILL,
@@ -168,9 +188,9 @@ export function TranscriptRow({
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', zIndex: 1 }}>
           <Pressable
             accessibilityRole={press ? 'button' : undefined}
-            accessibilityLabel={note && !label.includes(note) ? `${label}, ${note}` : label}
+            accessibilityLabel={words && !label.includes(words) ? `${label}, ${words}` : label}
             accessibilityHint={hint}
-            accessibilityState={foldable ? { expanded: open } : undefined}
+            accessibilityState={foldable && !opens ? { expanded: open } : undefined}
             accessibilityActions={hold ? [{ name: 'hold', label: hold.label }] : undefined}
             onAccessibilityAction={(event) => {
               if (event.nativeEvent.actionName === 'hold') hold?.run()
@@ -188,8 +208,8 @@ export function TranscriptRow({
               {hasWords ? (
                 <T
                   size={font.cardTitle}
-                  weight={ongoing ? '600' : '400'}
-                  tone={ongoing ? 'text' : 'text2'}
+                  weight={strong ? '600' : '400'}
+                  tone={strong ? 'text' : 'text2'}
                   numberOfLines={titleLines}
                   style={{ flexShrink: 1, lineHeight: first.words }}
                 >
@@ -209,12 +229,18 @@ export function TranscriptRow({
                   </View>
                 </>
               )}
-              {foldable ? (
+              {foldable && !opens ? (
                 <OnFirstLine>
                   <Disclosure open={open} size={13} color={c.text3} />
                 </OnFirstLine>
               ) : null}
-              {at !== undefined ? (
+              {boxed && beside ? <OnFirstLine>{beside}</OnFirstLine> : null}
+              {boxed && stateWord ? (
+                <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
+                  <OnFirstLine>{stateWord}</OnFirstLine>
+                </View>
+              ) : null}
+              {!boxed && at !== undefined ? (
                 <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
                   <OnFirstLine>
                     <RowTime at={at} />
@@ -232,17 +258,35 @@ export function TranscriptRow({
                   overflow: 'hidden',
                 }}
               >
-                {lead ? stateWord : null}
-                {aside}
-                {note ? (
+                {!boxed && lead ? stateWord : null}
+                {boxed ? null : aside}
+                {words ? (
                   <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
-                    {note}
+                    {words}
                   </T>
                 ) : null}
+                {boxed ? aside : null}
               </View>
             ) : null}
           </Pressable>
-          {actions ? (
+          {opens && foldable ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={say('Details of {0}', { 0: hasWords ? (title as string) : label })}
+              accessibilityState={{ expanded: open }}
+              onPress={() => {
+                tap()
+                setOpen(!open)
+              }}
+              hitSlop={{ top: space.s, bottom: space.s, right: space.m }}
+              style={{ paddingTop: pad, paddingLeft: space.m, alignSelf: 'stretch' }}
+            >
+              <OnFirstLine>
+                <Disclosure open={open} size={13} color={c.text3} />
+              </OnFirstLine>
+            </Pressable>
+          ) : null}
+          {actions && !boxed ? (
             <View
               style={{
                 flexDirection: 'row',
@@ -278,6 +322,11 @@ export function TranscriptRow({
             <View style={{ gap: space.s, paddingLeft: ROW.indent, paddingTop: space.xs }}>{children}</View>
           </Collapse>
         ) : null}
+        {actions && boxed ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', marginRight: -ROW.pad }}>
+            {actions}
+          </View>
+        ) : null}
         {/* Its own mark, such as a clock, stands in the marks' column. */}
         {status ? <View style={{ paddingTop: space.xs }}>{status}</View> : null}
         {under ? <View style={{ height: pad }} /> : null}
@@ -309,6 +358,7 @@ export function TranscriptRowGroup({
   note,
   flags = [],
   asks = false,
+  cards = false,
   actions,
   memoryKey,
   children,
@@ -320,15 +370,19 @@ export function TranscriptRowGroup({
   flags?: readonly { text: string; tone: ReportTone }[]
   /** Something in it waits on the person, so the group sits on one card. */
   asks?: boolean
+  /** Its rows are cards of their own. */
+  cards?: boolean
   actions?: ReactNode
   memoryKey?: string
   children: ReactNode
 }) {
   const { c } = useTheme()
-  const card = useAsksCard(asks)
+  const card = useSurface(asks)
   const [open, setOpen] = useRememberedOpen(memoryKey)
   const first = useFirstLine()
-  const rows = (
+  const rows = cards ? (
+    <View>{children}</View>
+  ) : (
     // The line is under the middle of the group's mark, and the rows' marks are under its title.
     <View
       style={{

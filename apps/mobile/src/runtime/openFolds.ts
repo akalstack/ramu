@@ -50,6 +50,8 @@ export function openKeysOf(row: Row): Inside[] {
       return [{ names: runNames(item), inside: item.entries.flatMap((entry) => openKeysOf(entry as Row)) }]
     case 'events':
       return [`events:${item.id}`]
+    case 'updates':
+      return [{ names: [item.id], inside: item.items.flatMap(openKeysOf) }]
     case 'summary':
       return [
         {

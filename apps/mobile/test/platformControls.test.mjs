@@ -9353,7 +9353,9 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       ...real,
       react: hooks.react,
       '../runtime/startedThreads': startedThreads,
-      '../runtime/reportPlaces': { reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set() }) },
+      '../runtime/reportPlaces': {
+        reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set(), later: new Map() }),
+      },
       'react-native': {
         View: 'View',
         Platform: { OS: 'ios' },
@@ -9368,6 +9370,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       './CreatePullRequest': { CreatePullRequest: 'CreatePullRequest' },
       './ui': { T: 'T', tap() {} },
       './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({ place: {} }) },
+      './ThreadNotes': { UndoNote: 'UndoNote', useNotedThreads: () => ({ viewer: false, undo: async () => {} }) },
       './TranscriptRow': {
         cardTone: (tone) => tone,
         RowAction: 'RowAction',
@@ -9388,7 +9391,10 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
   const shown = (row) => nodes(row).flatMap((node) => (node.type === 'RowAction' ? [node.props.label] : []))
 
   const working = draw({})
-  assert.deepEqual(shown(working), ['Open'])
+  // A press on the card opens it, so it has no Open of its own.
+  assert.deepEqual(shown(working), [])
+  assert.equal(working.props.card, true)
+  assert.equal(typeof working.props.onPress, 'function')
   assert.equal(working.props.hold.label, "Don't report back")
   working.props.hold.run()
   assert.equal(calls.length, 0)
@@ -9400,7 +9406,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
   assert.deepEqual(calls, [['host', 'threads.stopReporting', 't1']])
 
   const followed = draw({ startedFrom: undefined, followedBy: [{ taskId: 'starter', title: 'Plan' }] })
-  assert.deepEqual(shown(followed), ['Open'])
+  assert.deepEqual(shown(followed), [])
   assert.equal(followed.props.hold.label, 'Unfollow')
 
   assert.equal(draw({ status: 'idle', executionState: 'idle' }).props.hold, undefined)
@@ -9944,10 +9950,10 @@ test('a recording shows as it happens and stops just itself, its card says how i
     chat,
     recording: { name: 'iPhone 17', endedBy: 'turned', seconds: 2, frames: 1, peakFps: 1, error: 'No video' },
   })
-  const texts = [card.props.title, card.props.note, card.props.line.text]
+  const texts = [card.props.title, card.props.meta.filter(Boolean).join(' · '), card.props.line.text]
   assert.ok(texts.includes('Recording of iPhone 17'))
   assert.ok(texts.includes('No video'))
-  assert.ok(texts.includes('Stopped when the screen turned · 2s'))
+  assert.ok(texts.includes('Recording · 2s · 1 frame · up to 1 frames a second · Stopped when the screen turned'))
 })
 
 test('a test device’s pill is named as the desktop’s chip, never as a computer, and stops it', async () => {

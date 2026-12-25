@@ -97,7 +97,8 @@ export function ThemeCard({
       label={parsed.theme.name}
       icon={<Palette />}
       title={parsed.theme.name}
-      note={extras.join(' · ')}
+      card
+      meta={[t('Theme'), ...extras]}
       ongoing
       line={
         previewing ? undefined : { text: t('Drafted by the agent. Nothing changes until you keep it.'), tone: 'muted' }

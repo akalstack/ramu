@@ -12824,4 +12824,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Files you add and artifacts made here show in this list.': 'File yang kamu tambahkan dan artefak yang dibuat di sini tampil di daftar ini.',
   'No pull requests yet': 'Belum ada pull request',
   'No routines here yet': 'Belum ada rutinitas di sini',
+  'Details of {0}': 'Detail {0}',
+  'Dismiss {0}': 'Tutup {0}',
+  'Do it here': 'Kerjakan di sini',
+  'Recording · {0}': 'Rekaman · {0}',
+  'Sends it to this conversation as your message': 'Mengirimnya ke percakapan ini sebagai pesanmu',
+  'With Undo': 'Bisa diurungkan',
+  '{0} updates': '{0} pembaruan',
+  'Suggested work': 'Menyarankan pekerjaan',
+  'Suggesting work': 'Sedang menyarankan pekerjaan',
 }

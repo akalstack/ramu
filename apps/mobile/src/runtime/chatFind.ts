@@ -34,6 +34,8 @@ function rowParts(row: Row): Part[] {
       return inside(`summary:${item.id}`, item.items)
     case 'events':
       return inside(`events:${item.id}`, item.items)
+    case 'updates':
+      return inside(item.id, item.items)
     case 'plan':
       return shown(item.entries.map((entry) => entry.content).join('\n'))
     case 'note':

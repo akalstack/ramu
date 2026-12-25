@@ -942,6 +942,12 @@ const thread = z.object({
     .describe(
       'From a chat or a thread with no project: true only when the person wants a scratch thread with no project. Otherwise name the project; without one, Ramu picks it from the brief or asks you to choose.',
     ),
+  why: z
+    .string()
+    .min(1)
+    .max(300)
+    .optional()
+    .describe('With suggest: one line on why it is worth doing, shown under its title.'),
   id: PART_ID.optional(),
   needs: z
     .array(PART_ID)
@@ -1085,7 +1091,7 @@ export class ThreadService {
   /** Requests across projects, on one card; absent where splits are not followed. */
   private splits?: Pick<
     WorkSplits,
-    'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'
+    'propose' | 'suggest' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'
   >
 
   constructor(
@@ -1865,7 +1871,7 @@ export class ThreadService {
   useSplits(
     splits: Pick<
       WorkSplits,
-      'propose' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'
+      'propose' | 'suggest' | 'hold' | 'runningMatches' | 'revise' | 'cancel' | 'addToBrief' | 'pendingParts'
     >,
   ): void {
     this.splits = splits
@@ -2400,14 +2406,34 @@ With continue (the default), a thread with no project moves into this project wh
               .describe(
                 'Only when the person asks to race: model handles (agent_models) to run one thread each on, with the same brief in its own worktree. You wake once all have reported, to compare their diffs and checks, merge the best and mark the rest done. Counts against the per-request limit.',
               ),
+            suggest: z
+              .boolean()
+              .optional()
+              .describe(
+                'true: starts nothing and shows the threads as suggestions the person can start, have done here or dismiss. Each takes title, why, prompt, and project when it needs one. For separate work you noticed and would otherwise ask about.',
+              ),
             subagent: SUBAGENT_CHOICE,
           },
         },
         (
-          { threads: asked, request, access, host, model, effort, login, requestId, reportBack, race, subagent },
+          {
+            threads: asked,
+            request,
+            access,
+            host,
+            model,
+            effort,
+            login,
+            requestId,
+            reportBack,
+            race,
+            suggest,
+            subagent,
+          },
           extra,
         ) =>
           this.once(sessionId, 'thread_start', requestId, async () => {
+            if (suggest) return this.suggestThreads(sessionId, asked)
             if (reportBack === false && (race || host || asked.some((entry) => entry.id || entry.needs?.length)))
               throw new Error(
                 'reportBack false starts threads that never report here, so it takes no race, host or parts with ids.',
@@ -3806,6 +3832,37 @@ With continue (the default), a thread with no project moves into this project wh
     if (!this.splits || isReadOnlyThread(this.db, this.agents.get(sessionId).taskId))
       throw new Error('This thread has no cards of threads to start.')
     return this.splits
+  }
+
+  /** Suggestions instead of starts: one card, and the agent carries on without an answer. */
+  private async suggestThreads(sessionId: string, threads: z.infer<typeof thread>[]) {
+    const caller = this.agents.get(sessionId)
+    if (!this.splits) throw new Error('This host cannot show suggestions. Say in your reply what you would do next.')
+    const callerProject = this.workspace.getTask(caller.taskId).projectId
+    const split = await this.splits.suggest(
+      { taskId: caller.taskId, sessionId },
+      threads.map(({ title, why, prompt, project, scratch, goal, scope }, index) => {
+        if (!title?.trim() || !why?.trim())
+          throw new Error(`Give suggestion ${index + 1} a title and why, one line each.`)
+        const named = project?.trim() || (!scratch && callerProject !== NO_PROJECT ? callerProject : undefined)
+        return {
+          title,
+          why,
+          prompt,
+          ...(named ? { project: named } : {}),
+          ...(goal ? { goal } : {}),
+          ...(scope?.length ? { scope } : {}),
+        }
+      }),
+      this.currentSettings(caller),
+    )
+    return {
+      suggested: split.parts.map((part) => ({
+        title: part.job,
+        project: part.project.id === NO_PROJECT ? null : part.project.name,
+      })),
+      note: 'Nothing started. The person sees them on a card and chooses; do not list them again in your reply or wait for an answer.',
+    }
   }
 
   private async proposeParts(

@@ -5,48 +5,13 @@ import { threadNotesView, undoneNotesText, undoThreadNotes, type ThreadNoteRow }
 import { providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { EventIcon } from '../../../chat/EventIcon'
-import { notifyError } from '../../../chat/Notifications'
 import { ThreadPlaceLine } from '../../../chat/ThreadPlaceLine'
 import { TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { t, useLanguage } from '../../../i18n'
-import { errorText } from '../../../lib/errors'
-import { useHost } from '../../../workspace/HostProvider'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useThreadPlace } from './StartedThreads'
-
-/** Takes back a thread marked done or archived, as the sidebar does. One that waits for its turn stays open. */
-function useUndoNote() {
-  const { invoke } = useHost()
-  return (event: ThreadNoteEvent) =>
-    invoke(event.kind === 'thread-done' ? 'tasks.done' : 'tasks.archive', event.taskId, false)
-}
-
-function UndoNote({ event, title, onUndone }: { event: ThreadNoteEvent; title: string; onUndone?: () => void }) {
-  const undoNote = useUndoNote()
-  const { canWrite, viewOnly } = useHostWriteAccess()
-  const [busy, setBusy] = useState(false)
-  const undo = () => {
-    if (!canWrite()) return
-    setBusy(true)
-    void undoNote(event)
-      .then(onUndone)
-      .catch((error) => notifyError(errorText(error), t('Undo')))
-      .finally(() => setBusy(false))
-  }
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      className="font-normal text-muted-foreground"
-      disabled={busy || viewOnly}
-      aria-label={`${t('Undo')}: ${title}`}
-      onClick={undo}
-    >
-      {t('Undo')}
-    </Button>
-  )
-}
+import { UndoNote, useUndoNote } from './UndoNote'
 
 /** The thread's project beside its title, where it is not the one being read. */
 function NoteProject({ taskId, title }: { taskId: string; title: string }) {

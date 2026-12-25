@@ -33,6 +33,43 @@ const question = (taskId: string): AgentEvent => ({
 })
 const place = (events: AgentEvent[]) => placeReports(events.flatMap((event) => reportEntry(event, event) ?? []))
 
+const noted = (taskId: string, kind: 'thread-done' | 'thread-archived' = 'thread-done') =>
+  ({ kind, taskId, title: taskId }) as AgentEvent
+
+describe('a thread’s one card', () => {
+  it('stays where the thread first showed, and later news is a small line where it arrives', () => {
+    const start = started('a')
+    const first = reported(report('a'))
+    const second = reported(report('a', { detail: 'Again.' }))
+    const places = place([start, person, first, second])
+    expect(places.later.get(first)).toEqual(new Set([':a']))
+    expect(places.later.has(start)).toBe(false)
+    // What follows in the same part of the conversation goes to that line.
+    expect(places.rows.get(first)?.get(':a')?.report).toMatchObject({ detail: 'Again.' })
+    expect(places.left.get(second)).toEqual([])
+  })
+
+  it('is its first report when nothing here started it', () => {
+    const first = reported(report('a', { outcome: 'needs-input', detail: 'Which one?' }))
+    const second = reported(report('a', { detail: 'Done.' }))
+    const places = place([first, second])
+    expect(places.later.size).toBe(0)
+    expect(places.rows.get(first)?.get(':a')?.report).toMatchObject({
+      detail: 'Done.',
+      earlier: [{ outcome: 'needs-input', words: 'Which one?' }],
+    })
+  })
+
+  it('takes the note that marked it done or archived it, until the person writes', () => {
+    const start = started('a')
+    const done = noted('a')
+    expect(place([start, done]).rows.get(start)?.get(':a')?.note).toBe(done)
+    expect(place([start, done]).asked.has(done)).toBe(true)
+    expect(place([start, person, done]).asked.has(done)).toBe(false)
+    expect(place([noted('b', 'thread-archived')]).asked.size).toBe(0)
+  })
+})
+
 describe('where a started thread’s report is drawn', () => {
   it('is the row that started it, so the thread stays one row', () => {
     const start = started('a', 'b')
