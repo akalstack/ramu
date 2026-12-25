@@ -22,7 +22,13 @@ export function splitTerminal(state: TaskUiState, layout: TerminalGroup['layout'
   const source = views.find((view) => view.id === state.activeTerminalId) ?? views.at(-1)
   const groups = terminalGroups(state)
   const group = groups.find((entry) => entry.terminalIds.includes(source?.id ?? ''))
-  const next: ViewDescriptor = { kind: 'terminal', id: newId, repoId: source?.repoId }
+  // The new half opens where the one it splits did.
+  const next: ViewDescriptor = {
+    kind: 'terminal',
+    id: newId,
+    repoId: source?.repoId,
+    ...(source?.taskId ? { taskId: source.taskId, ...(source.title ? { title: source.title } : {}) } : {}),
+  }
   return {
     ...state,
     views: [...state.views, next],

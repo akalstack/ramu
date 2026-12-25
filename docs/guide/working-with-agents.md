@@ -444,6 +444,17 @@ Click a picture or an attachment to open it. PDF, Word (`.docx`) and Excel (`.xl
 
 On an iPhone PDF, Word and Excel files open in the app; on Android they open in an app you have installed. On the phone a picture opens between two bars: its name and place among the thread's pictures above, and **Share**, **Copy** and **Save** below. Swipe sideways for the next one. Pinch or double-tap to zoom, which clears the bars away; tap to bring them back. A double-tap on a long page zooms to the width of the screen. Swipe down to close.
 
+## Where a terminal opens
+
+A new terminal in a project opens in the **Project folder**, the project's own folder in the [Ramu folder](#the-ramu-folder). In a thread it opens in the thread's worktree or checkout. One click on **+** in the terminal's bar, **Terminal** in the panel, or the shortcut opens it there at once.
+
+To open one somewhere else, press the arrow beside any of those and pick from the list, which shows each place by name with its path. A project lists every repository on its host, the ones its threads work in first. A thread with several repositories lists each of them. With only one place there is no arrow. The command palette has the same places as **New terminal in ‹name›**.
+
+- The terminal's tab names the place when it is not the default one.
+- Splitting a terminal opens the new half in the same place.
+- After a restart, each terminal opens again in its own place. When that folder is gone, the terminal says so and does not open anywhere else; a repository whose folder is missing is marked in the list.
+- On the phone, tap the name at the top of the terminal to choose: the project's folder comes first, then its repositories. **+** opens another terminal in the place you are in.
+
 ## Copy and paste in a terminal
 
 Select text with the mouse and press ⌘C on a Mac. On Windows and Linux, Ctrl+C copies while text is selected and interrupts the running command when nothing is, and Ctrl+Shift+C always copies. ⌘V, Ctrl+Shift+V, or Ctrl+V on Windows, pastes. A program that asks for bracketed paste, such as your shell, gets the pasted text as one paste rather than as typed commands. Right-click for **Copy**, **Paste** and **Select all**.

@@ -2306,13 +2306,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Terminal panel': 'Panel terminal',
   'Terminal groups': 'Kelompok terminal',
   'Terminal layout': 'Tata letak terminal',
-  'Workspace terminal': 'Terminal workspace',
   'Toggle terminal': 'Tampilkan atau sembunyikan terminal',
   'Toggle panel': 'Tampilkan atau sembunyikan panel',
   'New terminal': 'Terminal baru',
   'Create new terminal': 'Buat terminal baru',
   'Open terminal in': 'Buka terminal di',
-  'Terminal in': 'Terminal di',
   Shell: 'Shell',
   'Active terminal group': 'Kelompok terminal aktif',
   'Close all terminals': 'Tutup semua terminal',
@@ -12480,7 +12478,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Start with plan first': 'Mulai dengan rencana dulu',
   'Copy prompt': 'Salin prompt',
   'Other repositories': 'Repositori lain',
-  'Started in {0}': 'Dimulai di {0}',
   'This project': 'Proyek ini',
   'This project has no files of its own. Pick a repository or worktree above the file list.':
     'Proyek ini tidak punya file sendiri. Pilih repositori atau worktree di atas daftar file.',
@@ -12827,4 +12824,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Suggesting work': 'Sedang menyarankan pekerjaan',
   'Chats are now called Projects, and your code folders are called Repositories.':
     'Obrolan kini disebut Proyek, dan folder kodemu disebut Repositori.',
+  'Project folder': 'Folder proyek',
+  'Thread folder': 'Folder thread',
+  'Choose where the terminal opens': 'Pilih tempat terminal dibuka',
+  'Where to open the terminal': 'Tempat membuka terminal',
 }

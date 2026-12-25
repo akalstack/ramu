@@ -30,6 +30,17 @@ describe('terminal groups', () => {
     })
     expect(again.terminalGroups?.[1]?.terminalIds).toEqual(['other'])
   })
+  it('opens the new half where the one it splits is', () => {
+    const elsewhere: TaskUiState = {
+      views: [{ kind: 'terminal', id: 'web', taskId: 'project:web', title: 'Web' }],
+      activeViewId: 'web',
+      activeTerminalId: 'web',
+    }
+    expect(splitTerminal(elsewhere, 'horizontal', 'split').views.at(-1)).toMatchObject({
+      taskId: 'project:web',
+      title: 'Web',
+    })
+  })
   it('unsplits a pane without replacing its shell or changing the other groups', () => {
     const split = splitTerminal(state, 'horizontal', 'split')
     const next = unsplitTerminal(split, 'first')

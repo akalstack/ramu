@@ -39,6 +39,17 @@ it('terminals reattach with bounded output and a cursor that includes missed chu
   expect(service.list('task')).toEqual([])
 })
 
+it('says a folder is gone instead of opening a shell somewhere else', () => {
+  const service = new TerminalService(
+    () => {},
+    () => {},
+  )
+  expect(() => service.open('task', null, '/tmp/ramu-no-such-folder')).toThrow(
+    'The folder /tmp/ramu-no-such-folder is missing',
+  )
+  expect(service.list('task')).toEqual([])
+})
+
 it('returns only the output after a cursor the viewer already shows, or everything when it cannot', () => {
   const service = new TerminalService(
     () => {},

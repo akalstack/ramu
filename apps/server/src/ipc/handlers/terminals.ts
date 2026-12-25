@@ -14,7 +14,7 @@ export const registerTerminalHandlers: RegisterHandlers = ({ workspace, terminal
   'term.open': {
     args: z.tuple([id, id.nullable(), dimension, dimension]),
     run: (taskId: string, repoId: string | null, cols: number, rows: number) =>
-      terminals.open(taskId, repoId, repoId ? cwdOf(taskId, repoId) : workspace.agentScope(taskId).cwd, cols, rows),
+      terminals.open(taskId, repoId, repoId ? cwdOf(taskId, repoId) : workspace.terminalFolder(taskId), cols, rows),
   },
   'term.openSetup': {
     args: z.tuple([dimension, dimension]),

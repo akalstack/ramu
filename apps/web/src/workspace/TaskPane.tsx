@@ -113,18 +113,14 @@ import {
   type PanelPlace,
 } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
+import { terminalPlaceName, type TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
 import { PanelPlusMenu } from './PanelPlusMenu'
+import { useTerminalPlaces } from './terminalPlaces'
 import { PLACE_META, usePlaces } from './panelPlaces'
 import { useWorkContents } from './useWorkContents'
 import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
-import {
-  fileTabContextLabel,
-  isDifferentTabSource,
-  setSavedPanelTarget,
-  terminalTargetTitle,
-  useChatPanelTarget,
-} from './panelTarget'
+import { fileTabContextLabel, isDifferentTabSource, setSavedPanelTarget, useChatPanelTarget } from './panelTarget'
 import { openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
 import { ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
@@ -198,7 +194,6 @@ export const TaskPane = memo(function TaskPane({
     .join(',')
   const chatTarget = useChatPanelTarget(taskId)
   const targetContextId = chatTarget.showPicker ? chatTarget.target.contextId : workspaceId
-  const targetTitle = chatTarget.showPicker ? terminalTargetTitle(chatTarget.target) : undefined
   useEffect(() => {
     for (const id of borrowed ? borrowed.split(',') : []) void ws.refreshBindings(id).catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads once per missing thread; the function is not stable
@@ -261,6 +256,7 @@ export const TaskPane = memo(function TaskPane({
   const [chatHidden, setChatHidden] = useChatHidden(workspaceId)
   const [treeHidden, setTreeHidden] = useTreeHidden()
   const runtime = useHostRuntime()
+  const terminalPlaces = useTerminalPlaces(taskId)
   // The terminal tab: shells another device opened here join as tabs first, instead of a new shell.
   const showTerminal = () => {
     const held = runtime.activity.releaseShells(workspaceId)
@@ -274,15 +270,7 @@ export const TaskPane = memo(function TaskPane({
       current?.views.find((view) => view.kind === 'terminal' && view.id === current.activeTerminalId) ??
       current?.views.findLast((view) => view.kind === 'terminal')
     if (terminal) ws.activateView(taskId, terminal.id)
-    else if (chatTarget.showPicker && targetContextId !== taskId) {
-      const targetReady = (ws.bindings[targetContextId] ?? []).filter((b) => b.setupState === 'ready')
-      ws.openView(taskId, {
-        kind: 'terminal',
-        taskId: targetContextId,
-        repoId: targetReady[0]?.repoId,
-        title: targetTitle,
-      })
-    } else ws.openView(taskId, { kind: 'terminal' })
+    else ws.openView(taskId, { kind: 'terminal', ...terminalPlaces[0]!.view })
   }
   const showTerminalRef = useRef(showTerminal)
   showTerminalRef.current = showTerminal
@@ -575,7 +563,10 @@ export const TaskPane = memo(function TaskPane({
       else void openComputer(invoke as never, ws, taskId)
     } else openScreen(ws, taskId, 'device')
   }
-  const startList = <StartList places={places} onOpen={openPlace} />
+  const openTerminalAt = (place: TerminalPlace) => ws.openView(taskId, { kind: 'terminal', ...place.view })
+  const startList = (
+    <StartList places={places} onOpen={openPlace} terminalPlaces={terminalPlaces} onOpenTerminal={openTerminalAt} />
+  )
 
   const repoName = (repoId?: string) => (repoId ? (ws.binding(taskId, repoId)?.repoName ?? '?') : 'workspace')
   const openSession = (s: AgentSessionInfo) => {
@@ -861,6 +852,8 @@ export const TaskPane = memo(function TaskPane({
                     sessionId={focusedChat?.sessionId}
                     places={places}
                     onOpenPlace={openPlace}
+                    terminalPlaces={terminalPlaces}
+                    onOpenTerminal={openTerminalAt}
                     onOpenUrl={(url) => ws.openView(taskId, { kind: 'browser', url })}
                     onOpenFile={(file) =>
                       ws.openView(taskId, {
@@ -925,8 +918,6 @@ export const TaskPane = memo(function TaskPane({
                       <TerminalPanel
                         taskId={workspaceId}
                         chatTaskId={taskId}
-                        targetTaskId={chatTarget.showPicker ? targetContextId : undefined}
-                        targetTitle={chatTarget.showPicker && targetContextId !== taskId ? targetTitle : undefined}
                         visible={visible}
                         shown={visible && drawn?.kind === 'terminal'}
                       />
@@ -1538,7 +1529,7 @@ function ViewLabel({
   const ws = useWorkspace()
   if (v.kind === 'agent') return <>{t('Thread')}</>
   if (v.kind === 'artifact') return <>{v.title}</>
-  if (v.kind === 'terminal') return <>{v.title ?? repoName(v.repoId)}</>
+  if (v.kind === 'terminal') return <>{terminalPlaceName(v, ws.bindings[taskId] ?? []) ?? t('Terminal')}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
   if (v.kind === 'threads') return <>{t('Threads')}</>
   if (v.kind === 'explorer') return <>{t('Files')}</>
