@@ -647,6 +647,14 @@ kbd,
 }
 
 /* shadcn primitives use the workspace tokens and compact desktop rhythm. */
+/* A button focused by a click keeps its own look; the ring is for the keyboard (lib/keyboardIntent.ts). */
+:root[data-pointer-action] [data-slot='button']:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  @apply [outline:none];
+}
+:root[data-pointer-action] [data-slot='button'].border-transparent:focus-visible {
+  @apply border-transparent;
+}
 /* Tree focus stays inside the row, without stacking the primitive's purple ring. */
 [data-slot='button']:is(.tree-row, .tree-root, .review-tree-row):focus-visible {
   @apply [outline:1px_solid_var(--line-2)];
