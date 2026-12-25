@@ -29,6 +29,8 @@ const MARKS: Record<ChannelMark, string> = {
 const LOGGED_OUT = 401
 const RESTART_REQUIRED = 515
 const REPLACED = 440
+/** How long a message written while the number was offline is still answered. */
+const OFFLINE_KEPT = 24 * 60 * 60_000
 /** WhatsApp lets a sender edit their message for 15 minutes after sending it. */
 const EDIT_WINDOW_MS = 15 * 60_000
 /** Baileys' protocol message types for a message deleted for everyone and one edited. */
@@ -160,6 +162,22 @@ const quiet = {
 }
 
 /**
+ * The messages to act on. Baileys gives those written while the number was offline as `append`, along with what was sent
+ * from the linked phone; ones older than a day are no longer worth an answer.
+ */
+export function newMessages<T extends Pick<WhatsAppMessage, 'key' | 'messageTimestamp'>>(
+  messages: T[],
+  type: string,
+  now = Date.now(),
+): T[] {
+  if (type !== 'append') return type === 'notify' ? messages : []
+  return messages.filter(({ key, messageTimestamp: at }) => {
+    const seconds = typeof at === 'number' ? at : (at?.toNumber() ?? 0)
+    return !key.fromMe && now - seconds * 1000 < OFFLINE_KEPT
+  })
+}
+
+/**
  * Opens Baileys with the device keys kept in `authDir`. The library is loaded only here, when a WhatsApp channel is
  * used, so hosts without one never load it.
  */
@@ -191,7 +209,8 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
       }),
     onMessages: (listener) =>
       socket.ev.on('messages.upsert', ({ messages, type }) => {
-        if (type === 'notify') listener(messages)
+        const fresh = newMessages(messages, type)
+        if (fresh.length) listener(fresh)
       }),
     sendText: async (jid, text, quoted) => {
       // Baileys reads only the quoted message's key and content, which this message is as Baileys gave it.

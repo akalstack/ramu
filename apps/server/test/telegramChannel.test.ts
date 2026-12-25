@@ -31,6 +31,35 @@ function fakeTelegram(answers: Record<string, unknown>, updates: unknown[] = [],
 const ME = { id: 99, is_bot: true, first_name: 'Ramu', username: 'ramu_bot' }
 
 describe('Telegram channel', () => {
+  it('reads a command picked from the menu in a group as meant for the bot, and offers that menu', async () => {
+    const stop = new AbortController()
+    const command = (id: number, text: string) => ({
+      update_id: id,
+      message: {
+        message_id: id,
+        from: { id: 500, first_name: 'Ana' },
+        chat: { id: -100, type: 'supergroup', title: 'Team' },
+        date: 1_800_000_000,
+        text,
+        entities: [{ type: 'bot_command', offset: 0, length: text.length }],
+      },
+    })
+    const { calls, request } = fakeTelegram(
+      { getMe: ME },
+      [command(1, '/clear@Ramu_Bot'), command(2, '/clear@other_bot')],
+      stop,
+    )
+    const transport = new TelegramTransport('123:secret', request, undefined, () => 'id')
+    await transport.connect()
+    const events: IncomingEvent[] = []
+    await transport.listen((event) => events.push(event), stop.signal)
+    expect(events.map((event) => event.kind === 'message' && event.message.mentionsBot)).toEqual([true, false])
+    expect(calls.find((call) => call.method === 'setMyCommands')?.body.commands).toContainEqual({
+      command: 'help',
+      description: 'Tampilkan perintah',
+    })
+  })
+
   it('names the bot and reads messages, mentions, replies and button taps', async () => {
     const stop = new AbortController()
     const updates = [

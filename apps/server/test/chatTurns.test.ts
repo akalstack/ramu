@@ -175,6 +175,42 @@ describe('chat turns', () => {
     svc.stopAll()
   })
 
+  it('offers a thread’s one open question to its chat app, also after the turn ended', async () => {
+    const svc = service()
+    const unused = null as never
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    markConversationThread(
+      db,
+      't',
+      { id: 'wa', name: 'WhatsApp' },
+      { channelId: 'wa', conversationId: '628', thread: '' },
+      true,
+    )
+    const chat = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'hello', settings)
+    await until(() => results(svc, chat.id).length === 1)
+    const option = (label: string, description = '') => ({ label, description })
+    const question = { header: 'Branch', question: 'Which branch?', multiSelect: false }
+    const state = (now: string) => db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(now, chat.id)
+    // Asked without waiting for the answer, in a turn that has ended since.
+    state('running')
+    const { request } = await svc.askQuestion(chat.id, {
+      questions: [{ ...question, options: [option('main'), option('beta')] }],
+    })
+    const { requestId } = request
+    state('idle')
+    expect(bridge.conversationThreads()[0]!.waiting).toBe(true)
+    expect(bridge.actionRequest(chat.id)).toEqual({
+      requestId,
+      task: 'Which branch?',
+      key: expect.any(String),
+      options: ['main', 'beta'],
+    })
+    svc.closeQuestion(chat.id, requestId, 'dismissed')
+    expect(bridge.conversationThreads()[0]!.waiting).toBe(false)
+    expect(bridge.actionRequest(chat.id)).toBeNull()
+    svc.stopAll()
+  })
+
   it('does not count a turn held at a usage limit as work going on, so no chat app shows typing for it', () => {
     const svc = service()
     const unused = null as never

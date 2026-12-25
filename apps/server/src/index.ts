@@ -3329,7 +3329,9 @@ const channels = new ChannelService(
       return new WhatsAppTransport(join(userData, 'whatsapp', channel.id), channel.pairing, channelLanguage)
     const token = secret?.token ?? ''
     if (kind === 'slack') return new SlackTransport(token, secret?.appToken ?? '')
-    return kind === 'discord' ? new DiscordTransport(token) : new TelegramTransport(token)
+    return kind === 'discord'
+      ? new DiscordTransport(token)
+      : new TelegramTransport(token, fetch, undefined, channelLanguage)
   },
   () => send('channels:changed', null),
   channelLanguage,

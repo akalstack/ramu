@@ -1,3 +1,4 @@
+import { translate } from '@ramu/shared/i18n'
 import {
   isSilent,
   type ChannelMark,
@@ -127,7 +128,12 @@ export class TelegramTransport implements ChannelTransport {
     private readonly request: typeof fetch = fetch,
     /** How long the messages of one album are waited for before they go on as one. */
     private readonly albumMs = 1200,
+    private readonly language: () => 'en' | 'id' = () => 'en',
   ) {}
+
+  private say(text: string) {
+    return translate(this.language(), text)
+  }
 
   /** Albums being gathered, by chat and group id. */
   private readonly albums = new Map<string, { message: IncomingMessage; timer: ReturnType<typeof setTimeout> }>()
@@ -164,6 +170,14 @@ export class TelegramTransport implements ChannelTransport {
     const me = await this.call<User>('getMe', {}, signal)
     if (!me.username) throw new Error('This token does not belong to a Telegram bot.')
     this.bot = { id: me.id, username: me.username }
+    // The menu beside the message box is a help, not something linking the bot depends on.
+    void this.call('setMyCommands', {
+      commands: [
+        { command: 'clear', description: this.say('Delete this conversation and start over') },
+        { command: 'stop', description: this.say('Stop what is running here') },
+        { command: 'help', description: this.say('Show the commands') },
+      ],
+    }).catch(() => {})
     return { id: String(me.id), name: `@${me.username}` }
   }
 
@@ -245,7 +259,13 @@ export class TelegramTransport implements ChannelTransport {
       (entity) =>
         (entity.type === 'mention' &&
           text.slice(entity.offset + 1, entity.offset + entity.length).toLowerCase() === username) ||
-        (entity.type === 'text_mention' && entity.user?.id === this.bot?.id),
+        (entity.type === 'text_mention' && entity.user?.id === this.bot?.id) ||
+        // Picked from the command menu in a group, a command names its bot: /clear@ramu_bot.
+        (entity.type === 'bot_command' &&
+          text
+            .slice(entity.offset, entity.offset + entity.length)
+            .toLowerCase()
+            .endsWith(`@${username}`)),
     )
     const replied = message.reply_to_message
     const quotedBy = replied && replied.from?.id !== this.bot?.id ? this.described(replied, true) : null

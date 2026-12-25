@@ -1,6 +1,7 @@
 import {
   NO_PROJECT,
   type ActionPlace,
+  type AgentQuestion,
   type AgentEvent,
   type AgentSessionInfo,
   type Attachment,
@@ -13,6 +14,7 @@ import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
 import { markReadOnly } from '../../agent/readOnlyThreads'
+import { questionKey } from '@ramu/shared/chat/questions'
 import { readInputSummaries } from '../../agent/inputSummaries'
 import {
   conversationThread,
@@ -36,6 +38,11 @@ export interface Conversation {
   /** The owner's direct messages with the app, whose thread is kept while the app is linked. */
   kept: boolean
 }
+
+/** The most answers offered as buttons; every app takes this many in a row. */
+const BUTTONS = 5
+/** A question left open longer than this is no news for a chat app any more. */
+const QUESTION_NEWS = 24 * 60 * 60_000
 
 const BUSY = ['starting', 'running', 'needs-input']
 
@@ -123,7 +130,7 @@ export interface ChannelHost {
     /** Inline cards the turn showed or changed, at their newest version. */
     surfaces?: InlineSurface[]
   }
-  /** The thread's waiting `request_action` question, which a chat app can answer with Done or I can't. */
+  /** The question a thread waits on that a chat app can answer: one question, or a `request_action` with Done or I can't. */
   actionRequest?(sessionId: string): ChannelActionRequest | null
   /** Answers that question as the app's Done or I can't does. */
   answerAction?(sessionId: string, requestId: string, answers: Record<string, string>): void
@@ -138,12 +145,13 @@ export interface ChannelHost {
   threadTitle?(taskId: string): string | null
 }
 
-/** What a thread asks the person to do outside the chat app, with the one-tap answers it takes. */
+/** What a thread asks the person, with the one-tap answers it takes. */
 export interface ChannelActionRequest {
   requestId: string
   task: string
   key: string
-  open: ActionPlace
+  /** Where a thing to do outside the chat app is done; a plain question has none and takes words too. */
+  open?: ActionPlace
   options: string[]
 }
 
@@ -301,9 +309,25 @@ export class ChatBridge implements ChannelHost {
         .filter((entry) => !entry.parentId)
         .at(-1)
       if (!session) return []
-      const waiting = session.state === 'needs-input'
-      return [{ taskId, sessionId: session.id, place, revision: this.revision(session.id), waiting }]
+      const revision = this.revision(session.id)
+      // A question the agent did not stop for waits just the same once its turn has ended.
+      const waiting =
+        session.state === 'needs-input' || (session.state !== 'restored' && this.asks(session.id, revision))
+      return [{ taskId, sessionId: session.id, place, revision, waiting }]
     })
+  }
+
+  /** Whether each thread had a recent open question, by how far its transcript went when it was read. */
+  private readonly asking = new Map<string, { revision: number; asks: boolean }>()
+
+  private asks(sessionId: string, revision: number): boolean {
+    const known = this.asking.get(sessionId)
+    if (known?.revision === revision) return known.asks
+    const asks = this.agents
+      .openQuestions(sessionId)
+      .some((question) => Date.now() - (question.at ?? 0) < QUESTION_NEWS)
+    this.asking.set(sessionId, { revision, asks })
+    return asks
   }
 
   turns(sessionId: string, after: number): FinishedTurn[] {
@@ -390,13 +414,38 @@ export class ChatBridge implements ChannelHost {
   actionRequest(sessionId: string): ChannelActionRequest | null {
     const summary = readInputSummaries(this.db, this.agents.get(sessionId).taskId).get(sessionId)
     const request = summary?.requests.find((entry) => entry.open && entry.choices)
-    if (!request?.open || !request.choices) return null
+    if (request?.open && request.choices)
+      return {
+        requestId: request.requestId,
+        task: request.title,
+        key: request.choices.key,
+        open: request.open,
+        options: request.choices.options,
+      }
+    // An approval comes first and is answered in the app, where the person sees all of it.
+    const first = summary?.requests[0]
+    if (first?.kind !== 'question' || first.source) return null
+    let questions: AgentQuestion[]
+    try {
+      questions = this.agents.questionStatus(sessionId, first.requestId).request.questions
+    } catch {
+      // A request for a secret, which never goes through a chat app.
+      return null
+    }
+    const question = questions[0]
+    // A form of several questions is answered in the app.
+    if (!question || questions.length > 1) return null
+    const listed = question.options.some((option) => option.description) || question.options.length > BUTTONS
     return {
-      requestId: request.requestId,
-      task: request.title,
-      key: request.choices.key,
-      open: request.open,
-      options: request.choices.options,
+      requestId: first.requestId,
+      task: [
+        question.question.trim(),
+        ...(listed
+          ? [question.options.map((o) => `- ${o.label}${o.description ? `: ${o.description}` : ''}`).join('\n')]
+          : []),
+      ].join('\n\n'),
+      key: questionKey(question),
+      options: question.multiSelect || question.options.length > BUTTONS ? [] : question.options.map((o) => o.label),
     }
   }
 
