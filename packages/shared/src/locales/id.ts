@@ -12274,6 +12274,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The service could not be reached. Try again in a moment.': 'Layanan tidak bisa dihubungi. Coba lagi sebentar lagi.',
   'The service refused the merge. Open the pull request to see why.':
     'Layanan menolak merge. Buka pull request untuk melihat alasannya.',
+  'Merge queued · {0} cancelled {1}. Run it again, and the merge goes ahead once every check passes.':
+    'Merge diantrekan · {0} membatalkan {1}. Jalankan lagi, dan merge berlanjut setelah semua pemeriksaan lolos.',
+  'Merge queued · {0} had no machine for {1}. Run it again, and the merge goes ahead once every check passes.':
+    'Merge diantrekan · {0} tidak punya mesin untuk {1}. Jalankan lagi, dan merge berlanjut setelah semua pemeriksaan lolos.',
+  'Merge queued · still no new result for {1}, which {0} never finished. Run it again, or cancel the merge.':
+    'Merge diantrekan · belum ada hasil baru untuk {1}, yang tidak pernah diselesaikan {0}. Jalankan lagi, atau batalkan merge.',
   'Ramu merges when the checks pass': 'Ramu me-merge saat pemeriksaan lolos',
   'Keep this computer on until then.': 'Biarkan komputer ini menyala sampai saat itu.',
   'Not merged': 'Belum di-merge',

@@ -10,6 +10,8 @@ export interface ForgeCheck {
   name: string
   state: ForgeCheckState
   url: string | null
+  /** Stopped before it could give a verdict, on a service whose own state says so (Bitbucket). */
+  cancelled?: boolean
 }
 
 export type PullRequestReviewDecision = 'approved' | 'changes-requested' | 'review-required' | null
@@ -456,6 +458,9 @@ export interface TaskPullRequest {
 export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others'>
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
+
+/** Why a check gave no verdict: the service cancelled it, or never found a machine to run it on. */
+export type CheckNoVerdict = 'cancelled' | 'no-runner'
 
 /** What merging needs: the methods the repository allows and what still blocks it. */
 export interface MergeOptions {

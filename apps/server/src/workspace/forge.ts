@@ -334,6 +334,11 @@ export const withdrawReview = async (cwd: string, url: string) =>
   changing(cwd, (await adapterFor(cwd)).withdrawReview(cwd, url))
 export const updatePullRequest = async (cwd: string, url: string, update: PullRequestUpdate) =>
   changing(cwd, (await adapterFor(cwd)).updatePullRequest(cwd, url, update))
+/** The checks among these that never gave a verdict; none where the service does not say. */
+export async function noVerdictChecks(cwd: string, checks: ForgeCheck[]) {
+  const adapter = await adapterFor(cwd)
+  return (await adapter.noVerdictChecks?.(cwd, checks)) ?? []
+}
 export const rerunChecks = async (cwd: string, url: string, only?: string[]) =>
   changing(cwd, (await adapterFor(cwd)).rerunChecks(cwd, url, only))
 /** The service a checkout's remote is on, so callers can word things for it. */

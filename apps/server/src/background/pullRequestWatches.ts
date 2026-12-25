@@ -25,6 +25,7 @@ import {
   commitChecks,
   commitChecksFeedback,
   mergeQueueRemoval,
+  noVerdictChecks,
   pullRequestConflicts,
   pullRequestFeedback,
   pullRequestStatus,
@@ -1183,9 +1184,19 @@ export class PullRequestWatchService {
     const prompt = await pullRequestFeedback(watch.cwd, 'checks', watch.url)
     if (this.find(watch.id)?.delivered.checks === signature) return
     // A reviewer's checkout holds someone else's pull request: nothing of theirs is pushed.
-    const note = (watch.role ?? 'author') === 'author' ? fixNote(pr, run.attempts, this.holdPush(watch.url)) : undefined
+    const fix = (watch.role ?? 'author') === 'author' ? fixNote(pr, run.attempts, this.holdPush(watch.url)) : undefined
+    const note = [fix, await this.stillQueued(watch, pr)].filter(Boolean).join(' ') || undefined
     if (await this.deliver(watch, 'checks', signature, prompt, false, undefined, note))
       this.update(watch.id, { fix: run })
+  }
+
+  /** Told with checks that only never got a verdict: the held merge survives them, so it is not asked for again. */
+  private async stillQueued(watch: Watch, pr: PullRequestInfo): Promise<string | undefined> {
+    if (!this.holdsMerge(watch.url)) return
+    const unjudged = await noVerdictChecks(watch.cwd, pr.checks).catch(() => [])
+    const without = new Set(unjudged.map(({ check }) => check))
+    if (pr.checks.some((check) => check.state === 'failure' && !without.has(check))) return
+    return 'These checks were cancelled or never ran, so the queued merge is still held by Ramu and goes ahead once every check passes. Re-run them with pull_request_rerun_checks and do not ask for the merge again.'
   }
 
   /**

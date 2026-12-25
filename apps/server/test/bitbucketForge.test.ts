@@ -59,6 +59,8 @@ it('maps build statuses and reviewers onto the shared pull request shape', () =>
     ['lint', 'skipped'],
     ['test', 'failure'],
   ])
+  // A stopped build gave no verdict, so a held merge waits for one instead of going past it.
+  expect(checks.filter((check) => check.cancelled).map((check) => check.name)).toEqual(['lint'])
   const raw = {
     id: 7,
     title: 'Fix login',

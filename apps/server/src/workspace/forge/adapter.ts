@@ -3,6 +3,7 @@ import type {
   PullRequestTimelineEvent,
   PullRequestFile,
   ForgeAccessReport,
+  CheckNoVerdict,
   ForgeCheck,
   ForgeRepositoryAccount,
   ForgeRepositorySummary,
@@ -219,6 +220,11 @@ export interface ForgeAdapter {
    * `only` limits it to runs a report's `later` named.
    */
   rerunChecks(cwd: string, url: string, only?: string[]): Promise<RerunReport>
+  /**
+   * Which of these checks never gave a verdict, so a held merge waits for one. Absent where the service does not
+   * say so clearly: every failure is then a failure.
+   */
+  noVerdictChecks?(cwd: string, checks: ForgeCheck[]): Promise<{ check: ForgeCheck; why: CheckNoVerdict }[]>
   /** Open issues matching `search`, newest change first, up to `ISSUE_CHOICES`. */
   listIssues(cwd: string, search: string): Promise<IssueChoices>
   issueDetails(cwd: string, number: number): Promise<{ title: string; url: string; prompt: string }>

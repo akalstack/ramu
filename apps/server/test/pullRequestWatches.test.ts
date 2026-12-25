@@ -15,6 +15,7 @@ import {
   commitChecks,
   commitChecksFeedback,
   mergeQueueRemoval,
+  noVerdictChecks,
   pullRequestConflicts,
   pullRequestFeedback,
   pullRequestStatus,
@@ -32,6 +33,7 @@ vi.mock('../src/workspace/forge', () => ({
   commitChecks: vi.fn(),
   commitChecksFeedback: vi.fn(),
   mergeQueueRemoval: vi.fn(async () => null),
+  noVerdictChecks: vi.fn(async () => []),
   pullRequestConflicts: vi.fn(async () => false),
   pullRequestFeedback: vi.fn(),
   pullRequestStatus: vi.fn(),
@@ -944,6 +946,18 @@ describe('fixing checks until green', () => {
     expect(state()).toMatchObject({ on: true, state: 'waiting', attempts: 1 })
     session.state = 'running'
     expect(state()?.state).toBe('fixing')
+  })
+
+  it('tells the agent the merge is still queued, only while no check really failed', async () => {
+    service.holdsMerge = () => true
+    vi.mocked(noVerdictChecks).mockImplementationOnce(async (_cwd, checks) =>
+      checks.map((check) => ({ check, why: 'cancelled' })),
+    )
+    await watch()
+    await service.tick(0)
+    expect(sent()[0]).toContain('do not ask for the merge again')
+    await pushed('b', ['Build'], 60_000)
+    expect(sent()[1]).not.toContain('do not ask for the merge again')
   })
 
   it('stops after two fixes of the same check, says so once, and starts over when green', async () => {

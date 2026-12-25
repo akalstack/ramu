@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { MERGE_WAIT, mergeNoteText, plainMergeRefusal } from '@ramu/shared/mergeWait'
 import type {
+  ForgeCheck,
   ForgeService,
   MergeMethod,
   MergeWait,
@@ -15,6 +16,9 @@ import { PullRequestWaits, WAIT_EXPIRY, type PullRequestWaitPlace } from './pull
 /** A push takes a moment to register its checks; a head with none is not merged before this has passed. */
 const CHECKS_GRACE = 2 * 60_000
 const MAX_MERGE_FAILURES = 3
+/** How long a check without a verdict waits for a new result before the wait says that none has come. */
+const NO_RESULT_AFTER = 30 * 60_000
+const SERVICE_NAMES: Partial<Record<ForgeService, string>> = { github: 'GitHub', bitbucket: 'Bitbucket' }
 
 interface Kept extends MergeWait, PullRequestWaitPlace {
   account: string | null
@@ -24,10 +28,14 @@ interface Kept extends MergeWait, PullRequestWaitPlace {
   armedAt: number
   headAt: number
   failures: number
+  /** Checks that never gave a verdict and have not passed since: none of them may be missing at the merge. */
+  owed?: string[]
+  /** Since when a check has been without a verdict. */
+  noVerdictSince?: number
 }
 
 type Verdict =
-  | { state: 'waiting'; note: MergeWaitNote }
+  | { state: 'waiting'; note: MergeWaitNote; noVerdict?: string[] }
   | { state: 'failed'; note: MergeWaitNote; retry: boolean }
   | { state: 'merged' }
   | { state: 'ready'; method: MergeMethod; head: string | undefined }
@@ -64,10 +72,9 @@ const failed = (text: string, retry = true, values?: Record<string, string>): Ve
   retry,
 })
 
-/** The first failing checks by name; empty when none failed. */
-const failingChecks = (pr: PullRequestInfo | null) =>
-  (pr?.checks ?? [])
-    .filter((check) => check.state === 'failure')
+/** The first of these checks by name; empty when there is none. */
+const checkNames = (checks: ForgeCheck[]) =>
+  checks
     .slice(0, 3)
     .map((check) => check.name)
     .join(', ')
@@ -148,7 +155,8 @@ export class MergeWaits extends PullRequestWaits<Kept> {
    */
   private async refuseFailedPipeline(cwd: string, url: string): Promise<void> {
     if ((await forge.serviceOf(cwd)) !== 'gitlab') return
-    const failing = failingChecks((await forge.pullRequestStatus(cwd, url, true)).pullRequest)
+    const checks = (await forge.pullRequestStatus(cwd, url, true)).pullRequest?.checks ?? []
+    const failing = checkNames(checks.filter((check) => check.state === 'failure'))
     if (failing) throw new MergeRefused({ text: MERGE_WAIT.failing, values: { '0': failing } }, true)
   }
 
@@ -205,6 +213,15 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       ? await this.judge(kept, cwd, pr, headAt).catch(() => waiting(MERGE_WAIT.unreadable))
       : failed(MERGE_WAIT.checkout, false)
     let failures = kept.failures
+    const noVerdict = verdict.state === 'waiting' ? verdict.noVerdict : undefined
+    // What the last commit owed says nothing about a new one.
+    const before = head === kept.head ? (kept.owed ?? []) : []
+    const passed = new Set(
+      pr?.checks.filter((c) => c.state !== 'failure' && c.state !== 'pending' && !c.cancelled).map((c) => c.name),
+    )
+    const owed = [...new Set([...before.filter((name) => !passed.has(name)), ...(noVerdict ?? [])])]
+    // An unreadable round says nothing about when the check gets its result.
+    const unread = verdict.state === 'waiting' && verdict.note.text === MERGE_WAIT.unreadable
     // Cancelled or replaced while the service was being read.
     if (this.find(kept.url)?.id !== kept.id) return publicWait(kept)
     if (verdict.state === 'ready' && cwd && pr) {
@@ -233,6 +250,8 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       head,
       headAt,
       failures,
+      owed,
+      noVerdictSince: noVerdict ? (kept.noVerdictSince ?? this.now()) : unread ? kept.noVerdictSince : undefined,
       state: verdict.state === 'ready' ? 'waiting' : verdict.state,
       note:
         verdict.state === 'merged' ? { text: MERGE_WAIT.merged } : verdict.state === 'ready' ? kept.note : verdict.note,
@@ -248,19 +267,46 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     return publicWait(next)
   }
 
+  private noVerdict(
+    kept: Kept,
+    service: ForgeService,
+    unjudged: Awaited<ReturnType<typeof forge.noVerdictChecks>>,
+  ): Verdict {
+    const names = unjudged.map(({ check }) => check.name)
+    // A re-run already on its way reads like any other wait for checks.
+    if (this.rerunning(kept.url)) return { state: 'waiting', note: { text: MERGE_WAIT.checks }, noVerdict: names }
+    const text =
+      kept.noVerdictSince !== undefined && this.now() - kept.noVerdictSince >= NO_RESULT_AFTER
+        ? MERGE_WAIT.noResult
+        : unjudged.every(({ why }) => why === 'no-runner')
+          ? MERGE_WAIT.noRunner
+          : MERGE_WAIT.cancelledCheck
+    const values = { '0': SERVICE_NAMES[service] ?? service, '1': checkNames(unjudged.map(({ check }) => check)) }
+    return { state: 'waiting', note: { text, values }, noVerdict: names }
+  }
+
   private async judge(kept: Kept, cwd: string, pr: PullRequestInfo | null, headAt: number): Promise<Verdict> {
     if (pr?.state === 'merged') return { state: 'merged' }
     if (pr?.state === 'closed') return failed(MERGE_WAIT.closed, false)
-    if (this.now() - kept.armedAt > WAIT_EXPIRY) return failed(MERGE_WAIT.expired)
+    // A merge waiting on a check nothing has judged stays until the person cancels it.
+    if (!kept.owed?.length && this.now() - kept.armedAt > WAIT_EXPIRY) return failed(MERGE_WAIT.expired)
     if (!pr) return waiting(MERGE_WAIT.unreadable)
     if (pr.draft) return failed(MERGE_WAIT.draft)
     if (!kept.mine && kept.head && pr.headCommit !== kept.head) return failed(MERGE_WAIT.moved)
     if (pr.mergeable === 'conflicts') return failed(MERGE_WAIT.conflicts)
-    const failing = failingChecks(pr)
+    const unjudged = pr.checks.some((check) => check.state === 'failure' || check.cancelled)
+      ? await forge.noVerdictChecks(cwd, pr.checks)
+      : []
+    const without = new Set(unjudged.map(({ check }) => check))
+    const failing = checkNames(pr.checks.filter((check) => check.state === 'failure' && !without.has(check)))
     if (failing)
       return this.rerunning(kept.url) ? waiting(MERGE_WAIT.checks) : failed(MERGE_WAIT.failing, true, { '0': failing })
     if (pr.problems?.some((problem) => problem.what === 'checks')) return waiting(MERGE_WAIT.unreadable)
+    if (unjudged.length) return this.noVerdict(kept, await forge.serviceOf(cwd), unjudged)
     if (pr.checks.some((check) => check.state === 'pending')) return waiting(MERGE_WAIT.checks)
+    // A check being run again can be off the list for a moment: that is missing, not passed.
+    if (pr.headCommit === kept.head && kept.owed?.some((name) => !pr.checks.some((check) => check.name === name)))
+      return waiting(MERGE_WAIT.checks)
     if (!pr.checks.length && this.now() - headAt < CHECKS_GRACE) return waiting(MERGE_WAIT.starting)
     if (pr.mergeable === 'behind') return failed(MERGE_WAIT.behind)
     // Bitbucket takes a merge its own review rules would hold, so the review is read here.

@@ -319,9 +319,17 @@ export function statusState(state: RawStatus['state']): ForgeCheckState {
   return 'pending'
 }
 
+export const noVerdictChecks = async (_cwd: string, checks: ForgeCheck[]) =>
+  checks.filter((check) => check.cancelled).map((check) => ({ check, why: 'cancelled' as const }))
+
 export function parseStatuses(statuses: RawStatus[]): ForgeCheck[] {
   return statuses
-    .map((status) => ({ name: status.name || status.key, state: statusState(status.state), url: status.url ?? null }))
+    .map((status) => ({
+      name: status.name || status.key,
+      state: statusState(status.state),
+      url: status.url ?? null,
+      ...(status.state === 'STOPPED' ? { cancelled: true } : {}),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -2259,6 +2267,7 @@ registerForgeAdapter({
   withdrawReview,
   updatePullRequest,
   rerunChecks,
+  noVerdictChecks,
   listIssues,
   issueDetails,
   publishRepository,
