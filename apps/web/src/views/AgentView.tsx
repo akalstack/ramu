@@ -38,7 +38,7 @@ import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
 import { SENT_ROW, sentRowKey, turnRowKey, withStatusRow, type TranscriptRow } from './agent/lib/transcriptRows'
 import type { FileContext } from '@ramu/shared/types'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
@@ -1569,6 +1569,9 @@ export const AgentView = memo(function AgentView({
   const transcriptRows = withStatusRow(turnRows, hydrating && !turnRows.length ? null : turnStatus, () => (
     <div className={WORKING_CLASS} aria-hidden />
   ))
+  // A thread opening draws its message box first; its rows are built after that, in pieces the reader's next key or
+  // click can come between.
+  const rowsDue = useDeferredValue(transcriptRows.length > 0, false)
   // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
   // away; never an empty column.
   const loadState = conversationLoad({
@@ -1756,7 +1759,7 @@ export const AgentView = memo(function AgentView({
                       <div
                         className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                       >
-                        {transcriptRows.length > 0 ? (
+                        {rowsDue && transcriptRows.length > 0 ? (
                           <FindingText.Provider value={jumpNeedle || findNeedle}>
                             <EventSequences.Provider value={steadySequences}>
                               <TranscriptList

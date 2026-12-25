@@ -51,7 +51,17 @@ import {
   SquareTerminal,
   X,
 } from '@/icons'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from 'react'
 import { ChangesTab, type BesideColumn } from '../changes/ChangesTab'
 import type { ChangesTarget } from '../changes/useCheckoutChanges'
 import { PageView } from '../pages/PageView'
@@ -322,6 +332,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   )
   if (nextKept !== keptChats) setKeptChats(nextKept)
   const editorOpen = !!editorView
+  // A closed panel is built after the conversation beside it is on screen, in pieces that hold nothing up.
+  const panelDue = useDeferredValue(true, false) || editorOpen
   // A project opened on its Files has no conversation, so they take the whole pane; New thread puts its message box
   // beside them.
   const projectAlone = isWorkspaceCtx(taskId) && !composing && editorOpen
@@ -640,288 +652,292 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
           chatHost,
         )}
         {createPortal(
-          <div
-            // Clipped, not hidden: a hidden box can still be scrolled by a focus or scrollIntoView inside it, which now
-            // and then left the pane shifted up a few pixels with the tab strip pressed against its edge.
-            className="workspace-panel flex h-full min-w-0 min-h-0 overflow-clip"
-            inert={!editorOpen}
-            aria-hidden={!editorOpen}
-          >
-            <div className="workspace-main flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
-              <div
-                className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-(--pane-bar-h,40px) gap-1 px-2 py-[calc((var(--pane-bar-h,40px)_-_27px)_/_2)]"
-                style={{ display: drawn ? 'flex' : 'none' }}
-              >
-                <OverlayScrollArea
-                  horizontal
-                  className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
-                  viewportRef={tabScroll}
-                  // Scrolling sideways would otherwise let the strip scroll a pixel or two up and down too, so focusing
-                  // a tab with a taller label nudged the whole row; it only ever scrolls sideways.
-                  viewportClassName="view-tabs overflow-y-hidden! h-full"
-                  contentClassName="flex items-center gap-1 w-max! min-w-full! h-full"
-                  viewportProps={{
-                    role: 'tablist',
-                    'aria-label': t('Workspace tabs'),
-                    onKeyDown: (event) => {
-                      if (
-                        !(event.target instanceof HTMLElement) ||
-                        event.target.getAttribute('role') !== 'tab' ||
-                        event.ctrlKey ||
-                        event.metaKey
-                      )
-                        return
-                      const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'))
-                      const index = entries.indexOf(event.target)
-                      if (event.altKey) {
-                        // Alt+Arrow moves the focused tab one place, matching drag reorder.
-                        const forward = event.key === 'ArrowRight'
-                        if (!forward && event.key !== 'ArrowLeft') return
-                        event.preventDefault()
-                        const id = event.target.dataset.viewId,
-                          other = entries[index + (forward ? 1 : -1)]?.dataset.viewId
-                        if (!id || !other) return
-                        ws.moveView(taskId, id, other, forward)
-                        requestAnimationFrame(() =>
-                          document
-                            .querySelector<HTMLElement>(`[role="tab"][data-view-id="${CSS.escape(id)}"]`)
-                            ?.focus({ preventScroll: false }),
-                        )
-                        return
-                      }
-                      const next =
-                        event.key === 'ArrowRight'
-                          ? (index + 1) % entries.length
-                          : event.key === 'ArrowLeft'
-                            ? (index - 1 + entries.length) % entries.length
-                            : event.key === 'Home'
-                              ? 0
-                              : event.key === 'End'
-                                ? entries.length - 1
-                                : -1
-                      if (next < 0) return
-                      event.preventDefault()
-                      entries[next]?.focus({ preventScroll: true })
-                      entries[next]?.click()
-                    },
-                  }}
+          panelDue && (
+            <div
+              // Clipped, not hidden: a hidden box can still be scrolled by a focus or scrollIntoView inside it, which now
+              // and then left the pane shifted up a few pixels with the tab strip pressed against its edge.
+              className="workspace-panel flex h-full min-w-0 min-h-0 overflow-clip"
+              inert={!editorOpen}
+              aria-hidden={!editorOpen}
+            >
+              <div className="workspace-main flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
+                <div
+                  className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-(--pane-bar-h,40px) gap-1 px-2 py-[calc((var(--pane-bar-h,40px)_-_27px)_/_2)]"
+                  style={{ display: drawn ? 'flex' : 'none' }}
                 >
-                  {panelTabList.map((view) => (
-                    <FileTab
-                      key={view.id}
-                      taskId={taskId}
-                      view={view}
-                      tabs={panelTabList}
-                      active={shownTab?.id === view.id}
-                      repoName={repoName}
-                    />
-                  ))}
-                </OverlayScrollArea>
-                <PanelPlusMenu
-                  taskId={taskId}
-                  filesTaskId={targetContextId}
-                  sessionId={focusedChat?.sessionId}
-                  onOpenPlace={(place, alreadyOpen) => {
-                    if (place === 'files') ws.setSidebar('explorer')
-                    else if (place === 'changes') openSourceControl(ws, taskId)
-                    else if (place === 'sources') openSources(ws, taskId)
-                    else if (place === 'aside') {
-                      if (focusedChat) openAside(ws, taskId, focusedChat.sessionId)
-                    } else if (place === 'terminal') showTerminal()
-                    else if (place === 'browser') openBrowser(ws, taskId, alreadyOpen ? undefined : NEW_TAB)
-                    else if (place === 'computer') {
-                      if (alreadyOpen) openScreen(ws, taskId, 'computer')
-                      else void openComputer(invoke as never, ws, taskId)
-                    } else openScreen(ws, taskId, 'device')
-                  }}
-                  onOpenUrl={(url) => ws.openView(taskId, { kind: 'browser', url })}
-                  onOpenFile={(file) =>
-                    ws.openView(taskId, {
-                      kind: 'file',
-                      repoId: file.repoId,
-                      path: file.path,
-                      preview: false,
-                      ...(targetContextId !== taskId ? { taskId: targetContextId } : {}),
-                      ...(targetReadOnly ? { readOnly: true } : {}),
-                    })
-                  }
-                />
-                <div className="flex-1 min-w-0" />
-                {columnFor(shown) && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-pressed:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
-                    aria-label={columnOpen ? t('Hide file list') : t('Show file list')}
-                    aria-pressed={columnOpen}
-                    title={columnOpen ? t('Hide file list') : t('Show file list')}
-                    onClick={() => setColumnOpen(!columnOpen)}
-                  >
-                    <ListTree data-icon="inline-start" />
-                  </Button>
-                )}
-                {editorOpen && !projectAlone && (
-                  <Button
-                    variant="ghost"
-                    size={chatAway ? 'sm' : 'icon-sm'}
-                    className="ghost relative transition-colors bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
-                    aria-label={chatAway ? t('Show thread') : t('Maximize workspace')}
-                    aria-pressed={chatAway}
-                    title={`${chatAway ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
-                    onClick={toggleChat}
-                  >
-                    {chatAway ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
-                    {chatAway && <span>{t('Show thread')}</span>}
-                    {chatAway && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
-                      <span
-                        role="status"
-                        aria-label={
-                          ws.task(taskId)?.status === 'needs-input'
-                            ? t('Waiting for your input')
-                            : t('New activity in thread')
+                  <OverlayScrollArea
+                    horizontal
+                    className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
+                    viewportRef={tabScroll}
+                    // Scrolling sideways would otherwise let the strip scroll a pixel or two up and down too, so focusing
+                    // a tab with a taller label nudged the whole row; it only ever scrolls sideways.
+                    viewportClassName="view-tabs overflow-y-hidden! h-full"
+                    contentClassName="flex items-center gap-1 w-max! min-w-full! h-full"
+                    viewportProps={{
+                      role: 'tablist',
+                      'aria-label': t('Workspace tabs'),
+                      onKeyDown: (event) => {
+                        if (
+                          !(event.target instanceof HTMLElement) ||
+                          event.target.getAttribute('role') !== 'tab' ||
+                          event.ctrlKey ||
+                          event.metaKey
+                        )
+                          return
+                        const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'))
+                        const index = entries.indexOf(event.target)
+                        if (event.altKey) {
+                          // Alt+Arrow moves the focused tab one place, matching drag reorder.
+                          const forward = event.key === 'ArrowRight'
+                          if (!forward && event.key !== 'ArrowLeft') return
+                          event.preventDefault()
+                          const id = event.target.dataset.viewId,
+                            other = entries[index + (forward ? 1 : -1)]?.dataset.viewId
+                          if (!id || !other) return
+                          ws.moveView(taskId, id, other, forward)
+                          requestAnimationFrame(() =>
+                            document
+                              .querySelector<HTMLElement>(`[role="tab"][data-view-id="${CSS.escape(id)}"]`)
+                              ?.focus({ preventScroll: false }),
+                          )
+                          return
                         }
-                        className={`absolute top-1 right-1 size-1.5 rounded-full ${ws.task(taskId)?.status === 'needs-input' ? 'bg-need' : 'bg-brand'}`}
+                        const next =
+                          event.key === 'ArrowRight'
+                            ? (index + 1) % entries.length
+                            : event.key === 'ArrowLeft'
+                              ? (index - 1 + entries.length) % entries.length
+                              : event.key === 'Home'
+                                ? 0
+                                : event.key === 'End'
+                                  ? entries.length - 1
+                                  : -1
+                        if (next < 0) return
+                        event.preventDefault()
+                        entries[next]?.focus({ preventScroll: true })
+                        entries[next]?.click()
+                      },
+                    }}
+                  >
+                    {panelTabList.map((view) => (
+                      <FileTab
+                        key={view.id}
+                        taskId={taskId}
+                        view={view}
+                        tabs={panelTabList}
+                        active={shownTab?.id === view.id}
+                        repoName={repoName}
                       />
-                    )}
-                  </Button>
-                )}
-                {(!coversChat || projectAlone) && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
-              </div>
-              <div ref={measurePanel} className="relative flex flex-1 min-h-0 min-w-0 overflow-clip">
-                <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
-                  <div
-                    className="terminal-area flex-1 min-h-0 min-w-0 flex"
-                    style={keptView(drawn?.kind === 'terminal')}
-                  >
-                    <TerminalPanel
-                      taskId={workspaceId}
-                      chatTaskId={taskId}
-                      targetTaskId={chatTarget.showPicker ? targetContextId : undefined}
-                      targetTitle={chatTarget.showPicker && targetContextId !== taskId ? targetTitle : undefined}
-                      visible={visible}
-                      shown={visible && drawn?.kind === 'terminal'}
-                    />
-                  </div>
-                  <div
-                    className="editor-area relative isolate flex-1 min-h-0 min-w-0 flex flex-col"
-                    style={keptView(!!drawn && drawn.kind !== 'terminal')}
-                  >
-                    {tabs
-                      .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
-                      .map((v) => {
-                        const shown = editorView?.id === v.id && visible
-                        const repoId = 'repoId' in v ? v.repoId : undefined
-                        // A file of a thread this chat started belongs to that thread's checkout.
-                        const ownerId =
-                          'repoId' in v && v.kind !== 'review' && 'taskId' in v && v.taskId ? v.taskId : workspaceId
-                        const binding = repoId ? ws.binding(ownerId, repoId) : undefined
-                        const ready =
-                          v.kind === 'review' ||
-                          v.kind === 'checkout' ||
-                          v.kind === 'browser' ||
-                          v.kind === 'screen' ||
-                          v.kind === 'explorer' ||
-                          v.kind === 'scm' ||
-                          v.kind === 'sources' ||
-                          v.kind === 'aside' ||
-                          v.kind === 'agents' ||
-                          v.kind === 'command' ||
-                          binding?.setupState === 'ready'
-                        return (
-                          <div
-                            key={v.id}
-                            className="view flex-1 min-w-0 min-h-0 flex-col"
-                            data-shown={drawn?.id === v.id || undefined}
-                            style={keptView(drawn?.id === v.id)}
-                          >
-                            {!ready ? (
-                              <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
-                                {t("This repository isn't ready yet.")}
-                              </div>
-                            ) : (
-                              <VisitedView visible={shown}>
-                                <ErrorBoundary resetKey={v.id}>
-                                  <BorrowedCheckout
-                                    owner={ownerId}
-                                    pane={taskId}
-                                    readOnly={v.kind === 'file' && !!v.readOnly}
-                                  >
-                                    {v.kind === 'file' && binding && (
-                                      <FileView taskId={ownerId} view={v} binding={binding} />
-                                    )}
-                                    {v.kind === 'diff' && binding && (
-                                      <DiffView taskId={ownerId} view={v} binding={binding} />
-                                    )}
-                                    {v.kind === 'explorer' && <NoFileOpen column={beside} />}
-                                    {v.kind === 'scm' && <ChangesTab taskId={taskId} visible={shown} column={beside} />}
-                                    {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
-                                    {v.kind === 'aside' && <AsideTab view={v} />}
-                                    {v.kind === 'agents' && <AgentsTab view={v} />}
-                                    {v.kind === 'command' && <CommandTab view={v} />}
-                                    {(v.kind === 'review' || v.kind === 'checkout') && (
-                                      <ChangesTab
-                                        taskId={taskId}
-                                        visible={shown}
-                                        target={changesTarget(v)}
-                                        column={beside}
-                                      />
-                                    )}
-                                    {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
-                                    {v.kind === 'screen' && (
-                                      <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
-                                    )}
-                                    {v.kind === 'git' && binding && (
-                                      <GitDetailsView taskId={ownerId} view={v} binding={binding} />
-                                    )}
-                                    {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} inTab />}
-                                    {v.kind === 'artifact' && (
-                                      <PageView
-                                        artifactId={v.artifactId}
-                                        onBack={() => ws.closeView(workspaceId, v.id)}
-                                      />
-                                    )}
-                                    {v.kind === 'conflict' && binding && (
-                                      <ConflictView taskId={ownerId} view={v} binding={binding} />
-                                    )}
-                                  </BorrowedCheckout>
-                                </ErrorBoundary>
-                              </VisitedView>
-                            )}
-                          </div>
-                        )
-                      })}
-                  </div>
-                </div>
-                {narrowPanel && column && drawer.open && (
-                  <div className="absolute inset-0 z-20" aria-hidden onClick={() => openDrawer(false)} />
-                )}
-                <ColumnRail
-                  over={narrowPanel}
-                  whole={drawn?.kind === 'explorer'}
-                  beside={besideColumn(drawn)}
-                  shown={columnDrawn}
-                  appear={drawerColumn.props}
-                  onClose={narrowPanel ? () => openDrawer(false) : undefined}
-                >
-                  <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
-                    {columns.map((entry) => (
-                      <div key={entry.key} className="min-h-0 flex-1 flex-col" style={keptView(entry.shown)}>
-                        <VisitedView visible={visible && entry.shown && columnDrawn}>
-                          <FileColumn
-                            taskId={taskId}
-                            target={entry.target}
-                            shown={drawn}
-                            visible={visible && entry.shown}
-                            onPicked={() => openDrawer(false)}
-                          />
-                        </VisitedView>
-                      </div>
                     ))}
+                  </OverlayScrollArea>
+                  <PanelPlusMenu
+                    taskId={taskId}
+                    filesTaskId={targetContextId}
+                    sessionId={focusedChat?.sessionId}
+                    onOpenPlace={(place, alreadyOpen) => {
+                      if (place === 'files') ws.setSidebar('explorer')
+                      else if (place === 'changes') openSourceControl(ws, taskId)
+                      else if (place === 'sources') openSources(ws, taskId)
+                      else if (place === 'aside') {
+                        if (focusedChat) openAside(ws, taskId, focusedChat.sessionId)
+                      } else if (place === 'terminal') showTerminal()
+                      else if (place === 'browser') openBrowser(ws, taskId, alreadyOpen ? undefined : NEW_TAB)
+                      else if (place === 'computer') {
+                        if (alreadyOpen) openScreen(ws, taskId, 'computer')
+                        else void openComputer(invoke as never, ws, taskId)
+                      } else openScreen(ws, taskId, 'device')
+                    }}
+                    onOpenUrl={(url) => ws.openView(taskId, { kind: 'browser', url })}
+                    onOpenFile={(file) =>
+                      ws.openView(taskId, {
+                        kind: 'file',
+                        repoId: file.repoId,
+                        path: file.path,
+                        preview: false,
+                        ...(targetContextId !== taskId ? { taskId: targetContextId } : {}),
+                        ...(targetReadOnly ? { readOnly: true } : {}),
+                      })
+                    }
+                  />
+                  <div className="flex-1 min-w-0" />
+                  {columnFor(shown) && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-pressed:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+                      aria-label={columnOpen ? t('Hide file list') : t('Show file list')}
+                      aria-pressed={columnOpen}
+                      title={columnOpen ? t('Hide file list') : t('Show file list')}
+                      onClick={() => setColumnOpen(!columnOpen)}
+                    >
+                      <ListTree data-icon="inline-start" />
+                    </Button>
+                  )}
+                  {editorOpen && !projectAlone && (
+                    <Button
+                      variant="ghost"
+                      size={chatAway ? 'sm' : 'icon-sm'}
+                      className="ghost relative transition-colors bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
+                      aria-label={chatAway ? t('Show thread') : t('Maximize workspace')}
+                      aria-pressed={chatAway}
+                      title={`${chatAway ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
+                      onClick={toggleChat}
+                    >
+                      {chatAway ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
+                      {chatAway && <span>{t('Show thread')}</span>}
+                      {chatAway && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
+                        <span
+                          role="status"
+                          aria-label={
+                            ws.task(taskId)?.status === 'needs-input'
+                              ? t('Waiting for your input')
+                              : t('New activity in thread')
+                          }
+                          className={`absolute top-1 right-1 size-1.5 rounded-full ${ws.task(taskId)?.status === 'needs-input' ? 'bg-need' : 'bg-brand'}`}
+                        />
+                      )}
+                    </Button>
+                  )}
+                  {(!coversChat || projectAlone) && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
+                </div>
+                <div ref={measurePanel} className="relative flex flex-1 min-h-0 min-w-0 overflow-clip">
+                  <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
+                    <div
+                      className="terminal-area flex-1 min-h-0 min-w-0 flex"
+                      style={keptView(drawn?.kind === 'terminal')}
+                    >
+                      <TerminalPanel
+                        taskId={workspaceId}
+                        chatTaskId={taskId}
+                        targetTaskId={chatTarget.showPicker ? targetContextId : undefined}
+                        targetTitle={chatTarget.showPicker && targetContextId !== taskId ? targetTitle : undefined}
+                        visible={visible}
+                        shown={visible && drawn?.kind === 'terminal'}
+                      />
+                    </div>
+                    <div
+                      className="editor-area relative isolate flex-1 min-h-0 min-w-0 flex flex-col"
+                      style={keptView(!!drawn && drawn.kind !== 'terminal')}
+                    >
+                      {tabs
+                        .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
+                        .map((v) => {
+                          const shown = editorView?.id === v.id && visible
+                          const repoId = 'repoId' in v ? v.repoId : undefined
+                          // A file of a thread this chat started belongs to that thread's checkout.
+                          const ownerId =
+                            'repoId' in v && v.kind !== 'review' && 'taskId' in v && v.taskId ? v.taskId : workspaceId
+                          const binding = repoId ? ws.binding(ownerId, repoId) : undefined
+                          const ready =
+                            v.kind === 'review' ||
+                            v.kind === 'checkout' ||
+                            v.kind === 'browser' ||
+                            v.kind === 'screen' ||
+                            v.kind === 'explorer' ||
+                            v.kind === 'scm' ||
+                            v.kind === 'sources' ||
+                            v.kind === 'aside' ||
+                            v.kind === 'agents' ||
+                            v.kind === 'command' ||
+                            binding?.setupState === 'ready'
+                          return (
+                            <div
+                              key={v.id}
+                              className="view flex-1 min-w-0 min-h-0 flex-col"
+                              data-shown={drawn?.id === v.id || undefined}
+                              style={keptView(drawn?.id === v.id)}
+                            >
+                              {!ready ? (
+                                <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
+                                  {t("This repository isn't ready yet.")}
+                                </div>
+                              ) : (
+                                <TabContents visible={shown}>
+                                  <ErrorBoundary resetKey={v.id}>
+                                    <BorrowedCheckout
+                                      owner={ownerId}
+                                      pane={taskId}
+                                      readOnly={v.kind === 'file' && !!v.readOnly}
+                                    >
+                                      {v.kind === 'file' && binding && (
+                                        <FileView taskId={ownerId} view={v} binding={binding} />
+                                      )}
+                                      {v.kind === 'diff' && binding && (
+                                        <DiffView taskId={ownerId} view={v} binding={binding} />
+                                      )}
+                                      {v.kind === 'explorer' && <NoFileOpen column={beside} />}
+                                      {v.kind === 'scm' && (
+                                        <ChangesTab taskId={taskId} visible={shown} column={beside} />
+                                      )}
+                                      {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
+                                      {v.kind === 'aside' && <AsideTab view={v} />}
+                                      {v.kind === 'agents' && <AgentsTab view={v} />}
+                                      {v.kind === 'command' && <CommandTab view={v} />}
+                                      {(v.kind === 'review' || v.kind === 'checkout') && (
+                                        <ChangesTab
+                                          taskId={taskId}
+                                          visible={shown}
+                                          target={changesTarget(v)}
+                                          column={beside}
+                                        />
+                                      )}
+                                      {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
+                                      {v.kind === 'screen' && (
+                                        <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
+                                      )}
+                                      {v.kind === 'git' && binding && (
+                                        <GitDetailsView taskId={ownerId} view={v} binding={binding} />
+                                      )}
+                                      {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} inTab />}
+                                      {v.kind === 'artifact' && (
+                                        <PageView
+                                          artifactId={v.artifactId}
+                                          onBack={() => ws.closeView(workspaceId, v.id)}
+                                        />
+                                      )}
+                                      {v.kind === 'conflict' && binding && (
+                                        <ConflictView taskId={ownerId} view={v} binding={binding} />
+                                      )}
+                                    </BorrowedCheckout>
+                                  </ErrorBoundary>
+                                </TabContents>
+                              )}
+                            </div>
+                          )
+                        })}
+                    </div>
                   </div>
-                </ColumnRail>
+                  {narrowPanel && column && drawer.open && (
+                    <div className="absolute inset-0 z-20" aria-hidden onClick={() => openDrawer(false)} />
+                  )}
+                  <ColumnRail
+                    over={narrowPanel}
+                    whole={drawn?.kind === 'explorer'}
+                    beside={besideColumn(drawn)}
+                    shown={columnDrawn}
+                    appear={drawerColumn.props}
+                    onClose={narrowPanel ? () => openDrawer(false) : undefined}
+                  >
+                    <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
+                      {columns.map((entry) => (
+                        <div key={entry.key} className="min-h-0 flex-1 flex-col" style={keptView(entry.shown)}>
+                          <VisitedView visible={visible && entry.shown && columnDrawn}>
+                            <FileColumn
+                              taskId={taskId}
+                              target={entry.target}
+                              shown={drawn}
+                              visible={visible && entry.shown}
+                              onPicked={() => openDrawer(false)}
+                            />
+                          </VisitedView>
+                        </div>
+                      ))}
+                    </div>
+                  </ColumnRail>
+                </div>
               </div>
             </div>
-          </div>,
+          ),
           editorHost,
         )}
       </div>
@@ -965,6 +981,12 @@ function VisitedView({ visible, children }: { visible: boolean; children: ReactN
     if (visible) setVisited(true)
   }, [visible])
   return visible || visited ? children : null
+}
+
+/** A tab's contents, built once its panel and tab strip are on screen, so opening one is answered at once. */
+function TabContents({ visible, children }: { visible: boolean; children: ReactNode }) {
+  const due = useDeferredValue(visible, false)
+  return <VisitedView visible={due}>{children}</VisitedView>
 }
 
 function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSessionInfo) => void }) {
