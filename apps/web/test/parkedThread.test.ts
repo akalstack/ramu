@@ -19,7 +19,9 @@ vi.mock('../src/workspace/workspace', () => ({
 vi.mock('../src/composer/Composer', () => ({
   Composer: ({ placeholder }: { placeholder: string }) => createElement('textarea', { placeholder }),
 }))
-vi.mock('../src/chat/HostNotes', () => ({ HostNotes: () => createElement('div', { 'data-host-notes': '' }) }))
+vi.mock('../src/needs-you/ThreadStateStrip', () => ({
+  UnstartedThreadStrip: ({ task }: { task: { id: string } }) => createElement('div', { 'data-strip': task.id }),
+}))
 vi.mock('../src/chat/AgentControls', () => ({ AgentControls: () => null }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 vi.mock('../src/settings/Usage', () => ({ useUsage: () => [], useAccountUsage: () => [], windowLabel: () => '' }))
@@ -58,7 +60,7 @@ it('opens on the person’s first message as their bubble, saying it sends when 
   expect(html).toContain('Show the delivery ETA')
   expect(html).toContain('Sends when it starts')
   expect(html).toContain('waiting for room')
-  expect(html).toContain('data-host-notes')
+  expect(html).toContain('data-strip="web"')
   expect(html).not.toMatch(/brief/i)
 })
 
@@ -77,7 +79,6 @@ it('draws a first message a chat wrote as an incoming message, waiting after its
   expect(html).toContain('Cancel start')
   // An incoming message has no pencil of its own, so the line under it carries one.
   expect(html).toContain('aria-label="Change message"')
-  expect(html).not.toContain('data-host-notes')
 })
 
 it('shows each queued message by who sent it, marked queued with a way to drop it', () => {

@@ -3,6 +3,7 @@ import { eachLimited, limiter } from '../eachLimited'
 import { FollowedReads, PartialRead } from './partialRead'
 import type {
   PullRequestAnswers,
+  MergeWait,
   PullRequestDraftBatch,
   PullRequestList,
   PullRequestListsPart,
@@ -89,6 +90,7 @@ interface Link {
     | 'checks'
     | 'reviewDecision'
     | 'mergeable'
+    | 'merging'
     | 'openThreads'
     | 'waiting'
     | 'approvedBy'
@@ -180,6 +182,8 @@ export class PullRequestIndex {
   private stopping = false
   /** Supplied by the draft service: drafted replies or reviews waiting per pull request URL. */
   drafts: () => PullRequestDraftBatch[] = () => []
+  /** Supplied by the merge service: whether Ramu itself holds a pull request's merge, or stopped holding it. */
+  heldMerge: (url: string) => MergeWait['state'] | null = () => null
   /** Supplied by the host: whether any app is connected to see the lists. The look after one connects catches up. */
   watched: () => boolean = () => true
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
@@ -392,6 +396,12 @@ export class PullRequestIndex {
         : undefined
     const stage = pullRequestStage(entry.snapshot, { draftsReady, agentWorking })
     const replied = role !== 'reviewer' && stage === 'review-required' ? reviewTurn(entry.snapshot).waitingOn : null
+    const held = entry.snapshot.state === 'open' ? this.heldMerge(entry.url) : null
+    const merging =
+      entry.snapshot.state !== 'open'
+        ? undefined
+        : (entry.snapshot.merging ??
+          (held === 'waiting' ? ('auto' as const) : held === 'failed' ? ('refused' as const) : undefined))
     return {
       repoId: entry.repoId,
       number: entry.number,
@@ -406,6 +416,7 @@ export class PullRequestIndex {
       ...(draftsReady && prepared ? { prepared } : {}),
       ...(role !== 'reviewer' && entry.snapshot.waiting ? { waiting: entry.snapshot.waiting } : {}),
       ...(replied ? { replied } : {}),
+      ...(merging ? { merging } : {}),
     }
   }
 
@@ -437,6 +448,7 @@ export class PullRequestIndex {
       checks: pr.checks ?? previous?.snapshot.checks ?? null,
       reviewDecision: pr.reviewDecision ?? previous?.snapshot.reviewDecision ?? null,
       mergeable: pr.mergeable ?? previous?.snapshot.mergeable ?? 'unknown',
+      ...((pr.merging ?? previous?.snapshot.merging) ? { merging: pr.merging ?? previous?.snapshot.merging } : {}),
       openThreads: pr.openThreads ?? previous?.snapshot.openThreads ?? null,
       // A look that does not say (a watch reads less than the list) keeps what the list last said.
       ...((pr.waiting ?? previous?.snapshot.waiting) ? { waiting: pr.waiting ?? previous?.snapshot.waiting } : {}),
@@ -1413,6 +1425,7 @@ function snapshotOf(pr: PullRequestSummary, previous?: Link['snapshot']): Link['
     checks: pr.checks,
     reviewDecision: pr.reviewDecision,
     mergeable: pr.mergeable,
+    ...(pr.merging ? { merging: pr.merging } : {}),
     openThreads: pr.openThreads,
     role,
     ...(headCommit ? { headCommit } : {}),

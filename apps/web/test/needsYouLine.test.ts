@@ -32,7 +32,6 @@ vi.mock('../src/needs-you/reminderActions', () => ({
 
 const { NeedsYouLine } = await import('../src/needs-you/NeedsYouLine')
 const { cardShows, unsaidReasons } = await import('../src/needs-you/useLineReasons')
-const { dropFailureLine, markFailureSeen, useFailureLine } = await import('../src/needs-you/failureSeen')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -63,13 +62,13 @@ const reminder = {
 
 let host: HTMLElement, root: Root
 const onContinue = vi.fn()
-const show = (reasons: NeedsYouReason[], readOnly = false) =>
+const show = ([reason]: NeedsYouReason[], readOnly = false) =>
   act(() =>
     root.render(
       createElement(
         QueryClientProvider,
         { client: new QueryClient() },
-        createElement(NeedsYouLine, { hostId: 'studio', taskId: 't', reasons, readOnly, onContinue }),
+        createElement(NeedsYouLine, { hostId: 'studio', taskId: 't', reason: reason!, readOnly, onContinue }),
       ),
     ),
   )
@@ -136,22 +135,14 @@ it('takes the one step of every other reason', async () => {
   expect(calls.finishReminder).toHaveBeenCalledOnce()
 })
 
-it('says the most urgent of several with how many more, and goes when they are settled', () => {
-  show([request('approval'), failure, reminder])
-  expect(host.textContent).toContain('the approval')
-  expect(host.textContent).not.toContain('Out of credit')
-  const more = [...host.querySelectorAll('span')].find((span) => span.textContent === '+2 more')!
-  expect(more.title.split('\n')).toHaveLength(2)
-  show([])
-  expect(host.textContent).toBe('')
-})
-
 it('informs a viewer without buttons that act, and keeps long words to one line', () => {
   const long = 'x'.repeat(400)
   show([{ kind: 'failure', sessionId: 's', error: long }], true)
-  expect([...host.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Close'])
-  const text = host.querySelector<HTMLElement>(`[title$="${long}"]`)!
-  expect(text.className).toContain('truncate')
+  // The words open the whole error; nothing closes a failure that still stands.
+  const words = host.querySelector<HTMLButtonElement>('button')!
+  expect(host.querySelectorAll('button')).toHaveLength(1)
+  expect(words.title).toContain(long)
+  expect(words.querySelector('.truncate')?.textContent).toContain(long)
   show([reminder], true)
   expect(host.querySelectorAll('button')).toHaveLength(0)
 })
@@ -183,23 +174,4 @@ it('counts a card as shown only when what fits of it is in view', () => {
   expect(cardShows({ top: 600, bottom: 700 }, room)).toBe(false)
   // Taller than the window: as much as fits is all there is to show.
   expect(cardShows({ top: -100, bottom: 900 }, room)).toBe(true)
-})
-
-it('keeps a failure said after opening it, until it is closed, per host', async () => {
-  const Probe = () => createElement('i', null, `${useFailureLine('studio', 't')}|${useFailureLine('mac', 't')}`)
-  act(() => root.render(createElement(Probe)))
-  expect(host.textContent).toBe('false|false')
-  act(() => markFailureSeen('studio', 't', 10))
-  expect(host.textContent).toBe('true|false')
-  act(() => dropFailureLine('studio', 't'))
-  expect(host.textContent).toBe('false|false')
-  // The same failure opened again was seen already; one after a retry is new.
-  act(() => markFailureSeen('studio', 't', 10))
-  expect(host.textContent).toBe('false|false')
-  act(() => markFailureSeen('studio', 't', 20))
-  expect(host.textContent).toBe('true|false')
-  show([failure])
-  await press('Close')
-  act(() => root.render(createElement(Probe)))
-  expect(host.textContent).toBe('false|false')
 })

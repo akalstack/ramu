@@ -3,7 +3,7 @@ import { Textarea } from '@/components/desktop-input'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
 import { Clock, Gauge, PenLine, X } from '@/icons'
-import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
+import { limitedStartNote, roomAction } from '@ramu/shared/chat/threadStatus'
 import { limitMoves } from '@ramu/shared/chat/startLimit'
 import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import { ownPeak } from '@ramu/shared/providers/routing'
@@ -22,7 +22,8 @@ import { useAppSettings } from '../settings/AppSettings'
 import { useAccountUsage, useUsage, windowLabel } from '../settings/Usage'
 import { useModelSets } from '../models/ModelSets'
 import { AgentControls } from './AgentControls'
-import { HostNotes } from './HostNotes'
+import { ComposerStack } from '../composer/ComposerStack'
+import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { notifyError } from './Notifications'
 import { UserMessage } from '../views/agent/components/UserMessage'
 import { RamuEventRow } from '../views/agent/components/RamuEventRow'
@@ -159,22 +160,24 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
         </div>
       </div>
       <div ref={composerInset} className={`${COMPOSER_OVER_CLASS} pb-4`}>
-        {parked.waiting.kind === 'room' && <HostNotes task={task} readOnly={false} />}
         <StartLimitNote settings={parked.settings} task={task} />
         <div className="mx-auto w-full max-w-[calc(var(--chat-column-width)-20px)] px-1.5 [&_.composer]:w-full">
-          <Composer
-            scopeId={task.id}
-            value={draft}
-            onChange={setDraft}
-            onSubmit={send}
-            disabled={busy}
-            goals={false}
-            placeholder={t('Message this thread. It reads it after the first message when it starts.')}
-            submitLabel="Queue message"
-            controls={
-              <AgentControls settings={parked.settings} onChange={changeSettings} disabled={busy} loginPending />
-            }
-          />
+          <ComposerStack>
+            <UnstartedThreadStrip task={task} />
+            <Composer
+              scopeId={task.id}
+              value={draft}
+              onChange={setDraft}
+              onSubmit={send}
+              disabled={busy}
+              goals={false}
+              placeholder={t('Message this thread. It reads it after the first message when it starts.')}
+              submitLabel="Queue message"
+              controls={
+                <AgentControls settings={parked.settings} onChange={changeSettings} disabled={busy} loginPending />
+              }
+            />
+          </ComposerStack>
         </div>
       </div>
     </div>
@@ -289,6 +292,8 @@ function SendsWhenStarted({
   const stopped = waiting.kind === 'stopped'
   const failure = waiting.kind === 'stopped' ? waiting.reason : undefined
   const unfinished = waiting.kind === 'stopped' ? waiting.after : undefined
+  // What it waits for is said above the message box, where it can be started or opened.
+  const said = !stopped && (!!roomAction(task) || !!task.waitsOn)
   const openable = !!after && ws.tasks.some((entry) => entry.id === after.taskId)
   return (
     <MessageStatus
@@ -345,8 +350,8 @@ function SendsWhenStarted({
       }
     >
       {stopped ? t('Stopped before it started') : t('Sends when it starts')}
-      <span aria-hidden="true"> · </span>
-      {after ? (
+      {!said && <span aria-hidden="true"> · </span>}
+      {said ? null : after ? (
         <>
           {t('after')}{' '}
           {openable ? (

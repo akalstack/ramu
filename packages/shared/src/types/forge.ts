@@ -446,6 +446,11 @@ export interface TaskPullRequest {
   /** The reviewers its author answered and now waits on; absent while something needs the author. */
   replied?: string[]
   /**
+   * It merges by itself: in the service's merge queue, or once its checks pass (`auto`, held by the service or by Ramu).
+   * `refused` once Ramu gave up on a merge it held. Absent otherwise and from older hosts.
+   */
+  merging?: 'queued' | 'auto' | 'refused'
+  /**
    * How many other pull requests this thread links, when more than one. Absent on a thread with one and on older
    * hosts, so an app reads absent as none.
    */
