@@ -9,6 +9,7 @@ vi.mock('../src/ipc', () => ({
   bridge: { on: () => () => {} },
 }))
 import { buildCommands, type ShellControls } from '../src/commands'
+import { PLACE_META } from '../src/workspace/panelPlaces'
 import type { WorkspaceApi } from '../src/workspace/workspace'
 
 const order: string[] = []
@@ -76,4 +77,10 @@ it('offers no Files, search or changes with nothing open, and no reopen with not
 it('names what ⌘N starts where the person is', () => {
   expect(commands({ sidebar: 'routines' })('task.new').title).toBe('New routine')
   expect(commands({ sidebar: 'pulls' })('task.new').title).toBe('New thread')
+})
+
+it('names the panel places by the keys their commands really have', () => {
+  const at = commands({ activeTaskId: 't' })
+  for (const { label, command, keys } of Object.values(PLACE_META))
+    if (command) expect(at(command).keys, label).toBe(keys)
 })

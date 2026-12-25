@@ -41,7 +41,6 @@ import {
 import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 import { NO_PROJECT, type TaskStatus } from '@ramu/shared/types'
 import type {
-  GitStatus,
   Project,
   Repository,
   RepositoryBinding,
@@ -51,8 +50,6 @@ import type {
   WorkspaceUiState,
   WorktreeWorkspace,
 } from '@ramu/shared/types'
-import { queryClient } from '../dataQueries'
-import { repositoryQueryKey } from '../git/repositoryQueryKey'
 import { useHostPreferences } from '../settings/hostPreferences'
 import { bridge, invokerFor } from '../ipc'
 import {
@@ -85,7 +82,6 @@ import {
   composesOnHome,
   effectiveTaskUi,
   effectiveBindings,
-  emptyPanelKind,
   focus,
   activeViewAfterClose,
   nextReturnViewId,
@@ -110,6 +106,7 @@ import {
   workspaceToolOf,
   withToolView,
   withoutUnknownViews,
+  START_VIEW,
   THREADS_VIEW,
   type WorkspaceTool,
 } from './workspaceModel'
@@ -1181,10 +1178,12 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     const viewsOf = (taskId: string) => effectiveUi[taskId]?.views ?? []
     const closeViews = (taskId: string, viewIds: string[]) => {
       const requested = new Set(viewIds)
-      // A chat's Threads tab stays; closing it alone puts the panel away.
-      const targets = viewsOf(taskId).filter((view) => requested.has(view.id) && view.kind !== 'threads')
+      // A chat's Threads tab and the start list stay; closing one alone puts the panel away.
+      const targets = viewsOf(taskId).filter(
+        (view) => requested.has(view.id) && view.kind !== 'threads' && view.kind !== 'start',
+      )
       if (!targets.length) {
-        if (requested.has(THREADS_VIEW.id)) api.hideWorkspace(taskId)
+        if (requested.has(THREADS_VIEW.id) || requested.has(START_VIEW.id)) api.hideWorkspace(taskId)
         return
       }
       const unsaved = targets.filter((view) => dirty[view.id])
@@ -1429,8 +1428,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       },
       consumeSourceNavigation,
       openView(taskId, view) {
-        // Every chat has its Threads tab already.
-        if (view.kind === 'threads') return api.activateView(taskId, THREADS_VIEW.id)
+        // These are there already where they belong.
+        if (view.kind === 'threads' || view.kind === 'start') return api.activateView(taskId, view.kind)
         if (view.kind === 'agent')
           view = {
             ...view,
@@ -1621,20 +1620,15 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           setUi((u) => ({ ...u, hiddenRight: { tool: null, workspace: true } }))
           return
         }
-        // Nothing was recorded (each part was closed on its own): open the workspace.
-        const hidden = ui.hiddenRight ?? { tool: null, workspace: true }
-        const canRestore = viewsOf(taskId).some((view) => view.kind !== 'agent')
+        const tool = ui.hiddenRight?.tool
         setUi((u) => ({ ...u, hiddenRight: undefined }))
         // A tool hidden by an earlier version comes back as its tab.
-        if (hidden.tool) api.setSidebar(hidden.tool)
-        else if (hidden.workspace && canRestore) api.showWorkspace(taskId)
+        if (tool) api.setSidebar(tool)
+        else if (viewsOf(taskId).some((view) => view.kind !== 'agent')) api.showWorkspace(taskId)
         else {
-          const hasChanges = (sharedBindings[taskId] ?? []).some((binding) => {
-            if (binding.setupState !== 'ready' || binding.folderOnly) return false
-            const status = queryClient.getQueryData<GitStatus>(repositoryQueryKey(hostId, 'git.status', binding))
-            return !!status?.entries.length
-          })
-          api.openView(taskId, { kind: emptyPanelKind(hasChanges) })
+          // A project nothing was opened in yet has no saved layout to hold the start list.
+          const owner = workspaceOf(taskId)
+          for (const id of new Set([owner, taskId])) updateTaskUi(id, (state) => focus(state, START_VIEW))
         }
       },
       showWorkspace(taskId) {
