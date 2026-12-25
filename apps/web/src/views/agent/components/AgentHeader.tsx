@@ -1,7 +1,7 @@
 import { rankHosts } from '@ramu/shared/continuation'
 import { effortName, providerName } from '@ramu/shared/providers/providers'
 import { useComputers } from '../../../workspace/computers'
-import { useHostOverviews } from '../../../workspace/hostOverview'
+import { useHostResources } from '../../../workspace/hostOverview'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
@@ -108,9 +108,9 @@ export function AgentHeader({
   const connected = (computers?.computers ?? []).filter(
     (computer) => computer.id !== host.id && computer.status === 'connected',
   )
-  const overviews = useHostOverviews(connected.map((computer) => computer.id))
+  const resources = useHostResources(connected.map((computer) => computer.id))
   const otherHosts = rankHosts(
-    connected.map((computer, index) => ({ ...computer, resources: overviews[index]?.data?.resources })),
+    connected.map((computer, index) => ({ ...computer, resources: resources[index] })),
     latestRequest ?? '',
   )
   const agentLine = settings

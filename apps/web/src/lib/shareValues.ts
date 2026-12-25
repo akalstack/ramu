@@ -17,6 +17,11 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return true
 }
 
+/** For a query read again on a timer: `previous` when the new read says the same, so nothing drawn from it is redrawn. */
+export function shareRead(previous: unknown, next: unknown): unknown {
+  return sameValue(previous, next) ? previous : next
+}
+
 /** `previous` when `next` holds the same items, so whatever was drawn from it is left alone; otherwise `next`. */
 export function shareList<T>(previous: readonly T[] | undefined, next: T[]): T[] {
   return previous && sameValue(previous, next) ? (previous as T[]) : next

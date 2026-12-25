@@ -6,6 +6,7 @@ import type { Project, Task } from '@ramu/shared/types'
 import { ramu } from '../ipc'
 import { useComputers } from './computers'
 import { storeForHost } from '../hostStorage'
+import { sameValue, shareList, shareRead } from '../lib/shareValues'
 import { LAST_OVERVIEW_KEY, readLastOverview } from './lastOverview'
 import { onWorkspaceVisibility, workspaceVisible } from './workspaceLifetime'
 
@@ -57,11 +58,48 @@ queryClient.getQueryCache().subscribe((event) => {
   if (data && !data.errors.length) saveLastOverview(id, data)
 })
 
+/** Whether two reads of a thread say the same, whenever each was made. */
+function sameTask({ snapshotAt: _held, ...held }: Task, { snapshotAt: _incoming, ...incoming }: Task): boolean {
+  return sameValue(held, incoming)
+}
+
+/** The new overview with every part that reads as before kept as it was, and the held one itself when all of it does. */
+export function shareOverview(held: HostOverview | undefined, incoming: HostOverview): HostOverview {
+  if (!held) return incoming
+  const known = new Map(held.tasks.map((task) => [task.id, task]))
+  const tasks = incoming.tasks.map((task) => {
+    const last = known.get(task.id)
+    return last && sameTask(last, task) ? last : task
+  })
+  const next = {
+    ...incoming,
+    tasks: tasks.length === held.tasks.length && tasks.every((task, i) => task === held.tasks[i]) ? held.tasks : tasks,
+    projects: shareList(held.projects, incoming.projects),
+    agents: shareList(held.agents, incoming.agents),
+  }
+  return sameValue(held, next) ? held : next
+}
+
+const isOverview = (value: unknown): value is HostOverview => !!value && typeof value === 'object' && 'tasks' in value
+
+/** Shares the read itself, and what a caller selects from it. */
+const shareReads = (held: unknown, incoming: unknown) =>
+  isOverview(held) && isOverview(incoming) ? shareOverview(held, incoming) : shareRead(held, incoming)
+
 /**
- * Share reads between the sidebar and Needs you. Hidden workspaces do not poll remote computers, and neither does a caller
- * for a host whose store it already shows (`live`): that store follows the host's events instead.
+ * An overview without the figures that differ on every read (memory, processor and load), which only the warnings made
+ * from them matter for here; {@link useHostResources} has them.
  */
-export function useHostOverviews(ids: string[], live: (id: string) => boolean = () => false) {
+export function withoutFigures(overview: HostOverview): HostOverview {
+  if (!overview.resources) return overview
+  const { low, lowDisk, accountEndedAt, accountEndedByCopy, overloaded, cpuCause } = overview.resources
+  return {
+    ...overview,
+    resources: { memory: null, low, lowDisk, accountEndedAt, accountEndedByCopy, overloaded, cpuCause },
+  }
+}
+
+function useOverviews<T>(ids: string[], live: (id: string) => boolean, select: (overview: HostOverview) => T) {
   const state = useComputers()
   const visible = useSyncExternalStore(onWorkspaceVisibility, workspaceVisible)
   const queries = useQueries({
@@ -74,10 +112,31 @@ export function useHostOverviews(ids: string[], live: (id: string) => boolean = 
       enabled: visible && !live(id) && !!state?.computers.some((c) => c.id === id && c.status === 'connected'),
       staleTime: 5000,
       refetchInterval: 15000,
+      select,
+      structuralSharing: shareReads,
+      notifyOnChangeProps: ['data' as const, 'error' as const, 'isPending' as const, 'isLoading' as const],
     })),
   })
-  return ids.map((id, i) => ({ id, ...queries[i]! }))
+  return ids.map((id, i) => {
+    const { data, error, isPending, isLoading, refetch } = queries[i]!
+    return { id, data, error, isPending, isLoading, refetch }
+  })
 }
+
+const nowhere = () => false
+
+/**
+ * Share reads between the sidebar and Needs you. Hidden workspaces do not poll remote computers, and neither does a caller
+ * for a host whose store it already shows (`live`): that store follows the host's events instead. A caller is drawn
+ * again only when what it gets here changes, not each time a read starts, ends the same or grows old.
+ */
+export const useHostOverviews = (ids: string[], live: (id: string) => boolean = nowhere) =>
+  useOverviews(ids, live, withoutFigures)
+
+const resourcesOf = (overview: HostOverview) => overview.resources ?? null
+
+/** What each host has free, from the same reads; drawn again on every one, as its figures move. */
+export const useHostResources = (ids: string[]) => useOverviews(ids, nowhere, resourcesOf).map(({ data }) => data)
 
 /**
  * Keeps a host's last known threads and projects in its cached overview while its store is shown, so Work still lists

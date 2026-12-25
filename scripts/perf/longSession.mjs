@@ -156,6 +156,8 @@ export async function longSession({ page, host, projectId, electronPid, serviceP
   // Opened once and gone through once more: from here on nothing may add up.
   const again = [...(await open(ids))]
   await step('settled')
+  while (again.length < switches / 2) again.push(...(await open(ids)))
+  await step('halfway')
   while (again.length < switches) again.push(...(await open(ids)))
   await step('switched')
 
@@ -198,7 +200,8 @@ export async function longSession({ page, host, projectId, electronPid, serviceP
   // Back where it all began, with nothing changing: what the window still does is work nobody sees.
   await delay(25_000)
   const before = reading(electronPid, servicePid)
-  await delay(15_000)
+  // Long enough to hold a whole round of what repeats (reads on a timer, a garbage collection), not a part of one.
+  await delay(60_000)
   const idle = usageBetween(before, reading(electronPid, servicePid))
   await cdp.detach()
   return {
