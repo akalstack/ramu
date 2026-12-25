@@ -523,7 +523,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'thread reports batch digest together wake parent chat finished follow up notify once',
     options: [...REPORTS_TOGETHER_CHOICES],
   },
-  { section: 'system', title: 'Background service', words: 'daemon login startup running in background' },
+  {
+    section: 'system',
+    title: 'Background service',
+    words: 'daemon login startup running in background agents heavy commands at once',
+  },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
   { section: 'about', title: 'Report a problem', words: 'bug issue feedback github support help' },
   { section: 'about', title: 'Documentation', words: 'docs guide help manual' },
