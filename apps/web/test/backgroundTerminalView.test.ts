@@ -3,6 +3,8 @@ import { TerminalView } from '../src/views/TerminalView'
 
 const control = vi.hoisted(() => ({
   viewer: false,
+  active: false,
+  addons: [] as string[],
   status: 'connected',
   refs: [] as { current: unknown }[],
   cursor: 0,
@@ -63,7 +65,9 @@ vi.mock('@xterm/xterm', () => ({
     cols = 80
     rows = 24
     open() {}
-    loadAddon() {}
+    loadAddon(addon: { name?: string }) {
+      if (addon.name) control.addons.push(addon.name)
+    }
     dispose() {}
     focus() {}
     write(value: string) {
@@ -91,6 +95,10 @@ vi.mock('@xterm/addon-fit', () => ({
 }))
 vi.mock('@xterm/addon-webgl', () => ({
   WebglAddon: class {
+    name = 'webgl'
+    onContextLoss() {
+      return { dispose() {} }
+    }
     dispose() {}
   },
 }))
@@ -143,6 +151,8 @@ const observer = class {
 }
 beforeEach(() => {
   control.viewer = false
+  control.active = false
+  control.addons = []
   control.status = 'connected'
   control.refs = []
   control.cursor = 0
@@ -175,7 +185,7 @@ function RenderTerminal() {
     taskId: 'task',
     repoId: null,
     label: 'Background command',
-    active: false,
+    active: control.active,
     viewId: 'view',
     backgroundId: 'command',
     onExit: control.onExit,
@@ -332,4 +342,25 @@ it('links printed addresses at once and paths only once the host finds them, and
   control.created.linkHandler!.activate({}, 'ssh://example.com')
   expect(control.openFile).toHaveBeenLastCalledWith('/Users/me/My Notes.md')
   expect(open).toHaveBeenCalledTimes(1)
+})
+
+it('starts the GPU after the terminal is open, and not for one closed before that', async () => {
+  control.active = true
+  control.invoke.mockImplementation(async (method: string) => {
+    if (method === 'term.list') return []
+    if (method === 'term.snapshot') return { output: '', cursor: 0, exited: true }
+    throw new Error(`Unexpected ${method}`)
+  })
+  const opened = mount()
+  expect(control.addons).toEqual([])
+  await opened
+  expect(control.addons).toEqual(['webgl'])
+
+  for (const cleanup of control.cleanups.splice(0).reverse()) cleanup()
+  control.refs = []
+  control.effects = []
+  const closed = mount()
+  for (const cleanup of control.cleanups.splice(0).reverse()) cleanup()
+  await closed
+  expect(control.addons).toEqual(['webgl'])
 })

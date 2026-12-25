@@ -500,24 +500,29 @@ export function TerminalView({
     if (!active || !term || renderer.current) return
     // Attach before the shell's first output. Delaying this lets the DOM
     // renderer measure every prompt glyph before it is replaced by WebGL.
+    // Its own task, as starting the GPU in the one that opens the terminal held the window up; no output comes sooner.
     // Keep the GPU context when hiding/docking; dispose only on teardown/loss.
-    const addon = new WebglAddon()
-    const loss = addon.onContextLoss(() => {
-      addon.dispose()
-      loss.dispose()
-      if (renderer.current === addon) {
-        renderer.current = null
-        rendererLoss.current = null
+    const start = setTimeout(() => {
+      if (terminal.current !== term) return
+      const addon = new WebglAddon()
+      const loss = addon.onContextLoss(() => {
+        addon.dispose()
+        loss.dispose()
+        if (renderer.current === addon) {
+          renderer.current = null
+          rendererLoss.current = null
+        }
+      })
+      try {
+        term.loadAddon(addon)
+        renderer.current = addon
+        rendererLoss.current = loss
+      } catch {
+        loss.dispose()
+        addon.dispose() // GPU unavailable: retain the working DOM renderer.
       }
     })
-    try {
-      term.loadAddon(addon)
-      renderer.current = addon
-      rendererLoss.current = loss
-    } catch {
-      loss.dispose()
-      addon.dispose() // GPU unavailable: retain the working DOM renderer.
-    }
+    return () => clearTimeout(start)
   }, [active, taskId, repoId, initialCommand, backgroundId, executionHost])
 
   useEffect(() => {
