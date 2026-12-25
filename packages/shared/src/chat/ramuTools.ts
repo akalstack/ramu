@@ -240,6 +240,12 @@ const GENERIC_WRAPPER_NAMES = new Set([
 const GENERIC_MCP_TITLE =
   /^(?:(?:Running|Run)\s+)?(?:MCP\s+Tool\s+[\w.-]+|call_mcp_tool|mcp_call|invoke_mcp_tool|tool_invoke)\??$/i
 
+const namesOneOf = (keys: readonly string[]) => new RegExp(`"(?:${keys.join('|')})"\\s*:`)
+const NAMES_SERVER = namesOneOf(SERVER_KEYS)
+const NAMES_TOOL = namesOneOf(TOOL_KEYS)
+/** Whether arguments can be an envelope at all. A look at the text, as most calls are none and can carry a whole file. */
+const mayWrap = (args: string | undefined): boolean => !!args && NAMES_SERVER.test(args) && NAMES_TOOL.test(args)
+
 const pickField = (obj: Record<string, unknown>, keys: readonly string[]): unknown => {
   for (const key of keys) if (Object.hasOwn(obj, key) && obj[key] !== undefined) return obj[key]
   return undefined
@@ -279,6 +285,11 @@ function directRamuName(tool: Pick<CallSource, 'name' | 'summary'>): string | un
  * is not wrapped.
  */
 export function unwrapMcpCall(tool: CallSource): UnwrappedMcpCall | null {
+  const direct = directRamuName(tool)
+  const bareInvoke = !direct && tool.name === 'tool_invoke'
+  const invokes = direct === 'tool_invoke' || bareInvoke
+  // Every view of a transcript asks this of every call in it, several times over.
+  if (!invokes && !mayWrap(tool.input) && !mayWrap(tool.summary)) return null
   const raw = record(parse(tool.input) ?? (tool.summary.startsWith('{') ? parse(tool.summary) : undefined))
   const server = text(pickField(raw, SERVER_KEYS))
   const wrappedTool = text(pickField(raw, TOOL_KEYS))
@@ -311,9 +322,7 @@ export function unwrapMcpCall(tool: CallSource): UnwrappedMcpCall | null {
     }
   }
 
-  const direct = directRamuName(tool)
-  const bareInvoke = !direct && tool.name === 'tool_invoke'
-  if (direct === 'tool_invoke' || bareInvoke) {
+  if (invokes) {
     const invoked = text(pickField(raw, ['name', 'Name', ...TOOL_KEYS]))
     if (invoked && invoked !== 'tool_invoke' && (!bareInvoke || KNOWN.has(invoked))) {
       const targetArgs = parseRecord(pickField(raw, ARGS_KEYS))

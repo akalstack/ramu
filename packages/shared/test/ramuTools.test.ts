@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   describeRamuTool as describeRow,
   isGoalRamuTool,
@@ -642,5 +642,23 @@ describe('MCP proxy and tool_invoke unwrapping', () => {
     }
     expect(unwrapMcpCall(normal)).toBeNull()
     expect(normalizeToolUse(normal)).toBe(normal)
+  })
+
+  it('reads the arguments of a call only when they can hold another call', () => {
+    const parse = vi.spyOn(JSON, 'parse')
+    const edit = {
+      name: 'Edit',
+      summary: 'src/a.ts',
+      input: JSON.stringify({ file_path: 'src/a.ts', new_string: 'const config = { "server": 1, "tool": 2 }' }),
+    }
+    expect(normalizeToolUse(edit)).toBe(edit)
+    expect(ramuTool(edit)).toBeNull()
+    expect(ramuTool({ name: 'Bash', summary: 'ls', input: 'ls -la' })).toBeNull()
+    expect(parse).not.toHaveBeenCalled()
+    parse.mockRestore()
+
+    // An envelope that came only as the summary, spaced as a person would write it.
+    const spaced = '{ "server" : "ramu", "tool" : "set_goal", "arguments" : { "objective": "Ship" } }'
+    expect(ramuTool({ name: 'other', summary: spaced })).toEqual({ name: 'set_goal', args: { objective: 'Ship' } })
   })
 })
