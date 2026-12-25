@@ -54,6 +54,8 @@ import {
   Image,
   MessageSquareShare,
   Check,
+  ChevronDown,
+  ChevronRight,
   RotateCcw,
   FolderGit2,
   MessageCircleDashed,
@@ -318,6 +320,8 @@ export function useChatCommands(chat: Chat) {
   }
 }
 
+type StartedFold = { count: number; open: boolean; onToggle: () => void }
+
 /** The phone's drawing of each icon the shared menu names, in the sheet and (as SF Symbols) in the iOS header menu. */
 const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   select: ListChecks,
@@ -340,6 +344,8 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   close: X,
   problem: CircleAlert,
   delete: Trash2,
+  'show-started': ChevronRight,
+  'hide-started': ChevronDown,
 }
 const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   select: 'checklist',
@@ -362,6 +368,8 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   close: 'xmark',
   problem: 'exclamationmark.bubble',
   delete: 'trash',
+  'show-started': 'chevron.right',
+  'hide-started': 'chevron.down',
 }
 
 export interface ChatMenuItem {
@@ -386,6 +394,7 @@ export function useChatMenu(
     onRename,
     onFollow,
     onChangeModel,
+    started,
     onGone,
   }: {
     /** Closes the surface the menu opened from, before an action runs. */
@@ -395,6 +404,8 @@ export function useChatMenu(
     onRename: () => void
     onFollow: () => void
     onChangeModel?: () => void
+    /** The threads listed under the row, which the menu folds and unfolds. */
+    started?: StartedFold
     /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
     onGone?: () => void
   },
@@ -457,6 +468,10 @@ export function useChatMenu(
         () => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null),
         'pin',
       ),
+    'toggle-started': () => {
+      close()
+      started?.onToggle()
+    },
     'copy-link': () => {
       close()
       void copyText(threadChipSource(chat.title, chat.taskId))
@@ -538,6 +553,7 @@ export function useChatMenu(
     stoppable,
     startedRunning,
     changeModel: online && !!onChangeModel,
+    ...(started ? { started } : {}),
   })
   // A thread still waiting to reach its host has no id there for a link to name.
   const offered = (item: { action: ThreadAction }) => item.action !== 'copy-link' || !!chat.taskId
@@ -565,6 +581,7 @@ export function ChatActionsSheet({
   changeModel = false,
   extras = [],
   onSelect,
+  started,
   onGone,
 }: {
   chat: Chat
@@ -579,6 +596,8 @@ export function ChatActionsSheet({
   extras?: Extra[]
   /** Selects the row, where the sheet opens from a list: Select leads the menu. */
   onSelect?: () => void
+  /** The threads listed under the row, where the sheet opens from a list that shows them. */
+  started?: StartedFold
   /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
   onGone?: () => void
 }) {
@@ -641,6 +660,7 @@ export function ChatActionsSheet({
   const menu = useChatMenu(chat, {
     close: onClose,
     ...(onSelect ? { onSelect } : {}),
+    ...(started ? { started } : {}),
     onRename: () => setRenaming(true),
     onFollow: () => {
       onClose()

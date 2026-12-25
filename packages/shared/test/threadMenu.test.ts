@@ -78,6 +78,15 @@ describe('the one chat and thread menu', () => {
     expect(flat).not.toContain('Mark done')
   })
 
+  it('folds and unfolds the threads listed under a row, also for a viewer and once archived', () => {
+    const fold = (own: Parameters<typeof threadMenuFacts>[0], viewOnly: boolean, open: boolean) =>
+      labels(threadMenuFacts(own, { viewOnly, started: { count: 3, open } })).flat()
+    expect(fold(chat, false, true)).toContain('Hide {0} threads it started')
+    expect(fold(chat, true, false)).toContain('Show {0} threads it started')
+    expect(fold({ ...chat, status: 'archived' }, false, true)).toContain('Hide {0} threads it started')
+    expect(labels(threadMenuFacts(chat, owner)).flat().join()).not.toContain('threads it started')
+  })
+
   it('adds the desktop’s workspace actions and the list’s Select where they apply', () => {
     expect(labels(threadMenuFacts(task({}), { viewOnly: false, list: true, workspace: true, tabOpen: true }))).toEqual([
       ['Select'],

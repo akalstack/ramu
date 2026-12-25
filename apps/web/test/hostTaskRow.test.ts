@@ -17,7 +17,8 @@ const state = vi.hoisted(() => ({
   select: vi.fn(),
   host: { id: 'remote', status: 'connected' as string },
   store: null as Record<string, unknown> | null,
-  menu: [] as { key?: string; disabled?: boolean }[],
+  menu: [] as { key?: string; disabled?: boolean; onSelect?: () => void }[],
+  contextMenu: () => {},
   waiting: null as { count: number; attention: boolean } | null,
   renaming: false,
 }))
@@ -67,7 +68,7 @@ vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettin
 vi.mock('../src/Menu', () => ({
   useContextMenu: (_name: string, items: () => typeof state.menu) => {
     state.menu = items()
-    return {}
+    return { onContextMenu: state.contextMenu }
   },
   Dialog: () => null,
 }))
@@ -396,7 +397,7 @@ it('names no host for a thread on this computer, and the other host for one else
   expect(renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))).toContain('ramu · MacBook')
 })
 
-it('says on a chat’s row how its threads stand, each count in its colour, with a quiet chevron', () => {
+it('says on a chat’s row how its threads stand, each count in its colour, with nothing to press beside it', () => {
   const chat: Task = { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
   state.computers = { computers: [{ id: state.host.id, name: 'mac-mini' }] }
   const html = renderToStaticMarkup(
@@ -408,14 +409,13 @@ it('says on a chat’s row how its threads stand, each count in its colour, with
         { kind: 'working', text: '{0} working', values: { 0: 4 } },
         { kind: 'needs-you', text: '1 needs you', values: {} },
       ],
-      subthreads: { count: 5, open: true, onToggle: () => {}, attention: true },
+      subthreads: { count: 5, open: true, onToggle: () => {} },
     }),
   )
   expect(html).toMatch(
     /task-place.*mac-mini.*task-summary.*text-\(--run\)[^>]*>\{0\} working<.*·.*text-need[^>]*>1 needs you</,
   )
-  expect(html).toContain('aria-label="Hide {0} threads it started · A thread needs you"')
-  expect(html).not.toMatch(/aria-expanded="true"[^>]*>[^<]*<svg[^>]*>.*?<\/svg>5/)
+  expect(html).not.toContain('threads it started')
 })
 
 it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {
@@ -669,15 +669,50 @@ it.each([
   if (detail) expect(html).toContain('task-detail')
 })
 
-it('folds a chat’s threads with an arrow that has no fill of its own', () => {
-  const subthreads = { count: 3, open: true, onToggle: vi.fn(), current: true }
-  const html = renderToStaticMarkup(TaskRow({ task, wide: true, subthreads }))
-  const arrow = html.match(/<button[^>]*Hide \{0\} threads it started[^>]*>/)![0]
-  expect(arrow).toContain('aria-expanded:bg-transparent')
-  expect(arrow).not.toContain('row-selected')
+it('carries no button beside its status, whatever the thread waits for: the row is one thing to click', () => {
+  const asking = {
+    ...task,
+    status: 'needs-input',
+    inputSummary: {
+      count: 1,
+      approvals: 1,
+      connectors: 0,
+      requests: [{ sessionId: 's', requestId: 'r', kind: 'approval', title: 'Run pnpm test' }],
+    },
+  } as Task
+  const queued = { ...task, hold: { kind: 'room', next: false } } as unknown as Task
+  const paused = { ...task, goalState: { status: 'paused', sessionId: 's' } } as unknown as Task
+  for (const own of [asking, queued, paused]) {
+    const html = renderToStaticMarkup(
+      TaskRow({ task: own, wide: true, subthreads: { count: 3, open: true, onToggle: vi.fn() } }),
+    )
+    const labels = [...html.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
+    expect(labels).toEqual(['Thread actions', 'Pin thread', 'Mark thread done'])
+  }
 })
 
-it('lets go of the focus after a mouse click on the arrow, and keeps it after a key press', () => {
+it('folds the threads under it from its menu, and says on the row whether they show', () => {
+  const onToggle = vi.fn()
+  const draw = (open: boolean) =>
+    elements(TaskRow({ task, wide: true, subthreads: { count: 3, open, onToggle } })).find(
+      (node) => node.props.role === 'button',
+    )!
+  expect(draw(true).props['aria-expanded']).toBe(true)
+  expect(state.menu.find((entry) => entry.key === 'toggle-started')).toBeDefined()
+  expect(draw(false).props['aria-expanded']).toBe(false)
+  state.menu.find((entry) => entry.key === 'toggle-started')!.onSelect!()
+  expect(onToggle).toHaveBeenCalledOnce()
+})
+
+it('still folds them while its host cannot be reached, with nothing that needs the host', () => {
+  state.host = { id: 'remote', status: 'offline' }
+  const tree = TaskRow({ task, subthreads: { count: 3, open: true, onToggle: vi.fn() } })
+  expect(state.menu.map((entry) => entry.key)).toEqual(['toggle-started'])
+  expect(elements(tree).find((node) => node.props['aria-label'] === 'Thread actions')!.props.disabled).toBe(false)
+  expect(elements(tree).find((node) => node.props.role === 'button')!.props.onContextMenu).toBe(state.contextMenu)
+})
+
+it('lets go of the focus after a mouse click, and keeps it after a key press', () => {
   const blur = vi.fn()
   const click = (detail: number) => releasePointerFocus({ detail, currentTarget: { blur } } as never)
   click(0)

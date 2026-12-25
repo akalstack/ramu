@@ -145,7 +145,7 @@ export function inIdentityView(identity: string | undefined, only: string | null
 }
 
 /** What a chat's row says of the threads under it: how many, whether they show and how they stand. */
-export type ChatRowThreads = Pick<ChatThreadsUnder<unknown>, 'count' | 'open' | 'attention' | 'counts'>
+export type ChatRowThreads = Pick<ChatThreadsUnder<unknown>, 'count' | 'open' | 'counts'>
 
 /** One row of the Chats section that leads the Threads tab. */
 export type ChatsRow<T> =
@@ -309,7 +309,6 @@ export function chatsRows<
               threads: {
                 count: under.count,
                 open: under.open,
-                attention: under.attention,
                 counts: under.counts,
               },
             }

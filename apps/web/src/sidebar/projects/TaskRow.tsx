@@ -27,7 +27,6 @@ import {
   Archive,
   ArchiveRestore,
   Check,
-  ChevronRight,
   Clock,
   Ellipsis,
   GitBranch,
@@ -35,7 +34,6 @@ import {
   MessagesSquare,
   Pin,
   PinOff,
-  Play,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -47,13 +45,11 @@ import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/typ
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
-import { errorText } from '../../workspace/TaskPane'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
-import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
+import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
-import { releasePointerFocus } from '../../lib/pointerFocus'
 import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
@@ -64,18 +60,11 @@ import { runThreadAction } from '../../workspace/threadActions'
 import { useThreadMenu } from '../../workspace/threadMenu'
 import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
-import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
+import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
 import { ProjectIcon } from '../../components/project-icon'
-import {
-  roomAction,
-  roomActionLabel,
-  statusKind,
-  threadStatus,
-  type ThreadStatus,
-} from '@ramu/shared/chat/threadStatus'
-import { goalResumable, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -126,8 +115,8 @@ export function TaskRow({
   depth?: number
   /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
   hideAgents?: boolean
-  /** The threads this one started, listed under it, and whether they are showing. */
-  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean; current?: boolean }
+  /** The threads this one started, listed under it, and whether they are showing; the row's menu folds them. */
+  subthreads?: { count: number; open: boolean; onToggle: () => void }
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
   /**
@@ -205,7 +194,6 @@ export function TaskRow({
   const picked = useThreadSelection()
   const selectable = !!bulk && onScreen && !unavailable
   const selected = selectable && picked.has(task.id)
-  const refresh = () => store()?.refresh() ?? Promise.resolve()
   const open = () => {
     if (chat && openable) chat.open()
     else if (chat) return
@@ -232,7 +220,6 @@ export function TaskRow({
   const sharedWorktree = useRowSelect(
     (ws) => !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId),
   )
-  const [error, setError] = useState<string | null>(null)
   const shownActive = useRowSelect((ws) => onScreen && ws?.ui.activeTaskId === task.id && !ws.composing)
   // Marked as chosen from the click on, while the thread itself is still being drawn (lib/selection.ts).
   const rowKey = `thread:${host.id}:${task.id}`
@@ -319,26 +306,10 @@ export function TaskRow({
   )
   const { viewOnly, canWrite } = useHostWriteAccess()
 
-  const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
-    if (!canWrite()) return false
-    setError(null)
-    try {
-      await animateThreadListChange(async () => {
-        if (!canWrite()) return
-        await fn()
-        await refresh()
-      })
-      return true
-    } catch (e) {
-      setError(errorText(e))
-      return false
-    }
-  }
   /** A quick action: the row changes at once and the host confirms after; a refusal puts it back with a toast. */
   const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string): Promise<boolean> => {
     const ws = store()
     if (!canWrite() || !ws) return Promise.resolve(false)
-    setError(null)
     return animateThreadListChange(() => runThreadAction(ws, task.id, patch, call, `${task.id}:${kind}`))
   }
   const menu = useThreadMenu({
@@ -350,6 +321,7 @@ export function TaskRow({
     ...(selectable ? { onSelectRow: () => threadSelection.toggle(task.id) } : {}),
     onOpen: open,
     tabOpen,
+    subthreads,
     sharedWorktree,
     hostName: computer?.name,
   })
@@ -421,19 +393,22 @@ export function TaskRow({
         },
       ]
     : []
-  const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
+  // A row that cannot act on its host still folds the threads listed under it, which is this device's own choice.
+  const menuOpens = !unavailable || !!subthreads
+  const rowEntries =
+    unavailable && subthreads ? () => menu.entries().filter((entry) => entry.key === 'toggle-started') : menu.entries
+  const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : rowEntries)
 
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu)
   const status = threadStatus(task, unread, task.goalState)
-  const goalSession = task.goalState?.sessionId
   const actionButtons = (
     <>
       <Button
         variant="ghost"
         size="icon-xs"
         className={ICON_BUTTON_CLASS}
-        disabled={unavailable}
+        disabled={!menuOpens}
         aria-haspopup="menu"
         aria-expanded={!!contextMenu.menu}
         aria-label={isConversation(task) ? t('Chat actions') : t('Thread actions')}
@@ -445,38 +420,6 @@ export function TaskRow({
       >
         <Ellipsis size={14} />
       </Button>
-      {roomAction(task) && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          disabled={unavailable}
-          aria-label={t(roomActionLabel(roomAction(task)!))}
-          title={t('Starts it now, even though this host is busy.')}
-          onClick={(e) => {
-            e.stopPropagation()
-            void run(() => host.invoke('threads.startNow', task.id))
-          }}
-        >
-          <Play size={14} />
-        </Button>
-      )}
-      {!viewOnly && goalSession && goalResumable(threadLifecycle(task, task.goalState)) && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          disabled={unavailable}
-          aria-label={t('Resume goal')}
-          title={t('Resume goal')}
-          onClick={(e) => {
-            e.stopPropagation()
-            void run(() => host.invoke('agent.goal.control', goalSession, 'resume'))
-          }}
-        >
-          <Play size={14} />
-        </Button>
-      )}
       {!archived && (
         <Button
           variant="ghost"
@@ -646,7 +589,6 @@ export function TaskRow({
               {pullMark && <span className="flex flex-none self-center">{pullMark}</span>}
               {time}
               <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
-                <NeedsYouAction task={task} disabled={unavailable} />
                 {providerMark}
                 {actionButtons}
               </span>
@@ -675,7 +617,6 @@ export function TaskRow({
               <>
                 {end}
                 <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
-                  <NeedsYouAction task={task} disabled={unavailable} />
                   {providerMark}
                   {actionButtons}
                 </span>
@@ -725,10 +666,7 @@ export function TaskRow({
                 </span>
               )}
               {summary && <StatusLine parts={summary} />}
-              <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
-                {subthreads && <SubthreadsToggle {...subthreads} />}
-                {markers}
-              </span>
+              <span className="task-marks flex flex-none items-center gap-1 empty:hidden">{markers}</span>
             </span>
           </span>
         </span>
@@ -748,7 +686,8 @@ export function TaskRow({
           data-task-row=""
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
-          onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
+          aria-expanded={subthreads?.open}
+          onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
           className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:opacity-100 [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active:hover]:bg-transparent [&.active]:[box-shadow:none] isolate [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
@@ -772,7 +711,7 @@ export function TaskRow({
             if (!unavailable && canWrite()) setRenaming(true)
           }}
           onKeyDown={(e) => {
-            if (!unavailable) contextMenu.onKeyDown(e)
+            if (menuOpens) contextMenu.onKeyDown(e)
             if (openable && e.key === 'Enter' && !renaming) open()
           }}
         >
@@ -837,13 +776,11 @@ export function TaskRow({
                       )}
                       {!request && branch && <BranchFact branch={branch} worktree={task.mode === 'worktree'} />}
                     </span>
-                    {subthreads && <SubthreadsToggle {...subthreads} />}
                     {markers}
                     {!renaming && agents}
                   </span>
                 )}
               </span>
-              {!chat && !renaming && <NeedsYouAction task={task} disabled={unavailable} />}
             </>
           )}
         </HoverCardTrigger>
@@ -860,7 +797,6 @@ export function TaskRow({
         />
       </HoverCard>
       {contextMenu.menu}
-      {error && <div className={ROW_ERROR_CLASS}>{error}</div>}
       {menu.dialogs}
     </>
   )
@@ -897,48 +833,6 @@ const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | unde
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
 const INDENT_PX = 14
 const MAX_INDENT = 3
-
-/**
- * Shows or hides the threads a thread started, listed under it, like a folder's disclosure: a quiet chevron, since the
- * row's status line already counts them. Its name says how many and whether one needs the person.
- */
-function SubthreadsToggle({
-  count,
-  open,
-  onToggle,
-  attention = false,
-  current = false,
-}: {
-  count: number
-  open: boolean
-  onToggle: () => void
-  attention?: boolean
-  /** Closed with the thread on screen among them. */
-  current?: boolean
-}) {
-  useLanguage()
-  const label = open ? t('Hide {0} threads it started', { 0: count }) : t('Show {0} threads it started', { 0: count })
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      // Open or closed, only the chevron turns: the open state takes no fill of its own.
-      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground hover:aria-expanded:bg-hover hover:aria-expanded:text-foreground aria-[current=true]:text-foreground focus-visible:ring-2 focus-visible:ring-inset"
-      aria-expanded={open}
-      aria-current={current || undefined}
-      aria-label={attention ? `${label} · ${t('A thread needs you')}` : label}
-      title={label}
-      onClick={(e) => {
-        e.stopPropagation()
-        releasePointerFocus(e)
-        onToggle()
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
-    >
-      <ChevronRight size={11} aria-hidden className={`transition-transform${open ? ' rotate-90' : ''}`} />
-    </Button>
-  )
-}
 
 /**
  * The state word at the end of a thread row's second line, coloured when the thread needs the person, failed or works,
