@@ -294,3 +294,56 @@ it('deletes old media, app files and earlier runtimes only past the age the pers
   // What a thread still shows, other files and the newest runtime stay.
   expect([inUse, document, runtimes[1]!].every((path) => existsSync(path))).toBe(true)
 })
+
+it('checks each item again before removing it, so figures minutes old remove nothing that changed since', async () => {
+  const tree = async (name: string) => {
+    const cwd = await addTree(name)
+    mkdirSync(join(cwd, 'dist'), { recursive: true })
+    writeFileSync(join(cwd, 'dist', 'app.js'), 'built')
+    return cwd
+  }
+  const names = ['busy', 'pinned', 'reopened', 'dirty', 'ahead', 'quiet']
+  const cwds: Record<string, string> = {}
+  for (const name of names) cwds[name] = await tree(name)
+  threads = names.map((name) => thread(name, cwds[name]!, name === 'ahead' ? { archived: false } : {}))
+  const storage = service()
+  await storage.measure()
+  const snapshot = await storage.snapshot()
+  expect(snapshot.checksOnFree).toBe(true)
+  expect(storage.item('worktree:ahead')?.thread).toBe('landed')
+
+  // Everything below happens after the person's list was made.
+  const change = (name: string, over: Partial<StorageThread>) =>
+    (threads = threads.map((entry) => (entry.taskId === name ? { ...entry, ...over } : entry)))
+  change('busy', { busy: true })
+  change('pinned', { pinned: true })
+  change('reopened', { archived: false })
+  writeFileSync(join(cwds.dirty!, 'draft.md'), 'not committed\n')
+  await commit(cwds.ahead!, 'next.md', 'not on the remote\n')
+  await git(cwds.reopened!, ['checkout', '-q', '-b', 'more'])
+  await commit(cwds.reopened!, 'more.md', 'pushed, not merged\n')
+  await git(cwds.reopened!, ['push', '-q', 'origin', 'more'])
+
+  const cache = (name: string) => `cache:${join(cwds[name]!, 'dist')}`
+  const ids = [
+    'worktree:busy',
+    cache('busy'),
+    'worktree:pinned',
+    cache('pinned'),
+    'worktree:reopened',
+    'worktree:dirty',
+    'worktree:ahead',
+    cache('quiet'),
+  ]
+  const result = await storage.free(ids, [], ids)
+  expect(result.removed.map((entry) => entry.id)).toEqual([cache('quiet')])
+  expect(result.skipped).toHaveLength(ids.length - 1)
+  expect(result.freedBytes).toBe(result.removed[0]!.bytes)
+  for (const name of names.filter((name) => name !== 'quiet')) expect(existsSync(join(cwds[name]!, 'dist'))).toBe(true)
+  expect(released).toEqual([])
+
+  // Gone since the list was made: nothing is counted as freed for it.
+  await storage.settled()
+  rmSync(join(cwds.ahead!, 'dist'), { recursive: true })
+  expect((await storage.free([cache('ahead')], [], [cache('ahead')])).freedBytes).toBe(0)
+})

@@ -92,6 +92,11 @@ export interface StorageSnapshot {
   measuredAt: number
   /** A measurement is under way; the figures are the previous one's. */
   measuring: boolean
+  /**
+   * The host takes `asSafe` in `storage.free` and keeps what stopped being safe, so these figures can be offered while
+   * newer ones are measured. Absent from older hosts.
+   */
+  checksOnFree?: boolean
 }
 
 /** What the host reports with its memory reading while its disk is low, for Needs you. */
@@ -395,6 +400,29 @@ export interface StorageFreeResult {
   freedBytes: number
   removed: { id: string; label: string; bytes: number; undo: StorageUndo; keptAt?: string }[]
   skipped: { id: string; label: string; reason: string }[]
+}
+
+/**
+ * The items in the order the person already sees them, new ones after, so newer figures for an open list move no row
+ * from under their pointer or finger.
+ */
+export function keepOrder(order: readonly string[], items: readonly StorageItem[]): StorageItem[] {
+  const rank = new Map(order.map((id, index) => [id, index]))
+  return [...items].sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+}
+
+/** What a Free up space run did: what the host freed, and what it left and why. `say` translates. */
+export function freedSummary(
+  result: StorageFreeResult,
+  say: (text: string, values?: Record<string, string | number>) => string,
+): string {
+  const freed = say('Freed {0}', { 0: memorySize(result.freedBytes) })
+  if (!result.skipped.length) return freed
+  const left = result.skipped
+    .slice(0, 2)
+    .map((entry) => `${entry.label} (${say(entry.reason)})`)
+    .join(', ')
+  return `${freed} · ${say('{0} left as they were: {1}', { 0: result.skipped.length, 1: left })}`
 }
 
 /** The Needs you line under "disk almost full". Copy to translate where it is shown. */

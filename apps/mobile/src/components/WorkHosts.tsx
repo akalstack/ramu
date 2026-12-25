@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { memorySize } from '@ramu/shared/resources'
 import {
+  freedSummary,
   preselected,
   selectedBytes,
   scratchpadItemName,
@@ -17,13 +18,16 @@ import { font, space, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
 import { Button, Sheet, T } from './ui'
 import { Spinner } from './Spinner'
-import { safeToFree } from '../runtime/storageFree'
+import { safeToFree, showable, watchStorage } from '../runtime/storageFree'
+import { unknownCall } from '../runtime/mediaCopy'
 
 /** Hosts reads its disk less often than the Resources sheet, since the tab can stay open all day. */
 const POLL_MS = 15_000
 
+type Say = ReturnType<typeof useSay>
+
 /** Removing cannot be taken back, so it asks once with how much goes. */
-function confirmFree(say: ReturnType<typeof useSay>, bytes: number, onConfirm: () => void) {
+function confirmFree(say: Say, bytes: number, onConfirm: () => void) {
   Alert.alert(
     say('Free up space'),
     say('Removes {0} that Ramu can make again or no longer needs. Work that is not pushed stays.', {
@@ -36,17 +40,26 @@ function confirmFree(say: ReturnType<typeof useSay>, bytes: number, onConfirm: (
   )
 }
 
+/** Removes the offered items on the host, which keeps any that stopped being safe, and says what it did. */
+function useFree(hostId: string) {
+  const say = useSay()
+  const store = useStore()
+  return (ids: string[], checksOnFree: boolean) =>
+    store
+      // An older host takes no third argument; its figures were measured just now.
+      .invoke(hostId, 'storage.free', ids, [], ...(checksOnFree ? ([ids] as const) : ([] as const)))
+      .then((result) => showToast(freedSummary(result, say)), failed)
+}
+
 /** Settings → Cleanup's Clean up now: the same preview as Free up space, on the page's host. */
 export function CleanUpNow({ hostId, disabled }: { hostId: string; disabled?: boolean }) {
   const say = useSay()
-  const store = useStore()
+  const remove = useFree(hostId)
   const [open, setOpen] = useState(false)
-  const free = (ids: string[], bytes: number) =>
+  const free = (ids: string[], bytes: number, checksOnFree: boolean) =>
     confirmFree(say, bytes, () => {
       setOpen(false)
-      void store
-        .invoke(hostId, 'storage.free', ids, [])
-        .then(() => showToast(say('Freed {0}', { 0: memorySize(bytes) })), failed)
+      void remove(ids, checksOnFree)
     })
   return (
     <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
@@ -98,8 +111,8 @@ export function HostStorage({
   const { c } = useTheme()
   const [data, setData] = useState<StorageSnapshot | null>(null)
   const [freeing, setFreeing] = useState(false)
-  // Free up space measures again first, so what it offers to remove is what is on the disk now.
   const [sizing, setSizing] = useState(false)
+  const remove = useFree(hostId)
   const [round, setRound] = useState(0)
   useEffect(() => {
     let live = true
@@ -121,14 +134,14 @@ export function HostStorage({
   const ramu = Math.min(data.ramuBytes, used)
   const safe = preselected(data.items)
   const safeBytes = selectedBytes(data.items, safe)
-  const free = (ids: string[], bytes: number) =>
+  const free = (ids: string[], bytes: number, checksOnFree: boolean) =>
     confirmFree(say, bytes, () => {
       setSizing(false)
       setFreeing(true)
-      void store
-        .invoke(hostId, 'storage.free', ids, [])
-        .then(() => setRound((value) => value + 1), failed)
-        .finally(() => setFreeing(false))
+      void remove(ids, checksOnFree).finally(() => {
+        setFreeing(false)
+        setRound((value) => value + 1)
+      })
     })
   return (
     <View style={{ gap: space.s }}>
@@ -177,39 +190,63 @@ export function HostStorage({
         </View>
       ) : null}
       <Sheet open={sizing} onClose={() => setSizing(false)} title={say('Free up space')}>
-        {sizing ? <FreeSpace hostId={hostId} onFree={free} /> : null}
+        {sizing ? <FreeSpace hostId={hostId} held={data} onFree={free} /> : null}
       </Sheet>
     </View>
   )
 }
 
 /**
- * Free up space's sheet: measures the host again, then lists only what is safe to remove, grouped by what removing it
- * does, with what it frees in all. Anything holding work not committed or pushed is never offered here.
+ * Free up space's sheet: the host's last figures at once, measured again behind them when old, listing only what is
+ * safe to remove, grouped by what removing it does. Anything holding work not committed or pushed is never offered here,
+ * and the host checks each item again before it removes it.
  */
-function FreeSpace({ hostId, onFree }: { hostId: string; onFree: (ids: string[], bytes: number) => void }) {
+function FreeSpace({
+  hostId,
+  held,
+  onFree,
+}: {
+  hostId: string
+  held?: StorageSnapshot
+  onFree: (ids: string[], bytes: number, checksOnFree: boolean) => void
+}) {
   const say = useSay()
   const store = useStore()
-  const [measured, setMeasured] = useState<StorageSnapshot | null>(null)
+  // With the figures goes the order their rows are in, which newer figures keep.
+  const [shown, setShown] = useState(() => {
+    const snapshot = showable(held)
+    return snapshot ? { snapshot, order: rowOrder(snapshot, []) } : null
+  })
   const [problem, setProblem] = useState('')
-  useEffect(() => {
-    let live = true
-    void store.invoke(hostId, 'storage.measure').then(
-      (snapshot) => live && setMeasured(snapshot),
-      (reason: unknown) => live && setProblem(reason instanceof Error ? reason.message : String(reason)),
-    )
-    return () => {
-      live = false
-    }
-  }, [hostId, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
-  if (problem)
-    return (
+  useEffect(
+    () =>
+      watchStorage(
+        (method) => store.invoke(hostId, method),
+        !!showable(held),
+        (snapshot) => {
+          setProblem('')
+          setShown((current) => ({ snapshot, order: rowOrder(snapshot, current?.order ?? []) }))
+        },
+        (reason) =>
+          setProblem(
+            unknownCall(reason)
+              ? say('Update Ramu on that computer to free up space.')
+              : reason instanceof Error
+                ? reason.message
+                : String(reason),
+          ),
+      ),
+    [hostId, store.invoke], // eslint-disable-line react-hooks/exhaustive-deps -- `held` only seeds the first draw, and `invoke` is the only part of the store read here
+  )
+  const measured = shown?.snapshot
+  if (!measured?.measuredAt) {
+    // A host whose measurement failed answers with no figures.
+    const failure = problem || (measured ? say('This host cannot measure its disk use.') : '')
+    return failure ? (
       <T tone="bad" style={{ paddingHorizontal: space.l, paddingBottom: space.l }} accessibilityLiveRegion="polite">
-        {problem}
+        {failure}
       </T>
-    )
-  if (!measured)
-    return (
+    ) : (
       <View style={{ alignItems: 'center', gap: space.s, padding: space.l }}>
         <Spinner />
         <T tone="text2" accessibilityLiveRegion="polite">
@@ -217,9 +254,14 @@ function FreeSpace({ hostId, onFree }: { hostId: string; onFree: (ids: string[],
         </T>
       </View>
     )
-  const plan = safeToFree(measured.items)
+  }
+  const plan = safeToFree(measured.items, shown!.order)
   return (
     <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
+      {/* One line that changes in place, so the list below does not move when the measurement ends. */}
+      <T size={font.caption} tone={problem ? 'bad' : 'text2'} numberOfLines={1} accessibilityLiveRegion="polite">
+        {problem || (measured.measuring ? say('Measuring again…') : say('Up to date'))}
+      </T>
       {plan.ids.length ? (
         plan.groups.map((group) => (
           <View key={group.undo} style={{ gap: space.xs }}>
@@ -266,12 +308,15 @@ function FreeSpace({ hostId, onFree }: { hostId: string; onFree: (ids: string[],
           kind="destructive"
           size="lg"
           title={say('Remove {0}', { 0: memorySize(plan.bytes) })}
-          onPress={() => onFree(plan.ids, plan.bytes)}
+          onPress={() => onFree(plan.ids, plan.bytes, !!measured.checksOnFree)}
         />
       ) : null}
     </View>
   )
 }
+
+const rowOrder = (snapshot: StorageSnapshot, order: string[]) =>
+  safeToFree(snapshot.items, order).groups.flatMap((group) => group.items.map((item) => item.id))
 
 /** Items listed per group before "and N more", so a host with hundreds of caches keeps a short sheet. */
 const FREE_ITEMS_SHOWN = 6
