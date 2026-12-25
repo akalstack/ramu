@@ -65,8 +65,7 @@ vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
     typeof children === 'function' ? children(null) : children,
 }))
 vi.mock('../src/sidebar/projects/AgentStack', () => ({ AgentStack: () => null }))
-vi.mock('../src/sidebar/projects/NeedsYouAction', () => ({
-  NeedsYouAction: () => null,
+vi.mock('../src/sidebar/projects/rowRequest', () => ({
   rowRequest: () => null,
   rowRequestText: () => '',
 }))

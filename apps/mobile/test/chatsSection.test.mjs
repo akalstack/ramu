@@ -261,7 +261,7 @@ test("a chat's threads list under it once all are opened, needs you first, neste
   assert.deepEqual(chats, [{ key: 'pref-device:chat-threads-folded:a:chat', folded: false }])
 })
 
-test('a folded chat keeps its row alone with the count and needs-you mark; a filter shows its matches', () => {
+test('a folded chat keeps its row alone with its counts; a filter shows its matches', () => {
   const threads = [
     inApp('chat', 'a'),
     thread('ask', 'a', { reportsTo: 'chat', status: 'needs-input' }),
@@ -269,7 +269,7 @@ test('a folded chat keeps its row alone with the count and needs-you mark; a fil
   ]
   const folded = rowsFor(threads, { threadsFolded: (host, id) => host === 'a' && id === 'chat' })
   assert.deepEqual(shape(folded.rows), ['chats-head', 'chat:1:folded'])
-  assert.equal(folded.rows[1].threads.attention, true)
+  assert.equal(folded.rows[1].threads.counts.needsYou, 1)
   assert.equal(folded.chats[0].folded, true)
   const filtered = rowsFor(threads, { threadsFolded: () => true, quiet: true })
   assert.deepEqual(shape(filtered.rows), ['chats-head', 'chat:1', '  ask', '  old'])

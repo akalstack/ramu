@@ -464,7 +464,7 @@ function ThreadRow({
   /** Under a chat on another host than its own, so the row says which it runs on. */
   otherHost?: boolean
   summary?: StartedCountPart[]
-  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
+  subthreads?: { count: number; open: boolean; onToggle: () => void }
   sourceOf: Map<string, HostThreads>
   many: boolean
   selected: string | null
@@ -643,7 +643,7 @@ function ChatRows({
  * A chat and the threads reporting to it, one level in, and further in under the one that started them, as one-line
  * rows: the first few that need the person, work or wait, in that order, with the rest and
  * the done ones behind one slim line, "10 more · 32 done". The chat's own line says how they stand, as
- * "4 working · 1 needs you". The chevron on the chat folds them away like a folder, remembered per chat, and they stay
+ * "4 working · 1 needs you". The chat's menu folds them away like a folder, remembered per chat, and they stay
  * so until the person opens them or goes to one of them another way. Right and Left on the chat's row open
  * and fold them, and Left on one of them goes back to the chat.
  */
@@ -685,11 +685,8 @@ function ChatWithThreads({
   const open = under.open
   const toggle = useHandler(() => setFolded(!folded))
   const subthreads = useMemo(
-    () =>
-      threads.length
-        ? { count: under.count, open, onToggle: toggle, attention: under.attention, current: holdsSelected }
-        : undefined,
-    [threads.length, under.count, open, toggle, under.attention, holdsSelected],
+    () => (threads.length ? { count: under.count, open, onToggle: toggle } : undefined),
+    [threads.length, under.count, open, toggle],
   )
   // How its threads stand, "2 working · 6 waiting · 1 needs you": working is an agent actually running, waiting is a
   // thread in line for room, after another thread, in the line to land or held. Kept while the counts hold, so the

@@ -283,9 +283,8 @@ export interface ChatThreadsUnder<T> {
   done: ChatThreadRow<T>[]
   /** Done threads still to come while they are open, a step at a time. */
   doneHidden: number
-  /** What the chat's row says of them, folded or not: how many, and whether one needs the person. */
+  /** How many there are, folded or not, which the chat's menu says where it folds them. */
   count: number
-  attention: boolean
   /** Folded with the thread on screen among them, which the chat's row says. */
   current: boolean
   /** How many work, wait and need the person, for the chat's summary line. */
@@ -296,7 +295,7 @@ export interface ChatThreadsUnder<T> {
  * The threads reporting to a chat, as both apps list them under it, short enough to scan however many there are, held
  * back as `chatThreadList` says: with `shown`, the first that many show; without it only what needs the person does. A
  * thread that another of them started sits under that one, one level further in. Folded (`folded`), none show and the
- * chat's row keeps the count and the needs-you mark. A filter (`filtering`) shows its matches whatever the folds say.
+ * chat's row keeps their counts. A filter (`filtering`) shows its matches whatever the folds say.
  */
 export function chatThreadsUnder<
   T extends ChatThreadTask &
@@ -350,7 +349,6 @@ export function chatThreadsUnder<
     done: open ? nest(list.done) : [],
     doneHidden: open ? list.doneHidden : 0,
     count: own.length - list.doneCount || list.doneCount,
-    attention: chatThreadGroups(threads).some((group) => group.key === 'needs-you' && group.threads.length > 0),
     current: !open && own.some((task) => task.id === state.selected),
     counts: startedCounts(
       threads.flatMap((task) => {
