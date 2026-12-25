@@ -2,7 +2,8 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { createElement, memo } from 'react'
 import { afterEach, expect, it } from 'vitest'
-import { HeldWorkspaceStore, usePaneLive, useWorkspace, WorkspaceStore } from '../src/workspace/workspace'
+import { usePaneLive } from '../src/lib/paneLive'
+import { HeldWorkspaceStore, useWorkspace, WorkspaceStore } from '../src/workspace/workspace'
 
 afterEach(cleanup)
 

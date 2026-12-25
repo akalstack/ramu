@@ -112,6 +112,7 @@ import {
   withoutUnknownViews,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
+import { PaneLiveCtx } from '../lib/paneLive'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
 import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
@@ -223,7 +224,6 @@ type WorkspaceActions = Pick<
 const Ctx = stableContext<WorkspaceApi | null>('Workspace', null)
 const ActionsCtx = stableContext<WorkspaceActions | null>('WorkspaceActions', null)
 const RuntimeCtx = stableContext<HostRuntime | null>('HostRuntime', null)
-const LiveCtx = stableContext('PaneLive', true)
 
 /** Commands read fresh state when called, without subscribing to panel/UI changes. */
 export function useWorkspaceActions(): WorkspaceActions {
@@ -253,14 +253,11 @@ export function HeldWorkspaceStore({ live, children }: { live: boolean; children
   const [held, setHeld] = useState(store)
   if (live && held !== store) setHeld(store)
   return (
-    <LiveCtx.Provider value={live}>
+    <PaneLiveCtx.Provider value={live}>
       <WorkspaceStore store={live ? store : held}>{children}</WorkspaceStore>
-    </LiveCtx.Provider>
+    </PaneLiveCtx.Provider>
   )
 }
-
-/** Whether the pane around this is on screen, for what is read again on a timer. */
-export const usePaneLive = () => useContext(LiveCtx)
 
 /** The store on screen, or null where none is (a live view window), for content shown in both. */
 export function useOptionalWorkspace(): WorkspaceApi | null {

@@ -106,6 +106,7 @@ import { showInExplorer } from '../sidebar/explorer/explorerReveal'
 import { BorrowedCheckout } from './BorrowedCheckout'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
+import { WindowDragArea } from '../components/window-drag-area'
 
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
@@ -745,7 +746,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     })
                   }
                 />
-                <div className="flex-1 min-w-0" />
+                {/* Only the room between the controls moves the window, so nothing here has to opt out of it. */}
+                <div className="relative h-(--pane-bar-h,40px) flex-1 min-w-0 -my-2">
+                  <WindowDragArea />
+                </div>
                 {columnFor(shown) && (
                   <Button
                     variant="ghost"
