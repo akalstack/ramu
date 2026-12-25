@@ -1061,6 +1061,21 @@ export class SessionStore {
     return row ? (JSON.parse(row.event) as AgentTask) : null
   }
 
+  /**
+   * Whether the agent lately set its provider to wake it by itself (a check back, a timer, a watched command): that
+   * lives in the provider's process and ends with it. Read from the newest events only.
+   */
+  wakesItself(id: string): boolean {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM agent_events
+         WHERE session_id = ? AND seq > (SELECT MAX(seq) FROM agent_events WHERE session_id = ?) - 1000
+           AND json_extract(event, '$.kind') = 'tool-use'
+           AND json_extract(event, '$.name') IN ('ScheduleWakeup', 'CronCreate', 'Monitor') LIMIT 1`,
+      )
+      .get(id, id)
+  }
+
   hasRunningTasks(id: string): boolean {
     return !!this.db
       .prepare(

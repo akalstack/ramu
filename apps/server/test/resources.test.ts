@@ -1,15 +1,7 @@
-import { totalmem } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { AUTO_STOP_IDLE_MS, ResourceService } from '../src/background/resources'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
-import {
-  automaticAgentLimit,
-  cpuPercent,
-  idleAgents,
-  lowMemoryDetail,
-  roomInUse,
-  roomNeeded,
-} from '@ramu/shared/resources'
+import { cpuPercent, idleAgents, lowMemoryDetail, roomNeeded, strainedLoad } from '@ramu/shared/resources'
 import { deviceMayInvoke, HOST_METHODS } from '../src/remote/access'
 
 const gb = 1024 ** 3
@@ -125,13 +117,6 @@ it('reports the load average with the cores it is shared by, and keeps a busy pr
   expect(service.host().load).toBeUndefined()
 })
 
-it('lets one agent run for every 4 GB on Automatic, within bounds', () => {
-  expect(automaticAgentLimit(8 * gb)).toBe(2)
-  expect(automaticAgentLimit(16 * gb)).toBe(4)
-  expect(automaticAgentLimit(4 * gb)).toBe(2)
-  expect(automaticAgentLimit(256 * gb)).toBe(12)
-})
-
 it('keeps process figures from viewers and paired hosts', () => {
   expect(viewerMayInvoke('resources.snapshot')).toBe(false)
   expect(viewerMayInvoke('resources.host')).toBe(false)
@@ -239,14 +224,6 @@ it('stops idle agents on its own only while low, only of threads idle a while, a
   expect(stopAgents).toHaveBeenCalledTimes(1)
 })
 
-it('limits automatic agents by cores as well as memory, and takes slots away while the load stays above the cores', () => {
-  expect(automaticAgentLimit(64 * gb, 8)).toBe(8)
-  expect(automaticAgentLimit(16 * gb, 8, 0.9)).toBe(4)
-  expect(automaticAgentLimit(16 * gb, 8, 1.4)).toBe(3)
-  expect(automaticAgentLimit(16 * gb, 8, 4.5)).toBe(2)
-  expect(roomInUse({ agents: 3, devices: 1, heavyCommands: 1, servers: 2 })).toBe(5.5)
-})
-
 it('stops the dev servers of threads idle half an hour that keep a saturated processor busy, and nothing else', async () => {
   const stopServers = vi.fn(async (_taskIds: string[]) => {})
   const idleFor: Record<string, number> = { old: 45 * 60_000, recent: 5 * 60_000, quiet: 45 * 60_000 }
@@ -333,23 +310,17 @@ it('names no busiest thread while the processor has room', async () => {
   expect(service.host().cpuCause).toBeUndefined()
 })
 
-it('reports the room for agents and the line waiting for it with each reading', async () => {
-  const room = {
-    agents: 3,
-    devices: 0,
-    heavyCommands: 1,
-    servers: 1,
-    used: 4,
-    limit: 4,
-    automatic: true,
-    waiting: [{ taskId: 't2', title: 'Add the index', position: 1, why: 'agents' as const }],
+it('reports what runs and what waits with each reading', async () => {
+  const waits = {
+    running: { agents: 3, devices: 0, heavyCommands: 1, servers: 1, subagents: 0 },
+    waiting: [{ taskId: 't2', title: 'Add the index', position: 1, why: 'memory' as const }],
   }
   const service = new ResourceService(
-    { ...sources(), room: () => room },
+    { ...sources(), waits: () => waits },
     async () => null,
     async () => [],
   )
-  expect((await service.snapshot()).room).toEqual(room)
+  expect((await service.snapshot()).waits).toEqual(waits)
 })
 
 /** Cores whose time is this share busy, 10 seconds of 8 cores between each reading. */
@@ -382,10 +353,9 @@ describe('when the processor counts as busy', () => {
     await resources.check()
     await resources.check()
     expect(resources.pressure()).toBeNull()
-    // A load from waiting on disk neither spaces out starts nor takes slots away.
-    expect(resources.busyLoadPerCore()).toBeNull()
+    // A load from waiting on disk is not a busy processor.
+    expect(strainedLoad(resources.cpuNow())).toBeNull()
     expect(resources.host()).toMatchObject({ load: { average: 16.2, cores: 8 }, cpu: { used: 0.29, cores: 8 } })
-    expect(resources.host().automaticAgents).toBe(automaticAgentLimit(totalmem(), 8, null))
     // The Resources page's CPU meter shows the same measured use.
     const snapshot = await resources.snapshot()
     expect(cpuPercent(snapshot.hostCpu!, snapshot.cores)).toBe('29%')
@@ -397,9 +367,9 @@ describe('when the processor counts as busy', () => {
     expect(resources.pressure()).toBeNull()
     await resources.check()
     expect(resources.pressure()).toEqual({ memory: false, cpu: true })
-    expect(resources.busyLoadPerCore()).toBeCloseTo(1.2)
+    expect(strainedLoad(resources.cpuNow())).toBeCloseTo(1.2)
     const host = resources.host()
-    expect(roomNeeded({ why: 'processor', position: 1, running: 2, limit: 6 }, host)).toMatch(
+    expect(roomNeeded({ why: 'processor' }, host)).toMatch(
       /CPU 96% of 8 cores in use, load 9\.6, under 75% counts as calm/,
     )
   })

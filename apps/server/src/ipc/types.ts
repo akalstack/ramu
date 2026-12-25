@@ -82,8 +82,6 @@ export interface Services {
   admission?: import('../background/admission').AdmissionQueue
   /** Agents' heavy commands (installs, test suites, builds) waiting for room on the host. */
   commandQueue?: import('../background/commandQueue').CommandQueue
-  /** What currently holds room on this host, so waiting threads name the threads and commands they wait on. */
-  roomHolders?: (kind: 'room' | 'command', app?: boolean) => import('@ramu/shared/types').RoomHolders
   /** Suspends heavy commands while the host stays under pressure; absent where a process tree cannot be suspended. */
   pauser?: import('../background/pressurePause').PressurePauser | null
   servers?: import('../background/servers').ServerService

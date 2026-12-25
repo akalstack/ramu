@@ -153,24 +153,6 @@ export interface ParkedThread {
     | { kind: 'stopped'; reason?: string; after?: { taskId: string; title: string } }
 }
 
-/** One thread currently holding room on the host (working agent, heavy command, dev server or test device). */
-export interface RoomHolder {
-  taskId: string
-  title: string
-  /** For a heavy command or app launch, the short command line when helpful. */
-  command?: string
-  /** What that command does, in the agent's words, when known. */
-  description?: string
-}
-
-/** What currently holds room on the host, so a waiting thread's card names what it waits on. */
-export interface RoomHolders {
-  agents: RoomHolder[]
-  commands: RoomHolder[]
-  servers?: RoomHolder[]
-  devices?: RoomHolder[]
-}
-
 /**
  * What a thread waits for on its host before it goes on by itself: its turn on the main display or one app, with its
  * place in line (the thread using it is number 1), or room on a host under pressure to start or take its next turn.
@@ -179,22 +161,19 @@ export type ThreadHold =
   | { kind: 'screen'; position: number }
   | { kind: 'app'; app: string; position: number }
   /**
-   * `next`: the thread already ran and its next turn (a goal's continuation) waits, rather than its start. `why`,
-   * `position`, `running` and `limit` say why it waits and where it is in line; an older host leaves them out.
+   * `next`: the thread already ran and its next turn (a goal's continuation) waits, rather than its start. `why` and
+   * `position` say why it waits and where it is in line; an older host leaves them out.
    */
   | {
       kind: 'room'
       host: 'mac' | 'computer'
       next?: boolean
       position?: number
-      /** As many agents run as may, or the host is low on memory, its processor is saturated or its disk nearly full. */
-      why?: 'agents' | 'memory' | 'processor' | 'disk'
-      running?: number
-      limit?: number
+      why?: import('../resources').WaitReason
+      /** The full disk's name, when it has one of its own. */
+      disk?: string
       /** When this thread started waiting for room, in epoch milliseconds. */
       since?: number
-      /** What currently holds room on the host, with thread titles, so the UI explains the wait. */
-      holders?: RoomHolders
       /**
        * Its turn goes on, but the host stayed under pressure and suspended this many of its heavy commands; they resume
        * by themselves once the host is calm. Set only then, and never with a place in line.
@@ -203,19 +182,21 @@ export type ThreadHold =
     }
   /**
    * Heavy commands of this thread (installs, test suites, builds) waiting for room on the host, first in line first.
-   * `ahead` counts the heavy commands of any thread before each; `running` of `limit` run now.
+   * `ahead` counts the heavy commands of any thread before each, and `why` says what the host is short of.
    */
   | {
       kind: 'command'
       commands: QueuedCommand[]
+      why?: import('../resources').WaitReason
+      /** The full disk's name, when it has one of its own. */
+      disk?: string
+      /** It launches an app or a browser. */
+      app?: boolean
+      /** What apps before 1.1 say of it: how many run, twice. Nothing else reads these. */
       running: number
       limit: number
-      /** It waits in the line for app and browser launches, which `running` and `limit` then count. */
-      app?: boolean
       /** When the thread's first queued command joined the line, in epoch milliseconds. */
       since?: number
-      /** What currently holds the command lane or room on the host, with thread titles. */
-      holders?: RoomHolders
     }
 
 /** One heavy command waiting its turn. `toolUseId` is the agent's call that runs it, when the provider names one. */

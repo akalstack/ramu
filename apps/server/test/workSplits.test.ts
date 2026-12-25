@@ -22,6 +22,7 @@ import { WorkSplits } from '../src/background/workSplits'
 import { AdmissionQueue } from '../src/background/admission'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
+import { crowdedRoom } from './testRoom'
 
 type Handler = (
   input: Record<string, unknown>,
@@ -1007,8 +1008,8 @@ describe('requests across projects', () => {
   })
 
   it('starts the parts the person starts at once, and holds parts that follow while the host has no room', async () => {
-    let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }
-    const admission = new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
+    const room = crowdedRoom()
+    const admission = new AdmissionQueue({ room })
     service.admission = admission
     await ramuChat()
     const { splitId } = await tools('chat')('thread_start', etaRequest)
@@ -1025,7 +1026,7 @@ describe('requests across projects', () => {
     expect(admission.queued()).toHaveLength(2)
     await splits.tick()
     expect(starts).toBe(1)
-    pressure = null
+    room.now = null
     admission.pump()
     await vi.waitFor(() => expect(starts).toBe(3))
     expect(admission.queued()).toEqual([])

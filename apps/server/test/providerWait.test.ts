@@ -20,6 +20,7 @@ import { LIMIT_CONTINUATION, earlyTryBackoff } from '../src/agent/providerWait'
 import { ProviderLimitError } from '../src/agent/usageLimit'
 import { openDb, type Db } from '../src/db'
 import { MobilePush } from '../src/remote/mobilePush'
+import { testRoom } from './testRoom'
 
 /** Runs the real service against a scripted runner, so limit handling is exercised end to end without a provider. */
 interface Script {
@@ -1047,19 +1048,16 @@ describe('the host sleeping', () => {
 })
 
 describe('work Ramu resumes by itself waits for room', () => {
-  /** A line with `limit` slots, of which `running` are taken. */
+  /** A loaded host's line: it lets one start through, and the next only a while later. */
   const line = (svc: AgentService) => {
-    const host = { running: 0, limit: 1 }
-    const queue = new AdmissionQueue({
-      pressure: () => null,
-      running: () => host.running,
-      limit: () => host.limit,
-    })
+    const room = testRoom()
+    room.take = () => void (room.apart = 'processor')
+    const queue = new AdmissionQueue({ room })
     svc.admission = queue
-    return { host, queue }
+    return { room, queue }
   }
 
-  it('resumes the chats a restart interrupted only as many at a time as the limit allows', async () => {
+  it('resumes the chats a restart interrupted one after another on a loaded host', async () => {
     script.hang = true
     const first = make()
     const a = first.start('t', scopeOf(cwd), 'task a', stay)
@@ -1092,16 +1090,44 @@ describe('work Ramu resumes by itself waits for room', () => {
     first.stopAll(true)
     script.limit = false
     const restarted = make()
-    const { host, queue } = line(restarted)
-    host.running = 1
+    const { room, queue } = line(restarted)
+    room.now = { why: 'memory' }
     expire(restarted, s.id)
     await restarted.recoverOnBoot()
     await until(() => queue.waiting('t'))
     expect(starts).toHaveLength(1)
-    host.running = 0
+    room.now = null
     queue.pump()
     await until(() => starts.length === 2 && !waitOf(restarted, s.id))
     queue.stop()
+  })
+
+  it('closes an agent that rested a while, keeps its thread as it was, and resumes it with the next message', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    const runners = (svc as unknown as { parts: { registry: { runners: Map<string, unknown> } } }).parts.registry
+      .runners
+    const record = (event: Record<string, unknown>) =>
+      (svc as unknown as { record(id: string, event: unknown): void }).record(s.id, event)
+    // Rested only a moment, or on someone's screen: it stays.
+    expect(svc.closeRested(() => false)).toBe(0)
+    // So does one with a question open, work of its own running, or that set itself to wake up.
+    record({ kind: 'question', requestId: 'q', questions: [] })
+    expect(svc.closeRested(() => true)).toBe(0)
+    record({ kind: 'request-resolved', requestId: 'q', outcome: 'answered' })
+    record({ kind: 'tool-use', toolUseId: 'w', name: 'ScheduleWakeup', summary: '' })
+    expect(svc.closeRested(() => true)).toBe(0)
+    db.prepare("DELETE FROM agent_events WHERE json_extract(event, '$.toolUseId') = 'w'").run()
+    expect(runners.has(s.id)).toBe(true)
+
+    expect(svc.closeRested(() => true)).toBe(1)
+    expect(runners.has(s.id)).toBe(false)
+    expect(svc.get(s.id).state).toBe('idle')
+    expect(svc.queuePaused(s.id)).toBe(false)
+    await svc.submit(s.id, 'one more thing', 'queue')
+    await until(() => starts.length === 2)
+    expect(starts[1]!.resume).toBe('native-1')
   })
 
   it('closes a done thread’s resting agent, and its next message starts one again', async () => {

@@ -1,3 +1,4 @@
+import { rowStateWord } from '../src/chat/threadRowFact'
 import { describe, expect, it } from 'vitest'
 import { englishOrdinal, translate } from '../src/i18n'
 import {
@@ -9,7 +10,6 @@ import {
   newerTaskSnapshot,
   roomAction,
   roomActionLabel,
-  roomHoldersSummary,
   statusTone,
   threadStatus,
   titleSourceNote,
@@ -89,27 +89,25 @@ describe('threadStatus', () => {
     expect(room?.next).toContain('Start now')
     expect(statusTone(room!)).toBe('neutral')
     // A host that says why reads as the reason and the place in line.
+    expect(threadStatus(task({ hold: { kind: 'room', host: 'mac', why: 'memory', position: 2 } }), true)).toMatchObject(
+      {
+        short: 'Waiting: low on memory',
+        full: 'Waiting: low on memory · {2} in line',
+        values: { 2: { ordinal: 2 } },
+      },
+    )
     expect(
-      threadStatus(
-        task({ hold: { kind: 'room', host: 'mac', why: 'agents', position: 2, running: 4, limit: 4 } }),
-        true,
-      ),
-    ).toMatchObject({
-      short: 'Waiting for room · {2}',
-      full: 'Waiting for room · {2} in line · {0} of {1} agents running',
-      values: { 0: 4, 1: 4, 2: { ordinal: 2 } },
-    })
-    expect(
-      threadStatus(
-        task({ hold: { kind: 'room', host: 'mac', next: true, why: 'processor', position: 1, running: 1, limit: 4 } }),
-        false,
-      ),
-    ).toMatchObject({ full: 'Next turn waits · {2} in line · processor busy', values: { 2: { ordinal: 1 } } })
+      threadStatus(task({ hold: { kind: 'room', host: 'mac', next: true, why: 'processor', position: 1 } }), false),
+    ).toMatchObject({ full: 'Next turn waits: processor busy · {2} in line', values: { 2: { ordinal: 1 } } })
     // The place reads as English writes it, and as the translation does.
-    const placed = holdStatus({ kind: 'room', host: 'mac', why: 'agents', position: 2, running: 4, limit: 4 })
-    expect(translate('en', placed.short, placed.values)).toBe('Waiting for room · 2nd')
-    expect(translate('en', placed.full, placed.values)).toBe('Waiting for room · 2nd in line · 4 of 4 agents running')
-    expect(translate('id', placed.short, placed.values)).toBe('Menunggu tempat · ke-2')
+    const placed = holdStatus({ kind: 'room', host: 'mac', why: 'disk', disk: 'Drive', position: 2 })
+    expect(translate('en', placed.short, placed.values)).toBe('Waiting: Drive is almost full')
+    expect(translate('en', placed.full, placed.values)).toBe('Waiting: Drive is almost full · 2nd in line')
+    expect(translate('id', placed.full, placed.values)).toBe('Menunggu: Drive hampir penuh · antrean ke-2')
+    expect(translate('en', rowStateWord(placed), placed.values)).toBe('Waiting · 2nd')
+    // A host that still counts agents says only that it waits, and where.
+    const older = holdStatus({ kind: 'room', host: 'mac', why: 'agents', position: 1 })
+    expect(translate('en', older.full, older.values)).toBe('Waiting for room · 1st in line')
     expect([1, 3, 11, 12, 13, 21, 102, 111].map(englishOrdinal)).toEqual([
       '1st',
       '3rd',
@@ -334,35 +332,25 @@ describe('heavy commands waiting for room', () => {
       { id: 'q1', command: 'pnpm test', ahead: 2, toolUseId: 'call-1' },
       { id: 'q2', command: 'pnpm build', ahead: 3 },
     ],
-    running: 2,
-    limit: 2,
+    why: 'processor',
+    running: 1,
+    limit: 1,
   }
 
-  it('reads as waiting for room, with its place in line, while the agent works', () => {
+  it('says what they wait for, with their place in line, while the agent works', () => {
     const status = threadStatus(task({ status: 'running', hold }), false)!
-    expect(status).toMatchObject({ kind: 'waiting', short: 'Waiting for room · {2}' })
-    // The same words as a thread waiting for room.
-    expect(translate('en', status.short, status.values)).toBe('Waiting for room · 3rd')
+    expect(status).toMatchObject({ kind: 'waiting', short: 'Waiting: processor busy' })
     expect(translate('en', status.full, status.values)).toBe(
-      '2 heavy commands waiting for room · the first is 3rd in line',
+      '2 heavy commands wait: processor busy · the first is 3rd in line',
     )
-    const one = { ...hold, commands: [{ id: 'q', command: 'pnpm install', ahead: 0 }] }
-    const first = holdStatus(one)
-    expect(translate('en', first.full, first.values)).toBe(
-      'Waiting for room: pnpm install · 1st in line · 2 of 2 heavy commands running',
-    )
-    expect(translate('id', first.short, first.values)).toBe('Menunggu tempat · ke-1')
-    // An app or browser launch names its own line.
-    const launch = holdStatus({
-      kind: 'command',
-      commands: [{ id: 'q', command: 'pnpm test:desktop-smoke', ahead: 1 }],
-      running: 1,
-      limit: 1,
-      app: true,
+    const first = holdStatus({
+      ...hold,
+      why: 'disk',
+      disk: 'Drive',
+      commands: [{ id: 'q', command: 'pnpm install', ahead: 0 }],
     })
-    expect(translate('en', launch.full, launch.values)).toBe(
-      'Waiting for room: pnpm test:desktop-smoke · 2nd in line · 1 of 1 app or browser launches running',
-    )
+    expect(translate('en', first.full, first.values)).toBe('pnpm install waits: Drive is almost full · 1st in line')
+    expect(translate('id', first.short, first.values)).toBe('Menunggu: Drive hampir penuh')
   })
 
   it('still asks for the person’s answer first', () => {
@@ -376,86 +364,29 @@ describe('heavy commands waiting for room', () => {
 
   it('offers Start now even while the agent works, and marks the call that waits', () => {
     expect(roomAction({ status: 'running', hold })).toBe('start')
-    expect(queuedCall(hold, 'call-1')?.values).toMatchObject({ 2: { ordinal: 3 }, 3: 'pnpm test' })
+    expect(queuedCall(hold, 'call-1')?.values).toMatchObject({ 2: { ordinal: 3 }, 4: 'pnpm test' })
     expect(queuedCall(hold, 'call-2')).toBeNull()
     expect(queuedCall({ kind: 'screen', position: 1 }, 'call-1')).toBeNull()
   })
 
-  it('names what holds the room with thread titles and elapsed duration in English and Indonesian', () => {
-    const en = (key: string, values?: Record<string, string | number | { ordinal: number }>) =>
-      translate('en', key, values)
-    const id = (key: string, values?: Record<string, string | number | { ordinal: number }>) =>
-      translate('id', key, values)
+  it('adds how long it has waited, in English and Indonesian', () => {
+    const say = (language: 'en' | 'id') => (key: string, values?: Parameters<typeof translate>[2]) =>
+      translate(language, key, values)
     const now = 12 * 60_000 + 1000
-    const roomHold: NonNullable<Task['hold']> = {
-      kind: 'room',
-      host: 'mac',
-      why: 'agents',
-      position: 1,
-      running: 3,
-      limit: 2,
-      since: 1000,
-      holders: {
-        agents: [
-          { taskId: 'a1', title: 'Fix login' },
-          { taskId: 'a2', title: 'Update docs' },
-          { taskId: 'a3', title: 'Refactor API' },
-        ],
-        commands: [
-          { taskId: 'a1', title: 'Fix login', command: 'pnpm test' },
-          { taskId: 'c2', title: 'Release build', command: 'pnpm build' },
-        ],
-      },
-    }
-    const roomWait = holdWaitText(roomHold, en, now)
-    expect(roomWait.holders).toBe('3 agents working, 2 commands')
-    expect(roomWait.threads).toBe('Fix login, Release build, Update docs +1')
-    expect(roomWait.elapsed).toBe('12m')
-    expect(roomWait.line).toBe(
-      'Waiting for room: 3 agents working, 2 commands (Fix login, Release build, Update docs +1) · 1st in line · 12m',
-    )
-    expect(roomWait.compact).toBe('Waiting for room: 3 agents working, 2 commands · 12m')
-
-    const idWait = holdWaitText(roomHold, id, now)
-    expect(idWait.line).toContain('Menunggu tempat: 3 agen sedang bekerja, 2 perintah')
-    expect(idWait.line).toContain('urutan ke-1')
-    expect(idWait.line).toContain('12m')
-
-    const appHold: NonNullable<Task['hold']> = {
-      kind: 'command',
-      commands: [{ id: 'q', command: 'pnpm test:desktop-smoke', ahead: 0 }],
-      running: 1,
-      limit: 1,
-      app: true,
-      since: now - 5 * 60_000,
-      holders: {
-        agents: [],
-        commands: [{ taskId: 'e1', title: 'Thread rendering', command: 'npx electron .' }],
-      },
-    }
-    expect(holdWaitText(appHold, en, now).line).toBe(
-      'Waiting for room: pnpm test:desktop-smoke · “Thread rendering” is running npx electron . · 1st in line · 5m',
-    )
+    const start: NonNullable<Task['hold']> = { kind: 'room', host: 'mac', why: 'memory', position: 1, since: 1000 }
+    expect(holdWaitText(start, say('en'), now)).toEqual({
+      line: 'Waiting: low on memory · 1st in line · 12m',
+      compact: 'Waiting: low on memory · 12m',
+    })
+    expect(holdWaitText(start, say('id'), now).line).toBe('Menunggu: memori menipis · antrean ke-1 · 12m')
     // A script is named by what it does, else by its heavy part, never by its opening `set -e`.
     const script: NonNullable<Task['hold']> = {
-      kind: 'command',
+      ...hold,
       commands: [{ id: 'q', command: 'set -e\ncd app\npnpm test', ahead: 0, description: 'Run the app tests' }],
-      running: 2,
-      limit: 1,
-      holders: {
-        agents: [],
-        commands: [
-          { taskId: 'e1', title: 'Release', command: 'set -e; pnpm build' },
-          { taskId: 'e2', title: 'Docs', command: 'pnpm install' },
-        ],
-      },
     }
-    expect(holdWaitText(script, en, now).line).toBe(
-      'Waiting for room: Run the app tests · “Release” is running pnpm build, and 1 more · 1st in line',
-    )
+    expect(holdWaitText(script, say('en'), now).line).toBe('Run the app tests waits: processor busy · 1st in line')
     expect(waitDuration(undefined, now)).toBeNull()
     expect(waitDuration(now - 500, now)).toBeNull()
-    expect(roomHoldersSummary(undefined, en)).toBeNull()
   })
 })
 

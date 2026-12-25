@@ -752,12 +752,3 @@ export function remoteWait(command: string, project: readonly string[] = []): Re
 
 /** Whether the command launches a desktop app or a browser, which waits in the line for those. */
 export const appLaunch = (command: string): boolean => heavyCommand(command) === 'app'
-
-/**
- * How many app and browser launches run at once on a host: one, or two from 32 GB of memory. Each built Electron app
- * with its browser holds most of a gigabyte, so two threads checking the app at once is what a 16 GB host cannot take.
- */
-export const appLaunchLimit = (totalBytes: number): number => (totalBytes >= 32 * 1024 ** 3 ? 2 : 1)
-
-/** How many heavy commands run at once on a host by default: a quarter of its cores, at least one. */
-export const automaticHeavyLimit = (cores: number): number => Math.max(1, Math.floor(cores / 4))

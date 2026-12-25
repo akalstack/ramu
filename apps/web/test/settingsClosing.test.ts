@@ -40,7 +40,7 @@ vi.mock('../src/settings/SettingsScope', async () => {
   const useSettingsScope = () => {
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const target = { id: '', name: 'Laptop', snapshot: { settings: [{ path: 'agentsAtOnce' }] } }
+    const target = { id: '', name: 'Laptop', snapshot: { settings: [{ path: 'reportsTogetherSeconds' }] } }
     return {
       preferences: state.saved,
       models,
@@ -95,9 +95,9 @@ vi.mock('../src/settings/NotificationSettings', () => ({
   NotificationSettings: ({ draft, onChange }: { draft: AppPreferences; onChange: (next: AppPreferences) => void }) =>
     createElement('input', {
       'aria-label': 'Number field',
-      value: draft.agentsAtOnce,
+      value: draft.reportsTogetherSeconds,
       onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-        onChange({ ...draft, agentsAtOnce: Number(event.target.value) }),
+        onChange({ ...draft, reportsTogetherSeconds: Number(event.target.value) }),
     }),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ tasks: [] }) }))
@@ -155,7 +155,7 @@ const WAYS: Record<string, () => unknown> = {
 }
 
 beforeEach(() => {
-  state.saved = { ...structuredClone(DEFAULT_APP_PREFERENCES), agentsAtOnce: 4 }
+  state.saved = { ...structuredClone(DEFAULT_APP_PREFERENCES), reportsTogetherSeconds: 4 }
   state.saves = []
   state.errors = []
   state.editable = true
@@ -182,7 +182,7 @@ for (const [name, leave] of Object.entries(WAYS)) {
     expect(step()).toBe('closing')
     await act(async () => finish(true))
     await waitFor(() => expect(step()).toBe('closed'))
-    expect(state.saved.agentsAtOnce).toBe(7)
+    expect(state.saved.reportsTogetherSeconds).toBe(7)
     expect(state.errors).toEqual([])
   })
 }
@@ -193,7 +193,7 @@ it('saves a field still being typed in when Escape closes Settings', async () =>
   expect(state.saves).toEqual([])
   await act(async () => void WAYS.Escape!())
   await waitFor(() => expect(step()).toBe('closed'))
-  expect(state.saved.agentsAtOnce).toBe(9)
+  expect(state.saved.reportsTogetherSeconds).toBe(9)
 })
 
 it('closes at once after a refused save, and says the change was not saved', async () => {

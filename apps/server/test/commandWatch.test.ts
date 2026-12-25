@@ -13,6 +13,7 @@ import {
   type LearnedCommands,
 } from '../src/background/heavyRecognition'
 import type { ProcessUse } from '../src/background/processUse'
+import { crowdedRoom, testRoom } from './testRoom'
 
 const MB = 1024 ** 2
 const GB = 1024 ** 3
@@ -23,10 +24,10 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function host(limit = 1, size = LAPTOP) {
+function host(room = crowdedRoom(), size = LAPTOP) {
   let at = 1_000_000
   const now = () => at
-  const queue = new CommandQueue(() => limit, undefined, now)
+  const queue = new CommandQueue(room, undefined, now)
   let saved: LearnedCommands = {}
   const recognition = new HeavyRecognition(
     {
@@ -285,7 +286,7 @@ describe('a project’s own lock', () => {
   })
 
   it('keeps the place of a command Ramu suspended, and longer that of one holding much memory', async () => {
-    const { queue, pass, call, spawn, suspended } = host(2)
+    const { queue, pass, call, spawn, suspended } = host(testRoom())
     for (const id of ['one', 'two']) {
       const command = `make ${id}`
       await queue.acquire({ taskId: 'task-a', sessionId: 'a', toolUseId: id, command })
@@ -348,7 +349,7 @@ describe('any work, in any project', () => {
   })
 
   it('counts a disk kept busy, and memory that is worked in', async () => {
-    const { pass, call, spawn, kindOf } = host(5)
+    const { pass, call, spawn, kindOf } = host(testRoom())
     call('a', 'one', './unpack')
     call('a', 'two', './model')
     spawn(101, 100, shell('./unpack'), 20, 50 * MB, 120 * MB)
@@ -383,7 +384,7 @@ describe('any work, in any project', () => {
   })
 
   it('counts what a container engine, a database or a build daemon does for a command, and only then', async () => {
-    const { pass, call, spawn, kindOf, queue } = host(5)
+    const { pass, call, spawn, kindOf, queue } = host(testRoom())
     spawn(900, 1, '/usr/local/bin/dockerd', 0)
     spawn(901, 900, 'anything-in-a-container', 500)
     spawn(910, 1, 'postgres', 300)
@@ -422,7 +423,7 @@ describe('any work, in any project', () => {
     expect(worksHard(use, { cores: 4, totalBytes: 8 * GB })).toBe(true)
     expect(worksHard(use, LAPTOP)).toBe(true)
     expect(worksHard(use, { cores: 32, totalBytes: 128 * GB })).toBe(false)
-    const big = host(1, { cores: 32, totalBytes: 128 * GB })
+    const big = host(crowdedRoom(), { cores: 32, totalBytes: 128 * GB })
     big.call('a', 'one', './job')
     big.spawn(101, 100, shell('./job'), 200, 1.5 * GB)
     await big.pass(6)

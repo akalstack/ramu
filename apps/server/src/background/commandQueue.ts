@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { appLaunch, type HeavyKind } from '@ramu/shared/heavyCommands'
 import type { QueuedCommand, ThreadHold } from '@ramu/shared/types'
+import { PROCESSOR_WAIT_MS } from './admission'
+import type { RoomShort, RoomWatch } from './roomWatch'
 
 /**
  * How long a thread may sit idle, stopped or waiting on a usage limit before its held heavy-command or app slots are
@@ -47,6 +49,8 @@ interface Waiting extends CommandOwner {
   /** A chat's command, which goes before threads'. */
   chat: boolean
   since: number
+  /** What it waited for when it was last looked at. */
+  short: RoomShort
   aheadAtStart: number
   admit: (how: 'room' | 'start-now', waitedMs: number) => void
   /** It no longer waits: its call is told so. */
@@ -69,13 +73,13 @@ interface Running extends CommandOwner {
 }
 
 /**
- * A host's line for heavy commands (installs, test suites, builds) that agents start. Several threads each running a
- * full build or `pnpm install` at once keep the processor and disk saturated, and every one of them, and the person's
- * own apps, slow down. Only `limit()` run at once; the rest wait, first come, first served, and each runs by itself
- * when one ends. Commands that launch a desktop app or a browser wait in a line of their own, `appLimit()` at a time:
- * each is most of a gigabyte, and a full line of builds must not keep a quick screenshot waiting, nor the other way
- * round. A chat is the person waiting for a reply, so its commands go before every thread's, and one of them may run
- * past `limit()` rather than wait for a thread's long command to end, unless memory is short. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the commands' processes are gone too.
+ * A host's line for heavy commands (installs, test suites, builds) and launches of desktop apps and browsers that
+ * agents start. They run at once while the host has room, several side by side. While it is short of memory, processor
+ * or disk (`RoomWatch`) they wait, first come, first served, and each runs by itself once there is room again. One of
+ * them always runs, whatever the host is short of, so work that waits only on other waiting work cannot stand still
+ * for good. A chat is the person waiting for a reply, so its commands go before every thread's and wait only for
+ * memory and disk. **Start now** lets a thread's commands through at once. Nothing is stored: after a restart the
+ * commands' processes are gone too.
  */
 export class CommandQueue {
   private line: Waiting[] = []
@@ -84,25 +88,24 @@ export class CommandQueue {
   private onSlotFreed?: () => void
   private reclaiming = false
   private readonly isChat: (taskId: string) => boolean
-  private readonly lowMemory: () => boolean
+  private readonly folderOf: (taskId: string) => string | null
 
   constructor(
-    private readonly limit: () => number,
+    private readonly room: Pick<RoomWatch, 'short' | 'spaced' | 'take'>,
     /** Told when a command joins or leaves the line, so the thread's state and its command's row follow. */
     private readonly changed: () => void = () => {},
     private readonly now: () => number = Date.now,
-    private readonly appLimit: () => number = () => 1,
     options?: {
       idlePolicy?: IdleHoldPolicy
       onSlotFreed?: () => void
       /** Whether the thread is one of the person's chats. */
       isChat?: (taskId: string) => boolean
-      /** Whether memory is too short for a chat's command to run past the limit. */
-      lowMemory?: () => boolean
+      /** The folder a thread works in: its commands write to that folder's disk. */
+      folderOf?: (taskId: string) => string | null
     },
   ) {
     this.isChat = options?.isChat ?? (() => false)
-    this.lowMemory = options?.lowMemory ?? (() => false)
+    this.folderOf = options?.folderOf ?? (() => null)
     this.idlePolicy = options?.idlePolicy
     this.onSlotFreed = options?.onSlotFreed
   }
@@ -117,14 +120,10 @@ export class CommandQueue {
     this.onSlotFreed = callback
   }
 
-  private limitOf(app: boolean): number {
-    return app ? this.appLimit() : this.limit()
-  }
-
-  /** How many run and may run, as those waiting were last told. */
+  /** What those waiting were last told. */
   private announced = ''
   private figures(): string {
-    return [false, true].map((app) => `${this.runningOf(app)}/${this.limitOf(app)}`).join(' ')
+    return JSON.stringify([this.running.size, this.line.map((entry) => entry.short)])
   }
   private announce(): void {
     this.announced = this.figures()
@@ -137,11 +136,19 @@ export class CommandQueue {
     return count
   }
 
-  private canAdmit(app: boolean, chat: boolean): boolean {
-    const running = this.runningOf(app)
-    const limit = this.limitOf(app)
-    // One past the limit for a chat; never for app launches, which each hold most of a gigabyte.
-    return running < limit || (chat && !app && running === limit && !this.lowMemory())
+  /** What keeps this command waiting now, or null when it may run. */
+  private short({ taskId, app, chat, since }: Pick<Waiting, 'taskId' | 'app' | 'chat' | 'since'>): RoomShort | null {
+    // One heavy command always runs, whatever the host is short of, and so does an app when nothing else does: what
+    // holds the host's room may itself wait for this one.
+    if (!this.runningOf(false) && !(app && this.runningOf(true))) return null
+    const kind = app ? 'app' : 'heavy'
+    const folder = this.folderOf(taskId)
+    const short = this.room.short({ kind, ...(folder ? { folder } : {}) })
+    // Running builds keep the processor busy for as long as they work, so it alone does not hold a command for good.
+    if (short && (short.why !== 'processor' || (!chat && this.now() - since < PROCESSOR_WAIT_MS.unattended)))
+      return short
+    const why = chat ? null : this.room.spaced(kind)
+    return why ? { why } : null
   }
 
   private laneWaiters(app: boolean): Waiting[] {
@@ -182,7 +189,7 @@ export class CommandQueue {
   }
 
   /**
-   * Room for one heavy command: at once while fewer than the limit run and nobody waits, otherwise once its turn comes.
+   * Room for one heavy command: at once while the host has room and nobody waits, otherwise once its turn comes.
    * Rejects when `signal` aborts (the turn was stopped), and the command leaves the line. The caller gives the room back
    * with `release`, `runsAsTask` or `runsAsTerminal`. `lane` puts it in the app or heavy line whatever it runs.
    */
@@ -196,7 +203,9 @@ export class CommandQueue {
     const chat = this.isChat(owner.taskId)
     // A chat's command waits only behind other chats'.
     const ahead = this.line.filter((entry) => entry.app === app && (entry.chat || !chat)).length
-    if (ahead === 0 && this.canAdmit(app, chat)) {
+    const short = this.short({ taskId: owner.taskId, app, chat, since })
+    if (!ahead && !short) {
+      this.room.take(app ? 'app' : 'heavy')
       this.running.set(id, { ...owner, id, app, since, until: { kind: 'call' } })
       return Promise.resolve({ id, how: 'free', waitedMs: 0, aheadAtStart: 0 })
     }
@@ -215,6 +224,7 @@ export class CommandQueue {
         app,
         chat,
         since,
+        short: short ?? { why: 'processor' },
         aheadAtStart,
         admit: (how, waitedMs) => {
           signal?.removeEventListener('abort', abort)
@@ -227,6 +237,8 @@ export class CommandQueue {
       })
       signal?.addEventListener('abort', abort, { once: true })
       this.announce()
+      // Only its place held it: the line moves as soon as its caller waits.
+      if (!short) queueMicrotask(() => this.pump())
     })
   }
 
@@ -238,7 +250,7 @@ export class CommandQueue {
 
   /**
    * Counts a command that already runs and turned out to be heavy, so what starts after it sees the room it takes. It
-   * waits for nothing, also past the limit, and gives the place back with `release`.
+   * waits for nothing, and gives the place back with `release`.
    */
   countRunning(owner: CommandOwner): string {
     const id = randomUUID()
@@ -294,16 +306,6 @@ export class CommandQueue {
   runningTasks(): Set<string> {
     this.reclaimIdle()
     return new Set([...this.running.values()].map((slot) => slot.taskId))
-  }
-
-  /** App and browser launches running now, of how many may. */
-  apps(): { running: number; limit: number; waiting: number } {
-    this.reclaimIdle()
-    return {
-      running: this.runningOf(true),
-      limit: this.appLimit(),
-      waiting: this.line.filter((entry) => entry.app).length,
-    }
   }
 
   /** The command ended (or never ran): its room goes to the next in line. */
@@ -388,7 +390,8 @@ export class CommandQueue {
     const chosen = this.line.filter((entry) => entry.taskId === taskId)
     if (!chosen.length) return false
     const now = this.now()
-    for (const entry of chosen)
+    for (const entry of chosen) {
+      this.room.take(entry.app ? 'app' : 'heavy')
       this.running.set(entry.id, {
         taskId: entry.taskId,
         sessionId: entry.sessionId,
@@ -400,6 +403,7 @@ export class CommandQueue {
         since: now,
         until: { kind: 'call' },
       })
+    }
     const chosenIds = new Set(chosen.map((entry) => entry.id))
     this.line = this.line.filter((entry) => !chosenIds.has(entry.id))
     this.announce()
@@ -407,13 +411,19 @@ export class CommandQueue {
     return true
   }
 
-  /** Gives room to the first in line while slots allow, first come, first served. */
+  /** Runs what is first in line while the host has room; called on each reading of the host and when one ends. */
   pump(): void {
     const admitted: { entry: Waiting; waitedMs: number }[] = []
     const now = this.now()
     for (const app of [false, true]) {
       for (const entry of this.laneWaiters(app)) {
-        if (!this.canAdmit(app, entry.chat)) break
+        const short = this.short(entry)
+        if (short) {
+          // One that waits for its own disk holds up nothing behind it.
+          entry.short = short
+          continue
+        }
+        this.room.take(app ? 'app' : 'heavy')
         // Claim the running slot before firing callbacks so simultaneous releases or re-entrant callers never skip
         // a waiter or double-admit.
         this.running.set(entry.id, {
@@ -432,7 +442,7 @@ export class CommandQueue {
     }
     const admittedIds = new Set(admitted.map((item) => item.entry.id))
     this.line = this.line.filter((entry) => !admittedIds.has(entry.id))
-    // Those still waiting show how many run now, so they hear of each change too, but not of a check that moved nothing.
+    // Those still waiting show why, so they hear of each change too, but not of a check that moved nothing.
     if (admitted.length || (this.line.length && this.figures() !== this.announced)) this.announce()
     for (const { entry, waitedMs } of admitted) entry.admit('room', waitedMs)
   }
@@ -441,15 +451,13 @@ export class CommandQueue {
   holdOf(taskId: string): Extract<ThreadHold, { kind: 'command' }> | null {
     this.reclaimIdle()
     const commands: QueuedCommand[] = []
-    let app = false
-    let since = Infinity
+    let first: Waiting | undefined
     for (const laneApp of [false, true]) {
       const ordered = this.laneWaiters(laneApp)
       for (let index = 0; index < ordered.length; index += 1) {
         const entry = ordered[index]!
         if (entry.taskId !== taskId) continue
-        if (!commands.length) app = entry.app
-        since = Math.min(since, entry.since)
+        first ??= entry
         commands.push({
           id: entry.id,
           command: entry.command,
@@ -459,17 +467,18 @@ export class CommandQueue {
         })
       }
     }
-    // The figures are those of the line its first waiting command is in.
-    return commands.length
-      ? {
-          kind: 'command',
-          commands,
-          running: this.runningOf(app),
-          limit: this.limitOf(app),
-          ...(app ? { app } : {}),
-          ...(Number.isFinite(since) ? { since } : {}),
-        }
-      : null
+    if (!first) return null
+    const running = this.runningOf(first.app)
+    return {
+      kind: 'command',
+      commands,
+      ...first.short,
+      ...(first.app ? { app: true } : {}),
+      since: first.since,
+      // What apps before 1.1 say of a waiting command; newer ones say why it waits.
+      running,
+      limit: running,
+    }
   }
 }
 
@@ -479,7 +488,7 @@ export function waitedNote(room: CommandRoom): string | null {
   const minutes = Math.round(room.waitedMs / 60_000)
   const waited = minutes >= 1 ? `${minutes} min` : `${Math.max(1, Math.round(room.waitedMs / 1000))} s`
   return room.how === 'start-now'
-    ? `Ramu held this heavy command for ${waited} while other threads' heavy commands ran (${room.aheadAtStart} ahead when it joined the line); the person chose Start now.`
+    ? `Ramu held this heavy command for ${waited} until the person chose Start now (${room.aheadAtStart} ahead when it joined the line).`
     : `Ramu held this heavy command for ${waited} until there was room on the host (${room.aheadAtStart} ahead when it joined the line).`
 }
 

@@ -33,7 +33,7 @@ describe('SubagentGate', () => {
       helpers: 0,
       lowMemory: false,
       plan: null as number | null,
-      full: false,
+      busy: false,
       clock: 1_000_000,
     }
     const held = vi.fn()
@@ -45,7 +45,7 @@ describe('SubagentGate', () => {
         helpers: () => state.helpers,
         lowMemory: () => state.lowMemory,
         planUsed: () => state.plan,
-        full: () => state.full,
+        busy: () => state.busy,
         held,
       },
       () => state.clock,
@@ -84,9 +84,9 @@ describe('SubagentGate', () => {
     expect(ask('c')).toBeNull()
   })
 
-  it('holds a second helper, not a native subagent, when only the agent slots are full', () => {
+  it('holds a second helper, not a native subagent, while the host is busy', () => {
     const { state, ask } = gate()
-    state.full = true
+    state.busy = true
     expect(ask('a', { helper: true })).toBeNull()
     expect(ask('b', { helper: true })).toMatchObject({ why: 'room' })
     expect(ask('c')).toBeNull()
@@ -222,7 +222,7 @@ describe('in a thread', () => {
       helpers: () => 0,
       lowMemory: () => lowMemory,
       planUsed: () => null,
-      full: () => false,
+      busy: () => false,
       held: (id, why) => svc.subagentHeld(id, why),
     })
   })

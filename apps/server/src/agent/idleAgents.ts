@@ -1,4 +1,25 @@
-import type { AgentSessionInfo } from '@ramu/shared/types'
+import { requestOutcomes } from '@ramu/shared/chat/questions'
+import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
+
+/**
+ * An agent that has rested this long has its process closed, whatever the host has free: each holds a few hundred
+ * megabytes, its thread's next message starts it again on the same conversation in seconds, and most conversations
+ * that go on do so within a few minutes.
+ */
+export const CLOSE_RESTED_MS = 5 * 60_000
+
+/** A question, approval or secret still waiting for the person, even one the agent did not stop for. */
+export function hasOpenRequest(events: AgentEvent[]): boolean {
+  const outcomes = requestOutcomes(events)
+  return events.some(
+    (event) =>
+      (event.kind === 'question' ||
+        event.kind === 'permission-request' ||
+        event.kind === 'elicitation' ||
+        event.kind === 'secret-request') &&
+      !outcomes.has(event.requestId),
+  )
+}
 
 /** What stopping idle agents did: the threads whose agent stopped, and those where stopping failed, with why. */
 export interface IdleStop {

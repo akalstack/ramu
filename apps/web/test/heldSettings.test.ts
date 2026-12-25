@@ -41,21 +41,21 @@ const write = (path: string, value: unknown) => ({ host: 'mini', path, value, at
 
 beforeEach(() => {
   state.stored.clear()
-  state.values = { agentsAtOnce: 4, modelPerTask: true }
+  state.values = { reportsTogetherSeconds: 4, modelPerTask: true }
   state.notices = []
   state.online = true
 })
 
 it('applies the other held changes when the host refuses one, and drops that one with a notice', async () => {
-  holdSettingWrites([write('modelPerTask', false), write('agentsAtOnce', 8)])
+  holdSettingWrites([write('modelPerTask', false), write('reportsTogetherSeconds', 8)])
   expect(await applyHeldSettings('mini', 'Mini')).toBe(false)
-  expect(state.values).toEqual({ agentsAtOnce: 8, modelPerTask: true })
+  expect(state.values).toEqual({ reportsTogetherSeconds: 8, modelPerTask: true })
   expect(heldSettings('mini')).toEqual([])
   expect(state.notices).toEqual([expect.stringContaining('Unsupported setting: modelPerTask')])
 })
 
 it('keeps every held change while the host cannot be reached', async () => {
-  holdSettingWrites([write('agentsAtOnce', 8)])
+  holdSettingWrites([write('reportsTogetherSeconds', 8)])
   state.online = false
   expect(await applyHeldSettings('mini', 'Mini')).toBe(false)
   expect(heldSettings('mini')).toHaveLength(1)

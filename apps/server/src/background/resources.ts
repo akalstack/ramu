@@ -1,18 +1,16 @@
 import { execFile } from 'node:child_process'
-import { readdir, readFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { availableParallelism, cpus, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
-import { automaticHeavyLimit } from '@ramu/shared/heavyCommands'
 import type { LowDisk } from '@ramu/shared/storage'
-import { memoryPressureLevel, parsePmset, type HostPower } from '@ramu/shared/roomLimit'
 import {
   attributeProcesses,
-  automaticAgentLimit,
   cpuCause,
   cpuTimes,
   cpuUsedBetween,
   idleAgents,
   isLowMemory,
+  memoryPressureLevel,
   nextCpuLoad,
   otherProcesses,
   parseMeminfo,
@@ -27,12 +25,11 @@ import {
   type CpuTimes,
   type HostResources,
   type ServiceResponsiveness,
-  type HostRoom,
+  type HostWaits,
   type LowMemory,
   type ProcessRoot,
   type ResourceSnapshot,
   type ThreadResources,
-  strainedLoad,
 } from '@ramu/shared/resources'
 
 const run = promisify(execFile)
@@ -70,37 +67,6 @@ export async function readMemoryPressure(platform = process.platform): Promise<'
   } catch {
     return null
   }
-}
-
-/**
- * Whether the host runs on battery and how far it throttles its processor. macOS says both through `pmset`; Linux says
- * whether mains power is connected; elsewhere it is not read.
- */
-export async function readHostPower(platform = process.platform): Promise<HostPower | null> {
-  try {
-    if (platform === 'darwin') {
-      const [batt, therm] = await Promise.all([
-        run('/usr/bin/pmset', ['-g', 'batt'], { timeout: 2000 }),
-        run('/usr/bin/pmset', ['-g', 'therm'], { timeout: 2000 }),
-      ])
-      return parsePmset(String(batt.stdout), String(therm.stdout))
-    }
-    if (platform === 'linux') {
-      const supplies = await readdir('/sys/class/power_supply').catch(() => [] as string[])
-      let mains: boolean | null = null
-      for (const supply of supplies) {
-        const type = (await readFile(`/sys/class/power_supply/${supply}/type`, 'utf8').catch(() => '')).trim()
-        if (type !== 'Mains') continue
-        const online = (await readFile(`/sys/class/power_supply/${supply}/online`, 'utf8').catch(() => '')).trim()
-        mains = (mains ?? false) || online === '1'
-      }
-      // A machine with no mains supply listed is a desktop or a server: never on battery.
-      return mains === null ? null : { battery: !mains }
-    }
-  } catch {
-    // An unreadable power source is not a battery.
-  }
-  return null
 }
 
 /**
@@ -158,8 +124,8 @@ export interface ResourceSources {
   stopAgents?(taskIds: string[]): Promise<string[]>
   /** Stops the dev servers, bundlers and watchers these threads left running; the agent may start them again. */
   stopServers?(taskIds: string[]): Promise<void>
-  /** Room for agents and the line waiting for it, from the line for room. */
-  room?(): HostRoom
+  /** What runs, and what waits because the host is short of something. */
+  waits?(): HostWaits
 }
 
 /** A thread idle this long has its agent stopped while the host is short of memory; one idle a moment may be read now. */
@@ -215,12 +181,11 @@ export class ResourceService {
   /** Called after each check, so waiting starts and the browser's tabs follow the host's pressure. */
   checked: () => void = () => {}
 
-  /**
-   * The last minute's load average per core while the CPU is busy too, or null: the load counts processes waiting on
-   * disk, so it only tightens the room for agents when the processor is really in use.
-   */
-  busyLoadPerCore(): number | null {
-    return strainedLoad(this.cpuReading)
+  /** The processor's use over the last half minute and its load, read now; null until there are two samples. */
+  cpuNow(): CpuReading | null {
+    const used = this.cpuUsed()
+    const perCore = this.readLoad()
+    return used === null ? null : { used, loadPerCore: perCore > 0 ? perCore : null }
   }
 
   /** Reads the cores' times and keeps the window CPU use is averaged over. */
@@ -277,11 +242,11 @@ export class ResourceService {
             this.reading = null
           }))
     const idle = this.sources.idleThreads()
-    const room = this.sources.room?.()
+    const waits = this.sources.waits?.()
     return {
       ...value,
       threads: value.threads.map((thread) => ({ ...thread, idle: idle.has(thread.taskId) })),
-      ...(room ? { room } : {}),
+      ...(waits ? { waits } : {}),
       ...this.responsive(),
     }
   }
@@ -302,15 +267,6 @@ export class ResourceService {
 
   /** How promptly the service has answered lately, from its loop watch. */
   responsiveness: () => ServiceResponsiveness | null = () => null
-
-  /** What Automatic lets run now, from the limit keeper; the fixed rule stands in until it is set. */
-  automaticLimits: () => { agents: number; heavyCommands: number } = () => ({
-    agents: automaticAgentLimit(totalmem(), this.cores(), this.busyLoadPerCore()),
-    heavyCommands: automaticHeavyLimit(availableParallelism()),
-  })
-
-  /** The person dismissed the suggestion to use Automatic; set by the host, which keeps it. */
-  dismissAutomaticTip: () => void = () => {}
 
   /** The system's memory pressure level, where it gives one. */
   memoryLevel: () => Promise<'normal' | 'warn' | 'critical' | null> = async () => null
@@ -344,8 +300,6 @@ export class ResourceService {
       ...(lowDisk ? { lowDisk } : {}),
       ...(accountEndedAt ? { accountEndedAt, accountEndedByCopy: this.accountEndedByCopy() } : {}),
       ...this.responsive(),
-      automaticAgents: this.automaticLimits().agents,
-      automaticHeavyCommands: this.automaticLimits().heavyCommands,
     }
   }
 

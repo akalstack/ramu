@@ -272,8 +272,6 @@ export const appPreferences = z.object({
   updateWait: z.boolean().default(true),
   appAutoUpdate: z.boolean().default(true),
   keepAwake: z.boolean().default(false),
-  agentsAtOnce: z.number().int().min(1).max(32).nullable().default(null),
-  heavyCommandsAtOnce: z.number().int().min(1).max(32).nullable().default(null),
   subagents: z.enum(SUBAGENT_MODES).default('auto').meta(personOnly),
   reportsTogetherSeconds: z.number().int().min(0).max(600).default(DEFAULT_REPORTS_TOGETHER_SECONDS),
   testDevices: z
