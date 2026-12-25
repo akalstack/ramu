@@ -20,6 +20,7 @@ import {
   TIMELINE_SAID,
   TIMELINE_VERDICT,
   timelineEntries,
+  timelineShown,
   type TimelineEntry,
 } from '@ramu/shared/pullRequestTimeline'
 import { font, space, useTheme } from '../theme'
@@ -167,7 +168,7 @@ export function PullRequestTimeline({ url, timeline }: { url: string; timeline: 
       <T size={font.control} weight="600" tone="text2">
         {say('Timeline')}{' '}
         <T size={font.control} tone="text3">
-          {String(timeline.length)}
+          {String(timelineShown(timeline).length)}
         </T>
       </T>
       <View>
