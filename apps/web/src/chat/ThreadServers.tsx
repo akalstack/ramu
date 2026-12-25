@@ -7,6 +7,7 @@ import { Button } from '@/components/desktop-button'
 import { TrayRow } from '../composer/ComposerTraySection'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
+import { shareRead } from '../lib/shareValues'
 import { t } from '../i18n'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
@@ -23,6 +24,7 @@ export function useThreadServers(taskId: string | undefined, visible = true) {
     queryFn: () => invoke('servers.list', taskId),
     enabled: !!taskId && visible && status === 'connected',
     refetchInterval: () => serversPollMs(document.hasFocus()),
+    structuralSharing: shareRead,
     retry: false,
   })
   // Build daemons are not servers to open; Resources lists them, and Ramu stops them once the thread rests.

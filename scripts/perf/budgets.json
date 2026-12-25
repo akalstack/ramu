@@ -20,6 +20,10 @@
     "limit": 15,
     "note": "--long: memory the window's code still holds after hundreds of thread switches, beyond what it held after opening each thread twice."
   },
+  "longHeapLateGrowthMb": {
+    "limit": 3,
+    "note": "--long: the same over the last half of the switches alone, when nothing is new any more: a leak keeps growing here."
+  },
   "longNodes": { "limit": 16000, "note": "--long: page elements held at the end, on screen or not." },
   "longListeners": { "limit": 16000, "note": "--long: event listeners held at the end." },
   "longBlockMs": {
@@ -28,7 +32,7 @@
   },
   "longIdleCpuPercent": {
     "limit": 4,
-    "note": "--long: the idle reading again, 25 seconds after the last click. Chromium is still tidying memory then, so it may read above the idle limit."
+    "note": "--long: the idle reading again over a minute, 25 seconds after the last click. Chromium is still tidying memory then, so it may read above the idle limit."
   },
   "checkHeadroom": {
     "limit": 1.5,
