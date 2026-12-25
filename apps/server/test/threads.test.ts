@@ -1,3 +1,4 @@
+import { listedThreads } from '@ramu/shared/doneThreads'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -984,6 +985,18 @@ describe('starts the person asked for', () => {
     admission.startNow(routine)
     await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
     expect(startedLater).toHaveLength(1)
+    admission.stop()
+  })
+
+  it('keeps a thread that waits for room in the thread list a link looks it up in', async () => {
+    const admission = full()
+    await callerIn(api)
+    personTurn = null
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Carry on with the next part' }] })
+    const taskId = out.started[0].threadId as string
+    expect(admission.queued()).toEqual([taskId])
+    const listed = listedThreads(ws.listTasks(), { recentDone: 0, keep: [taskId] })
+    expect(listed.map((task) => task.id)).toContain(taskId)
     admission.stop()
   })
 

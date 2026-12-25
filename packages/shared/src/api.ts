@@ -16,6 +16,7 @@ import type { WorkModel } from './providers/workModel'
 import type { HostOverview, HostDestination, HostTaskMethod } from './hostOverview'
 import type { BulkModelChangeResult, BulkModelItemRequest } from './chat/bulkModelChange'
 import type { ThreadDoneImpact } from './chat/threadDone'
+import type { RepositoryUse } from './workspace/repositoryRemoval'
 import type { TouchedProjects } from './chat/touchedProjects'
 import type { PrivacyPane } from './privacyPanes'
 import type { TranscriptChanges } from './transcriptChanges'
@@ -1760,7 +1761,10 @@ export interface RamuMethods extends ArtifactMethods {
   'projects.setActionVisibility'(projectId: string, actionId: string, hidden: boolean): ProjectActionSettings
   'projects.resetActionOrder'(projectId: string): ProjectActionSettings
   'projects.reorderActions'(projectId: string, actionIds: string[]): ProjectActionSettings
-  'repos.remove'(repoId: string): void
+  /** The isolated workspaces that still have a copy of the repository; ones whose copy is gone are left out. */
+  'repos.removalReview'(repoId: string): RepositoryUse[]
+  /** `detach` names the workspaces, from the review, whose copies the person agreed to remove; branches stay. */
+  'repos.remove'(repoId: string, options?: { detach: string[] }): void
   'tasks.bindings'(taskId: string): RepositoryBinding[]
   /** The threads a chat started and what is left of their checkouts, for the chat's Explorer. */
   'chats.touched'(chatId: string): TouchedProjects
