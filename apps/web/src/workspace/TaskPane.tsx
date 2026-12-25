@@ -231,6 +231,15 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     return () => window.removeEventListener('ramu:task-action', onAction)
   }, [taskId, ws])
 
+  const shownRef = useRef(visible)
+  const sessionsBehind = useRef(false)
+  useEffect(() => {
+    shownRef.current = visible
+    if (!visible || !sessionsBehind.current) return
+    sessionsBehind.current = false
+    reloadSessions.current()
+  }, [visible])
+
   useEffect(() => {
     let cancelled = false
     const cached = cachedDataOn(host, 'agent.list', taskId)
@@ -260,8 +269,12 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       void load()
     }
     void load()
+    // Any agent's change may be a new conversation of this thread, so a kept pane reads its list once it is shown again
+    // instead of on every change of every agent.
     const off = on('agent:event', ({ event }) => {
-      if (event.kind === 'state') void load()
+      if (event.kind !== 'state') return
+      if (shownRef.current) void load()
+      else sessionsBehind.current = true
     })
     const reconnected = on('background:connection', ({ connected }) => {
       if (connected) void load()

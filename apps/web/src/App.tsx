@@ -123,6 +123,7 @@ import { reselectShowsThreadList } from './navigation/railReselect'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
+import { keepPanes } from './workspace/keptPanes'
 import { TaskPane } from './workspace/TaskPane'
 import { openPlugin, openToolSettings, toolPageOf } from './connectors/openToolSettings'
 import {
@@ -130,6 +131,7 @@ import {
   worktreeCtx,
   projectCtx,
   useHostRuntime,
+  HeldWorkspaceStore,
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
@@ -754,17 +756,25 @@ function Shell() {
   if (startContext && (panes.has(startContext) || startProject !== NO_PROJECT)) panes.set(startContext, startContext)
 
   // A host keeps many threads open. Each pane mounts the first time it is shown, so bringing a host on screen builds
-  // the one thread it opens, not all of them; a pane then stays mounted, keeping its scroll and editors.
+  // the one thread it opens, not all of them; the last few then stay mounted, keeping their scroll and editors.
   const visiblePane =
     [...panes].find(
       ([workspace, taskId]) =>
         threadShown && !landing && (startProject ? workspace === startContext : ui.activeTaskId === taskId),
     )?.[0] ?? null
-  const [shownPanes, setShownPanes] = useState({ host: shownHost, workspaces: new Set<string>() })
-  if (shownPanes.host !== shownHost || (visiblePane && !shownPanes.workspaces.has(visiblePane))) {
-    const earlier = shownPanes.host === shownHost ? shownPanes.workspaces : []
-    setShownPanes({ host: shownHost, workspaces: new Set([...earlier, ...(visiblePane ? [visiblePane] : [])]) })
-  }
+  const [shownPanes, setShownPanes] = useState<{ host: string; recent: readonly string[] }>({
+    host: shownHost,
+    recent: [],
+  })
+  const recentPanes = shownPanes.host === shownHost ? shownPanes.recent : []
+  const keptPanes = visiblePane
+    ? keepPanes(recentPanes, visiblePane, (workspace) =>
+        // Edits not saved yet live in the pane's editor.
+        (ws.taskUi[workspace]?.views ?? []).some((view) => ws.dirty[view.id]),
+      )
+    : recentPanes
+  if (shownPanes.host !== shownHost || keptPanes !== shownPanes.recent)
+    setShownPanes({ host: shownHost, recent: keptPanes })
 
   const paneShown = threadShown && !landing && !startProject
   const activePanelState = ws.taskUi[ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : '']
@@ -1035,9 +1045,11 @@ function Shell() {
                   )}
 
                   {[...panes]
-                    .filter(([workspace]) => shownPanes.workspaces.has(workspace))
+                    .filter(([workspace]) => keptPanes.includes(workspace))
                     .map(([workspace, taskId]) => (
-                      <TaskPane key={`${shownHost}:${workspace}`} taskId={taskId} visible={workspace === visiblePane} />
+                      <HeldWorkspaceStore key={`${shownHost}:${workspace}`} live={workspace === visiblePane}>
+                        <TaskPane taskId={taskId} visible={workspace === visiblePane} />
+                      </HeldWorkspaceStore>
                     ))}
                   <ResourcesPage />
                 </div>

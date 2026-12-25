@@ -26,6 +26,7 @@ vi.mock('../src/i18n', () => ({ useLanguage() {}, formatCount: String, t: (text:
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
 const openView = vi.hoisted(() => vi.fn())
 vi.mock('../src/workspace/workspace', () => ({
+  usePaneLive: () => true,
   useWorkspace: () => ({
     ui: { activeTaskId: panelState.activeTaskId, sidebar: 'explorer' },
     refreshBindings: vi.fn(async () => {}),

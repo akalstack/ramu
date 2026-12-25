@@ -223,6 +223,7 @@ type WorkspaceActions = Pick<
 const Ctx = stableContext<WorkspaceApi | null>('Workspace', null)
 const ActionsCtx = stableContext<WorkspaceActions | null>('WorkspaceActions', null)
 const RuntimeCtx = stableContext<HostRuntime | null>('HostRuntime', null)
+const LiveCtx = stableContext('PaneLive', true)
 
 /** Commands read fresh state when called, without subscribing to panel/UI changes. */
 export function useWorkspaceActions(): WorkspaceActions {
@@ -242,6 +243,24 @@ export function useWorkspace(): WorkspaceApi {
 export function WorkspaceStore({ store, children }: { store: WorkspaceApi; children: ReactNode }) {
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
+
+/**
+ * Gives everything below the store above it while `live`, and the store as it last was otherwise. A pane kept behind
+ * the one on screen is then left alone while the person works elsewhere, and has caught up in the frame it is shown.
+ */
+export function HeldWorkspaceStore({ live, children }: { live: boolean; children: ReactNode }) {
+  const store = useWorkspace()
+  const [held, setHeld] = useState(store)
+  if (live && held !== store) setHeld(store)
+  return (
+    <LiveCtx.Provider value={live}>
+      <WorkspaceStore store={live ? store : held}>{children}</WorkspaceStore>
+    </LiveCtx.Provider>
+  )
+}
+
+/** Whether the pane around this is on screen, for what is read again on a timer. */
+export const usePaneLive = () => useContext(LiveCtx)
 
 /** The store on screen, or null where none is (a live view window), for content shown in both. */
 export function useOptionalWorkspace(): WorkspaceApi | null {

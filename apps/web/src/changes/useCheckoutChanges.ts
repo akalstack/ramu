@@ -7,7 +7,7 @@ import { useReviews } from '../git/reviews'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { useHost } from '../workspace/HostProvider'
 import { terminalTargetTitle, useChatPanelTarget } from '../workspace/panelTarget'
-import { useWorkspace } from '../workspace/workspace'
+import { usePaneLive, useWorkspace } from '../workspace/workspace'
 import { changeRows } from './changeRows'
 import { changesKey, useChangesChoice, type ChangesScope } from './changesChoice'
 
@@ -74,11 +74,12 @@ export function useCheckoutChanges(checkout: Pick<PanelCheckout, 'checkoutId' | 
     if (request && choice.followed !== request) choose({ scope: 'turn', reviewFile: null, followed: request })
   }, [request, choice.followed, choose])
 
+  const live = usePaneLive()
   const writer = useQuery({
     queryKey: ipcQueryKeyOn(host, 'files.writer', taskId, binding?.repoId ?? ''),
     queryFn: () => queryInvokerFor(host)('files.writer', taskId, binding!.repoId),
     enabled: !!worktree && !!binding,
-    refetchInterval: worktree ? 5000 : false,
+    refetchInterval: worktree && live ? 5000 : false,
     retry: false,
   })
   const writing = !!worktree && !!writer.data?.active
