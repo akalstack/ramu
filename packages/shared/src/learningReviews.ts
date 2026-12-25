@@ -1,5 +1,8 @@
 import { isScriptFile, type SkillTextFile } from '@ramu/shared/skillBundle'
+import type { TranslationValues } from './i18n'
 import type { LearningJob } from './types'
+
+type Say = (text: string, values?: TranslationValues) => string
 
 /** How many notes and skills one side of a review holds. */
 export interface LearningCounts {
@@ -9,7 +12,7 @@ export interface LearningCounts {
 }
 
 /**
- * What a learning review means to the person, for the line under the turn it learned from and for Needs you → Learned:
+ * What a learning review means to the person, for the row under the turn it learned from and for Needs you → Learned:
  * - `proposed`: nothing saved yet, waiting for Apply (Ask me first).
  * - `saved`: saved, with Undo.
  * - `undone`: taken back.
@@ -124,4 +127,28 @@ export function reviewsForTurn(jobs: LearningJob[], sessionId: string, sequences
     ...own.filter((job) => job.inUse && job.seq >= first && job.seq <= last).sort(inOrder),
     ...own.filter((job) => !job.inUse && held.has(job.seq)).sort(inOrder),
   ]
+}
+
+/** "2 notes, 1 new skill, 1 updated skill", leaving out what is zero. */
+export function learningCounts(counts: LearningCounts, say: Say): string {
+  const { notes, newSkills, updatedSkills } = counts
+  return [
+    notes === 1 ? say('1 note') : notes ? say('{0} notes', { 0: notes }) : '',
+    newSkills === 1 ? say('1 new skill') : newSkills ? say('{0} new skills', { 0: newSkills }) : '',
+    updatedSkills === 1 ? say('1 updated skill') : updatedSkills ? say('{0} updated skills', { 0: updatedSkills }) : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** The words of a review that waits for the person: "Ramu can save 1 new skill". */
+export const suggestionText = (line: LearningLine, say: Say): string =>
+  say('Ramu can save {0}', { 0: learningCounts(line.waiting, say) })
+
+/** What Undo reports, with how many items it left alone because they changed after the review saved them. */
+export function undoneText(kept: number, say: Say): string {
+  if (!kept) return say('Undone')
+  return kept === 1
+    ? say('Undone. 1 item changed since, so it was kept.')
+    : say('Undone. {0} items changed since, so they were kept.', { 0: kept })
 }

@@ -3,7 +3,7 @@ import { splitTurns } from './turns'
 import type { TranscriptItem } from './types'
 
 /** The host's number of an item's event, which its id carries (`event-42`); undefined where the provider named the item. */
-function seqOf(item: TranscriptItem): number | undefined {
+export function seqOf(item: TranscriptItem): number | undefined {
   if ((item.kind === 'user' || item.kind === 'text') && item.seq !== undefined) return item.seq
   const seq = /^event-(\d+)/.exec(item.id)?.[1]
   return seq === undefined ? undefined : Number(seq)
@@ -17,8 +17,8 @@ function idsOf(row: TranscriptItem): string[] {
 }
 
 export interface TurnPlaces {
-  /** The thread's turns, each with its events' numbers, for the rules both apps share. */
-  turns: { key: number; sequences: number[] }[]
+  /** The thread's turns, each with its items and its events' numbers, for the rules both apps share. */
+  turns: { key: number; items: readonly TranscriptItem[]; sequences: number[] }[]
   /**
    * The row that what ended at event `end` of turn `key` goes before, as on the desktop: the next message steered into
    * that turn, else the first row of the next turn. Null at the end of the conversation.
@@ -27,7 +27,7 @@ export interface TurnPlaces {
 }
 
 /**
- * Where a record of finished work (its changes, what was learned from it) goes among `rows`, which were folded from
+ * Where a record of finished work (its changes, what it did with memory) goes among `rows`, which were folded from
  * `items`. The turn is found among the items, since a folded row no longer says which events it holds.
  */
 export function turnPlaces(items: readonly TranscriptItem[], rows: readonly TranscriptItem[]): TurnPlaces {
@@ -38,7 +38,7 @@ export function turnPlaces(items: readonly TranscriptItem[], rows: readonly Tran
     return rowsById.get(item.id)
   }
   return {
-    turns: turns.map((turn, key) => ({ key, sequences: turn.flatMap((item) => seqOf(item) ?? []) })),
+    turns: turns.map((turn, key) => ({ key, items: turn, sequences: turn.flatMap((item) => seqOf(item) ?? []) })),
     before(key, end) {
       const steers = turns[key]!.filter((item, at) => at > 0 && item.kind === 'user' && item.steered)
       const steer = steers[partAfter(steers.map(seqOf), end)]

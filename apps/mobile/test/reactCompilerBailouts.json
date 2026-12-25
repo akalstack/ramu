@@ -228,7 +228,7 @@
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/components/MemoryManager.tsx": ["Refs: Cannot access refs during render"],
-  "src/components/MemoryTurnLine.tsx": [
+  "src/components/TurnMemoryRow.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/components/MergeWaitNotice.tsx": [

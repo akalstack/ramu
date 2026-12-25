@@ -3,7 +3,7 @@ import type { TranslationValues } from '@ramu/shared/i18n'
 import type { ChangeReview, LearningJob } from '@ramu/shared/types'
 import { withChangeCards } from './changeCards'
 import { withEventRuns } from './eventRows'
-import { withLearningLines } from './learningLines'
+import { withMemoryRows } from './memoryRows'
 import { conversationRows } from './toolCallRows'
 import { foldTurns, rowsShowRun, type HeldTurn } from './turns'
 import type { Chat, TranscriptItem } from './types'
@@ -39,9 +39,10 @@ export function threadRows(
   )
   return withEventRuns(
     conversationRows(
-      withLearningLines(
-        withChangeCards(turns, reviews, chat.sessionId, running, chat.items),
-        learningJobs,
+      // Changes go in last, so they follow the memory row, as on the desktop.
+      withChangeCards(
+        withMemoryRows(turns, learningJobs, chat.sessionId, running, chat.items),
+        reviews,
         chat.sessionId,
         running,
         chat.items,

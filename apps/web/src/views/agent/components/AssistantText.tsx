@@ -50,7 +50,7 @@ export const AssistantText = memo(function AssistantText({
   // in one piece just as the turn ended fades in too, but only while it is new: a row shown again later (a folded turn
   // opened) appears settled.
   const [justArrived] = useState(() => fresh && e.at !== undefined && Date.now() - e.at < JUST_ARRIVED_MS)
-  // The agent's citations of memory notes become the memory line at the end of the turn, never text in the reply.
+  // The agent's citations of memory notes are named in the memory row at the end of the turn, never text in the reply.
   const text = useMemo(() => stripMemoryMarks(e.text), [e.text])
   // Stable component identities: a fresh `a` function every tick would remount every link.
   const components = useMemo<Components>(

@@ -15810,84 +15810,199 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   hooks.dispose()
 })
 
-test('a learned turn offers Undo, says what Undo left because it changed since, and shows its details', async () => {
+const memoryRowShared = {
+  '@ramu/shared/learningReviews': await import('../../../packages/shared/src/learningReviews.ts'),
+  '@ramu/shared/chat/memoryRow': await import('../../../packages/shared/src/chat/memoryRow.ts'),
+  '@ramu/shared/review/lineDiff': { codeFence: (text) => text },
+}
+const learnedJob = {
+  id: 'j',
+  status: 'applied',
+  sessionTitle: 'Fix the build',
+  changes: { memories: [{ id: 'm', title: 'Build first', action: 'added' }], skills: [] },
+  proposal: JSON.stringify({ memories: [{ title: 'Build first', content: 'Run build.', reason: 'It broke.' }] }),
+}
+/** Draws one component of a memory row at a time, each with hooks of its own. */
+function memoryHarness({ jobs = [learnedJob], notes = [], kept = 0, access = 'full' } = {}) {
   let harness = hookHarness()
-  const hooks = harness,
-    calls = [],
-    toasts = []
-  const shared = load('../../../packages/shared/src/learningReviews.ts', 'ios')
-  const learning = {
-    skills: [],
-    jobs: [
-      {
-        id: 'j',
-        status: 'applied',
-        sessionTitle: 'Fix the build',
-        changes: { memories: [{ id: 'm', title: 'Build first', action: 'added' }], skills: [] },
-        proposal: JSON.stringify({ memories: [{ title: 'Build first', content: 'Run build.', reason: 'It broke.' }] }),
-      },
-    ],
+  const calls = [],
+    toasts = [],
+    spoken = [],
+    routes = []
+  const store = hostStore({ 'memory.get': () => ({ memories: notes }) }, calls)
+  store.computers = [{ id: 'host', access }]
+  const react = {
+    ...require('react'),
+    useState: (initial) => harness.react.useState(initial),
+    useEffect: (...args) => harness.react.useEffect(...args),
   }
-  const { LearningTurnLine } = load('components/LearningReviews.tsx', 'ios', {
-    // Each component is drawn with its own hooks.
-    react: { useState: (initial) => harness.react.useState(initial) },
-    '@ramu/shared/learningReviews': shared,
-    '../runtime/learningLines': load('runtime/learningLines.ts', 'ios', { '@ramu/shared/learningReviews': shared }),
-    '../runtime/store': { useStore: () => hostStore({}, []) },
+  const native = {
+    View: 'View',
+    Pressable: 'Pressable',
+    AccessibilityInfo: { announceForAccessibility: (text) => spoken.push(text) },
+  }
+  const mocks = {
+    react,
+    'react-native': native,
+    ...memoryRowShared,
+    '../runtime/store': { useStore: () => store },
     '../runtime/backgroundWork': {
       useBackgroundWork: () => ({
-        of: () => ({ learning }),
+        of: () => ({ learning: { skills: [], jobs } }),
         actLearning: async (...args) => {
           calls.push(args)
-          return 1
+          return kept
         },
       }),
     },
     '../runtime/toast': { showToast: (message) => toasts.push(message), showError() {} },
     './ui': new Proxy({ tap() {} }, { get: (target, key) => (key in target ? target[key] : String(key)) }),
-  })
-  const counts = (notes, newSkills) => ({ notes, newSkills, updatedSkills: 0 })
-  const render = () =>
-    hooks.render(() =>
-      LearningTurnLine({
-        computerId: 'host',
-        item: {
-          kind: 'learning',
-          id: 'learning-j',
-          jobId: 'j',
-          line: { state: 'saved', saved: counts(1, 1), waiting: counts(0, 0) },
-        },
-      }),
-    )
-  const tree = render()
-  assert.equal(tree.props.title, 'Learned 1 note · 1 new skill')
-  const actions = nodes(tree).filter((node) => node.type === 'Button')
-  for (const action of ['Apply', 'Dismiss']) assert.ok(!actions.some((node) => node.props.title === action))
-  actions.find((node) => node.props.title === 'Undo').props.onPress()
-  await settle()
-  assert.deepEqual(calls, [['host', 'undo', 'j']])
-  assert.deepEqual(toasts, ['Undone. 1 item changed since, so it was kept.'])
-  hooks.dispose()
+    './TranscriptRow': { TranscriptRow: 'TranscriptRow' },
+    './openRows': { useRememberedOpen: () => [true, () => {}] },
+    'expo-router': { useRouter: () => ({ push: (route) => routes.push(route) }) },
+  }
+  const learning = load('components/LearningReviews.tsx', 'ios', mocks)
+  const row = load('components/TurnMemoryRow.tsx', 'ios', { ...mocks, './LearningReviews': learning })
+  /** `element` drawn with fresh hooks; call it again for what it shows after a change. */
+  const draw = (element) => {
+    const own = hookHarness()
+    return () => {
+      harness = own
+      return own.render(() => element.type(element.props))
+    }
+  }
+  return { ...learning, ...row, calls, toasts, spoken, routes, draw }
+}
+const pressable = (tree, title) => nodes(tree).find((node) => node.type === 'Button' && node.props.title === title)
+const createElement = require('react').createElement
+const memoryItem = {
+  kind: 'memory',
+  id: 'event-9-memory',
+  used: [{ id: 'u' }],
+  saved: [{ id: 'n', title: 'Use pnpm', change: 'added' }],
+  request: 'Fix it',
+  learned: [learnedJob],
+}
 
-  // Details: what it saved, then the note as it was written and why.
-  const link = nodes(tree).find((node) => node.type?.name === 'LearningDetails')
-  harness = hookHarness()
-  const details = () => nodes(harness.render(() => link.type(link.props)))
-  details()
-    .find((node) => node.type === 'Button' && node.props.title === 'Details')
+test('a turn’s memory is one row on the phone, with a line and its own action for each item', async () => {
+  const phone = memoryHarness({ notes: [{ id: 'u', title: 'Phone first', status: 'active' }] })
+  const row = phone.draw(createElement(phone.TurnMemoryRow, { item: memoryItem, computerId: 'host' }))
+  row()
+  await settle()
+  const tree = row()
+  assert.equal(tree.type, 'TranscriptRow')
+  assert.equal(tree.props.title, 'Saved 1 note · Learned 1 note')
+  assert.equal(tree.props.note, 'Used 1 note')
+  const lines = () => nodes(row()).filter((node) => node.type?.name === 'MemoryLine')
+  assert.deepEqual(
+    lines().map(({ props }) => [props.item.kind, props.item.title]),
+    [
+      ['saved', 'Use pnpm'],
+      ['learned', 'Build first'],
+      ['used', 'Phone first'],
+    ],
+  )
+  const [saved, , used] = lines()
+  const line = phone.draw(saved)
+  nodes(line())
+    .find((node) => node.type === 'Pressable')
     .props.onPress()
-  const sheet = details().find((node) => node.type === 'Sheet')
+  assert.equal(phone.routes[0].params.note, 'n')
+  const action = (element) => phone.draw(nodes(phone.draw(element)()).find((node) => node.type?.name === 'NoteAction'))
+  const undo = pressable(action(saved)(), 'Undo')
+  assert.equal(undo.props.accessibilityLabel, 'Undo: Use pnpm')
+  undo.props.onPress()
+  await settle()
+  pressable(action(used)(), 'Not relevant').props.onPress()
+  await settle()
+  assert.deepEqual(
+    phone.calls.filter(([method]) => method !== 'memory.get'),
+    [
+      ['memory.undoChange', 'n'],
+      ['memory.notRelevant', 'u', 'Fix it'],
+    ],
+  )
+  assert.deepEqual(phone.spoken, ['Undone', 'Marked not relevant'])
+  assert.deepEqual(
+    lines().map(({ props }) => props.item.done),
+    [true, false, true],
+  )
+  // Its result stands where the action was.
+  const after = nodes(phone.draw(lines()[0])())
+  assert.ok(after.some((node) => node.props?.children === 'Undone'))
+  assert.ok(!after.some((node) => node.type?.name === 'NoteAction'))
+})
+
+test('Undo on a learned item says what it left because it changed since, and Details shows what was written', async () => {
+  const phone = memoryHarness({ kept: 1 })
+  const undone = []
+  const actions = phone.draw(
+    createElement(phone.LearnedActions, {
+      computerId: 'host',
+      job: learnedJob,
+      title: 'Build first',
+      undone: null,
+      onUndone: (count) => undone.push(count),
+    }),
+  )
+  pressable(actions(), 'Undo').props.onPress()
+  await settle()
+  assert.deepEqual(phone.calls, [['host', 'undo', 'j']])
+  assert.deepEqual(undone, [1])
+  assert.deepEqual(phone.toasts, ['Undone. 1 item changed since, so it was kept.'])
+  assert.deepEqual(phone.spoken, phone.toasts)
+
+  const link = nodes(actions()).find((node) => node.type?.name === 'LearningDetails')
+  const details = phone.draw(link)
+  pressable(details(), 'Details').props.onPress()
+  const sheet = nodes(details()).find((node) => node.type === 'Sheet')
   assert.equal(sheet.props.open, true)
   assert.equal(sheet.props.title, 'Fix the build')
-  const items = details().filter((node) => node.type?.name === 'LearnedItem')
   assert.deepEqual(
-    items.map(({ props }) => [props.name, props.text, props.reason]),
+    nodes(details())
+      .filter((node) => node.type?.name === 'LearnedItem')
+      .map(({ props }) => [props.name, props.text, props.reason]),
     [
       ['Build first', undefined, 'Added'],
       ['Build first', 'Run build.', 'It broke.'],
     ],
   )
-  harness.dispose()
+})
+
+test('a suggestion waits on a card of its own, and a script in it is read before it is applied', async () => {
+  const pending = (skill) => ({
+    ...learnedJob,
+    status: 'pending',
+    changes: undefined,
+    proposal: JSON.stringify({ memories: [], skills: [skill], archive: [] }),
+  })
+  const counts = { notes: 0, newSkills: 1, updatedSkills: 0 }
+  const item = {
+    kind: 'learning',
+    id: 'learning-j',
+    jobId: 'j',
+    line: { state: 'proposed', saved: counts, waiting: counts },
+  }
+  const shown = (job, access) => {
+    const phone = memoryHarness({ jobs: [job], access })
+    return { phone, tree: phone.draw(createElement(phone.LearningSuggestion, { item, computerId: 'host' }))() }
+  }
+  const plain = shown(pending({ name: 'Release' }))
+  assert.equal(plain.tree.props.title, 'Ramu can save 1 new skill')
+  assert.equal(plain.tree.props.asks, true)
+  pressable(plain.tree, 'Apply').props.onPress()
+  await settle()
+  assert.deepEqual(plain.phone.calls, [['host', 'apply', 'j']])
+  assert.deepEqual(plain.phone.spoken, ['Applied'])
+
+  const script = shown(pending({ name: 'Release', files: [{ path: 'scripts/run.sh', content: '#!/bin/sh' }] }))
+  assert.equal(pressable(script.tree, 'Apply'), undefined)
+  const read = nodes(script.tree).find((node) => node.type?.name === 'LearningDetails')
+  assert.ok(pressable(script.phone.draw(read)(), 'Read script, then apply'))
+
+  const viewer = shown(pending({ name: 'Release' }), 'viewer')
+  assert.equal(viewer.tree.props.asks, false)
+  assert.equal(pressable(viewer.tree, 'Apply').props.disabled, true)
 })
 
 test('artifact settings on the phone revoke a share link and close a page opened to anyone', async () => {

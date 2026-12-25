@@ -36,7 +36,6 @@ import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
 import { Fragment, memo, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
-import { TurnLearning } from '../../../learning/TurnLearning'
 import { TurnMemory } from '../../../learning/TurnMemory'
 
 type TurnReview = React.ComponentProps<typeof TurnChanges>['reviews'][number]
@@ -461,15 +460,23 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     const shown = shownReviews?.filter((review) => reviewPart(review) === index) ?? []
     return shown.length ? <TurnChanges key={shown.map((review) => review.id).join(',')} reviews={shown} /> : null
   }
-  // What was learned from work that ended before a later steer stays above that steer; the rest waits for the turn's end.
-  const partLearning = (index: number) => (
-    <TurnLearning
-      sessionId={ctx.sessionId}
-      sequences={turnSequences(turn, ctx.eventSequences)}
-      here={(seq) => partAfter(heads, seq) === index}
-      readOnly={ctx.readOnly}
-    />
-  )
+  // What the turn did with memory, in one row where its work ended. What was learned from work that ended before a later
+  // steer stays above that steer; the rest, a skill fixed part-way through included, waits for the turn's end with the
+  // notes: while the turn runs, more may still be read or saved.
+  const sequences = turnSequences(turn, ctx.eventSequences)
+  const partMemory = (index: number) => {
+    const last = index === parts.length
+    return (
+      <TurnMemory
+        sessionId={ctx.sessionId}
+        sequences={sequences}
+        here={(seq) => (!last || turn.ended) && partAfter(heads, seq) === index}
+        work={last && finished && !resumed ? { user: turn.user, items: turn.items, results: ctx.results } : undefined}
+        memoryKey={`memory:${sequences[0] ?? ''}:${last ? 'end' : index}`}
+        readOnly={ctx.readOnly}
+      />
+    )
+  }
   // The steps a part of a turn at work shows: its older ones in one line, then the open ones.
   const renderLive = ({ items, live: steps }: { items: Block[]; live: Block[] }) => {
     const { folded: past, kept: held } = foldSteps(
@@ -550,8 +557,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                 part.steer ? steerKey(part.steer) : index > 0 ? `resume-${blockIndex(part.items[0]!, blocks)}` : 'start'
               }
             >
+              {part.steer && partMemory(index)}
               {partChanges(index)}
-              {part.steer && partLearning(index)}
               {part.steer && renderBlock(part.steer)}
               {/* With the work hidden a turn with no notes keeps only its summary line, with nothing to open. */}
               {workHidden && first && !notes.size && <TurnRunning label={label} clockRef={clockRef} />}
@@ -607,14 +614,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           )
         })
         .concat(
+          <Fragment key="memory">{partMemory(parts.length)}</Fragment>,
           <Fragment key="changes">{partChanges(parts.length)}</Fragment>,
           ...(steers ?? []).map((steer) => <Fragment key={steer.key}>{steer.node}</Fragment>),
         )}
-      {/* After the turn's answer, once its work is done: while it runs, more notes may still be read or saved. */}
-      {finished && !resumed && (
-        <TurnMemory user={turn.user} items={turn.items} results={ctx.results} readOnly={ctx.readOnly} />
-      )}
-      {turn.ended && partLearning(parts.length)}
       {completedGoals?.map((done) => (
         <GoalDone key={done.id} goal={done} onOpenGoal={ctx.onOpenGoal} />
       ))}

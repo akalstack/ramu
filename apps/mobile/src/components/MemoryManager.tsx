@@ -51,7 +51,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
   const [memories, setMemories] = useState<{ host: string; list: Memory[] } | null>(null)
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
-  // A note opened from a thread's memory line shows in its sheet once the list has it.
+  // A note opened from a thread's memory row shows in its sheet once the list has it.
   const [open, setOpen] = useState<string | null>(initialNote ?? null)
   const [editing, setEditing] = useState<{ id?: string; draft: MemoryInput } | null>(null)
   const [history, setHistory] = useState<{ id: string; entries: MemoryHistoryEntry[] } | null>(null)

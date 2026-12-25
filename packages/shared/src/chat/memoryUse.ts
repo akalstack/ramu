@@ -3,7 +3,7 @@ import type { TranslationValues } from '../i18n'
 import { ramuTool } from '@ramu/shared/chat/ramuTools'
 
 /**
- * Which of the person's memory notes a turn used and changed, for the one quiet line at the end of the turn.
+ * Which of the person's memory notes a turn used and changed, for the memory row at the end of the turn (see `memoryRow`).
  *
  * A note counts as used only on evidence an agent leaves on purpose: it read the note with memory_read and then went on
  * working (a later call or reply), or it cited the note's id with the inline marker `[memory:<id>]` the memory protocol
@@ -11,7 +11,7 @@ import { ramuTool } from '@ramu/shared/chat/ramuTools'
  * note proves nothing, so neither counts.
  */
 
-/** The inline citation an agent writes when it follows a note. Ramu removes it from the reply and shows the line instead. */
+/** The inline citation an agent writes when it follows a note. Ramu removes it from the reply and shows the row instead. */
 const MARK = /\s?\[memory:([A-Za-z0-9][A-Za-z0-9_-]{5,99})\]/g
 /** The start of a citation still arriving at the end of a streaming reply, hidden until it completes. */
 const PARTIAL_MARK = /\s?\[(?:m(?:e(?:m(?:o(?:r(?:y(?::[A-Za-z0-9_-]{0,99})?)?)?)?)?)?)?$/
@@ -29,7 +29,7 @@ export function stripMemoryMarks(text: string): string {
 
 export interface MemoryNoteRef {
   id: string
-  /** Known when the turn read or wrote the note; otherwise the line looks it up on the host. */
+  /** Known when the turn read or wrote the note; otherwise the row looks it up on the host. */
   title?: string
 }
 
@@ -45,7 +45,7 @@ export interface TurnMemory {
   saved: SavedMemoryNote[]
 }
 
-const NO_MEMORY: TurnMemory = { used: [], saved: [] }
+export const NO_MEMORY: TurnMemory = { used: [], saved: [] }
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
@@ -167,7 +167,7 @@ export function turnMemory(
     used.delete(id)
     saved.delete(id)
   }
-  // A note the turn wrote is said once, on the saved line.
+  // A note the turn wrote is said once, as saved.
   for (const id of saved.keys()) used.delete(id)
   if (!used.size && !saved.size) return NO_MEMORY
   return {
@@ -179,7 +179,7 @@ export function turnMemory(
   }
 }
 
-/** The line's words for the notes a turn used: the note itself when there is one, a count when there are several. */
+/** The row's words for a turn that only used notes: the note itself when there is one, a count when there are several. */
 export function usedLine(
   used: readonly MemoryNoteRef[],
   say: (text: string, values?: TranslationValues) => string,
@@ -187,13 +187,4 @@ export function usedLine(
   if (used.length === 1)
     return used[0]!.title ? say('Used your note: {0}', { 0: used[0]!.title }) : say('Used 1 of your notes')
   return say('Used {0} of your notes', { 0: used.length })
-}
-
-/** The line's words for the notes a turn saved or rewrote. */
-export function savedLine(
-  saved: readonly SavedMemoryNote[],
-  say: (text: string, values?: TranslationValues) => string,
-): string {
-  if (saved.length === 1) return say('Saved to memory: {0}', { 0: saved[0]!.title })
-  return say('Saved {0} notes to memory', { 0: saved.length })
 }
