@@ -333,11 +333,40 @@ export interface ServerSources {
 }
 
 /**
+ * `read` for callers who may ask at the same moment. Whoever asks while one runs waits for the next, which all of them
+ * share, so what they get was always read after they asked, and any number of them costs two reads.
+ */
+export function sharedRead<T>(read: () => Promise<T>): () => Promise<T> {
+  let running: Promise<unknown> | null = null
+  let next: Promise<T> | null = null
+  const begin = () => {
+    const reading = read()
+    const ended = () => {
+      running = null
+    }
+    running = reading.then(ended, ended)
+    return reading
+  }
+  return () => {
+    if (next) return next
+    if (!running) return begin()
+    return (next = running.then(() => {
+      next = null
+      return begin()
+    }))
+  }
+}
+
+/**
  * The servers threads started, read on demand: `lsof` runs only while someone is looking. Owners that ended are kept
  * for the session, so a server that outlived its terminal still shows under the thread that started it.
  */
 export class ServerService {
   private cached: { at: number; value: ThreadServer[] } | null = null
+  // Each lists every process on the host with its environment. Finishing twenty threads at once asked for forty such
+  // lists together, and starting that many processes held up everything else the service does.
+  private readonly scanDaemons = sharedRead(() => this.sources.daemons())
+  private readonly scanLeftovers = sharedRead(() => this.sources.leftovers())
   private reading: Promise<ThreadServer[]> | null = null
   private readonly web = new Map<string, { at: number; web: boolean }>()
   /** Each server's name by process and port: a program's arguments never change, so it is worked out once. */
@@ -388,7 +417,7 @@ export class ServerService {
         .map((root) => root.pid),
     )
     const listening = new Set((await this.list()).map((server) => server.pid))
-    const found = (await this.sources.leftovers()).filter(
+    const found = (await this.scanLeftovers()).filter(
       (entry) => entry.pid !== process.pid && !agents.has(entry.pid) && !listening.has(entry.pid),
     )
     // Each leftover with everything it started: an emulator or a browser is many processes.
@@ -490,7 +519,7 @@ export class ServerService {
     const owners = new Set(
       [...this.ended.values()].filter((root) => root.taskId === taskId).map((root) => root.item.id),
     )
-    const found = (await this.sources.daemons()).filter((entry) => entry.owner && owners.has(entry.owner))
+    const found = (await this.scanDaemons()).filter((entry) => entry.owner && owners.has(entry.owner))
     if (!found.length) return { stopped: 0, busy: 0 }
     let idle = found
     let busy = 0
@@ -566,7 +595,7 @@ export class ServerService {
         .filter((root) => root.item.kind === 'agent')
         .map((root) => root.pid),
     )
-    const leftovers = (await this.sources.leftovers()).filter(
+    const leftovers = (await this.scanLeftovers()).filter(
       (entry) =>
         (owners.has(entry.owner) || this.threadOf(entry.owner) === taskId) &&
         entry.pid !== process.pid &&

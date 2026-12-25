@@ -3,6 +3,8 @@ import { TerminalView } from '../src/views/TerminalView'
 
 const control = vi.hoisted(() => ({
   viewer: false,
+  active: false,
+  addons: [] as string[],
   status: 'connected',
   refs: [] as { current: unknown }[],
   cursor: 0,
@@ -63,7 +65,9 @@ vi.mock('@xterm/xterm', () => ({
     cols = 80
     rows = 24
     open() {}
-    loadAddon() {}
+    loadAddon(addon: { name?: string }) {
+      if (addon.name) control.addons.push(addon.name)
+    }
     dispose() {}
     focus() {}
     write(value: string) {
@@ -91,6 +95,10 @@ vi.mock('@xterm/addon-fit', () => ({
 }))
 vi.mock('@xterm/addon-webgl', () => ({
   WebglAddon: class {
+    name = 'webgl'
+    onContextLoss() {
+      return { dispose() {} }
+    }
     dispose() {}
   },
 }))
@@ -143,6 +151,8 @@ const observer = class {
 }
 beforeEach(() => {
   control.viewer = false
+  control.active = false
+  control.addons = []
   control.status = 'connected'
   control.refs = []
   control.cursor = 0
@@ -175,7 +185,7 @@ function RenderTerminal() {
     taskId: 'task',
     repoId: null,
     label: 'Background command',
-    active: false,
+    active: control.active,
     viewId: 'view',
     backgroundId: 'command',
     onExit: control.onExit,
@@ -332,4 +342,39 @@ it('links printed addresses at once and paths only once the host finds them, and
   control.created.linkHandler!.activate({}, 'ssh://example.com')
   expect(control.openFile).toHaveBeenLastCalledWith('/Users/me/My Notes.md')
   expect(open).toHaveBeenCalledTimes(1)
+})
+
+it('starts the GPU after the terminal is on screen, and not for one closed before that', async () => {
+  const frames = new Map<number, () => void>()
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.set(frames.size + 1, run).size)
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+  const paint = async () => {
+    for (const run of frames.values()) run()
+    frames.clear()
+    expect(control.addons).toHaveLength(attached)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  let attached = 0
+  control.active = true
+  control.invoke.mockImplementation(async (method: string) => {
+    if (method === 'term.list') return []
+    if (method === 'term.snapshot') return { output: '', cursor: 0, exited: true }
+    throw new Error(`Unexpected ${method}`)
+  })
+  await mount()
+  expect(control.addons).toEqual([])
+  await paint()
+  expect(control.addons).toEqual(['webgl'])
+
+  attached = 1
+  const close = () => {
+    for (const cleanup of control.cleanups.splice(0).reverse()) cleanup()
+    control.refs = []
+    control.effects = []
+  }
+  close()
+  await mount()
+  close()
+  await paint()
+  expect(control.addons).toEqual(['webgl'])
 })

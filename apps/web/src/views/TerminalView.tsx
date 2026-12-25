@@ -498,25 +498,37 @@ export function TerminalView({
   useEffect(() => {
     const term = terminal.current
     if (!active || !term || renderer.current) return
-    // Attach before the shell's first output. Delaying this lets the DOM
-    // renderer measure every prompt glyph before it is replaced by WebGL.
-    // Keep the GPU context when hiding/docking; dispose only on teardown/loss.
-    const addon = new WebglAddon()
-    const loss = addon.onContextLoss(() => {
-      addon.dispose()
-      loss.dispose()
-      if (renderer.current === addon) {
-        renderer.current = null
-        rendererLoss.current = null
+    // Attach once the opened terminal is on screen: a GPU that has rested takes up to a few hundred milliseconds to
+    // answer, and the window waits for it. A shell's first output rarely comes sooner, and the DOM renderer draws it if
+    // it does. Keep the GPU context when hiding/docking; dispose only on teardown/loss.
+    let start: ReturnType<typeof setTimeout> | undefined
+    const attach = () => {
+      if (terminal.current !== term) return
+      const addon = new WebglAddon()
+      const loss = addon.onContextLoss(() => {
+        addon.dispose()
+        loss.dispose()
+        if (renderer.current === addon) {
+          renderer.current = null
+          rendererLoss.current = null
+        }
+      })
+      try {
+        term.loadAddon(addon)
+        renderer.current = addon
+        rendererLoss.current = loss
+      } catch {
+        loss.dispose()
+        addon.dispose() // GPU unavailable: retain the working DOM renderer.
       }
+    }
+    // A frame's callbacks run before it is painted, so the task after them is the first one after the paint.
+    const frame = requestAnimationFrame(() => {
+      start = setTimeout(attach)
     })
-    try {
-      term.loadAddon(addon)
-      renderer.current = addon
-      rendererLoss.current = loss
-    } catch {
-      loss.dispose()
-      addon.dispose() // GPU unavailable: retain the working DOM renderer.
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(start)
     }
   }, [active, taskId, repoId, initialCommand, backgroundId, executionHost])
 
