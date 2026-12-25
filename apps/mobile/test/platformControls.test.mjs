@@ -8195,6 +8195,15 @@ for (const os of ['ios', 'android']) {
     // A pinned thread on one line under its chat still shows that it is pinned.
     const under = ChatRow({ chat: { ...chat, pinnedAt: 1 }, depth: 1, underChat: true })
     assert.ok(nodes(under).some((node) => node.type === 'Pin'))
+    // A chat with threads listed under it carries no button beside its status: the whole row opens the chat, its sheet
+    // folds them, and a screen reader has the same action on the row.
+    const threads = { count: 3, open: true, counts: { working: 0, waiting: 1, needsYou: 0 } }
+    const leading = ChatRow({ chat, threads })
+    assert.ok(!nodes(leading).some((node) => node.type === 'Pressable'))
+    assert.equal(find(leading, 'ChatActionsSheet').props.started.count, 3)
+    assert.equal(find(leading, 'ChatActionsSheet').props.started.open, true)
+    assert.equal(find(leading, 'Row').props.accessibilityActions[0].label, 'Hide 3 threads it started')
+    assert.equal(find(ChatRow({ chat }), 'ChatActionsSheet').props.started, undefined)
     // Rows are told apart by space, never by a line between them.
     assert.ok(!nodes(ChatRow({ chat, depth: 1, underChat: true })).some((node) => node.type === 'Divider'))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
@@ -10654,9 +10663,14 @@ for (const os of ['ios', 'android']) {
       pinnedAt: null,
       mode: 'current',
     }
-    const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, onClose() {} }))
+    let folds = 0
+    const started = { count: 3, open: false, onToggle: () => folds++ }
+    const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, started, onClose() {} }))
     const row = (tree, label) => nodes(tree).find((node) => node.type === 'SheetOption' && node.props.title === label)
     let tree = render()
+    // The row has no control of its own, so its sheet folds the threads under it, for a viewer too.
+    row(tree, 'Show 3 threads it started').props.onPress()
+    assert.equal(folds, 1)
     const pin = row(tree, 'Pin'),
       rename = row(tree, 'Rename…'),
       archive = row(tree, 'Archive')

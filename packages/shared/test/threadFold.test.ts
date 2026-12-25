@@ -198,7 +198,6 @@ describe('chatThreadsUnder', () => {
     expect(list.doneCount).toBe(1)
     expect(rows(list.done)).toEqual(['landed@1'])
     expect(list.count).toBe(9)
-    expect(list.attention).toBe(true)
     expect(list.counts.needsYou).toBe(1)
   })
 
@@ -255,12 +254,12 @@ describe('chatThreadsUnder', () => {
     expect(chatThreadsUnder([task('a'), task('b', { projectId: 'other' })], under).namesProject).toBe(true)
   })
 
-  it('folded, shows none and keeps the count and the needs-you mark for the chat row', () => {
+  it('folded, shows none and keeps the counts for the chat row', () => {
     const list = chatThreadsUnder(threads, { ...under, folded: true })
     expect(list.open).toBe(false)
     expect(list.live).toEqual([])
     expect(list.count).toBe(9)
-    expect(list.attention).toBe(true)
+    expect(list.counts.needsYou).toBe(1)
   })
 
   it('a filter shows the matches of a folded chat, done ones included', () => {
@@ -285,7 +284,6 @@ describe('chatThreadsUnder', () => {
     const next = chatThreadsUnder(long, { ...under, doneOpen: true, doneShown: 20 })
     expect([next.done.length, next.doneHidden]).toEqual([20, 12])
     expect(list.count).toBe(8)
-    expect(list.attention).toBe(false)
   })
 })
 

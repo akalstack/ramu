@@ -1,6 +1,6 @@
 import { knownProvider } from '../runtime/chatSettings'
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Pressable, View, useWindowDimensions } from 'react-native'
+import { View, useWindowDimensions } from 'react-native'
 import {
   Archive,
   ArchiveRestore,
@@ -36,7 +36,6 @@ import { useComputerUse } from '../runtime/computerUse'
 import { Laptop, MessagesSquare, Monitor, Server, Smartphone } from '../icons'
 import { useStore, useStoreValue } from '../runtime/store'
 import { chatThreadsFoldedKey, type ChatRowThreads } from '../runtime/threadGroups'
-import { Disclosure } from './Motion'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
@@ -162,7 +161,6 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.otherHost === b.otherHost &&
   a.threads?.count === b.threads?.count &&
   a.threads?.open === b.threads?.open &&
-  a.threads?.attention === b.threads?.attention &&
   a.threads?.counts.working === b.threads?.counts.working &&
   a.threads?.counts.waiting === b.threads?.counts.waiting &&
   a.threads?.counts.needsYou === b.threads?.counts.needsYou &&
@@ -231,11 +229,12 @@ export const ChatRow = memo(function ChatRow({
   const counts = threads?.counts ?? started
   const split = conversation && !selecting ? startedSplit(counts) : []
   const store = useStore()
+  const toggleThreads = () =>
+    threads && store.setDraft(chatThreadsFoldedKey(chat.computerId, chat.taskId), threads.open ? '1' : '0')
+  // Said to a screen reader as an action of the row; a long press's sheet has it for everyone.
   const threadsLabel = threads
     ? say(threads.open ? 'Hide {0} threads it started' : 'Show {0} threads it started', { 0: threads.count })
     : null
-  const toggleThreads = () =>
-    threads && store.setDraft(chatThreadsFoldedKey(chat.computerId, chat.taskId), threads.open ? '1' : '0')
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
@@ -467,36 +466,6 @@ export const ChatRow = memo(function ChatRow({
         >
           {String(queued.count)}
         </Fact>
-      ) : null}
-      {threads && !selecting ? (
-        // Its own target at the end of the row, so a tap on the rest of the row still opens the chat.
-        <Pressable
-          accessible={false}
-          onPress={() => {
-            tap()
-            toggleThreads()
-          }}
-          hitSlop={{ top: 14, bottom: 14, left: 8, right: 12 }}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            flexShrink: 0,
-            opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          <View
-            style={{
-              width: 24,
-              height: 24,
-              borderRadius: 12,
-              backgroundColor: c.fill,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Disclosure open={threads.open} size={13} color={threads.attention ? c.need : c.text2} />
-          </View>
-        </Pressable>
       ) : null}
     </>
   )
@@ -749,6 +718,7 @@ export const ChatRow = memo(function ChatRow({
           open={menu}
           onClose={() => setMenu(false)}
           {...(selectable ? { onSelect: () => threadSelection.start(chat.id) } : {})}
+          {...(threads ? { started: { count: threads.count, open: threads.open, onToggle: toggleThreads } } : {})}
         />
       )}
     </>
