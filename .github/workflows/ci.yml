@@ -1,13 +1,15 @@
 name: CI
 on:
+  # A branch is checked through its pull request; a push run of the same commit would only repeat that.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Every commit on main gets its own result; branches keep only their latest run.
+  # Every commit on main gets its own result; pull requests keep only their latest run.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   check:
