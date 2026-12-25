@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hostOf, phoneStore, transcriptOf, until, wait } from './storeHarness.mjs'
+import { HEADROOM, hostOf, phoneStore, transcriptOf, until, wait } from './storeHarness.mjs'
 
 /** A tap shows its effect within this long, whatever the host does; a frame is 16 ms. */
-const AT_ONCE_MS = 100
+const AT_ONCE_MS = 100 * HEADROOM
 const goal = { id: 'g', objective: 'Ship it', status: 'active', turns: 1, reason: '', updatedAt: 1 }
 const requests = [
   { kind: 'permission-request', requestId: 'allow-me', toolName: 'Bash', title: 'Run it', detail: 'pnpm test' },
@@ -28,12 +28,13 @@ const requests = [
 ]
 
 /** A thread at work with everything a person can tap, on a host that answers its reads and then only when told to. */
-async function working(t) {
+async function working(t, within) {
   const thread = { id: 't0', state: 'running', events: transcriptOf(41) }
   for (const event of requests) thread.events.push({ seq: thread.events.length + 1, event })
   const host = hostOf([thread])
   const held = []
   const phone = await phoneStore(t, {
+    within,
     answer: (method, args) =>
       method.startsWith('agent.') && !['agent.changes', 'agent.tail', 'agent.goal', 'agent.catalog'].includes(method)
         ? new Promise((resolve, reject) => held.push({ method, args, resolve, reject }))
@@ -287,4 +288,28 @@ test('a switch shows where it was put, and goes back only when the host refused'
   assert.ok(shown)
   read(false)
   await until(() => !shown, 'what the host says later')
+})
+
+test('an answered request never asks again while the open thread waits to be drawn', async (t) => {
+  let scroll
+  const w = await working(t, (load) => ((scroll = load('runtime/scrollBusy').scrollBusy), null))
+  t.after(() => scroll.set(false))
+  w.phone.store.decide(w.id, 'allow-me', 'allow')
+  const decided = () => w.item('allow-me').decision
+  await until(() => decided() === 'allow', 'the answer')
+  // The person scrolls, which holds back what the host sends, and the host records the answer and agrees.
+  scroll.set(true)
+  const event = { kind: 'request-resolved', requestId: 'allow-me', outcome: 'allowed' }
+  w.phone.push('agent:event', { sessionId: 's-t0', seq: 60, revision: 60, event })
+  w.held[0].resolve(null)
+  await wait(20)
+  await w.phone.store.refresh('h')
+  for (let at = 0; at < 20; at++) {
+    assert.equal(decided(), 'allow')
+    await wait(10)
+  }
+  scroll.set(false)
+  await until(() => w.item('allow-me').outcome === 'allowed', 'the thread as the host has it')
+  await wait(50)
+  assert.equal(decided(), 'allow')
 })

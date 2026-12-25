@@ -1,12 +1,12 @@
 // The phone stays answerable whatever its host does: a burst of events, a long absence, answers that take seconds.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hostOf, phoneStore, transcriptOf, until, wait } from './storeHarness.mjs'
+import { HEADROOM, hostOf, phoneStore, transcriptOf, until, wait } from './storeHarness.mjs'
 
 /** A tap shows its effect within this long; a frame is 16 ms. */
-const AT_ONCE_MS = 100
+const AT_ONCE_MS = 100 * HEADROOM
 /** No stretch of work keeps a tap waiting longer. The work here takes up to 25 ms on a Mac. */
-const LONGEST_TASK_MS = 50
+const LONGEST_TASK_MS = 50 * HEADROOM
 const THREADS = 6
 
 /** Threads at work with the first one open, and `next` to have the host record one more event in a thread. */

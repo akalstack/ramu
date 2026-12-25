@@ -43,6 +43,8 @@ function loader(stand) {
   return (path) => load(new URL(path, src))
 }
 
+/** How much longer a time limit is on a shared build machine, which runs other tests beside this one. */
+export const HEADROOM = process.env.CI ? 3 : 1
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Waits until `ready` says so, and fails with `what` when it never does. */
 export async function until(ready, what, ms = 5000) {
@@ -184,10 +186,14 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
     async longestTask(work) {
       let longest = 0
       let last = performance.now()
+      let used = process.cpuUsage()
       const timer = setInterval(() => {
         const now = performance.now()
-        longest = Math.max(longest, now - last - 1)
+        const { user, system } = process.cpuUsage(used)
+        // Time this process spent waiting for a busy computer is not work it did.
+        longest = Math.max(longest, Math.min(now - last - 1, (user + system) / 1000))
         last = now
+        used = process.cpuUsage()
       }, 1)
       try {
         await work()

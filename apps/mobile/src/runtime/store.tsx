@@ -889,6 +889,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const rebuilds = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; due: number }>())
   const rebuildCosts = useRef(new Map<string, number>())
   // Publish completed text blocks and coalesce other activity updates, leaving time for native input.
+  /** The newest read of each host's threads that is on screen. */
+  const landedReads = useRef(new Map<string, number>())
+  /**
+   * Lets go of what the person's taps showed, now that a read says it itself. An open thread still to be drawn with what
+   * its host sent keeps them until it is: without them an answered request would ask again for a moment.
+   */
+  const landRead = (computerId: string, drawn?: string) => {
+    const read = landedReads.current.get(computerId)
+    if (read === undefined) return
+    pending.readLanded(read, (chatId) => {
+      if (drawn ? chatId !== drawn : !chatId.startsWith(`${computerId}:`)) return false
+      const sessionId = ref.current.chats.find((chat) => chat.id === chatId)?.sessionId
+      const key = sessionId && scoped(computerId, sessionId)
+      return !key || !shownSessions.current.has(key) || !rebuilds.current.has(key)
+    })
+  }
   const rebuild = (computerId: string, sessionId: string, kind?: AgentEvent['kind'], now = false) => {
     const key = scoped(computerId, sessionId)
     const delay = now ? 0 : rebuildDelay(rebuildCosts.current.get(key) ?? 0, shownSessions.current.has(key), kind)
@@ -955,6 +971,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }))
       builds.current.set(key, build)
       rebuildCosts.current.set(key, Date.now() - startedAt)
+      const drawn = ref.current.chats.find((chat) => chat.computerId === computerId && chat.sessionId === sessionId)
+      // After the render that shows it.
+      if (drawn && pending.size) setTimeout(() => landRead(computerId, drawn.id))
       // The message this host's outbox waited on may have just appeared.
       if (ref.current.outbox.some((o) => o.computerId === computerId && o.state === 'waiting')) void flush(computerId)
     }
@@ -1351,7 +1370,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }))
       // After the render that shows the read, so a confirmed change never flashes back for a frame.
       setTimeout(() => {
-        pending.readLanded(threadRead, (chatId) => chatId.startsWith(`${id}:`))
+        landedReads.current.set(id, Math.max(threadRead, landedReads.current.get(id) ?? 0))
+        landRead(id)
         projectOrders.readLanded(orderRead, (host) => host === id)
       })
       markThreadRead(id, 'read')
