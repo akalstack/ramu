@@ -317,7 +317,9 @@ export function TaskRow({
   const { togglePin, markDone, reopen, unarchive, archive } = menu.actions
   const naming = menu.naming
 
-  const group = selected && picked.size > 1 && bulk ? bulk.pick(picked) : null
+  // Only a row picked with others follows every thread: its menu says what fits all of them.
+  const everyThread = useRowSelect((ws) => (selected && picked.size > 1 ? ws?.tasks : undefined))
+  const group = everyThread?.filter((entry) => picked.has(entry.id)) ?? null
   const groupItems: MenuEntry[] = group
     ? [
         { key: 'count', heading: t('{0} selected', { 0: group.length }) },
