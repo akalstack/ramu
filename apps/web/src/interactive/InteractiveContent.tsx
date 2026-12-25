@@ -368,7 +368,7 @@ function InteractiveDocumentCard({
         // Expanding restyles this same element, so the live frame and its state stay as they are.
         className={
           expanded
-            ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-(--surface) shadow-2xl'
+            ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-(--surface) shadow-2xl [-webkit-app-region:no-drag]'
             : 'my-3 overflow-hidden rounded-xl bg-(--surface)'
         }
         id={onClose ? undefined : interactiveAnchor(reference.id)}
