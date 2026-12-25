@@ -2174,6 +2174,10 @@ export interface RamuMethods extends ArtifactMethods {
   /** Chat apps linked to this host, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
   /** The chats on linked chat apps a routine can post in, groups and direct ones. */
+  /** Stops a chat's turn and its threads', and holds what would start more until Resume. */
+  'chats.pause'(taskId: string): import('./chat/chatPause').PauseState
+  'chats.resume'(taskId: string): import('./chat/chatPause').PauseState
+  'chats.pauseState'(taskId: string): import('./chat/chatPause').PauseState
   'channels.chatTargets'(): ChatTarget[]
   /**
    * Links a chat app with its bot token (and Slack's app-level token), checked with the app first; tokens go to the host

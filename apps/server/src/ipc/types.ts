@@ -108,6 +108,8 @@ export interface Services {
   inAppChat?: import('../connectors/channels/inAppChat').InAppChat
   /** A chat's standing instructions. */
   chatInstructions?: import('../workspace/chatInstructions').ChatInstructionsService
+  /** Pause and Resume of chats. */
+  chatPause?: import('../background/chatPause').ChatPause
   /** Clear chat and `/clear`. */
   threadClear?: import('../background/threadClear').ThreadClear
   /** Clears old tool details and old chat messages in the cleanup sweep. */

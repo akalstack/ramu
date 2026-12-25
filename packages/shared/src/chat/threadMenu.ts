@@ -27,6 +27,8 @@ export type ThreadAction =
   | 'instructions'
   | 'stop'
   | 'stop-started'
+  | 'pause'
+  | 'resume'
   | 'done'
   | 'archive'
   | 'close'
@@ -74,6 +76,8 @@ export interface ThreadMenuFacts {
   started?: { count: number; open: boolean }
   /** A chat's standing instructions, or a thread a chat started with some; absent from an older host. */
   instructions?: Task['instructions'] | undefined
+  /** Whether a chat is paused; absent from a host that cannot pause, which keeps Stop all started threads. */
+  paused?: boolean | undefined
   /** False when the chat's host cannot serve bulk model changes (offline or outdated), so the action stays hidden. */
   changeModel?: boolean
 }
@@ -110,6 +114,8 @@ export type ThreadActionIcon =
   | 'clear'
   | 'instructions'
   | 'stop'
+  | 'pause'
+  | 'resume'
   | 'done'
   | 'reopen'
   | 'archive'
@@ -145,7 +151,7 @@ export const threadMenuKind = (task: Pick<Task, 'projectId' | 'channel'>): Threa
 /** The facts the menu reads from a task, the same on every device; `device` adds what only the surface knows. */
 export function threadMenuFacts(
   task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'pinnedAt' | 'pullRequest'> &
-    Partial<Pick<Task, 'instructions'>>,
+    Partial<Pick<Task, 'instructions' | 'paused'>>,
   device: Pick<
     ThreadMenuFacts,
     'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning' | 'changeModel' | 'started'
@@ -159,6 +165,7 @@ export function threadMenuFacts(
     done,
     pinned: !!task.pinnedAt,
     ...(task.instructions ? { instructions: task.instructions } : {}),
+    ...(task.paused !== undefined ? { paused: task.paused } : {}),
     kept: !!task.channel?.kept && !archived && !done,
     repo: task.projectId !== NO_PROJECT || !!task.pullRequest,
     ...device,
@@ -205,6 +212,10 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
       return { action, label: 'Stop thread', icon: 'stop' }
     case 'stop-started':
       return { action, label: 'Stop all started threads ({0})', values: { 0: facts.startedRunning! }, icon: 'stop' }
+    case 'pause':
+      return { action, label: 'Pause chat', icon: 'pause' }
+    case 'resume':
+      return { action, label: 'Resume chat', icon: 'resume' }
     case 'done':
       return facts.done ? { action, label: 'Reopen', icon: 'reopen' } : { action, label: 'Mark done', icon: 'done' }
     case 'archive':
@@ -262,6 +273,7 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
   const { viewOnly, archived, kept } = facts
   const thread = facts.kind === 'thread'
   const act = !viewOnly && !archived
+  const pausable = facts.kind === 'chat' && facts.paused !== undefined
   return [
     when(act && facts.list, 'select'),
     [
@@ -300,7 +312,9 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
       ...when(!viewOnly && !kept, 'archive' as const),
       ...when(facts.tabOpen, 'close' as const),
       ...when(act && facts.stoppable, 'stop' as const),
-      ...when(act && facts.startedRunning, 'stop-started' as const),
+      // Pausing a chat stops its turn and its threads', so it stands in for stopping them one batch at a time.
+      ...when(act && pausable, facts.paused ? ('resume' as const) : ('pause' as const)),
+      ...when(act && !pausable && facts.startedRunning, 'stop-started' as const),
     ],
     [...when(act && !thread, 'clear-chat' as const), ...when(!viewOnly && !kept, 'delete' as const)],
   ].filter((group) => group.length) as ThreadMenuAction[][]

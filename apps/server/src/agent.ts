@@ -1,5 +1,8 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
+import { randomUUID } from 'node:crypto'
+import type { MessageOrigin } from '@ramu/shared/types'
+import { exemptFromPause, heldByPause } from './workspace/chatPause'
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import type { ReadJob } from './agent/readQueries'
 import { commandOutput } from './agent/commandOutput'
@@ -397,6 +400,8 @@ export class AgentService {
       queuePaused: (...a) => parts.store.queuePaused(...a),
       stoppedByPerson: (id: string) => this.stoppedByPerson(id),
       stopMark: (id: string) => this.stopMark(id),
+      pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
+      pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
       markStop: (id: string, mark: StopMark | null) => this.markStop(id, mark),
       threadArchived: (...a) => parts.store.threadArchived(...a),
       queued: (...a) => parts.store.queued(...a),
@@ -1158,6 +1163,28 @@ export class AgentService {
     if (this.parts.store.threadDone(sessionId)) return { messages, why: 'done' }
     const stoppedAt = queue.stoppedAt ?? (this.stoppedByPerson(sessionId) ? 0 : undefined)
     return stoppedAt === undefined ? { messages, why: 'held' } : { messages, why: 'stopped', stoppedAt }
+  }
+
+  /** Queues the line that tells a thread a paused chat stopped mid-turn to go on, ahead of what waited meanwhile. */
+  queueContinuation(sessionId: string, text: string, from: MessageOrigin): void {
+    this.parts.dispatcher.updateQueue(sessionId, [
+      { id: randomUUID(), text, mode: 'queue', from },
+      ...this.parts.store.queued(sessionId),
+    ])
+  }
+
+  /**
+   * Lets a session a pause held go on: its queued messages, usage-limit wait and goal take their turns again, each
+   * waiting for room like other work nobody started just now. One the person stopped stays as they left it.
+   */
+  releaseHeld(sessionId: string): void {
+    if (this.stoppedByPerson(sessionId)) return
+    this.markStop(sessionId, { at: 0, resumed: true, room: true })
+    if (this.parts.providerWaits.providerWait(sessionId)) this.parts.providerWaits.scheduleProvider(sessionId)
+    else {
+      void this.parts.dispatcher.dispatchQueued(sessionId, true)
+      this.parts.goals.scheduleGoal(sessionId, 0)
+    }
   }
 
   stoppedByPerson(sessionId: string): boolean {

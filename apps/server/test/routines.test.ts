@@ -1,3 +1,4 @@
+import { pauseKey } from '../src/workspace/chatPause'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -151,6 +152,23 @@ describe('durable dispatch', () => {
     await service.tick(at('2026-10-11T03:00:00Z'))
     expect(start).not.toHaveBeenCalled()
     expect(service.runs(s.id)[0]?.error).toContain('deleted')
+  })
+  it('holds runs for a paused chat’s thread, then sends only the latest on Resume', async () => {
+    const thread = await ws.createTask({ projectId: NO_PROJECT, title: 'Release', mode: 'current' })
+    const s = service.save(
+      { ...input({ kind: 'daily', time: '09:00' }), targetTaskId: thread.id },
+      undefined,
+      at('2026-10-09T00:00:00Z'),
+    )
+    ws.setAppState(pauseKey(thread.id), { at: 1 })
+    await service.tick(at('2026-10-10T03:00:00Z'))
+    await service.tick(at('2026-10-11T03:00:00Z'))
+    await service.tick(at('2026-10-11T03:01:00Z'))
+    expect(submit).not.toHaveBeenCalled()
+    expect(service.runs(s.id).map((run) => run.status)).toEqual(['queued', 'missed', 'missed'])
+    db.prepare('DELETE FROM app_state WHERE key = ?').run(pauseKey(thread.id))
+    await service.tick(at('2026-10-11T03:02:00Z'))
+    expect(submit).toHaveBeenCalledTimes(1)
   })
   it('holds a run while the host has no room, keeping its thread, and starts it once there is room', async () => {
     let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }

@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest'
+import { IN_APP_CHAT_ID } from '../src/chat/conversations'
+import { threadLifecycle } from '../src/chat/threadLifecycle'
+import { threadStatus } from '../src/chat/threadStatus'
 import {
   finishedStateKeys,
   threadStates,
@@ -7,6 +10,7 @@ import {
   type ThreadStateFacts,
 } from '../src/chat/threadStates'
 import type { NeedsYouReason } from '../src/needsYouReasons'
+import { NO_PROJECT } from '../src/types/workspace'
 import type { ChatGoal, PullRequestCreation, Task, TaskPullRequest } from '../src/types'
 
 const say = (text: string, values: Record<string, unknown> = {}) =>
@@ -159,4 +163,17 @@ it('leaves a goal that asks nothing of the person out', () => {
 it('keeps the newest seen states, each once', () => {
   expect(withSeenStates(['a', 'b'], ['a'])).toEqual(['b', 'a'])
   expect(withSeenStates(['a', 'b', 'c'], ['d'], 3)).toEqual(['b', 'c', 'd'])
+})
+
+it('says a pause first, and that Resume is on the chat', () => {
+  expect(words({ task: task({ paused: true }), reasons: [failure] })[0]).toEqual({
+    title: 'Paused',
+    detail: 'Writing here still runs this thread',
+  })
+  const chat = task({ paused: true, projectId: NO_PROJECT, channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } })
+  expect(words({ task: chat })).toEqual([{ title: 'Paused', detail: 'Messages and reports wait until you resume' }])
+  expect(kinds({ task: task({ paused: false }) })).toEqual([])
+  expect(threadLifecycle(chat).waiting).toEqual({ on: 'paused' })
+  expect(threadStatus({ ...chat, status: 'running' }, false)?.short).toBe('Working')
+  expect(threadStatus(chat, false)?.short).toBe('Paused')
 })

@@ -1,3 +1,4 @@
+import { heldByPause } from '../workspace/chatPause'
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
@@ -2183,6 +2184,16 @@ export class RoutineService {
         )
           continue
         const s = this.get(run.routineId)
+        // A paused chat holds the runs that would go into it or its threads. Only the newest waits: resuming must not
+        // send a day of missed times at once.
+        if (s.targetTaskId && heldByPause(this.db, s.targetTaskId)) {
+          this.db
+            .prepare(
+              "UPDATE routine_runs SET status='missed', error='Held while its chat was paused; only the latest runs' WHERE routine_id=? AND status='queued' AND due_at < (SELECT MAX(due_at) FROM routine_runs WHERE routine_id=? AND status='queued')",
+            )
+            .run(run.routineId, run.routineId)
+          continue
+        }
         // A run that already has its thread follows it; only one about to send needs its destination.
         if (!run.taskId && this.stopAtLostTarget(s, run)) continue
         // A wait's one run is the answer the person asked for; held at a limit, it would never end.

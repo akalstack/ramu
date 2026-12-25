@@ -71,6 +71,7 @@ import {
 } from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { ChatInstructionsService } from './workspace/chatInstructions'
+import { ChatPause } from './background/chatPause'
 import { ChatFolderNames } from './workspace/chatFolderNames'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
@@ -3108,6 +3109,16 @@ const threads = new ThreadService(
   changed,
   remoteThreads,
 )
+const chatPause = new ChatPause(db, {
+  agents,
+  workspace,
+  leaveLine: (taskId) => admission.leave(taskId),
+  resumeStarts: () => threads.resumeWaitingStarts(),
+  invoke: (hostId, method, args) => agentHosts.invoke(hostId, method as 'hostThreads.pause', args),
+  hostName: (hostId) => agentHosts.list().find((entry) => entry.id === hostId)?.name ?? hostId,
+  changed,
+})
+threads.pause = chatPause
 routines.reopen = (taskId) => {
   workspace.setDone(taskId, false)
   threads.rejoin(taskId)
@@ -3602,6 +3613,7 @@ const dispatcher = createDispatcher(
     channels,
     inAppChat,
     chatInstructions,
+    chatPause,
     threadClear,
     historyTrim,
     submittedRequests: new SubmittedRequests(db),
@@ -3635,6 +3647,7 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   threadWork.stop()
   clearInterval(failoverTick)
   clearInterval(checkpointTick)
+  clearInterval(pauseTick)
   githubAppEvents.stop()
   await linkOffline()
   tunnels.stop()
@@ -3975,6 +3988,12 @@ async function performInvoke(
         z
           .object({ detail: z.boolean().optional(), threadId: z.string().min(1).max(100).optional() })
           .parse(args?.[0] ?? {}),
+      )
+    else if (method === 'hostThreads.pause' || method === 'hostThreads.resume')
+      value = await threads.pauseForHost(
+        device,
+        z.string().min(1).max(100).parse(args?.[0]),
+        method === 'hostThreads.pause',
       )
     else if (method === 'hostThreads.stop')
       value = await threads.stopForHost(device, z.string().min(1).max(100).parse(args?.[0]))
@@ -5375,6 +5394,7 @@ const sessionWork = new WakeSweep(async () => {
 // Each look asks every linked host who it is, so it runs once a minute rather than with the routine tick.
 const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)
 const checkpointTick = setInterval(() => void threadCheckpoints.tick().catch(console.error), 60_000)
+const pauseTick = setInterval(() => void chatPause.tick().catch(console.error), 60_000)
 // Restore helpers, resume interrupted chats and re-arm goals and usage-limit waits; tests pin this one call.
 threadTitles.recover()
 await agents.recoverOnBoot()

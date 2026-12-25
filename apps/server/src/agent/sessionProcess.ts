@@ -1,3 +1,4 @@
+import type { StopMark } from './constants'
 import { asProcessOwner, claudeSpawn } from './processOwners'
 import { HELPER_DENIED, READ_ONLY_DENIED } from './permissions'
 import { createHash, randomUUID } from 'node:crypto'
@@ -162,7 +163,7 @@ export interface SessionProcessHost
   continuationSummary(id: string, budget: number): string
   shutdown(): AgentService['shutdown']
   /** Remembers the person's Stop, which holds the thread's messages until something lifts it. */
-  markStop(id: string, mark: { at: number }): void
+  markStop(id: string, mark: StopMark): void
   toolConnection(): AgentService['toolConnection']
   usage(): AgentService['usage']
   providerTitle(): AgentService['providerTitle']
@@ -1138,8 +1139,16 @@ export class SessionProcess {
     while (this.host.steering.has(id)) await new Promise((resolve) => setTimeout(resolve, 5))
   }
 
-  async interrupt(id: string): Promise<void> {
+  /** `held` stops the turn for a paused chat: nothing is marked as the person stopping the work, so Resume goes on. */
+  async interrupt(id: string, { held = false } = {}): Promise<void> {
     this.host.requestStop(id)
+    if (held) {
+      this.host.markStop(id, { at: 0, resumed: true })
+      this.host.stopAwaiting(id)
+      if (this.host.runners.has(id)) await this.host.runners.get(id)!.interrupt()
+      else await this.host.live.get(id)?.query.interrupt()
+      return
+    }
     this.host.clearProviderWait(id)
     const goal = this.host.getGoal(id)
     // A stop before the agent said or did anything is not the person pausing the work: the goal waits as blocked, so

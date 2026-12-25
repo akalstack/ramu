@@ -14,6 +14,7 @@ import {
   isInAppChat,
   keptThreadKey,
 } from './channelThreads'
+import { heldTasks, pauseExemptKey, pauseKey } from './chatPause'
 import { chatInstructionsKey, threadInstructionsKey, toldInstructionsKey } from './chatInstructions'
 import { ChoreTrash } from '../background/choreTrash'
 import { Scratchpads } from './scratchpad'
@@ -158,6 +159,8 @@ function taskOf(
   const task: Task = {
     ...rest,
     ...(typeof instructions === 'string' ? { instructions: instructions as Task['instructions'] } : {}),
+    // Only a chat in the app is paused as a whole, so only it says that it is not.
+    ...(instructions === 'none' || instructions === 'set' ? { paused: false } : {}),
     ...(followers?.length ? { followedBy: followers } : {}),
     archivedBy: typeof archivedBy === 'string' ? (JSON.parse(archivedBy) as ArchivedBy) : null,
     ...(typeof reportsTo === 'string' ? { reportsTo } : {}),
@@ -727,7 +730,7 @@ export class Workspace {
   listTasks(projectId?: string): Task[] {
     const sql = `SELECT ${TASK_COLUMNS} FROM tasks t ${projectId ? 'WHERE project_id = ?' : ''} ORDER BY created_at`
     const stmt = this.db.prepare(sql)
-    return ((projectId ? stmt.all(projectId) : stmt.all()) as unknown as Task[]).map(taskOf)
+    return this.withPause(((projectId ? stmt.all(projectId) : stmt.all()) as unknown as Task[]).map(taskOf))
   }
 
   /**
@@ -786,19 +789,21 @@ export class Workspace {
    * branch each works on: what the chat's work note lists. Read from the task list's own tables, never transcripts.
    */
   chatWork(taskId: string, since: number, limit = 50): Task[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT ${TASK_COLUMNS},
+    return this.withPause(
+      (
+        this.db
+          .prepare(
+            `SELECT ${TASK_COLUMNS},
              (SELECT b.task_branch FROM bindings b WHERE b.task_id = t.workspace_id AND b.task_branch IS NOT NULL
                LIMIT 1) AS branch
            FROM tasks t WHERE t.status != 'archived' AND t.done_at IS NULL AND t.id IN (
              SELECT target_task_id FROM thread_links WHERE source_task_id = ? AND created_at >= ?
              UNION SELECT target_task_id FROM thread_followers WHERE follower_task_id = ? AND created_at >= ?)
            ORDER BY t.created_at DESC LIMIT ?`,
-        )
-        .all(taskId, since, taskId, since, limit) as unknown as Task[]
-    ).map(taskOf)
+          )
+          .all(taskId, since, taskId, since, limit) as unknown as Task[]
+      ).map(taskOf),
+    )
   }
 
   getTask(id: string): Task {
@@ -822,7 +827,13 @@ export class Workspace {
   /** The thread, or null when there is none: one row, so a caller never reads the whole thread list to look one up. */
   findTask(id: string): Task | null {
     const t = this.db.prepare(`SELECT ${TASK_COLUMNS} FROM tasks t WHERE id = ?`).get(id) as unknown as Task | undefined
-    return t ? taskOf(t) : null
+    return t ? this.withPause([taskOf(t)])[0]! : null
+  }
+
+  /** Marks what a pause holds; a chat says whether it is paused at all. */
+  private withPause(tasks: Task[]): Task[] {
+    const held = heldTasks(this.db)
+    return held.size ? tasks.map((task) => (held.has(task.id) ? { ...task, paused: true } : task)) : tasks
   }
 
   hasTask(id: string): boolean {
@@ -1071,7 +1082,7 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
@@ -1084,6 +1095,8 @@ export class Workspace {
         chatInstructionsKey(id),
         threadInstructionsKey(id),
         toldInstructionsKey(id),
+        pauseKey(id),
+        pauseExemptKey(id),
         // Messages held for another thread's delivery.
         `message-after:${id}`,
       )

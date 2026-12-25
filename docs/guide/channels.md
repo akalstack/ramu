@@ -39,6 +39,16 @@ Write once how a chat should work, up to 16,000 characters: **Instructions…** 
 - [Continuing the chat on another host](working-with-agents.md) takes them along. A host running an older Ramu does not offer them; a thread it runs for a chat gets the text in its first message.
 
 
+## Pausing a chat
+
+**Pause chat** in the chat's menu stops the turn of the chat and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the chat, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The chat and its threads read **Paused**, also after a restart.
+
+- **Resume**, above the message box or **Resume chat** in the menu, lets them continue. They start within the host's usual limits, so some may wait their turn. A routine whose times passed meanwhile sends only the latest run.
+- Write in one of the paused threads and that thread runs; the chat and the other threads stay paused. Messages you send the chat itself wait until Resume.
+- Development servers and other commands left running keep running.
+- Threads on a [linked host](remote-hosts.md) pause too. The line above the message box names any that keep running because their host runs an older Ramu or could not be reached.
+- A host running an older Ramu has no Pause; its chats keep **Stop all started threads**.
+
 ## Linking Telegram
 
 1. Message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token. For groups, also send `/setprivacy` and turn privacy off.

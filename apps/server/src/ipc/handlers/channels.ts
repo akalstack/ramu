@@ -118,6 +118,27 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         return ctx.chatInstructions.set(taskId, text, 'person')
       },
     },
+    'chats.pause': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        return ctx.chatPause.pauseChat(taskId)
+      },
+    },
+    'chats.resume': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        return ctx.chatPause.resume(taskId)
+      },
+    },
+    'chats.pauseState': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        return ctx.chatPause.state(taskId)
+      },
+    },
     'channels.chatTargets': {
       args: z.tuple([]),
       run: () => ctx.channels?.chatTargets() ?? [],

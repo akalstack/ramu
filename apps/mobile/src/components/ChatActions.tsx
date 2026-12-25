@@ -28,6 +28,7 @@ import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemova
 import { useEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import {
+  CirclePause,
   Archive,
   ArchiveRestore,
   Copy,
@@ -337,6 +338,8 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   model: SlidersHorizontal,
   follow: MessageSquareShare,
   stop: Square,
+  pause: CirclePause,
+  resume: Play,
   clear: MessageCircleDashed,
   instructions: ListChecks,
   done: Check,
@@ -368,6 +371,8 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   archive: 'archivebox',
   unarchive: 'tray.and.arrow.up',
   stop: 'stop.fill',
+  pause: 'pause.circle',
+  resume: 'play.circle',
   close: 'xmark',
   problem: 'exclamationmark.bubble',
   delete: 'trash',
@@ -524,6 +529,8 @@ export function useChatMenu(
     },
     stop: () => stop(() => latest().invoke(chat.computerId, 'threads.stopStarted', [chat.taskId], false)),
     'stop-started': () => stop(() => latest().invoke(chat.computerId, 'threads.stopChildren', chat.taskId)),
+    pause: () => stop(() => latest().invoke(chat.computerId, 'chats.pause', chat.taskId)),
+    resume: () => stop(() => latest().invoke(chat.computerId, 'chats.resume', chat.taskId)),
     done: () => {
       if (!writable()) return
       close()

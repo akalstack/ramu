@@ -326,6 +326,11 @@ export interface Task {
    * every other thread, and from a host that has no such instructions.
    */
   instructions?: 'none' | 'set' | 'started'
+  /**
+   * A pause holds this thread. A chat in the app says false while it is not paused; absent from every other thread that
+   * runs, and from a host that cannot pause.
+   */
+  paused?: boolean
   /** The channel whose **Can ask** sender asked for this thread; absent for every other thread. */
   channel?: TaskChannel
   /**

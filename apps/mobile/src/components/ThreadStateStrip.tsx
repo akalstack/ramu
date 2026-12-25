@@ -135,6 +135,22 @@ export function ThreadStateStrip({
     seen,
   )
   const [first, ...rest] = states
+  // What runs all the same while the chat is paused, read once the pause shows.
+  const pausedChat = states.some((state) => state.kind === 'paused' && state.chat)
+  const [stillRunning, setStillRunning] = useState('')
+  useEffect(() => {
+    if (!pausedChat || !online) return
+    let gone = false
+    void latest()
+      .invoke(chat.computerId, 'chats.pauseState', chat.taskId)
+      .then(({ running }) => {
+        if (!gone) setStillRunning(running.map((thread) => `${thread.title} (${thread.host})`).join(', '))
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+    }
+  }, [pausedChat, online, latest, chat.computerId, chat.taskId])
 
   // Behind another state a finished one was only counted, so it waits for its turn.
   useSeenOnLeaving(chat.id, first?.tier === 'finished' ? finishedStateKeys(states) : [])
@@ -326,6 +342,24 @@ export function ThreadStateStrip({
                 }
               : limit.action,
           details: <LimitDetails chat={chat} limit={limit} onDone={() => setOpened(null)} />,
+        }
+      }
+      case 'paused': {
+        const still = state.chat && stillRunning ? say('Still running: {0}', { 0: stillRunning }) : ''
+        return {
+          mark: <CirclePause size={15} color={c.text2} />,
+          ...words,
+          detail: still || words.detail,
+          action: state.chat
+            ? act(say('Resume'), () => run(() => store.invoke(chat.computerId, 'chats.resume', chat.taskId)), true)
+            : null,
+          details: state.chat ? (
+            <>
+              {still ? <DetailText>{still}</DetailText> : null}
+              <DetailText>{words.detail}</DetailText>
+              <DetailText>{say('Development servers and other commands left running keep running.')}</DetailText>
+            </>
+          ) : undefined,
         }
       }
       case 'threads-at-limit':

@@ -38,6 +38,21 @@ describe('the one chat and thread menu', () => {
     expect(destructive).toEqual(['clear-chat', 'delete'])
   })
 
+  it('offers Pause, or Resume, in place of stopping the started threads where the host can pause', () => {
+    const actions = (own: Partial<Task>) =>
+      threadMenu(threadMenuFacts({ ...chat, ...own }, { ...owner, startedRunning: 2 }))
+        .flat()
+        .map((item) => item.action)
+    expect(actions({})).toContain('stop-started')
+    expect(actions({ paused: false })).toContain('pause')
+    expect(actions({ paused: false })).not.toContain('stop-started')
+    expect(actions({ paused: true })).toContain('resume')
+    // A thread keeps its own stops: it is the chat that is paused.
+    const thread = threadMenu(threadMenuFacts(task({ paused: true }), { ...owner, startedRunning: 2 })).flat()
+    expect(thread.map((item) => item.action)).toContain('stop-started')
+    expect(thread.map((item) => item.action)).not.toContain('resume')
+  })
+
   it('never lists an action or a label twice, whatever the facts', () => {
     for (const subject of [chat, telegram, task({}), task({ projectId: NO_PROJECT })])
       for (const archived of [false, true])

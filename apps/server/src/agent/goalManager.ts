@@ -74,6 +74,10 @@ export interface GoalManagerHost
    * `kind` is `unattended` unless the turn carries on work already asked for.
    */
   admitStart(taskId: string, wake: () => void, valid: () => boolean, kind?: AdmissionClass): boolean
+  /** A paused chat holds the session's thread. */
+  pauseHeld?(id: string): boolean
+  /** The person acted in a held thread, so it runs; false for the paused chat itself. */
+  pauseExempt?(id: string): boolean
   /** The provider's own /goal loop for the session's running process, when the provider and its runtime have one. */
   goalDriver(id: string): GoalDriver | null
 }
@@ -585,7 +589,7 @@ export class GoalManager {
     let goal = this.getGoal(id)
     if (this.host.shutdown() || this.host.providerWait(id) || !goal || !goalContinues(goal)) return
     // Reopening a done thread does not resume its goal by itself; the person resumes it.
-    if (this.host.threadDone(id)) return
+    if (this.host.threadDone(id) || this.host.pauseHeld?.(id)) return
     if (this.goalDispatching.has(id)) return
     const session = this.host.get(id)
     if (WRITING_STATES.includes(session.state)) return // The next terminal state re-arms the goal.

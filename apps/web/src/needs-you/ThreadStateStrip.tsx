@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { limitHolder } from '@ramu/shared/chat/providerWait'
 import {
   finishedStateKeys,
@@ -217,6 +218,16 @@ function StateRow({
   const dismiss = state.seenKey ? () => markStatesSeen(hostId, task.id, [state.seenKey!]) : undefined
   const line = { ...words, tooltip: [words.title, words.detail].filter(Boolean).join(' · '), onDismiss: dismiss }
   switch (state.kind) {
+    case 'paused':
+      return state.chat ? (
+        <PausedChatLine
+          taskId={task.id}
+          {...line}
+          actions={!readOnly && action(t('Resume'), () => run(() => invoke('chats.resume', task.id)))}
+        />
+      ) : (
+        <StateLine icon={<CirclePause size={14} />} {...line} />
+      )
     case 'reason':
       return (
         <NeedsYouLine
@@ -313,6 +324,47 @@ function StateRow({
         />
       )
   }
+}
+
+/** The paused chat's line: it names what runs all the same, so the person is not told everything stopped. */
+function PausedChatLine({
+  taskId,
+  title,
+  detail,
+  tooltip,
+  actions,
+}: {
+  taskId: string
+  title: string
+  detail: string
+  tooltip: string
+  actions: ReactNode
+}) {
+  const { id: hostId, invoke } = useHost()
+  const running = useQuery({
+    queryKey: ['chat-pause', hostId, taskId],
+    queryFn: () => invoke('chats.pauseState', taskId),
+    staleTime: 0,
+  }).data?.running
+  const named = running?.map((thread) => `${thread.title} (${thread.host})`).join(', ')
+  const still = named ? t('Still running: {0}', { 0: named }) : ''
+  return (
+    <StateLine
+      icon={<CirclePause size={14} />}
+      title={title}
+      detail={still || detail}
+      tooltip={still || tooltip}
+      details={
+        <>
+          {still && <StateText>{still}</StateText>}
+          <StateText>{detail}</StateText>
+          <StateText>{t('Development servers and other commands left running keep running.')}</StateText>
+        </>
+      }
+      actions={actions}
+      data-chat-paused=""
+    />
+  )
 }
 
 function LimitLine({

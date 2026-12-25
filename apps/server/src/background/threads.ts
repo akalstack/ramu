@@ -76,6 +76,7 @@ import { CHAT_PROJECT_REFUSAL, type Workspace } from '../workspace/workspace'
 import { SUBAGENTS_OFF, type SubagentGate } from './subagentGate'
 import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
 import type { LifecycleFactsService } from './lifecycleFacts'
+import type { ChatPause } from './chatPause'
 import { saveScope, scopeOf } from './threadScopes'
 import { inScope, SCOPE_MAX } from '@ramu/shared/threadScope'
 import { routeModel, taskSize, type RoutedModel } from '@ramu/shared/modelRouting'
@@ -112,6 +113,7 @@ import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import { WRITING_STATES } from '../agent/constants'
 import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
+import { exemptFromPause, heldByPause } from '../workspace/chatPause'
 import { conversationApp, isConversationThread, isInAppChat, markInAppChat } from '../workspace/channelThreads'
 import {
   inheritedBlock,
@@ -521,6 +523,9 @@ const PERSON_TURN_MS = 30 * 60_000
 const ROOM_START = 'room-start:'
 
 /** What an agent hears about a thread whose start waits for room, so it neither retries nor tells the person to open it. */
+/** What an agent hears about a start a paused chat holds. */
+const WAITING_FOR_RESUME = 'Its chat is paused, so it starts once the person resumes the chat. Do not start it again.'
+
 /** How many changed files thread_list names per thread. */
 const TOUCHED_FILES = 30
 
@@ -1106,6 +1111,8 @@ export class ThreadService {
 
   /** Where starts nobody made in that moment wait while the host is under pressure. */
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'waitOf' | 'move'>
+  /** Pause and Resume of chats; absent in tests. */
+  pause?: Pick<ChatPause, 'pending' | 'pause' | 'resume'>
   /** Whether helpers may start; absent in tests. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
@@ -1126,7 +1133,9 @@ export class ThreadService {
         this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       return
     }
-    if (waiting.approval || waiting.stoppedAt) return
+    // Start now is the person acting on this thread, so it runs even while its chat is paused.
+    if (how === 'start-now') exemptFromPause(this.db, taskId)
+    if (waiting.approval || waiting.stoppedAt || heldByPause(this.db, taskId)) return
     if (waiting.after && !this.released(waiting.after.taskId)) return
     if (waiting.after && this.abandoned(waiting.after.taskId)) {
       this.holdAbandoned(taskId, waiting, waiting.after)
@@ -1836,6 +1845,7 @@ export class ThreadService {
     // Writing to a done thread reopens it, so it keeps the brief it waited with.
     if (this.workspace.getTask(taskId).doneAt) this.workspace.setDone(taskId, false)
     if (!this.wantsRoom(taskId)) return null
+    exemptFromPause(this.db, taskId)
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ROOM_START}${taskId}`)
     this.admission?.leave(taskId)
     const messages =
@@ -4096,7 +4106,8 @@ With continue (the default), a thread with no project moves into this project wh
     return rows
       .filter((row) => !taskId || row.target_task_id === taskId)
       .map((row) => {
-        const status = this.status(row.target_task_id, 'started') as unknown as RemoteStatus
+        const read = this.status(row.target_task_id, 'started') as unknown as RemoteStatus
+        const status: RemoteStatus = this.pause?.pending(row.target_task_id) ? { ...read, state: 'running' } : read
         const session = this.latestSession(row.target_task_id)
         return session ? { ...status, ...this.progress(session.id) } : status
       })
@@ -4121,6 +4132,23 @@ With continue (the default), a thread with no project moves into this project wh
     return !!this.db
       .prepare('SELECT 1 FROM thread_links WHERE source_device = ? AND target_task_id = ?')
       .get(deviceId, taskId)
+  }
+
+  /** A paired host's paused chat pauses, or resumes, a thread it started here and what that thread started. */
+  async pauseForHost(device: DeviceInfo, taskId: string, paused: boolean): Promise<{ paused: boolean }> {
+    if (device.kind !== 'host') throw new Error('Only a paired host can pause threads this way.')
+    if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
+    if (!this.pause) throw new Error('Update this host to pause threads.')
+    const state = paused ? await this.pause.pause(taskId) : await this.pause.resume(taskId)
+    return { paused: state.paused }
+  }
+
+  /** **Start now** on a start a paused chat holds is the person acting on that thread; false when it is not held. */
+  startHeld(taskId: string): boolean {
+    if (!heldByPause(this.db, taskId) || !this.parkedStart(taskId)) return false
+    exemptFromPause(this.db, taskId)
+    this.launchWaiting(taskId, 'start-now')
+    return true
   }
 
   /** The paired host stops a thread it started here, as its helper; the thread and its work stay. */
@@ -6377,6 +6405,17 @@ With continue (the default), a thread with no project moves into this project wh
           order: lineOrder(),
         }
         prepared = start
+        if (!options.held && heldByPause(this.db, task.id)) {
+          this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
+          started.push({
+            taskId: task.id,
+            title,
+            projectName: entry.projectName,
+            note: WAITING_FOR_RESUME,
+            ...routed(entry, options.settings),
+          })
+          continue
+        }
         if (options.held) {
           this.workspace.setAppState(`${ROOM_START}${task.id}`, { ...start, approval: true })
           started.push({
@@ -7462,7 +7501,8 @@ With continue (the default), a thread with no project moves into this project wh
       try {
         const found =
           this.latestSession(row.targetTaskId) ?? (row.targetSessionId && this.agents.get(row.targetSessionId))
-        if (!found) continue
+        // Stopped by a pause, not finished: nothing to report until it has run again.
+        if (!found || this.pause?.pending(row.targetTaskId)) continue
         target = found
         // Checked every few seconds; a thread that has not moved since the last check has nothing new to report.
         const seen = `${target.id}:${target.state}:${this.revision(target.id)}`

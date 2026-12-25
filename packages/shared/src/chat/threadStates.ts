@@ -12,6 +12,7 @@ import {
 } from '../pullRequestState'
 import type { PullRequestTone } from '../pullRequests'
 import type { ChatGoal, PullRequestCreation, Task, TaskPullRequest } from '../types'
+import { isInAppChat } from './conversations'
 import { goalReason, isLimitHold } from './goalHold'
 import { lifecycleChip, pullRequestRepo, threadLifecycle } from './threadLifecycle'
 import { holdStatus, roomAction, type RoomAction } from './threadStatus'
@@ -21,6 +22,8 @@ const STATE_TIERS = ['person', 'failed', 'ready', 'progress', 'finished'] as con
 type StateTier = (typeof STATE_TIERS)[number]
 
 type Kinds =
+  /** A pause holds it; `chat` when it is the chat that was paused, which is where Resume is. */
+  | { kind: 'paused'; chat: boolean }
   /** Something the thread needs from the person, or the failure it stopped on. */
   | { kind: 'reason'; reason: NeedsYouReason }
   /** The thread waits at a usage limit. */
@@ -107,6 +110,10 @@ export function threadStates(facts: ThreadStateFacts, seen: (key: string) => boo
           : reason.kind,
     tier: reason.kind === 'failure' ? 'failed' : 'person',
   }))
+
+  // The pause comes before the rest: it is why nothing else of the thread moves.
+  if (task.paused && !task.doneAt)
+    states.unshift({ kind: 'paused', chat: isInAppChat(task), key: 'paused', tier: 'person' })
 
   if (facts.atLimit && !task.doneAt) states.push({ kind: 'limit', key: 'limit', tier: 'failed' })
   if (facts.threadsAtLimit) states.push({ kind: 'threads-at-limit', key: 'threads-at-limit', tier: 'failed' })
@@ -233,6 +240,11 @@ export function threadPullRequestMark(pr: TaskPullRequest): {
  */
 export function threadStateWords(state: ThreadState, t: Translate): { title: string; detail: string } {
   switch (state.kind) {
+    case 'paused':
+      return {
+        title: t('Paused'),
+        detail: t(state.chat ? 'Messages and reports wait until you resume' : 'Writing here still runs this thread'),
+      }
     case 'reason':
       return { title: reasonLine(state.reason, t), detail: '' }
     case 'limit':

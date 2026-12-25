@@ -54,6 +54,7 @@ import {
   instructionsView,
   saveChatInstructions,
 } from '../src/workspace/chatInstructions'
+import { pauseKey } from '../src/workspace/chatPause'
 import { continuedFrom } from '@ramu/shared/continuation'
 import { transcriptOf } from '../src/agent/handoff'
 import type { ReadJob } from '../src/agent/readQueries'
@@ -519,6 +520,24 @@ describe('Start a thread from this', () => {
 })
 
 describe('waiting for room', () => {
+  it('parks a thread a paused chat starts, and starts it on Resume or when the person asks', async () => {
+    await callerIn(api)
+    ws.setAppState(pauseKey(sessions.get('caller')!.taskId), { at: 1 })
+    const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
+    const first = (await call('First part')).started[0].threadId as string
+    const second = (await call('Second part')).started[0].threadId as string
+    expect(calls).not.toContain('agent.start')
+    expect(service.startHeld(first)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    expect(sessions.get('started-1')!.taskId).toBe(first)
+    service.resumeWaitingStarts()
+    expect(sessions.has('started-2')).toBe(false)
+    db.prepare('DELETE FROM app_state WHERE key = ?').run(pauseKey(sessions.get('caller')!.taskId))
+    service.resumeWaitingStarts()
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+    expect(sessions.get('started-2')!.taskId).toBe(second)
+  })
+
   it('starts the first helper on a named model at once, holds the next, and refuses it when the plan is nearly used', async () => {
     let plan = 0
     let mode: SubagentMode = 'auto'
