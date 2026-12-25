@@ -25,13 +25,13 @@ describe('startedGroup', () => {
     expect(startedGroup(thread('a', { status: 'idle', hold: { kind: 'room', host: 'computer' } }))).toBe('waiting')
   })
 
-  it('reads finished, delivered and marked-done threads as done', () => {
-    expect(startedGroup(thread('a', { status: 'ready-for-review', executionState: 'idle' }))).toBe('done')
+  it('reads as done only a thread marked done, not one that finished or whose work was delivered', () => {
+    expect(startedGroup(thread('a', { status: 'ready-for-review', executionState: 'idle' }))).toBe('finished')
     expect(
       startedGroup(
         thread('b', { status: 'idle', pullRequest: { number: 4, url: 'u', state: 'merged' } as Task['pullRequest'] }),
       ),
-    ).toBe('done')
+    ).toBe('finished')
     expect(startedGroup(thread('c', { status: 'running', doneAt: 5 }))).toBe('done')
   })
 })
@@ -54,14 +54,16 @@ describe('startedThreads', () => {
         startedFrom: { groupId: 'g', taskId: 'chat', title: null, host: 'mini' },
       }),
       thread('t7', { status: 'running', executionState: 'running' }),
+      thread('t8', { status: 'ready-for-review', executionState: 'idle', doneAt: 5 }),
     ]
     const { open, done } = startedThreads('chat', tasks)
     expect(open.map((entry) => [entry.task.id, entry.group])).toEqual([
       ['t3', 'working'],
       ['t7', 'working'],
       ['t1', 'needs-you'],
+      ['t2', 'finished'],
     ])
-    expect(done.map((task) => task.id)).toEqual(['t2'])
+    expect(done.map((task) => task.id)).toEqual(['t8'])
   })
 
   it('reads each thread with the goal the device holds for it', () => {

@@ -46,6 +46,21 @@ it('draws each state before the age with its own icon and name', () => {
   expect(done).toMatch(/opacity-60/)
 })
 
+it('gives every done row the same check mark and age, however it ended and whether or not it was read', () => {
+  const plain = firstLine(task(), { done: true })
+  for (const extra of [
+    { status: 'ready-for-review' },
+    { status: 'failed' },
+    { status: 'running', turnStartedAt: 1 },
+    { status: 'idle', goalState: { status: 'paused' } },
+    { status: 'idle', pullRequest: { state: 'open', stage: 'checks-failing', checks: 'failure' } },
+    { status: 'idle', waitingOn: [{ threadId: 'o', title: 'Other', state: 'working' }] },
+  ] as Partial<Task>[])
+    for (const unread of [false, true]) expect(firstLine(task(extra), { done: true, unread })).toBe(plain)
+  // A thread that only finished has no check mark: it is not under Done.
+  expect(stateOf(firstLine(task({ status: 'ready-for-review' })))).toBeUndefined()
+})
+
 it('shows an open pull request while its checks run or fail, coloured by state', () => {
   const pr = (checks: 'pending' | 'failure' | 'success') =>
     task({ pullRequest: { state: 'open', stage: 'ready', checks, draft: false, number: 1 } as Task['pullRequest'] })

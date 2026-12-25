@@ -52,9 +52,11 @@ export default function ChatThreadsScreen() {
       .catch(() => {})
       .finally(() => setLoading(false))
   }
-  // Nothing is left to pause once every thread is done; a host that cannot pause says nothing about it.
+  // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
-    !viewOnly && paused !== undefined && (paused || board.sections.some((section) => section.group !== 'done'))
+    !viewOnly &&
+    paused !== undefined &&
+    (paused || board.sections.some(({ group }) => group !== 'done' && group !== 'finished'))
   const [changing, setChanging] = useState(false)
   const togglePause = () => {
     setChanging(true)

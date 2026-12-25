@@ -10,6 +10,7 @@ import {
   heldStillDue,
   type CleanupDays,
   type CleanupThread,
+  type DoneReason,
   type HeldThread,
 } from '@ramu/shared/threadCleanup'
 
@@ -27,7 +28,10 @@ export interface ThreadCleanupHost {
   commandsLive(taskId: string): boolean
   /** Work in the thread's own worktrees that removing them would lose, or null when there is none. */
   unsaved(taskId: string): Promise<HeldThread['reason'] | null>
-  markDone(taskId: string): void
+  /** Its goal, waiting messages or work after its pull request keep it open, or someone reopened it. */
+  staysOpen(taskId: string): Promise<boolean>
+  /** Marks it done and leaves the reason in the thread. */
+  markDone(taskId: string, reason: DoneReason): void
   archive(taskId: string, archived: boolean): void
   /** Deletes the thread and the worktrees only it uses. */
   remove(taskId: string, discardChanges: boolean): Promise<void>
@@ -117,8 +121,17 @@ export class ThreadCleanup {
     const byId = new Map(threads.map((thread) => [thread.id, thread]))
     let changed = false
 
-    for (const { id } of doneByItself(threads, now)) {
-      this.host.markDone(id)
+    // Asked only of the threads that would be done, as it reads Git; one that stays open may be another's parent.
+    const asked = new Set<string>()
+    for (let due = doneByItself(threads, now); due.some(({ id }) => !asked.has(id)); due = doneByItself(threads, now))
+      for (const { id } of due) {
+        if (asked.has(id)) continue
+        asked.add(id)
+        // What cannot be read now is looked at again on the next pass.
+        byId.get(id)!.staysOpen = await this.host.staysOpen(id).catch(() => true)
+      }
+    for (const { id, reason } of doneByItself(threads, now)) {
+      this.host.markDone(id, reason)
       autoDone.add(id)
       byId.get(id)!.doneAt = now
       changed = true

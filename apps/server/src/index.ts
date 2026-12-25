@@ -3158,6 +3158,8 @@ threads.quiet.waits = {
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
 pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(sessionId)
 pullRequestWatches.settleMerged = (sessionId, pr) => threads.doneAfterMerge(sessionId, pr)
+threads.mergedHeads = (taskId, repoId) =>
+  pullRequestIndex.mergedOf(taskId, repoId).flatMap(({ headCommit }) => headCommit ?? [])
 threads.readPullRequest = async (taskId) => {
   try {
     const known = pullRequestIndex.forTask(workspace.getTask(taskId))
