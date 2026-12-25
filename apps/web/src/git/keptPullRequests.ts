@@ -42,6 +42,10 @@ queryClient.getQueryCache().subscribe((event) => {
   keptOn(host).write(keptReadKey(method, ...args), event.query.state.data)
 })
 
+/** When this device last had the answer to a kept read; null when it never did, or kept it before times were. */
+export const keptReadAt = (host: string, method: KeptMethod, ...keyArgs: unknown[]) =>
+  keptOn(host).savedAt(keptReadKey(method, ...keyArgs)) ?? null
+
 /**
  * Query options that open a pull request read on what this device last saw for it, marked stale so the host is read
  * again at once. `keyArgs` are the arguments in the read's query key.

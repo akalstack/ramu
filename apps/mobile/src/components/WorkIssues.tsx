@@ -31,6 +31,8 @@ import { StillReading } from './StillReading'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { PullRefresh } from './PullRefresh'
 import { ListSearch } from './ListSearch'
+import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
+import { useAwayHosts } from '../runtime/awayHosts'
 import { Spinner } from './Spinner'
 import { afterDismissals } from '../runtime/presentation'
 
@@ -80,17 +82,16 @@ export function WorkIssues() {
   )
   const hostName = (id: string) => shortHostName(store.computers.find((pc) => pc.id === id)?.name ?? '')
   const loadedOnly = say('Showing matches in the issues already loaded.')
-  // A host out of reach shows the issues this phone last read of it, and says so.
-  const offline = lists.flatMap(({ host, stale }) =>
-    stale
-      ? [
-          {
-            key: `offline:${host}`,
-            text: `${multi ? say('{0} is offline', { 0: hostName(host) }) : say('Host is offline')}. ${searching ? loadedOnly : say('Showing the issues this device last read. They update when it is back.')}`,
-          },
-        ]
-      : [],
-  )
+  const away = useAwayHosts(store.computers)
+  const offline = {
+    hosts: store.computers,
+    away,
+    saved: (id: string) => {
+      const kept = lists.find((entry) => entry.host === id)
+      return kept ? { at: kept.at } : null
+    },
+  }
+  const offlineEmpty = useOfflineEmpty(offline, CircleDot)
   // A host that could not search (too old, or failing) is searched only in what this phone already has of it.
   const unsearched = searching
     ? remote.failed.map(({ host, error }) => {
@@ -110,7 +111,7 @@ export function WorkIssues() {
       text: `${trackers.find((entry) => entry.id === error.tracker)?.name ?? error.tracker}: ${error.message}`,
     })),
   )
-  const errors = [...offline, ...unsearched, ...new Map(failures.map((error) => [error.key, error])).values()]
+  const errors = [...unsearched, ...new Map(failures.map((error) => [error.key, error])).values()]
   const cappedMatches = [...new Set(remote.answered.flatMap(({ list }) => list.capped ?? []))]
   const stateLabel = { open: say('Open issues'), closed: say('Closed issues'), all: say('All issues') }
   const later = (run: () => void) => {
@@ -175,7 +176,7 @@ export function WorkIssues() {
             gap: space.s,
             paddingHorizontal: space.l,
             paddingTop: space.m,
-            paddingBottom: space.xs,
+            paddingBottom: space.m,
           }}
         >
           <Chip
@@ -214,25 +215,36 @@ export function WorkIssues() {
             key={error.key}
             tone="text2"
             size={font.control}
-            style={{ paddingHorizontal: space.l, paddingTop: space.m }}
+            style={{ paddingHorizontal: space.l, paddingBottom: space.m }}
           >
             {error.text}
           </T>
         ))}
-        <View style={{ paddingTop: space.xs }}>
-          {issuesByOwner(shown).map((group) => (
+        <OfflineHostsLine
+          {...offline}
+          note={searching ? say('Search finds only the issues already loaded from it.') : undefined}
+        />
+        <View>
+          {issuesByOwner(shown).map((group, index) => (
             <View key={group.group}>
-              <GroupLabel count={group.rows.length}>{say(ISSUE_GROUP_LABEL[group.group])}</GroupLabel>
+              <GroupLabel count={group.rows.length} first={!index}>
+                {say(ISSUE_GROUP_LABEL[group.group])}
+              </GroupLabel>
               {group.rows.map((row) => (
                 <View key={row.issue.url}>
                   <Row
-                    accessibilityLabel={`${row.issue.key}: ${row.issue.title}`}
+                    accessibilityLabel={`${row.issue.key}: ${row.issue.title}${away.has(row.host) ? `, ${say('Offline')}` : ''}`}
                     onPress={() => setMenu(row)}
                     style={{ minHeight: ROW_HEIGHT.phone }}
                   >
                     <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
                       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-                        <T weight="500" numberOfLines={1} style={{ flex: 1 }}>
+                        <T
+                          weight="500"
+                          tone={away.has(row.host) ? 'text2' : 'text'}
+                          numberOfLines={1}
+                          style={{ flex: 1 }}
+                        >
                           {row.issue.title}
                         </T>
                         <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
@@ -252,6 +264,7 @@ export function WorkIssues() {
                             .filter(Boolean)
                             .join(' · ')}
                         </T>
+                        {away.has(row.host) ? <OfflineMark /> : null}
                       </View>
                     </View>
                   </Row>
@@ -269,8 +282,10 @@ export function WorkIssues() {
           remote.searching ? null : (
             <LoadingLine />
           )
+        ) : offlineEmpty ? (
+          offlineEmpty
         ) : !lists.length ? (
-          // No host gave a list: none is in reach, or the ones that are run a Ramu too old to list issues.
+          // A host in reach gave no list: it runs a Ramu too old to list issues. One still connecting may give one.
           store.computers.some((pc) => pc.status === 'online') ? (
             <Nothing
               icon={CircleDot}
@@ -278,11 +293,7 @@ export function WorkIssues() {
               detail={say('Update Ramu on the host to list its issues here.')}
             />
           ) : (
-            <Nothing
-              icon={CircleDot}
-              title={say('Host is offline')}
-              detail={say('Issues are listed here once a host is back.')}
-            />
+            <LoadingLine />
           )
         ) : !available ? (
           <Nothing

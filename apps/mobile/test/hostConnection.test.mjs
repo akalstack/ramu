@@ -5,11 +5,11 @@ import {
   connectionGate,
   connectionPending,
   failureStatus,
-  OFFLINE_AFTER_MS,
   mayConnect,
   protocolStatus,
   restoredStatus,
 } from '../src/runtime/hostConnection.ts'
+import { OFFLINE_AFTER_MS } from '../../../packages/shared/src/offlineHosts.ts'
 
 test('a host switched off stays off after the app restarts, and is never retried', () => {
   assert.equal(restoredStatus('paused'), 'paused')

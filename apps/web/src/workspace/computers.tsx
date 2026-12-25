@@ -15,6 +15,7 @@ import { removeHostData } from '../dataQueries'
 import { useRestartingHosts } from './restartingHosts'
 import { useSyncingHosts } from './hostSync'
 import { connectionState, type ConnectionState } from '@ramu/shared/connection'
+import { noteHostLinks } from './awayHosts'
 
 let computerState: Computers | null = null
 let started = false,
@@ -24,6 +25,7 @@ const publishComputers = (value: Computers) => {
   const previous = computerState
   revision++
   computerState = value
+  noteHostLinks(value.computers)
   if (previous) {
     const kept = new Set(value.computers.map((computer) => computer.id))
     for (const computer of previous.computers) if (!kept.has(computer.id)) removeHostData(computer.id)

@@ -30,7 +30,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
 import { ActivityText } from './Motion'
-import { RowAction, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
+import { ROW_FILL, RowAction, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
@@ -139,13 +139,10 @@ function HelperRow({
         onOpen()
       }}
       style={({ pressed }) => ({
-        // On the page, the pressed fill reaches past the mark and the words, as every compact row's does.
-        marginHorizontal: bare ? -ROW.pad : 0,
-        paddingHorizontal: bare ? ROW.pad : space.m,
+        ...(bare ? ROW_FILL : { paddingHorizontal: space.m }),
         paddingVertical: ROW.pad,
         minHeight: bare ? 44 : 52,
         justifyContent: 'center',
-        borderRadius: bare ? radius.row : 0,
         gap: bare ? ROW.line : 3,
         backgroundColor: pressed ? c.pressed : undefined,
       })}

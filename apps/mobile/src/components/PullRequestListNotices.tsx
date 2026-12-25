@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ChevronRight, CircleAlert, EyeOff, RefreshCcw, Settings, WifiOff } from '../icons'
+import { ChevronRight, CircleAlert, EyeOff, RefreshCcw, Settings } from '../icons'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import {
@@ -23,7 +23,10 @@ import { Button, Card, Divider, RowAction, Sheet, T, GROUP_ROW_DIVIDER } from '.
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
-type Tone = 'text2' | 'need' | 'text'
+/** More notices than this fold behind one line, so the pull requests stay near the top. */
+const MAX_SHOWN = 3
+
+type Tone = 'need' | 'text'
 
 /**
  * One notice: what is wrong in plain words, what it means, the service's own message underneath, and the one thing to
@@ -50,7 +53,7 @@ function NoticeLine({
   onPress?: () => void
 }) {
   const { c } = useTheme()
-  const wash = { text2: c.hover, need: c.hover, text: c.hover }[tone]
+  const wash = { need: c.hover, text: c.hover }[tone]
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.m }}>
       <Pressable
@@ -105,22 +108,19 @@ function NoticeLine({
 }
 
 /**
- * Why some pull requests are missing from the list, above it and out of its way: one line per host that is offline
- * (its rows are the last ones this phone read) or failed, and one per host and hosting service that needs a sign-in or
- * could not be read, as the desktop folds them. Each says what it means and offers its fix (connect, try again) in
- * place; a notice opens to its details and can be hidden on this phone, and hidden ones fold into one line.
+ * Why some pull requests are missing from the list, above it and out of its way: one line per host that failed, and one
+ * per host and hosting service that needs a sign-in or could not be read, as the desktop folds them. Each says what it
+ * means and offers its fix (connect, try again) in place; a notice opens to its details and can be hidden on this
+ * phone, and hidden ones, like any past the first few, fold into one line.
  */
 export function PullRequestListNotices({
   repos,
-  offline,
   failed,
   manyHosts,
   onRetry,
 }: {
   /** Repositories that need access, each with its host. */
   repos: AccessRepo[]
-  /** Hosts out of reach whose rows are what this phone last read. */
-  offline: string[]
   /** Hosts in reach whose list could not be read, with why. */
   failed: Record<string, string>
   manyHosts: boolean
@@ -133,6 +133,7 @@ export function PullRequestListNotices({
   const store = useStore()
   const [opened, setOpened] = useState<string | null>(null)
   const [retrying, setRetrying] = useState<string[]>([])
+  const [showAll, setShowAll] = useState(false)
   const hidden = hiddenAccess(store.drafts[HIDDEN_ACCESS_KEY])
   const save = (next: string[]) => store.setDraft(HIDDEN_ACCESS_KEY, next.length ? JSON.stringify(next) : '')
   const name = (host: string) => store.computers.find((pc) => pc.id === host)?.name ?? host
@@ -183,17 +184,8 @@ export function PullRequestListNotices({
   const connect = (host: string) => router.push(hostSettingsLink(store, host, 'git'))
   const current = groups.find((group) => group.key === opened)
   const failures = Object.entries(failed)
-  if (!offline.length && !failures.length && !groups.length) return null
+  if (!failures.length && !groups.length) return null
   const lines = [
-    ...offline.map((host) => (
-      <NoticeLine
-        key={`offline:${host}`}
-        icon={<WifiOff size={14} color={c.text2} />}
-        tone="text2"
-        title={manyHosts ? say('{0} is offline', { 0: name(host) }) : say('Host is offline')}
-        detail={say('Showing the pull requests this device last read. They update when it is back.')}
-      />
-    )),
     ...failures.map(([host, text]) => (
       <NoticeLine
         key={`failed:${host}`}
@@ -243,17 +235,28 @@ export function PullRequestListNotices({
       )
     }),
   ]
+  // One more is shown rather than counted.
+  const visible = showAll || lines.length <= MAX_SHOWN + 1 ? lines : lines.slice(0, MAX_SHOWN)
   return (
     <View style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.xs }}>
       {lines.length ? (
         <Card>
-          {lines.map((line, index) => (
+          {visible.map((line, index) => (
             <View key={line.key}>
               {index ? <Divider {...NOTICE_DIVIDER} /> : null}
               {line}
             </View>
           ))}
         </Card>
+      ) : null}
+      {lines.length > visible.length ? (
+        <View style={{ alignItems: 'flex-start' }}>
+          <Button
+            kind="ghost"
+            title={say('{0} more notices', { 0: lines.length - visible.length })}
+            onPress={() => setShowAll(true)}
+          />
+        </View>
       ) : null}
       {folded.length ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: space.xs }}>

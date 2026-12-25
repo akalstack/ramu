@@ -140,7 +140,7 @@ import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } f
 import type { ApprovalFact } from '@ramu/shared/types'
 import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
-import { RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
+import { ROW_FILL, RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
 import { QuietText, TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
@@ -3518,7 +3518,7 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
                 alignItems: 'center',
                 gap: space.s,
                 minHeight: 36,
-                borderRadius: radius.row,
+                ...ROW_FILL,
                 backgroundColor: pressed ? c.pressed : undefined,
               })}
             >

@@ -1,3 +1,4 @@
+import { createTurnClock } from '../src/views/agent/lib/turnClock'
 import { createElement, type PropsWithChildren } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
@@ -80,6 +81,7 @@ const render = ({
 } = {}) => {
   const turn: Turn = { key: 0, user, items, ended, startedAt: 1_000, endedAt: ended ? 31_000 : undefined }
   const ctx: TranscriptContext = {
+    turnClock: createTurnClock(),
     sessionId: 'session',
     cwd: '/project',
     taskId: 'task',

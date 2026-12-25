@@ -16,6 +16,7 @@ import { T, paletteTone } from './ui'
 import { CommentAvatar } from './CommentAvatar'
 import { BrandIcon } from './Logos'
 import { PullRequestGlyph, StateBadge } from './PullRequestParts'
+import { OfflineMark } from './OfflineHosts'
 import { diffCount, pullRequestRepoLabel } from '../runtime/pullRequestList'
 
 const FACT_FACE = 22
@@ -74,6 +75,7 @@ export function PullRequestListRow({
   showDiffSize = true,
   section,
   stack,
+  offline = false,
   onOpen,
   onMenu,
 }: {
@@ -92,6 +94,8 @@ export function PullRequestListRow({
   section?: PullRequestRowGroup<unknown>['kind']
   /** Its place in its stack of pull requests, from the bottom. */
   stack?: { position: number; total: number }
+  /** What this phone last read of a host that is offline now. */
+  offline?: boolean
   onOpen: () => void
   onMenu: () => void
 }) {
@@ -126,6 +130,7 @@ export function PullRequestListRow({
         ...model.reviewers.map((who) => `${who.login}: ${reviewerWords[who.state]}`),
         model.openThreads ? `${model.openThreads} ${say('Open review threads')}` : null,
         hostName ? say('On {0}', { 0: hostName }) : null,
+        offline ? say('Offline') : null,
         thread ? say('In {0}', { 0: thread.title }) : null,
       ]
         .filter(Boolean)
@@ -154,7 +159,7 @@ export function PullRequestListRow({
             maxFontSizeMultiplier={ROW_FONT_LIMIT}
             size={font.rowTitle}
             weight={FONT_WEIGHTS.medium}
-            tone={model.draft ? 'text2' : undefined}
+            tone={model.draft || offline ? 'text2' : undefined}
             numberOfLines={2}
             style={{ flex: 1, minWidth: 0 }}
           >
@@ -181,6 +186,7 @@ export function PullRequestListRow({
           >
             {`${model.repo} ${model.ref}`}
           </T>
+          {offline ? <OfflineMark /> : null}
           {model.author || place.length ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 2, minWidth: 0 }}>
               {model.author ? (

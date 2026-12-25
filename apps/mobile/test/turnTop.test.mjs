@@ -122,3 +122,7 @@ test('a message named by id keeps its row through every reading of the thread', 
   assert.equal(read.messageId, 'out-1')
   assert.deepEqual(rows([{ ...sent, mergedIds: ['out-2'] }])[0].mergedIds, ['out-2'])
 })
+
+test('a turn under a goal counts the goal’s time at its top', () => {
+  assert.equal(turnTopRow('pending:a', say, 5, true).running.text, 'Working on goal for {0}')
+})

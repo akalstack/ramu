@@ -18,6 +18,8 @@ import { Nothing } from './NeedsYouParts'
 import { openNeedComputer, useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
 import { RoutineRow } from './RoutineRow'
+import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
+import { useAwayHosts } from '../runtime/awayHosts'
 import { Chip, T } from './ui'
 import { filterRoutines, isReminder } from '@ramu/shared/routineTriggers'
 import { PullRefresh } from './PullRefresh'
@@ -52,7 +54,16 @@ export function WorkRoutines() {
   // Reminders narrow the list only when some routine is one; a filter already on stays until it is turned off.
   const hasReminders =
     filter === 'reminders' || hosts.some((host) => auto.of(host.id).routines.some((routine) => isReminder(routine)))
-  const anyOnline = hosts.some((host) => host.status === 'online')
+  const away = useAwayHosts(hosts)
+  const offline = {
+    hosts,
+    away,
+    saved: (id: string) => {
+      const at = auto.of(id).routinesAt
+      return at ? { at } : null
+    },
+  }
+  const offlineEmpty = useOfflineEmpty(offline, CalendarClock)
   // Routines the phone holds show at once; only a first read from a host in reach, with none held, shows that it is loading.
   const load = useLoadState({
     hasData: entries.length > 0,
@@ -114,7 +125,7 @@ export function WorkRoutines() {
             ) : null}
           </View>
         ) : null}
-        <View style={{ height: space.s }} />
+        <View style={{ height: space.m }} />
         {viewOnly && (
           <T
             tone="text2"
@@ -130,6 +141,10 @@ export function WorkRoutines() {
             {error}
           </T>
         ))}
+        <OfflineHostsLine
+          {...offline}
+          note={say('Its routines run once it is back, unless another host stands by for them.')}
+        />
         {entries.length ? (
           <View>
             {entries.map(({ routine, computerId }) => (
@@ -137,17 +152,20 @@ export function WorkRoutines() {
                 key={`${computerId}:${routine.id}`}
                 computerId={computerId}
                 routine={routine}
+                offline={away.has(computerId)}
                 host={merged ? shortHostName(store.computers.find((x) => x.id === computerId)?.name ?? '') : undefined}
                 lastRun={runsOf(auto.of(computerId).runs, routine.id)[0]}
               />
             ))}
           </View>
+        ) : offlineEmpty ? (
+          offlineEmpty
         ) : load.state === 'empty' ? (
           // New routine is the header's (Android's floating) button; the empty list only says what routines do.
           <Nothing
             icon={CalendarClock}
             title={t.noRoutines}
-            detail={viewOnly ? '' : anyOnline ? `${t.noRoutinesHint} ${t.routinesHint}` : t.offlineNeeded}
+            detail={viewOnly ? '' : `${t.noRoutinesHint} ${t.routinesHint}`}
           />
         ) : (
           <LoadingLine />

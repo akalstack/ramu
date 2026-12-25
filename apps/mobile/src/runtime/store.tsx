@@ -36,7 +36,14 @@ import type { ListedHostInfo } from '@ramu/shared/account'
 import { requestPairing } from '@ramu/shared/pairRequest'
 import { SecureRandomUnavailable } from './pairingModel'
 import { secureRandom } from './secureRandom'
-import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '@ramu/shared/chat/agentActivity'
+import {
+  agentActivityLabel,
+  currentStep,
+  isTurnThinking,
+  latestCall,
+  turnStartedAt,
+  turnSteps,
+} from '@ramu/shared/chat/agentActivity'
 import { awaitedCommands, runningCommands } from '@ramu/shared/chat/helperPresentation'
 import './socketTransport'
 import { holdSealKey } from './sealedHosts'
@@ -799,7 +806,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               busy: undefined,
               // Phone-side connection copy is English; a host's own message passes through unchanged.
               error: error && translate(ref.current.language, error),
-              lastSeen: value === 'online' ? Date.now() : c.lastSeen,
+              // Also as it goes, or a host connected for hours would count as last seen when it connected.
+              lastSeen: value === 'online' || c.status === 'online' ? Date.now() : c.lastSeen,
             }
           : c,
       ),
@@ -902,6 +910,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             activityLabel: agentActivityLabel(chat.executionState),
             turnStartedAt: facts.turnStartedAt,
             step: currentStep(chat.executionState, events),
+            thinking: isTurnThinking(events),
             call: latestCall(events),
             steps: facts.steps,
             preview: preview?.kind === 'text' ? preview.text.slice(-140) : chat.preview,
@@ -1261,6 +1270,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           activityLabel: agentActivityLabel(sessionState),
           turnStartedAt: turnStartedAt(events),
           step: currentStep(sessionState, events),
+          thinking: isTurnThinking(events),
           call: latestCall(events),
           steps: turnSteps(events),
           compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),

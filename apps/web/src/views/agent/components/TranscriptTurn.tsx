@@ -496,6 +496,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       ...renderList(open),
     ]
   }
+  // The line that says how long the turn has run so far, which the status line under the chat defers to while in view.
+  const clockRef = isLast && (running || resumed) && (clock !== null || ctx.offline) ? ctx.turnClock.row : undefined
   // Once work is folded (a wake carrying the turn on), its row counts instead, so the clock is not shown twice.
   const topLine = (() => {
     if (folded.length) return null
@@ -509,7 +511,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     <div className="turn [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end flex flex-col gap-4 min-w-0">
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
       {turn.user && renderBlock(turn.user, isLast && !answer.length && !kept.length && !folded.length)}
-      {topLine !== null && <TurnRunning label={topLine} />}
+      {topLine !== null && <TurnRunning label={topLine} clockRef={clockRef} />}
       {/* One list, so a waiting steer and the part it starts once delivered are siblings under the same key. */}
       {parts
         .map((part, index) => {
@@ -552,9 +554,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               {part.steer && partLearning(index)}
               {part.steer && renderBlock(part.steer)}
               {/* With the work hidden a turn with no notes keeps only its summary line, with nothing to open. */}
-              {workHidden && first && !notes.size && <TurnRunning label={label} />}
+              {workHidden && first && !notes.size && <TurnRunning label={label} clockRef={clockRef} />}
               {workHidden && first && notes.size > 0 && (
                 <TurnSummary
+                  clockRef={clockRef}
                   label={label}
                   memoryKey={summaryKey([...notes][0]!, ctx.eventSequences)}
                   inside={parts.flatMap(({ items }) => (items[0] ? [earlierKey(items[0], ctx.eventSequences)] : []))}
@@ -564,6 +567,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               )}
               {!workHidden && part.folded.length > 0 && (
                 <TurnSummary
+                  clockRef={first ? clockRef : undefined}
                   label={label}
                   detail={
                     ended

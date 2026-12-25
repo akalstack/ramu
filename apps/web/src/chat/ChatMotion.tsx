@@ -1,7 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
-import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
-import { t as translate } from '../i18n'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { reducedMotion } from '../workspace/panelMotion'
 import { WorkingText } from '../views/agent/components/WorkingText'
@@ -95,7 +93,7 @@ export function ChatStatus({
   compacting,
   enter = true,
   since,
-  goal = false,
+  timed,
   icon,
   action,
 }: {
@@ -104,10 +102,10 @@ export function ChatStatus({
   icon?: ReactNode
   compacting?: boolean
   enter?: boolean
-  /** When the running turn began: the line counts on from it ("Working for 12s"). */
+  /** When the running turn began, while this line counts its time. */
   since?: number | null
-  /** A goal is active: the time is the goal's, which runs on across its turns. */
-  goal?: boolean
+  /** The line with the time so far, drawn again each second. */
+  timed?: (elapsed: string) => string
   /** A quiet button beside the line, for what the running step can do. */
   action?: ReactNode
 }) {
@@ -115,13 +113,14 @@ export function ChatStatus({
     <div
       className={`${WORKING_CLASS} gap-1.5`}
       role="status"
-      aria-live="polite"
+      // A count read out every second would drown everything else.
+      aria-live={since && timed ? 'off' : 'polite'}
       data-compacting={compacting || undefined}
     >
       <ChatFade identity="status" animate={enter} className="min-w-0 max-w-full">
         <span className="flex min-w-0 items-center gap-2">
           {icon}
-          <WorkingText>{since ? <WorkingClock since={since} goal={goal} /> : label}</WorkingText>
+          <WorkingText>{since && timed ? <WorkingClock since={since} timed={timed} /> : label}</WorkingText>
         </span>
       </ChatFade>
       {action}
@@ -130,14 +129,14 @@ export function ChatStatus({
 }
 
 /** How long the turn has run, counting on once a second. */
-function WorkingClock({ since, goal }: { since: number; goal: boolean }) {
+function WorkingClock({ since, timed }: { since: number; timed: (elapsed: string) => string }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [since])
-  return workingHeadline(translate, { elapsed: elapsedText(now - since), goal })
+  return timed(elapsedText(now - since))
 }
 
 /**

@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
-import { chatGreeting, chatStarters } from '@ramu/shared/chat/chatStart'
+import { chatGreeting } from '@ramu/shared/chat/chatStart'
 import { flushSync } from 'react-dom'
 import type { AgentSettings, Attachment, FileContext } from '@ramu/shared/types'
-import { Button } from '@/components/desktop-button'
-import { CHIP_CLASS, START_CHIP_CLASS } from '@/components/button-classes'
+import { START_CHIP_CLASS } from '@/components/button-classes'
 import { StartMark } from '@/components/start-mark'
 import { Composer } from '../composer/Composer'
-import { focusComposer } from '../composer/ComposerInput'
 import { ComposerStack } from '../composer/ComposerStack'
 import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from '../composer/drafts'
 import { withRecalled } from '../composer/pendingThreads'
@@ -72,10 +70,10 @@ export const START_COMPOSER_CLASS =
   '[&_.composer_[data-composer-input]]:min-h-[26px] [&_.composer_[data-composer-input]]:p-[2px_4px_6px_0] [&_.composer_[data-composer-input]]:text-chat [&_.composer_[data-composer-input]]:leading-[1.55] [&_.composer_[data-composer-input]]:text-foreground'
 
 /**
- * A new chat with Ramu before its first message: a greeting, the message box in the middle and a few starting points
- * that fill it. Nothing exists on the host until the message is sent, so leaving it leaves no empty chat behind; the
- * text waits here for the person to come back. Sending makes the chat, starts its agent and opens it, with the box
- * moving to where the chat keeps it.
+ * A new chat with Ramu before its first message: a greeting with the message box under it, in the middle. Nothing
+ * exists on the host until the message is sent, so leaving it leaves no empty chat behind; the text waits here for the
+ * person to come back. Sending makes the chat, starts its agent and opens it, with the box moving to where the chat
+ * keeps it.
  */
 export function ChatStart() {
   useLanguage()
@@ -92,8 +90,6 @@ export function ChatStart() {
   }, [initialSettings])
   const [pending, setPending] = useState<StartingThread | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const starters = chatStarters(ws.tasks, ws.projects, t)
   const { select } = useHostSelection()
   const computers = useComputers()?.computers ?? []
   const inAppOn = useInAppChatHosts(computers.map((computer) => computer.id))
@@ -111,11 +107,6 @@ export function ChatStart() {
       saveDraft(DRAFT_KEY, withRecalled(loadDraft(DRAFT_KEY, store), prompt), store)
     }
     select(target, { kind: 'new', projectId: NEW_CHAT })
-  }
-
-  const fill = (text: string) => {
-    setPrompt(text)
-    requestAnimationFrame(() => focusComposer(box.current, text.length))
   }
 
   const send = async (context: FileContext[]) => {
@@ -149,10 +140,10 @@ export function ChatStart() {
         </div>
       ) : (
         <div className="flex flex-1 min-h-0 overflow-auto p-[0_24px_24px]">
-          {/* Sits a little above the middle, where the eye lands, and keeps the box still while starting points wrap. */}
+          {/* Sits a little above the middle, where the eye lands. */}
           <div className={`m-auto flex w-full max-w-[720px] flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}>
             <ChatGreeting />
-            <ComposerStack ref={box} className="chat-composer-glide">
+            <ComposerStack className="chat-composer-glide">
               <ComposerTray className="start-chips">
                 {wanted && missing && (
                   <StartNotice>
@@ -198,20 +189,6 @@ export function ChatStart() {
                 {error}
               </p>
             )}
-            <div role="group" aria-label={t('Starting points')} className="flex flex-wrap justify-center gap-1.5">
-              {starters.map((starter) => (
-                <Button
-                  key={starter.key}
-                  variant="ghost"
-                  size="sm"
-                  className={CHIP_CLASS}
-                  title={starter.text}
-                  onClick={() => fill(starter.text)}
-                >
-                  {starter.label}
-                </Button>
-              ))}
-            </div>
           </div>
         </div>
       )}
