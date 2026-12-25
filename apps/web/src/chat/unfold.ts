@@ -6,8 +6,9 @@ export const UNFOLD_EVENT = 'ramu-unfold'
 /**
  * What Find in conversation looks for, lowercased and trimmed; empty while it is closed or has no words. A closed fold
  * that holds them keeps its part in the page, hidden until found, so Find counts what is inside and can open it.
+ * `atOnce` is for a link about to scroll to a message inside one, which cannot wait for the others to be drawn.
  */
-export const FindingText = createContext('')
+export const FindingText = createContext({ needle: '', atOnce: false })
 
 /** How much of a fold's data is looked through before it is kept in the page anyway. */
 const MAX_VALUES = 5000
