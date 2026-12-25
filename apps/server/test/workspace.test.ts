@@ -682,7 +682,7 @@ describe('task lifecycle', () => {
     // Current-checkout tasks follow the project, so they don't pin a repository; worktree tasks do.
     const iso = await ws.createTask({ projectId: project.id, title: 'Iso', mode: 'worktree' })
     await ws.setupTask(iso.id)
-    expect(() => ws.removeRepository(repo.id)).toThrow(/isolated workspace still uses/)
+    expect(() => ws.removeRepository(repo.id)).toThrow(/own copy of web app: “Iso”/)
   })
 })
 

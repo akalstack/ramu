@@ -18,7 +18,8 @@ import {
   UsersRound,
   X,
 } from '@/icons'
-import type { Project } from '@ramu/shared/types'
+import type { Project, Repository } from '@ramu/shared/types'
+import type { RepositoryUse } from '@ramu/shared/workspace/repositoryRemoval'
 import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import { usePageIndex } from '../pages/pageIndex'
 import { openPage } from '../pages/openPage'
@@ -41,6 +42,7 @@ import { useHostSelection } from './HostSelection'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
 import { Input } from '../components/desktop-input'
 import { removeProject, removeProjectNotice } from './removeProject'
+import { DisconnectRepositoryDialog, readRepositoryUses } from './DisconnectRepositoryDialog'
 import { ProjectIconDialog } from './ProjectIconDialog'
 import { refreshProjectIcons, useProjectIcons } from '../components/project-icon'
 
@@ -100,6 +102,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
   const [changingIcon, setChangingIcon] = useState(false)
   const icon = useProjectIcons()?.[project.id]
   const [removing, setRemoving] = useState(false)
+  const [disconnecting, setDisconnecting] = useState<{ repo: Repository; uses: RepositoryUse[] } | null>(null)
   const [commands, setCommands] = useState(false)
 
   const connect = async () => {
@@ -128,6 +131,20 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
       notifyError(errorText(e), title)
       return false
     }
+  }
+
+  /** Disconnects at once a repository nothing else uses; threads with a copy of it are shown and asked about first. */
+  const disconnect = async (repo: Repository) => {
+    if (!canWrite()) return
+    let uses: RepositoryUse[]
+    try {
+      uses = await readRepositoryUses(host.invoke, repo.id)
+    } catch (e) {
+      notifyError(errorText(e), t(' Repositories'))
+      return
+    }
+    if (uses.length) setDisconnecting({ repo, uses })
+    else await act(() => host.invoke('repos.remove', repo.id), t(' Repositories'))
   }
 
   // A dialog opened while the menu is still closing would close with it.
@@ -326,7 +343,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
                   <span className="ml-auto shrink-0 text-muted-foreground">{t('Disconnect')}</span>
                 </>
               ),
-              onSelect: () => void act(() => host.invoke('repos.remove', repo.id), t(' Repositories')),
+              onSelect: () => void disconnect(repo),
             })),
           } as MenuEntry,
         ]
@@ -412,6 +429,17 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
         <ProjectIconDialog project={project} readOnly={viewOnly} onClose={() => setChangingIcon(false)} />
       )}
       {commands && <ManageActionsDialog projectId={project.id} onClose={() => setCommands(false)} />}
+      {disconnecting && (
+        <DisconnectRepositoryDialog
+          key={disconnecting.repo.id}
+          {...disconnecting}
+          openThread={(taskId) => {
+            setDisconnecting(null)
+            go(() => ws.openTask(taskId))
+          }}
+          onClose={() => setDisconnecting(null)}
+        />
+      )}
       {removing && <RemoveProjectDialog project={project} onClose={() => setRemoving(false)} />}
     </>
   )
