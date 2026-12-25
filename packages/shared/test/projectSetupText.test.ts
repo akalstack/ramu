@@ -17,7 +17,7 @@ it('names where a skill comes from, user files by path and project files under t
 it('says who has it now: shared, blocked, off everywhere, or only some providers', () => {
   const base = { shared: false, shareScope: 'default' as const, nativeProviders: [] }
   expect(setupReachText({ ...base, shared: true, shareScope: 'project' }, t, name)).toBe(
-    'Shared with every provider and account in this project',
+    'Shared with every provider and account in this repository',
   )
   expect(setupReachText({ ...base, shareBlocked: 'Too large to share' }, t, name)).toBe('Too large to share')
   expect(setupReachText(base, t, name)).toBe('Turned off in every provider')

@@ -80,7 +80,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
     status.state === 'on'
       ? say('On')
       : status.state === 'dismissed'
-        ? say('Hidden for this project')
+        ? say('Hidden for this repository')
         : say('Suggested tool')
   return (
     <TranscriptRow

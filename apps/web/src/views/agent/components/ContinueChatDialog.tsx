@@ -23,8 +23,8 @@ export function ContinueChatDialog({
   const [worktree, setWorktree] = useState(false)
   return (
     <Dialog
-      title={chat ? translate('Continue in a new chat?') : translate('Continue in a new thread?')}
-      confirmLabel={chat ? translate('Continue in new chat') : translate('Continue in new thread')}
+      title={chat ? translate('Continue in a new project?') : translate('Continue in a new thread?')}
+      confirmLabel={chat ? translate('Continue in new project') : translate('Continue in new thread')}
       busy={busy}
       onCancel={() => {
         if (!busy) onCancel()
@@ -33,7 +33,7 @@ export function ContinueChatDialog({
     >
       <p>
         {chat
-          ? translate('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
+          ? translate('Start a new project with a summary of this one, so you can carry on with a fresh conversation.')
           : worktree
             ? translate(
                 'Start a new thread on a new branch in its own worktree. It gets this conversation and a copy of the uncommitted changes, new files included. This checkout keeps its changes.',

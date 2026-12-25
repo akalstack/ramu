@@ -102,7 +102,7 @@ export function WorkSplitEvent({ splitId }: { splitId: string }) {
       await query.refetch()
       return true
     } catch (error) {
-      notifyError(errorText(error), t('Requests across projects'))
+      notifyError(errorText(error), t('Requests across repositories'))
       return false
     } finally {
       setBusy(false)
@@ -664,10 +664,10 @@ function EditPart({
   return (
     <div className="flex flex-col gap-2 pt-1">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="w-16 flex-none text-caption text-muted-foreground">{t('Project')}</span>
+        <span className="w-16 flex-none text-caption text-muted-foreground">{t('Repository')}</span>
         <Menu
           standard
-          label={t('Project')}
+          label={t('Repository')}
           items={ws.projects.map((entry) => ({
             key: entry.id,
             selected: entry.id === projectId,

@@ -13,7 +13,7 @@ export const sortEntries = (entries: DirEntry[]) =>
 export function projectExplorerContext(host: string, projectId: string): string {
   const prefix = `${host}:`
   if (!projectId.startsWith(prefix) || projectId.length === prefix.length)
-    throw new Error('Project belongs to another host')
+    throw new Error('Repository belongs to another host')
   return `project:${projectId.slice(prefix.length)}`
 }
 

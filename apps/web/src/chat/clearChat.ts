@@ -13,11 +13,11 @@ export const CLEAR_UNDO_MS = 5000
 export function clearAfterUndo(clear: () => Promise<unknown>, wait = CLEAR_UNDO_MS): void {
   const timer = setTimeout(() => {
     notify.close(toast)
-    clear().catch((error: unknown) => notifyError(errorText(error), t('Could not clear the chat')))
+    clear().catch((error: unknown) => notifyError(errorText(error), t('Could not clear the conversation')))
   }, wait)
   const toast = notify.add({
     timeout: wait,
-    title: t('Chat cleared'),
+    title: t('Conversation cleared'),
     actionProps: {
       children: t('Undo'),
       onClick: () => {

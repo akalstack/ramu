@@ -2,7 +2,7 @@
 export const DOC_PAGES = [
   { href: '/docs', title: 'Overview' },
   { href: '/docs/getting-started', title: 'Getting started' },
-  { href: '/docs/threads', title: 'Chats and threads' },
+  { href: '/docs/threads', title: 'Projects and threads' },
   { href: '/docs/phone', title: 'Phone' },
   { href: '/docs/hosts', title: 'Hosts' },
 ]

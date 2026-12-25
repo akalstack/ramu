@@ -62,8 +62,8 @@ it('is one column: name and Search, New, the places, More, the threads, then the
 })
 
 it('starts a chat from the New row while chats are on', () => {
-  expect(render('threads', () => {})).toContain('>New chat<')
-  expect(render()).not.toContain('New chat')
+  expect(render('threads', () => {})).toContain('>New project<')
+  expect(render()).not.toContain('New project')
 })
 
 it('counts what waits on the person on its rows, and marks the place on screen', () => {

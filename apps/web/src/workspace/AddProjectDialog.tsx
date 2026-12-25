@@ -108,7 +108,7 @@ function RepoChoiceDialog() {
       onConfirm={() => close(chosen)}
     >
       <p className="muted text-muted-foreground small text-caption m-[0_0_8px]">
-        {t("This folder contains several repositories. Untick any you don't want in the project.")}
+        {t("This folder contains several repositories. Untick any you don't want.")}
       </p>
       <div className="flex flex-col gap-0.5 max-h-[min(50vh,420px)] overflow-y-auto overscroll-contain">
         {request.repos.map((repo) => (
@@ -481,7 +481,7 @@ function HostFolderDialog() {
               <span className="truncate text-control font-semibold text-foreground">{repository}</span>
               <span className="truncate text-caption text-muted-foreground" title={listing?.path}>
                 {existing
-                  ? t('Already cloned here. Add it as a project.')
+                  ? t('Already cloned here. Add it.')
                   : listing
                     ? t('Clones into {0}', {
                         '0': `${listing.path}${listing.path.endsWith('/') ? '' : '/'}${cloneName}`,
@@ -604,7 +604,7 @@ function HostFolderDialog() {
         )}
         {refused && (
           <p className="m-[0_0_8px] text-caption text-muted-foreground">
-            {t('This is a system folder. Open a folder inside it to add as a project.')}
+            {t('This is a system folder. Open a folder inside it to add.')}
           </p>
         )}
         <div
@@ -713,7 +713,7 @@ function HostFolderDialog() {
                 <div key={place.path} className="flex flex-col">
                   {firstProject && (
                     <p className="m-[8px_0_2px] p-[0_6px] text-caption font-semibold text-muted-foreground">
-                      {t('Projects')}
+                      {t('Repositories')}
                     </p>
                   )}
                   <RowButton size="sm" title={place.path} disabled={busy} onClick={() => void browse(place.path)}>

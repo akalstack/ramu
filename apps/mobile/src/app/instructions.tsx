@@ -72,7 +72,7 @@ export default function InstructionsScreen() {
 
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={say('Chat instructions')} />
+      <Header large scrollEdge collapsed={edge.scrolled} title={say('Project instructions')} />
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -80,16 +80,16 @@ export default function InstructionsScreen() {
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >
-        <LargeTitle>{say('Chat instructions')}</LargeTitle>
+        <LargeTitle>{say('Project instructions')}</LargeTitle>
         <T tone="text2" style={{ paddingHorizontal: space.l }}>
           {view?.from
             ? view.from.host
-              ? say('This thread started with these from the chat “{0}” on {1}.', {
+              ? say('This thread started with these from the project “{0}” on {1}.', {
                   0: view.from.chat,
                   1: view.from.host,
                 })
-              : say('This thread started with these from the chat “{0}”.', { 0: view.from.chat })
-            : say('Applies from the chat’s next turn and to threads it starts from now on.')}
+              : say('This thread started with these from the project “{0}”.', { 0: view.from.chat })
+            : say('Applies from the project’s next turn and to threads it starts from now on.')}
         </T>
         <View style={{ paddingHorizontal: space.l, gap: space.s }}>
           <TextField
@@ -97,8 +97,8 @@ export default function InstructionsScreen() {
             value={text}
             editable={!readOnly && !!view}
             maxLength={CHAT_INSTRUCTIONS_MAX}
-            placeholder={view && !readOnly ? say('How this chat and its threads should work') : undefined}
-            accessibilityLabel={say('Chat instructions')}
+            placeholder={view && !readOnly ? say('How this project and its threads should work') : undefined}
+            accessibilityLabel={say('Project instructions')}
             style={{ minHeight: 220, textAlignVertical: 'top' }}
             onChangeText={(next) => {
               setText(next)

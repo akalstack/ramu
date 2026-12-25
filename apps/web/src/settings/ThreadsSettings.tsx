@@ -24,7 +24,7 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
       <SettingsRow>
         <SettingsLabel
           title={t('Archived')}
-          help={t('Chats and threads you archived. Open, unarchive or delete them here.')}
+          help={t('Projects and threads you archived. Open, unarchive or delete them here.')}
         />
         <Button size="sm" variant="secondary" onClick={showArchivedThreads}>
           {t('Open')}
@@ -61,7 +61,7 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         {...toggleProps}
         setting="threadsStartThreads"
         title="Let threads start threads"
-        description="Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself."
+        description="Threads can start threads in any repository, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself."
       />
       <ToggleRow
         {...toggleProps}
@@ -133,13 +133,13 @@ function TranscriptSettings() {
       <SettingsGroupTitle>{t('Transcript')}</SettingsGroupTitle>
       <SettingsRow>
         <SettingsLabel
-          title={t('Show tool calls in chats')}
+          title={t('Show tool calls in projects')}
           help={t(
-            'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+            'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
           )}
         />
         <Switch
-          aria-label={t('Show tool calls in chats')}
+          aria-label={t('Show tool calls in projects')}
           checked={chats === 'shown'}
           onCheckedChange={(checked) => stageChats(checked ? 'shown' : 'hidden')}
         />
@@ -270,8 +270,8 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
       />
       {row(
         'chatHistoryDays',
-        t('Keep chat history for'),
-        t('Deletes older chat messages. Can’t be undone.'),
+        t('Keep conversation history for'),
+        t('Deletes older messages. Can’t be undone.'),
         draft.chatHistoryDays,
         dayOptions([30, 7, 90, 0], t('Forever')),
         (days) => onChange({ ...draft, chatHistoryDays: days }),
@@ -319,7 +319,7 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
         row(
           'memory.staleAfterDays',
           t('Archive unused memories after'),
-          t('Archives never-used project notes; you can restore them.'),
+          t('Archives never-used repository notes; you can restore them.'),
           draft.memory.staleAfterDays,
           unused(draft.memory.staleAfterDays),
           (days) => onChange({ ...draft, memory: { ...draft.memory, staleAfterDays: days } }),

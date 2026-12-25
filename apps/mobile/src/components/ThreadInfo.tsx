@@ -174,7 +174,7 @@ export function ThreadInfoSheet({
   )
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={conversation ? say('Chat details') : say('Thread details')}>
+      <Sheet open={open} onClose={onClose} title={conversation ? say('Project details') : say('Thread details')}>
         <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.xs }}>
           <T weight="600" selectable>
             {chat.title}
@@ -218,8 +218,8 @@ export function ThreadInfoSheet({
           {conversation
             ? null
             : chat.projectId !== STANDALONE && project
-              ? row(Folder, identity ? `${project} · ${identity}` : project, say('Project'))
-              : row(Folder, say('Standalone'), say('Project'))}
+              ? row(Folder, identity ? `${project} · ${identity}` : project, say('Repository'))
+              : row(Folder, say('Standalone'), say('Repository'))}
           {chat.projectId !== STANDALONE && branch
             ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch'))
             : null}
@@ -240,7 +240,7 @@ export function ThreadInfoSheet({
             <SheetOption
               key="change-model"
               icon={SlidersHorizontal}
-              title={say('Change model for this chat and its threads…')}
+              title={say('Change model for this project and its threads…')}
               onPress={then(() => setChangingModel(true))}
             />
           ) : null}
@@ -276,7 +276,12 @@ export function ThreadInfoSheet({
               onPress={() => void copyText(threadChipSource(chat.title, chat.taskId))}
             />
           ) : null}
-          {row(IdCard, chat.taskId, conversation ? say('Chat ID') : say('Thread ID'), () => void copyText(chat.taskId))}
+          {row(
+            IdCard,
+            chat.taskId,
+            conversation ? say('Project ID') : say('Thread ID'),
+            () => void copyText(chat.taskId),
+          )}
         </SheetGroup>
         {/* Where its reports go is read here, so taking it over as the person's own sits beside it. */}
         {!viewOnly && offersStopReporting(chat, lifecycle) ? (

@@ -45,7 +45,7 @@ export function workNote(threads: readonly WorkNoteThread[]): string | null {
   const more = listed.length - WORK_NOTE_LIMIT
   return [
     '<ramu-work-note>',
-    'Open work this chat started or follows (Ramu adds this note; it is not from the person):',
+    'Open work this conversation started or follows (Ramu adds this note; it is not from the person):',
     ...lines,
     ...(more > 0 ? [`…and ${more} more; thread_list shows them.`] : []),
     WORK_NOTE_RULE,

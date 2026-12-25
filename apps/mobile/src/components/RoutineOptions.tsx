@@ -282,7 +282,7 @@ export function ScopeAndLimitField({
                 onChange(identityId ? { ...rest, identityId } : rest)
               }}
               options={[
-                { key: '', label: say("Each project's own") },
+                { key: '', label: say("Each repository's own") },
                 ...identities.map((identity) => ({ key: identity.id, label: identity.name })),
               ]}
             />

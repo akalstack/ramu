@@ -57,7 +57,7 @@ export default function HostFiles() {
         title={folder ? folder.slice(folder.lastIndexOf('/') + 1) : '/'}
         subtitle={
           <T size={font.caption} tone="text2" numberOfLines={1}>
-            {store.computers.find((host) => host.id === params.computer)?.name} · {say('Outside the project')}
+            {store.computers.find((host) => host.id === params.computer)?.name} · {say('Outside the repository')}
           </T>
         }
         right={

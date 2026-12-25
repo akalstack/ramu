@@ -62,7 +62,7 @@ export interface SitePlugin {
   commands: string[]
   /** Keys and sign-ins kept in the host's credential store. */
   secrets: string[]
-  /** Project files that suggest it. */
+  /** Repository files that suggest it. */
   signals: string[]
   requires: string | null
   /** The newest section of its CHANGELOG.md. */

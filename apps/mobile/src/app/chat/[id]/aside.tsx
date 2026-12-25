@@ -117,7 +117,7 @@ export default function AsideScreen() {
           right={
             <HeaderButton
               icon={Trash2}
-              label={say('Clear side chat')}
+              label={say('Clear side conversation')}
               systemIcon="trash"
               actionId="clear-side-chat"
               disabled
@@ -215,7 +215,7 @@ export default function AsideScreen() {
   askNow.current = ask
   const clear = () => {
     if (!writable() || !asides.length) return
-    Alert.alert(say('Clear side chat?'), say('The thread itself is not affected.'), [
+    Alert.alert(say('Clear side conversation?'), say('The thread itself is not affected.'), [
       { text: say('Cancel'), style: 'cancel' },
       {
         text: say('Clear'),
@@ -258,7 +258,7 @@ export default function AsideScreen() {
             // Always in the bar, usable once there is something to clear, rather than appearing with the first answer.
             <HeaderButton
               icon={Trash2}
-              label={say('Clear side chat')}
+              label={say('Clear side conversation')}
               systemIcon="trash"
               actionId="clear-side-chat"
               disabled={!messages.length}

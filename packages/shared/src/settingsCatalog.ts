@@ -52,19 +52,19 @@ const dayChoices = (values: readonly number[]) =>
 export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'projects',
-    title: 'Projects',
-    help: 'Every project on every linked host: its folder, repositories and threads, and the actions of its menu.',
+    title: 'Repositories',
+    help: 'Every repository on every linked host: its folder and threads, and the actions of its menu.',
     words:
       'projects folders repositories repos manage list hosts rename aliases description order move up down remove forget missing folder delivery ci reveal finder',
   },
   {
     section: 'projects',
-    title: 'Add project',
+    title: 'Add repository',
     words: 'add open existing folder repository import project clone',
   },
   {
     section: 'projects',
-    title: 'Empty project',
+    title: 'Empty repository',
     words: 'create new project start empty folder git repository',
   },
   {
@@ -131,8 +131,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
-    title: 'Show tool calls in chats',
-    help: 'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+    title: 'Show tool calls in projects',
+    help: 'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
     words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
   },
   {
@@ -173,9 +173,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'chat-apps',
-    title: 'Chat in Ramu',
+    title: 'Projects in Ramu',
     path: 'inAppChat',
-    help: 'Chat with Ramu inside the app to get work done across your projects: it picks projects, starts threads and tells you how they went. Your chats are listed first under Chats. Turning it off archives them.',
+    help: 'Talk to Ramu inside the app to get work done across your repositories: it picks repositories, starts threads and tells you how they went. Your projects are listed first under Projects. Turning it off archives them.',
     words: 'chat in app conversation orchestrate assistant talk ask ramu chats chat apps channels',
   },
   {
@@ -224,7 +224,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'git',
     title: 'Default workspace for new threads',
     path: 'defaultCheckoutMode',
-    help: 'Current checkout: threads work in the project’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
+    help: 'Current checkout: threads work in the repository’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
     words: 'checkout workspace worktree isolation default branch naming prefix',
     options: [
       { value: 'current', label: 'Current checkout' },
@@ -519,7 +519,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'system',
     title: 'Heavy commands at once',
     path: 'heavyCommandsAtOnce',
-    help: 'Builds, installs, full test runs and whole-project typechecks take turns so the computer stays responsive. Your own commands never wait.',
+    help: 'Builds, installs, full test runs and whole-repository typechecks take turns so the computer stays responsive. Your own commands never wait.',
     words: 'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
     options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8])],
   },
@@ -536,7 +536,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Gather thread reports',
     path: 'reportsTogetherSeconds',
     help: 'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.',
-    words: 'thread reports batch digest together wake parent chat finished follow up notify once',
+    words: 'thread reports batch digest together wake parent chat project finished follow up notify once',
     options: [...REPORTS_TOGETHER_CHOICES],
   },
   { section: 'system', title: 'Background service', words: 'daemon login startup running in background' },
@@ -556,7 +556,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'appearance',
     title: 'Preferred nickname',
     path: 'nickname',
-    help: 'What Ramu calls you in chats and replies. Leave empty to use your full name.',
+    help: 'What Ramu calls you in projects and replies. Leave empty to use your full name.',
     words: 'nickname panggilan name nama call sapaan',
   },
   {
@@ -833,10 +833,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
-    title: 'Keep chat history for',
+    title: 'Keep conversation history for',
     path: 'chatHistoryDays',
-    help: 'Deletes older chat messages. Can’t be undone.',
-    words: 'cleanup chat history clear delete trim keep days retention chats chat apps',
+    help: 'Deletes older messages. Can’t be undone.',
+    words: 'cleanup chat project conversation history clear delete trim keep days retention chats chat apps',
     options: [
       { value: 30, label: '30 days' },
       { value: 7, label: '7 days' },
@@ -887,7 +887,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'threads',
     title: 'Archive unused memories after',
     path: 'memory.staleAfterDays',
-    help: 'Archives never-used project notes; you can restore them.',
+    help: 'Archives never-used repository notes; you can restore them.',
     words: 'cleanup memory stale decay archive expire days',
     options: dayChoices([30, 60, 90, 180, 365]),
   },
@@ -1017,7 +1017,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Let threads start threads',
     words: 'agent thread start delegate host',
     path: 'threadsStartThreads',
-    help: "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
+    help: "Threads can start threads in any repository, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
   },
   {
     section: 'threads',
@@ -1031,9 +1031,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'agent-setup',
     title: 'Autonomy',
     words:
-      'autonomy policy automatic undo ask approve approval cards by itself human in the loop project override activity undo routines settings installs',
+      'autonomy policy automatic undo ask approve approval cards by itself human in the loop project repository override activity undo routines settings installs',
     path: 'autonomy',
-    help: 'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A project can ask more.',
+    help: 'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A repository can ask more.',
   },
   {
     section: 'threads',
@@ -1064,8 +1064,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
 export const SETTINGS_VIEWS: { view: 'archived'; title: string; words: string; label: string }[] = [
   {
     view: 'archived',
-    title: 'Archived chats and threads',
-    words: 'archived archive history restore unarchive delete sidebar archived threads',
+    title: 'Archived projects and threads',
+    words: 'archived archive history restore unarchive delete sidebar archived threads chats projects',
     label: 'Sidebar',
   },
 ]

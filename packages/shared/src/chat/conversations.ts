@@ -200,7 +200,7 @@ export interface ChatsLayout<T> {
   heading: boolean
   /** The host the section stands for, where Turn off turns chats off: the preferred one when it keeps them. */
   chatHost: string | null
-  /** The quiet "Start a chat" row: chats are on and there is none yet. */
+  /** The quiet 'Start a project' row: chats are on and there is none yet. */
   startRow: boolean
   /** A host's chats in the app show only while it keeps them on; a host that cannot say (too old) has none. */
   groups: ConversationGroup<T>[]

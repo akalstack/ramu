@@ -88,10 +88,10 @@ const labels = () => actions().map((button) => String(button.children))
 
 it('offers the likely way to turn a tool on and Not now on the row, and the other way once opened', () => {
   render(view())
-  expect(labels()).toEqual(['Not now', 'Turn on for this project'])
+  expect(labels()).toEqual(['Not now', 'Turn on for this repository'])
   state.buttons = []
   const html = render(view(), true)
-  expect(labels()).toEqual(['Not now', 'Turn on for this project', 'Turn on everywhere'])
+  expect(labels()).toEqual(['Not now', 'Turn on for this repository', 'Turn on everywhere'])
   expect(html).toContain('Drafts release notes from commits')
   expect(html).toContain('This thread links to github.com.')
 })
@@ -129,7 +129,7 @@ it('settles to one line once on or hidden, which opens to what the tool does and
       createElement(ToolSuggestionCard, { cardId: view().card.id }),
     ),
   )
-  expect(rowText(opened)).toMatch(/^Hidden for this project · Release notes/)
+  expect(rowText(opened)).toMatch(/^Hidden for this repository · Release notes/)
   expect(opened).toContain('aria-expanded="true"')
   expect(opened).toContain('Drafts release notes from commits')
   expect(opened).toContain('This thread links to github.com.')
@@ -176,7 +176,7 @@ it('turns a server on for the logins of the computer it is added on, not this on
       card: { ...view().card, tool: { kind: 'mcp', name: RECOMMENDED_MCP_SERVERS[0]!.name }, title: 'Server' },
     }),
   )
-  state.buttons.find((button) => button.children === 'Turn on for this project')!.onClick!({} as never)
+  state.buttons.find((button) => button.children === 'Turn on for this repository')!.onClick!({} as never)
   await vi.waitFor(() =>
     expect(state.invoke).toHaveBeenCalledWith(
       'mcpConnectors.turnOn',

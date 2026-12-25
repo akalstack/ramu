@@ -199,9 +199,9 @@ export function nextWaitingPhrase(others: number, chats: number): { text: string
       : { text: 'Next: {0} threads need you', values: { 0: others } }
   if (chats === others)
     return others === 1
-      ? { text: 'Next: 1 chat needs you' }
-      : { text: 'Next: {0} chats need you', values: { 0: others } }
-  return { text: 'Next: {0} chats and threads need you', values: { 0: others } }
+      ? { text: 'Next: 1 project needs you' }
+      : { text: 'Next: {0} projects need you', values: { 0: others } }
+  return { text: 'Next: {0} projects and threads need you', values: { 0: others } }
 }
 
 /** Compact pill label on desktop: how many other threads need you ("1 needs you · Next", "2 need you · Next"). */

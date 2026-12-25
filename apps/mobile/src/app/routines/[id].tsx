@@ -165,17 +165,17 @@ function Detail({
                 <Button
                   kind="link"
                   title={destination.title!}
-                  accessibilityLabel={say(destination.kind === 'chat' ? 'Open chat {0}' : 'Open thread {0}', {
+                  accessibilityLabel={say(destination.kind === 'chat' ? 'Open project {0}' : 'Open thread {0}', {
                     0: destination.title!,
                   })}
                   onPress={() => router.push({ pathname: '/chat/[id]', params: { id: target.id } })}
                   style={{ alignSelf: 'flex-start', paddingVertical: space.xs }}
                 />
               ) : (
-                <T tone="text2">{destination.title ?? say('Deleted chat or thread')}</T>
+                <T tone="text2">{destination.title ?? say('Deleted project or thread')}</T>
               )}
               <T size={font.control} tone="text2">
-                {[destination.kind === 'chat' ? say('Chat') : say('Thread'), project].filter(Boolean).join(' · ')}
+                {[destination.kind === 'chat' ? say('Project') : say('Thread'), project].filter(Boolean).join(' · ')}
               </T>
               {note ? (
                 <T size={font.control} tone={destinationLost(destination) ? 'bad' : 'text2'} accessibilityRole="alert">

@@ -261,9 +261,9 @@ function runFrameCall(ctx: HandlerContext, artifactId: string, call: FrameCall):
 async function readPageFolder(ctx: HandlerContext, artifactId: string, path: string, mode: 'list' | 'read') {
   const page = ctx.pages!.requireGrant(artifactId, 'folder')
   const root = ctx.workspace.listProjects().find((project) => project.id === page.projectId)?.root
-  if (!root) throw new Error('This artifact belongs to no project with a folder.')
+  if (!root) throw new Error('This artifact belongs to no repository with a folder.')
   const base = await realpath(join(root, page.capabilities.folder!.path)).catch(() => {
-    throw new Error(`The folder ${page.capabilities.folder!.path} does not exist in the project.`)
+    throw new Error(`The folder ${page.capabilities.folder!.path} does not exist in the repository.`)
   })
   // The person approved a folder of this project; a link there must not widen the grant to somewhere else.
   const project = await realpath(root)

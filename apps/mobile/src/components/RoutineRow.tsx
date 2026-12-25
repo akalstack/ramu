@@ -94,7 +94,7 @@ export function RoutineRow({
   const place = flag
     ? say(flag)
     : destination?.title
-      ? say(destination.kind === 'chat' ? 'In chat {0}' : 'In thread {0}', { 0: destination.title })
+      ? say(destination.kind === 'chat' ? 'In project {0}' : 'In thread {0}', { 0: destination.title })
       : null
   const agent = routineAgent(routine)
   return (

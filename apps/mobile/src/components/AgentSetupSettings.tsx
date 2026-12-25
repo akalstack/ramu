@@ -107,7 +107,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
   const scope = projectId ? hostProjectId(projectId) : undefined
   const skills = setup ? [...setup.skills].sort((a, b) => a.name.localeCompare(b.name)) : null
   const exceptions = (count?: number) =>
-    count ? t(count === 1 ? 'Different in 1 project' : 'Different in {count} projects', { count }) : null
+    count ? t(count === 1 ? 'Different in 1 repository' : 'Different in {count} repositories', { count }) : null
   const shareToggle = (
     item: Pick<ProjectSetup['skills'][number], 'name' | 'shared' | 'shareBlocked' | 'nativeProviders'>,
     key: string,
@@ -130,7 +130,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       <SectionLabel>{t('In your agents’ folders')}</SectionLabel>
       <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
         {t(
-          'Skills in each agent’s own folders and in your projects. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.',
+          'Skills in each agent’s own folders and in your repositories. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.',
         )}
       </T>
       {/* Sharing a skill takes more than changing one. */}
@@ -142,7 +142,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
       {error ? <ActionError style={{ paddingHorizontal: space.l }}>{error}</ActionError> : null}
       {projects.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l }}>
-          <Chip label={t('All projects')} selected={!projectId} small onPress={() => choose(null)} />
+          <Chip label={t('All repositories')} selected={!projectId} small onPress={() => choose(null)} />
           {projects.map((project) => (
             <Chip
               key={project.id}
@@ -160,7 +160,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
               title={t('No skills found')}
-              help={t('Skills in a project or your provider folders show here.')}
+              help={t('Skills in a repository or your provider folders show here.')}
             />
           </Row>
         ) : null}

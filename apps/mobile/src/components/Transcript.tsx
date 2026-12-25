@@ -1031,7 +1031,7 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
             />
           ) : canContinue ? (
             <RowAction
-              label={menu.inChat ? say('Continue in new chat') : say('Continue in new thread')}
+              label={menu.inChat ? say('Continue in new project') : say('Continue in new thread')}
               primary
               onPress={() => menu.continueElsewhere?.()}
             />
@@ -3278,7 +3278,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           return [
             ...(item.rememberable!.project
               ? ([
-                  [named(say('Allow for this project')), () => decide(chatId, item.id, 'allow', 'project', pattern)],
+                  [named(say('Allow for this repository')), () => decide(chatId, item.id, 'allow', 'project', pattern)],
                 ] as [string, () => void][])
               : []),
             [named(say('Allow for this user')), () => decide(chatId, item.id, 'allow', 'user', pattern)],
@@ -3348,7 +3348,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
               onLinked={() => decide(chatId, item.id, 'allow')}
             />
           ) : item.projectLocation ? (
-            <Button title={say('Create project')} onPress={createProject} />
+            <Button title={say('Create repository')} onPress={createProject} />
           ) : (
             <Button
               title={say('Allow once')}
@@ -3425,7 +3425,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             <Button
               kind="ghost"
               title={say('Change…')}
-              accessibilityLabel={say('Change where the project goes')}
+              accessibilityLabel={say('Change where the repository goes')}
               onPress={() =>
                 stepAside(async () => {
                   const path = await pickFolder(() =>

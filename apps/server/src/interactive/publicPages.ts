@@ -44,7 +44,7 @@ export class PublicPages {
     const page = this.pages.get(artifactId)
     if (!servableAlone(page.capabilities))
       throw new Error(
-        'This artifact uses records, AI or other host features, so it cannot be opened to people without Ramu. Make it a project instead.',
+        'This artifact uses records, AI or other host features, so it cannot be opened to people without Ramu. Make it a repository instead.',
       )
     if (choice.kind === 'tailscale')
       throw new Error(

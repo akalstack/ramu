@@ -827,7 +827,7 @@ export const AgentView = memo(function AgentView({
         {
           projectId,
           title: firstSentenceTitle(startFrom.text),
-          prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${startFrom.text}`,
+          prompt: `The person picked this reply in their conversation with Ramu and started this thread to work on it:\n\n${startFrom.text}`,
         },
         session.settings,
       )

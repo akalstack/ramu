@@ -104,7 +104,8 @@ export const activeProvidersOf = (use: Pick<PluginUse, 'providers' | 'logins'>):
 /** Whether a plugin's choice leaves nobody able to use it (no active provider or no projects). */
 export function canInstallFor(use: PluginUse): { ok: true } | { ok: false; reason: string } {
   if (activeProvidersOf(use).length === 0) return { ok: false, reason: 'Choose at least one provider and login.' }
-  if (!use.projects.all && use.projects.ids.length === 0) return { ok: false, reason: 'Choose at least one project.' }
+  if (!use.projects.all && use.projects.ids.length === 0)
+    return { ok: false, reason: 'Choose at least one repository.' }
   return { ok: true }
 }
 
@@ -300,7 +301,7 @@ export function pluginUseSummary(
   projects: readonly { id: string }[],
   t: Translate,
 ): string {
-  if (isEverythingChosen(use)) return t('All providers, all logins, all projects')
+  if (isEverythingChosen(use)) return t('All providers, all logins, all repositories')
   const active = activeProvidersOf(use)
   if (!active.length) return t('No providers chosen')
   const allFullProviders =
@@ -320,13 +321,14 @@ export function pluginUseSummary(
   if (use.projects.all) {
     const excluded = use.projects.excluded?.length ?? 0
     projectPart = !excluded
-      ? t('all projects')
+      ? t('all repositories')
       : excluded === 1
-        ? t('all projects except 1')
-        : t('all projects except {count}', { count: excluded })
+        ? t('all repositories except 1')
+        : t('all repositories except {count}', { count: excluded })
   } else {
     const count = use.projects.ids.filter((id) => !projects.length || projects.some((p) => p.id === id)).length
-    projectPart = count === 0 ? t('no projects') : count === 1 ? t('1 project') : t('{count} projects', { count })
+    projectPart =
+      count === 0 ? t('no repositories') : count === 1 ? t('1 repository') : t('{count} repositories', { count })
   }
   return `${providerPart} · ${projectPart}`
 }

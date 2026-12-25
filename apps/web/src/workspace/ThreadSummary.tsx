@@ -320,7 +320,7 @@ function InstructionsRow({ taskId, kind }: { taskId: string; kind: NonNullable<T
       icon={<ListChecks aria-hidden="true" />}
       onClick={() => openInstructions({ hostId, taskId, readOnly: kind === 'started' })}
     >
-      {kind === 'none' ? t('Add instructions') : t('Chat instructions')}
+      {kind === 'none' ? t('Add instructions') : t('Project instructions')}
     </Row>
   )
 }

@@ -13,7 +13,7 @@ export function registerScratchpadTools(server: McpServer, scratchpads: Scratchp
     'scratchpad_list',
     {
       description:
-        "This thread's scratchpad: its folder (outside the project, for helper scripts, logs, downloads and drafts), its files newest first with size and modified time, and how full it is against its cap. Read and write the files there with your own tools; you may write there in every access mode.",
+        "This thread's scratchpad: its folder (outside the repository, for helper scripts, logs, downloads and drafts), its files newest first with size and modified time, and how full it is against its cap. Read and write the files there with your own tools; you may write there in every access mode.",
       inputSchema: {},
     },
     async () => {

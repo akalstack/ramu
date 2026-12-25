@@ -301,7 +301,7 @@ export function BulkModelSheet({
       const project = store.projects.find(
         (entry) => entry.computerId === row.hostId && entry.id === row.chat.projectId,
       )?.name
-      const label = [project ?? say('Chats'), host].filter(Boolean).join(' · ')
+      const label = [project ?? say('Projects'), host].filter(Boolean).join(' · ')
       const group = byGroup.get(id) ?? { id, label, rows: [] }
       group.rows.push(row)
       byGroup.set(id, group)
@@ -499,8 +499,8 @@ export function BulkModelSheet({
                       value={scope}
                       onChange={setScope}
                       options={[
-                        { key: 'chat-and-threads', label: say('This chat and its threads') },
-                        { key: 'chat-only', label: say('This chat only') },
+                        { key: 'chat-and-threads', label: say('This project and its threads') },
+                        { key: 'chat-only', label: say('This project only') },
                       ]}
                     />
                   </View>

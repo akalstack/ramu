@@ -153,7 +153,9 @@ export default function Scratchpad() {
             ) : null}
             {listing && !listing.count ? (
               <T tone="text2">
-                {say('Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the project.')}
+                {say(
+                  'Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the repository.',
+                )}
               </T>
             ) : null}
           </View>
@@ -239,7 +241,7 @@ export default function Scratchpad() {
                           moving.repoId,
                           moving.target.trim(),
                         ),
-                      say('Moved to the project'),
+                      say('Moved to the repository'),
                     )
                   }
                 />
@@ -272,7 +274,7 @@ export default function Scratchpad() {
                 />
                 <SheetOption
                   icon={FolderInput}
-                  title={say('Move to project…')}
+                  title={say('Move to repository…')}
                   disabled={viewOnly || !bindings.length}
                   onPress={() => bindings[0] && setMoving({ repoId: bindings[0].repoId, target: acting.path })}
                 />

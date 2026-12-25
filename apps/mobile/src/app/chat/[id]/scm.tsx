@@ -722,7 +722,7 @@ export default function SourceControl() {
     running.current = true
     setBusy(true)
     try {
-      if (!chat.projectId) throw new Error(tr('This checkout is not part of a project.'))
+      if (!chat.projectId) throw new Error(tr('This checkout is not part of a repository in Ramu.'))
       const started = await startConflictThread(store.invoke, {
         computerId: chat.computerId,
         projectId: chat.projectId.slice(chat.projectId.indexOf(':') + 1),

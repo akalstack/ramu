@@ -213,7 +213,7 @@ it('saves what was chosen as imported, once, and all or nothing', async () => {
   })
   try {
     expect(() => memory.importNotes('hermes', [note('Fine'), note('api_key = abcdef1234567890')])).toThrow(/credential/)
-    expect(() => memory.importNotes('hermes', [note('Fine'), note('Lost', { projectId: 'gone' })])).toThrow('project')
+    expect(() => memory.importNotes('hermes', [note('Fine'), note('Lost', { projectId: 'gone' })])).toThrow('repository')
     expect(memory.snapshot().memories).toEqual([])
 
     expect(memory.importNotes('hermes', [note('Fine', { importance: 5 }), note('fine')])).toEqual({

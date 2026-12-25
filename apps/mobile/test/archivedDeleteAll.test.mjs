@@ -138,7 +138,7 @@ test('Delete all asks with the real number per host, then says what was deleted 
   f.deleteAll(await f.shown()).props.onPress()
   await settle()
   const [title, message, buttons] = f.alerts[0]
-  assert.equal(title, 'Delete 41 archived chats and threads?')
+  assert.equal(title, 'Delete 41 archived projects and threads?')
   assert.match(message, /cannot be undone/)
   assert.match(message, /mac: 41/)
   assert.match(message, /mini is offline and is skipped/)

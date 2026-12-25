@@ -641,7 +641,7 @@ describe('requests across projects', () => {
     expect(Object.values(board.columns).flat()).toEqual([
       expect.objectContaining({ threadId: header, title: 'Header', project: 'web', scope: ['src/header/**'] }),
     ])
-    await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No project named/)
+    await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No repository named/)
   })
 
   it('lets threads of one project message each other, labelled with the sender, and keeps a started thread to those', async () => {
@@ -765,7 +765,7 @@ describe('requests across projects', () => {
       tools('chat')('thread_start', {
         threads: [{ prompt: 'Show the header ETA in the API docs.', project: 'api', after: header }],
       }),
-    ).rejects.toThrow(/same project/)
+    ).rejects.toThrow(/same repository/)
   })
 
   it('combines stopped threads’ branches in order in one new thread that does not push unless asked', async () => {
@@ -795,7 +795,7 @@ describe('requests across projects', () => {
     const brief = (events.get('started-3')![0] as { text: string }).text
     expect(brief.indexOf(branch(footer))).toBeLessThan(brief.indexOf(branch(header)))
     expect(brief).toContain('Do not push and do not open a pull request')
-    await expect(tools('chat')('branches_combine', { threadIds: [header, chat.id] })).rejects.toThrow(/one project/)
+    await expect(tools('chat')('branches_combine', { threadIds: [header, chat.id] })).rejects.toThrow(/one repository/)
   })
 
   it('gives each part its goal when its thread starts, by Start all or later by itself, and shows it on its row', async () => {
@@ -991,7 +991,7 @@ describe('requests across projects', () => {
           { title: 'Second', prompt: 'Do the second thing.' },
         ],
       }),
-    ).rejects.toThrow(/Name the project for the part "second"/)
+    ).rejects.toThrow(/Name the repository for the part "second"/)
   })
 
   it('refuses parts that need each other in a circle or an unknown part', async () => {
@@ -1489,7 +1489,7 @@ describe('requests across projects', () => {
           { id: 'b', prompt: 'B', project: 'desktop', host: 'phone-host', needs: ['a'] },
         ],
       }),
-    ).rejects.toThrow(/phone-host has no project named "desktop"/)
+    ).rejects.toThrow(/phone-host has no repository named "desktop"/)
     const own = await wsB.createTask({ projectId: mobileB.id, title: 'Mine', mode: 'current' })
     await expect(splitsB.reportForHost(laptop.id, own.id, 'x', [])).rejects.toThrow(/not started by this host/)
     await expect(splitsB.commentForHost(laptop.id, own.id, 'hi')).rejects.toThrow(/not started by this host/)

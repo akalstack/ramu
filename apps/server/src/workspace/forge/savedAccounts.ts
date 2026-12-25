@@ -39,7 +39,7 @@ export type AccountPick<C> =
 export function unpickedText(service: string, place: string, pick: Exclude<SavedChoice, { kind: 'saved' }>): string {
   return pick.kind === 'ambiguous'
     ? `Several ${service} accounts are saved for ${place}. Put each in its identity, or choose the one to use by default, in Settings → Git.`
-    : `The ${service} accounts saved for ${place} belong to other identities. Put one in this project’s identity, or share one with every identity, in Settings → Git.`
+    : `The ${service} accounts saved for ${place} belong to other identities. Put one in this repository’s identity, or share one with every identity, in Settings → Git.`
 }
 
 export class SavedAccounts<T extends { token: string }> {

@@ -225,7 +225,7 @@ function ThreadCardBody({
           thread's record rather than a list of icons. */}
       <dl className="m-0 grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-(--radius-s) bg-muted/40 px-2.5 py-2 text-caption">
         {projectName && (
-          <Fact label={t('Project')}>
+          <Fact label={t('Repository')}>
             <span className="flex min-w-0 items-center gap-1" title={projectName}>
               {projectIcon && <ProjectIcon project={projectIcon} size={12} className="flex-none" />}
               <span className="min-w-0 truncate">{projectName}</span>

@@ -63,9 +63,9 @@ const newChat = async () => {
 const pending = (taskId: string) => ws.getAppState<{ pending?: boolean }>(folderNamingKey(taskId), {}).pending === true
 
 describe("a chat's folder", () => {
-  it('is made as "New chat" for the first message and renamed after the chat once it has a title', async () => {
+  it('is made as "New project" for the first message and renamed after the chat once it has a title', async () => {
     const { id, folder } = await newChat()
-    expect(basename(folder)).toBe('New chat')
+    expect(basename(folder)).toBe('New project')
     writeFileSync(join(folder, 'itinerary.md'), 'Day 1: Ubud')
     ws.setGeneratedTitle(id, 'Plan the Bali trip')
     await names.tick()
@@ -76,7 +76,7 @@ describe("a chat's folder", () => {
     expect(ws.agentScope(id).cwd).toBe(real(now))
     expect(ws.fileBindings(id)[0]).toMatchObject({ repoId: 'general', cwd: real(now) })
     expect(ws.explorerBindings(id)[0]!.cwd).toBe(real(now))
-    const move = { from: join(ramu, 'New chat'), to: now, realFrom: folder, realTo: real(now) }
+    const move = { from: join(ramu, 'New project'), to: now, realFrom: folder, realTo: real(now) }
     expect(moves).toEqual([move])
     expect(terminalMoves).toEqual([move])
     expect(pending(id)).toBe(false)
@@ -86,14 +86,14 @@ describe("a chat's folder", () => {
     expect(ws.agentScope(id).cwd).toBe(real(now))
   })
 
-  it('gets a number when the name is taken, and the next new chat is "New chat" again', async () => {
+  it('gets a number when the name is taken, and the next new chat is "New project" again', async () => {
     mkdirSync(join(ramu, 'Taxes'), { recursive: true })
     const { id } = await newChat()
     ws.setGeneratedTitle(id, 'Taxes')
     await names.tick()
     expect(ws.agentScope(id).cwd).toBe(real(join(ramu, 'Taxes 2')))
     expect(existsSync(join(ramu, 'Taxes'))).toBe(true)
-    expect(basename((await newChat()).folder)).toBe('New chat')
+    expect(basename((await newChat()).folder)).toBe('New project')
   })
 
   it('waits while a command runs in it or an agent works, then renames', async () => {
@@ -178,8 +178,8 @@ describe("a chat's folder", () => {
     const link = `${folder}/notes.md`
     expect(currentFolderPath(ws, id, link)).toBe(join(real(join(ramu, 'Notes')), 'notes.md'))
     expect(await resolveFileLink(ws, id, link)).toMatchObject({ repoId: 'general', path: 'notes.md' })
-    expect(await resolveFileLink(ws, id, `${join(ramu, 'New chat')}/notes.md`)).toMatchObject({ path: 'notes.md' })
-    // A new chat that now works in "New chat" has its own files there; the old chat's links are not its business.
+    expect(await resolveFileLink(ws, id, `${join(ramu, 'New project')}/notes.md`)).toMatchObject({ path: 'notes.md' })
+    // A new chat that now works in "New project" has its own files there; the old chat's links are not its business.
     const next = await newChat()
     expect(next.folder).toBe(folder)
     expect(currentFolderPath(ws, next.id, link)).toBe(link)

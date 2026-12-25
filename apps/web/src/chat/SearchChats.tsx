@@ -218,15 +218,15 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
         showCloseButton={false}
         aria-describedby={undefined}
       >
-        <DialogTitle className="sr-only">{t('Search chats and threads')}</DialogTitle>
+        <DialogTitle className="sr-only">{t('Search projects and threads')}</DialogTitle>
         <div className="chat-search-field p-[10px_10px_6px] flex-none">
           <SearchInput
             autoFocus
             maxLength={200}
-            aria-label={t('Search chats and threads')}
+            aria-label={t('Search projects and threads')}
             aria-controls="chat-search-results"
             aria-activedescendant={results.length ? `chat-search-${selected}` : undefined}
-            placeholder={t('Search chats, threads and messages…')}
+            placeholder={t('Search projects, threads and messages…')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onClear={() => setQuery('')}
@@ -255,7 +255,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
                 showArchivedThreads()
               }}
             >
-              {t('Archived chats and threads')}
+              {t('Archived projects and threads')}
             </InlineAction>
           </div>
         </div>
@@ -272,7 +272,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
         >
           {chats.length > 0 && (
             <div className="chat-search-heading p-[10px_10px_4px] text-muted-foreground text-caption font-medium">
-              {needle ? t('Chats and threads') : t('Recent chats and threads')}
+              {needle ? t('Projects and threads') : t('Recent projects and threads')}
             </div>
           )}
           {chats.map((result, index) => row(result, index))}
@@ -287,8 +287,8 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
               {loading
                 ? t('Searching…')
                 : needle
-                  ? t('No chats, threads or messages match.')
-                  : t('No chats or threads yet')}
+                  ? t('No projects, threads or messages match.')
+                  : t('No projects or threads yet')}
             </p>
           )}
         </div>

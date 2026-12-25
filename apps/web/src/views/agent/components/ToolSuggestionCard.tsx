@@ -147,7 +147,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
       disabled={busy}
       onClick={() => void turnOn(everywhere ? null : card.projectId)}
     >
-      {everywhere ? t('Turn on everywhere') : t('Turn on for this project')}
+      {everywhere ? t('Turn on everywhere') : t('Turn on for this repository')}
     </Button>
   )
   const choosesScope = canAnswer && canTurnOn && status.state === 'open' && card.tool.kind !== 'plugin'
@@ -163,7 +163,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
                 status.state === 'on'
                   ? t('On')
                   : status.state === 'dismissed'
-                    ? t('Hidden for this project')
+                    ? t('Hidden for this repository')
                     : t('Suggested tool'),
               tone: status.state === 'on' ? 'good' : 'muted',
             }

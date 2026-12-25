@@ -397,7 +397,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     Alert.alert(
       say('Save as starting point'),
       `${say(
-        'New devices in this project will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this project can use those accounts. It replaces this project’s earlier starting point on this platform.',
+        'New devices in this repository will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this repository can use those accounts. It replaces this repository’s earlier starting point on this platform.',
         { 0: device.name },
       )}\n\n${say('Saving takes the device from its thread, even if it fails. The thread can then open another one.')}`,
       [
@@ -411,7 +411,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
   const remove = (point: TestDeviceStartingPoint) =>
     Alert.alert(
       say('Remove this starting point?'),
-      say('Its apps, data and signed-in accounts are deleted. New devices in this project start clean.'),
+      say('Its apps, data and signed-in accounts are deleted. New devices in this repository start clean.'),
       [
         { text: say('Cancel'), style: 'cancel' },
         {
@@ -519,7 +519,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                 {index ? <Divider inset={space.l} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l }}>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <T numberOfLines={1}>{point.projectName ?? say('Removed project')}</T>
+                    <T numberOfLines={1}>{point.projectName ?? say('Removed repository')}</T>
                     <T size={font.caption} tone="text2">
                       {point.name}
                     </T>
@@ -533,7 +533,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                     kind="secondary"
                     title={say('Remove')}
                     accessibilityLabel={say('Remove the starting point of {0}', {
-                      0: point.projectName ?? say('Removed project'),
+                      0: point.projectName ?? say('Removed repository'),
                     })}
                     disabled={busy || readOnly}
                     onPress={() => remove(point)}
@@ -542,7 +542,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
               </View>
             ))}
           </Card>
-          <Hint>{say('New devices in these projects open as a copy.')}</Hint>
+          <Hint>{say('New devices in these repositories open as a copy.')}</Hint>
         </>
       ) : null}
       {platforms.length ? (

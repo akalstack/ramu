@@ -65,7 +65,7 @@ export const TRIGGER_PRESETS: TriggerPreset[] = [
     rule: { kind: 'connector', event: 'issue-assigned' },
     name: 'Work on issues assigned to me',
     prompt:
-      'An issue was assigned to me. Read it, find what it needs in this project, make the change on a new branch, and open a pull request that references the issue. Ask me if the issue is unclear.',
+      'An issue was assigned to me. Read it, find what it needs in this repository, make the change on a new branch, and open a pull request that references the issue. Ask me if the issue is unclear.',
   },
   {
     id: 'review-requested',
@@ -91,7 +91,7 @@ export const TRIGGER_PRESETS: TriggerPreset[] = [
     rule: { kind: 'daily', time: '02:00' },
     name: 'Nightly dependency check',
     prompt:
-      'Check this project for outdated or vulnerable packages. Update what is safe on a new branch, run the checks, and open a pull request only when they pass. List what you left out and why.',
+      'Check this repository for outdated or vulnerable packages. Update what is safe on a new branch, run the checks, and open a pull request only when they pass. List what you left out and why.',
   },
   {
     id: 'new-mail',

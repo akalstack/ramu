@@ -372,8 +372,8 @@ export function BrowseSection({
           )}
           {suggestions.length > 0 && !query && (
             <>
-              <SectionTitle title={t('Suggested for your projects')} />
-              <ExtensionGrid label={t('Suggested for your projects')}>
+              <SectionTitle title={t('Suggested for your repositories')} />
+              <ExtensionGrid label={t('Suggested for your repositories')}>
                 {suggestions.map((entry) => (
                   <ExtensionItem
                     key={`${entry.projectId}:${entry.name}`}

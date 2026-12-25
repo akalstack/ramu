@@ -61,7 +61,7 @@ export function SkillInstallSheet({
             {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
             <Button size="lg" title={busy ? say('Installing…') : say('Install')} busy={busy} onPress={confirm} />
             <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
-              {say('Every agent gets it in every project. Change that on the host.')}
+              {say('Every agent gets it in every repository. Change that on the host.')}
             </T>
           </>
         ) : undefined

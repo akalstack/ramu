@@ -73,7 +73,7 @@ export function repositoryRemoval({
         const scope = workspace.agentScope(id)
         for (const session of agents.list(id))
           if (!session.parentId && session.cwd !== scope.cwd)
-            await agents.relocate(session.id, scope, 'Its repository was disconnected from the project')
+            await agents.relocate(session.id, scope, 'Its repository was disconnected')
       } catch (error) {
         console.error('Moving a thread whose repository was disconnected:', error)
       }

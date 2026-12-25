@@ -56,7 +56,7 @@ export function ProjectParentRow({
   const { c } = useTheme()
   const { parent } = location
   return (
-    <Row onPress={location.change} disabled={disabled} accessibilityLabel={say('Change where the project goes')}>
+    <Row onPress={location.change} disabled={disabled} accessibilityLabel={say('Change where the repository goes')}>
       <FolderOpen size={16} color={c.text2} />
       <View style={{ flex: 1 }}>
         <T numberOfLines={1}>{parent ? say('In {0}', { 0: folderName(parent) }) : say('In the usual folder')}</T>

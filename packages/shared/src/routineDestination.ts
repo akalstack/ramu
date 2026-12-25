@@ -52,18 +52,18 @@ export function destinationNote(destination: RoutineDestination | null): string 
       return 'This thread is done. The next run reopens it.'
     case 'archived':
       return chat
-        ? 'This chat is archived, so the routine stops at its next run. Unarchive it or choose another place.'
+        ? 'This project is archived, so the routine stops at its next run. Unarchive it or choose another place.'
         : 'This thread is archived, so the routine stops at its next run. Unarchive it or choose another place.'
     case 'deleted':
-      return 'The chat or thread it ran in was deleted. Edit the routine to choose where it runs.'
+      return 'The project or thread it ran in was deleted. Edit the routine to choose where it runs.'
   }
 }
 
 /** The short form for a list row, or null while nothing is wrong. */
 export function destinationFlag(destination: RoutineDestination | null): string | null {
   if (!destinationLost(destination)) return null
-  if (destination!.state === 'deleted') return 'Chat or thread deleted'
-  return destination!.kind === 'chat' ? 'Chat archived' : 'Thread archived'
+  if (destination!.state === 'deleted') return 'Project or thread deleted'
+  return destination!.kind === 'chat' ? 'Project archived' : 'Thread archived'
 }
 
 /** Where a routine with no destination does its work, in one line. `say` translates. */
@@ -75,7 +75,7 @@ export function ownThreadText(
   if (routine.deliver) return say('No thread: it posts to {0}.', { 0: chatTargetTitle(routine.deliver) })
   if (!routine.prompt.trim() && routine.message?.trim()) return say('No thread: the message comes to you.')
   return routine.projectId === NO_PROJECT
-    ? say('Its own thread, with no project: the agent works in an empty folder, not in your code.')
+    ? say('Its own thread, with no repository: the agent works in an empty folder, not in your code.')
     : say('Its own thread in {0}', { 0: project ?? '' })
 }
 

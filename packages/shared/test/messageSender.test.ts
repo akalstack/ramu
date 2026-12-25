@@ -20,7 +20,7 @@ describe('messageSender', () => {
     const from: MessageOrigin = { kind: 'thread-message', taskId: 't1', title: 'Plan the launch' }
     expect(messageSender(from)).toMatchObject({ kind: 'thread', taskId: 't1' })
     expect(label(from)).toBe('From Plan the launch')
-    expect(label({ kind: 'thread-message', title: 'x', ramuChat: true })).toBe('From Ramu’s chat')
+    expect(label({ kind: 'thread-message', title: 'x', ramuChat: true })).toBe('From a project in Ramu')
   })
 
   it('names a report by the thread it reports on', () => {

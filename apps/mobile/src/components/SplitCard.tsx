@@ -575,7 +575,7 @@ function EditSheet({
     <Sheet open={!!part} onClose={onClose} title={say('Edit')}>
       {part ? (
         <>
-          <SheetGroup title={say('Project')}>
+          <SheetGroup title={say('Repository')}>
             {projects.map((project) => (
               <SheetOption
                 key={project.id}

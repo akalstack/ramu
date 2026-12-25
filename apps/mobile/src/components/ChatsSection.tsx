@@ -109,7 +109,7 @@ export function useNewWork(
   }
   const nameOf = (host: string) => choices.find((computer) => computer.id === host)?.name ?? host
   return {
-    label: say('New chat or thread'),
+    label: say('New project or thread'),
     chats: true,
     press: () => {
       setChosen(null)
@@ -117,7 +117,7 @@ export function useNewWork(
     },
     startChat: () => start(at),
     sheet: (
-      <Sheet open={open} onClose={close} title={choosing ? t.computers : say('New chat or thread')}>
+      <Sheet open={open} onClose={close} title={choosing ? t.computers : say('New project or thread')}>
         {choosing ? (
           <SheetGroup>
             {choices.map((computer) => {
@@ -127,7 +127,7 @@ export function useNewWork(
                   key={computer.id}
                   icon={Monitor}
                   title={computer.name}
-                  help={block === 'chats-off' ? say('Chats off') : t[computer.status]}
+                  help={block === 'chats-off' ? say('Projects off') : t[computer.status]}
                   selected={computer.id === runsOn}
                   disabled={!!block}
                   onPress={() => {
@@ -144,13 +144,13 @@ export function useNewWork(
             <SheetGroup>
               <SheetOption
                 icon={MessagesSquare}
-                title={say('New chat')}
+                title={say('New project')}
                 onPress={pick(() => start(picked ? { host: picked, missed: null, standIn: false } : at))}
               />
               <SheetOption icon={SquarePen} title={say('New thread')} onPress={pick(thread)} />
             </SheetGroup>
             {choices.length > 1 && (
-              <SheetGroup title={say('Chat runs on')}>
+              <SheetGroup title={say('Project runs on')}>
                 <SheetOption
                   icon={Monitor}
                   title={nameOf(runsOn)}
@@ -202,11 +202,11 @@ export function ChatsHead({
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.s, paddingTop: space.s }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={say('Chats')}
+        accessibilityLabel={say('Projects')}
         accessibilityState={{ expanded: !folded }}
         onPress={() => store.setDraft(CHATS_FOLDED_KEY, folded ? '0' : '1')}
         onLongPress={() => setMenu(true)}
-        accessibilityActions={[{ name: 'turnOff', label: say('Turn off chat in Ramu') }]}
+        accessibilityActions={[{ name: 'turnOff', label: say('Turn off projects in Ramu') }]}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'turnOff') setMenu(true)
         }}
@@ -227,22 +227,22 @@ export function ChatsHead({
           tone="text2"
           style={{ flexShrink: 1, letterSpacing: 0.3, textTransform: 'uppercase' }}
         >
-          {say('Chats')}
+          {say('Projects')}
         </T>
         <Disclosure open={!folded} size={12} color={c.text2} />
         {folded && attention ? (
           <StatusGlyph
             status={attention}
             size={12}
-            label={attention === 'needs-you' ? say('A chat needs you') : say('A chat is working')}
+            label={attention === 'needs-you' ? say('A conversation needs you') : say('A conversation is working')}
           />
         ) : null}
       </Pressable>
       {right}
-      <IconButton icon={Plus} size={32} label={say('New chat')} onPress={onStart} />
-      <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
+      <IconButton icon={Plus} size={32} label={say('New project')} onPress={onStart} />
+      <Sheet open={menu} onClose={() => setMenu(false)} title={say('Projects')}>
         <SheetGroup>
-          <SheetOption icon={Power} title={say('Turn off chat in Ramu')} onPress={turnOff} />
+          <SheetOption icon={Power} title={say('Turn off projects in Ramu')} onPress={turnOff} />
         </SheetGroup>
       </Sheet>
     </View>
@@ -307,7 +307,7 @@ export function ChatAppHead({
           <StatusGlyph
             status={attention}
             size={12}
-            label={attention === 'needs-you' ? say('A chat needs you') : say('A chat is working')}
+            label={attention === 'needs-you' ? say('A conversation needs you') : say('A conversation is working')}
           />
         ) : null}
       </TouchRow>
@@ -324,7 +324,7 @@ export function StartChatRow({ onStart }: { onStart: () => void }) {
     <Row onPress={onStart} style={{ paddingVertical: 11 }}>
       <Plus size={16} color={c.text2} strokeWidth={1.8} />
       <T size={font.control} tone="text2">
-        {say('Start a chat')}
+        {say('Start a project')}
       </T>
     </Row>
   )

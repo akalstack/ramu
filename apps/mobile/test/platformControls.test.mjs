@@ -2225,7 +2225,7 @@ test('new thread switches projects and composer in one flow without losing the d
   })
   const render = () => hooks.render(() => NewChat())
   let tree = render()
-  assert.equal(find(tree, 'Header').props.title, 'Choose a project')
+  assert.equal(find(tree, 'Header').props.title, 'Choose a repository')
   const project = nodes(find(tree, 'PageScrollView')).find(
     (node) => node.type === 'Row' && nodes(node).some((child) => child.props?.children === 'ramu'),
   )
@@ -2237,12 +2237,12 @@ test('new thread switches projects and composer in one flow without losing the d
   store.drafts[draftKey] = 'Keep this task'
   assert.equal(composer.props.autoFocus, true)
   const back = find(tree, 'Header').props.left
-  assert.equal(back.props.label, 'Back to projects')
+  assert.equal(back.props.label, 'Back to repositories')
   assert.equal(back.props.systemIcon, 'chevron.left')
   assert.equal(find(tree, 'Header').props.right.props.label, 'Close')
   back.props.onPress()
   tree = render()
-  assert.equal(find(tree, 'Header').props.title, 'Choose a project')
+  assert.equal(find(tree, 'Header').props.title, 'Choose a repository')
   assert.equal(nodes(tree).filter((node) => node.type === 'Sheet' && node.props.open).length, 0)
   nodes(find(tree, 'PageScrollView'))
     .find((node) => node.type === 'Row' && nodes(node).some((child) => child.props?.children === 'ramu'))
@@ -3145,7 +3145,7 @@ for (const os of ['ios', 'android']) {
         'Copy conversation as text',
         'Pull requests…',
         'Schedule a message…',
-        'Follow in chat…',
+        'Follow in project…',
         'Report a problem…',
         'Mark done',
         'Archive',
@@ -6388,7 +6388,7 @@ const projectModelCopy = {
   projectModelChanged: 'Project model changed; review before sending',
   projectModelManual: 'Draft model',
   projectModelLoading: 'Loading project model',
-  projectModelDefault: 'Project model default',
+  projectModelDefault: 'Repository model default',
 }
 const modelBase = {
   provider: 'codex',
@@ -7285,7 +7285,7 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
     .filter((node) => node.type === 'T')
     .map((node) => [].concat(node.props.children).flat().filter(Boolean).join(''))
     .join(' | ')
-  assert.match(embeddedTexts, /Allowed for this project/)
+  assert.match(embeddedTexts, /Allowed for this repository/)
   assert.match(embeddedTexts, /Bash\(pnpm test:\*\)/)
   assert.match(embeddedTexts, /Runs workspace tests/)
   const forgetBtn = nodes(embeddedTree).find((node) => node.props?.title === 'Forget')
@@ -7463,8 +7463,8 @@ for (const os of ['ios', 'android']) {
     }
     await f.confirmChatDeletion(f.store, chat)
     const [title, message, buttons] = f.alerts[0]
-    assert.equal(title, 'Delete chat?')
-    assert.ok(buttons.some((button) => button.text === 'Stop commands and delete chat'))
+    assert.equal(title, 'Delete project?')
+    assert.ok(buttons.some((button) => button.text === 'Stop commands and delete project'))
     assert.doesNotMatch([title, message, ...buttons.map((button) => button.text)].join('\n'), /thread|worktree/i)
   })
   test(`${os} unknown ownership requires acknowledgement and never offers worktree removal`, async () => {
@@ -8150,7 +8150,7 @@ for (const os of ['ios', 'android']) {
     }
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
-    assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No project')
+    assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No repository')
     // The thread leads with a question mark named in full, in a column that is there for every thread; the detail line
     // says what the approval is for.
     assert.ok(
@@ -8492,10 +8492,10 @@ test('native scroll-edge surfaces use the screen background and preserve list la
 
 test('the project picker uses the centered native title and menu actions preserve icons', () => {
   const screen = load('components/Screen.tsx', 'ios')
-  const centered = screen.Header({ title: 'Choose a project', align: 'center' })
+  const centered = screen.Header({ title: 'Choose a repository', align: 'center' })
   assert.equal(find(centered, 'StackScreen').props.options.headerTransparent, false)
   assert.ok(!nodes(centered).some((node) => node.type === 'ToolbarView'))
-  assert.ok(nodes(centered).some((node) => node.props?.children === 'Choose a project'))
+  assert.ok(nodes(centered).some((node) => node.props?.children === 'Choose a repository'))
   const menu = require('react/jsx-runtime').jsx(screen.HeaderMenu, {
     label: 'Actions',
     onPress() {},
@@ -11334,7 +11334,7 @@ for (const os of ['ios', 'android']) {
     const rename = row(tree, 'Rename'),
       manage = row(tree, 'Manage actions')
     row(tree, 'Open terminal').props.onPress()
-    row(tree, 'Remove project…').props.onPress()
+    row(tree, 'Remove repository…').props.onPress()
     store = { ...store, computers: [{ id: 'a', access: 'viewer' }] }
     tree = render()
     for (const label of [
@@ -11343,7 +11343,7 @@ for (const os of ['ios', 'android']) {
       'Names for Auto…',
       'Browse files',
       'Open terminal',
-      'Remove project…',
+      'Remove repository…',
     ])
       assert.equal(row(tree, label), undefined)
     assert.ok(row(tree, 'Copy folder path'))
@@ -13731,10 +13731,16 @@ test('the shared Sheet routes every iOS dialog, including full workflows, throug
       react: { ...require('react'), ...hooks.react },
       './NativeSheet': { NativeSheet: 'NativeSheet' },
     })
-    const lazy = ui.Sheet({ open: true, title: 'Choose a project', children: 'Projects', onClose() {}, presentation })
+    const lazy = ui.Sheet({
+      open: true,
+      title: 'Choose a repository',
+      children: 'Projects',
+      onClose() {},
+      presentation,
+    })
     const tree = hooks.render(() => lazy.type(lazy.props))
     assert.equal(tree.type, 'NativeSheet')
-    assert.equal(tree.props.title, 'Choose a project')
+    assert.equal(tree.props.title, 'Choose a repository')
     assert.equal(tree.props.presentation, presentation)
   }
 })
@@ -13929,7 +13935,7 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   store.invoke = async (...call) => void asked.push(call)
   for (const paused of [false, true]) {
     store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused } : chat))
-    assert.equal(header().props.label, paused ? 'Resume chat' : 'Pause chat')
+    assert.equal(header().props.label, paused ? 'Resume project' : 'Pause project')
     header().props.onPress()
     await new Promise((done) => setTimeout(done))
   }
@@ -14177,7 +14183,7 @@ test('composer back and close actions are native toolbar buttons rather than emb
     left: jsx(screen.HeaderButton, {
       icon: 'Back',
       systemIcon: 'chevron.left',
-      label: 'Back to projects',
+      label: 'Back to repositories',
       actionId: 'new-thread-back',
     }),
     right: jsx(screen.HeaderButton, {
@@ -14698,7 +14704,7 @@ test('iOS header keeps both toolbar owners stable while actions load, clear and 
     children: [
       jsx(screen.HeaderButton, {
         icon: 'Trash2',
-        label: 'Clear side chat',
+        label: 'Clear side conversation',
         systemIcon: 'trash',
         actionId: 'clear-side-chat',
       }),
@@ -18122,7 +18128,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
     return [...list.data]
       .filter((row) =>
         nodes(list.renderItem({ item: row })).some(
-          (node) => node.props?.right?.props?.accessibilityLabel === 'Catching up on chats and threads…',
+          (node) => node.props?.right?.props?.accessibilityLabel === 'Catching up on projects and threads…',
         ),
       )
       .map((row) => row.key)
@@ -18168,7 +18174,7 @@ test('the Chats heading keeps its fold, mark and + around a note, which is what 
   })
   const [fold, note, add] = head.props.children
   assert.equal(note, 'note')
-  assert.equal(add.props.label, 'New chat')
+  assert.equal(add.props.label, 'New project')
   const style = fold.props.style({ pressed: false })
   assert.deepEqual([style.flexGrow, style.flex, style.flexShrink], [1, undefined, undefined])
   assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
@@ -18196,16 +18202,16 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
     }).useNewWork(hosts, 'a')
   const groups = (work) => work.sheet.props.children.props.children.filter(Boolean)
   const on = newWork(true)
-  assert.equal(on.label, 'New chat or thread')
+  assert.equal(on.label, 'New project or thread')
   assert.equal(on.chats, true)
   // One host: nothing to choose, so only the two kinds of work.
   assert.equal(groups(on).length, 1)
   const options = groups(on)[0].props.children.map((option) => option.props.title)
-  assert.equal(options.join(' | '), 'New chat | New thread')
+  assert.equal(options.join(' | '), 'New project | New thread')
   // Several hosts: the sheet says where the chat runs, the preferred host that keeps chats, as New thread names its host.
   const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
   const runsOn = groups(several)[1]
-  assert.equal(runsOn.props.title, 'Chat runs on')
+  assert.equal(runsOn.props.title, 'Project runs on')
   assert.equal(runsOn.props.children.props.title, 'Mac mini')
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
@@ -18278,7 +18284,7 @@ test('New chat’s host list greys out away hosts and those with chats turned of
   }))
   assert.deepEqual(hosts, [
     { title: 'Mac mini', help: 'Online', disabled: false },
-    { title: 'Server', help: 'Chats off', disabled: true },
+    { title: 'Server', help: 'Projects off', disabled: true },
     { title: 'Laptop', help: 'Offline', disabled: true },
   ])
 })

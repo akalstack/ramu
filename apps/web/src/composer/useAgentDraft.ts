@@ -87,7 +87,7 @@ export function useAgentDraft(project: string, base: AgentSettings) {
       latest.status === 'invalid' ||
       JSON.stringify(modelChoice(next)) !== JSON.stringify(modelChoice(settings))
     )
-      throw new Error(t('Project model defaults changed. Review the model before sending.'))
+      throw new Error(t('Repository model defaults changed. Review the model before sending.'))
     return next
   }
   return {

@@ -108,9 +108,9 @@ const CAUSES: Record<HandoffCause, string> = {
   'resume-unavailable':
     'The host could not resume your saved session, so the conversation is replayed from its record.',
   rewind: 'The thread was rewound to before an edited message; later turns no longer exist.',
-  move: 'The thread moved into a new project folder, which is now your working directory. Paths in earlier turns may point to the folder it worked in before.',
+  move: 'The thread moved into a new repository folder, which is now your working directory. Paths in earlier turns may point to the folder it worked in before.',
   fresh:
-    'This long-lived chat started a fresh session. Only its last few exchanges are below; find anything earlier with session_recall or session_search.',
+    'This long-lived conversation started a fresh session. Only its last few exchanges are below; find anything earlier with session_recall or session_search.',
   continued:
     "This thread had compacted many times, so it continues in a fresh session to keep each turn small. A summary of its record (goal, open threads, the work so far and the person's own messages) stands in for the earlier conversation, followed by its last few exchanges; find anything else with session_recall or session_search.",
 }

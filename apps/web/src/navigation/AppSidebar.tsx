@@ -146,12 +146,12 @@ export function AppSidebar({
             height="nav"
             className={cn(ROW_CLASS, 'sidebar-new-thread', onNewChat && 'pr-9')}
             lead={<SquarePen size={15} strokeWidth={1.6} />}
-            title={onNewChat ? t('New chat') : t('New thread')}
+            title={onNewChat ? t('New project') : t('New thread')}
             selected={onNewChat ? starting === 'chat' : !!starting}
             choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected) hover:bg-(--row-selected)' }}
             tooltip={
               onNewChat
-                ? `${t('New chat')} (${formatKeys(NEW_CHAT_KEYS)})`
+                ? `${t('New project')} (${formatKeys(NEW_CHAT_KEYS)})`
                 : `${t('New thread')} (${formatKeys('mod+n')})`
             }
             onClick={onNewChat ?? onNewThread}
@@ -391,11 +391,11 @@ function NewButton({
     )
   return (
     <Menu
-      label={t('New chat or thread')}
+      label={t('New project or thread')}
       icon={icon}
       className={cn(className, 'aria-expanded:bg-hover aria-expanded:text-foreground')}
       items={[
-        { key: 'chat', label: t('New chat'), keys: formatKeys(NEW_CHAT_KEYS), onSelect: onNewChat },
+        { key: 'chat', label: t('New project'), keys: formatKeys(NEW_CHAT_KEYS), onSelect: onNewChat },
         { key: 'thread', label: t('New thread'), keys: formatKeys('mod+n'), onSelect: onNewThread },
       ]}
     />

@@ -92,7 +92,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 When the host is full, a thread waits in line instead of failing. Opening a device shows in the thread as its tool row, as the browser and the computer do, with no card of its own; its place in line and **Stop waiting** are under **In use**.
 
-**Starting points** save repeated setup. Once a device is ready (app installed, signed in, sample data added), choose **Save as starting point** under **In use**. New devices in that project then open as a copy. Each project keeps one per platform. Saved sign-ins are usable by any agent in that project, so use test accounts only. A thread gets a clean device when it asks for one or names another model or system.
+**Starting points** save repeated setup. Once a device is ready (app installed, signed in, sample data added), choose **Save as starting point** under **In use**. New devices in that repository then open as a copy. Each repository keeps one per platform. Saved sign-ins are usable by any agent in that repository, so use test accounts only. A thread gets a clean device when it asks for one or names another model or system.
 
 **What agents do:** install a `.app` or `.apk` from the workspace, launch it, open links, read logs and rotate an iPhone, with no shell. `test_device_observe` returns a screenshot and the screen's elements, each with a ref, so the agent taps by ref instead of guessing. Taps, typing, keys, scrolls and drags go to the device, never the computer.
 
@@ -106,7 +106,7 @@ A recording never includes the computer's own screen. It stops after one minute 
 
 ## Float
 
-**Float** on the desktop's Browser, Computer and test device chips keeps a small live view of the thread while you work elsewhere in Ramu. Only you open it. Drag it by its title anywhere in the window; it remembers its place. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing. Turn the button off in **Settings → Chats & threads → Float on desktop**.
+**Float** on the desktop's Browser, Computer and test device chips keeps a small live view of the thread while you work elsewhere in Ramu. Only you open it. Drag it by its title anywhere in the window; it remembers its place. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing. Turn the button off in **Settings → Projects & threads → Float on desktop**.
 
 In the desktop's browser and screen viewers, pinch on the trackpad (or hold Control and scroll) to zoom into the picture, up to four times, and press **Fit screen** to see it whole; nothing is sent to the host. Each click or tap you send leaves a brief ring where it went.
 

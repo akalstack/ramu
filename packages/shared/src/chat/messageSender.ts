@@ -64,7 +64,7 @@ type Say = (text: string, values?: Record<string, string>) => string
 export function senderLabel(sender: Exclude<MessageSender, { kind: 'person' }>, say: Say): string {
   switch (sender.kind) {
     case 'thread':
-      return sender.ramuChat ? say('From Ramu’s chat') : say('From {0}', { '0': sender.title })
+      return sender.ramuChat ? say('From a project in Ramu') : say('From {0}', { '0': sender.title })
     case 'report':
       return say('Report from {0}', { '0': sender.title })
     case 'ramu':
@@ -87,5 +87,5 @@ export function senderLine(
   if (sender.kind === 'routine') return { lead: say('Routine'), name: sender.name }
   const lead = say(EVENT_MARKS.received.label)
   if (sender.kind === 'channel') return { lead, name: senderLabel(sender, say) }
-  return { lead, name: sender.ramuChat ? say('Ramu’s chat') : sender.title }
+  return { lead, name: sender.ramuChat ? say('A project in Ramu') : sender.title }
 }

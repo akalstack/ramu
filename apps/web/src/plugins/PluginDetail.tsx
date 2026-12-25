@@ -206,8 +206,8 @@ export function PluginDetail({
           />
         ) : (
           projects.length > 0 && (
-            <section className="flex flex-col gap-1" aria-label={t('Projects')}>
-              <h4 className="m-0 text-caption font-medium text-(--text-3)">{t('Use in projects')}</h4>
+            <section className="flex flex-col gap-1" aria-label={t('Repositories')}>
+              <h4 className="m-0 text-caption font-medium text-(--text-3)">{t('Use in repositories')}</h4>
               <div className="flex flex-col px-1">
                 {projects.map((project) => (
                   <SwitchLine

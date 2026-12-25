@@ -61,7 +61,7 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
     return threads
   }
   const splits = () => {
-    if (!ctx.workSplits) throw new Error('Update this host to split requests across projects.')
+    if (!ctx.workSplits) throw new Error('Update this host to split requests across repositories.')
     return ctx.workSplits
   }
   return {

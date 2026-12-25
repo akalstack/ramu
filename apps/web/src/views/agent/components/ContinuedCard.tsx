@@ -43,12 +43,12 @@ export function ContinuedCard({
     try {
       const sessions = await invokeOn(target, 'agent.list', event.taskId)
       const session = sessions.at(-1)
-      if (!session) throw new Error(chat ? t('That chat has no agent.') : t('That thread has no agent.'))
+      if (!session) throw new Error(chat ? t('That project has no agent.') : t('That thread has no agent.'))
       if (['starting', 'running', 'needs-input'].includes(session.state))
-        throw new Error(chat ? t('That chat is still working.') : t('That thread is still working.'))
+        throw new Error(chat ? t('That project is still working.') : t('That thread is still working.'))
       const { events } = await invokeOn(target, 'agent.tail', session.id)
       const reply = latestReply(events)
-      if (!reply) throw new Error(chat ? t('That chat has no reply yet.') : t('That thread has no reply yet.'))
+      if (!reply) throw new Error(chat ? t('That project has no reply yet.') : t('That thread has no reply yet.'))
       sendToThread(id, name, sessionId, broughtBack(event.host, reply, chat), taskId)
     } catch (error) {
       notifyError(errorText(error))

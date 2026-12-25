@@ -469,7 +469,7 @@ function ThreadRow({
         <ThreadPlaceLine place={place} project={project} />
         {noProject ? (
           <T size={font.caption} tone="need">
-            {say('No project')}
+            {say('No repository')}
           </T>
         ) : null}
         {thread && live && !reportsBack(live) ? <Quiet>{say("Doesn't report back")}</Quiet> : null}

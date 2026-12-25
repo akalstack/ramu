@@ -116,7 +116,7 @@ export function searchText(
       reject(
         new Error(
           error.code === 'ENOENT'
-            ? 'Project search requires ripgrep (rg). Install it (macOS: brew install ripgrep; Debian/Ubuntu: apt install ripgrep) and restart Ramu.'
+            ? 'Repository search requires ripgrep (rg). Install it (macOS: brew install ripgrep; Debian/Ubuntu: apt install ripgrep) and restart Ramu.'
             : error.message,
         ),
       )
@@ -125,7 +125,7 @@ export function searchText(
       clearTimeout(timer)
       if (timedOut) return reject(new Error('Search timed out. Narrow the repository or include filter.'))
       if (!limited && code !== 0 && code !== 1)
-        return reject(new Error(stderr.trim().replace(/^rg: /, '') || 'Project search failed.'))
+        return reject(new Error(stderr.trim().replace(/^rg: /, '') || 'Repository search failed.'))
       resolve({ matches, limited })
     })
   })

@@ -36,7 +36,7 @@ describe('a chat’s standing instructions', () => {
     expect(changed).toHaveBeenCalledTimes(2)
     expect(() => service.set(chatId, 'x'.repeat(16_001), 'person')).toThrow(/16000/)
     const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Scratch', mode: 'current' })
-    expect(() => service.set(other.id, 'x', 'person')).toThrow(/Only a chat/)
+    expect(() => service.set(other.id, 'x', 'person')).toThrow(/Only a project/)
   })
 
   it('reach a resumed session once after they change', () => {

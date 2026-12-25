@@ -206,7 +206,7 @@ test('Chats on the phone turns chat in Ramu on or off, and Cleanup holds every l
   const rows = SETTINGS_ROWS['chat-apps'].flatMap((group) => group.rows)
   assert.deepEqual(
     rows.map((row) => [row.path, row.kind, row.title]),
-    [['inAppChat', 'toggle', 'Chat in Ramu']],
+    [['inAppChat', 'toggle', 'Projects in Ramu']],
   )
   const cleanup = SETTINGS_ROWS.threads.find((group) => group.title === 'Cleanup').rows
   assert.deepEqual(
@@ -219,7 +219,7 @@ test('Chats on the phone turns chat in Ramu on or off, and Cleanup holds every l
       'Clear build caches after',
       'Scratchpad size per thread',
       'Delete merged branches',
-      'Keep chat history for',
+      'Keep conversation history for',
       'Delete old screenshots and recordings after',
       'Delete old app files after',
       'Empty Ramu’s trash after',

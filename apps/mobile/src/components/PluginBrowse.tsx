@@ -496,7 +496,7 @@ export function PluginBrowse({
       ) : null}
       {suggestions.length && !query ? (
         <>
-          <SectionLabel>{say('Suggested for your projects')}</SectionLabel>
+          <SectionLabel>{say('Suggested for your repositories')}</SectionLabel>
           <Rows>
             {suggestions.map((entry) => (
               <CatalogRow

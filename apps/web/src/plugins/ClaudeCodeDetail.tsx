@@ -376,7 +376,7 @@ export function ClaudeCodeDetail({
             disabled={busy}
             providerNote={(provider) => claudeCodeProviderNote(counts, plugin.parts.claudeOnly, provider, t)}
             claudeNote={t(
-              'Projects apply to other providers. Claude Code loads its own copy on the chosen Claude logins.',
+              'Repositories apply to other providers. Claude Code loads its own copy on the chosen Claude logins.',
             )}
           />
         ) : (

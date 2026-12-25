@@ -159,7 +159,7 @@ function InstructionsGroup({ kind, onPress }: { kind: NonNullable<Chat['instruct
       <SheetOption
         key="instructions"
         icon={ListChecks}
-        title={kind === 'none' ? say('Add instructions') : say('Chat instructions')}
+        title={kind === 'none' ? say('Add instructions') : say('Project instructions')}
         onPress={onPress}
       />
     </SheetGroup>

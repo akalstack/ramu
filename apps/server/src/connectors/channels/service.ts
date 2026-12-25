@@ -2343,7 +2343,7 @@ function ownerPrompt(app: string, message: IncomingMessage, context: PromptConte
     ...replied(message, context.chain),
     ...recent(context.recent, context.speakers),
     group
-      ? `Your reply is posted in that group, quoting their message: keep it short, in the group's language, and keep costs, other projects and anything private out of it.`
+      ? `Your reply is posted in that group, quoting their message: keep it short, in the group's language, and keep costs, other repositories and anything private out of it.`
       : `Your reply is sent back to them on ${app}.`,
     ...profile(context, group),
     ...reacting(context.reactions),
@@ -2368,7 +2368,7 @@ function askerPrompt(app: string, message: IncomingMessage, context: PromptConte
     ...replied(message, context.chain),
     ...recent(context.recent, context.speakers),
     // The host gives this thread only the servers the owner lets others use in this chat app, and checks every call.
-    `You can only read here, except with any shared_mcp tools you have: those are the ones the owner lets people in this chat use, so use them when the request needs them. Answer for ${message.sender.name}; your reply is sent back to them, so keep costs, other projects and anything private out of it. If the request needs anything changed (files, commits, pushes, messages, settings), do not try it: say what you found and end your reply with one line "NEEDS OWNER: <the change, in one sentence>". The owner then decides.`,
+    `You can only read here, except with any shared_mcp tools you have: those are the ones the owner lets people in this chat use, so use them when the request needs them. Answer for ${message.sender.name}; your reply is sent back to them, so keep costs, other repositories and anything private out of it. If the request needs anything changed (files, commits, pushes, messages, settings), do not try it: say what you found and end your reply with one line "NEEDS OWNER: <the change, in one sentence>". The owner then decides.`,
     ...profile(context, message.conversation.kind === 'group'),
     ...reacting(context.reactions),
   ].join('\n\n')

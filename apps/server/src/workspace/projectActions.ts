@@ -29,7 +29,7 @@ export class ProjectActions {
     const raw = this.workspace.getAppState<unknown>(`project-action-settings:${projectId}`, null)
     const parsed = savedActions.safeParse(raw ?? { version: 1, local: [], hidden: [] })
     if (!parsed.success)
-      throw new Error('Saved project actions are invalid. Restore the host data before editing actions.')
+      throw new Error('Saved repository actions are invalid. Restore the host data before editing actions.')
     const state = parsed.data
     const overrides = new Map(state.local.map((action) => [action.id, action]))
     const repositoryIds = new Set((config.actions ?? []).map((action) => action.id))

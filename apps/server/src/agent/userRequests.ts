@@ -821,7 +821,7 @@ export class UserRequests {
     const session = this.host.get(id)
     const approvals = new PermissionApprovals(this.db)
     const project = approvals.project(session.taskId)
-    if (scope === 'project' && !project) throw new Error('This thread has no project.')
+    if (scope === 'project' && !project) throw new Error('This thread has no repository.')
     if (!this.answerProvider(id, requestId, allow, message)) return
     if (allow && scope === 'thread') {
       this.allowInThread(id, request, pattern)

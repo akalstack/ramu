@@ -455,8 +455,8 @@ export function ThreadRow({
         <span title={routingWords(thread?.routing) || undefined} className="flex min-w-0 max-w-full gap-2 text-caption">
           <ThreadPlaceLine place={place} project={project} />
           {noProject && (
-            <span className="flex-none text-need" data-started-no-project="" title={t('Started without a project')}>
-              {t('No project')}
+            <span className="flex-none text-need" data-started-no-project="" title={t('Started without a repository')}>
+              {t('No repository')}
             </span>
           )}
           {thread && task && !parentThreadId(task) && (

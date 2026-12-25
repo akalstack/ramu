@@ -240,7 +240,7 @@ export const ChatRow = memo(function ChatRow({
   const hostPart = [placeHost ? shortHostName(placeHost) : '', online ? '' : strings.offline]
     .filter(Boolean)
     .join(' · ')
-  const where = [projectName ?? (inChats ? '' : say('No project')), hostPart].filter(Boolean).join(' · ')
+  const where = [projectName ?? (inChats ? '' : say('No repository')), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, named to VoiceOver only: the desktop's thread list draws no agent marks, and the
   // same mark on every row said nothing.
   const provider = knownProvider(chat)
@@ -433,7 +433,7 @@ export const ChatRow = memo(function ChatRow({
             open ? { backgroundColor: c.accentSoft } : null,
           ]}
           accessibilityLabel={[
-            conversation ? say('Chat') : null,
+            conversation ? say('Project') : null,
             chat.title,
             fullText ?? (chat.pending ? word : null),
             split.map((part) => say(part.text, part.values)).join(' · '),
@@ -502,7 +502,7 @@ export const ChatRow = memo(function ChatRow({
                 <Sparkles
                   size={12}
                   color={c.text2}
-                  accessibilityLabel={isConversation(chat) ? say('Naming chat') : say('Naming thread')}
+                  accessibilityLabel={isConversation(chat) ? say('Naming project') : say('Naming thread')}
                 />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}

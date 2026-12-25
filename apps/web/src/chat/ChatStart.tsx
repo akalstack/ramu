@@ -59,7 +59,7 @@ export function ChatGreeting() {
       <StartMark mark={{ kind: 'ramu' }} size={44} />
       <h1 className="m-0 text-hero leading-[1.3] font-semibold tracking-[-0.022em]">{chatGreeting(hour, t)}</h1>
       <p className="m-0 max-w-[540px] text-control text-muted-foreground">
-        {t('Ask a question, start work in a project, review pull requests or check on your threads.')}
+        {t('Ask a question, start work in a repository, review pull requests or check on your threads.')}
       </p>
     </div>
   )
@@ -149,7 +149,7 @@ export function ChatStart() {
                   <StartNotice>
                     {missing === 'offline'
                       ? t('{0} is offline', { 0: wanted.name })
-                      : t('Chats are off on {0}', { 0: wanted.name })}
+                      : t('Projects are off on {0}', { 0: wanted.name })}
                   </StartNotice>
                 )}
                 <StartBar>
@@ -159,7 +159,7 @@ export function ChatStart() {
                     onPick={(computer) => runOn(computer.id)}
                     unavailable={(computer) => {
                       const block = chatHostBlock(computer.status === 'connected', inAppOn(computer.id))
-                      return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Chats off') : null
+                      return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Projects off') : null
                     }}
                   />
                 </StartBar>

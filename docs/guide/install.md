@@ -59,7 +59,7 @@ flatpak install flathub dev.getramu.Ramu
 
 The Flatpak sandbox changes a few things; the `.deb`, `.rpm` and AppImage have none of these limits:
 
-- Ramu sees your home folder. Allow other project folders with `flatpak override --user --filesystem=/srv/projects dev.getramu.Ramu`.
+- Ramu sees your home folder. Allow other repository folders with `flatpak override --user --filesystem=/srv/projects dev.getramu.Ramu`.
 - Terminals and agent commands run inside the sandbox, which has Git, compilers, make and Python but not your system's programs. Agent CLIs installed in your home folder work; system-wide ones are not found.
 - To run them in your own shell instead, run `flatpak override --user --env=RAMU_FLATPAK_HOST_SHELL=1 dev.getramu.Ramu` and restart Ramu. Agents then have the same access as your terminal. For a single command, use `flatpak-spawn --host <command>`.
 - Starting at login and installing the `ramu` command aren't available. Use `flatpak run --command=ramu-cli dev.getramu.Ramu`.
@@ -111,7 +111,7 @@ An alpha install follows every newer release, a beta install follows beta, relea
 
 ## Moving from an earlier beta
 
-Ramu converts data from Ramu 1.1.0-beta.23 the first time it starts: projects, threads, routines, reviews, artifacts, memory and settings. Custom agents become your own skills. Settings exports and account backups from the earlier betas are converted on import.
+Ramu converts data from Ramu 1.1.0-beta.23 the first time it starts: repositories, threads, routines, reviews, artifacts, memory and settings. Custom agents become your own skills. Settings exports and account backups from the earlier betas are converted on import.
 
 - A copy of the old data is kept beside it. Once everything looks right, remove it with **Delete the earlier beta’s data** in **Settings → About**. Ramu 1.1.0-beta.23 and earlier cannot open the converted data.
 - A 1.1.0 beta updates itself to the release candidate. Update your phone and other hosts too, since the earlier betas don't connect to it ([keeping hosts up to date](remote-hosts.md#keeping-hosts-up-to-date)).

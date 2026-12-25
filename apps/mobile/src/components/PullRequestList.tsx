@@ -511,7 +511,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         }
         detail={
           !anyReachable && !attention.length
-            ? say('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
+            ? say('Publish a repository to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
             : say('Try another tab or repository.')
         }
         action={

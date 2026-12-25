@@ -63,7 +63,7 @@ export class ChatPause {
 
   /** A person's pause of one of their chats in the app. */
   async pauseChat(taskId: string): Promise<PauseState> {
-    if (!isInAppChat(this.db, taskId)) throw new Error('Only a chat can be paused this way.')
+    if (!isInAppChat(this.db, taskId)) throw new Error('Only a project can be paused this way.')
     return this.pause(taskId)
   }
 

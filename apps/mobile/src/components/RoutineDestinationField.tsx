@@ -41,12 +41,12 @@ export function RoutineDestinationField({
         ? null
         : chat.channel!.name
       : chat.projectId === STANDALONE
-        ? say('No project')
+        ? say('No repository')
         : store.projects.find((project) => project.id === chat.projectId)?.name
   const match = (chat: Chat) => matchesWords(`${chat.title} ${where(chat) ?? ''}`, query)
   const choices = destinationChoices(tasks)
   const groups = [
-    { title: say('Chats'), list: choices.chats.filter(match) },
+    { title: say('Projects'), list: choices.chats.filter(match) },
     { title: say('Threads'), list: choices.threads.filter(match) },
   ]
   const close = () => {
@@ -65,12 +65,12 @@ export function RoutineDestinationField({
     <>
       <Row
         accessibilityRole="button"
-        accessibilityLabel={say('Chat or thread')}
+        accessibilityLabel={say('Project or thread')}
         onPress={() => setOpen(true)}
         style={{ backgroundColor: c.raised2, borderRadius: radius.m, paddingVertical: space.s }}
       >
         <T weight="500" numberOfLines={1} style={{ flex: 1 }} tone={value ? 'text' : 'text2'}>
-          {value ? (destination?.title ?? say('Deleted chat or thread')) : say('Choose a chat or thread')}
+          {value ? (destination?.title ?? say('Deleted project or thread')) : say('Choose a project or thread')}
         </T>
         <ChevronDown size={16} color={c.text2} />
       </Row>
@@ -80,8 +80,8 @@ export function RoutineDestinationField({
       <Sheet
         open={open}
         onClose={close}
-        title={say('Chat or thread')}
-        search={{ value: query, onChangeText: setQuery, placeholder: say('Search chats and threads…') }}
+        title={say('Project or thread')}
+        search={{ value: query, onChangeText: setQuery, placeholder: say('Search projects and threads…') }}
       >
         {groups.map(({ title, list }) =>
           list.length ? (
@@ -105,7 +105,7 @@ export function RoutineDestinationField({
         )}
         {groups.every((group) => !group.list.length) ? (
           <T tone="text2" style={{ padding: space.l + 4 }}>
-            {query ? say('No matches') : say('No chats or threads yet')}
+            {query ? say('No matches') : say('No projects or threads yet')}
           </T>
         ) : null}
       </Sheet>

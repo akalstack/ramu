@@ -47,7 +47,7 @@ export function MessageQuoteActions({
     {
       action: 'quote-new',
       icon: SquarePen,
-      label: chat ? translate('Quote in new chat') : translate('Quote in new thread'),
+      label: chat ? translate('Quote in new project') : translate('Quote in new thread'),
     },
   ] as const
   return (

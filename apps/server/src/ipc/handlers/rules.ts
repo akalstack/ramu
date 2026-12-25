@@ -37,7 +37,7 @@ export const registerRuleHandlers: RegisterHandlers = ({ rules, ruleFiles, host,
       run: (projectId: string | null) => {
         if (projectId === null) return inspectNativeInstructions(null, [])
         const project = workspace.listProjects().find((entry) => entry.id === projectId)
-        if (!project) throw new Error('Unknown project.')
+        if (!project) throw new Error('Unknown repository.')
         const roots = workspace.listRepositories(projectId).map((repo) => ({ label: repo.name, path: repo.root }))
         if (project.root && !roots.some((root) => root.path === project.root))
           roots.unshift({ label: project.name, path: project.root })

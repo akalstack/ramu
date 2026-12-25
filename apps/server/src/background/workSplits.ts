@@ -389,7 +389,9 @@ export class WorkSplits {
         signal,
       )
       if (!planned || planned.projectId === NO_PROJECT)
-        throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
+        throw new Error(
+          `Name a repository for the part "${part.id}"; work with no repository starts with thread_start.`,
+        )
       // A model the agent named for the part obeys the person's rules for started threads in that project.
       if (part.model && part.settings) this.host.threads.checkAllowed(part.settings)
       const match = await this.matching(planned.projectId, part.scope ?? [])
@@ -501,7 +503,7 @@ export class WorkSplits {
     for (const asked of change.parts ?? []) {
       if (split.parts.some((part) => part.id === asked.id)) continue
       if (!asked.prompt?.trim() || !asked.project)
-        throw new Error(`"${asked.id}" is not on the card; give it a prompt and a project to add it.`)
+        throw new Error(`"${asked.id}" is not on the card; give it a prompt and a repository to add it.`)
       const blank: StoredPart = {
         id: asked.id,
         job: '',
@@ -625,7 +627,7 @@ export class WorkSplits {
         null,
         split.settings,
       )
-      if (!planned || planned.projectId === NO_PROJECT) throw new Error(`Choose a project for "${asked.id}".`)
+      if (!planned || planned.projectId === NO_PROJECT) throw new Error(`Choose a repository for "${asked.id}".`)
       if (planned.projectId !== next.projectId) {
         next.projectId = planned.projectId
         if (next.host) forgetHostModel(next)
@@ -956,7 +958,7 @@ export class WorkSplits {
             null,
             split.settings,
           )
-          if (!planned || planned.projectId === NO_PROJECT) throw new Error('Choose a project for this part.')
+          if (!planned || planned.projectId === NO_PROJECT) throw new Error('Choose a repository for this part.')
           projectId = planned.projectId
           moved = true
         }
@@ -1152,7 +1154,7 @@ export class WorkSplits {
     byPerson: boolean,
   ): Promise<StartedThread> {
     const context = [
-      `This is the part "${part.job}" of one request across projects: ${JSON.stringify(split.request)}. ${PART_FINISH}`,
+      `This is the part "${part.job}" of one request across repositories: ${JSON.stringify(split.request)}. ${PART_FINISH}`,
       ...needs.map((need) => split.facts[need.id]?.handoff ?? ''),
     ]
       .filter(Boolean)
@@ -1460,7 +1462,7 @@ export class WorkSplits {
         false,
         ramuMessage('Two parts conflict in {0}', { '0': fresh[0]!.project }),
       )
-      .catch((error: unknown) => console.error('Request across projects:', error))
+      .catch((error: unknown) => console.error('Request across repositories:', error))
   }
 
   /** Once every part has its pull request, each gets a comment linking the others with the merge order. */
@@ -1473,7 +1475,7 @@ export class WorkSplits {
       .filter((part): part is WorkSplitPart => !!part?.pullRequest)
     for (const part of ordered) {
       const body = [
-        `This pull request is one part of a request across projects: ${JSON.stringify(split.request)}.`,
+        `This pull request is one part of a request across repositories: ${JSON.stringify(split.request)}.`,
         '',
         'Merge in this order:',
         ...ordered.map(
@@ -1532,7 +1534,7 @@ export class WorkSplits {
         if (done.state === 'done' && !after.linked && done.mergeOrder) await this.link(after, done)
       } catch (error) {
         // One split's parts that cannot be read never hold up the others.
-        console.error('Request across projects:', error)
+        console.error('Request across repositories:', error)
       }
     }
   }
@@ -1542,4 +1544,4 @@ export class WorkSplits {
  * What a part is told to do once its work is done: the person started the card, whose parts build on each other's
  * pushed branches and end in pull requests, so that start is their approval to push and open one.
  */
-const PART_FINISH = "Push your branch, run the project's checks and open a pull request when it is done."
+const PART_FINISH = "Push your branch, run the repository's checks and open a pull request when it is done."

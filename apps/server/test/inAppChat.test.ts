@@ -39,7 +39,7 @@ const session = (taskId: string) =>
     )
     .run(`s-${taskId}`, taskId, 'claude-code', dir, '[]', 'idle', 0, JSON.stringify(DEFAULT_AGENT_SETTINGS))
 
-describe('Chat in Ramu', () => {
+describe('Projects in Ramu', () => {
   it('never hands out a chat that is arriving from another host, before its agent has started', async () => {
     const chat = chats(true)
     const arriving = await chat.start()
@@ -60,8 +60,8 @@ describe('Chat in Ramu', () => {
     expect(again).toBe(taskId)
     expect(openInAppChats(db)).toEqual([taskId])
     const task = workspace.getTask(taskId)
-    expect(task.title).toBe('New chat')
-    expect(task.channel).toEqual({ id: IN_APP_CHAT_ID, name: 'Chat', inApp: true })
+    expect(task.title).toBe('New project')
+    expect(task.channel).toEqual({ id: IN_APP_CHAT_ID, name: 'Project', inApp: true })
     // Kept by nothing: the person can archive or delete a chat like any thread.
     expect(task.channel?.kept).toBeUndefined()
     // The conversation machinery: reports wake it after a restart, it takes no agent slot, cleanup leaves it.
@@ -109,8 +109,8 @@ describe('Chat in Ramu', () => {
   it('names a new chat in the host’s language', async () => {
     language = 'id'
     const taskId = await chats(true).start()
-    expect(workspace.getTask(taskId).title).toBe('Obrolan baru')
-    expect(workspace.getTask(taskId).channel?.name).toBe('Obrolan')
+    expect(workspace.getTask(taskId).title).toBe('Proyek baru')
+    expect(workspace.getTask(taskId).channel?.name).toBe('Proyek')
   })
 
   it('is on by default for new and updated hosts', () => {
@@ -152,7 +152,7 @@ describe('Chat in Ramu', () => {
   it('tells a chat to delegate, and to end a report that needs nothing with (quiet)', () => {
     for (const guidance of [IN_APP_CHAT_GUIDANCE, CHAT_APP_GUIDANCE]) {
       expect(guidance).toContain('Answer questions and small lookups yourself.')
-      expect(guidance).toContain("Don't read a project's files to plan work; the thread you start reads them.")
+      expect(guidance).toContain("Don't read a repository's files to plan work; the thread you start reads them.")
       expect(guidance).toContain('A vague bug report is work')
       expect(guidance).toContain(
         'When a report or a note from Ramu needs nothing from the person, end with only (quiet).',

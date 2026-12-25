@@ -1316,7 +1316,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       titleOf(ctx) {
         if (isWorktreeCtx(ctx))
           return workspaces.find((w) => w.id === ctx.slice('worktree:'.length))?.name ?? t('Isolated worktree')
-        if (isProjectCtx(ctx)) return projects.find((p) => p.id === ctx.slice('project:'.length))?.name ?? t('Project')
+        if (isProjectCtx(ctx))
+          return projects.find((p) => p.id === ctx.slice('project:'.length))?.name ?? t('Repository')
         return shownTasks.find((t) => t.id === ctx)?.title ?? ''
       },
       refresh,

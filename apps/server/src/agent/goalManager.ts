@@ -38,7 +38,7 @@ const AWAIT_REPORTS_MS = 5000
 
 /** What a chat is told when it or the person asks it for a goal. */
 export const CHAT_GOAL_REFUSAL =
-  'A chat takes no goal: goals belong to threads. Start a thread for the work with thread_start and give it the goal there, its report wakes you.'
+  'A project takes no goal: goals belong to threads. Start a thread for the work with thread_start and give it the goal there, its report wakes you.'
 
 /** A provider's own /goal loop in one running process, as GoalManager drives it. */
 export interface GoalDriver {

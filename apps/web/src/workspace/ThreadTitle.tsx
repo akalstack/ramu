@@ -30,7 +30,7 @@ export function OpenThreadMenu({
   // The same menu as the thread's row, under one quiet line of what the thread runs on while the summary has no room.
   const heading = useThreadHeading(task.id)
   const entries = () => [...(heading ? [{ key: 'about', heading }] : []), ...first, ...menu.entries()]
-  const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), entries)
+  const contextMenu = useContextMenu(isConversation(task) ? t('Project actions') : t('Thread actions'), entries)
   return (
     <>
       {render(contextMenu.onContextMenu, entries)}

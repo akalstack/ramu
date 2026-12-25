@@ -97,8 +97,8 @@ it('asks in chat words for a chat and in thread words for a thread', () => {
     renderToStaticMarkup(
       createElement(ContinueChatDialog, { busy: false, chat, canUseWorktree: false, onCancel() {}, onConfirm() {} }),
     )
-  expect(dialog(true)).toContain('data-title="Continue in a new chat?"')
-  expect(dialog(true)).toContain('data-confirm="Continue in new chat"')
+  expect(dialog(true)).toContain('data-title="Continue in a new project?"')
+  expect(dialog(true)).toContain('data-confirm="Continue in new project"')
   expect(dialog(true)).not.toMatch(/thread/i)
   expect(dialog(false)).toContain('data-confirm="Continue in new thread"')
   expect(dialog(false)).toContain('Start a new thread in this checkout')

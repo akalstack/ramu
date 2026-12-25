@@ -280,7 +280,7 @@ export function setupReachText(
 ): string {
   if (item.shared)
     return item.shareScope === 'project'
-      ? t('Shared with every provider and account in this project')
+      ? t('Shared with every provider and account in this repository')
       : t('Shared with every provider and account')
   if (item.shareBlocked) return t(item.shareBlocked)
   if (!item.nativeProviders.length) return t('Turned off in every provider')

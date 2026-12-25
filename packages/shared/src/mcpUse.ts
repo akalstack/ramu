@@ -176,8 +176,8 @@ export const sharedBeforeText = (shared: NonNullable<FoundMcpServer['shared']>, 
     ? t('Shared before with every agent and login')
     : t(
         shared.projectIds.length === 1
-          ? 'Shared before with every agent in 1 project'
-          : 'Shared before with every agent in {count} projects',
+          ? 'Shared before with every agent in 1 repository'
+          : 'Shared before with every agent in {count} repositories',
         { count: shared.projectIds.length },
       )
 
@@ -194,6 +194,6 @@ export function ownCopyText(server: Pick<FoundMcpServer, 'own'> | undefined, t: 
 export function placeText(scope: McpScope, projects: readonly { id: string; name: string }[], t: Translate) {
   if (scope.hostWide) return null
   if (!scope.projectIds.length) return scope.channels?.length ? t('Only in chat apps') : t('Nowhere yet')
-  if (scope.projectIds.length > 1) return t('{0} projects', { 0: scope.projectIds.length })
-  return projects.find((project) => project.id === scope.projectIds[0])?.name ?? t('1 project')
+  if (scope.projectIds.length > 1) return t('{0} repositories', { 0: scope.projectIds.length })
+  return projects.find((project) => project.id === scope.projectIds[0])?.name ?? t('1 repository')
 }
