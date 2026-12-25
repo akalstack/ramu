@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isBuiltInConnector } from '@ramu/shared/builtInConnectors'
+import { TRIM_MARKER_TITLE } from '@ramu/shared/chat/messageJump'
 import { commitArtifactFolders } from './interactive/folders'
 import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy, v1CopyOf } from './v1Profile'
 import { bodiesPathOf, keepBodiesApart } from './agent/eventBodies'
@@ -315,6 +316,13 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   // A cleared or rewound conversation numbers its events from the start again, while its learning reviews and recorded
   // changes kept the numbers of the removed ones, so they all showed under the newest message.
   (db) => db.exec(PLACES_AFTER_CLEAR),
+  // The note left where a chat's older messages were deleted has the number of the last one, so the changes of that turn
+  // were listed under it.
+  (db) =>
+    db.exec(`UPDATE change_reviews SET data = json_set(data, '$.startSeq', 0, '$.endSeq', 0)
+      WHERE json_extract(data, '$.endSeq') > 0 AND json_extract(data, '$.endSeq') <= (
+        SELECT MAX(e.seq) FROM agent_events e WHERE e.session_id = change_reviews.session_id
+          AND json_extract(e.event, '$.kind') = 'user' AND json_extract(e.event, '$.from.title') = '${TRIM_MARKER_TITLE}')`),
 ]
 
 /** Overwrites the values rather than only unlinking them, so they do not stay readable in the file's free space. */

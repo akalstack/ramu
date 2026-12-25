@@ -58,9 +58,13 @@ queryClient.getQueryCache().subscribe((event) => {
   if (data && !data.errors.length) saveLastOverview(id, data)
 })
 
-/** Whether two reads of a thread say the same, whenever each was made. */
-function sameTask({ snapshotAt: _held, ...held }: Task, { snapshotAt: _incoming, ...incoming }: Task): boolean {
-  return sameValue(held, incoming)
+/** Whether two reads of a thread say the same, whenever each was made. Nothing is copied: it runs for every thread. */
+function sameTask(held: Task, incoming: Task): boolean {
+  const keys = Object.keys(incoming) as (keyof Task)[]
+  return (
+    Object.keys(held).length === keys.length &&
+    keys.every((key) => key === 'snapshotAt' || (key in held && sameValue(held[key], incoming[key])))
+  )
 }
 
 /** The new overview with every part that reads as before kept as it was, and the held one itself when all of it does. */

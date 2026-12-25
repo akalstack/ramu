@@ -39,7 +39,7 @@ beforeEach(async () => {
   analyze = vi.fn(async () => ({ message: '{"summary":"Looks good","findings":[],"notes":[]}' }))
   const agents = {
     get: () => ({ settings: DEFAULT_AGENT_SETTINGS, taskId: task.id, cwd, covers: [cwd], additionalDirs: [] }),
-    events: () => [{ kind: 'user', text: 'Improve the notes' }],
+    rowsOfKinds: () => [{ seq: 1, event: { kind: 'user', text: 'Improve the notes' } }],
     submit,
     analyze,
   } as unknown as AgentService
@@ -123,6 +123,16 @@ describe('a conversation cut short', () => {
     expect(place(review.id)).toEqual([0, 0])
     expect(service.get(review.id).files).toEqual(review.files)
     expect(service.list().find((entry) => entry.id === review.id)?.endSeq).toBe(0)
+  })
+
+  it('lists no change under the note left where older messages were deleted', () => {
+    for (let seq = 1; seq <= 10; seq++) event(seq)
+    put(review.id, 2, 8)
+    service.messagesCleared('session', 7)
+    expect(place(review.id)).toEqual([2, 8])
+    service.messagesCleared('session', 8)
+    expect(place(review.id)).toEqual([0, 0])
+    expect(service.get(review.id).files).toEqual(review.files)
   })
 
   it('gives a turn still being recorded no place in the conversation after it', async () => {

@@ -184,6 +184,18 @@ for (const os of ['ios', 'android']) {
     assert.deepEqual(ran.sort(), ['onCancel', 'onEdit', 'onQueue'])
   })
 
+  test(`${os}: Send all is the first of More actions where it is given, and the others keep their places`, () => {
+    const sent = []
+    const { buttons, shown, ran } = footer({}, { onSendAll: () => sent.push('all') })
+    buttons[2].props.onPress()
+    const named = (label) => shown.find((entry) => entry.label === label)
+    named('Send all').press()
+    named('Move to the queue').press()
+    named('Cancel message').press()
+    assert.deepEqual(sent, ['all'])
+    assert.deepEqual(ran, ['onQueue', 'onCancel'])
+  })
+
   test(`${os}: one held by an edit elsewhere can be edited or released, one open here has no actions`, () => {
     const elsewhere = footer({ held: true })
     assert.equal(elsewhere.line.props.children, 'Held while editing')

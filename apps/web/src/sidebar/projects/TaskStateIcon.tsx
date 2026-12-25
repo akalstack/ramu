@@ -33,11 +33,12 @@ const isWorking = (status: ThreadStatus | null) => !!status && statusKind(status
  */
 function useRowState(task: Task, unread: boolean, done: boolean) {
   useLanguage()
-  const status = threadStatus(task, unread, task.goalState)
+  // A done row says only that: how its last turn ended or what it still waited for no longer matters.
+  const status = done ? null : threadStatus(task, unread, task.goalState)
   // Anything that needs the person shows at once; only a plain stop waits to see whether the turn carries on.
-  const held = useHeld(isWorking(status)) && (!status || status.kind === 'finished')
+  const held = useHeld(isWorking(status)) && !done && (!status || status.kind === 'finished')
   // Waiting on threads at work reads as work under way; one of them needing the person or failing takes its colour.
-  const waits = held ? null : rowWaits(task)
+  const waits = held || done ? null : rowWaits(task)
   const state = held ? 'running' : threadRowState({ status, waits, pullRequest: task.pullRequest, done })
   return { status, held, waits, state }
 }

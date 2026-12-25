@@ -28,6 +28,21 @@ it('offers to send a waiting steer now, beside moving it to the queue and cancel
   expect(html).toContain('aria-label="Cancel message"')
 })
 
+it('offers Send all beside Send now only where it is given, and not while the message is on its way', () => {
+  const all = (message: object) =>
+    renderToStaticMarkup(
+      createElement(PendingSteer, {
+        message: { id: 'a', text: 'Use the other host', mode: 'steer', ...message },
+        rise: false,
+        onSendNow() {},
+        onSendAll() {},
+      }),
+    )
+  expect(all({})).toContain('Send all</button>')
+  expect(all({ sending: true })).not.toContain('Send all')
+  expect(draw({})).not.toContain('Send all')
+})
+
 it('offers no send while the steer is on its way, held for an edit or only being watched', () => {
   for (const html of [draw({ sending: true }), draw({ held: true }), draw({}, false)])
     expect(html).not.toContain('Send now')

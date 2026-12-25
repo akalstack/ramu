@@ -429,6 +429,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/chat/threadFold') return sharedModule('chat/threadFold')
+      if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
       if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
       // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
       if (id === '@ramu/shared/chat/lastMessagePreview')
@@ -11224,7 +11225,8 @@ for (const os of ['ios', 'android']) {
           if (!method.startsWith('agent.')) throw new HostError('No lists in this test')
           calls.push([method, ...args])
           if (method === 'agent.get') return { settings }
-          if (method === 'agent.configure' || method === 'agent.sendQueuedNow') return answer.promise
+          if (['agent.configure', 'agent.sendQueuedNow', 'agent.sendAllQueuedNow'].includes(method))
+            return answer.promise
         },
       },
     })
@@ -11278,6 +11280,21 @@ for (const os of ['ios', 'android']) {
     store.steerQueued('a:one', 'q')
     assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), { q: 'steer' })
     answer.reject(new HostError('It was already sent.'))
+    await later()
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), {})
+
+    // Send all names what waited when it was pressed, and only in this thread.
+    answer = deferred()
+    const waitingRow = (id, more) => ({ id, text: id, mode: 'queue', ...more })
+    current.current.chats = current.current.chats.map((chat) => ({
+      ...chat,
+      queue: chat.id === 'a:one' ? [waitingRow('q'), waitingRow('r', { held: true }), waitingRow('s')] : chat.queue,
+    }))
+    store = render()
+    store.sendAllQueuedNow('a:one')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['agent.sendAllQueuedNow', 'one', ['q', 's']])
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), { q: 'send', s: 'send' })
+    answer.reject(new HostError('The turn is still starting.'))
     await later()
     assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), {})
     hooks.dispose()

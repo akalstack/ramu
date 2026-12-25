@@ -24,10 +24,15 @@ const task = (id: string, fields: Partial<Task> = {}): Task => ({
 })
 
 /** A host whose threads and Git state the test sets, recording what cleanup does to them. */
-function fakeHost(tasks: Task[], options: { unsaved?: Record<string, HeldThread['reason']>; lasting?: string[] } = {}) {
+function fakeHost(
+  tasks: Task[],
+  options: { unsaved?: Record<string, HeldThread['reason']>; lasting?: string[]; open?: string[] } = {},
+) {
   const state = new Map<string, unknown>()
   const unsaved = { ...options.unsaved }
   const done: string[] = []
+  const reasons: string[] = []
+  const open = new Set(options.open)
   const archived: string[] = []
   const removed: { id: string; discard: boolean }[] = []
   const pushed: string[] = []
@@ -40,8 +45,10 @@ function fakeHost(tasks: Task[], options: { unsaved?: Record<string, HeldThread[
     commandsLive: () => false,
     lasting: (id) => !!options.lasting?.includes(id),
     unsaved: async (id) => unsaved[id] ?? null,
-    markDone: (id) => {
+    staysOpen: async (id) => open.has(id),
+    markDone: (id, reason) => {
       done.push(id)
+      reasons.push(reason)
       tasks = tasks.map((entry) => (entry.id === id ? { ...entry, doneAt: NOW } : entry))
     },
     archive: (id, value) => {
@@ -65,7 +72,20 @@ function fakeHost(tasks: Task[], options: { unsaved?: Record<string, HeldThread[
   /** A person or the thread itself changes a thread between passes. */
   const update = (id: string, fields: Partial<Task>) =>
     (tasks = tasks.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry)))
-  return { host, done, archived, removed, pushed, archivedAt, unsaved, changes, update, tasks: () => tasks }
+  return {
+    host,
+    done,
+    reasons,
+    open,
+    archived,
+    removed,
+    pushed,
+    archivedAt,
+    unsaved,
+    changes,
+    update,
+    tasks: () => tasks,
+  }
 }
 
 describe('cleanup without asking', () => {
@@ -85,6 +105,39 @@ describe('cleanup without asking', () => {
     // A person who reopens it is not overruled on the next pass.
     await cleanup.run(NOW + DAY)
     expect(fake.done).toEqual(['merged'])
+  })
+
+  it('leaves a thread that stays open alone, and those it started, and says why it marked each other one done', async () => {
+    const child = (id: string, taskId: string) => task(id, { startedFrom: { groupId: 'g', taskId, title: null } })
+    const merged = {
+      repoId: 'r',
+      number: 1,
+      title: 'x',
+      url: 'u',
+      state: 'merged',
+      draft: false,
+      stage: 'merged',
+    } as const
+    const fake = fakeHost(
+      [
+        // Its goal was paused when its pull request merged, then the person cleared the goal.
+        task('cleared', { pullRequest: merged }),
+        child('its-child', 'cleared'),
+        task('merged', { pullRequest: merged }),
+        child('review', 'merged'),
+        child('reopened', 'merged'),
+        child('its-review', 'reopened'),
+      ],
+      { open: ['cleared', 'reopened'] },
+    )
+    const cleanup = new ThreadCleanup(fake.host)
+    await cleanup.run(NOW)
+    expect(fake.done).toEqual(['merged', 'review'])
+    expect(fake.reasons).toEqual(['pull-request', 'parent'])
+    // Given more work and finished again, it is like any other.
+    fake.open.clear()
+    await cleanup.run(NOW + 1)
+    expect(fake.done.slice(2).sort()).toEqual(['cleared', 'its-child', 'its-review', 'reopened'])
   })
 
   it('leaves a chat app conversation’s thread alone, as it lasts as long as the conversation', async () => {

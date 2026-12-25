@@ -145,9 +145,10 @@ export function threadRowState({
   status: { kind: string; short?: string } | null | undefined
   waits?: { tone: 'quiet' | 'need' | 'bad' } | null
   pullRequest?: { state: string; stage: string; checks?: string } | null
-  /** The thread is marked done. */
+  /** The thread is marked done, which its list goes by too: nothing else gives or takes the check mark. */
   done: boolean
 }): RowState | null {
+  if (done) return 'done'
   if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'waiting-threads'
   if (status) {
     if (ASKS.has(status.kind)) return 'needs-you'
@@ -155,17 +156,13 @@ export function threadRowState({
     if (status.kind === 'working' || status.kind === 'goal') return 'running'
     // A thread waiting only on its open pull request's checks defers to the pull request mark/chip below.
     const waitsOnPrChecks = status.kind === 'waiting' && status.short === 'Waiting for checks'
-    if (
-      (status.kind === 'waiting' || status.kind === 'limit') &&
-      !(waitsOnPrChecks && !done && pullRequest?.state === 'open')
-    )
+    if ((status.kind === 'waiting' || status.kind === 'limit') && !(waitsOnPrChecks && pullRequest?.state === 'open'))
       return 'held'
   }
-  if (!done && pullRequest?.state === 'open') {
+  if (pullRequest?.state === 'open') {
     // Older hosts send no `checks`, only the stage.
     if (pullRequest.checks === 'failure' || pullRequest.stage === 'checks-failing') return 'checks-failed'
     if (pullRequest.checks === 'pending' || pullRequest.stage === 'checks-pending') return 'checks-running'
   }
-  if (status?.kind === 'checks') return 'running'
-  return done || pullRequest?.state === 'merged' ? 'done' : null
+  return status?.kind === 'checks' ? 'running' : null
 }

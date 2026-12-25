@@ -211,7 +211,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.enum(['pause', 'resume', 'clear'])]),
       run: (s: string, action: 'pause' | 'resume' | 'clear') => {
         // Resuming is the person continuing the thread, so a done thread reopens.
-        if (action === 'resume') workspace.setDone(agents.get(s).taskId, false)
+        const { taskId } = agents.get(s)
+        if (action === 'resume') workspace.setDone(taskId, false)
+        // Clearing a goal says nothing about the thread being done: without this, whatever the goal held back (a merged
+        // pull request, a done parent) would close the thread on the next look.
+        if (action === 'clear' && !workspace.getTask(taskId).doneAt) ctx.threads?.keepOpen(taskId)
         return agents.controlGoal(s, action)
       },
     },
@@ -698,6 +702,14 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         assertOpen(workspace, agents.get(s).taskId)
         workspace.setDone(agents.get(s).taskId, false)
         return lockSession(ctx, s, () => agents.sendQueuedNow(s, messageId, interrupt))
+      },
+    },
+    'agent.sendAllQueuedNow': {
+      args: z.tuple([id, z.array(id).max(1000)]),
+      run: (s: string, messageIds: string[]) => {
+        assertOpen(workspace, agents.get(s).taskId)
+        workspace.setDone(agents.get(s).taskId, false)
+        return lockSession(ctx, s, () => agents.sendAllQueuedNow(s, messageIds))
       },
     },
     'agent.continuationPrompt': { args: z.tuple([id]), run: (s: string) => agents.continuationPrompt(s) },
