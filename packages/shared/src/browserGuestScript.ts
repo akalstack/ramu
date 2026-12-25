@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import type { PointerAim } from './agentPointer'
 import type { BrowserFieldFocus, BrowserPageAction as PageAction, BrowserPageSnapshot } from './browserBridge'
 type PageSnapshot = Omit<BrowserPageSnapshot, 'tab' | 'snapshot'>
 type ScrollMetrics = NonNullable<BrowserPageSnapshot['scroll']>
@@ -9,6 +10,8 @@ type GuestActionResult = {
   wheel?: { x: number; y: number; deltaX: number; deltaY: number }
   insertText?: string
   scroll?: ScrollMetrics
+  /** Where on the page the action is, as fractions of the viewport, for the views that show the agent's pointer. */
+  aim?: PointerAim
 }
 
 /** Runs only in the guest's isolated world. Never interpolates page text or caller-supplied JavaScript. */
@@ -435,7 +438,11 @@ function guestOperation(
   }
   // A point from a screenshot, already a fraction of the viewport: the runtime checked the screenshot is current.
   if (action.kind === 'click' && action.ref === undefined)
-    return { ok: true, points: [{ x: action.x * innerWidth, y: action.y * innerHeight }] }
+    return {
+      ok: true,
+      points: [{ x: action.x * innerWidth, y: action.y * innerHeight }],
+      aim: { x: action.x, y: action.y, press: true },
+    }
   if (!old) return refuse('The page changed. Take a new snapshot first.')
   if (action.ref === undefined) return refuse('An element reference is required for this action.')
   const record = old.records[action.ref - 1]
@@ -455,6 +462,12 @@ function guestOperation(
   if (!hitTestMatches(element, hit)) return refuse('Another element covers this target. Take a new snapshot first.')
   if (signature(element) !== record.signature)
     return refuse('The page changed while locating the target. Take a new snapshot first.')
+  const center = (box: DOMRect, off: { x: number; y: number }) => ({
+    x: off.x + box.x + box.width / 2,
+    y: off.y + box.y + box.height / 2,
+  })
+  const share = (point: { x: number; y: number }) => ({ x: point.x / innerWidth, y: point.y / innerHeight })
+  const aim = share(center(rect, offset))
   if (action.kind === 'upload') {
     if (
       !isTag(element, 'INPUT') ||
@@ -495,9 +508,10 @@ function guestOperation(
     target.scrollBy({ left: dx, top: dy, behavior: 'instant' })
     const scroll = scrollMetrics(target)
     if (target.scrollLeft !== prevLeft || target.scrollTop !== prevTop || (dx === 0 && dy === 0))
-      return { ok: true, ...(scroll ? { scroll } : {}) }
+      return { ok: true, aim, ...(scroll ? { scroll } : {}) }
     return {
       ok: true,
+      aim,
       wheel: {
         x: Math.round(offset.x + rect.x + rect.width / 2),
         y: Math.round(offset.y + rect.y + rect.height / 2),
@@ -523,7 +537,7 @@ function guestOperation(
     for (const option of Array.from(select.options)) option.selected = choices.includes(option)
     select.dispatchEvent(new Event('input', { bubbles: true }))
     select.dispatchEvent(new Event('change', { bubbles: true }))
-    return { ok: true }
+    return { ok: true, aim }
   }
   if (action.kind === 'press') {
     if (isTag(element, 'INPUT') && (element as HTMLInputElement).type === 'password')
@@ -532,15 +546,16 @@ function guestOperation(
     if (!element.isConnected || !visible(element, record.frames) || signature(element) !== record.signature)
       return refuse('The target changed while focusing. Take a new snapshot first.')
     // Main dispatches the fixed named key through Chromium after this snapshot-bound focus check.
-    return { ok: true }
+    return { ok: true, aim }
   }
   if (action.kind === 'click' || action.kind === 'hover' || action.kind === 'drag') {
     // Pointer input is real Chromium input sent by main at these viewport points, after the checks above.
-    const center = (box: DOMRect, off: { x: number; y: number }) => ({
-      x: off.x + box.x + box.width / 2,
-      y: off.y + box.y + box.height / 2,
-    })
-    if (action.kind !== 'drag') return { ok: true, points: [center(rect, offset)] }
+    if (action.kind !== 'drag')
+      return {
+        ok: true,
+        points: [center(rect, offset)],
+        aim: action.kind === 'click' ? { ...aim, press: true } : aim,
+      }
     const destination = old.records[action.toRef - 1]
     if (
       !destination ||
@@ -558,7 +573,8 @@ function guestOperation(
       off.y + box.bottom > 0 && off.x + box.right > 0 && off.y + box.top < innerHeight && off.x + box.left < innerWidth
     if (!inside(from, offset) || !inside(to, toOffset))
       return refuse('The two elements are too far apart to drag in one view.')
-    return { ok: true, points: [center(from, offset), center(to, toOffset)] }
+    const points = [center(from, offset), center(to, toOffset)] as const
+    return { ok: true, points: [...points], aim: { ...share(points[1]), from: share(points[0]), press: true } }
   }
   if (action.text.length > 20000) return refuse('Text is too long.')
   const isInput = isTag(element, 'INPUT')
@@ -596,7 +612,7 @@ function guestOperation(
         selection.addRange(range)
       }
     }
-    return { ok: true, insertText: action.text }
+    return { ok: true, insertText: action.text, aim }
   }
   const inputEl = element as HTMLInputElement | HTMLTextAreaElement
   const nextValue = action.clear === false ? `${inputEl.value}${action.text}` : action.text
@@ -617,7 +633,7 @@ function guestOperation(
       return refuse('Text was inserted, but this field has no form to submit. Inspect the result before continuing.')
     inputEl.form.requestSubmit()
   }
-  return { ok: true }
+  return { ok: true, aim }
 }
 
 /** Isolated-world code is fixed application code plus JSON data; no general-purpose evaluate endpoint exists. */

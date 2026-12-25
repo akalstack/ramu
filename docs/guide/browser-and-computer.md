@@ -13,6 +13,8 @@ On the desktop each opens as a workspace tab beside the thread: **Browser**, **C
 - **Take over** stops the agent; **Let the agent continue** hands it back. Once you hand it back, by that button or by closing it while in control, your clicks and taps leave it alone until you choose **Take over** again.
 - Someone at the computer itself always wins: using its mouse or keyboard pauses the agent.
 
+A violet dot shows where the agent clicks, drags, scrolls or types, with a brief ring when it presses. It goes away after five seconds without an action and as soon as you take control. When a whole display is shared, the display's own pointer is already in the picture, so only the ring is added. The agent's screenshots and recordings leave the dot out.
+
 ## Browser
 
 There is no switch to let agents use the browser: the thread's access mode decides. **Agent browser** in **Settings → Browser** picks **Ramu’s browser** (default) or **Agent’s own browser**, the provider's own tools. The phone calls them **Ramu integrated browser** and **Provider browser setup**.

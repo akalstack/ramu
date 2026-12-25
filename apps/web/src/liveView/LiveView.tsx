@@ -12,10 +12,12 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
 import { ramu } from '../ipc'
 import { useAppear } from '../lib/appear'
+import { AgentPointerLayer, useAgentPointer } from '../chat/AgentPointer'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
 import { HostProvider, useHost } from '../workspace/HostProvider'
+import { onHostEvent } from '../workspace/workspace'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useAppSettings } from '../settings/AppSettings'
 import { closeLiveView, pinLiveSurface, placeLiveView, setLiveWindow, useLiveViewPin } from './liveViewStore'
@@ -46,18 +48,29 @@ function useSurfaces(taskId: string) {
     }
     void read()
     const timer = setInterval(() => void read(), 3000)
+    const offs = [
+      onHostEvent(hostId, 'hostBrowser:changed', () => void read()),
+      ramu.on('browser:changed', () => void read()),
+    ]
     return () => {
       live = false
+      for (const off of offs) off()
       clearInterval(timer)
     }
   }, [hostId, invoke, taskId])
   return { ...screens, tabs }
 }
 
+const pictureOf = (frame: { mimeType: string; data: string; width: number; height: number }) => ({
+  src: `data:${frame.mimeType};base64,${frame.data}`,
+  width: frame.width,
+  height: frame.height,
+})
+
 /** The newest picture of the surface, sized for the view; nothing is read while the window is hidden. */
 function useFrame(taskId: string, surface: LiveSurface | null, screen: string) {
   const { id: hostId, invoke } = useHost()
-  const [image, setImage] = useState<string | null>(null)
+  const [image, setImage] = useState<{ src: string; width: number; height: number } | null>(null)
   const key = surface ? JSON.stringify(surface) : ''
   useEffect(() => {
     setImage(null)
@@ -71,12 +84,12 @@ function useFrame(taskId: string, surface: LiveSurface | null, screen: string) {
           if (surface.kind !== 'browser') {
             const frame = await invoke('computer.frame', screen, ...(hash ? [hash] : []))
             hash = frame.hash
-            if (live && !frame.unchanged) setImage(`data:${frame.mimeType};base64,${frame.data}`)
+            if (live && !frame.unchanged) setImage(pictureOf(frame))
           } else {
             const frame = surface.host
               ? await invoke('hostBrowser.frame', taskId, surface.tabId)
               : await ramu.invoke('browser.preview', hostId, taskId, surface.tabId)
-            if (live && frame) setImage(`data:${frame.mimeType};base64,${frame.data}`)
+            if (live && frame) setImage(pictureOf(frame))
           }
         }
       } catch {
@@ -121,6 +134,9 @@ function Body({
   // The screen on show, named exactly, so its picture is never the thread's other one.
   const session = surface?.kind === 'computer' ? computer : surface?.kind === 'device' ? device : null
   const image = useFrame(taskId, surface, session?.screen ?? taskId)
+  const screenPointer = useAgentPointer(session?.screen ?? null)
+  const pointer =
+    surface?.kind === 'browser' ? (tabs.find((tab) => tab.id === surface.tabId)?.pointer ?? null) : screenPointer
   const online = host.status === 'connected'
   const state = liveState(task?.status)
   const hostName = computers?.computers.find((entry) => entry.id === host.id)?.name ?? ''
@@ -259,11 +275,14 @@ function Body({
         className={`relative mx-2.5 mt-2 overflow-hidden rounded-(--radius-s) bg-muted ${inWindow ? 'min-h-0 flex-1' : 'aspect-video'}`}
       >
         {image && online ? (
-          <img
-            alt={t('Live view of {0}', { 0: task?.title ?? '' })}
-            src={image}
-            className="h-full w-full object-contain"
-          />
+          <>
+            <img
+              alt={t('Live view of {0}', { 0: task?.title ?? '' })}
+              src={image.src}
+              className="h-full w-full object-contain"
+            />
+            <AgentPointerLayer pointer={pointer} picture={image} />
+          </>
         ) : (
           <p className="m-0 grid h-full place-items-center p-3 text-center text-caption text-muted-foreground">
             {!online

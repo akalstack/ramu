@@ -54,6 +54,7 @@ import {
   type ViewerMenuItem,
 } from './ViewerChrome'
 import { useTapMarks } from './TapMarks'
+import { AgentPointerLayer, useAgentPointer } from './AgentPointer'
 import { useComputerVideo, webrtc } from './useComputerVideo'
 import {
   blockedInputNotice,
@@ -146,6 +147,7 @@ function ComputerViewer({
   // The main display and an app's window both stream from the host; an app falls back to snapshots when it is locked.
   const video = useComputerVideo(chat.computerId, taskId, streamsVideo(session.runtime.id), active)
   const live = video.status === 'live'
+  const agentPointer = useAgentPointer(chat.computerId, taskId, active)
   // Once a computer is let go, the thread's plain id can answer with its test device. Never show or control that here.
   const ended = useRef(onStopped)
   ended.current = onStopped
@@ -742,6 +744,7 @@ function ComputerViewer({
                 style={{ width: '100%', height: '100%', opacity: screenState.problem ? 0.5 : 1 }}
               />
             ) : null}
+            <AgentPointerLayer pointer={agentPointer} size={rect} />
           </View>
         ) : (
           <View

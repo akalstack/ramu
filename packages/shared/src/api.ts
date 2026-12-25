@@ -3007,6 +3007,8 @@ export type PushEvents = {
   'term:changed': { taskId: string }
   /** A thread's recording started or ended. */
   'recording:changed': { taskId: string }
+  /** Where the agent acts on the screen named `id`, or null once its pointer goes away. */
+  'agent:pointer': { id: string; pointer: import('./agentPointer').AgentPointer | null }
   'notices:changed': import('./chat/notices').NeedsYouNotice[]
   'fs:changed': { cwd: string; path: string }
   /** Git state the host caches for a watched checkout changed: read the named parts again (they are served cached). */

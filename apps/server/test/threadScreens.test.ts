@@ -123,18 +123,30 @@ it('lets an agent use the computer and its test device at once, each with its ow
   expect((await s.call('test_device_type', { ref: 'e3', text: '', clear: true })).isError).not.toBe(true)
   expect(s.mac.perform).toHaveBeenCalledOnce()
   expect(s.phone.perform).toHaveBeenCalledTimes(3)
-  expect(s.phone.perform).toHaveBeenNthCalledWith(1, expect.any(Object), { kind: 'click', ref: '@e1~s2' })
-  expect(s.phone.perform).toHaveBeenNthCalledWith(2, expect.any(Object), {
-    kind: 'click',
-    ref: 'e2',
-    longPressMs: 600,
-  })
-  expect(s.phone.perform).toHaveBeenNthCalledWith(3, expect.any(Object), {
-    kind: 'type',
-    ref: 'e3',
-    text: '',
-    clear: true,
-  })
+  // A named element's place is reported back through `landed`.
+  const reported = { landed: expect.any(Function) }
+  expect(s.phone.perform).toHaveBeenNthCalledWith(1, expect.any(Object), { kind: 'click', ref: '@e1~s2' }, reported)
+  expect(s.phone.perform).toHaveBeenNthCalledWith(
+    2,
+    expect.any(Object),
+    {
+      kind: 'click',
+      ref: 'e2',
+      longPressMs: 600,
+    },
+    reported,
+  )
+  expect(s.phone.perform).toHaveBeenNthCalledWith(
+    3,
+    expect.any(Object),
+    {
+      kind: 'type',
+      ref: 'e3',
+      text: '',
+      clear: true,
+    },
+    reported,
+  )
 })
 
 it('keeps computer calls reaching the device while no computer is open, and device calls off the computer', async () => {

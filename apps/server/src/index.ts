@@ -296,7 +296,7 @@ import { ThreadScreens } from './computer/screens'
 import { deviceRefusal, registerDeviceActionTools } from './testDevice/actionTools'
 import { Recordings, type RecordingSource } from './recording/recorder'
 import { browserSource, deviceSource, FinishedRecordings, registerRecordingTools } from './recording/tools'
-import { testDeviceScreen } from '@ramu/shared/computerStatus'
+import { computerScreen, testDeviceScreen } from '@ramu/shared/computerStatus'
 import { COMPUTER_GUIDE, registerComputerTools } from './computer/tools'
 import { TerminalService } from './workspace/pty'
 import { createDispatcher } from './ipc'
@@ -947,6 +947,9 @@ const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(ne
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
 const screens = new ThreadScreens(computer, testDeviceScreens)
+computer.pointerChanged = (threadId, pointer) => send('agent:pointer', { id: computerScreen(threadId), pointer })
+testDeviceScreens.pointerChanged = (threadId, pointer) =>
+  send('agent:pointer', { id: testDeviceScreen(threadId), pointer })
 const attachmentStore = new AttachmentStore(join(userData, 'attachments'))
 const finishedRecordings = new FinishedRecordings(
   (name, data) => attachmentStore.save(name, data),

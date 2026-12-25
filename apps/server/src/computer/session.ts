@@ -27,6 +27,7 @@ import {
 } from '@ramu/shared/control/lease'
 import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@ramu/shared/computerControl'
 import { SCREEN_ERRORS } from '@ramu/shared/screenViewerProblem'
+import { agentPointer, aimAt, PointerHold, type AgentPointer } from '@ramu/shared/agentPointer'
 import { CLAIM_WAIT_MS, ClaimWaitEnded, claimKey, claimTimedOut, type TargetClaims } from './claims'
 
 /** Viewers refresh at most about four times a second however many are watching. */
@@ -108,6 +109,48 @@ export class ComputerSession {
     return this.window === undefined ? this.grant.target : { ...this.grant.target, window: this.window }
   }
 
+  /** Told where the agent acts, for the views that show it, and null once its pointer goes away. */
+  pointerChanged: (pointer: AgentPointer | null) => void = () => {}
+  private readonly pointer = new PointerHold((pointer) => this.pointerChanged(pointer))
+  /** The size of the picture the pointer was placed on: another size is another window, page or orientation. */
+  private pointerOn = { width: 0, height: 0 }
+
+  private pointAt(points: { x: number; y: number }[], picture: { width: number; height: number }, press: boolean) {
+    const aim = aimAt(points, picture, press)
+    this.pointerOn = { width: picture.width, height: picture.height }
+    // A picture of the whole display has this computer's real pointer in it. An app's window never does: Open Computer
+    // Use leaves the real pointer alone, and draws its own in a window of its own.
+    const inPicture = this.runtime.id === 'local' && this.grant.target.kind === 'display'
+    this.pointer.show(aim && agentPointer(aim, inPicture))
+  }
+
+  /** Shows where an action goes as it is sent. Typing and keys stay at the last place. */
+  private pointFor(action: ComputerAction, picture: { width: number; height: number }) {
+    switch (action.kind) {
+      case 'click':
+        // An element's place is known once the runtime reports where it landed.
+        if (!action.ref) this.pointAt([{ x: action.x!, y: action.y! }], picture, true)
+        return
+      case 'drag':
+        return this.pointAt(
+          [
+            { x: action.fromX, y: action.fromY },
+            { x: action.toX, y: action.toY },
+          ],
+          picture,
+          true,
+        )
+      case 'scroll':
+        // An app scrolls its own scroll area, wherever the point given was.
+        if (this.grant.target.kind === 'app') return this.pointer.keep()
+        return this.pointAt([{ x: action.x!, y: action.y! }], picture, false)
+      case 'move':
+        return this.pointAt([action], picture, false)
+      default:
+        if (action.kind !== 'type' || !action.ref) this.pointer.keep()
+    }
+  }
+
   private interrupted: { generation: number } | null = null
   /** When a person last used the session from a device; an agent waits this out before taking it back. */
   private humanAt = 0
@@ -147,6 +190,7 @@ export class ComputerSession {
     this.lease = result.state
     this.latest = null
     this.backend.releaseInput(this.grant.target)
+    this.pointer.clear()
     this.interrupted = { generation: this.lease.generation }
     refuse(COMPUTER_LOCAL_INPUT)
   }
@@ -207,6 +251,7 @@ export class ComputerSession {
       if (!handed.ok) return refuse(COMPUTER_REFUSALS[handed.refused])
       this.lease = handed.state
       this.latest = null
+      this.pointer.clear()
       this.backend.releaseInput(this.grant.target)
       return
     }
@@ -232,7 +277,10 @@ export class ComputerSession {
     if (window !== undefined && this.grant.target.kind !== 'app')
       refuse('A window can be chosen only when one app is shared.')
     if (this.grant.input) await this.waitForTarget(signal)
-    if (window !== undefined) this.window = window || undefined
+    if (window !== undefined && (window || undefined) !== this.window) {
+      this.window = window || undefined
+      this.pointer.clear()
+    }
     return this.frame(runId)
   }
 
@@ -324,11 +372,13 @@ export class ComputerSession {
     const generation = this.lease.generation
     const capture = await this.backend.capture(this.aim, undefined)
     if (generation !== this.lease.generation || this.closed) refuse('Control changed during capture. Observe again.')
+    if (this.window !== capture.window) this.pointer.clear()
     this.window = capture.window
     return this.observation(capture, generation, runId)
   }
 
   private observation(capture: ComputerCapture, generation: number, runId?: string): ComputerObservation {
+    if (capture.width !== this.pointerOn.width || capture.height !== this.pointerOn.height) this.pointer.clear()
     const meta = {
       id: randomUUID(),
       targetId: this.grant.target.id,
@@ -392,7 +442,15 @@ export class ComputerSession {
       const previous = latest!
       this.latest = null // every action consumes the observation, even if it fails
       try {
-        const after = await this.backend.perform(this.aim, resolved)
+        this.pointFor(resolved, previous)
+        const named = (resolved.kind === 'click' || resolved.kind === 'type') && !!resolved.ref
+        let landed: { x: number; y: number } | undefined
+        const after = named
+          ? await this.backend.perform(this.aim, resolved, { landed: (at) => void (landed = at) })
+          : await this.backend.perform(this.aim, resolved)
+        // Without a reported place the pointer goes, rather than stay where the agent no longer acts.
+        if (named && !landed) this.pointer.clear()
+        else if (landed && !this.closed && generation === this.lease.generation) this.pointAt([landed], previous, true)
         if (after && !this.closed && generation === this.lease.generation) {
           const frame = this.observation(after, generation, runId)
           const hash = createHash('sha256').update(after.data).digest('hex').slice(0, 32)
@@ -403,6 +461,7 @@ export class ComputerSession {
         return null
       } catch (error) {
         if (error instanceof ComputerNotRun) {
+          this.pointer.clear()
           if (!this.closed && generation === this.lease.generation) this.latest = previous
           throw new ComputerRefusal(error.message)
         }
@@ -427,6 +486,7 @@ export class ComputerSession {
       this.humanAt = this.now()
       this.lease = result.state
       this.latest = null
+      this.pointer.clear()
       this.backend.releaseInput(this.grant.target)
     }
   }
@@ -522,6 +582,7 @@ export class ComputerSession {
     this.lease = revokeAgent(this.lease, runId)
     this.latest = null
     if (this.lease !== before) {
+      this.pointer.clear()
       this.backend.releaseInput(this.grant.target)
       this.claims?.release(this)
     }
@@ -531,6 +592,7 @@ export class ComputerSession {
   revoke() {
     this.closed = true
     this.latest = null
+    this.pointer.clear()
     this.claims?.release(this)
     this.backend.releaseInput(this.grant.target)
   }

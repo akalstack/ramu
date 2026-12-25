@@ -202,6 +202,7 @@ export const SOCKET_EVENT_KEYS: Readonly<Record<string, 'sessionId' | 'id'>> = {
   'term:data': 'id',
   'term:exit': 'id',
   'term:behind': 'id',
+  'agent:pointer': 'id',
 }
 
 /** Terminal output one connection may have sent and unacknowledged before the host holds back further chunks. */

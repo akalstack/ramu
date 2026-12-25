@@ -11,6 +11,8 @@ import {
 import { browserUserAgent } from '@ramu/shared/browserIdentity'
 import type { GuestFactory, GuestHandlers, GuestPage, PageSnapshot } from './browserRuntime'
 import { BrowserDebugger } from './browserDebugger'
+import { AgentPointerWindow } from './agentPointerWindow'
+import type { AgentPointer, PointerAim } from '@ramu/shared/agentPointer'
 import type {
   BrowserDiagnostics,
   BrowserFieldFocus,
@@ -182,6 +184,11 @@ export class ElectronGuestFactory implements GuestFactory {
     ) => contents.executeJavaScriptInIsolatedWorld(999, [{ code: browserGuestScript(operation, action) }]) as Promise<T>
     let attached = false
     let shown = false
+    let pointer: AgentPointer | null = null
+    const pointerWindow = new AgentPointerWindow(window)
+    // A layout the agent or a phone chose is not the pane's own size, so a place on it has no known place in the pane.
+    const placePointer = () =>
+      pointerWindow.show(shown && !debuggerForPage().layoutSize ? pointer : null, view.getBounds())
     // A page needs a real viewport and a place in the window to lay out and take pointer input, so every page stays
     // attached to the window and is parked off screen while its pane is hidden.
     const ensureAttached = () => {
@@ -260,7 +267,7 @@ export class ElectronGuestFactory implements GuestFactory {
         if (change.clearCache) await contents.session.clearCache()
         handlers.onChanged?.()
       },
-      act: async (action) => {
+      act: async (action, aimed) => {
         const result = await isolated<{
           ok: boolean
           reason?: string
@@ -268,8 +275,10 @@ export class ElectronGuestFactory implements GuestFactory {
           wheel?: { x: number; y: number; deltaX: number; deltaY: number }
           insertText?: string
           scroll?: PageSnapshot['scroll']
+          aim?: PointerAim
         }>('act', action)
         if (!result.ok) return result
+        if (result.aim) aimed?.(result.aim)
         if (result.insertText !== undefined) await debuggerForPage().insertText(result.insertText)
         else if (result.wheel)
           await debuggerForPage().wheel(result.wheel.x, result.wheel.y, result.wheel.deltaX, result.wheel.deltaY)
@@ -394,8 +403,14 @@ export class ElectronGuestFactory implements GuestFactory {
           width: Math.max(0, Math.round(bounds.width)),
           height: Math.max(0, Math.round(bounds.height)),
         })
+        if (pointer) placePointer()
+      },
+      point(next) {
+        pointer = next
+        placePointer()
       },
       hide() {
+        pointerWindow.close()
         if (shown)
           void debuggerForPage()
             .parkedViewport(PARKED)
@@ -408,6 +423,7 @@ export class ElectronGuestFactory implements GuestFactory {
       destroy() {
         ElectronGuestFactory.downloadHandlers.delete(contents)
         driver?.dispose()
+        pointerWindow.close()
         const win = window()
         if (win && attached) win.contentView.removeChildView(view)
         attached = false

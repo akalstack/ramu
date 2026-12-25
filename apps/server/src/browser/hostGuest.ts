@@ -11,6 +11,7 @@ import type {
   BrowserScreenshot,
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
+import type { PointerAim } from '@ramu/shared/agentPointer'
 import { BROWSER_INPUT_KEY } from '@ramu/shared/browserBridge'
 import type { ElectronCookie } from '@ramu/shared/browserImport'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
@@ -431,7 +432,7 @@ export class HostGuestFactory implements GuestFactory {
         await applyZoom()
         handlers.onChanged?.()
       },
-      act: async (action) => {
+      act: async (action, aimed) => {
         const result = await isolated<{
           ok: boolean
           reason?: string
@@ -439,8 +440,10 @@ export class HostGuestFactory implements GuestFactory {
           wheel?: { x: number; y: number; deltaX: number; deltaY: number }
           insertText?: string
           scroll?: PageSnapshot['scroll']
+          aim?: PointerAim
         }>('act', action)
         if (!result.ok) return result
+        if (result.aim) aimed?.(result.aim)
         const page = await ready
         if (result.insertText !== undefined) {
           await page.keyboard.insertText(result.insertText)

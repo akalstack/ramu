@@ -33,6 +33,7 @@ import type { BrowserTabInfo, BrowserViewport } from '@ramu/shared/types/browser
 import type { BrowserPickAnswer, BrowserPickResult, PickPoll, PickedElement } from '@ramu/shared/browserPick'
 import { BrowserUploads } from './browserUploads'
 import { BrowserDownloads, type GuestDownload } from './browserDownloads'
+import { agentPointer, PointerHold, type AgentPointer, type PointerAim } from '@ramu/shared/agentPointer'
 import { TEMPORARY_PROFILE_ID, resolveProfile, validProfileId } from '@ramu/shared/browser'
 
 // The integrated browser's tab manager. It owns tab identity, which profile each tab uses, navigation rules, limits and
@@ -64,7 +65,11 @@ export interface GuestPage {
   /** Zoom, appearance, a hard reload or clearing the cache, as the controlling person asks. */
   adjust?(change: BrowserTabAdjust): Promise<void>
   /** Clicks or types into an element of the last inspection. `ok: false` says why the page refused. */
-  act(action: PageAction): Promise<{
+  act(
+    action: PageAction,
+    /** Told where on the page the action is, before the page receives it. */
+    aimed?: (aim: PointerAim) => void,
+  ): Promise<{
     ok: boolean
     reason?: string
     points?: { x: number; y: number }[]
@@ -90,6 +95,8 @@ export interface GuestPage {
   diagnostics?(): BrowserDiagnostics
   dialog?(): BrowserDialog | null
   handleDialog?(id: string, accept: boolean, text?: string): Promise<void>
+  /** Shows the agent's pointer above a native page, which no picture of the page contains; `null` takes it away. */
+  point?(pointer: AgentPointer | null): void
   /** Places the page over this window rectangle (window coordinates); `hide` takes it off screen without closing it. */
   show(bounds: { x: number; y: number; width: number; height: number }): void
   hide(): void
@@ -190,6 +197,8 @@ interface Tab {
   profileId: string
   partition: string
   page: GuestPage
+  /** Where this run's agent last acted on the page, for people watching it. */
+  pointer: PointerHold
   lease: LeaseState
   crashed: boolean
   /** Identifies the last inspection; element references from an older one are refused. */
@@ -306,6 +315,7 @@ export class BrowserRuntime {
       controller: controller.kind === 'human' ? 'human' : controller.kind === 'agent' ? 'agent' : 'none',
       generation: tab.lease.generation,
       crashed: tab.crashed,
+      ...(tab.pointer.current ? { pointer: tab.pointer.current } : {}),
       inputReady: humanInputReady(tab.lease) && !tab.replacing && !tab.respondingDialog,
       paused: tab.lease.paused,
       ...(this.isFree(tab) ? { free: true } : {}),
@@ -392,6 +402,10 @@ export class BrowserRuntime {
       profileId,
       partition,
       page,
+      pointer: new PointerHold((pointer) => {
+        this.tabs.get(id)?.page.point?.(pointer)
+        this.changed()
+      }),
       lease,
       crashed: false,
       snapshot: 0,
@@ -474,6 +488,8 @@ export class BrowserRuntime {
       onDocumentChanged: () => {
         const current = this.tabs.get(id)
         if (current) {
+          // The agent acted on the page that was here before.
+          current.pointer.clear()
           this.invalidate(current)
           this.changed()
         }
@@ -490,6 +506,7 @@ export class BrowserRuntime {
         if (tab) {
           this.downloads?.revoke(id)
           tab.crashed = true
+          tab.pointer.clear()
           this.invalidate(tab)
           tab.page.setHumanInput(false)
           this.changed()
@@ -652,6 +669,7 @@ export class BrowserRuntime {
   private syncInput(tab: Tab) {
     const ready = !tab.crashed && !tab.replacing && !tab.respondingDialog && humanInputReady(tab.lease)
     const controller = tab.lease.controller
+    if (controller.kind !== 'agent' || tab.crashed) tab.pointer.clear()
     // A tab nobody drives takes this computer's own mouse and keyboard, and the first press makes it the person's.
     const free = this.isFree(tab)
     tab.page.setHumanInput(
@@ -823,6 +841,7 @@ export class BrowserRuntime {
   private destroy(tab: Tab) {
     if (tab.picking) tab.picking.cancelled = true
     this.endPickRequest(tab, { status: 'cancelled' })
+    tab.pointer.clear()
     this.downloads?.revoke(tab.id)
     this.uploads.closeTab(tab.id)
     try {
@@ -1152,7 +1171,16 @@ export class BrowserRuntime {
     if (temporaryObserve) tab.lease = observed(tab.lease, runId)
     try {
       return await this.agentAction(id, runId, generation, owner, async (page) => {
-        const result = await page.act(action)
+        let aimed = false
+        const result = await page.act(action, (aim) => {
+          aimed = true
+          const live = tab.lease.controller
+          if (live.kind === 'agent' && live.runId === runId) tab.pointer.show(agentPointer(aim))
+        })
+        // A key goes to what already has focus. Anything else without a place, such as scrolling the whole page, moves
+        // what was under the pointer.
+        if (action.kind === 'press') tab.pointer.keep()
+        else if (!aimed) tab.pointer.clear()
         return {
           ok: result.ok,
           ...(result.reason ? { reason: result.reason } : {}),
@@ -1572,6 +1600,7 @@ export class BrowserRuntime {
     return this.agentAction(id, runId, tab.lease.generation, owner, async (page) => {
       if (!page.emulate) throw new BrowserError('unavailable', 'Update Ramu on this computer to resize the page.')
       await page.emulate(viewport)
+      tab.pointer.clear()
       this.invalidate(tab)
       tab.viewport = viewport ? { width: viewport.width, height: viewport.height, mobile: viewport.mobile } : undefined
       this.changed()

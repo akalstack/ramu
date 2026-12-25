@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { AGENT_POINTER_MS } from '@ramu/shared/agentPointer'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BrowserProfiles } from '../src/main/browserProfiles'
 import { browserProfileMethod } from '../src/main/browserProfileMethods'
 import { executeBrowserBridge } from '../src/main/browserBridge'
@@ -78,7 +79,7 @@ describe('urls', () => {
             ? { kind, tabId: opened.tab.id, snapshot: snapshot.snapshot, ref: 1, toRef: 2 }
             : { kind, tabId: opened.tab.id, snapshot: snapshot.snapshot, ref: 1 },
       })
-      expect(created[0]!.page.act).toHaveBeenLastCalledWith(expect.objectContaining({ kind }))
+      expect(created[0]!.page.act).toHaveBeenLastCalledWith(expect.objectContaining({ kind }), expect.any(Function))
     }
     runtime.closeAll()
   })
@@ -1240,7 +1241,7 @@ it('clicks a point only on the run’s current screenshot, once, and never after
   await expect(runtime.actForAgent(tab.id, run.runId, user, click)).rejects.toMatchObject({ code: 'stale-snapshot' })
   await runtime.screenshotForAgent(tab.id, run.runId, user)
   await runtime.actForAgent(tab.id, run.runId, user, click)
-  expect(page.act).toHaveBeenLastCalledWith({ kind: 'click', x: 0.25, y: 0.25 })
+  expect(page.act).toHaveBeenLastCalledWith({ kind: 'click', x: 0.25, y: 0.25 }, expect.any(Function))
   await expect(runtime.actForAgent(tab.id, run.runId, user, click)).rejects.toMatchObject({ code: 'stale-snapshot' })
   await runtime.screenshotForAgent(tab.id, run.runId, user)
   await expect(runtime.actForAgent(tab.id, run.runId, user, { ...click, x: 200 })).rejects.toThrow(/outside/)
@@ -1248,4 +1249,49 @@ it('clicks a point only on the run’s current screenshot, once, and never after
   runtime.takeControl(tab.id, 'local')
   await expect(runtime.actForAgent(tab.id, run.runId, user, click)).rejects.toThrow()
   expect(page.act).toHaveBeenCalledTimes(1)
+})
+
+describe('the agent’s pointer', () => {
+  const aim = { x: 0.25, y: 0.5, press: true as const }
+  async function clicked() {
+    vi.useFakeTimers()
+    const all = setup()
+    const { tab } = await all.runtime.open(run, 'https://a.test')
+    const point = vi.fn()
+    const page = all.created[0]!.page as unknown as GuestPage
+    page.point = point
+    page.act = vi.fn(async (action, aimed) => {
+      if (action.kind !== 'scroll') aimed?.(aim)
+      return { ok: true }
+    })
+    const act = async (action: { kind: 'click'; ref: number } | { kind: 'scroll'; x: number; y: number }) => {
+      const { snapshot } = await all.runtime.inspectForAgent(tab.id, run.runId, run)
+      await all.runtime.actForAgent(tab.id, run.runId, run, { ...action, snapshot } as never)
+    }
+    await act({ kind: 'click', ref: 1 })
+    const pointer = () => all.runtime.list(run).find((entry) => entry.id === tab.id)?.pointer
+    return { ...all, tab, point, act, pointer }
+  }
+  afterEach(() => void vi.useRealTimers())
+
+  it('is where the action landed, for viewers and over a native page', async () => {
+    const { pointer, point, changed } = await clicked()
+    expect(pointer()).toMatchObject(aim)
+    expect(point).toHaveBeenLastCalledWith(expect.objectContaining(aim))
+    expect(changed).toHaveBeenCalled()
+  })
+
+  it.each<[string, (all: Awaited<ReturnType<typeof clicked>>) => unknown]>([
+    ['the person takes control', ({ runtime, tab }) => runtime.takeControl(tab.id, 'phone')],
+    ['the run ends', ({ runtime }) => runtime.endRun(run)],
+    ['the page changes', ({ created }) => created[0]!.handlers.onDocumentChanged?.()],
+    ['the page crashes', ({ created }) => created[0]!.handlers.onCrash()],
+    ['the whole page scrolls under it', ({ act }) => act({ kind: 'scroll', x: 0, y: 300 })],
+    ['the agent has not acted for a while', () => vi.advanceTimersByTimeAsync(AGENT_POINTER_MS)],
+  ])('goes away when %s', async (_when, happens) => {
+    const all = await clicked()
+    await happens(all)
+    expect(all.pointer()).toBeUndefined()
+    expect(all.point).toHaveBeenLastCalledWith(null)
+  })
 })

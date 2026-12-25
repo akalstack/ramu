@@ -1084,6 +1084,10 @@ export class TestDevices {
         // The person taps on the picture they see: live video when it plays, otherwise the screenshot.
         const scale = options?.byPerson && entry.viewerScale ? entry.viewerScale : entry.scale
         const at = (x: number, y: number) => point(x, y, scale)
+        // agent-device answers a tap or fill with the point it touched, in the device's own points.
+        const landed = ({ x, y }: { x?: unknown; y?: unknown }) => {
+          if (typeof x === 'number' && typeof y === 'number') options?.landed?.({ x: x * scale, y: y * scale })
+        }
         // The person's touches go straight to the device's input socket; an agent's go through agent-device.
         if (options?.byPerson && entry.points && entry.pointsHigh) {
           const handled = await this.personInput(entry, action, scale).then(
@@ -1096,10 +1100,13 @@ export class TestDevices {
           if (!action.ref && (action.x === undefined || action.y === undefined))
             throw new ComputerNotRun('Provide tap coordinates or an element ref.')
           const target = action.ref ? { ref: action.ref.replace(/^@/, '') } : at(action.x!, action.y!)
-          if (action.longPressMs) await entry.session.longpress(target, action.longPressMs)
-          else await entry.session.press(target)
+          landed(
+            action.longPressMs
+              ? await entry.session.longpress(target, action.longPressMs)
+              : await entry.session.press(target),
+          )
         } else if (action.kind === 'type') {
-          if (action.ref) await entry.session.fill(action.ref.replace(/^@/, ''), action.text)
+          if (action.ref) landed(await entry.session.fill(action.ref.replace(/^@/, ''), action.text))
           else await entry.session.type(action.text)
         } else if (action.kind === 'key') {
           const chord = (action.modifiers?.length ?? 0) > 0
