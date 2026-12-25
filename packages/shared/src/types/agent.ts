@@ -667,8 +667,8 @@ type AgentEventBody =
       taskId: string
       title: string
       afterTurn?: boolean
-      /** Ramu marked it done itself, once its report showed the work delivered. */
-      reason?: 'delivered'
+      /** Ramu marked it done itself, and why; absent when an agent did. */
+      reason?: import('../threadCleanup').DoneReason
     }
   /** A thread this one started waited for room on its host and has started by itself since. */
   | { kind: 'thread-room-started'; taskId: string; title: string }

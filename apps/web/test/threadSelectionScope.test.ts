@@ -1,6 +1,12 @@
-import { createElement } from 'react'
+import { createElement, memo } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { mountFake } from './fakeDom'
+
+const store = vi.hoisted(() => ({
+  tasks: [{ id: 'picked', status: 'idle', pinnedAt: null }],
+  changed: [] as string[],
+}))
 
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ viewOnly: false, canWrite: () => true }),
@@ -8,7 +14,13 @@ vi.mock('../src/composer/useHostWriteAccess', () => ({
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mini', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ tasks: [{ id: 'picked', status: 'idle', pinnedAt: null }] }),
+  useWorkspace: () => {
+    const { tasks } = store
+    return {
+      tasks,
+      changeThread: async (id: string) => void store.changed.push(`${id} of ${tasks.length}`),
+    }
+  },
 }))
 vi.mock('../src/sidebar/projects/threadUndo', () => ({ offerThreadUndo: vi.fn() }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
@@ -49,4 +61,26 @@ it('leaves selection to the inner list when the outer one is off', () => {
   expect(count(markup, 'role="toolbar"')).toBe(1)
   expect(markup.indexOf('plain')).toBeLessThan(markup.indexOf('role="toolbar"'))
   expect(count(markup, 'selectable')).toBe(1)
+})
+
+it('leaves the rows alone when the list is drawn again, and still acts on the threads as they are now', async () => {
+  let drawn = 0
+  let bulk: ReturnType<typeof useBulkActionsContext> = null
+  const SteadyRow = memo(function SteadyRow() {
+    drawn += 1
+    bulk = useBulkActionsContext()
+    return null
+  })
+  const list = () => createElement(ThreadSelectionScope, null, createElement(SteadyRow))
+  const dom = mountFake()
+  dom.render(list())
+  expect(drawn).toBe(1)
+  // Another thread started: the store is a new one, and the list around the rows is drawn again.
+  store.tasks = [...store.tasks, { id: 'other', status: 'running', pinnedAt: null }]
+  dom.render(list())
+  dom.render(list())
+  expect(drawn).toBe(1)
+  bulk!.pin([store.tasks[0] as never])
+  await vi.waitFor(() => expect(store.changed).toEqual(['picked of 2']))
+  dom.unmount()
 })

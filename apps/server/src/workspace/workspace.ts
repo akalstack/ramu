@@ -521,6 +521,16 @@ export class Workspace {
     return { cwd, additionalDirs, covers }
   }
 
+  /**
+   * Where a terminal opens in a context: where its agent works, except that a repository whose folder is gone is said
+   * so instead of standing in another of its folders.
+   */
+  terminalFolder(ctx: string): string {
+    const root =
+      isProjectCtx(ctx) && this.projectIdOf(ctx) !== NO_PROJECT && this.getProject(this.projectIdOf(ctx)).root
+    return root || this.agentScope(ctx).cwd
+  }
+
   /** The folder a project stands for: the one it was added from, else its first repository's. */
   projectFolder(project: Pick<Project, 'id' | 'root'>): string | null {
     return project.root ?? this.listRepositories(project.id)[0]?.root ?? null

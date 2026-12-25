@@ -2540,7 +2540,11 @@ describe('related threads', () => {
     expect(status.files).toEqual({ changed: ['migration.ts'], outsideScope: ['migration.ts'] })
     expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
     expect(ws.getTask(threadId).status).not.toBe('archived')
-    expect(doneCards).toEqual([{ id: 'caller', taskId: threadId, title: 'Write the migration', reason: 'delivered' }])
+    // The thread itself says why it closed, too, with its own Undo.
+    expect(doneCards).toEqual([
+      { id: 'caller', taskId: threadId, title: 'Write the migration', reason: 'delivered' },
+      { id: 'started-1', taskId: threadId, title: 'Write the migration', reason: 'delivered' },
+    ])
   })
 
   it('closes a thread that changed nothing once its report reaches the starting thread', async () => {
@@ -2560,7 +2564,10 @@ describe('related threads', () => {
     expect(submitted[0]!.text).toContain('nothing committed')
     const threadId = out.started[0].threadId as string
     expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
-    expect(doneCards).toEqual([{ id: 'caller', taskId: threadId, title: 'Explain the schema' }])
+    expect(doneCards).toEqual([
+      { id: 'caller', taskId: threadId, title: 'Explain the schema' },
+      { id: 'started-1', taskId: threadId, title: 'Explain the schema', reason: 'reported' },
+    ])
   })
 
   it('leaves a thread with committed work that was never pushed open after it reports', async () => {
@@ -3237,18 +3244,92 @@ describe('thread_done and thread_unarchive', () => {
 
     it('marks an idle thread done and tells whoever started it, without waking the thread', async () => {
       const started = await finished()
-      sessionGoals.set('started-1', { id: 'g', status: 'active', objective: 'Migrate', createdAt: 1 })
+      sessionGoals.set('started-1', { id: 'g', status: 'completed', objective: 'Migrate', createdAt: 1 })
       const before = submitted.length
       expect(await service.idleAfterMerge('started-1')).toBe(true)
       await service.doneAfterMerge('started-1', merged)
       expect(ws.getTask(started).doneAt).toBeTruthy()
-      expect(doneCards.at(-1)).toMatchObject({ taskId: started, reason: 'delivered' })
+      expect(doneCards.at(-1)).toMatchObject({ id: 'started-1', taskId: started, reason: 'pull-request' })
       await service.tick()
       await service.tick()
       expect(submitted.filter((entry) => entry.id === 'started-1')).toEqual([])
       const report = submitted.slice(before).find((entry) => entry.id === 'caller')
       expect(report?.text).toContain('Pull request #12')
       expect(report?.text).toContain('was merged into main')
+    })
+
+    it('leaves a thread open whose goal is not reached, also once the person clears that goal', async () => {
+      const started = await finished()
+      for (const status of ['active', 'paused', 'blocked']) {
+        sessionGoals.set('started-1', { id: 'g', status, objective: 'Migrate', createdAt: 1 })
+        expect(await service.idleAfterMerge('started-1')).toBe(false)
+        expect(await service.staysOpen(started)).toBe(true)
+      }
+      // The order of events in a thread that landed in Done by itself: its goal paused, its work handed on, the goal
+      // cleared, the thread opened. Nothing that looks at finished threads afterwards may close it.
+      service.keepOpen(started)
+      sessionGoals.delete('started-1')
+      ws.markOpened([started])
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      expect(await service.staysOpen(started)).toBe(true)
+      vi.useFakeTimers({ toFake: ['Date'] })
+      try {
+        for (let pass = 0; pass < 3; pass++) {
+          vi.setSystemTime(Date.now() + 120_000)
+          await service.tick()
+        }
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(ws.getTask(started).doneAt).toBeFalsy()
+      expect(doneCards).toEqual([])
+      // Something new to do ends that: once it is finished the thread closes as any other.
+      said('started-1', 2, 'user', 'Rename the column too.')
+      said('started-1', 3, 'text', 'Renamed.')
+      expect(await service.staysOpen(started)).toBe(false)
+    })
+
+    it('leaves a thread open that was reopened, or has messages waiting', async () => {
+      const started = await finished()
+      ws.setDone(started, true)
+      ws.setDone(started, false)
+      service.rejoin(started)
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      said('started-1', 2, 'user', 'Go on.')
+      said('started-1', 3, 'text', 'Done.')
+      expect(await service.idleAfterMerge('started-1')).toBe(true)
+      waiting.set('started-1', [{ id: 'm', text: 'And the docs' }] as never)
+      expect(await service.staysOpen(started)).toBe(true)
+    })
+
+    it('leaves a thread open that went on to a next branch after the merge', async () => {
+      await callerIn(api)
+      approvals.push(true)
+      const out = await tools('caller').call('thread_start', {
+        threads: [{ prompt: 'Write the migration', checkout: 'worktree' }],
+      })
+      const started = out.started[0].threadId as string
+      await service.tick()
+      sessions.get('started-1')!.state = 'idle'
+      said('started-1', 1, 'text', 'Migration written.')
+      const cwd = ws.listBindings(started)[0]!.cwd
+      const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+      const commit = (file: string) => {
+        writeFileSync(join(cwd, file), 'export {}\n')
+        git('add', file)
+        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', file)
+        return git('rev-parse', 'HEAD')
+      }
+      // Merged as one squashed commit: its own commit never reaches the main branch.
+      const head = commit('migration.ts')
+      expect(await service.staysOpen(started)).toBe(true)
+      service.mergedHeads = () => [head]
+      expect(await service.idleAfterMerge('started-1')).toBe(true)
+      writeFileSync(join(cwd, 'next.ts'), 'export {}\n')
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      git('checkout', '-q', '-b', 'next')
+      commit('next.ts')
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
     })
 
     it('leaves a thread with a queued message, a question or running work to be woken', async () => {

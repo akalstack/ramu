@@ -7,11 +7,11 @@ import { threadStatus } from './threadStatus'
 
 /**
  * Where a thread another thread started stands, for the starting thread's list of them: at work, asking the person,
- * waiting its turn, stopped without finishing, or done (finished, verified, delivered or marked done).
+ * waiting its turn, stopped without finishing, finished (verified and delivered included), or marked done.
  */
-export type StartedGroup = 'working' | 'needs-you' | 'waiting' | 'idle' | 'done'
+export type StartedGroup = 'working' | 'needs-you' | 'waiting' | 'idle' | 'finished' | 'done'
 
-const ORDER: Record<StartedGroup, number> = { working: 0, 'needs-you': 1, waiting: 2, idle: 3, done: 4 }
+const ORDER: Record<StartedGroup, number> = { working: 0, 'needs-you': 1, waiting: 2, idle: 3, finished: 4, done: 5 }
 
 type StartedTask = LifecycleTask &
   Pick<Task, 'id' | 'startedFrom' | 'createdAt' | 'step'> &
@@ -29,17 +29,17 @@ export function startedGroup(
     if (emphasis === 'ongoing') return 'working'
     if (emphasis === 'needs-you' || emphasis === 'failed') return 'needs-you'
     if (emphasis === 'held') return 'waiting'
-    if (status.kind === 'finished') return 'done'
+    if (status.kind === 'finished') return 'finished'
   }
   const lifecycle = threadLifecycle(task, goal, task.lifecycle)
   if (lifecycle.state === 'delivered' || lifecycle.state === 'verified' || lifecycle.outcome === 'finished')
-    return 'done'
+    return 'finished'
   return 'idle'
 }
 
 /**
  * The threads `parentTaskId` started on its own host that are not archived: those still going, at work first, then
- * those asking the person, waiting their turn or stopped, each in the order they were started; and those done, apart,
+ * those asking the person, waiting their turn, stopped or finished, each in the order they were started; and those marked done, apart,
  * so a list can fold them. `goalOf` reads each thread's goal the way the device holds it.
  */
 export function startedThreads<T extends StartedTask>(

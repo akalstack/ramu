@@ -105,9 +105,11 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
   })
   const chat = store.task(chatId)
   const { viewOnly } = useHostWriteAccess()
-  // Nothing is left to pause once every thread is done; a host that cannot pause says nothing about it.
+  // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
-    !viewOnly && chat?.paused !== undefined && (chat.paused || sections.some((section) => section.group !== 'done'))
+    !viewOnly &&
+    chat?.paused !== undefined &&
+    (chat.paused || sections.some(({ group }) => group !== 'done' && group !== 'finished'))
   return (
     <div role="group" aria-label={t('Threads')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <VirtualList
@@ -223,8 +225,7 @@ const ThreadLine = memo(function ThreadLine({
   open: (thread: PlacedThread<Task>) => void
 }) {
   const { host, task } = thread
-  const store = useWorkspaceOf(host)
-  const projects = store?.projects ?? NO_PROJECTS
+  const projects = useWorkspaceOf(host)?.projects ?? NO_PROJECTS
   const icon = threadProjectIcon(projects, task.projectId)
   const iconId = icon?.id
   const iconName = icon?.name
@@ -235,7 +236,7 @@ const ThreadLine = memo(function ThreadLine({
   const press = useCallback(() => open({ host, task }), [open, host, task])
   const chat = useMemo(() => ({ selected: false, open: press }), [press])
   return (
-    <HostScope host={host} store={store}>
+    <HostScope host={host}>
       <SteadyTaskRow
         task={task}
         wide

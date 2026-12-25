@@ -19,6 +19,8 @@ import { terminalFontSize } from '../runtime/terminalGesture'
 import * as Clipboard from 'expo-clipboard'
 import { parseRail } from '../runtime/terminalKeys'
 import { TerminalKeyPanel } from './TerminalKeyPanel'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { chatBoard } from '../runtime/chatBoards'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { TerminalDock } from './TerminalDock'
 import { TerminalTabs } from './TerminalTabs'
@@ -42,6 +44,14 @@ export interface TerminalTarget {
   title: string
   subtitle: string
   project: boolean
+  /** A project's own folder, or the thread's when it has no repository. */
+  conversation?: boolean
+}
+
+/** One heading of the sheet that chooses where a shell runs. */
+export interface TerminalTargetGroup {
+  title: string
+  targets: TerminalTarget[]
 }
 
 /**
@@ -607,31 +617,24 @@ export function TerminalScreen({
           keepKeyboard(keyboardBeforeSheet.current)
         }}
       >
-        {(['project', 'worktree', 'chat'] as const).map((kind) => {
-          const group = targets.filter((target) => target.kind === kind)
-          if (!group.length) return null
-          return (
-            <SheetGroup
-              key={kind}
-              title={say(kind === 'project' ? 'Repositories' : kind === 'worktree' ? 'Worktrees' : 'Threads')}
-            >
-              {group.map((target) => (
-                <SheetOption
-                  key={target.ctx}
-                  icon={kind === 'worktree' ? GitBranch : kind === 'chat' ? MessageCircle : FolderGit2}
-                  title={target.title}
-                  help={target.subtitle}
-                  selected={target.ctx === ctx}
-                  onPress={() => {
-                    setSessionsOpen(false)
-                    if (target.ctx !== ctx) switchTo(target)
-                    keepKeyboard(keyboardBeforeSheet.current)
-                  }}
-                />
-              ))}
-            </SheetGroup>
-          )
-        })}
+        {terminalTargetGroups(targets, initialCtx, repositoriesUsed(store, computerId, initialCtx)).map((group) => (
+          <SheetGroup key={group.title} title={say(group.title)}>
+            {group.targets.map((target) => (
+              <SheetOption
+                key={target.ctx}
+                icon={target.kind === 'worktree' ? GitBranch : target.kind === 'chat' ? MessageCircle : FolderGit2}
+                title={target.title}
+                help={target.subtitle}
+                selected={target.ctx === ctx}
+                onPress={() => {
+                  setSessionsOpen(false)
+                  if (target.ctx !== ctx) switchTo(target)
+                  keepKeyboard(keyboardBeforeSheet.current)
+                }}
+              />
+            ))}
+          </SheetGroup>
+        ))}
         <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
           {say('Shells keep running in their own workspace while you look at another.')}
         </T>
@@ -655,6 +658,45 @@ export function terminalCtx(chat: Pick<Chat, 'taskId' | 'projectId' | 'workspace
   if (chat.projectId === STANDALONE) return chat.taskId
   if (chat.workspaceId) return `worktree:${chat.workspaceId}`
   return `project:${chat.projectId.slice(chat.projectId.indexOf(':') + 1)}`
+}
+
+/** The repositories, as contexts, that the threads of the project behind `ctx` work in, the last worked in first. */
+export function repositoriesUsed(
+  store: Pick<ReturnType<typeof useStore>, 'chats'>,
+  computerId: string,
+  ctx: string,
+): string[] {
+  const project = store.chats.find((chat) => chat.computerId === computerId && chat.taskId === ctx)
+  if (!project || !isConversation(project)) return []
+  const threads = [...chatBoard(store.chats, project.id).threads].filter(
+    (thread) => thread.computerId === computerId && thread.projectId !== STANDALONE,
+  )
+  threads.sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  return [...new Set(threads.map((thread) => `project:${thread.projectId.slice(thread.projectId.indexOf(':') + 1)}`))]
+}
+
+/**
+ * The sheet's headings. Opened from a project, its own folder leads as the default and the repositories its threads
+ * work in come before the rest, as on the desktop.
+ */
+export function terminalTargetGroups(
+  targets: readonly TerminalTarget[],
+  openedFrom: string,
+  used: readonly string[],
+): TerminalTargetGroup[] {
+  const own = targets.filter((target) => target.conversation && target.ctx === openedFrom)
+  const rest = targets.filter((target) => !own.includes(target))
+  const rank = (target: TerminalTarget) => (used.includes(target.ctx) ? used.indexOf(target.ctx) : used.length)
+  return [
+    { title: 'This project', targets: own },
+    {
+      title: 'Repositories',
+      targets: rest.filter((target) => target.kind === 'project').sort((a, b) => rank(a) - rank(b)),
+    },
+    { title: 'Worktrees', targets: rest.filter((target) => target.kind === 'worktree') },
+    { title: 'Projects', targets: rest.filter((target) => target.conversation) },
+    { title: 'Threads', targets: rest.filter((target) => target.kind === 'chat' && !target.conversation) },
+  ].filter((group) => group.targets.length)
 }
 
 /** Every place a shell can run on this computer: each project's folders, each isolated worktree, each project-less chat. */
@@ -685,8 +727,9 @@ export function terminalTargets(store: ReturnType<typeof useStore>, computerId: 
             ctx,
             kind: 'chat',
             title: chat.title,
-            subtitle: say('Thread without a repository'),
+            subtitle: say(isConversation(chat) ? 'Project folder' : 'Thread without a repository'),
             project: false,
+            ...(isConversation(chat) ? { conversation: true } : {}),
           }
         : {
             computerId,
