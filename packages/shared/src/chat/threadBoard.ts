@@ -1,9 +1,7 @@
 // The Threads list beside a chat: which one group each thread is in, the same on the desktop and the phone.
 import type { Task } from '../types/workspace'
 import type { TaskPullRequest } from '../types/forge'
-import { parentThreadId } from '../workThreads'
 import { workGroup } from '../workGroups'
-import { isConversation } from './conversations'
 import { shownDone } from './threadDone'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
 
@@ -109,7 +107,7 @@ export function threadBoard<T extends ListedTask>(
 
 /** One part of a chat row's status: an English catalog key with its number, and whether it asks the person. */
 export interface ThreadBoardCount {
-  group: ThreadBoardGroup
+  group: 'working' | 'needs-you' | 'review'
   text: string
   values: Record<string, number>
 }
@@ -139,33 +137,4 @@ export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>
 export interface PlacedThread<T> {
   host: string
   task: T
-}
-
-type ChildTask = Pick<Task, 'id' | 'projectId' | 'channel' | 'startedFrom' | 'reportsTo' | 'startedElsewhere'>
-
-/**
- * The chat a thread belongs to, so that opening it goes beside that chat: the one it reports to or was started from,
- * through any threads between them and across linked hosts. Null for a chat itself and for a thread the person started.
- * `find` reads one host's thread by id; `startedOn` the thread whose agent started this one from another host.
- */
-export function chatOfThread<T extends ChildTask>(
-  thread: PlacedThread<T>,
-  find: (host: string, taskId: string) => T | undefined,
-  startedOn: (taskId: string) => PlacedThread<T> | undefined,
-): PlacedThread<T> | null {
-  if (isConversation(thread.task)) return null
-  const seen = new Set<string>()
-  let current: PlacedThread<T> | undefined = thread
-  while (current && !seen.has(`${current.host}:${current.task.id}`)) {
-    const { host, task }: PlacedThread<T> = current
-    seen.add(`${host}:${task.id}`)
-    const reports: T | undefined = task.reportsTo ? find(host, task.reportsTo) : undefined
-    if (reports && isConversation(reports)) return { host, task: reports }
-    const parentId = parentThreadId(task)
-    const parent: T | undefined = parentId ? find(host, parentId) : undefined
-    const above: PlacedThread<T> | undefined = parent ? { host, task: parent } : startedOn(task.id)
-    if (above && isConversation(above.task)) return above
-    current = above
-  }
-  return null
 }

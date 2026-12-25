@@ -18,7 +18,9 @@ import { t } from '../i18n'
 import { useComputers } from './computers'
 import { applyDestination, needsRefresh, routeSelection } from './selectionRoute'
 import { hasOfflineCopy, openWithoutCopy } from './offlineCopy'
-import { publishedStore, requestHostStore, subscribePublished } from './workspace'
+import { publishedStore, publishedTasks, requestHostStore, subscribePublished } from './workspace'
+import { setHostSwitch } from './hostOnScreen'
+import { chatWork } from '../work/chatWork'
 import { closeOverlays } from './navigateEvent'
 import { stableContext } from '../lib/stableContext'
 
@@ -101,6 +103,11 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
     setPending({ seq: ++sequence.current, host, destination, refreshed: false })
   }, [])
 
+  useEffect(() => {
+    setHostSwitch((host) => select(host, { kind: 'host' }))
+    return () => setHostSwitch(null)
+  }, [select])
+
   // A startup notification can precede the first host-list response. Retain its destination until routing is known.
   useEffect(() => {
     if (!computers || !early.current) return
@@ -130,7 +137,14 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
       return
     }
     setPending(null)
-    if (pending.host !== effectiveActiveHost) setActiveHost(pending.host)
+    const { destination } = pending
+    // A thread of a chat on another host opens beside that chat, whose host its store puts on screen instead.
+    const chat =
+      (destination.kind === 'task' && !destination.full) || destination.kind === 'alert'
+        ? chatWork(publishedTasks()).chatOf(pending.host, destination.taskId)
+        : null
+    if (pending.host !== effectiveActiveHost && (chat?.host ?? pending.host) === pending.host)
+      setActiveHost(pending.host)
     if (!applyDestination(store, pending.destination)) notifyError(t('Thread not found'))
   }, [pending, target, effectiveActiveHost])
 

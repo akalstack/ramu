@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { useRowSelect, useRowStoreReader } from '../../../workspace/workspace'
 import { asideShowing, openAside, toggleAside } from '../../../chat/asideTabs'
+import { conversationInUse } from '../../../lib/conversationInUse'
 import type { AsideTarget } from '../types'
 
 /**
@@ -27,14 +28,14 @@ export function useAsideTab({
   toggleRef.current = toggle
   useEffect(() => {
     const onPanel = (event: Event) => {
-      if (!root.current?.checkVisibility()) return
+      if (!conversationInUse(root.current)) return
       if ((event as CustomEvent<{ panel: string }>).detail.panel === 'aside') toggleRef.current()
     }
     // ⌘⇧A with no text selected opens an aside on the whole chat (a selection is handled by SelectionActions).
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.code !== 'KeyA' || event.defaultPrevented)
         return
-      if (!root.current?.checkVisibility() || document.getSelection()?.toString().trim()) return
+      if (!conversationInUse(root.current) || document.getSelection()?.toString().trim()) return
       event.preventDefault()
       toggleRef.current()
     }

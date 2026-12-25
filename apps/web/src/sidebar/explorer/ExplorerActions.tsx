@@ -29,28 +29,24 @@ function HeaderButton({
 }
 
 /** What the All files heading offers for the tree used last, through window events. */
-export function ExplorerActions({ readOnly = false }: { readOnly?: boolean }) {
+export function ExplorerActions() {
   useLanguage()
   return (
     <>
-      {!readOnly && (
-        <>
-          <HeaderButton
-            title={t('New file')}
-            label={t('New file')}
-            onClick={() => window.dispatchEvent(new CustomEvent('ramu:explorer-new', { detail: 'file' }))}
-          >
-            <FilePlus size={14} />
-          </HeaderButton>
-          <HeaderButton
-            title={t('New folder')}
-            label={t('New folder')}
-            onClick={() => window.dispatchEvent(new CustomEvent('ramu:explorer-new', { detail: 'dir' }))}
-          >
-            <FolderPlus size={14} />
-          </HeaderButton>
-        </>
-      )}
+      <HeaderButton
+        title={t('New file')}
+        label={t('New file')}
+        onClick={() => window.dispatchEvent(new CustomEvent('ramu:explorer-new', { detail: 'file' }))}
+      >
+        <FilePlus size={14} />
+      </HeaderButton>
+      <HeaderButton
+        title={t('New folder')}
+        label={t('New folder')}
+        onClick={() => window.dispatchEvent(new CustomEvent('ramu:explorer-new', { detail: 'dir' }))}
+      >
+        <FolderPlus size={14} />
+      </HeaderButton>
       <HeaderButton
         title={t('Refresh explorer')}
         label={t('Refresh explorer')}

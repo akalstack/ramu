@@ -21,14 +21,16 @@ import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
 
 /** Brings the question or approval the thread waits on into view, else the message box. */
-function focusAnswer() {
-  const request = document.querySelector<HTMLElement>('.task-pane [data-question-request], [data-question-request]')
+/** Moves to the request, or the message box, of the pane `from` stands in: a chat may have a thread open beside it. */
+function focusAnswer(from: Element) {
+  const pane = from.closest('.main-chat') ?? document
+  const request = pane.querySelector<HTMLElement>('[data-question-request]')
   if (request) {
     request.scrollIntoView({ block: 'nearest' })
     request.querySelector<HTMLElement>('button, input, textarea')?.focus()
     return
   }
-  document.querySelector<HTMLElement>('[data-composer-input]')?.focus()
+  pane.querySelector<HTMLElement>('[data-composer-input]')?.focus()
 }
 
 /**
@@ -56,16 +58,16 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
       .catch((error: unknown) => notifyError(errorText(error), label))
       .finally(() => setBusy(false))
   }
-  const act = (next: NextAction) => {
+  const act = (next: NextAction, from: Element) => {
     const label = t(NEXT_ACTION_LABELS[next])
-    if (next === 'answer') return focusAnswer()
+    if (next === 'answer') return focusAnswer(from)
     if (next === 'resume' || next === 'resume-queue' || next === 'continue') {
       const state = ws.taskUi[task.id]
       const view =
         state?.views.find((entry) => entry.id === state.activeAgentViewId) ??
         state?.views.filter((entry) => entry.kind === 'agent').at(-1)
       // Without its chat open there is no session to resume here; the message box resumes it with a reply.
-      if (view?.kind !== 'agent') return focusAnswer()
+      if (view?.kind !== 'agent') return focusAnswer(from)
       return run(label, () =>
         next === 'resume-queue'
           ? invoke('agent.resumeQueue', view.sessionId)
@@ -95,7 +97,7 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
           size="xs"
           variant={action === 'archive' ? 'ghost' : 'secondary'}
           disabled={busy}
-          onClick={() => act(action)}
+          onClick={(event) => act(action, event.currentTarget)}
         >
           {t(NEXT_ACTION_LABELS[action])}
         </Button>

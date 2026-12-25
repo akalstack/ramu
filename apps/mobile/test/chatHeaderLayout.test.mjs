@@ -9,22 +9,30 @@ const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.met
 test('the chat header line truncates instead of running into the actions', () => {
   const subtitle = screen.slice(screen.indexOf('subtitle={'), screen.indexOf('onTitlePress={'))
   for (const text of subtitle.matchAll(/<T\b[^>]*>/g)) assert.match(text[0], /flexShrink: 1/, text[0])
-  const glyph = screen.slice(screen.indexOf('const headerGlyph'), screen.indexOf('const headerChip'))
+  const glyph = screen.slice(screen.indexOf('const headerGlyph'), screen.indexOf('const identity = projectIdentity'))
   for (const text of glyph.matchAll(/<T\b[\s\S]*?>/g)) assert.match(text[0], /flexShrink: 1, minWidth: 0/, text[0])
 })
 
 test('a chat names its host with the online dot beside the host icon, not after the name', () => {
-  const chatLine = screen.slice(screen.indexOf('{headerChip ?? headerGlyph}'))
+  const chatLine = screen.slice(screen.indexOf('<ThreadsButton'))
   const icon = chatLine.indexOf('<Monitor')
   const dot = chatLine.indexOf('<ConnectionDot')
   const name = chatLine.indexOf('{hostName}')
   assert.ok(icon >= 0 && dot > icon && name > dot)
 })
 
-test('a chat running threads shows one chip in its header, which opens its threads', () => {
-  assert.match(screen, /\{headerChip \?\? headerGlyph\}/)
-  assert.match(screen, /<StartedChip[\s\S]*?setInfoFocus\('threads'\)/)
-  assert.match(screen, /focus=\{infoFocus\}/)
+test('a chat has one Threads button in its header, and the same list in its menu and its details', () => {
+  assert.equal(screen.match(/<ThreadsButton chat=\{chat\} onPress=\{openThreads\} \/>/g).length, 1)
+  assert.match(screen, /pathname: '\/chat\/\[id\]\/threads'/)
+  assert.match(screen, /label: tr\('Threads'\)[\s\S]{0,160}onPress: openThreads/)
+  assert.match(screen, /onThreads=\{openThreads\}/)
+})
+
+test('an open thread reaches its files, its changes and its pull requests by itself', () => {
+  assert.match(screen, /label: say_\('Browse files'\)/)
+  assert.match(screen, /title: tr\('Review changes'\)[\s\S]{0,120}run: openChanges/)
+  const actions = readFileSync(new URL('../src/components/ChatActions.tsx', import.meta.url), 'utf8')
+  assert.match(actions, /pathname: '\/chat\/\[id\]\/pull-requests'/)
 })
 
 const chrome = readFileSync(new URL('../src/components/Screen.tsx', import.meta.url), 'utf8')

@@ -1,0 +1,132 @@
+import type { MouseEvent, ReactNode } from 'react'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import type { Task } from '@ramu/shared/types'
+import { Button } from '@/components/desktop-button'
+import { ArrowLeft, ChevronDown, Maximize2, PanelRight } from '@/icons'
+import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { t, useLanguage } from '../i18n'
+import { Menu, useContextMenu, type MenuEntry } from '../Menu'
+import { useComputers } from './computers'
+import { useHost } from './HostProvider'
+import { useOpenThreadMenu } from './threadMenu'
+import { ThreadProgress } from './ThreadProgress'
+import { useThreadHeading } from './threadScreen'
+import { useWorkspace } from './workspace'
+
+/**
+ * An open thread's header with its menu on right-click: the same menu, from `useThreadMenu`, as the thread's row in the
+ * list, led by `first`.
+ */
+export function OpenThreadMenu({
+  task,
+  first = [],
+  render,
+}: {
+  task: Task
+  first?: MenuEntry[]
+  render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void, menu: () => MenuEntry[]) => ReactNode
+}) {
+  const menu = useOpenThreadMenu(task)
+  // The same menu as the thread's row, under one quiet line of what the thread runs on while the summary has no room.
+  const heading = useThreadHeading(task.id)
+  const entries = () => [...(heading ? [{ key: 'about', heading }] : []), ...first, ...menu.entries()]
+  const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), entries)
+  return (
+    <>
+      {render(contextMenu.onContextMenu, entries)}
+      {contextMenu.menu}
+      {menu.dialogs}
+    </>
+  )
+}
+
+/** The open thread's name, which opens its menu. */
+export function ThreadTitleMenu({ task, menu }: { task: Task; menu: () => MenuEntry[] }) {
+  return (
+    <Menu
+      label={task.title}
+      align="start"
+      items={menu}
+      className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [-webkit-app-region:no-drag]"
+      icon={
+        <>
+          <span className="min-w-0 truncate">{task.title}</span>
+          <ChevronDown size={14} className="flex-none" aria-hidden="true" />
+        </>
+      }
+    />
+  )
+}
+
+/** What the header of a thread open beside its chat does outside that thread. */
+export interface BesideActions {
+  /** Back to the chat's list of threads. */
+  back: () => void
+  /** Gives the thread the whole window. */
+  full: () => void
+}
+
+/** The title bar of a thread open beside its chat. */
+export function BesideHeader({ taskId, actions }: { taskId: string; actions: BesideActions }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { viewOnly } = useHostWriteAccess()
+  const { id: host } = useHost()
+  const computers = useComputers()?.computers ?? []
+  const task = ws.task(taskId)
+  const panel = ws.workspaceVisible(taskId)
+  const icon =
+    'ghost flex-none justify-center border-transparent bg-transparent p-0 text-muted-foreground size-(--action-size) hover:bg-hover hover:text-foreground'
+  const back = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className={icon}
+      aria-label={t('Back to threads')}
+      title={t('Back to threads')}
+      onClick={actions.back}
+    >
+      <ArrowLeft size={16} />
+    </Button>
+  )
+  if (!task) return <div className="relative flex h-(--pane-bar-h) items-center px-2">{back}</div>
+  // The panel's own bar names no host, and a thread of a linked one runs somewhere else than the chat beside it.
+  const place =
+    computers.length > 1 ? computers.find((computer) => computer.id === host && !computer.local)?.name : null
+  return (
+    <OpenThreadMenu
+      task={task}
+      render={(onContextMenu, menu) => (
+        <div className="relative flex h-(--pane-bar-h) min-w-0 items-center gap-1 px-2" onContextMenu={onContextMenu}>
+          {back}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <ThreadTitleMenu task={task} menu={menu} />
+            {place && <span className="min-w-0 max-w-32 flex-none truncate text-caption text-(--text-3)">{place}</span>}
+          </div>
+          <ThreadProgress task={task} readOnly={viewOnly} />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={icon}
+            aria-label={t("Show the thread's files and changes")}
+            aria-expanded={panel}
+            title={t("Show the thread's files and changes")}
+            onClick={() => ws.toggleRightPanel(taskId)}
+          >
+            <PanelRight size={16} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={icon}
+            aria-label={t('Open full size')}
+            title={t('Open full size')}
+            onClick={actions.full}
+          >
+            <Maximize2 size={16} />
+          </Button>
+        </div>
+      )}
+    />
+  )
+}

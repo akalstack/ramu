@@ -1,26 +1,37 @@
 import { expect, it } from 'vitest'
-import { keepPanes, KEPT_PANES } from '../src/workspace/keptPanes'
+import { keepPanes, KEPT_PANES, type KeptPane } from '../src/workspace/keptPanes'
 
 const nothing = () => false
-const visit = (names: string[], holds: (name: string) => boolean = nothing) =>
-  names.reduce<readonly string[]>((kept, name) => keepPanes(kept, name, holds), [])
+const pane = (key: string, beside = false): KeptPane => ({ key, host: 'local', taskId: key, beside })
+const visit = (names: string[], holds: (pane: KeptPane) => boolean = nothing) =>
+  names.reduce<readonly KeptPane[]>((kept, name) => keepPanes(kept, [pane(name)], holds), [])
+const keys = (panes: readonly KeptPane[]) => panes.map((entry) => entry.key)
 const many = Array.from({ length: 40 }, (_, n) => `thread-${n}`)
 
 it('keeps only the panes shown last, however many threads were opened', () => {
   const kept = visit(many)
   expect(kept).toHaveLength(KEPT_PANES)
-  expect(kept[0]).toBe('thread-39')
+  expect(kept[0]!.key).toBe('thread-39')
   expect(visit([...many, 'thread-35'])).toHaveLength(KEPT_PANES)
 })
 
 it('keeps a pane with unsaved edits until they are saved', () => {
-  const kept = visit(many, (name) => name === 'thread-0')
-  expect(kept).toContain('thread-0')
+  const kept = visit(many, (entry) => entry.key === 'thread-0')
+  expect(keys(kept)).toContain('thread-0')
   expect(kept).toHaveLength(KEPT_PANES + 1)
-  expect(keepPanes(kept, 'next', nothing)).not.toContain('thread-0')
+  expect(keys(keepPanes(kept, [pane('next')], nothing))).not.toContain('thread-0')
 })
 
 it('changes nothing while the same pane stays on screen', () => {
   const kept = visit(['a', 'b'])
-  expect(keepPanes(kept, 'b', nothing)).toBe(kept)
+  expect(keepPanes(kept, [pane('b')], nothing)).toBe(kept)
+})
+
+it('keeps a chat and the thread open beside it, and moves that thread rather than adding it again', () => {
+  const kept = keepPanes(visit(['a', 'b']), [pane('chat'), pane('b', true)], nothing)
+  expect(keys(kept)).toEqual(['chat', 'b', 'a'])
+  expect(keepPanes(kept, [pane('chat'), pane('b', true)], nothing)).toBe(kept)
+  const full = keepPanes(kept, [pane('b')], nothing)
+  expect(keys(full)).toEqual(['b', 'chat', 'a'])
+  expect(full[0]!.beside).toBe(false)
 })

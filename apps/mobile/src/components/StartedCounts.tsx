@@ -1,20 +1,15 @@
-import {
-  startedChip,
-  startedCounts,
-  startedSplit,
-  startedThreads,
-  type StartedCounts,
-} from '@ramu/shared/chat/startedThreads'
+import type { ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { threadSummary } from '@ramu/shared/chat/threadSummary'
 import { useMemo } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable } from 'react-native'
 import { useSay } from '../i18n'
-import { startedSummary } from '../runtime/startedSummary'
-import { useStoreFields, useStoreValue } from '../runtime/store'
+import { chatBoard, threadsButton } from '../runtime/chatBoards'
+import type { SummaryPart } from '../runtime/startedSummary'
+import { useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { font, ROW_FONT_LIMIT } from '../theme'
-import { StatusGlyph } from './StatusGlyph'
-import { T } from './ui'
+import { font, radius, ROW_FONT_LIMIT, space, useTheme } from '../theme'
+import { BAR_TEXT_CAP } from './Screen'
+import { CountBadge, T } from './ui'
 
 /**
  * The threads `chat` leads on its host, as the desktop's summary lists them, read from the live list the phone keeps:
@@ -39,30 +34,17 @@ export function useLedThreads(chat: Chat) {
   }, [chats, computerId, taskId])
 }
 
-const NONE: StartedCounts = { working: 0, waiting: 0, needsYou: 0 }
-
 /**
- * How many of them work, wait and need the person, redrawn only when a count changes. Off (all zero, nothing read) for
- * a thread that is not a chat, so a list of rows does not group every thread on each change.
+ * What a chat says of its threads, "2 working · 1 needs you", drawn again only when those words change: a list of rows
+ * never redraws for a thread that writes. Empty for a thread, and while none is at work, asks or waits for a review.
  */
-export function useStartedCounts(chat: Chat | undefined, enabled = true): StartedCounts {
-  return useStoreFields((store) =>
-    chat && enabled
-      ? startedCounts(
-          startedThreads(
-            chat.taskId,
-            store.chats.filter((other) => other.computerId === chat.computerId),
-            (other) => other.goal ?? other.goalState,
-          ).open,
-        )
-      : NONE,
-  )
+export function useChatThreadsStatus(chat: Chat): readonly ThreadBoardCount[] {
+  return useStoreValue((store) => chatBoard(store.chats, chat.id).status)
 }
 
-/** The full split, "2 working · 6 waiting · 1 needs you", with needs you in its colour. Nothing when none is open. */
-export function StartedSplit({ counts, size = font.caption }: { counts: StartedCounts; size?: number }) {
+/** Counts parted by dots, with needs you in its colour. Nothing when there is nothing to count. */
+export function SummaryLine({ parts, size = font.caption }: { parts: readonly SummaryPart[]; size?: number }) {
   const say = useSay()
-  const parts = startedSummary(counts)
   if (!parts.length) return null
   return (
     <T size={size} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }} maxFontSizeMultiplier={ROW_FONT_LIMIT}>
@@ -76,39 +58,53 @@ export function StartedSplit({ counts, size = font.caption }: { counts: StartedC
 }
 
 /**
- * The one chip a narrow header shows: the most urgent count (needs you, then working, then waiting) and how many the
- * rest hold, "2 working +6". It keeps its own width and never takes the title's; tapping it opens the threads.
+ * The way from an open chat to its threads, in the line under its title: how many are not done, or, while some need the
+ * person, the amber count of those alone. Absent for a chat without threads. It keeps its own width and never takes the
+ * title's.
  */
-export function StartedChip({ counts, onPress }: { counts: StartedCounts; onPress?: () => void }) {
+export function ThreadsButton({ chat, onPress }: { chat: Chat; onPress: () => void }) {
   const say = useSay()
-  const chip = startedChip(counts)
-  if (!chip) return null
-  const { part, more } = chip
-  const label = `${say(part.text, part.values)}${more ? ` +${more}` : ''}`
+  const { c } = useTheme()
+  const board = useStoreValue((store) => chatBoard(store.chats, chat.id))
+  const counts = threadsButton(board)
+  if (!counts) return null
+  const status = board.status.map((part) => say(part.text, part.values))
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={startedSplit(counts)
-        .map((entry) => say(entry.text, entry.values))
-        .join(' · ')}
+      accessibilityLabel={[say('Threads'), ...(status.length ? status : [say('{0} open', { 0: counts.open })])].join(
+        ', ',
+      )}
       onPress={onPress}
-      hitSlop={6}
-      style={{ flexShrink: 0 }}
+      // The line is short, so the finger's room reaches past it.
+      hitSlop={{ top: 8, bottom: 14, left: 10, right: 10 }}
+      style={({ pressed }) => ({
+        flexShrink: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        minHeight: 20,
+        paddingLeft: space.s,
+        paddingRight: counts.needsYou ? 1 : space.s,
+        borderRadius: radius.full,
+        backgroundColor: pressed ? c.pressed : c.fill,
+      })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        {part.kind === 'waiting' ? null : (
-          <StatusGlyph status={part.kind === 'needs-you' ? 'needs-you' : 'running'} size={10} label={null} />
-        )}
+      <T size={font.caption} weight="500" numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_CAP}>
+        {say('Threads')}
+      </T>
+      {counts.needsYou ? (
+        <CountBadge count={counts.needsYou} />
+      ) : counts.open ? (
         <T
           size={font.caption}
-          tone={part.kind === 'needs-you' ? 'need' : part.kind === 'working' ? 'accent' : 'text2'}
-          weight={part.kind === 'needs-you' ? '600' : undefined}
-          numberOfLines={1}
-          maxFontSizeMultiplier={ROW_FONT_LIMIT}
+          tone="text2"
+          maxFontSizeMultiplier={BAR_TEXT_CAP}
+          style={{ fontVariant: ['tabular-nums'] }}
         >
-          {label}
+          {String(counts.open)}
         </T>
-      </View>
+      ) : null}
     </Pressable>
   )
 }

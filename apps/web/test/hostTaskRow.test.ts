@@ -283,12 +283,11 @@ it('keeps every icon in one group at the right edge: under the time on two-line 
   expect(line.indexOf('time</span>')).toBeLessThan(line.indexOf('task-trailing'))
 })
 
-it('shows the provider mark in one place on a chat, a thread and a thread under a chat: right before the buttons', () => {
+it('shows the provider mark in one place on a chat and a thread: right before the buttons', () => {
   const chat = { selected: false, open: vi.fn() }
   for (const props of [
-    { inChats: true, summary: [{ kind: 'working' as const, text: '{0} working', values: { 0: 1 } }] },
+    { inChats: true, summary: [{ group: 'working' as const, text: '{0} working', values: { 0: 1 } }] },
     { projectName: 'Shop' },
-    { underChat: true, depth: 1 },
   ]) {
     const html = renderToStaticMarkup(TaskRow({ task, wide: true, chat, ...props }))
     expect(html.match(/agent-icon/g)).toHaveLength(1)
@@ -406,16 +405,14 @@ it('says on a chat’s row how its threads stand, each count in its colour, with
       wide: true,
       inChats: true,
       summary: [
-        { kind: 'working', text: '{0} working', values: { 0: 4 } },
-        { kind: 'needs-you', text: '1 needs you', values: {} },
+        { group: 'working', text: '{0} working', values: { 0: 4 } },
+        { group: 'needs-you', text: '1 needs you', values: {} },
       ],
-      subthreads: { count: 5, open: true, onToggle: () => {} },
     }),
   )
   expect(html).toMatch(
     /task-place.*mac-mini.*task-summary.*text-\(--run\)[^>]*>\{0\} working<.*·.*text-need[^>]*>1 needs you</,
   )
-  expect(html).not.toContain('threads it started')
 })
 
 it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {
@@ -596,11 +593,7 @@ it('leaves threads a row waits on to its mark while they work, and names one tha
   expect(failed).toMatch(/task-state-word[^"]*text-bad[^>]*>.*Tests failed</)
 })
 
-it('shows that a one-line row under a chat is pinned, and offers to pin a chat by that name', () => {
-  const under = renderToStaticMarkup(
-    TaskRow({ task: { ...task, pinnedAt: 1 }, projectName: 'ramu', wide: true, underChat: true }),
-  )
-  expect(under).toContain('aria-label="Pinned"')
+it('offers to pin a chat by that name', () => {
   const chat = renderToStaticMarkup(
     TaskRow({
       task: { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } },
@@ -649,7 +642,6 @@ it('draws a thread marked done as done, whatever it was waiting for when marked'
 
 it.each([
   ['a two-line row', { wide: true }],
-  ['a thread under a chat', { compact: true }],
   ['a plain row', {}],
 ])('edits the name of %s in its own line: same height, no buttons, time or provider', (_name, kind) => {
   const shown = { task: { ...task, branch: 'main' }, projectName: 'ramu', ...kind }
@@ -683,33 +675,10 @@ it('carries no button beside its status, whatever the thread waits for: the row 
   const queued = { ...task, hold: { kind: 'room', next: false } } as unknown as Task
   const paused = { ...task, goalState: { status: 'paused', sessionId: 's' } } as unknown as Task
   for (const own of [asking, queued, paused]) {
-    const html = renderToStaticMarkup(
-      TaskRow({ task: own, wide: true, subthreads: { count: 3, open: true, onToggle: vi.fn() } }),
-    )
+    const html = renderToStaticMarkup(TaskRow({ task: own, wide: true }))
     const labels = [...html.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
     expect(labels).toEqual(['Thread actions', 'Pin thread', 'Mark thread done'])
   }
-})
-
-it('folds the threads under it from its menu, and says on the row whether they show', () => {
-  const onToggle = vi.fn()
-  const draw = (open: boolean) =>
-    elements(TaskRow({ task, wide: true, subthreads: { count: 3, open, onToggle } })).find(
-      (node) => node.props.role === 'button',
-    )!
-  expect(draw(true).props['aria-expanded']).toBe(true)
-  expect(state.menu.find((entry) => entry.key === 'toggle-started')).toBeDefined()
-  expect(draw(false).props['aria-expanded']).toBe(false)
-  state.menu.find((entry) => entry.key === 'toggle-started')!.onSelect!()
-  expect(onToggle).toHaveBeenCalledOnce()
-})
-
-it('still folds them while its host cannot be reached, with nothing that needs the host', () => {
-  state.host = { id: 'remote', status: 'offline' }
-  const tree = TaskRow({ task, subthreads: { count: 3, open: true, onToggle: vi.fn() } })
-  expect(state.menu.map((entry) => entry.key)).toEqual(['toggle-started'])
-  expect(elements(tree).find((node) => node.props['aria-label'] === 'Thread actions')!.props.disabled).toBe(false)
-  expect(elements(tree).find((node) => node.props.role === 'button')!.props.onContextMenu).toBe(state.contextMenu)
 })
 
 it('lets go of the focus after a mouse click, and keeps it after a key press', () => {
@@ -719,4 +688,22 @@ it('lets go of the focus after a mouse click, and keeps it after a key press', (
   expect(blur).not.toHaveBeenCalled()
   click(1)
   expect(blur).toHaveBeenCalledOnce()
+})
+
+it('names the host of a thread in its chat’s list only when it runs elsewhere, and not that the chat started it', () => {
+  state.computers = {
+    computers: [
+      { id: 'b', name: 'This host', local: true },
+      { id: state.host.id, name: 'mac-mini' },
+    ],
+  } as typeof state.computers
+  const started = { ...task, startedFrom: { groupId: 'g', taskId: 'chat', title: 'Plan' } } as Task
+  const draw = (ofChat?: 'here' | 'elsewhere') =>
+    TaskRow({ task: started, projectName: 'ramu', wide: true, hideHost: true, ofChat })
+  expect(renderToStaticMarkup(draw('elsewhere'))).toContain('mac-mini')
+  expect(renderToStaticMarkup(draw('here'))).not.toContain('mac-mini')
+  const marked = (ofChat?: 'here') =>
+    elements(TaskRow({ task: started, projectName: 'ramu', ofChat })).some((node) => node.type === GitFork)
+  expect(marked('here')).toBe(false)
+  expect(marked()).toBe(true)
 })

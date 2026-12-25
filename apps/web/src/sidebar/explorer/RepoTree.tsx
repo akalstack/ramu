@@ -38,7 +38,6 @@ import { NewEntryField } from './NewEntryField'
 export function RepoTree({
   taskId,
   viewTaskId = taskId,
-  readOnly = false,
   terminalTitle,
   binding,
   primary,
@@ -48,7 +47,6 @@ export function RepoTree({
   taskId: string
   /** Where opened file and terminal tabs live (differs from `taskId` when browsing from a chat's picker). */
   viewTaskId?: string
-  readOnly?: boolean
   terminalTitle?: string
   binding: RepositoryBinding
   primary: boolean
@@ -64,7 +62,6 @@ export function RepoTree({
       repoId: binding.repoId,
       path,
       ...(borrowed ? { taskId } : {}),
-      ...(readOnly ? { readOnly: true } : {}),
       ...(preview !== undefined ? { preview } : {}),
     })
   useLanguage()
@@ -205,7 +202,6 @@ export function RepoTree({
     return files.length ? { kind: 'system', paths: files } : null
   }
   const paste = async (dir: string) => {
-    if (readOnly) return
     const source = pasteSource(await readSystemFiles())
     if (!source) return
     const moved = await placeInto(dir, source)
@@ -368,7 +364,7 @@ export function RepoTree({
     }
   }
   const acceptsDrop = (event: DragEvent) =>
-    !busy && !readOnly && (!!explorerClipboard.dragging || event.dataTransfer.types.includes('Files'))
+    !busy && (!!explorerClipboard.dragging || event.dataTransfer.types.includes('Files'))
   const dragOver = (event: DragEvent, dir: string) => {
     if (!acceptsDrop(event)) return
     event.preventDefault()
@@ -440,7 +436,7 @@ export function RepoTree({
       setClip(picked, false)
     } else if (mod && key === 'x' && picked.length) {
       event.preventDefault()
-      setClip(picked, !readOnly)
+      setClip(picked, true)
     } else if (mod && key === 'v') {
       event.preventDefault()
       const entry = pickedEntries[0]
@@ -485,7 +481,6 @@ export function RepoTree({
   // "New file" and "New folder" in the panel header go to the tree used last, inside the selected folder.
   useEffect(() => {
     const create = (event: Event) => {
-      if (readOnly) return
       if (shared.lastRepo ? shared.lastRepo !== binding.repoId : !primary) return
       const entry = pickedEntries[0]
       begin({
@@ -505,7 +500,6 @@ export function RepoTree({
     }
   }
   const begin = (next: NonNullable<typeof action>) => {
-    if (readOnly) return
     setError(null)
     setName(next.type === 'rename' ? next.entry.name : '')
     setAction(next)
@@ -523,7 +517,6 @@ export function RepoTree({
       ws,
       taskId,
       viewTaskId,
-      readOnly,
       terminalTitle,
       binding,
       target,

@@ -391,9 +391,6 @@
   "src/components/ToolSuggestionCard.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
-  "src/components/TouchedProjects.tsx": [
-    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
-  ],
   "src/components/Transcript.tsx": [
     "Refs: Cannot access refs during render",
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled",

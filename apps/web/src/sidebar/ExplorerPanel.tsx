@@ -13,14 +13,12 @@ import { useHost } from '../workspace/HostProvider'
 export function ExplorerPanel({
   targetTaskId,
   viewTaskId,
-  readOnly = false,
   terminalTitle,
 }: {
   /** Whose files to list (differs from the active chat when its picker chooses a project or worktree). */
   targetTaskId?: string
   /** Where opened file and terminal tabs live (the active chat when browsing another checkout). */
   viewTaskId?: string
-  readOnly?: boolean
   terminalTitle?: string
 } = {}) {
   useLanguage()
@@ -58,7 +56,6 @@ export function ExplorerPanel({
                 key={`${ws.workspaceOf(taskId)}:${b.repoId}`}
                 taskId={taskId}
                 viewTaskId={openTaskId ?? taskId}
-                readOnly={readOnly}
                 terminalTitle={terminalTitle}
                 binding={b}
                 primary={index === 0}

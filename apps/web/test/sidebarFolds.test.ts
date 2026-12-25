@@ -208,24 +208,19 @@ it('does not open a group a thread on screen moves into', () => {
   expect(text()).not.toContain('<open>')
 })
 
-it('waits for a thread its host has not listed yet, then opens every fold above it, a folded chat and section too', () => {
-  const chat = thread('chat', {
-    projectId: NO_PROJECT,
-    channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true },
-    title: 'chat',
-  })
-  const own = (id: string) => done(id, { reportsTo: 'chat' })
-  state.tasks = [chat, own('c1'), own('c2')]
+it('waits for a chat its host has not listed yet, then opens the folded section it is in', () => {
+  const chat = (id: string) =>
+    thread(id, { projectId: NO_PROJECT, channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } })
+  state.tasks = [chat('first')]
   state.kept.set('ramu.chats-folded', '1')
-  state.kept.set('ramu.chat-threads-folded:local:chat', '1')
   start()
-  goTo('c3')
-  expect(text()).not.toContain('<chat>')
-  show([chat, own('c1'), own('c2'), own('c3')])
-  expect(text()).toContain('<chat>[Hide done]<c1><c2><c3>')
-  // Folded again, the section says where the thread is and stays so.
+  goTo('second')
+  expect(text()).not.toContain('<second>')
+  show([chat('first'), chat('second')])
+  expect(text()).toContain('<first><second>')
+  // Folded again, the section says where the chat is and stays so.
   press('Chats')
-  show([chat, own('c1'), own('c2'), own('c3'), own('c4')])
+  show([chat('first'), chat('second'), chat('third')])
   expect(text()).toContain('[Chats*]')
-  expect(text()).not.toContain('<chat>')
+  expect(text()).not.toContain('<second>')
 })

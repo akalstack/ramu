@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { useHostRuntime, useRowStoreReader } from '../../../workspace/workspace'
 import { openAgentsTab, openCommandTab, toggleAgentsTab } from '../../../chat/agentTabs'
+import { conversationInUse } from '../../../lib/conversationInUse'
 import { useHandler } from '../../../lib/steadyProps'
 
 /**
@@ -41,7 +42,7 @@ export function useAgentsTab({
   openRef.current = open
   useEffect(() => {
     const onPanel = (event: Event) => {
-      if (!root.current?.checkVisibility()) return
+      if (!conversationInUse(root.current)) return
       if ((event as CustomEvent<{ panel: string }>).detail.panel === 'agents') toggleRef.current()
     }
     const openHelper = () => {

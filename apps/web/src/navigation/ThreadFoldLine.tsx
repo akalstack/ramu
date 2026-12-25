@@ -3,16 +3,14 @@ import { cn } from 'cn'
 import { foldText, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
 import { Button } from '@/components/desktop-button'
 import { formatCount, t, useLanguage } from '../i18n'
-import { CHAT_THREAD_PADDING } from '../sidebar/projects/constants'
 import { releasePointerFocus } from '../lib/pointerFocus'
 import { useFoldRows } from './RowGlide'
 
 /** Where the text of a list's rows starts, which its line lines up with. */
 const TITLE_AT = {
   threads: 8,
-  chats: CHAT_THREAD_PADDING,
-  // Past the 14px state column that leads each row, and its gap.
-  underChat: CHAT_THREAD_PADDING + 20,
+  // Past the chat's mark, which leads each row.
+  chats: 36,
 }
 
 type Place = keyof typeof TITLE_AT
@@ -29,17 +27,11 @@ const SIDE = 9
 export function ThreadFoldLine({
   fold,
   place,
-  label,
-  lifted = false,
   onMore,
   onDone,
 }: {
   fold: ThreadsFold | null
   place: Place
-  /** Whose rows they are, where the list around it has no name of its own. */
-  label?: string
-  /** Keeps clear of the Chats list's own line, which holds the same edge. */
-  lifted?: boolean
   onMore: () => void
   onDone?: () => void
 }) {
@@ -62,12 +54,11 @@ export function ThreadFoldLine({
     <div
       ref={line}
       role="group"
-      aria-label={label}
       className={cn(
         'fold-line flex h-6 min-w-0 flex-none items-center',
         (more?.open || done?.open) && 'sticky z-5 bg-(--sidebar)',
         // The Chats list's line has other chats' groups after it, so it holds only the lower edge.
-        (more?.open || done?.open) && (lifted ? 'bottom-6' : 'bottom-0'),
+        (more?.open || done?.open) && 'bottom-0',
         (more?.open || done?.open) && place !== 'chats' && 'top-0',
       )}
       style={{ paddingLeft: TITLE_AT[place] - SIDE }}

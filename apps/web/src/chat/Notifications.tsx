@@ -8,6 +8,7 @@ import { ramu, invokerFor } from '../ipc'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useHost } from '../workspace/HostProvider'
+import { useShownBeside } from '../workspace/besideThreads'
 import { TOAST_MS, useStatusPanelReach } from './notificationCenter'
 import { shownNotices, type NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { routineReminder } from '@ramu/shared/reminders'
@@ -43,9 +44,13 @@ export function Notifications() {
   const { id: hostId, invoke } = useHost()
   const { on } = useHostRuntime()
   const clearBottom = useStatusPanelReach()
-  const watching = useRef<(taskId: string, sessionId: string) => boolean>(() => false)
-  watching.current = (taskId, sessionId) => {
-    if (ws.ui.activeTaskId !== taskId || ws.composing || !showsThread(ws.ui, false)) return false
+  // A thread open beside its chat is on screen as much as the chat, and may run on another host.
+  const beside = useShownBeside()
+  const watching = useRef<(taskId: string, sessionId: string, host?: string) => boolean>(() => false)
+  watching.current = (taskId, sessionId, host = hostId) => {
+    const isBeside = beside?.host === host && beside.taskId === taskId
+    if (host !== hostId) return isBeside
+    if (!isBeside && (ws.ui.activeTaskId !== taskId || ws.composing || !showsThread(ws.ui, false))) return false
     const state = ws.taskUi[taskId]
     const active = state?.views.find((view) => view.id === state.activeViewId)
     if (active?.kind === 'agent') return active.sessionId === sessionId
@@ -155,15 +160,17 @@ export function Notifications() {
         notify.close(entry.id)
         dismissHost(entry.id)
       }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar] by design; the values it reads beyond these are current as of that run
-  }, [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, beside] by design; the values it reads beyond these are current as of that run
+  }, [ws.ui.activeTaskId, ws.taskUi, ws.composing, ws.ui.sidebar, beside])
   // The window tells the desktop what the person is reading, so no system notification arrives about it while it shows,
   // even with another app in front; a hidden window shows nothing.
   const threadOnScreen = ws.ui.activeTaskId && !ws.composing && showsThread(ws.ui, false) ? ws.ui.activeTaskId : null
   useEffect(() => {
     const tell = () =>
       ramu.setOnScreen?.(
-        document.visibilityState !== 'visible' ? [] : threadOnScreen ? [{ host: hostId, taskId: threadOnScreen }] : [],
+        document.visibilityState !== 'visible'
+          ? []
+          : [...(threadOnScreen ? [{ host: hostId, taskId: threadOnScreen }] : []), ...(beside ? [beside] : [])],
       )
     tell()
     document.addEventListener('visibilitychange', tell)
@@ -171,7 +178,7 @@ export function Notifications() {
       document.removeEventListener('visibilitychange', tell)
       ramu.setOnScreen?.([])
     }
-  }, [hostId, threadOnScreen])
+  }, [hostId, threadOnScreen, beside])
   useEffect(() => {
     const offToast = ramu.on('notify:inapp', (notice) => {
       // No toast for the chat you are already looking at.
@@ -181,7 +188,7 @@ export function Notifications() {
         if (sameHost) dismissHost(`agent:${notice.sessionId}`)
         else void invokerFor(notice.hostId!)('notices.dismiss', `agent:${notice.sessionId}`).catch(() => {})
       }
-      if (sameHost && watching.current(notice.taskId, notice.sessionId)) {
+      if (watching.current(notice.taskId, notice.sessionId, notice.hostId)) {
         dismiss()
         return
       }

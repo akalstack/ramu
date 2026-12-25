@@ -2,15 +2,15 @@ import { LoadingLine } from './LoadingLine'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { translate } from '@ramu/shared/i18n'
 import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
+import { chatBoard } from '../runtime/chatBoards'
+import { queuedByThread, waitingOutbox } from '../runtime/waitingOutbox'
 import { recentThreads } from '../runtime/recentThreads'
 import {
-  chatThreadsFoldedKey,
   chatsRows,
   identityChoices,
   identityOfProject,
   inIdentityView,
   splitDone,
-  type ChatRowThreads,
   pinnedSplit,
 } from '../runtime/threadGroups'
 import {
@@ -92,18 +92,12 @@ type HomeRow = { key: string } & Position &
         kind: 'chat'
         chat: Chat
         earlierRuns?: number
-        depth?: number
         inChats?: boolean
-        underChat?: boolean
-        threads?: ChatRowThreads
-        namesProject?: boolean
-        otherHost?: boolean
       }
-    // What a list keeps back, on one line after its open rows; the keys name its halves for `partOpen`, and `title` the
-    // chat whose threads they are.
-    | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; title?: string; moreKey: string; doneKey: string }
+    // What a list keeps back, on one line after its open rows; the keys name its halves for `partOpen`.
+    | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; moreKey: string; doneKey: string }
     // The next done threads of a long list; `last` when the ones after these are still on their hosts.
-    | { kind: 'done-more'; count: number; place: FoldPlace; title?: string; doneKey: string; last?: boolean }
+    | { kind: 'done-more'; count: number; last?: boolean }
     // More of the flat filtered list.
     | { kind: 'more'; count: number }
     | { kind: 'chats-head'; host: string; folded: boolean; attention: 'needs-you' | 'running' | null }
@@ -119,11 +113,9 @@ type HomeRow = { key: string } & Position &
   )
 
 /** Where this phone keeps which parts of its lists are open, each by its key below. */
-const PART_KEY = 'pref-device:fold:'
+export const PART_KEY = 'pref-device:fold:'
 const OPEN_KEY = 'open'
 const DONE_KEY = 'section:done'
-const chatDoneKey = (host: string, id: string) => `chat-done:${host}:${id}`
-const chatMoreKey = (host: string, id: string) => `chat-more:${host}:${id}`
 const chatsMoreKey = (part: string) => `chats-more:${part}`
 
 /**
@@ -143,7 +135,7 @@ export function WorkThreads() {
   const edge = useScrolledUnderBar<LegendListRef>(40)
   const store = useStore()
   const latest = useLatestStore()
-  const { projects, selected, computers, outbox: allOutbox } = store
+  const { projects, selected, computers, outbox } = store
   const chats = store.chats
   // With several hosts the list merges all of them by default; picking one host shows just that host, remembered on
   // this device, and New starts there since picking it selects it.
@@ -151,26 +143,7 @@ export function WorkThreads() {
   const allHosts = store.drafts?.[ONE_HOST_KEY] !== '1'
   const setAllHosts = (all: boolean) => store.setDraft(ONE_HOST_KEY, all ? '0' : '1')
   const merged = multi && allHosts
-  // A message being delivered to a connected computer is in the outbox for a moment; only stuck ones (offline or uncertain) belong here.
-  const outbox = allOutbox.filter(
-    (o) =>
-      o.state !== 'accepted' &&
-      (merged || o.computerId === selected) &&
-      (o.state === 'uncertain' ||
-        o.state === 'refused' ||
-        computers.find((x) => x.id === o.computerId)?.status !== 'online'),
-  )
-  // Messages waiting to reach a host are counted on their thread's row, which opens the thread where each can be edited
-  // or cancelled; a thread not created yet is its own row, saying it waits to send.
-  const queued = new Map<string, { count: number; attention: boolean }>()
-  for (const item of outbox) {
-    if (item.kind === 'chat') continue
-    const known = queued.get(item.chatId) ?? { count: 0, attention: false }
-    queued.set(item.chatId, {
-      count: known.count + 1,
-      attention: known.attention || item.state === 'uncertain' || item.state === 'refused',
-    })
-  }
+  const queued = queuedByThread(waitingOutbox(outbox, computers))
   const listed = merged ? computers : computers.filter((host) => host.id === selected)
   const away = useAwayHosts(listed)
   const offline = {
@@ -212,8 +185,8 @@ export function WorkThreads() {
 
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed'
   const [filter, setFilter] = useState<StatusFilter>('all')
-  // How many done threads each open Done shows, a step at a time.
-  const [doneShown, setDoneShown] = useState<Readonly<Record<string, number>>>({})
+  // How many done threads the open Done shows, a step at a time.
+  const [doneShown, setDoneShown] = useState(DONE_SHOWN)
   // A project by name, as on the desktop, so the same project on several hosts is one choice.
   const [project, setProject] = useState<string | null>(null)
   const [pickingProject, setPickingProject] = useState(false)
@@ -283,14 +256,11 @@ export function WorkThreads() {
   const toggle = (key: string) => {
     // A group opens at once: this list is toggled many times a day, and the rows are virtualised.
     setDraft(PART_KEY + key, partOpen(key) ? '0' : '1')
-    setDoneShown(({ [key]: _, ...others }) => others)
+    if (key === DONE_KEY) setDoneShown(DONE_SHOWN)
   }
   // The folded chat app groups as one value, so typing a draft elsewhere does not build the list again.
   const foldedApps = Object.keys(drafts ?? {})
     .filter((key) => key.startsWith(chatAppFoldedKey({ key: '' })) && drafts[key] === '1')
-    .join('\n')
-  const foldedThreads = Object.keys(drafts ?? {})
-    .filter((key) => key.startsWith('pref-device:chat-threads-folded:') && drafts[key] === '1')
     .join('\n')
   const chatsPart = useMemo(
     () =>
@@ -301,29 +271,13 @@ export function WorkThreads() {
         preferred: selected,
         folded: chatsFolded,
         appFolded: (key) => foldedApps.split('\n').includes(chatAppFoldedKey({ key })),
-        threadsFolded: (host, id) => foldedThreads.split('\n').includes(chatThreadsFoldedKey(host, id)),
-        doneOpen: (host, id) => partOpen(chatDoneKey(host, id)),
-        doneShown: (host, id) => doneShown[chatDoneKey(host, id)],
-        allOpen: (host, id) => partOpen(chatMoreKey(host, id)),
+        threadsOf: (chat) => chatBoard(chats, chat.id).threads,
         moreChats: (part) => partOpen(chatsMoreKey(part)),
         quiet: filtering || shownProject !== null,
         sort,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
       }),
-    [
-      mine,
-      shownHosts,
-      inAppOn,
-      selected,
-      chatsFolded,
-      foldedApps,
-      foldedThreads,
-      partOpen,
-      doneShown,
-      filtering,
-      shownProject,
-      sort,
-    ],
+    [mine, chats, shownHosts, inAppOn, selected, chatsFolded, foldedApps, partOpen, filtering, shownProject, sort],
   )
   const channelKind = useChannelKinds(
     chatsPart.rows.flatMap((row) =>
@@ -364,61 +318,23 @@ export function WorkThreads() {
           gap: i === 0 ? gap : 0,
         } as HomeRow),
       )
-    // Space after a chat's threads says where they end.
-    let under = false
-    for (const row of chatsPart.rows) {
-      const child =
-        row.kind === 'chat-fold' || row.kind === 'chat-done-more' || (row.kind === 'conversation' && row.depth > 0)
-      const gap = under && !child ? space.xs : 0
-      under = child
+    for (const row of chatsPart.rows)
       out.push(
         row.kind === 'conversation'
-          ? {
-              gap,
-              key: `chats:${row.chat.id}`,
-              kind: 'chat',
-              chat: row.chat,
-              depth: row.depth,
-              inChats: row.depth === 0,
-              underChat: row.depth > 0,
-              ...(row.threads ? { threads: row.threads } : {}),
-              ...(row.namesProject ? { namesProject: true } : {}),
-              ...(row.otherHost ? { otherHost: true } : {}),
-            }
-          : row.kind === 'chat-fold'
+          ? { key: `chats:${row.chat.id}`, kind: 'chat', chat: row.chat, inChats: true }
+          : row.kind === 'chats-fold'
             ? {
                 kind: 'fold',
                 fold: row.fold,
-                place: 'chat',
-                title: row.chat.title,
-                moreKey: chatMoreKey(row.chat.computerId, row.chat.taskId),
-                doneKey: chatDoneKey(row.chat.computerId, row.chat.taskId),
-                key: `chats-fold:${row.chat.id}`,
+                place: 'chats',
+                moreKey: chatsMoreKey(row.key),
+                doneKey: '',
+                key: `chats-fold-part:${row.key}`,
               }
-            : row.kind === 'chat-done-more'
-              ? {
-                  kind: 'done-more',
-                  count: row.count,
-                  place: 'chat',
-                  title: row.chat.title,
-                  doneKey: chatDoneKey(row.chat.computerId, row.chat.taskId),
-                  key: `chats-done-more:${row.chat.id}`,
-                }
-              : row.kind === 'chats-fold'
-                ? {
-                    kind: 'fold',
-                    fold: row.fold,
-                    place: 'chats',
-                    moreKey: chatsMoreKey(row.key),
-                    doneKey: '',
-                    gap,
-                    key: `chats-fold-part:${row.key}`,
-                  }
-                : row.kind === 'chats-group'
-                  ? { ...row, gap, key: `chats-group:${row.group.key}` }
-                  : { ...row, gap, key: row.kind },
+            : row.kind === 'chats-group'
+              ? { ...row, key: `chats-group:${row.group.key}` }
+              : { ...row, key: row.kind },
       )
-    }
     const { pinned, unpinned } = pinnedSplit(open, sort, () => true)
     if (pinned.length) {
       out.push({ key: 'label:pinned', kind: 'label', text: 'Pinned' })
@@ -471,7 +387,7 @@ export function WorkThreads() {
         done,
         older,
       },
-      { moreLive: partOpen(OPEN_KEY), doneOpen: partOpen(DONE_KEY), doneShown: doneShown[DONE_KEY] },
+      { moreLive: partOpen(OPEN_KEY), doneOpen: partOpen(DONE_KEY), doneShown },
     )
     const all = list.live.length === unpinned.length
     // One flat Threads section, as on the desktop: open threads, then the line that holds the rest and the done ones.
@@ -507,8 +423,6 @@ export function WorkThreads() {
               key: 'more',
               kind: 'done-more',
               count: list.doneHidden,
-              place: 'threads',
-              doneKey: DONE_KEY,
               last: list.doneHidden - older < DONE_SHOWN,
             } as HomeRow,
           ]
@@ -581,12 +495,7 @@ export function WorkThreads() {
         <ChatRow
           chat={row.chat}
           earlierRuns={row.earlierRuns}
-          depth={row.depth}
           inChats={row.inChats}
-          underChat={row.underChat}
-          namesProject={row.namesProject}
-          otherHost={row.otherHost}
-          threads={row.threads}
           queued={queued.get(row.chat.id)}
           oneHost={!merged}
           selectable
@@ -595,21 +504,18 @@ export function WorkThreads() {
         <ThreadFoldLine
           fold={row.fold}
           place={row.place}
-          of={row.title ?? say(row.place === 'chats' ? 'Chats' : 'Threads')}
+          of={say(row.place === 'chats' ? 'Chats' : 'Threads')}
           onMore={() => toggle(row.moreKey)}
           onDone={() => toggle(row.doneKey)}
         />
       ) : row.kind === 'done-more' ? (
         <MoreLine
           words={(count) => (loadingOlder && row.last ? { text: 'Loading…' } : foldText.moreDone(row.count, count))}
-          place={row.place}
-          of={row.title ?? say('Threads')}
+          place="threads"
+          of={say('Threads')}
           onPress={() => {
             if (row.last && loadingOlder) return
-            setDoneShown((current) => ({
-              ...current,
-              [row.doneKey]: (current[row.doneKey] ?? DONE_SHOWN) + DONE_SHOWN,
-            }))
+            setDoneShown((shown) => shown + DONE_SHOWN)
             if (!row.last || !olderDone.length) return
             setLoadingOlder(true)
             void Promise.all(olderDone.map((host) => store.loadOlderDone(host.id)))
@@ -622,7 +528,6 @@ export function WorkThreads() {
           host={row.host}
           folded={row.folded}
           attention={row.attention}
-          chatsWithThreads={chatsPart.chats}
           onStart={newWork.startChat}
           right={syncNote(row.key)}
         />

@@ -1,13 +1,9 @@
 import { useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { latestReview } from '@ramu/shared/review/reviewGroups'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
 import { useReviews } from '../git/reviews'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { useHost } from '../workspace/HostProvider'
 import { terminalTargetTitle, useChatPanelTarget } from '../workspace/panelTarget'
-import { usePaneLive } from '../lib/paneLive'
 import { useWorkspace } from '../workspace/workspace'
 import { changeRows } from './changeRows'
 import { changesKey, useChangesChoice, type ChangesScope } from './changesChoice'
@@ -19,7 +15,7 @@ export interface ChangesTarget {
   review?: { id: string; fileId?: string; threadId?: string; requestId?: string }
 }
 
-/** Whose files and changes a panel shows: its thread's, the project or worktree picked in a chat, or `target`'s. */
+/** Whose files and changes a panel shows: its thread's, the project picked in a chat, or `target`'s. */
 export function usePanelCheckout(taskId: string, target?: ChangesTarget) {
   const ws = useWorkspace()
   const picker = useChatPanelTarget(target ? null : taskId)
@@ -37,8 +33,6 @@ export function usePanelCheckout(taskId: string, target?: ChangesTarget) {
     picked,
     checkoutId,
     terminalTitle: picked ? terminalTargetTitle(picked) : undefined,
-    /** The thread whose worktree is picked: read-only here while its agent works in it. */
-    worktree: picked?.kind === 'worktree' ? picked : null,
   }
 }
 export type PanelCheckout = ReturnType<typeof usePanelCheckout>
@@ -47,8 +41,8 @@ export type PanelCheckout = ReturnType<typeof usePanelCheckout>
  * The changes of a panel's checkout, one repository at a time, as chosen in it. The file column and the Changes tab
  * both read this, so the files listed are the ones the diff is of.
  */
-export function useCheckoutChanges(checkout: Pick<PanelCheckout, 'checkoutId' | 'worktree'>, target?: ChangesTarget) {
-  const { checkoutId: taskId, worktree } = checkout
+export function useCheckoutChanges(checkout: Pick<PanelCheckout, 'checkoutId'>, target?: ChangesTarget) {
+  const { checkoutId: taskId } = checkout
   const ws = useWorkspace()
   const { id: host } = useHost()
   const [choice, choose] = useChangesChoice(changesKey(host, target ? `thread:${taskId}` : ws.workspaceOf(taskId)))
@@ -75,21 +69,6 @@ export function useCheckoutChanges(checkout: Pick<PanelCheckout, 'checkoutId' | 
     if (request && choice.followed !== request) choose({ scope: 'turn', reviewFile: null, followed: request })
   }, [request, choice.followed, choose])
 
-  const live = usePaneLive()
-  const writer = useQuery({
-    queryKey: ipcQueryKeyOn(host, 'files.writer', taskId, binding?.repoId ?? ''),
-    queryFn: () => queryInvokerFor(host)('files.writer', taskId, binding!.repoId),
-    enabled: !!worktree && !!binding,
-    refetchInterval: worktree && live ? 5000 : false,
-    retry: false,
-  })
-  const writing = !!worktree && !!writer.data?.active
-  const readOnlyThread = worktree?.running
-    ? { id: worktree.threadId, title: worktree.label }
-    : writing
-      ? ws.task(worktree.threadId)
-      : undefined
-
   const rows = changeRows(status?.entries ?? [])
   const { file } = choice
   const shownRow =
@@ -114,8 +93,6 @@ export function useCheckoutChanges(checkout: Pick<PanelCheckout, 'checkoutId' | 
     pinned,
     scope,
     shownRow,
-    readOnly: !!worktree?.running || writing,
-    readOnlyThread,
   }
 }
 export type CheckoutChanges = ReturnType<typeof useCheckoutChanges>

@@ -6,6 +6,7 @@ import {
   GitBranch,
   GitFork,
   ListChecks,
+  MessagesSquare,
   Plug,
   Sparkles,
   GitPullRequest,
@@ -28,23 +29,16 @@ import { StateBadge } from './PullRequestParts'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
 import { useThreadChanges } from '../runtime/threadChanges'
 import { T } from './ui'
-import { StartedSplit, useLedThreads } from './StartedCounts'
+import { boardSummary, startedSummary } from '../runtime/startedSummary'
+import { SummaryLine, useChatThreadsStatus, useLedThreads } from './StartedCounts'
 
 /**
  * The threads this one leads on its host that are not archived, each with its project and the same chip its own screen
  * shows, opening it on tap: those asking the person first, the rest of a long list behind View all, and those done
- * under Done (n). Read from the thread list the phone already keeps live, so rows update in place.
+ * under Done (n). Read from the thread list the phone already keeps live, so rows update in place. A chat's own threads
+ * have their Threads list instead (`ChatThreadsRow`).
  */
-export function StartedThreadsGroup({
-  chat,
-  whole,
-  onThread,
-}: {
-  chat: Chat
-  /** Opened for its threads, so all of them show at once. */
-  whole: boolean
-  onThread?: (taskId: string) => void
-}) {
+export function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskId: string) => void }) {
   const say = useSay()
   const store = useStore()
   const [showDone, setShowDone] = useState(false)
@@ -72,9 +66,9 @@ export function StartedThreadsGroup({
       onPress={onThread ? () => onThread(other.taskId) : undefined}
     />
   )
-  const shown = whole || all ? open : open.slice(0, SUMMARY_SHOWN)
+  const shown = all ? open : open.slice(0, SUMMARY_SHOWN)
   return (
-    <FoldingGroup foldKey="info-threads" title={say('Threads')} right={<StartedSplit counts={counts} />}>
+    <FoldingGroup foldKey="info-threads" title={say('Threads')} right={<SummaryLine parts={startedSummary(counts)} />}>
       {shown.map((entry) => threadRow(entry.chat, entry.group))}
       {open.length > shown.length ? <ViewAll key="all" onPress={() => setAll(true)} /> : null}
       {done.length ? (
@@ -88,6 +82,23 @@ export function StartedThreadsGroup({
       ) : null}
       {showDone ? done.map((other) => threadRow(other)) : null}
     </FoldingGroup>
+  )
+}
+
+/** A chat's way to its Threads list from its details, with how they stand. */
+export function ChatThreadsRow({ chat, onOpen }: { chat: Chat; onOpen: () => void }) {
+  const say = useSay()
+  const status = useChatThreadsStatus(chat)
+  return (
+    <SheetGroup>
+      <SheetOption
+        key="threads"
+        icon={MessagesSquare}
+        title={say('Threads')}
+        trailing={<SummaryLine parts={boardSummary(status)} />}
+        onPress={onOpen}
+      />
+    </SheetGroup>
   )
 }
 

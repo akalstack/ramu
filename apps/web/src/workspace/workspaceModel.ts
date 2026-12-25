@@ -5,6 +5,7 @@ import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiS
 import { fuzzy } from '@ramu/shared/fuzzy'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { rankTop } from '../palette/sources'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { sameValue } from '../lib/shareValues'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
@@ -73,6 +74,7 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'explorer':
     case 'scm':
     case 'sources':
+    case 'threads':
       // One of each per workspace.
       return v.kind
     case 'screen':
@@ -94,6 +96,9 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
       return `terminal:${crypto.randomUUID()}`
   }
 }
+
+/** A chat's Threads tab, which every chat has: added as its tabs are read and never saved among them. */
+export const THREADS_VIEW = { kind: 'threads', id: 'threads' } as const satisfies ViewDescriptor
 
 /** Stable view order: conversations first, followed by the other views in opening order. */
 export function tabOrder(views: ViewDescriptor[]): ViewDescriptor[] {
@@ -146,7 +151,9 @@ export function nextReturnViewId(
   if (existing && (existing.kind === 'agents' || existing.kind === 'command') && state.activeViewId === existing.id) {
     return existing.returnViewId
   }
-  return state.views.some((view) => view.id === state.activeViewId) ? state.activeViewId : null
+  return state.activeViewId === THREADS_VIEW.id || state.views.some((view) => view.id === state.activeViewId)
+    ? state.activeViewId
+    : null
 }
 
 /**
@@ -160,7 +167,7 @@ export function activeViewAfterClose(state: TaskUiState, closedIds: ReadonlySet<
   const closing = ordered[index]
   const remaining = tabOrder(state.views.filter((view) => !closedIds.has(view.id)))
   if (closing && (closing.kind === 'agents' || closing.kind === 'command') && closing.returnViewId !== undefined) {
-    if (closing.returnViewId === null) return null
+    if (closing.returnViewId === null || closing.returnViewId === THREADS_VIEW.id) return closing.returnViewId
     if (remaining.some((view) => view.id === closing.returnViewId)) return closing.returnViewId
   }
   return remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null
@@ -276,6 +283,10 @@ export function placeView(
   )
 }
 
+/** A layout saved with a chat's Threads tab in front stays on it; that tab is not among the saved ones. */
+const isShown = (views: readonly ViewDescriptor[], id: string) =>
+  id === THREADS_VIEW.id || views.some((view) => view.id === id)
+
 export const EMPTY_TASK_UI: TaskUiState = { views: [], activeViewId: null }
 
 /** The context whose files and terminals a chat shares: its worktree, its project, or itself when it has no project. */
@@ -300,7 +311,10 @@ export function effectiveBindings(
   return effective
 }
 
-/** Each chat's own conversations plus its workspace's editors and terminals, as the panes show them. */
+/**
+ * Each chat's own conversations plus its workspace's editors and terminals, as the panes show them. A chat with Ramu
+ * leads them with its threads.
+ */
 export function effectiveTaskUi(
   tasks: readonly Task[],
   taskUi: Record<string, TaskUiState>,
@@ -316,7 +330,11 @@ export function effectiveTaskUi(
       activeViewId:
         shared.activeViewId ?? own.activeAgentViewId ?? own.views.find((view) => view.kind === 'agent')?.id ?? null,
       dockWidth: shared.dockWidth,
-      views: [...own.views.filter((v) => v.kind === 'agent'), ...shared.views.filter((v) => v.kind !== 'agent')],
+      views: [
+        ...own.views.filter((v) => v.kind === 'agent'),
+        ...(isConversation(task) ? [THREADS_VIEW] : []),
+        ...shared.views.filter((v) => v.kind !== 'agent'),
+      ],
       activeTerminalId: shared.activeTerminalId,
       terminalGroups: shared.terminalGroups,
     }
@@ -433,6 +451,7 @@ export function withoutLauncher(ui: WorkspaceUiState): WorkspaceUiState {
 
 const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
   'agent',
+  'threads',
   'file',
   'diff',
   'git',
@@ -459,7 +478,7 @@ const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
 export function withoutUnknownViews(state: TaskUiState): TaskUiState {
   if (state.views.every((view) => VIEW_KINDS.has(view.kind))) return state
   const views = state.views.filter((view) => VIEW_KINDS.has(view.kind))
-  const has = (id: string | null | undefined) => !id || views.some((view) => view.id === id)
+  const has = (id: string | null | undefined) => !id || isShown(views, id)
   return {
     ...state,
     views,

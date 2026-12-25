@@ -34,14 +34,12 @@ export function useChangesGit({
   binding,
   data,
   reportError,
-  readOnly = false,
 }: {
   taskId: string
   binding: RepositoryBinding
   data: ReturnType<typeof useRepositoryData>
   reportError: (message: string) => void
   /** True when inspecting a running thread's worktree from a chat: all Git mutations are disabled. */
-  readOnly?: boolean
 }) {
   const ws = useWorkspace()
   const { id: host, invoke } = useHost()
@@ -69,8 +67,7 @@ export function useChangesGit({
   const unstaged = status?.entries.filter((entry) => entry.unstaged && entry.unstaged !== 'unmerged') ?? []
   const conflicted = !!status?.entries.some((entry) => entry.staged === 'unmerged')
   const stashBlocked = stashBlockedBy(status)
-  const commitBlocked =
-    readOnly || !status || busy || !!status.operation || conflicted || (!staged.length && !unstaged.length)
+  const commitBlocked = !status || busy || !!status.operation || conflicted || (!staged.length && !unstaged.length)
 
   const commit = async (action: 'commit' | 'push', pullRequest = false) => {
     if (!status || commitBlocked || !canWrite()) return
@@ -92,7 +89,7 @@ export function useChangesGit({
     repoId: binding.repoId,
     staged: staged.length,
     unstaged: unstaged.map((entry) => entry.path),
-    publishable: !readOnly && !!status?.branch && !!status.remote && !status.operation && !conflicted,
+    publishable: !!status?.branch && !!status.remote && !status.operation && !conflicted,
     commit: (pullRequest) => commit('push', pullRequest),
     reportError,
   })
@@ -132,36 +129,30 @@ export function useChangesGit({
           <CloudUpload size={14} />,
           t('Publish to GitHub'),
           () => void openPublishRepository(taskId, binding.repoId, binding.repoName),
-          readOnly || busy || !status.oid,
+          busy || !status.oid,
         )
       : item(
           'push',
           <ArrowUp size={14} />,
           !status?.upstream ? t('Publish branch') : ahead ? t('Push ({0})', { '0': ahead }) : t('Push'),
           () => void actions.pushRepo(),
-          readOnly || busy || !status?.branch || !!status.operation,
+          busy || !status?.branch || !!status.operation,
         ),
     item(
       'pull',
       <ArrowDown size={14} />,
       behind ? t('Pull ({0})', { '0': behind }) : t('Pull'),
       () => void actions.pull(),
-      readOnly || busy || !status?.upstream || !!status.operation,
+      busy || !status?.upstream || !!status.operation,
     ),
     { key: 'branch-sep', separator: true },
-    item(
-      'branch',
-      <GitBranch size={14} />,
-      t('Switch branch…'),
-      () => setDialog('branch'),
-      readOnly || busy || !status,
-    ),
+    item('branch', <GitBranch size={14} />, t('Switch branch…'), () => setDialog('branch'), busy || !status),
     item(
       'pull-request',
       <GitPullRequest size={14} />,
       t('Create pull request…'),
       () => void openCreatePullRequest(taskId, binding.repoId),
-      readOnly || busy || !canCreatePr || !status?.branch || !!status.operation,
+      busy || !canCreatePr || !status?.branch || !!status.operation,
     ),
     { key: 'stash-sep', separator: true },
     item(
@@ -169,7 +160,7 @@ export function useChangesGit({
       <Archive size={14} />,
       t('Stash changes…'),
       () => confirm.ask({ kind: 'stash' }),
-      readOnly || busy || !!stashBlocked,
+      busy || !!stashBlocked,
     ),
     item('stashes', <Archive size={14} />, t('Stashes ({0})…', { '0': stashes.length }), () => setDialog('stashes')),
   ]
@@ -189,7 +180,7 @@ export function useChangesGit({
     {
       key: 'stage-all',
       label: t('Stage all changes'),
-      disabled: readOnly || busy || !unstaged.length,
+      disabled: busy || !unstaged.length,
       onSelect: () =>
         actions.stagePaths(
           unstaged.map((entry) => entry.path),
@@ -199,7 +190,7 @@ export function useChangesGit({
     {
       key: 'unstage-all',
       label: t('Unstage all changes'),
-      disabled: readOnly || busy || !staged.length,
+      disabled: busy || !staged.length,
       onSelect: () =>
         actions.stagePaths(
           staged.map((entry) => entry.path),
@@ -210,13 +201,13 @@ export function useChangesGit({
       key: 'discard-all',
       label: t('Discard all unstaged changes…'),
       danger: true,
-      disabled: readOnly || busy || !unstaged.length,
+      disabled: busy || !unstaged.length,
       onSelect: () => confirm.request({ kind: 'discard', paths: unstaged.map((entry) => entry.path) }),
     },
     {
       key: 'undo',
       label: t('Undo last commit…'),
-      disabled: readOnly || !canUndo,
+      disabled: !canUndo,
       onSelect: () => head && confirm.request({ kind: 'undo', oid: head.oid, title: head.subject }),
     },
     ...(status?.remote

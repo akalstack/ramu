@@ -63,7 +63,6 @@ export function FileColumn({
   const ws = useWorkspace()
   const checkout = usePanelCheckout(taskId, target)
   const { picker, checkoutId } = checkout
-  const { readOnly } = useCheckoutChanges(checkout, target)
   const searching = visible && !target && ws.ui.sidebar === 'search'
   const key = ws.workspaceOf(checkoutId)
   // Another checkout starts with no filter.
@@ -94,7 +93,7 @@ export function FileColumn({
         )}
       </header>
       <CachedTool active={!searching}>
-        <BorrowedCheckout owner={checkoutId} pane={taskId} readOnly={readOnly}>
+        <BorrowedCheckout owner={checkoutId} pane={taskId}>
           <CheckoutTree
             key={key}
             filter={query}
@@ -107,8 +106,8 @@ export function FileColumn({
         </BorrowedCheckout>
       </CachedTool>
       <CachedTool active={searching}>
-        <BorrowedCheckout owner={checkoutId} pane={taskId} readOnly={readOnly}>
-          <SearchPanel key={key} taskId={checkoutId} readOnly={readOnly} />
+        <BorrowedCheckout owner={checkoutId} pane={taskId}>
+          <SearchPanel key={key} taskId={checkoutId} />
         </BorrowedCheckout>
       </CachedTool>
     </aside>
@@ -120,7 +119,6 @@ export function FileTree({
   filter,
   taskId,
   viewTaskId = taskId,
-  readOnly = false,
   terminalTitle,
   hasRepo = true,
   unchanged,
@@ -134,7 +132,6 @@ export function FileTree({
   taskId: string
   /** Where opened file tabs live (differs from `taskId` when browsing another checkout from a chat). */
   viewTaskId?: string
-  readOnly?: boolean
   terminalTitle?: string
   /** False when inspecting a folder with no Git repository (e.g. a chat): omits the empty Changed files section. */
   hasRepo?: boolean
@@ -180,7 +177,6 @@ export function FileTree({
       path: file.path,
       preview,
       ...(borrowed ? { taskId } : {}),
-      ...(readOnly ? { readOnly: true } : {}),
     })
   const matches = query ? rankTop(files ?? [], (file) => fuzzy(query, file.path)?.score ?? null, 200).items : []
   return (
@@ -237,17 +233,8 @@ export function FileTree({
                 id: 'all',
                 size: hasRepo ? 50 : 80,
                 node: (
-                  <SectionFrame
-                    label={t('All files')}
-                    title={only?.cwd}
-                    hoverActions={<ExplorerActions readOnly={readOnly} />}
-                  >
-                    <ExplorerPanel
-                      targetTaskId={taskId}
-                      viewTaskId={viewTaskId}
-                      readOnly={readOnly}
-                      terminalTitle={terminalTitle}
-                    />
+                  <SectionFrame label={t('All files')} title={only?.cwd} hoverActions={<ExplorerActions />}>
+                    <ExplorerPanel targetTaskId={taskId} viewTaskId={viewTaskId} terminalTitle={terminalTitle} />
                   </SectionFrame>
                 ),
               },
@@ -384,7 +371,7 @@ function CheckoutTree({
   const ws = useWorkspace()
   const { checkoutId: taskId, terminalTitle } = checkout
   const changes = useCheckoutChanges(checkout, target)
-  const { binding, bindings, status, review, pinned, scope, choice, choose, shownRow, readOnly } = changes
+  const { binding, bindings, status, review, pinned, scope, choice, choose, shownRow } = changes
   const lines = useGitChanges(taskId, binding ? [binding] : [], true)
   const inChanges = !!target || shown?.kind === 'scm'
   // The tab comes first: opening it without naming a run would let go of the one picked in.
@@ -404,7 +391,6 @@ function CheckoutTree({
       filter={filter}
       taskId={taskId}
       viewTaskId={viewTaskId}
-      readOnly={readOnly}
       terminalTitle={terminalTitle}
       hasRepo={bindings.length > 0 || !!turn}
       unchanged={turn ? !turn.files.length : status ? !status.entries.length : undefined}
@@ -451,7 +437,6 @@ function CheckoutTree({
             key={binding.repoId}
             taskId={taskId}
             viewTaskId={viewTaskId}
-            readOnly={readOnly}
             binding={binding}
             status={status}
             shown={inChanges ? (scope === 'uncommitted' ? (shownRow?.key ?? null) : null) : diffTab}
@@ -467,7 +452,6 @@ function CheckoutTree({
 function UncommittedFiles({
   taskId,
   viewTaskId,
-  readOnly,
   binding,
   status,
   shown,
@@ -476,7 +460,6 @@ function UncommittedFiles({
 }: {
   taskId: string
   viewTaskId: string
-  readOnly: boolean
   binding: RepositoryBinding
   status: GitStatus
   shown: string | null
@@ -494,7 +477,6 @@ function UncommittedFiles({
       <ChangedFilesList
         taskId={taskId}
         viewTaskId={viewTaskId}
-        readOnly={readOnly}
         binding={binding}
         entries={status.entries}
         shown={shown}

@@ -40,7 +40,6 @@ import BaseChevronDown from 'lucide-react-native/icons/chevron-down'
 import BaseChevronLeft from 'lucide-react-native/icons/chevron-left'
 import BaseChevronRight from 'lucide-react-native/icons/chevron-right'
 import BaseChevronUp from 'lucide-react-native/icons/chevron-up'
-import BaseChevronsDownUp from 'lucide-react-native/icons/chevrons-down-up'
 import BaseChevronsUp from 'lucide-react-native/icons/chevrons-up'
 import BaseChevronsUpDown from 'lucide-react-native/icons/chevrons-up-down'
 import BaseCircleAlert from 'lucide-react-native/icons/circle-exclamation-point'
@@ -288,7 +287,6 @@ export const ChevronDown = themed('ChevronDown', BaseChevronDown)
 export const ChevronLeft = themed('ChevronLeft', BaseChevronLeft)
 export const ChevronRight = themed('ChevronRight', BaseChevronRight)
 export const ChevronUp = themed('ChevronUp', BaseChevronUp)
-export const ChevronsDownUp = themed('ChevronsDownUp', BaseChevronsDownUp)
 export const ChevronsUp = themed('ChevronsUp', BaseChevronsUp)
 export const ChevronsUpDown = themed('ChevronsUpDown', BaseChevronsUpDown)
 export const CircleAlert = themed('CircleAlert', BaseCircleAlert)

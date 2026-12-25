@@ -1,14 +1,13 @@
 import type { Task } from '../types/workspace'
-import { parentThreadId, nestUnderParents } from '../workThreads'
 import { chatThreadGroups, type ChatThreadTask } from './chatThreads'
 import { chatsParts, type ChatRow, type ConversationGroup } from './conversations'
 import { listOrder, type ThreadSort } from './threadOrder'
-import { startedCounts, startedGroup, type StartedCounts } from './startedThreads'
+import { startedGroup } from './startedThreads'
 import { threadLifecycle } from './threadLifecycle'
 import { threadStatus } from './threadStatus'
 
 /** How many open threads a list shows before the rest wait behind its fold line. */
-export const CHAT_THREADS_SHOWN = 5
+const CHAT_THREADS_SHOWN = 5
 
 /** How many rows the sidebar's Threads section shows before the rest wait behind its fold line. */
 export const THREADS_SHOWN = 10
@@ -252,112 +251,6 @@ function byBucket<T extends Partial<Pick<Task, 'pinnedAt'>>>(
 const underWay = (task: BucketTask): boolean => {
   const bucket = bucketOf(task)
   return bucket === 'needs-you' || bucket === 'working' || bucket === 'waiting'
-}
-
-/** The key a chat keeps whether its threads are folded under on a device: one per chat and host. */
-export const chatThreadsFoldKey = (host: string, chatId: string) => `chat-threads-folded:${host}:${chatId}`
-
-/** A thread as it lists under its chat: one level in, and further in under the thread that started it. */
-export interface ChatThreadRow<T> {
-  task: T
-  /** 1 right under the chat, one more for each thread above it that started it. */
-  depth: number
-}
-
-/** What a chat shows of the threads reporting to it, the same on the desktop and the phone. */
-export interface ChatThreadsUnder<T> {
-  /** Whether they show under the chat: unfolded, or a filter is showing its matches whatever the fold says. */
-  open: boolean
-  /** Unfinished threads that show; empty while folded. */
-  live: ChatThreadRow<T>[]
-  /** The line after them, which holds the rest and the done ones; null while folded or with nothing held back. */
-  fold: ThreadsFold | null
-  /**
-   * Whether the chat's own host's threads span several projects, so each row has to say which is its own. A thread on
-   * another host says its host instead.
-   */
-  namesProject: boolean
-  /** Every done thread under the chat. */
-  doneCount: number
-  /** The done threads that show, newest first; empty while folded. */
-  done: ChatThreadRow<T>[]
-  /** Done threads still to come while they are open, a step at a time. */
-  doneHidden: number
-  /** How many there are, folded or not, which the chat's menu says where it folds them. */
-  count: number
-  /** Folded with the thread on screen among them, which the chat's row says. */
-  current: boolean
-  /** How many work, wait and need the person, for the chat's summary line. */
-  counts: StartedCounts
-}
-
-/**
- * The threads reporting to a chat, as both apps list them under it, short enough to scan however many there are, held
- * back as `chatThreadList` says: with `shown`, the first that many show; without it only what needs the person does. A
- * thread that another of them started sits under that one, one level further in. Folded (`folded`), none show and the
- * chat's row keeps their counts. A filter (`filtering`) shows its matches whatever the folds say.
- */
-export function chatThreadsUnder<
-  T extends ChatThreadTask &
-    Pick<Task, 'projectId' | 'startedFrom' | 'createdAt' | 'step'> &
-    Partial<Pick<Task, 'waitingOn' | 'pinnedAt' | 'position'>>,
->(
-  threads: readonly T[],
-  state: {
-    folded: boolean
-    filtering: boolean
-    selected: string | null
-    doneOpen?: FoldChoice
-    /** How many done threads show once opened. */
-    doneShown?: number
-    /** Whether every unfinished thread shows. */
-    allOpen?: FoldChoice
-    sort?: ThreadSort
-    /** How many unfinished threads show before the rest are held back. */
-    shown?: number
-    /** A thread's id as its host names it, which `startedFrom` uses; a phone's rows carry it apart. */
-    idOf?: (task: T) => string
-  },
-): ChatThreadsUnder<T> {
-  const list = chatThreadList(threads, {
-    filtering: state.filtering,
-    selected: state.selected,
-    moreLive: state.allOpen,
-    doneOpen: state.doneOpen,
-    doneShown: state.doneShown,
-    shown: state.shown ?? null,
-    sort: state.sort,
-  })
-  const open = !state.folded || state.filtering
-  const own = threads.filter((task) => task.status !== 'archived')
-  const nest = (tasks: readonly T[]): ChatThreadRow<T>[] =>
-    nestUnderParents(tasks, state.idOf ?? ((task) => task.id), parentThreadId).map((row) => ({
-      task: row.thread,
-      depth: row.depth + 1,
-    }))
-  const projects = new Set(
-    [...chatThreadGroups(own).flatMap((group) => group.threads), ...list.done]
-      .filter((task) => !task.startedFrom?.host)
-      .map((task) => task.projectId),
-  )
-  return {
-    open,
-    live: open ? nest(list.live) : [],
-    fold: open ? list.fold : null,
-    namesProject: projects.size > 1,
-    doneCount: list.doneCount,
-    done: open ? nest(list.done) : [],
-    doneHidden: open ? list.doneHidden : 0,
-    count: own.length - list.doneCount || list.doneCount,
-    current: !open && own.some((task) => task.id === state.selected),
-    counts: startedCounts(
-      threads.flatMap((task) => {
-        if (task.status === 'archived') return []
-        const group = startedGroup(task, task.goalState)
-        return group === 'done' ? [] : [{ group }]
-      }),
-    ),
-  }
 }
 
 /** What the Chats section shows of one part of its list: its rows, and the line that holds older idle chats. */

@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  chatOfThread,
-  threadBoard,
-  threadBoardGroup,
-  threadBoardStatus,
-  type PlacedThread,
-} from '../src/chat/threadBoard'
-import { NO_PROJECT, type Task } from '../src/types/workspace'
+import { threadBoard, threadBoardGroup, threadBoardStatus } from '../src/chat/threadBoard'
+import type { Task } from '../src/types/workspace'
 
 const ASKS = { count: 1, approvals: 0, connectors: 0, requests: [] }
 const pr = (patch: object = {}) =>
@@ -128,34 +122,5 @@ describe('threadBoard', () => {
     ])
     expect(status(thread('r', { pullRequest: pr() }), thread('d'))).toEqual(['{0} to review'])
     expect(status(thread('d'))).toEqual([])
-  })
-})
-
-describe('chatOfThread', () => {
-  const chat = thread('chat', { projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } })
-  const from = (taskId: string) => ({ startedFrom: { groupId: 'g', taskId, title: taskId } })
-  const all: PlacedThread<Task>[] = [
-    { host: 'mac', task: { ...chat, startedElsewhere: ['far'] } },
-    { host: 'mac', task: thread('child', from('chat')) },
-    { host: 'mac', task: thread('grandchild', from('child')) },
-    { host: 'mac', task: thread('mine') },
-    { host: 'mac', task: thread('loop', from('loop')) },
-    { host: 'linux', task: thread('far', { startedFrom: { groupId: 'g', title: 'Chat', host: 'mac' } as never }) },
-  ]
-  const of = (id: string) =>
-    chatOfThread(
-      all.find((entry) => entry.task.id === id)!,
-      (host, taskId) => all.find((entry) => entry.host === host && entry.task.id === taskId)?.task,
-      (taskId) => all.find((entry) => entry.task.startedElsewhere?.includes(taskId)),
-    )
-  it('finds the chat above a thread, through other threads and from another host', () => {
-    expect(of('child')?.task.id).toBe('chat')
-    expect(of('grandchild')?.task.id).toBe('chat')
-    expect(of('far')).toMatchObject({ host: 'mac', task: { id: 'chat' } })
-  })
-  it('has none for a chat, a thread of the person’s own, or threads that only name each other', () => {
-    expect(of('chat')).toBe(null)
-    expect(of('mine')).toBe(null)
-    expect(of('loop')).toBe(null)
   })
 })

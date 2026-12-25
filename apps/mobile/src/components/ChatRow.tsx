@@ -34,8 +34,8 @@ import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
 import { Laptop, MessagesSquare, Monitor, Server, Smartphone } from '../icons'
-import { useStore, useStoreValue } from '../runtime/store'
-import { chatThreadsFoldedKey, type ChatRowThreads } from '../runtime/threadGroups'
+import { useStoreValue } from '../runtime/store'
+import { boardSummary } from '../runtime/startedSummary'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
@@ -58,8 +58,7 @@ import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
-import { startedSplit } from '@ramu/shared/chat/startedThreads'
-import { StartedSplit, useStartedCounts } from './StartedCounts'
+import { SummaryLine, useChatThreadsStatus } from './StartedCounts'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
 /** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
@@ -82,39 +81,11 @@ const SHORT = {
   finished: ['threadFinished', 'threadFinishedFull'],
 } as const satisfies Record<string, readonly [keyof Strings, keyof Strings]>
 
-/** A thread started by another sits this much further in per level, as on the desktop, up to `MAX_DEPTH` levels. */
-const INDENT = 16
-const MAX_DEPTH = 3
-
-/** A thread under a chat keeps to one short line, so many of them still scan. */
-const COMPACT_HEIGHT = 36
-
 /** The round chat mark that leads a chat's row and no thread's, which is how the two are told apart at a glance. */
 const CHAT_MARK = 32
 
-/** How far a chat's threads sit in under it, to where its title starts, past the mark. */
-export const CHAT_THREAD_INDENT = CHAT_MARK + space.m
-
-/**
- * The quiet hairline under a chat's mark, beside every row listed under it, which says they belong to it, as
- * on the desktop. It never changes with a press or selection.
- */
-export function ChatThreadGuide() {
-  const { c } = useTheme()
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        left: space.l + CHAT_MARK / 2,
-        top: 0,
-        bottom: 0,
-        width: 1,
-        backgroundColor: c.line,
-      }}
-    />
-  )
-}
+/** How far in a chat's title starts, past its mark. */
+export const CHAT_TITLE_INDENT = CHAT_MARK + space.m
 
 type ChatRowProps = {
   chat: Chat
@@ -124,8 +95,6 @@ type ChatRowProps = {
   selectable?: boolean
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
-  /** How deep it sits under the threads that started it, as the desktop indents it. */
-  depth?: number
   /** The list shows one host's threads, so its rows don't each repeat that host's name. */
   oneHost?: boolean
   /**
@@ -134,36 +103,19 @@ type ChatRowProps = {
    */
   inChats?: boolean
   /**
-   * A chat's threads listed under it: how many, whether they show and whether one needs the person. The chevron with
-   * the count folds them away, remembered per chat on this phone.
+   * In its chat's Threads list, which already says who started it, so the row leaves that mark out. Threads at work and
+   * in line share a group there, so each says which it is in words, not by its mark alone.
    */
-  threads?: ChatRowThreads
-  /**
-   * Listed under a chat in the Chats section, so the chat's guide runs beside it and the row keeps to one line: the
-   * title, then where it stands.
-   */
-  underChat?: boolean
-  /** Under a chat whose threads span projects, so the row says which is its own. */
-  namesProject?: boolean
-  /** Under a chat on another host than its own, so the row says which it runs on. */
-  otherHost?: boolean
+  inBoard?: boolean
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
 const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
-  a.depth === b.depth &&
   a.oneHost === b.oneHost &&
   a.inChats === b.inChats &&
-  a.underChat === b.underChat &&
-  a.namesProject === b.namesProject &&
-  a.otherHost === b.otherHost &&
-  a.threads?.count === b.threads?.count &&
-  a.threads?.open === b.threads?.open &&
-  a.threads?.counts.working === b.threads?.counts.working &&
-  a.threads?.counts.waiting === b.threads?.counts.waiting &&
-  a.threads?.counts.needsYou === b.threads?.counts.needsYou &&
+  a.inBoard === b.inBoard &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -180,21 +132,15 @@ export const ChatRow = memo(function ChatRow({
   selectable,
   earlierRuns,
   queued,
-  depth = 0,
   oneHost,
   inChats = false,
-  threads,
-  underChat = false,
-  namesProject = false,
-  otherHost = false,
+  inBoard = false,
 }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
   const window = useWindowDimensions()
   const stacked = window.fontScale * TEXT_SCALE[textSize] >= 1.3
-  // Under a chat the first level starts where the chat's title does.
-  const indent = depth ? (underChat ? CHAT_THREAD_INDENT - INDENT : 0) + Math.min(depth, MAX_DEPTH) * INDENT : 0
   const openThread = useOpenThread()
   const [menu, setMenu] = useState(false)
   const commands = useChatCommands(chat)
@@ -222,19 +168,9 @@ export const ChatRow = memo(function ChatRow({
   const picked = selecting && selection.ids.has(chat.id)
   // While its agent waits on threads still at work it names them or counts them, in the colour of what they ask.
   const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
-  // A chat running threads says how many work, wait and need the person, rather than naming the one it waits on.
+  // A chat with threads says how they stand; which they are is in its Threads list.
   const conversation = isConversation(chat)
-  const started = useStartedCounts(chat, conversation)
-  // The threads listed under the row are what it counts, as on the desktop.
-  const counts = threads?.counts ?? started
-  const split = conversation && !selecting ? startedSplit(counts) : []
-  const store = useStore()
-  const toggleThreads = () =>
-    threads && store.setDraft(chatThreadsFoldedKey(chat.computerId, chat.taskId), threads.open ? '1' : '0')
-  // Said to a screen reader as an action of the row; a long press's sheet has it for everyone.
-  const threadsLabel = threads
-    ? say(threads.open ? 'Hide {0} threads it started' : 'Show {0} threads it started', { 0: threads.count })
-    : null
+  const threads = useChatThreadsStatus(chat)
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
   const [shortText, fullText] = !status
     ? []
@@ -257,7 +193,9 @@ export const ChatRow = memo(function ChatRow({
   // A thread waiting its turn, or on threads it started, says it with its mark alone (whose label gives its place in
   // line or what it waits on), so a list of waiting threads does not repeat one word; one asking you or failed says it.
   const stateWord =
-    showsStateWord(status) && !(waits ? waits.tone === 'quiet' : status.kind === 'waiting') ? shortText! : null
+    showsStateWord(status) && (inBoard || !(waits ? waits.tone === 'quiet' : status.kind === 'waiting'))
+      ? shortText!
+      : null
   const word = chat.pending ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send') : stateWord
   const wordTone = chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
   // Waiting its turn: the running colour, softened.
@@ -302,9 +240,6 @@ export const ChatRow = memo(function ChatRow({
   const hostPart = [placeHost ? shortHostName(placeHost) : '', online ? '' : strings.offline]
     .filter(Boolean)
     .join(' · ')
-  // One quiet word beside a one-line row's title: the host when the thread runs elsewhere than its chat, else its
-  // project when the chat's threads span several.
-  const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? projectName : undefined
   const where = [projectName ?? (inChats ? '' : say('No project')), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, named to VoiceOver only: the desktop's thread list draws no agent marks, and the
   // same mark on every row said nothing.
@@ -341,9 +276,8 @@ export const ChatRow = memo(function ChatRow({
   const titleLine = (
     <>
       <T
-        // A thread under a chat reads quieter than the chat above it.
-        size={underChat ? font.control : font.body}
-        weight={unread ? '600' : underChat && emphasis !== 'needs-you' && emphasis !== 'failed' ? '400' : '500'}
+        size={font.body}
+        weight={unread ? '600' : '500'}
         tone={rowTitleBright(emphasis) ? undefined : 'text2'}
         numberOfLines={stacked ? 2 : 1}
         style={{ flex: 1 }}
@@ -416,16 +350,17 @@ export const ChatRow = memo(function ChatRow({
       {ago(chat.lastActiveAt)}
     </T>
   )
-  // On one line, one word takes the time's place when the row is neither simply working nor finished.
-  const endWord = !working && !chat.pending ? word : null
   // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest
   // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
-  const height = useRowHeight(underChat ? COMPACT_HEIGHT : ROW_HEIGHT.phone)
+  // What the chat itself asks, or that it failed, comes before how its threads stand.
+  const own = !waits && (emphasis === 'needs-you' || emphasis === 'failed')
+  const split = conversation && !selecting && !own ? boardSummary(threads) : []
+  const height = useRowHeight(ROW_HEIGHT.phone)
   // Where it stands goes at the end of the last line, so the title keeps the width of its line.
   const badges = (
     <>
       {split.length ? (
-        <StartedSplit counts={counts} />
+        <SummaryLine parts={split} />
       ) : word ? (
         <T
           size={font.caption}
@@ -487,24 +422,11 @@ export const ChatRow = memo(function ChatRow({
             tap()
             threadSelection.toggle(chat.id)
           }}
-          accessibilityState={
-            selecting
-              ? { selected: picked }
-              : { ...(open ? { selected: true } : null), ...(threads ? { expanded: threads.open } : null) }
-          }
-          accessibilityActions={
-            threadsLabel && !selecting ? [{ name: 'toggleThreads', label: threadsLabel }] : undefined
-          }
-          onAccessibilityAction={(event) => {
-            if (event.nativeEvent.actionName === 'toggleThreads') toggleThreads()
-          }}
+          accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : {}}
           style={[
             {
               ...(stacked ? { minHeight: height } : { height }),
-              // A one-line row is shorter than a list row's least height.
-              ...(underChat ? { minHeight: height } : null),
-              paddingVertical: underChat ? 2 : 8,
-              ...(indent ? { paddingLeft: space.l + indent } : null),
+              paddingVertical: 8,
               // A thread marked done steps back whole, so an open idle one never looks like it.
               ...(commands.done ? { opacity: DONE_OPACITY } : null),
             },
@@ -558,167 +480,120 @@ export const ChatRow = memo(function ChatRow({
               )}
             </View>
           ) : null}
-          {underChat ? (
-            <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
-              <View style={{ width: 14, alignItems: 'center' }}>{statusMark}</View>
+          <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {titleLine}
-              {beside ? (
-                <T size={font.caption} tone="text2" numberOfLines={1} style={{ maxWidth: '30%' }}>
-                  {beside}
-                </T>
-              ) : null}
-              {queued ? (
-                <Fact
-                  tone={queued.attention ? 'need' : 'text2'}
-                  icon={<Clock size={11} color={queued.attention ? c.need : c.text2} />}
-                  label={say(queued.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', {
-                    0: queued.count,
-                  })}
-                >
-                  {String(queued.count)}
-                </Fact>
-              ) : null}
               {screenMarks}
-              {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              {prGlyph ? (
-                <View accessible accessibilityRole="image" accessibilityLabel={prLabel!}>
-                  {prGlyph}
-                </View>
-              ) : null}
-              {endWord ? (
+              {/* The same marks as the desktop sidebar: folded routine runs, who started it, a review, a title on its way. */}
+              {earlierRuns ? (
                 <T
                   size={font.caption}
-                  weight="500"
-                  tone={wordTone}
-                  numberOfLines={1}
-                  style={[{ maxWidth: '45%', flexShrink: 0 }, wordSoft]}
+                  tone="text2"
+                  accessibilityLabel={say('{0} earlier runs', { 0: earlierRuns })}
+                  style={{ fontVariant: ['tabular-nums'] }}
                 >
-                  {endWord}
+                  {`+${earlierRuns}`}
                 </T>
-              ) : (
-                time
-              )}
+              ) : null}
+              {chat.startedFrom && !inBoard ? (
+                <GitFork size={12} color={c.text2} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
+              ) : null}
+              {chat.titleGenerationState === 'pending' ? (
+                <Sparkles
+                  size={12}
+                  color={c.text2}
+                  accessibilityLabel={isConversation(chat) ? say('Naming chat') : say('Naming thread')}
+                />
+              ) : null}
+              {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
+              {statusMark}
+              {time}
             </View>
-          ) : (
-            <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                {titleLine}
-                {screenMarks}
-                {/* The same marks as the desktop sidebar: folded routine runs, who started it, a review, a title on its way. */}
-                {earlierRuns ? (
-                  <T
-                    size={font.caption}
-                    tone="text2"
-                    accessibilityLabel={say('{0} earlier runs', { 0: earlierRuns })}
-                    style={{ fontVariant: ['tabular-nums'] }}
-                  >
-                    {`+${earlierRuns}`}
-                  </T>
-                ) : null}
-                {/* Under the thread that started it, the indent already says where it came from. */}
-                {chat.startedFrom && !depth ? (
-                  <GitFork size={12} color={c.text2} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
-                ) : null}
-                {chat.titleGenerationState === 'pending' ? (
-                  <Sparkles
-                    size={12}
-                    color={c.text2}
-                    accessibilityLabel={isConversation(chat) ? say('Naming chat') : say('Naming thread')}
-                  />
-                ) : null}
-                {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-                {statusMark}
-                {time}
-              </View>
-              {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact
+            {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact
                   (its pull request, else its branch), and where it stands at the end. A chat has no project: its host,
                   with its mark, takes that place. A thread outside any project leaves the project out. */}
-              {
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                  <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {[
-                      projectName || hostPart ? (
-                        <Fact
-                          key="project"
+            {
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  {[
+                    projectName || hostPart ? (
+                      <Fact
+                        key="project"
+                        size={font.control}
+                        icon={
+                          projectName && chat.projectId !== NO_PROJECT ? (
+                            <ProjectIcon
+                              project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
+                              size={13}
+                            />
+                          ) : !online ? (
+                            <CloudOff size={11} color={c.text2} />
+                          ) : inChats && placeHost ? (
+                            // A chat's place is its host: its mark sits where a thread's project icon does.
+                            <HostIcon size={13} color={c.text2} strokeWidth={1.8} />
+                          ) : undefined
+                        }
+                        // The project is read first, so it keeps its name and the fact after it is shortened instead;
+                        // alone it takes the line up to the status word.
+                        max={fact ? '45%' : undefined}
+                        grow={!fact}
+                      >
+                        {[projectName, hostPart].filter(Boolean).join(' · ')}
+                      </Fact>
+                    ) : null,
+                    fact?.kind === 'pull-request' ? (
+                      <View
+                        key="fact"
+                        accessible
+                        accessibilityLabel={prLabel ?? undefined}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0 }}
+                      >
+                        {prGlyph}
+                        <T
                           size={font.control}
-                          icon={
-                            projectName && chat.projectId !== NO_PROJECT ? (
-                              <ProjectIcon
-                                project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
-                                size={13}
-                              />
-                            ) : !online ? (
-                              <CloudOff size={11} color={c.text2} />
-                            ) : inChats && placeHost ? (
-                              // A chat's place is its host: its mark sits where a thread's project icon does.
-                              <HostIcon size={13} color={c.text2} strokeWidth={1.8} />
-                            ) : undefined
-                          }
-                          // The project is read first, so it keeps its name and the fact after it is shortened instead;
-                          // alone it takes the line up to the status word.
-                          max={fact ? '45%' : undefined}
-                          grow={!fact}
+                          tone={paletteTone(taskPullRequestState(fact.pullRequest).tone)}
+                          numberOfLines={1}
+                          style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
                         >
-                          {[projectName, hostPart].filter(Boolean).join(' · ')}
-                        </Fact>
-                      ) : null,
-                      fact?.kind === 'pull-request' ? (
-                        <View
-                          key="fact"
-                          accessible
-                          accessibilityLabel={prLabel ?? undefined}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0 }}
-                        >
-                          {prGlyph}
-                          <T
-                            size={font.control}
-                            tone={paletteTone(taskPullRequestState(fact.pullRequest).tone)}
-                            numberOfLines={1}
-                            style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
-                          >
-                            {`#${fact.pullRequest.number}`}
+                          {`#${fact.pullRequest.number}`}
+                        </T>
+                        <ChecksChip pr={fact.pullRequest} />
+                        {fact.pullRequest.otherCount ? (
+                          <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                            {`+${fact.pullRequest.otherCount}`}
                           </T>
-                          <ChecksChip pr={fact.pullRequest} />
-                          {fact.pullRequest.otherCount ? (
-                            <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                              {`+${fact.pullRequest.otherCount}`}
-                            </T>
-                          ) : null}
-                        </View>
-                      ) : fact?.kind === 'branch' ? (
-                        <Fact key="fact" size={font.control} icon={<GitBranch size={11} color={c.text2} />} grow middle>
-                          {fact.branch}
-                        </Fact>
-                      ) : null,
-                    ]
-                      .filter(Boolean)
-                      .flatMap((part, index) =>
-                        index
-                          ? [
-                              <T key={`dot${index}`} size={font.control} tone="text2">
-                                ·
-                              </T>,
-                              part,
-                            ]
-                          : [part],
-                      )}
-                  </View>
-                  {badges}
+                        ) : null}
+                      </View>
+                    ) : fact?.kind === 'branch' ? (
+                      <Fact key="fact" size={font.control} icon={<GitBranch size={11} color={c.text2} />} grow middle>
+                        {fact.branch}
+                      </Fact>
+                    ) : null,
+                  ]
+                    .filter(Boolean)
+                    .flatMap((part, index) =>
+                      index
+                        ? [
+                            <T key={`dot${index}`} size={font.control} tone="text2">
+                              ·
+                            </T>,
+                            part,
+                          ]
+                        : [part],
+                    )}
                 </View>
-              }
-            </View>
-          )}
+                {badges}
+              </View>
+            }
+          </View>
         </Row>
       </SwipeRow>
-      {underChat ? <ChatThreadGuide /> : null}
       {chat.pending ? null : (
         <ChatActionsSheet
           chat={chat}
           open={menu}
           onClose={() => setMenu(false)}
           {...(selectable ? { onSelect: () => threadSelection.start(chat.id) } : {})}
-          {...(threads ? { started: { count: threads.count, open: threads.open, onToggle: toggleThreads } } : {})}
         />
       )}
     </>

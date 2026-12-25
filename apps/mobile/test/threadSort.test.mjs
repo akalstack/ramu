@@ -88,15 +88,24 @@ test('the first switch to manual keeps the order as it stood, and later ones lea
 })
 
 test('arranging lists what the person can drag, group by group, pinned threads apart', () => {
+  // A chat's own threads keep the order of its Threads list, so they are not here to drag.
+  const helper = thread('helper', { reportsTo: 'chat' })
   const sections = arrangeSections(
     [
+      helper,
       thread('chat', { projectId: 'no-project', channel: { id: 'ramu-chat', name: 'Ramu', inApp: true } }),
       thread('one', { position: 1 }),
       thread('two', { position: 0 }),
       thread('kept', { pinnedAt: 3 }),
       thread('finished', { doneAt: 5 }),
     ],
-    { hostOf: (chat) => chat.computerId, hosts: ['a'], inAppOn: () => true, preferred: 'a' },
+    {
+      hostOf: (chat) => chat.computerId,
+      hosts: ['a'],
+      inAppOn: () => true,
+      preferred: 'a',
+      threadsOf: () => [helper],
+    },
   )
   assert.deepEqual(
     sections.map((section) => [section.key, section.items.map((item) => item.taskId)]),

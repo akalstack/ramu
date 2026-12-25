@@ -135,3 +135,11 @@ it('opens a failed thread at its error, and a thread for its pull request with t
   applyDestination(store, { kind: 'task', taskId: 't', sessionId: 's', pullRequest })
   expect(store.openView).toHaveBeenLastCalledWith('t', { kind: 'pull-request', ...pullRequest })
 })
+
+it('gives a thread the window only for a destination that asks for it', () => {
+  const store = { tasks: [{ id: 'fix' }], openTask: vi.fn(), openView: vi.fn() } as unknown as DestinationTarget
+  applyDestination(store, { kind: 'task', taskId: 'fix' })
+  expect(store.openTask).toHaveBeenLastCalledWith('fix')
+  applyDestination(store, { kind: 'task', taskId: 'fix', full: true })
+  expect(store.openTask).toHaveBeenLastCalledWith('fix', 'full')
+})

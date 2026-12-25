@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 export interface EscapePress {
   key: string
   modified: boolean
-  /** Focus was in a text field, the editor or a terminal, which use Esc themselves. */
+  /** Focus was in a text field, the editor or a terminal that uses Esc itself (`keepsEscape`). */
   editing: boolean
   /** A dialog, menu, popover or sheet was open; Esc closes that first. */
   overlayOpen: boolean
@@ -24,6 +24,16 @@ const OVERLAY =
   ':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):not([hidden] *)'
 
 /**
+ * Whether the field in focus keeps Esc for itself. A thread opened beside its chat starts with the keyboard in its
+ * message box, so an empty one there lets Esc go back to the list.
+ */
+export function keepsEscape(focused: Element | null): boolean {
+  if (!focused?.closest(EDITING)) return false
+  const box = focused.closest('[data-beside] [data-composer-input]')
+  return !box || !!box.textContent?.replace(/\u200b/g, '').trim() || !!box.querySelector('[data-source]')
+}
+
+/**
  * Listens for Esc while `active` and calls `leave` when it leaves the thread. The decision waits until every other
  * listener has run, so an approval card's Deny, dictation or a find bar keeps the key; whether focus was editing and an
  * overlay was open is read at the press, before Esc closes it.
@@ -39,7 +49,7 @@ export function useEscapeLeavesThread(active: boolean, leave: () => void) {
       const press = {
         key: event.key,
         modified: event.metaKey || event.ctrlKey || event.altKey || event.shiftKey,
-        editing: !!focused?.closest(EDITING),
+        editing: keepsEscape(focused),
         overlayOpen: !!document.querySelector(OVERLAY),
       }
       setTimeout(() => {

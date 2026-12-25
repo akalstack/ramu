@@ -16,7 +16,6 @@ export type ThreadAction =
   | 'rename'
   | 'rename-workspace'
   | 'pin'
-  | 'toggle-started'
   | 'copy-link'
   | 'copy'
   | 'pull-requests'
@@ -66,11 +65,6 @@ export interface ThreadMenuFacts {
   stoppable?: boolean
   /** How many threads it started, and theirs, have a turn to stop. */
   startedRunning?: number
-  /**
-   * A list row with the threads it started listed under it, and whether they show. The menu folds and unfolds them, since
-   * a row carries no control of its own.
-   */
-  started?: { count: number; open: boolean }
   /** False when the chat's host cannot serve bulk model changes (offline or outdated), so the action stays hidden. */
   changeModel?: boolean
 }
@@ -96,8 +90,6 @@ export type ThreadActionIcon =
   | 'workspace'
   | 'pin'
   | 'unpin'
-  | 'show-started'
-  | 'hide-started'
   | 'link'
   | 'copy'
   | 'pull-request'
@@ -143,7 +135,7 @@ export function threadMenuFacts(
   task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'pinnedAt' | 'pullRequest'>,
   device: Pick<
     ThreadMenuFacts,
-    'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning' | 'changeModel' | 'started'
+    'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning' | 'changeModel'
   >,
 ): ThreadMenuFacts {
   const archived = task.status === 'archived'
@@ -167,12 +159,6 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
       return { action, label: 'Rename…', icon: 'rename' }
     case 'rename-workspace':
       return { action, label: 'Rename workspace…', icon: 'workspace' }
-    case 'toggle-started': {
-      const { count, open } = facts.started!
-      return open
-        ? { action, label: 'Hide {0} threads it started', values: { 0: count }, icon: 'hide-started' }
-        : { action, label: 'Show {0} threads it started', values: { 0: count }, icon: 'show-started' }
-    }
     case 'pin':
       return facts.pinned ? { action, label: 'Unpin', icon: 'unpin' } : { action, label: 'Pin', icon: 'pin' }
     case 'copy-link':
@@ -257,7 +243,6 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
       ...when(act && thread && facts.workspace, 'rename-workspace' as const),
       ...when(act, 'pin' as const),
       // Folding is this device's own choice, so a viewer and an archived chat have it too.
-      ...when(facts.started, 'toggle-started' as const),
       // A link needs nothing from the host, so every menu has it, before the copy of the whole conversation.
       'copy-link',
       // On the phone an archived one is brought back before anything else is done with it.

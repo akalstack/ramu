@@ -111,7 +111,7 @@ it('drops the heading and the chats in the app while they are off, still showing
   expect(render([thread('work')], {}).html).toBe('')
 })
 
-it('lists the threads reporting to a chat under it, and not below', () => {
+it('gives the threads reporting to a chat with it, and keeps them out of the threads below', () => {
   const { html, rest } = render(
     [chat('plan'), thread('fix', { reportsTo: 'plan' }), thread('own'), thread('elsewhere', { reportsTo: 'own' })],
     { inAppChat: true },

@@ -21,10 +21,11 @@ test('the details sheet says where reports go and offers Stop reporting back; th
   assert.match(info, /title=\{say\('Copy link'\)\}\s+onPress=\{\(\) => void copyText\(threadChipSource\(/)
 })
 
-test('a chat’s details sheet reads as a chat and lists the threads it started, done ones folded', () => {
+test('a chat’s details sheet reads as a chat and opens its Threads list; a thread’s lists what it started', () => {
   const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
   assert.match(info, /conversation \? say\('Chat details'\) : say\('Thread details'\)/)
   assert.match(info, /conversation \? say\('Chat ID'\) : say\('Thread ID'\)/)
+  assert.match(info, /conversation \? \(\s*<ChatThreadsRow chat=\{chat\} onOpen=\{then\(onThreads\)!\} \/>/)
   // The list reads the same shared rules the desktop's started threads do, from the live thread list, not a new call.
   const groups = readFileSync(new URL('../src/components/ThreadSummaryGroups.tsx', import.meta.url), 'utf8')
   assert.match(groups, /useLedThreads\(chat\)/)

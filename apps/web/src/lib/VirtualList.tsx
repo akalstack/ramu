@@ -12,6 +12,7 @@ export function VirtualList<T>({
   revealKey,
   isFocusable,
   overlay,
+  virtualFrom = 100,
 }: {
   items: T[]
   rowHeight: number | ((item: T) => number)
@@ -23,6 +24,8 @@ export function VirtualList<T>({
   isFocusable?: (item: T) => boolean
   /** Scroll inside an overlay scrollbar that takes no layout width. */
   overlay?: boolean
+  /** Past this many rows only those in view are drawn; lower for a list of tall or busy rows. */
+  virtualFrom?: number
 }) {
   const root = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState(0),
@@ -44,7 +47,7 @@ export function VirtualList<T>({
     }
     return Math.min(items.length - 1, low)
   }
-  const virtual = items.length > 100
+  const virtual = items.length > virtualFrom
   const start = virtual ? Math.max(0, indexAt(top) - 5) : 0
   const end = virtual ? Math.min(items.length, indexAt(top + height) + 6) : items.length
   const scrollTo = (index: number) => {
@@ -75,7 +78,9 @@ export function VirtualList<T>({
   }, [revealKey, items, rowHeight])
   useLayoutEffect(() => {
     if (pendingFocus.current === null) return
-    const button = root.current?.querySelector<HTMLElement>(`[data-virtual-index="${pendingFocus.current}"] button`)
+    const button = root.current?.querySelector<HTMLElement>(
+      `[data-virtual-index="${pendingFocus.current}"] :is(button, [role="button"])`,
+    )
     if (button) {
       button.focus({ preventScroll: true })
       pendingFocus.current = null
@@ -108,7 +113,9 @@ export function VirtualList<T>({
       event.preventDefault()
       pendingFocus.current = next
       scrollTo(next)
-      const button = root.current?.querySelector<HTMLElement>(`[data-virtual-index="${next}"] button`)
+      const button = root.current?.querySelector<HTMLElement>(
+        `[data-virtual-index="${next}"] :is(button, [role="button"])`,
+      )
       if (button) {
         button.focus({ preventScroll: true })
         pendingFocus.current = null

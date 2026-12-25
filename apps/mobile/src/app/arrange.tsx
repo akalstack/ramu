@@ -4,6 +4,7 @@ import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { useSay } from '../i18n'
 import { useLatestStore, useStore } from '../runtime/store'
+import { chatBoard } from '../runtime/chatBoards'
 import { arrangeSections } from '../runtime/threadGroups'
 import { saveThreadOrder } from '../runtime/threadSort'
 import { space } from '../theme'
@@ -28,6 +29,7 @@ export default function ArrangeScreen() {
       hosts: merged ? computers.map((computer) => computer.id) : [selected],
       inAppOn,
       preferred: selected,
+      threadsOf: (chat) => chatBoard(store.chats, chat.id).threads,
     },
   )
   // The list holds still while a row is being dragged.
@@ -75,7 +77,7 @@ export default function ArrangeScreen() {
           </T>
           {sections.map((section) => (
             <View key={section.key}>
-              <SectionLabel>{say(section.title, section.name ? { 0: section.name } : undefined)}</SectionLabel>
+              <SectionLabel>{say(section.title)}</SectionLabel>
               <DragList
                 items={section.items}
                 scroller={scroller}

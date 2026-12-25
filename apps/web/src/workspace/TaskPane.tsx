@@ -45,6 +45,7 @@ import {
   ListTree,
   Maximize2,
   MessageCircleDashed,
+  MessagesSquare,
   Minimize2,
   Monitor,
   Smartphone,
@@ -55,7 +56,12 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type D
 import { ChangesTab, type BesideColumn } from '../changes/ChangesTab'
 import type { ChangesTarget } from '../changes/useCheckoutChanges'
 import { PageView } from '../pages/PageView'
-import { type AgentSettings, type AgentSessionInfo, type ViewDescriptor } from '@ramu/shared/types'
+import {
+  type AgentSettings,
+  type AgentSessionInfo,
+  type ViewDescriptor,
+  type WorkspaceUiState,
+} from '@ramu/shared/types'
 import { formatKeys, type TaskAction } from '../commands'
 import { AgentControls } from '../chat/AgentControls'
 import { Composer } from '../composer/Composer'
@@ -84,7 +90,7 @@ import { ColumnRail, FileColumn } from './WorkspaceTools'
 import { useAppear } from '../lib/appear'
 import { keptView } from '../lib/keptView'
 import { keepChats, type ChatTab } from './keptChats'
-import { columnFor, panelTabs } from './workspaceModel'
+import { columnFor, panelTabs, workspaceToolOf } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelPlusMenu } from './PanelPlusMenu'
 import {
@@ -96,6 +102,10 @@ import {
 } from './panelTarget'
 import { openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
+import { ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
+import { BesideHeader, type BesideActions } from './ThreadTitle'
+import { onEscapeCover, takeOpenedBeside } from './besideThreads'
+import { useHandler } from '../lib/steadyProps'
 import { openScreen } from '../chat/screenTabs'
 import { AsideTab } from './AsideTab'
 import { openAside } from '../chat/asideTabs'
@@ -114,7 +124,19 @@ import { WindowDragArea } from '../components/window-drag-area'
  * The left conversation stays mounted throughout review and agent revisions.
  * Files, diffs and terminals remain shared within their checkout.
  */
-export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: string; visible: boolean }) {
+export const TaskPane = memo(function TaskPane({
+  taskId,
+  visible,
+  side,
+}: {
+  taskId: string
+  visible: boolean
+  /**
+   * Set while the thread is open beside its chat, where its own header takes the title bar's place, its panel covers its
+   * conversation, and the window's title bar and summary stay the chat's.
+   */
+  side?: BesideActions
+}) {
   useLanguage()
   const ws = useWorkspace()
   const { id: host, invoke } = useHost()
@@ -143,7 +165,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     .join(',')
   const chatTarget = useChatPanelTarget(taskId)
   const targetContextId = chatTarget.showPicker ? chatTarget.target.contextId : workspaceId
-  const targetReadOnly = chatTarget.showPicker && chatTarget.target.kind === 'worktree' && chatTarget.target.running
   const targetTitle = chatTarget.showPicker ? terminalTargetTitle(chatTarget.target) : undefined
   useEffect(() => {
     for (const id of borrowed ? borrowed.split(',') : []) void ws.refreshBindings(id).catch(() => undefined)
@@ -306,6 +327,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         ) ?? shown)
       : shown
   const terminalShown = visible && shown?.kind === 'terminal'
+  const threadsShown = shown?.kind === 'threads'
   terminalShownRef.current = terminalShown
   // New chat only replaces the conversation: open files, terminals and the rail stay as they were.
   const tabScroll = useTabScroll(shownTab?.id, true, visible && !!shown)
@@ -393,13 +415,14 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // conversation stays clear of it where both have room.
   const [summaryFits, measureChat] = useRoom(SUMMARY_ROOM)
   // With less room, the workspace panel open or not, there is no card and its button opens a popover (summaryPane.ts).
-  const summaryStepsAside = useSummaryStepsAside(editorOpen, visible)
-  const summaryOpen = summaryWanted && !summaryStepsAside
+  const inWindow = visible && !side
+  const summaryStepsAside = useSummaryStepsAside(editorOpen, inWindow)
+  const summaryOpen = summaryWanted && !summaryStepsAside && !side
   const summaryAway = !summaryFits || chatAway
   const clearOfSummary = summaryOpen && !summaryAway
   useLayoutEffect(() => {
-    if (visible) setNarrowForSummary(summaryAway)
-  }, [visible, summaryAway])
+    if (inWindow) setNarrowForSummary(summaryAway)
+  }, [inWindow, summaryAway])
   // Not mounted without room, so the chat knows its rows are not on screen; a card that just closed may still leave.
   const summary = useAppear<HTMLDivElement>(summaryOpen, visible && (!summaryAway || !summaryOpen))
   const summaryPhase = summary.props['data-appear']
@@ -414,16 +437,30 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = headerSlot.current
-    if (!visible || chatAway || !element) return
+    if (!inWindow || chatAway || !element) return
     setChatHeaderSlot(element)
     return () => setChatHeaderSlot(null)
-  }, [visible, chatAway])
+  }, [inWindow, chatAway])
   // Which workspace's terminals someone is looking at, so output elsewhere marks the panel toggle.
   useLayoutEffect(() => {
-    if (!visible) return
+    // The thread open in a chat's Threads tab says it for itself.
+    if (!visible || threadsShown) return
     runtime.activity.setShownTerminal(terminalShown ? workspaceId : null)
     return () => runtime.activity.setShownTerminal(null)
-  }, [runtime.activity, terminalShown, visible, workspaceId])
+  }, [runtime.activity, terminalShown, threadsShown, visible, workspaceId])
+  // Where the panel covers the conversation, Esc puts it away before it leaves the thread. Beside a chat, Esc in the
+  // thread goes back to the list.
+  const cover = useHandler(() => {
+    if (coversChat && !projectAlone) {
+      ws.toggleRightPanel(taskId)
+      return true
+    }
+    if (!side || !body.current?.contains(document.activeElement)) return false
+    side.back()
+    return true
+  })
+  const isBeside = !!side
+  useEffect(() => (visible ? onEscapeCover(cover, isBeside) : undefined), [visible, cover, isBeside])
 
   // A saved chat may not have a saved view yet. Restore its conversation before
   // showing a composer for a session that does not exist.
@@ -439,17 +476,24 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // Switching conversations focuses their composer without moving focus during streaming.
   useLayoutEffect(() => {
     if (!visible || (!chatView && !showLauncherMain)) return
-    const frame = requestAnimationFrame(() => {
+    let frame = 0
+    const focusComposer = () => {
       // Opened at a request, the keyboard is already where it is answered.
       if (body.current?.contains(document.activeElement?.closest('[data-question-request]') ?? null)) return
       const input = Array.from(
         body.current?.querySelectorAll<HTMLElement>('.main-chat [data-composer-input]') ?? [],
       ).find((element) => element.checkVisibility())
-      input?.focus({ preventScroll: true })
+      // Restored with its chat, a thread beside it leaves the keyboard in the chat; one just opened takes it.
+      if (input && (!isBeside || takeOpenedBeside({ host, taskId }))) input.focus({ preventScroll: true })
+    }
+    // Beside its chat it comes after the chat's own, when both come on screen at once.
+    frame = requestAnimationFrame(() => {
+      if (isBeside) frame = requestAnimationFrame(focusComposer)
+      else focusComposer()
     })
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [visible, taskId, chatView?.id, showLauncherMain, composing] by design; the values it reads beyond these are current as of that run
-  }, [visible, taskId, chatView?.id, showLauncherMain, composing])
+  }, [visible, taskId, chatView?.id, showLauncherMain, composing, isBeside])
 
   const repoName = (repoId?: string) => (repoId ? (ws.binding(taskId, repoId)?.repoName ?? '?') : 'workspace')
   const openSession = (s: AgentSessionInfo) => {
@@ -517,6 +561,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         {createPortal(
           <div
             ref={measureChat}
+            data-beside-chat={side ? '' : undefined}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
             data-under-header={chatView ? '' : undefined}
@@ -525,7 +570,9 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             <div
               ref={headerSlot}
               className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute in-data-pane-arriving:before:-right-[100vw] before:inset-x-0 before:top-0 before:h-[calc(var(--pane-bar-h,0px)+16px)] before:bg-[linear-gradient(to_bottom,var(--surface)_calc(100%-22px),transparent)] before:content-[''] [&_>_*]:pointer-events-auto"
-            />
+            >
+              {side && <BesideHeader taskId={taskId} actions={side} />}
+            </div>
             {summary.shown && <SummaryPane taskId={taskId} overlay appear={summary.props} />}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
@@ -743,7 +790,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       path: file.path,
                       preview: false,
                       ...(targetContextId !== taskId ? { taskId: targetContextId } : {}),
-                      ...(targetReadOnly ? { readOnly: true } : {}),
                     })
                   }
                 />
@@ -825,6 +871,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           v.kind === 'browser' ||
                           v.kind === 'screen' ||
                           v.kind === 'explorer' ||
+                          v.kind === 'threads' ||
                           v.kind === 'scm' ||
                           v.kind === 'sources' ||
                           v.kind === 'aside' ||
@@ -858,6 +905,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                     )}
                                     {v.kind === 'explorer' && <NoFileOpen column={beside} />}
                                     {v.kind === 'scm' && <ChangesTab taskId={taskId} visible={shown} column={beside} />}
+                                    {v.kind === 'threads' && <ThreadsTab taskId={taskId} visible={shown} />}
                                     {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                     {v.kind === 'aside' && <AsideTab view={v} />}
                                     {v.kind === 'agents' && <AgentsTab view={v} />}
@@ -1073,7 +1121,9 @@ function FileTab({
   const ws = useWorkspace()
   const { id: hostId } = useHost()
   const workspaceId = ws.workspaceOf(taskId)
-  const files = tabs.filter((tab) => tab.kind !== 'agent')
+  // A chat's Threads tab stays where it is: it leads the strip, and nothing closes or moves it.
+  const fixed = view.kind === 'threads'
+  const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads')
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
   const previewTip =
     isPreviewable(view) && view.preview
@@ -1086,7 +1136,7 @@ function FileTab({
   const activate = () => pickThen(strip, view.id, () => ws.activateView(taskId, view.id))
   const index = files.findIndex((tab) => tab.id === view.id)
   const others = files.filter((tab) => tab.id !== view.id)
-  const toLeft = files.slice(0, index)
+  const toLeft = files.slice(0, Math.max(0, index))
   const toRight = files.slice(index + 1)
   const saved = files.filter((tab) => !ws.dirty[tab.id])
   // A terminal tab stands for its split group, so closing it closes the group's panes too.
@@ -1102,6 +1152,7 @@ function FileTab({
       : []),
     {
       key: 'close',
+      disabled: fixed,
       label: (
         <span className="flex w-full items-center gap-2">
           {t('Close')}
@@ -1146,9 +1197,13 @@ function FileTab({
       onSelect: () => {
         if (view.kind !== 'file' && view.kind !== 'diff') return
         const owner = view.taskId ?? taskId
-        // A chat's Files may list another checkout than this tab's.
-        setSavedPanelTarget(hostId, taskId, view.taskId ?? null)
-        showInExplorer(ws.setSidebar, {
+        const ofThread = !!view.taskId && !isWorkspaceCtx(owner)
+        // A chat's Files may list another project than this tab's; a thread's file shows in that thread's own Files.
+        if (ofThread) ws.openTask(owner)
+        else setSavedPanelTarget(hostId, taskId, view.taskId ?? null)
+        const show = (tool: WorkspaceUiState['sidebar']) =>
+          ofThread && workspaceToolOf(tool) ? ws.openTool(owner, workspaceToolOf(tool)!) : ws.setSidebar(tool)
+        showInExplorer(show, {
           hostId,
           workspace: ws.workspaceOf(owner),
           repoId: view.repoId,
@@ -1160,7 +1215,7 @@ function FileTab({
   ])
   const [drop, setDrop] = useState<'before' | 'after' | null>(null)
   const dragProps = {
-    draggable: true,
+    draggable: !fixed,
     onDragStart: (event: DragEvent) => {
       event.dataTransfer.setData(TAB_DRAG_TYPE, view.id)
       // A file tab doubles as an Explorer file, so it can be dropped into a chat or a terminal.
@@ -1175,7 +1230,7 @@ function FileTab({
       setDrop(null)
     },
     onDragOver: (event: DragEvent<HTMLDivElement>) => {
-      if (!event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return
+      if (fixed || !event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return
       event.preventDefault()
       event.dataTransfer.dropEffect = 'move'
       const box = event.currentTarget.getBoundingClientRect()
@@ -1206,7 +1261,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
@@ -1218,9 +1273,11 @@ function FileTab({
           }
         }}
         onClick={activate}
-        onAuxClick={(event) => event.button === 1 && close([view])}
+        onAuxClick={(event) => event.button === 1 && !fixed && close([view])}
       >
-        {view.kind === 'screen' ? (
+        {view.kind === 'threads' ? (
+          <ThreadsTabIcon taskId={taskId} />
+        ) : view.kind === 'screen' ? (
           <ScreenIcon screen={view.screen} />
         ) : view.kind === 'agents' ? (
           <AgentsTabLead view={view} />
@@ -1236,17 +1293,19 @@ function FileTab({
             aria-label={t('Unsaved changes')}
           />
         )}
-        <Button
-          variant="secondary"
-          className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
-          aria-label={t('Close view')}
-          onClick={(event) => {
-            event.stopPropagation()
-            close([view])
-          }}
-        >
-          <X size={12} />
-        </Button>
+        {!fixed && (
+          <Button
+            variant="secondary"
+            className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
+            aria-label={t('Close view')}
+            onClick={(event) => {
+              event.stopPropagation()
+              close([view])
+            }}
+          >
+            <X size={12} />
+          </Button>
+        )}
       </div>
       {context.menu}
     </div>
@@ -1263,6 +1322,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'diff') return <FileDiff size={13} className={path ? `kind file-kind ${fileToneClass(path)}` : 'kind'} />
   if (kind === 'terminal') return <SquareTerminal size={13} className="kind" />
   if (kind === 'browser') return <Globe size={13} className="kind" />
+  if (kind === 'threads') return <MessagesSquare size={13} className="kind" />
   if (kind === 'explorer') return <Files size={13} className="kind" />
   if (kind === 'scm') return <FileDiff size={13} className="kind" />
   if (kind === 'sources') return <Plug size={13} className="kind" />
@@ -1373,6 +1433,7 @@ function ViewLabel({
   if (v.kind === 'artifact') return <>{v.title}</>
   if (v.kind === 'terminal') return <>{v.title ?? repoName(v.repoId)}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
+  if (v.kind === 'threads') return <>{t('Threads')}</>
   if (v.kind === 'explorer') return <>{t('Files')}</>
   if (v.kind === 'scm') return <>{t('Changes')}</>
   if (v.kind === 'sources') return <>{t('Sources')}</>

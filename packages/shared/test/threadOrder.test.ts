@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/types/workspace'
 import { listOrder, movedTo, placesByHost } from '../src/chat/threadOrder'
-import { autoOrder, chatThreadList, chatThreadsUnder } from '../src/chat/threadFold'
+import { autoOrder, chatThreadList } from '../src/chat/threadFold'
 import { chatsSection } from '../src/chat/conversations'
 import { NO_PROJECT } from '../src/types/workspace'
 
@@ -42,8 +42,6 @@ describe('the person’s own order', () => {
       'first',
       'second',
     ])
-    const under = chatThreadsUnder(threads, { ...rest, folded: false, allOpen: true, sort: 'manual' })
-    expect(under.live.map((row) => row.task.id)).toEqual(['pinned', 'newest', 'older-new', 'first', 'second'])
   })
 
   it('leaves automatic order as it was, whatever places are saved', () => {

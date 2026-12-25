@@ -23,7 +23,7 @@ The sidebar lists your chats and every host's threads, with or without a project
 
 - **Filter** narrows the list to threads that need you or are running, or to a project, identity or host. Archived threads are never listed here; see [Archived chats and threads](working-with-agents.md#archived-chats-and-threads).
 - Pinned threads come first, then those that need you, are working, are waiting and are finished. Choose **Sort by dragging** in **Filter** to set your own order. Done threads fold at the bottom and open ten at a time.
-- A chat's threads sit under it.
+- A chat is one row that says how its threads stand. They list [beside the chat](channels.md#a-chats-threads).
 - Threads started while their host was away show **Starts when … is back**.
 - Hover a row to see who started it and which agents worked in it.
 

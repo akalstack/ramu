@@ -559,6 +559,8 @@ function load(file, os, given = {}, globals = {}) {
         }
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
+      for (const plain of ['chatBoards', 'startedSummary', 'waitingOutbox'])
+        if (id.endsWith(`/runtime/${plain}`)) return appModule(`runtime/${plain}`)
       if (id.endsWith('/runtime/eventRows')) return appModule('runtime/eventRows')
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
       if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
@@ -8090,7 +8092,7 @@ for (const os of ['ios', 'android']) {
       offline: 'Offline',
     }
     let hosts = []
-    let split = []
+    let threads = []
     const { ChatRow } = load('components/ChatRow.tsx', os, {
       react: { memo: (component) => component, useState: () => [false, () => {}] },
       'expo-router': {
@@ -8126,12 +8128,8 @@ for (const os of ['ios', 'android']) {
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
-      // Most of these rows are threads, not chats, so they count no started threads.
-      './StartedCounts': {
-        StartedSplit: 'StartedSplit',
-        useStartedCounts: () => ({ working: 0, waiting: 0, needsYou: 0 }),
-      },
-      '@ramu/shared/chat/startedThreads': { startedSplit: () => split },
+      // Most of these rows are threads, not chats, so they lead no threads.
+      './StartedCounts': { SummaryLine: 'SummaryLine', useChatThreadsStatus: () => threads },
       '@ramu/shared/chat/threadLifecycle': load('../../../packages/shared/src/chat/threadLifecycle.ts', os, {
         './goalHold': goalHold,
       }),
@@ -8192,20 +8190,14 @@ for (const os of ['ios', 'android']) {
     // Like the desktop's thread list, a row draws no agent marks, even for a thread handed from Claude to Codex.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(!nodes(tree).some((node) => node.props?.agents))
-    // A pinned thread on one line under its chat still shows that it is pinned.
-    const under = ChatRow({ chat: { ...chat, pinnedAt: 1 }, depth: 1, underChat: true })
-    assert.ok(nodes(under).some((node) => node.type === 'Pin'))
-    // A chat with threads listed under it carries no button beside its status: the whole row opens the chat, its sheet
-    // folds them, and a screen reader has the same action on the row.
-    const threads = { count: 3, open: true, counts: { working: 0, waiting: 1, needsYou: 0 } }
-    const leading = ChatRow({ chat, threads })
-    assert.ok(!nodes(leading).some((node) => node.type === 'Pressable'))
-    assert.equal(find(leading, 'ChatActionsSheet').props.started.count, 3)
-    assert.equal(find(leading, 'ChatActionsSheet').props.started.open, true)
-    assert.equal(find(leading, 'Row').props.accessibilityActions[0].label, 'Hide 3 threads it started')
-    assert.equal(find(ChatRow({ chat }), 'ChatActionsSheet').props.started, undefined)
+    // In a chat's Threads list a pinned thread still shows it, and who started it goes without saying.
+    const startedFrom = { taskId: 'c', title: 'Plan' }
+    const own = ChatRow({ chat: { ...chat, pinnedAt: 1, startedFrom }, inBoard: true })
+    assert.ok(nodes(own).some((node) => node.type === 'Pin'))
+    assert.ok(!nodes(own).some((node) => node.type === 'GitFork'))
+    assert.ok(nodes(ChatRow({ chat: { ...chat, startedFrom } })).some((node) => node.type === 'GitFork'))
     // Rows are told apart by space, never by a line between them.
-    assert.ok(!nodes(ChatRow({ chat, depth: 1, underChat: true })).some((node) => node.type === 'Divider'))
+    assert.ok(!nodes(own).some((node) => node.type === 'Divider'))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting for your input/)
     assert.ok(!nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
@@ -8366,12 +8358,6 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'bad' && node.props.children === 'now'))
     tree = ChatRow({ chat: placed })
     assert.equal(inset(), undefined)
-    // A thread another one started sits further in, as on the desktop, up to three levels.
-    tree = ChatRow({ chat: placed, depth: 1 })
-    assert.equal(inset(), 16 + 16)
-    tree = ChatRow({ chat: placed, depth: 5 })
-    assert.equal(inset(), 16 + 48)
-    tree = ChatRow({ chat: placed })
     // A goal at work has the same running dot as any other work: one status language.
     const marked = (extra) => {
       tree = ChatRow({ chat: { ...placed, status: 'running', ...extra } })
@@ -8385,16 +8371,20 @@ for (const os of ['ios', 'android']) {
     // A chat's counts of the threads it started are plain words in its row, read with the row: the whole row opens the
     // chat, so the counts have no press, pressed state or button of their own.
     const pressable = (node) => node !== find(tree, 'Row') && (node.props?.onPress || node.props?.accessibilityRole)
-    split = [
-      { kind: 'working', text: '{0} working', values: { 0: 2 } },
-      { kind: 'needs-you', text: '{0} needs you', values: { 0: 1 } },
+    threads = [
+      { group: 'working', text: '{0} working', values: { 0: 2 } },
+      { group: 'needs-you', text: '{0} needs you', values: { 0: 1 } },
     ]
     tree = ChatRow({ chat: { ...placed, inputSummary: undefined, projectId: 'no-project', channel: 'app' } })
-    const counts = nodes(tree).find((node) => node.type === 'StartedSplit')
+    const counts = nodes(tree).find((node) => node.type === 'SummaryLine')
     assert.ok(counts)
     assert.ok(!pressable(counts))
     assert.match(find(tree, 'Row').props.accessibilityLabel, /2 working · 1 needs you/)
-    split = []
+    // What the chat itself asks comes before how its threads stand.
+    tree = ChatRow({ chat: { ...chat, projectId: 'no-project', channel: 'app' } })
+    assert.ok(!nodes(tree).some((node) => node.type === 'SummaryLine'))
+    assert.ok(says('Approval'))
+    threads = []
     // Waiting on threads it started, the row says it with the waiting mark alone, as the desktop does: VoiceOver reads
     // the words that name them, and the row opens the thread. One that needs the person or failed says it in words.
     const waiting = {
@@ -8970,7 +8960,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
       '../runtime/threadChanges': { useThreadChanges: () => changes },
-      './StartedCounts': { StartedSplit: 'StartedSplit', useLedThreads: () => led },
+      './StartedCounts': { SummaryLine: 'SummaryLine', useLedThreads: () => led },
       '../runtime/types': { STANDALONE: 'no-project' },
       ...summaryModules,
     })
@@ -8980,7 +8970,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       chat,
       project: 'desk',
       branch: 'labels',
-      threads: { type: StartedThreadsGroup, props: { chat, whole: false } },
+      threads: { type: StartedThreadsGroup, props: { chat } },
       onArtifact() {},
     })
     for (const { props } of groups) {
@@ -10663,14 +10653,9 @@ for (const os of ['ios', 'android']) {
       pinnedAt: null,
       mode: 'current',
     }
-    let folds = 0
-    const started = { count: 3, open: false, onToggle: () => folds++ }
-    const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, started, onClose() {} }))
+    const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, onClose() {} }))
     const row = (tree, label) => nodes(tree).find((node) => node.type === 'SheetOption' && node.props.title === label)
     let tree = render()
-    // The row has no control of its own, so its sheet folds the threads under it, for a viewer too.
-    row(tree, 'Show 3 threads it started').props.onPress()
-    assert.equal(folds, 1)
     const pin = row(tree, 'Pin'),
       rename = row(tree, 'Rename…'),
       archive = row(tree, 'Archive')
@@ -13804,6 +13789,85 @@ test('Work → Threads uses native toolbar buttons for sorting, search and New t
   hooks.dispose()
 })
 
+test('a chat’s Threads list draws its groups through the virtual list, names other hosts only, and keeps Done as it was left', () => {
+  const thread = (id, host, extra) => ({
+    id: `${host}:${id}`,
+    taskId: id,
+    computerId: host,
+    projectId: 'p',
+    title: id,
+    status: 'idle',
+    executionState: 'idle',
+    createdAt: 1,
+    lastActiveAt: 1,
+    items: [],
+    ...extra,
+  })
+  const plan = thread('plan', 'a', {
+    projectId: 'no-project',
+    channel: { id: 'ramu-chat', name: 'Ramu', inApp: true },
+    startedElsewhere: ['away'],
+  })
+  const drafts = {}
+  const older = []
+  const store = {
+    chats: [
+      plan,
+      thread('here', 'a', { reportsTo: 'plan', status: 'running' }),
+      thread('away', 'b', { status: 'running', createdAt: 2 }),
+      thread('old', 'a', { reportsTo: 'plan', doneAt: 5 }),
+    ],
+    drafts,
+    outbox: [],
+    computers: [
+      { id: 'a', name: 'A', status: 'online' },
+      { id: 'b', name: 'B', status: 'online' },
+    ],
+    doneRemaining: { b: 3, c: 9 },
+    setDraft: (key, value) => (drafts[key] = value),
+    loadOlderDone: async (host) => void older.push(host),
+  }
+  const hooks = hookHarness()
+  const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
+    '../../../runtime/store': {
+      useStoreFields: (select) => select(store),
+      useLatestStore: () => () => store,
+    },
+    '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
+    '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
+    '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
+    '../../../components/ThreadFoldLine': { MoreLine: 'MoreLine' },
+    '../../../components/ChatRow': { ChatRow: 'ChatRow' },
+    '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+  })
+  const draw = () => {
+    const list = nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.props?.data)
+    return { list, rows: [...list.props.data].map((item) => list.props.renderItem({ item }).props) }
+  }
+  const { list, rows } = draw()
+  assert.equal(list.type, 'PageLegendList')
+  assert.deepEqual(
+    rows.map((row) => row.title ?? [row.chat.taskId, row.oneHost]).map((row) => JSON.stringify(row)),
+    ['"Working"', '["here",true]', '["away",false]', '"Done"'],
+  )
+  assert.equal(rows[3].open, false)
+  rows[3].onToggle()
+  assert.deepEqual(drafts, { 'pref-device:fold:chat-done:a:plan': '1' })
+  const open = draw().rows
+  assert.equal(open[4].chat.taskId, 'old')
+  // Finished threads a host holds back are read from this chat's hosts only.
+  open[5].onPress()
+  assert.deepEqual(older, ['b'])
+  // A chat with no threads says so in one line.
+  store.chats = [plan]
+  const empty = draw()
+  assert.equal(empty.rows.length, 0)
+  assert.equal(empty.list.props.ListEmptyComponent.props.title, 'No threads yet')
+  hooks.dispose()
+})
+
 test('the status filters offer only statuses with threads listed, so a failed thread marked done offers no Failed', () => {
   const hooks = hookHarness()
   const thread = (id, status, doneAt = null) => ({
@@ -13958,7 +14022,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
   const threadRows = tree
     .find((node) => node.props?.data && node.props?.ListHeaderComponent)
     .props.data.filter((row) => row.kind === 'chat')
-  assert.ok(threadRows.every((row) => !row.depth))
+  assert.ok(threadRows.every((row) => !row.inChats))
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
     nodes(header)

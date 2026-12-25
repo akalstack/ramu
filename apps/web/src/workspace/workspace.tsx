@@ -110,7 +110,12 @@ import {
   workspaceToolOf,
   withToolView,
   withoutUnknownViews,
+  THREADS_VIEW,
+  type WorkspaceTool,
 } from './workspaceModel'
+import { markOpenedBeside, setBesideThread, useShownBeside, type ThreadPlace } from './besideThreads'
+import { bringOnScreen } from './hostOnScreen'
+import { chatWork } from '../work/chatWork'
 import { stableContext } from '../lib/stableContext'
 import { PaneLiveCtx } from '../lib/paneLive'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
@@ -169,7 +174,15 @@ export interface WorkspaceApi {
   /** Whether a sidebar section or project is expanded, and the setter that remembers it across restarts. */
   isExpanded(key: string): boolean
   setExpanded(key: string, expanded: boolean): void
-  openTask(taskId: string): void
+  /**
+   * Opens a thread. One a chat started opens beside that chat, wherever it was opened from; `full` gives it the whole
+   * window instead.
+   */
+  openTask(taskId: string, size?: 'full'): void
+  /** Shows a chat with this thread open beside it, on whichever host the thread runs. */
+  openBeside(chatId: string, thread: ThreadPlace): void
+  /** Opens a workspace tool as a tab of this thread's own panel. */
+  openTool(taskId: string, tool: WorkspaceTool): void
   closeTask(taskId: string): void
   /** Drops a deleted or archived task from the open set without prompting. */
   forgetTask(taskId: string): void
@@ -314,6 +327,8 @@ export const subscribePublished = (listener: () => void) => {
 }
 /** A host's loaded store, read at call time (for code that runs after a render, like applying a selection). */
 export const publishedStore = (host: string): WorkspaceApi | null => published.get(host) ?? null
+/** The threads of every host whose store has loaded, read at call time. */
+export const publishedTasks = () => [...published].map(([host, store]) => [host, store.tasks] as const)
 /** Asks for `host`'s store to mount; it stays while that host is saved (and subscribed while it is connected). */
 export const requestHostStore = (host: string) => mountRequests.request(host)
 
@@ -447,6 +462,80 @@ export function HostStore({
       <RuntimeCtx.Provider value={routed.runtime}>
         <ActionsCtx.Provider value={routed.actions}>
           <Ctx.Provider value={routed.api}>{children}</Ctx.Provider>
+        </ActionsCtx.Provider>
+      </RuntimeCtx.Provider>
+    </HostProvider>
+  )
+}
+
+/**
+ * One pane's store: that of the thread's own host, drawn only while `live` (`HeldWorkspaceStore`). `beside` is a
+ * thread open beside its chat: below it that thread is the one on screen, so its message box, menus and tools act on it
+ * and not on the chat, and what leaves the thread acts on the window (`shell`, the store on screen). The tree is the
+ * same either way, so a thread moved between the side and the whole window keeps everything mounted.
+ */
+export function PaneStore({
+  host,
+  taskId,
+  beside,
+  live,
+  onLeave,
+  children,
+}: {
+  host: string
+  taskId: string
+  beside: boolean
+  live: boolean
+  /** Goes back to the chat's list, for a thread that was archived or deleted while open beside it. */
+  onLeave: () => void
+  children: ReactNode
+}) {
+  const onScreen = useWorkspace()
+  const { id: screenHost } = useHost()
+  const latest = useRef({ onScreen, onLeave })
+  latest.current = { onScreen, onLeave }
+  const shell = useSyncExternalStore(subscribeShells, () => shells.get(host) ?? null)
+  const api = shell?.api
+  const away = host !== screenHost
+  const scoped = useMemo<WorkspaceApi | undefined>(() => {
+    if (!api || !beside) return api
+    const base = api
+    return {
+      ...base,
+      ui: { ...base.ui, activeTaskId: taskId, sidebar: base.ui.sidebar === 'search' ? 'search' : 'projects' },
+      composing: null,
+      setSidebar: (sidebar) => {
+        const tool = workspaceToolOf(sidebar)
+        if (tool) base.openTool(taskId, tool)
+        else if (sidebar === 'projects') base.setSidebar(sidebar)
+        else latest.current.onScreen.setSidebar(sidebar)
+      },
+      forgetTask: (id) => {
+        if (id === taskId) latest.current.onLeave()
+        base.forgetTask(id)
+      },
+      ...(away
+        ? {
+            newTask: (projectId) => {
+              base.newTask(projectId)
+              bringOnScreen(host)
+            },
+            openProject: (projectId) => {
+              base.openProject(projectId)
+              bringOnScreen(host)
+            },
+          }
+        : {}),
+    }
+  }, [api, beside, taskId, away, host])
+  if (!shell || !scoped) return null
+  return (
+    <HostProvider hostId={host}>
+      <RuntimeCtx.Provider value={shell.runtime}>
+        <ActionsCtx.Provider value={shell.actions}>
+          <Ctx.Provider value={scoped}>
+            <HeldWorkspaceStore live={live}>{children}</HeldWorkspaceStore>
+          </Ctx.Provider>
         </ActionsCtx.Provider>
       </RuntimeCtx.Provider>
     </HostProvider>
@@ -892,6 +981,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   // only the store on screen counts as watching, so a hidden host never clears the chat it last had open.
   const [unread, setUnread] = useState<Set<string>>(() => loadUnread(storage))
   const previousStatus = useRef(new Map<string, TaskStatus>())
+  // A thread open beside a chat is read too, also when its chat, and so the store on screen, is another host's.
+  const besideShown = useShownBeside()
+  const besideHere = besideShown?.host === hostId ? besideShown.taskId : null
   useEffect(() => {
     const evaluate = () =>
       setUnread((current) =>
@@ -903,25 +995,25 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             tasks,
             previousStatus.current,
             (taskId) =>
-              activeRef.current &&
               document.hasFocus() &&
-              ui.activeTaskId === taskId &&
-              !composing &&
-              showsThread(ui, false),
+              (besideHere === taskId ||
+                (activeRef.current && ui.activeTaskId === taskId && !composing && showsThread(ui, false))),
           ),
         ),
       )
     evaluate()
     window.addEventListener('focus', evaluate)
     return () => window.removeEventListener('focus', evaluate)
-  }, [tasks, ui, composing, active, storage])
+  }, [tasks, ui, composing, active, storage, besideHere])
 
   // A failure on screen has been seen, so it stops asking for the person in the Brief and the badge.
   useEffect(() => {
-    if (!active || composing || !showsThread(ui, false)) return
-    const task = tasks.find((entry) => entry.id === ui.activeTaskId)
-    if (task?.status === 'failed') markFailureSeen(hostId, task.id, task.lastActiveAt)
-  }, [tasks, ui, composing, active, hostId])
+    const full = active && !composing && showsThread(ui, false) ? ui.activeTaskId : null
+    for (const id of [full, besideHere]) {
+      const task = id && tasks.find((entry) => entry.id === id)
+      if (task && task.status === 'failed') markFailureSeen(hostId, task.id, task.lastActiveAt)
+    }
+  }, [tasks, ui, composing, active, hostId, besideHere])
 
   // Unread follows the computer's Needs you too: a chat that finished while this window was closed is marked, and opening it
   // on a paired phone clears the mark here.
@@ -1089,8 +1181,12 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     const viewsOf = (taskId: string) => effectiveUi[taskId]?.views ?? []
     const closeViews = (taskId: string, viewIds: string[]) => {
       const requested = new Set(viewIds)
-      const targets = viewsOf(taskId).filter((view) => requested.has(view.id))
-      if (!targets.length) return
+      // A chat's Threads tab stays; closing it alone puts the panel away.
+      const targets = viewsOf(taskId).filter((view) => requested.has(view.id) && view.kind !== 'threads')
+      if (!targets.length) {
+        if (requested.has(THREADS_VIEW.id)) api.hideWorkspace(taskId)
+        return
+      }
       const unsaved = targets.filter((view) => dirty[view.id])
       if (
         unsaved.length &&
@@ -1117,7 +1213,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       for (const [owner, ids] of owners) {
         updateTaskUi(owner, (state) => {
           const views = state.views.filter((view) => !ids.has(view.id))
-          const activeViewId = activeViewAfterClose(state, ids)
+          // With its own tabs gone, a chat's panel shows its threads.
+          const leading = viewsOf(taskId).some((view) => view.kind === 'threads') ? [THREADS_VIEW] : []
+          const activeViewId = activeViewAfterClose({ ...state, views: [...leading, ...state.views] }, ids)
           return {
             ...state,
             views,
@@ -1240,12 +1338,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (!tool) return setUi((u) => ({ ...u, sidebar }))
         // A tool with no thread or project open has nothing to show; the start screen stays.
         if (!taskId) return setUi((u) => ({ ...u, sidebar: 'projects' }))
-        const state = effectiveUi[taskId]
-        const shown = state?.views.find((view) => view.id === state.activeViewId)
-        // The files and their search are already beside a file or a change: they need no tab of their own.
-        if (tool !== 'scm' && columnFor(shown) === 'own') showFileColumn()
-        else api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
-        setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects' }))
+        api.openTool(taskId, tool)
       },
       showSection: (sidebar, activeTaskId) => {
         if (activeTaskId !== undefined) setComposing(null)
@@ -1257,7 +1350,18 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           const rest = (u.collapsed ?? []).filter((entry) => entry !== key)
           return { ...u, collapsed: expanded ? rest : [...rest, key] }
         }),
-      openTask(taskId) {
+      openTask(taskId, size) {
+        if (!size) {
+          const chat = shownTasks.some((task) => task.id === taskId)
+            ? chatWork(publishedTasks()).chatOf(hostId, taskId)
+            : null
+          if (chat) {
+            const thread = { host: hostId, taskId }
+            if (chat.host === hostId) return api.openBeside(chat.task.id, thread)
+            published.get(chat.host)?.openBeside(chat.task.id, thread)
+            return bringOnScreen(chat.host)
+          }
+        }
         setComposing(null)
         arriveAt(taskId)
         // An unreachable host's thread opens from what is kept here; its bindings are read once it is back.
@@ -1270,6 +1374,27 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           ...activateWorkspaceContext(u, taskId),
           openTaskIds: [...new Set([...u.openTaskIds, shared, taskId])],
         }))
+      },
+      openBeside(chatId, thread) {
+        setBesideThread(hostId, chatId, thread)
+        markOpenedBeside(thread)
+        const store = published.get(thread.host)
+        const workspace = store?.workspaceOf(thread.taskId) ?? thread.taskId
+        // Opened for its conversation, which a file or terminal left open there would cover at this width.
+        store?.showChat(thread.taskId)
+        showChat(workspace, hostStorageFor(thread.host))
+        for (const id of new Set([thread.taskId, workspace])) void store?.refreshBindings(id).catch(() => undefined)
+        if (ui.activeTaskId !== chatId || composing || !showsThread(ui, false)) api.openTask(chatId, 'full')
+        settleThreadAsked(chatId)
+        updateTaskUi(chatId, (state) => focus(state, THREADS_VIEW))
+      },
+      openTool(taskId, tool) {
+        const state = effectiveUi[taskId]
+        const shown = state?.views.find((view) => view.id === state.activeViewId)
+        // The files and their search are already beside a file or a change: they need no tab of their own.
+        if (tool !== 'scm' && columnFor(shown) === 'own') showFileColumn()
+        else api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
+        setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects' }))
       },
       closeTask(taskId) {
         // Closing a task tab never stops agents or deletes files or worktrees.
@@ -1304,6 +1429,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       },
       consumeSourceNavigation,
       openView(taskId, view) {
+        // Every chat has its Threads tab already.
+        if (view.kind === 'threads') return api.activateView(taskId, THREADS_VIEW.id)
         if (view.kind === 'agent')
           view = {
             ...view,
@@ -1469,7 +1596,12 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           return {
             ...state,
             activeViewId: null,
-            lastWorkspaceViewId: current && current.kind !== 'agent' ? current.id : state.lastWorkspaceViewId,
+            lastWorkspaceViewId:
+              state.activeViewId === THREADS_VIEW.id
+                ? THREADS_VIEW.id
+                : current && current.kind !== 'agent'
+                  ? current.id
+                  : state.lastWorkspaceViewId,
           }
         })
         if (owner !== taskId) updateTaskUi(taskId, (state) => ({ ...state, activeViewId: null }))
@@ -1507,7 +1639,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       },
       showWorkspace(taskId) {
         const editors = viewsOf(taskId).filter((view) => view.kind !== 'agent')
-        const target = editors.find((view) => view.id === effectiveUi[taskId]?.lastWorkspaceViewId) ?? editors.at(-1)
+        const target =
+          editors.find((view) => view.id === effectiveUi[taskId]?.lastWorkspaceViewId) ??
+          editors.find((view) => view.kind === 'threads') ??
+          editors.at(-1)
         if (!target) return
         const owner = workspaceOf(taskId)
         updateTaskUi(owner, (state) => focus(state, target))
@@ -1683,7 +1818,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       refresh: () => latestActionsApi.current.refresh(),
       showTask: (task) => latestActionsApi.current.showTask(task),
       changeThread: (taskId, patch, call, key) => latestActionsApi.current.changeThread(taskId, patch, call, key),
-      openTask: (taskId) => latestActionsApi.current.openTask(taskId),
+      openTask: (taskId, size) => latestActionsApi.current.openTask(taskId, size),
       openView: (taskId, view) => latestActionsApi.current.openView(taskId, view),
       consumeSourceNavigation: (taskId, viewId, requestId) =>
         latestActionsApi.current.consumeSourceNavigation(taskId, viewId, requestId),

@@ -3,16 +3,14 @@ import { foldText, type FoldText, type ThreadsFold } from '@ramu/shared/chat/thr
 import { useSay } from '../i18n'
 import { useAppLanguage } from '../runtime/store'
 import { font, space, TOUCH_TARGET } from '../theme'
-import { CHAT_THREAD_INDENT, ChatThreadGuide } from './ChatRow'
+import { CHAT_TITLE_INDENT } from './ChatRow'
 import { T } from './ui'
 
 /** Whose rows the line ends, which says where its text starts: with their titles. */
-export type FoldPlace = 'threads' | 'chats' | 'chat'
+export type FoldPlace = 'threads' | 'chats'
 const INSET: Record<FoldPlace, number> = {
   threads: 0,
-  chats: CHAT_THREAD_INDENT,
-  // Past the state column that leads each of a chat's threads.
-  chat: CHAT_THREAD_INDENT + 20,
+  chats: CHAT_TITLE_INDENT,
 }
 
 /** Room at the sides of each half, for the finger. */
@@ -74,7 +72,6 @@ function QuietLine({ halves, place, of }: { halves: Half[]; place: FoldPlace; of
           </View>
         )
       })}
-      {place === 'chat' ? <ChatThreadGuide /> : null}
     </View>
   )
 }

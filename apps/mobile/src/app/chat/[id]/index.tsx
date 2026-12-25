@@ -57,6 +57,7 @@ import {
   SquareTerminal,
   Plug,
   MessageSquarePlus,
+  MessagesSquare,
   Search,
   BookmarkCheck,
   ArrowUpRight,
@@ -169,8 +170,7 @@ import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
-import { startedChip } from '@ramu/shared/chat/startedThreads'
-import { StartedChip, useStartedCounts } from '../../../components/StartedCounts'
+import { ThreadsButton } from '../../../components/StartedCounts'
 import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
@@ -360,9 +360,6 @@ function ChatView({
   const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
-  // Opened from the header's thread count, the details start at the threads the chat started.
-  const [infoFocus, setInfoFocus] = useState<'threads' | undefined>()
-  const startedCounts = useStartedCounts(chat ?? undefined, !!chat && isConversation(chat))
   const [goalOpen, setGoalOpen] = useState(false)
   // What the strip above the message box is told: a message went out, or a model was picked, which at a limit takes
   // along the held threads ticked there.
@@ -1451,15 +1448,6 @@ function ChatView({
       </T>
     </>
   ) : null
-  const headerChip = startedChip(startedCounts) ? (
-    <StartedChip
-      counts={startedCounts}
-      onPress={() => {
-        setInfoFocus('threads')
-        setInfoOpen(true)
-      }}
-    />
-  ) : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
   const project = chat.projectId === STANDALONE ? tr('Standalone') : projectEntry?.name
@@ -1677,6 +1665,7 @@ function ChatView({
     open: queuedEdit.open,
     editingId: queuedEdit.edit?.id ?? null,
   }
+  const openThreads = () => router.push({ pathname: '/chat/[id]/threads', params: { id: chat.id } })
   const openScm = () => router.push({ pathname: '/chat/[id]/scm', params: { id: chat.id } })
   const openChanges = () => router.push({ pathname: '/chat/[id]/changes', params: { id: chat.id } })
   // What a header action did, in the app's one toast near the bottom, as every other action's result reads.
@@ -1895,6 +1884,17 @@ function ChatView({
       group: 'workspace' as const,
       onPress: () => setFinding(true),
     },
+    ...(inChat
+      ? [
+          {
+            icon: MessagesSquare,
+            label: tr('Threads'),
+            symbol: 'bubble.left.and.bubble.right' as const,
+            group: 'workspace' as const,
+            onPress: openThreads,
+          },
+        ]
+      : []),
     // The same phone setting as Settings › Appearance, here where the person reads, for every chat or every thread at once, as this one is.
     {
       icon: toolCalls === 'shown' ? EyeOff : Eye,
@@ -2107,8 +2107,9 @@ function ChatView({
                   accessibilityLabel={`${hostName} · ${hostStatus}`}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
                 >
-                  {/* A chat running threads shows one chip for them, never a sentence that crowds the title. */}
-                  {headerChip ?? headerGlyph}
+                  {inChat ? <ThreadsButton chat={chat} onPress={openThreads} /> : null}
+                  {/* A chat waiting on its threads says so with the button's count, never twice. */}
+                  {inChat && headerWaits ? null : headerGlyph}
                   {/* The host's dot belongs to its icon, so a long line never pushes it into the actions. */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
                     <Monitor size={11} color={c.text2} />
@@ -2126,14 +2127,7 @@ function ChatView({
                 </View>
               )
             }
-            onTitlePress={
-              chat.pending
-                ? undefined
-                : () => {
-                    setInfoFocus(undefined)
-                    setInfoOpen(true)
-                  }
-            }
+            onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
             right={
               !chat.pending && !emptyChat ? (
                 <>
@@ -3107,7 +3101,6 @@ function ChatView({
             <ThreadInfoSheet
               chat={chat}
               open={infoOpen}
-              focus={infoFocus}
               onClose={() => setInfoOpen(false)}
               host={{ name: hostName, status: hostStatus }}
               project={project}
@@ -3116,6 +3109,7 @@ function ChatView({
               worktree={!!live?.isolated}
               viewOnly={viewOnly}
               onReview={openChanges}
+              onThreads={openThreads}
               onThread={(taskId) =>
                 router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
               }
