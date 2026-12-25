@@ -98,24 +98,6 @@ export function startedSplit(counts: StartedCounts): StartedCountPart[] {
   ].filter((entry): entry is StartedCountPart => !!entry)
 }
 
-/**
- * The one chip a narrow header shows: the most urgent part (needs you, then working, then waiting) and how many open
- * threads the others hold, as "2 working +6". Null when nothing is open.
- */
-export function startedChip(counts: StartedCounts): { part: StartedCountPart; more: number } | null {
-  const total = counts.working + counts.waiting + counts.needsYou
-  const top = counts.needsYou
-    ? part('needs-you', counts.needsYou)
-    : counts.working
-      ? part('working', counts.working)
-      : counts.waiting
-        ? part('waiting', counts.waiting)
-        : null
-  if (!top) return null
-  const shown = top.kind === 'needs-you' ? counts.needsYou : top.kind === 'working' ? counts.working : counts.waiting
-  return { part: top, more: total - shown }
-}
-
 /** What a waiting started thread waits for. */
 export type StartedWait = 'room' | 'thread' | 'person' | 'limit' | 'held'
 

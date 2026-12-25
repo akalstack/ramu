@@ -27,6 +27,8 @@ export type HostDestination =
       failure?: boolean
       /** Opened for its pull request, which shows beside the conversation. */
       pullRequest?: Pick<TaskPullRequest, 'repoId' | 'url' | 'number' | 'title'>
+      /** Gives a thread a chat started the whole window instead of the side of its chat. */
+      full?: boolean
     }
   /**
    * What an alert (a notification, its toast, its row in the inbox) is about, opened the one way every alert opens: its
@@ -59,6 +61,7 @@ export function isHostDestination(value: unknown): value is HostDestination {
           (typeof d.sourceSeq === 'number' && Number.isInteger(d.sourceSeq) && d.sourceSeq >= 0 && id('sessionId'))) &&
         (d.failure === undefined || (typeof d.failure === 'boolean' && id('sessionId'))) &&
         (d.pullRequest === undefined || isPullRequestPlace(d.pullRequest)) &&
+        (d.full === undefined || typeof d.full === 'boolean') &&
         // Older devices may still name `section: 'needs-you'`; it is accepted and ignored.
         (d.section === undefined || d.section === 'needs-you')
       )

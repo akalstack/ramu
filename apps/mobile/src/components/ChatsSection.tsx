@@ -6,11 +6,10 @@ import type { NewChatHost } from '@ramu/shared/chat/newChatHost'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay, useT } from '../i18n'
-import { ChevronsDownUp, ChevronsUpDown, MessagesSquare, Monitor, Plus, Power, SquarePen } from '../icons'
+import { MessagesSquare, Monitor, Plus, Power, SquarePen } from '../icons'
 import { noteOpenedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import type { FoldableChat } from '../runtime/threadGroups'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { BrandIcon } from './Logos'
@@ -177,7 +176,6 @@ export function ChatsHead({
   host,
   folded,
   attention,
-  chatsWithThreads,
   onStart,
   right,
 }: {
@@ -185,8 +183,6 @@ export function ChatsHead({
   host: string
   folded: boolean
   attention: 'needs-you' | 'running' | null
-  /** The chats listed with threads under them, by the key each keeps its fold under. */
-  chatsWithThreads: readonly FoldableChat[]
   /** Opens New chat where one starts. */
   onStart: () => void
   /** A short note before "+", such as the list syncing. */
@@ -196,12 +192,6 @@ export function ChatsHead({
   const say = useSay()
   const store = useStore()
   const [menu, setMenu] = useState(false)
-  // Collapse all while any chat shows its threads, Expand all once every one is folded.
-  const collapse = chatsWithThreads.some((chat) => !chat.folded)
-  const foldAll = () => {
-    setMenu(false)
-    for (const chat of chatsWithThreads) store.setDraft(chat.key, collapse ? '1' : '0')
-  }
   const turnOff = () => {
     setMenu(false)
     store
@@ -251,15 +241,6 @@ export function ChatsHead({
       {right}
       <IconButton icon={Plus} size={32} label={say('New chat')} onPress={onStart} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Chats')}>
-        {chatsWithThreads.length ? (
-          <SheetGroup>
-            <SheetOption
-              icon={collapse ? ChevronsDownUp : ChevronsUpDown}
-              title={collapse ? say("Collapse all chats' threads") : say("Expand all chats' threads")}
-              onPress={foldAll}
-            />
-          </SheetGroup>
-        ) : null}
         <SheetGroup>
           <SheetOption icon={Power} title={say('Turn off chat in Ramu')} onPress={turnOff} />
         </SheetGroup>

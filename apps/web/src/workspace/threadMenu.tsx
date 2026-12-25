@@ -23,8 +23,6 @@ import {
   Bug,
   CalendarClock,
   Check,
-  ChevronDown,
-  ChevronRight,
   CirclePause,
   Copy,
   Eye,
@@ -105,8 +103,6 @@ const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
   close: X,
   problem: Bug,
   delete: Trash2,
-  'show-started': ChevronRight,
-  'hide-started': ChevronDown,
   link: Link2,
   branch: GitBranch,
   continue: GitFork,
@@ -134,8 +130,6 @@ export interface ThreadMenuInput {
   /** Opens the thread, before an action that needs it on screen. */
   onOpen: () => void
   tabOpen?: boolean
-  /** The threads listed under this row, which the menu folds and unfolds. */
-  subthreads?: { count: number; open: boolean; onToggle: () => void }
   /** Another thread works in the same worktree, which deleting this one keeps. */
   sharedWorktree: boolean
   hostName?: string
@@ -280,7 +274,6 @@ export function useThreadMenu(input: ThreadMenuInput): {
       if (canWrite() && workspace) setRenamingWorkspace({ host: host.id, openedOn: activeHost, workspace })
     },
     pin: () => void togglePin(),
-    'toggle-started': () => input.subthreads?.onToggle(),
     copy: () =>
       void copyThread().then(
         () =>
@@ -388,7 +381,6 @@ export function useThreadMenu(input: ThreadMenuInput): {
         workspace: !!ownWorkspace(),
         tabOpen: input.tabOpen,
         changeModel: !offline,
-        started: input.subthreads,
         ...threadStopFacts(task, tasks),
       }),
       {

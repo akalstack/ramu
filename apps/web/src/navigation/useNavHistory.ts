@@ -14,7 +14,7 @@ const history = createNavHistory()
 function destinationOf(location: NavLocation): HostDestination {
   if (location.taskId && isProjectCtx(location.taskId))
     return { kind: 'project', projectId: location.taskId.slice('project:'.length) }
-  if (location.taskId) return { kind: 'task', taskId: location.taskId }
+  if (location.taskId) return { kind: 'task', taskId: location.taskId, full: true }
   if (location.composing) return { kind: 'new', projectId: location.composing }
   return location.sidebar === 'needs-you' ? { kind: 'needs-you' } : { kind: 'host' }
 }

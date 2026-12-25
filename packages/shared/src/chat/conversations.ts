@@ -179,48 +179,6 @@ export function chatsParts<
 /** The key a chat app's group keeps its fold under on a device: one per linked app and host. */
 export const chatAppFoldKey = (group: Pick<ConversationGroup<unknown>, 'key'>) => `chat-app-folded:${group.key}`
 
-/**
- * What a narrowed list keeps of one host's threads: every match, and the chat a match lists under even when the chat
- * itself does not match, with the threads between them, so it stays under that chat instead of moving to the threads
- * below. `tasks` are the listed hosts' threads that may list at all (archived ones apart), so a chat that is gone brings
- * nothing back; all hosts' together, since a chat keeps the threads it started on another one.
- */
-export function withTheirChats<T extends ListedTask>(tasks: readonly T[], matches: (task: T) => boolean): T[] {
-  const byId = new Map(tasks.map((task) => [task.id, task]))
-  const startedOn = new Map(tasks.flatMap((task) => (task.startedElsewhere ?? []).map((id) => [id, task] as const)))
-  const kept = new Set<T>()
-  for (const task of tasks) {
-    if (!matches(task)) continue
-    kept.add(task)
-    const above = new Set<T>()
-    let current: T | undefined = task
-    while (current && !above.has(current)) {
-      above.add(current)
-      const reports: T | undefined = current.reportsTo ? byId.get(current.reportsTo) : undefined
-      if (reports && isConversation(reports)) {
-        for (const entry of above) kept.add(entry)
-        kept.add(reports)
-        break
-      }
-      const parent = parentThreadId({ startedFrom: current.startedFrom })
-      const started: T | undefined = parent ? byId.get(parent) : undefined
-      if (started && isConversation(started)) {
-        for (const entry of above) kept.add(entry)
-        kept.add(started)
-        break
-      }
-      const starter: T | undefined = startedOn.get(current.id)
-      if (starter && isConversation(starter)) {
-        for (const entry of above) kept.add(entry)
-        kept.add(starter)
-        break
-      }
-      current = parent ? byId.get(parent) : starter
-    }
-  }
-  return tasks.filter((task) => kept.has(task))
-}
-
 /** What a thread needs, as `workGroup` (`@ramu/shared/workGroups`) reads it. */
 type Need = 'needs-you' | 'running' | 'waiting' | 'landing' | 'idle'
 

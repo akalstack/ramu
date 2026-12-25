@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project, Task, WorktreeWorkspace } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types'
-import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
-import { filterComboboxOptions } from '../src/components/combobox-options'
 
 const stores = new Map<string, Map<string, string>>()
 const storeOf = (host: string) => {
@@ -72,103 +70,34 @@ describe('chat project picker ordering and search', () => {
     project('p-gamma', 'Gamma'),
     project('p-delta', 'Delta'),
   ]
-  const workspaces = [workspace('ws-1', 'p-beta', 'feat-login'), workspace('ws-2', 'p-alpha', 'fix-bug')]
-  const tasks = [
-    task({ id: 'chat-1', projectId: NO_PROJECT, title: 'Chat' }),
-    task({
-      id: 't-old',
-      projectId: 'p-alpha',
-      title: 'Fix bug',
-      workspaceId: 'ws-2',
-      status: 'idle',
-      doneAt: 10,
-      lastActiveAt: 10,
-    }),
-    task({
-      id: 't-new',
-      projectId: 'p-beta',
-      title: 'Login flow',
-      workspaceId: 'ws-1',
-      status: 'running',
-      lastActiveAt: 50,
-    }),
-    task({
-      id: 't-gone',
-      projectId: 'p-beta',
-      title: 'Removed worktree',
-      workspaceId: 'ws-deleted',
-      status: 'idle',
-      doneAt: 40,
-      lastActiveAt: 40,
-    }),
-    task({
-      id: 't-arch',
-      projectId: 'p-gamma',
-      title: 'Archived thread',
-      workspaceId: 'ws-arch',
-      status: 'archived',
-      lastActiveAt: 99,
-    }),
-  ]
-  const touched: TouchedProjects = {
-    threads: [
-      { taskId: 't-old', checkouts: [{ repoId: 'r-a', repoName: 'alpha', branch: 'fix/bug' }] },
-      { taskId: 't-new', checkouts: [{ repoId: 'r-b', repoName: 'beta', branch: 'feat/login' }] },
-      { taskId: 't-gone', checkouts: [{ repoId: 'r-b', repoName: 'beta', branch: 'old' }] },
-      { taskId: 't-arch', checkouts: [{ repoId: 'r-g', repoName: 'gamma', branch: 'arch' }] },
-    ],
-    gone: [],
-    remote: [],
-  }
+  const options = chatPickerOptions('chat-1', projects)
 
-  it('orders This chat, then touched projects latest-first with live worktrees, then other host projects', () => {
-    const options = chatPickerOptions({ chatId: 'chat-1', projects, tasks, touched, workspaces })
+  it('offers This chat, then every project on the host by name', () => {
     expect(options.map((o) => `${o.kind}:${o.value}`)).toEqual([
       'chat:chat-1',
-      'project:project:p-beta',
-      'worktree:t-new',
       'project:project:p-alpha',
-      'worktree:t-old',
+      'project:project:p-beta',
       'project:project:p-delta',
       'project:project:p-gamma',
     ])
-    const running = options.find((o) => o.value === 't-new')!
-    expect(running.kind === 'worktree' && running.running).toBe(true)
-    expect(running.kind === 'worktree' && running.branch).toBe('feat/login')
-    const done = options.find((o) => o.value === 't-old')!
-    expect(done.kind === 'worktree' && done.running).toBe(false)
   })
 
-  it('excludes NO_PROJECT and falls back to This chat if a saved target is missing', () => {
-    const options = chatPickerOptions({ chatId: 'chat-1', projects, tasks, touched, workspaces })
-    expect(options.some((o) => o.kind === 'project' && o.projectId === NO_PROJECT)).toBe(false)
+  it('falls back to This chat when the saved target is gone, a thread picked in an earlier version included', () => {
     expect(resolveChatTarget(options, 'project:missing').kind).toBe('chat')
-    expect(resolveChatTarget(options, 't-new').value).toBe('t-new')
+    expect(resolveChatTarget(options, 't-new').kind).toBe('chat')
+    expect(resolveChatTarget(options, 'project:p-beta').value).toBe('project:p-beta')
   })
 
   it('keeps the selected target per chat and per host', () => {
     setSavedPanelTarget('host-a', 'chat-1', 'project:p-beta')
-    setSavedPanelTarget('host-a', 'chat-2', 't-old')
+    setSavedPanelTarget('host-a', 'chat-2', 'project:p-alpha')
     setSavedPanelTarget('host-b', 'chat-1', 'project:p-gamma')
     expect(getSavedPanelTarget('host-a', 'chat-1')).toBe('project:p-beta')
-    expect(getSavedPanelTarget('host-a', 'chat-2')).toBe('t-old')
+    expect(getSavedPanelTarget('host-a', 'chat-2')).toBe('project:p-alpha')
     expect(getSavedPanelTarget('host-b', 'chat-1')).toBe('project:p-gamma')
     // Choosing This chat clears the saved override.
     setSavedPanelTarget('host-a', 'chat-1', 'chat-1')
     expect(getSavedPanelTarget('host-a', 'chat-1')).toBeNull()
-  })
-
-  it('filters picker options by project, thread title, and branch name', () => {
-    const options = chatPickerOptions({ chatId: 'chat-1', projects, tasks, touched, workspaces })
-    const combobox = options.map((o) => ({
-      value: o.value,
-      label: o.label,
-      detail: o.kind === 'worktree' ? (o.branch ?? undefined) : undefined,
-      keywords: o.kind === 'worktree' ? `${o.projectName} ${o.branch ?? ''}` : undefined,
-    }))
-    expect(filterComboboxOptions(combobox, 'feat/login').groups[0]!.options.map((o) => o.value)).toEqual(['t-new'])
-    expect(filterComboboxOptions(combobox, 'fix bug').groups[0]!.options.map((o) => o.value)).toEqual(['t-old'])
-    expect(filterComboboxOptions(combobox, 'delta').groups[0]!.options.map((o) => o.value)).toEqual(['project:p-delta'])
   })
 })
 
@@ -193,7 +122,7 @@ describe('file tab labels, tooltips and terminal titles', () => {
     expect(isDifferentTabSource(fromAlpha, { ...fromAlpha, id: '5' }, 'chat-1')).toBe(false)
   })
 
-  it('names the project and branch for terminals opened from a chat picker', () => {
+  it('names the project for terminals opened from a chat picker', () => {
     expect(terminalTargetTitle({ kind: 'chat', value: 'c', contextId: 'c', label: 'This chat' })).toBeUndefined()
     expect(
       terminalTargetTitle({
@@ -202,22 +131,7 @@ describe('file tab labels, tooltips and terminal titles', () => {
         contextId: 'project:p-a',
         projectId: 'p-a',
         label: 'Alpha',
-        group: 'recent',
       }),
     ).toBe('Alpha')
-    expect(
-      terminalTargetTitle({
-        kind: 'worktree',
-        value: 't-1',
-        contextId: 't-1',
-        projectId: 'p-a',
-        projectName: 'Alpha',
-        threadId: 't-1',
-        label: 'Login flow',
-        branch: 'feat/login',
-        running: true,
-        group: 'recent',
-      }),
-    ).toBe('Alpha · feat/login')
   })
 })

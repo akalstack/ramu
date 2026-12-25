@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
 const { chatsRows, splitDone } = appModule('runtime/threadGroups')
+const { chatBoard } = appModule('runtime/chatBoards')
 
 // As the phone holds a thread: `id` names the host too, while the host's links (`reportsTo`, `startedFrom`) do not.
 const thread = (id, host, extra = {}) => ({
@@ -19,7 +20,7 @@ const inApp = (id, host, extra) =>
 const telegram = (id, host, extra) =>
   thread(id, host, { projectId: 'no-project', channel: { id: 'tg', name: 'Telegram' }, ...extra })
 
-const rowsFor = (threads, options = {}) =>
+const rowsFor = (threads, { all = threads, ...options } = {}) =>
   chatsRows(threads, {
     hostOf: (entry) => entry.computerId,
     hosts: ['a'],
@@ -27,28 +28,20 @@ const rowsFor = (threads, options = {}) =>
     preferred: 'a',
     folded: false,
     appFolded: () => false,
-    threadsFolded: () => false,
-    doneOpen: () => undefined,
-    allOpen: () => undefined,
+    threadsOf: (chat) => chatBoard(all, chat.id).threads,
     quiet: false,
     needOf: (entry) => entry.need ?? 'idle',
     ...options,
   })
-const halves = ({ more, done }) =>
-  [more && (more.open ? 'less' : `${more.count} more`), done && (done.open ? 'hide done' : `${done.count} done`)]
-    .filter(Boolean)
-    .join(' · ')
 const shape = (rows) =>
   rows.map((row) =>
     row.kind === 'chats-group'
       ? `group:${row.group.name}:${row.count}${row.folded ? ':folded' : ''}`
       : row.kind === 'conversation'
-        ? `${'  '.repeat(row.depth)}${row.chat.taskId}${row.threads ? `:${row.threads.count}${row.threads.open ? '' : ':folded'}` : ''}`
-        : row.kind === 'chat-fold' || row.kind === 'chats-fold'
-          ? `  [${halves(row.fold)}]`
-          : row.kind === 'chat-done-more'
-            ? `  ${row.count} more done`
-            : row.kind,
+        ? row.chat.taskId
+        : row.kind === 'chats-fold'
+          ? `  [${row.fold.more.open ? 'less' : `${row.fold.more.count} more`}]`
+          : row.kind,
   )
 
 test('Chats lead with the chats in the app, then chat apps, and keep busy conversations out of the threads below', () => {
@@ -111,19 +104,50 @@ test('folded, the heading alone stays, amber while a conversation needs the pers
   assert.equal(rowsFor([inApp('chat', 'a', { need: 'needs-you' })]).rows[0].attention, null)
 })
 
-test('a thread reporting to a chat sits right under it, indented, and not again below', () => {
+test('a chat with threads is one row, and its threads are in neither list', () => {
   const { rows, rest } = rowsFor([
-    thread('helper', 'a', { reportsTo: 'chat' }),
+    thread('helper', 'a', { reportsTo: 'chat', status: 'needs-input' }),
     inApp('chat', 'a'),
     thread('work', 'a'),
     telegram('tg', 'a'),
     thread('tg-helper', 'a', { reportsTo: 'tg' }),
+    thread('done', 'a', { startedFrom: { groupId: 'g', taskId: 'chat', title: null }, doneAt: 1 }),
   ])
-  assert.deepEqual(shape(rows), ['chats-head', 'chat:1', '  helper', 'group:Telegram:1', 'tg:1', '  tg-helper'])
+  assert.deepEqual(shape(rows), ['chats-head', 'chat', 'group:Telegram:1', 'tg'])
   assert.deepEqual(
     rest.map((entry) => entry.taskId),
     ['work'],
   )
+})
+
+test('a filter lists every matching thread flat, a chat’s own too, whether or not its chat matches', () => {
+  const all = [
+    inApp('chat', 'a'),
+    inApp('busy', 'a', { status: 'running' }),
+    thread('helper', 'a', { reportsTo: 'chat', status: 'running' }),
+    thread('second', 'a', { reportsTo: 'busy', status: 'running' }),
+    thread('own', 'a', { status: 'running' }),
+  ]
+  const { rows, rest } = rowsFor(
+    all.filter((entry) => entry.status === 'running'),
+    { all, quiet: true },
+  )
+  assert.deepEqual(shape(rows), ['chats-head', 'busy'])
+  assert.deepEqual(
+    rest.map((entry) => entry.taskId),
+    ['helper', 'second', 'own'],
+  )
+})
+
+test('a thread on a linked host is its chat’s, and lists below only where its chat is not shown', () => {
+  const from = { kind: 'thread', taskId: 'plan', sessionId: 's', title: '', host: 'A' }
+  const there = thread('there', 'b', { startedFrom: from, status: 'needs-input', need: 'needs-you' })
+  const plan = inApp('plan', 'a', { startedElsewhere: ['there'] })
+  const all = [there, plan]
+  assert.deepEqual(rowsFor(all, { hosts: ['a', 'b'] }).rest, [])
+  // One host picked: its chat still counts the thread on the other one.
+  assert.equal(rowsFor([plan], { all, folded: true }).rows[0].attention, 'needs-you')
+  assert.deepEqual(rowsFor([there], { all, hosts: ['b'], preferred: 'b' }).rest, [there])
 })
 
 test('a thread reporting to another thread, or to a chat on another host, stays below', () => {
@@ -223,139 +247,11 @@ test('a folded group keeps its heading alone, marked while a chat inside needs t
   ])
 })
 
-test('a group or a list the person closed stays closed whatever its threads do', () => {
-  const closed = { appFolded: () => true, threadsFolded: () => true, doneOpen: () => false }
-  const helper = (extra) => thread('helper', 'a', { reportsTo: 'chat', ...extra })
-  const read = (own, tg) => shape(rowsFor([inApp('chat', 'a'), helper(own), telegram('tg', 'a', tg)], closed).rows)
-  const before = read({ status: 'running' }, {})
-  // One starts needing the person, in a chat's threads and in a chat app's group, then a message arrives.
-  assert.deepEqual(read({ status: 'needs-input' }, { need: 'needs-you' }), before)
-  assert.deepEqual(read({ status: 'needs-input', lastActiveAt: 9 }, { need: 'needs-you', lastActiveAt: 9 }), before)
-  // Done ones closed by hand stay so with one left.
-  const done = [inApp('chat', 'a'), helper({ doneAt: 1 })]
-  assert.equal(shape(rowsFor(done, { doneOpen: () => false }).rows).at(-1), '  [1 done]')
-  assert.equal(shape(rowsFor(done).rows).at(-1), '  helper')
-})
-
-test("a chat's threads list under it once all are opened, needs you first, nested under the thread that started them", () => {
-  const helpers = Array.from({ length: 6 }, (_, index) =>
-    thread(`run${index}`, 'a', { reportsTo: 'chat', status: 'running', lastActiveAt: index }),
-  )
-  const { rows, chats } = rowsFor(
-    [
-      inApp('chat', 'a'),
-      ...helpers,
-      thread('ask', 'a', { reportsTo: 'chat', status: 'needs-input', lastActiveAt: 1 }),
-      thread('sub', 'a', {
-        reportsTo: 'ask',
-        status: 'running',
-        startedFrom: { groupId: 'g', taskId: 'ask', title: null },
-      }),
-      thread('old', 'a', { reportsTo: 'chat', doneAt: 5 }),
-    ],
-    { allOpen: () => true },
-  )
-  assert.deepEqual(shape(rows).slice(0, 4), ['chats-head', 'chat:8', '  ask', '    sub'])
-  assert.equal(rows.filter((row) => row.kind === 'conversation' && row.depth > 0).length, 9)
-  assert.equal(shape(rows).at(-1), '  old')
-  assert.deepEqual(chats, [{ key: 'pref-device:chat-threads-folded:a:chat', folded: false }])
-})
-
-test('a folded chat keeps its row alone with its counts; a filter shows its matches', () => {
-  const threads = [
-    inApp('chat', 'a'),
-    thread('ask', 'a', { reportsTo: 'chat', status: 'needs-input' }),
-    thread('old', 'a', { reportsTo: 'chat', doneAt: 5 }),
-  ]
-  const folded = rowsFor(threads, { threadsFolded: (host, id) => host === 'a' && id === 'chat' })
-  assert.deepEqual(shape(folded.rows), ['chats-head', 'chat:1:folded'])
-  assert.equal(folded.rows[1].threads.counts.needsYou, 1)
-  assert.equal(folded.chats[0].folded, true)
-  const filtered = rowsFor(threads, { threadsFolded: () => true, quiet: true })
-  assert.deepEqual(shape(filtered.rows), ['chats-head', 'chat:1', '  ask', '  old'])
-})
-
-test('a single done thread under a chat shows directly, and multiple done threads wait behind one line', () => {
-  const single = [inApp('chat', 'a'), thread('old', 'a', { reportsTo: 'chat', doneAt: 5 })]
-  assert.deepEqual(shape(rowsFor(single).rows), ['chats-head', 'chat:1', '  old'])
-  const several = [
-    inApp('chat', 'a'),
-    thread('older', 'a', { reportsTo: 'chat', doneAt: 5, lastActiveAt: 5 }),
-    thread('newer', 'a', { reportsTo: 'chat', doneAt: 10, lastActiveAt: 10 }),
-  ]
-  assert.deepEqual(shape(rowsFor(several).rows), ['chats-head', 'chat:2', '  [2 done]'])
-  assert.deepEqual(shape(rowsFor(several, { doneOpen: () => true }).rows), [
-    'chats-head',
-    'chat:2',
-    '  [hide done]',
-    '  newer',
-    '  older',
-  ])
-})
-
-test('A chat with many threads shows the first few, needs you first, and keeps the rest and its done ones behind one line', () => {
-  const under = (id, extra) => thread(id, 'a', { reportsTo: 'chat', createdAt: 1, ...extra })
-  const threads = [
-    inApp('chat', 'a'),
-    ...[1, 2, 3, 4, 5].map((index) => under(`w${index}`, { status: 'running', lastActiveAt: 10 - index })),
-    under('ready', { executionState: 'idle', lastActiveAt: 1 }),
-    under('ask', { status: 'needs-input', lastActiveAt: 0 }),
-  ]
-  assert.deepEqual(shape(rowsFor(threads).rows), [
-    'chats-head',
-    'chat:7',
-    '  ask',
-    '  w1',
-    '  w2',
-    '  w3',
-    '  w4',
-    '  [2 more]',
-  ])
-  assert.deepEqual(shape(rowsFor(threads, { allOpen: () => true }).rows).slice(2), [
-    '  ask',
-    '  w1',
-    '  w2',
-    '  w3',
-    '  w4',
-    '  w5',
-    '  ready',
-    '  [less]',
-  ])
-})
-
-test('a chat’s line holds both halves, and a long done list opens a step at a time', () => {
-  const threads = [
-    inApp('chat', 'a'),
-    ...Array.from({ length: 15 }, (_, index) => thread(`o${index}`, 'a', { reportsTo: 'chat' })),
-    ...Array.from({ length: 32 }, (_, index) => thread(`d${index}`, 'a', { reportsTo: 'chat', doneAt: index + 1 })),
-  ]
-  const closed = shape(rowsFor(threads).rows)
-  assert.equal(closed.length, 2 + 5 + 1)
-  assert.equal(closed.at(-1), '  [10 more · 32 done]')
-  const open = shape(rowsFor(threads, { doneOpen: () => true }).rows)
-  assert.equal(open[7], '  [10 more · hide done]')
-  assert.equal(open.at(-1), '  22 more done')
-  assert.equal(shape(rowsFor(threads, { doneOpen: () => true, doneShown: () => 20 }).rows).at(-1), '  12 more done')
-})
-
-test('a thread a chat started on another host sits under it and says so', () => {
-  const from = { kind: 'thread', taskId: 'plan', sessionId: 's', title: '', host: 'A' }
-  const { rows, rest } = rowsFor(
-    [
-      thread('there', 'b', { startedFrom: from }),
-      thread('here', 'a', { reportsTo: 'plan' }),
-      inApp('plan', 'a', { startedElsewhere: ['there'] }),
-    ],
-    { hosts: ['a', 'b'], allOpen: () => true },
-  )
-  assert.deepEqual(
-    rows.filter((row) => row.depth > 0).map((row) => [row.chat.taskId, row.otherHost]),
-    [
-      ['there', true],
-      ['here', false],
-    ],
-  )
-  assert.deepEqual(rest, [])
+test('a group the person closed stays closed whatever its threads do', () => {
+  const read = (tg) => shape(rowsFor([inApp('chat', 'a'), telegram('tg', 'a', tg)], { appFolded: () => true }).rows)
+  const before = read({})
+  assert.deepEqual(read({ need: 'needs-you' }), before)
+  assert.deepEqual(read({ need: 'needs-you', lastActiveAt: 9 }), before)
 })
 
 test('a pinned chat leads the chats, and the person’s own order holds when they sort by hand', () => {
@@ -368,22 +264,6 @@ test('a pinned chat leads the chats, and the person’s own order holds when the
   assert.deepEqual(order({}), ['pinned', 'recent', 'older'])
   const swapped = [chats[0], chats[1], { ...chats[2], position: -1 }]
   assert.deepEqual(shape(rowsFor(swapped, { sort: 'manual' }).rows).slice(1), ['pinned', 'older', 'recent'])
-})
-
-test('a read, idle thread under a chat stays open until it is marked done, on its own host and a linked one', () => {
-  const under = (id, host, extra) => thread(id, host, { reportsTo: 'chat', createdAt: 1, ...extra })
-  const merged = { state: 'delivered', delivered: { via: 'merged' } }
-  const threads = [
-    inApp('chat', 'a', { startedElsewhere: ['away', 'away-done'] }),
-    under('idle', 'a', { executionState: 'idle', lifecycle: merged }),
-    under('marked', 'a', { doneAt: 5 }),
-    under('away', 'b', { executionState: 'idle', startedFrom: { host: 'a', taskId: 'chat', title: null } }),
-    under('away-done', 'b', { doneAt: 6, startedFrom: { host: 'a', taskId: 'chat', title: null } }),
-  ]
-  const rows = shape(rowsFor(threads).rows)
-  assert.equal(rows.includes('  idle'), true)
-  assert.equal(rows.includes('  marked'), false)
-  assert.equal(rows.includes('  [2 done]'), true)
 })
 
 test('outside the chats too, only a thread marked done moves to Done, whichever host it is on', () => {
@@ -404,6 +284,14 @@ test('outside the chats too, only a thread marked done moves to Done, whichever 
   )
 })
 
+test('a chat whose thread works is not held back with the idle ones', () => {
+  const idle = Array.from({ length: 12 }, (_, n) =>
+    inApp(`c${n}`, 'a', { executionState: 'idle', lastActiveAt: 100 - n }),
+  )
+  const rows = shape(rowsFor([...idle, thread('helper', 'a', { reportsTo: 'c11', status: 'running' })]).rows)
+  assert.equal(rows[1], 'c11')
+})
+
 test('older idle chats wait behind one Show more row while busy ones always show', () => {
   const idle = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) =>
     inApp(`c${n}`, 'a', { executionState: 'idle', lastActiveAt: 100 - n }),
@@ -417,29 +305,4 @@ test('older idle chats wait behind one Show more row while busy ones always show
   assert.equal(open.includes('c10'), true)
   assert.equal(open.includes('  [less]'), true)
   assert.equal(shape(rowsFor(threads, { quiet: true }).rows).includes('c10'), true)
-})
-
-test('threads a chat started stay in its group without a report link, counted once', () => {
-  // A split-work part and a thread of a stopped chat carry the start link and no `reportsTo`.
-  const started = { startedFrom: { groupId: 'g', taskId: 'plan', title: null } }
-  const { rows, rest } = rowsFor(
-    [
-      inApp('plan', 'a'),
-      thread('running', 'a', { ...started, status: 'running', need: 'running' }),
-      thread('done', 'a', { ...started, doneAt: 1 }),
-      thread('done-elsewhere-project', 'a', { ...started, doneAt: 2, projectId: 'q' }),
-      thread('archived', 'a', { ...started, status: 'archived' }),
-      thread('own', 'a'),
-    ],
-    { doneOpen: () => true },
-  )
-  assert.deepEqual(
-    rest.map((entry) => entry.taskId),
-    ['own'],
-  )
-  assert.equal(rows.find((row) => row.kind === 'chat-fold').fold.done.count, 2)
-  assert.deepEqual(
-    rows.filter((row) => row.kind === 'conversation' && row.depth > 0).map((row) => row.chat.taskId),
-    ['running', 'done', 'done-elsewhere-project'],
-  )
 })

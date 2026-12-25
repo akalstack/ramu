@@ -259,5 +259,5 @@ it('keeps SettingsPanel, StatusBar, Onboarding, and multi-host pages mounted acr
   expect(source).not.toMatch(/<Onboarding\s+key=\{host\}/)
   expect(source).not.toMatch(/<TaskHeader\s+key=\{shownHost\}/)
   // Host-bound task panes still key by host + workspace so same-named workspaces on different hosts stay separate.
-  expect(source).toMatch(/<HeldWorkspaceStore\s+key=\{`\$\{shownHost\}:\$\{workspace\}`\}/)
+  expect(source).toMatch(/<PaneHome key=\{pane\.key\}/)
 })

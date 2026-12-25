@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
-import {
-  AUTO_PROJECT,
-  NO_PROJECT,
-  type Project,
-  type Task,
-  type ViewDescriptor,
-  type WorktreeWorkspace,
-} from '@ramu/shared/types'
+import { AUTO_PROJECT, NO_PROJECT, type Project, type ViewDescriptor } from '@ramu/shared/types'
 import { useViewOnly } from '../composer/useViewOnly'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
 import { hostStorageFor } from '../hostStorage'
 import { useHost } from './HostProvider'
 import { useWorkspace, type WorkspaceApi } from './workspace'
@@ -26,19 +15,6 @@ export type ChatPanelTarget =
       contextId: string
       projectId: string
       label: string
-      group: 'recent' | 'other'
-    }
-  | {
-      kind: 'worktree'
-      value: string
-      contextId: string
-      projectId: string
-      projectName: string
-      threadId: string
-      label: string
-      branch: string | null
-      running: boolean
-      group: 'recent'
     }
 
 const STORAGE_PREFIX = 'ramu.panel.target.'
@@ -73,96 +49,23 @@ export function setSavedPanelTarget(hostId: string, chatId: string, value: strin
 }
 
 /**
- * Builds the ordered picker list for a chat's Files and Changes tabs:
- * 1. "This chat" (default)
- * 2. Projects this chat's threads worked in, latest first, each followed by live worktrees of those threads
- * 3. Other projects on this host
+ * What a chat's Files, Changes and terminals can show: the chat's own folder (the default), or any project on this host.
+ * The checkout of a thread it started is that thread's, open beside the chat.
  */
-export function chatPickerOptions({
-  chatId,
-  projects,
-  tasks,
-  touched,
-  workspaces,
-}: {
-  chatId: string
-  projects: readonly Project[]
-  tasks: readonly Task[]
-  touched: TouchedProjects | null | undefined
-  workspaces: readonly WorktreeWorkspace[]
-}): ChatPanelTarget[] {
-  const self: ChatPanelTarget = { kind: 'chat', value: chatId, contextId: chatId, label: 'This chat' }
-  const hostProjects = projects.filter((project) => project.id !== NO_PROJECT && project.id !== AUTO_PROJECT)
-  const projectById = new Map(hostProjects.map((project) => [project.id, project]))
-  const taskById = new Map(tasks.map((task) => [task.id, task]))
-  const liveWorkspaces = new Set(workspaces.map((workspace) => workspace.id))
-
-  // Group surviving started threads by project, excluding archived threads and missing projects.
-  const touchedByProject = new Map<string, { latestAt: number; threads: { task: Task; branch: string | null }[] }>()
-  for (const entry of touched?.threads ?? []) {
-    const task = taskById.get(entry.taskId)
-    if (!task || task.status === 'archived') continue
-    const project = projectById.get(task.projectId)
-    if (!project) continue
-    const group = touchedByProject.get(project.id) ?? { latestAt: 0, threads: [] }
-    group.latestAt = Math.max(group.latestAt, task.lastActiveAt ?? task.createdAt ?? 0)
-    const hasLiveWorktree = !!task.workspaceId && liveWorkspaces.has(task.workspaceId) && entry.checkouts.length > 0
-    if (hasLiveWorktree) {
-      const branch = entry.checkouts.find((checkout) => checkout.branch)?.branch ?? null
-      group.threads.push({ task, branch })
-    }
-    touchedByProject.set(project.id, group)
-  }
-
-  const recentProjectIds = [...touchedByProject.entries()]
-    .sort((a, b) => b[1].latestAt - a[1].latestAt)
-    .map(([id]) => id)
-  const recentSet = new Set(recentProjectIds)
-
-  const options: ChatPanelTarget[] = [self]
-  for (const projectId of recentProjectIds) {
-    const project = projectById.get(projectId)!
-    options.push({
-      kind: 'project',
-      value: projectCtx(project.id),
-      contextId: projectCtx(project.id),
-      projectId: project.id,
-      label: project.name,
-      group: 'recent',
-    })
-    const threads = [...touchedByProject.get(projectId)!.threads].sort(
-      (a, b) => (b.task.lastActiveAt ?? b.task.createdAt ?? 0) - (a.task.lastActiveAt ?? a.task.createdAt ?? 0),
-    )
-    for (const { task, branch } of threads) {
-      options.push({
-        kind: 'worktree',
-        value: task.id,
-        contextId: task.id,
+export function chatPickerOptions(chatId: string, projects: readonly Project[]): ChatPanelTarget[] {
+  return [
+    { kind: 'chat', value: chatId, contextId: chatId, label: 'This chat' },
+    ...projects
+      .filter((project) => project.id !== NO_PROJECT && project.id !== AUTO_PROJECT)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((project) => ({
+        kind: 'project' as const,
+        value: projectCtx(project.id),
+        contextId: projectCtx(project.id),
         projectId: project.id,
-        projectName: project.name,
-        threadId: task.id,
-        label: task.title,
-        branch,
-        running: task.status === 'running',
-        group: 'recent',
-      })
-    }
-  }
-
-  const others = hostProjects
-    .filter((project) => !recentSet.has(project.id))
-    .sort((a, b) => a.name.localeCompare(b.name))
-  for (const project of others) {
-    options.push({
-      kind: 'project',
-      value: projectCtx(project.id),
-      contextId: projectCtx(project.id),
-      projectId: project.id,
-      label: project.name,
-      group: 'other',
-    })
-  }
-  return options
+        label: project.name,
+      })),
+  ]
 }
 
 /** Resolves a saved target against the current options, falling back to "This chat". */
@@ -173,12 +76,9 @@ export function resolveChatTarget(
   return options.find((option) => option.value === savedValue) ?? options[0]!
 }
 
-/** Label for a terminal tab opened from a chat while viewing another project or worktree. */
-export function terminalTargetTitle(target: ChatPanelTarget): string | undefined {
-  if (target.kind === 'chat') return undefined
-  if (target.kind === 'project') return target.label
-  return target.branch ? `${target.projectName} · ${target.branch}` : `${target.projectName} · ${target.label}`
-}
+/** Label for a terminal tab opened from a chat while viewing a project. */
+export const terminalTargetTitle = (target: ChatPanelTarget): string | undefined =>
+  target.kind === 'project' ? target.label : undefined
 
 /**
  * The project (or project + thread) label for a file/diff tab opened from another checkout than the pane's own;
@@ -223,7 +123,7 @@ export function isDifferentTabSource(
 
 export interface ChatPanelTargetState {
   isChat: boolean
-  /** True only in a chat when the device can access files and the host supports `chats.touched`. */
+  /** True only in a chat whose files this device may read. */
   showPicker: boolean
   options: ChatPanelTarget[]
   target: ChatPanelTarget
@@ -241,27 +141,11 @@ export function useChatPanelTarget(taskId: string | null): ChatPanelTargetState 
     () => (taskId ? getSavedPanelTarget(host.id, taskId) : null),
     () => null,
   )
-  const touchedQuery = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'chats.touched', taskId ?? ''),
-    queryFn: () => queryInvokerFor(host.id)('chats.touched', taskId!),
-    enabled: isChat && !viewOnly,
-    retry: false,
-    staleTime: 15_000,
-  })
-  // Older hosts lack `chats.touched`, and viewers are refused it by the host: hide the picker in both cases.
-  const showPicker = isChat && !viewOnly && touchedQuery.isSuccess
+  // A viewer is refused the files by the host.
+  const showPicker = isChat && !viewOnly
   const options = useMemo(
-    () =>
-      taskId && showPicker
-        ? chatPickerOptions({
-            chatId: taskId,
-            projects: ws.projects,
-            tasks: ws.tasks,
-            touched: touchedQuery.data,
-            workspaces: ws.workspaces,
-          })
-        : [],
-    [taskId, showPicker, ws.projects, ws.tasks, touchedQuery.data, ws.workspaces],
+    () => (taskId && showPicker ? chatPickerOptions(taskId, ws.projects) : []),
+    [taskId, showPicker, ws.projects],
   )
   const fallback: ChatPanelTarget = useMemo(
     () => ({ kind: 'chat', value: taskId ?? '', contextId: taskId ?? '', label: 'This chat' }),

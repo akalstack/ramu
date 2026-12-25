@@ -50,7 +50,7 @@ import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
 import { useCurrency } from '../runtime/useCurrency'
 import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { afterDismissals } from '../runtime/presentation'
-import { StartedThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
+import { ChatThreadsRow, StartedThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -68,9 +68,9 @@ export function ThreadInfoSheet({
   onOrigin,
   onReview,
   onThread,
+  onThreads,
   onArtifact,
   viewOnly,
-  focus,
 }: {
   chat: Chat
   open: boolean
@@ -87,11 +87,11 @@ export function ThreadInfoSheet({
   onReview?: () => void
   /** Opens another thread on this host, such as one in the line to deliver. */
   onThread?: (taskId: string) => void
+  /** Opens a chat's Threads list. */
+  onThreads: () => void
   /** Opens an artifact the thread made. */
   onArtifact?: (id: string) => void
   viewOnly?: boolean
-  /** Opened from the header's thread count: the threads it started come first. */
-  focus?: 'threads'
 }) {
   const say = useSay()
   const store = useStore()
@@ -166,12 +166,10 @@ export function ThreadInfoSheet({
   const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode, key = label) => (
     <SheetOption key={key} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
-  const started = (
-    <StartedThreadsGroup
-      chat={chat}
-      whole={focus === 'threads'}
-      onThread={onThread && ((taskId) => then(() => onThread(taskId))!())}
-    />
+  const started = conversation ? (
+    <ChatThreadsRow chat={chat} onOpen={then(onThreads)!} />
+  ) : (
+    <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
   )
   return (
     <>
@@ -189,7 +187,6 @@ export function ThreadInfoSheet({
             </T>
           ) : null}
         </View>
-        {focus === 'threads' ? started : null}
         {offered ? (
           <SheetGroup>
             <SheetOption
@@ -204,7 +201,7 @@ export function ThreadInfoSheet({
           chat={chat}
           project={project}
           branch={branch}
-          threads={focus === 'threads' ? null : started}
+          threads={started}
           onReview={then(onReview)}
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
           onArtifact={onArtifact && ((id) => then(() => onArtifact(id))!())}

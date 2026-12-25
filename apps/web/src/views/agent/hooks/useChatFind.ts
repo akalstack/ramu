@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { conversationInUse } from '../../../lib/conversationInUse'
 import { focusComposer } from '../../../composer/ComposerInput'
 
 /**
@@ -23,7 +24,7 @@ export function useChatFind(root: RefObject<HTMLDivElement | null>) {
   // ⌘F (the chat.find command) opens find in whichever chat is on screen; hidden panes keep theirs closed.
   useEffect(() => {
     const onFind = (event: Event) => {
-      if (root.current?.checkVisibility()) openFind((event as CustomEvent<{ query?: string } | null>).detail?.query)
+      if (conversationInUse(root.current)) openFind((event as CustomEvent<{ query?: string } | null>).detail?.query)
     }
     window.addEventListener('ramu:find-in-chat', onFind)
     return () => window.removeEventListener('ramu:find-in-chat', onFind)

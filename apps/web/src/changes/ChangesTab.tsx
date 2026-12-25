@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
-import { PaneBanner } from '@/components/pane-banner'
 import { QuietNote } from '@/components/quiet-note'
-import { ArrowLeft, CircleAlert } from '@/icons'
+import { ArrowLeft } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
@@ -124,7 +123,7 @@ export function ChangesTab({
   return (
     <WorkspaceAccessBoundary>
       <div className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-        <BorrowedCheckout owner={taskId} pane={viewTaskId} readOnly={changes.readOnly}>
+        <BorrowedCheckout owner={taskId} pane={viewTaskId}>
           {main()}
         </BorrowedCheckout>
       </div>
@@ -148,14 +147,14 @@ function RepositoryChanges({
   const ws = useWorkspace()
   const { id: host } = useHost()
   const { checkoutId: taskId, picked } = checkout
-  const { choice, choose, bindings, review, pinned, scope: current, shownRow, readOnly, readOnlyThread } = changes
+  const { choice, choose, bindings, review, pinned, scope: current, shownRow } = changes
   const reportError = useCallback(
     (message: string) => notifyError(message, `Git · ${binding.repoName}`),
     [binding.repoName],
   )
   const data = useRepositoryData(taskId, binding, reportError)
   const { status, loading, commits, branches, refresh } = data
-  const git = useChangesGit({ taskId, binding, data, reportError, readOnly })
+  const git = useChangesGit({ taskId, binding, data, reportError })
   const [settings] = useAgentSettings(taskId)
   const totals = useGitChanges(taskId, [binding], true)
   const [width, measure] = useElementWidth(FULL_HEADER_PX)
@@ -320,7 +319,7 @@ function RepositoryChanges({
   }
 
   // The picker over the file list names the project, so it is only repeated here while the list is hidden.
-  const project = picked?.kind === 'project' ? picked.label : picked?.kind === 'worktree' ? picked.projectName : null
+  const project = picked?.kind === 'project' ? picked.label : null
 
   return (
     <div ref={attach} className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
@@ -352,17 +351,6 @@ function RepositoryChanges({
           if (ws.bindings[taskId]) void ws.refreshBindings(taskId).catch(() => {})
         }}
       />
-      {readOnly && readOnlyThread && (
-        <PaneBanner tone="warn">
-          <CircleAlert size={14} />
-          <span className="min-w-0 flex-1 truncate">
-            {t('{0} is running — changes are read-only here.', { 0: readOnlyThread.title })}
-          </span>
-          <Button variant="secondary" size="sm" onClick={() => ws.openTask(readOnlyThread.id)}>
-            {t('Open thread')}
-          </Button>
-        </PaneBanner>
-      )}
       <ConflictSection
         taskId={taskId}
         binding={binding}
@@ -377,7 +365,7 @@ function RepositoryChanges({
             taskId={taskId}
             binding={binding}
             status={status}
-            busy={readOnly || git.busy}
+            busy={git.busy}
             settings={settings}
             reportError={reportError}
           />

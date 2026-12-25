@@ -1,5 +1,3 @@
-import type { Task } from '../types'
-
 /** One folder of a started thread's checkout that is still on the host's disk. */
 export interface TouchedCheckout {
   repoId: string
@@ -25,37 +23,13 @@ export interface TouchedRemote {
   state: 'pending' | 'started' | 'failed'
 }
 
-/** What the host answers for a chat's Explorer: the threads the chat started and what is left of their work. */
+/**
+ * What the host answers an older app's Files for a chat: the threads the chat started and what is left of their work.
+ * Apps now list a chat's threads beside it and no longer ask.
+ */
 export interface TouchedProjects {
   threads: TouchedLocal[]
   /** Threads on this host whose checkout is gone; the section says so instead of listing them. */
   gone: { taskId: string; title: string }[]
   remote: TouchedRemote[]
-}
-
-/** The projects of the threads a chat touched, in the order each project was first touched, with their threads. */
-export interface TouchedProject<T> {
-  projectId: string
-  threads: T[]
-}
-
-/**
- * Groups started threads by project, newest thread first inside a project, and splits each project's threads into the
- * ones still going and the finished ones the section folds. `isFinished` is the same notion of done the thread list uses.
- */
-export function touchedByProject<T extends { task: Pick<Task, 'projectId' | 'createdAt'> }>(
-  threads: readonly T[],
-): TouchedProject<T>[] {
-  const projects = new Map<string, T[]>()
-  for (const thread of [...threads].sort((a, b) => a.task.createdAt - b.task.createdAt)) {
-    const list = projects.get(thread.task.projectId) ?? []
-    list.push(thread)
-    projects.set(thread.task.projectId, list)
-  }
-  return [...projects].map(([projectId, list]) => ({ projectId, threads: list.reverse() }))
-}
-
-/** Splits a project's threads into those to show and those to fold, so a chat with many threads stays short. */
-export function foldFinished<T>(threads: readonly T[], finished: (thread: T) => boolean) {
-  return { open: threads.filter((thread) => !finished(thread)), done: threads.filter(finished) }
 }

@@ -1,0 +1,99 @@
+// Each chat's threads in the groups of its Threads list, worked out once for every row, chip and list that reads them.
+// No React Native in here, so it is unit tested.
+import { chatsSection } from '@ramu/shared/chat/conversations'
+import {
+  threadBoard,
+  threadBoardStatus,
+  type ThreadBoardCount,
+  type ThreadBoardGroup,
+  type ThreadBoardSection,
+} from '@ramu/shared/chat/threadBoard'
+import { rowGoal } from './rowGoal'
+import type { Chat } from './types'
+
+export interface ChatBoard {
+  /** The threads the chat leads, on its host and linked ones, in the phone's list order; archived ones left out. */
+  threads: readonly Chat[]
+  sections: readonly ThreadBoardSection<Chat>[]
+  /** "2 working · 1 needs you", for the chat's row; the same array while its words stay the same. */
+  status: readonly ThreadBoardCount[]
+}
+
+const NONE: ChatBoard = { threads: [], sections: [], status: [] }
+
+const sameList = <T>(a: readonly T[], b: readonly T[], same: (a: T, b: T) => boolean = Object.is) =>
+  a.length === b.length && a.every((entry, index) => same(entry, b[index]!))
+
+function boardOf(threads: readonly Chat[], before: ChatBoard | undefined): ChatBoard {
+  if (before && sameList(before.threads, threads)) return before
+  const sections = threadBoard(threads, rowGoal)
+  const status = threadBoardStatus(sections)
+  const unchanged =
+    before && sameList(before.status, status, (a, b) => a.text === b.text && a.values['0'] === b.values['0'])
+  return { threads, sections, status: unchanged ? before.status : status }
+}
+
+/**
+ * The boards of the thread list last read. The list is a new array on every change of any thread, many times a second
+ * while agents write: a chat whose own threads did not change keeps its board, so nothing that shows it draws again.
+ */
+let last: ReadonlyMap<string, ChatBoard> = new Map()
+/** By list, so a page drawn from the list before the newest one never works either out twice. */
+const known = new WeakMap<readonly Chat[], ReadonlyMap<string, ChatBoard>>()
+
+function chatBoards(chats: readonly Chat[]): ReadonlyMap<string, ChatBoard> {
+  const held = known.get(chats)
+  if (held) return held
+  const boards = new Map<string, ChatBoard>()
+  const { groups } = chatsSection(
+    chats,
+    (chat) => chat.computerId,
+    (chat) => chat.taskId,
+  )
+  for (const group of groups)
+    for (const [id, work] of Object.entries(group.work)) {
+      const threads = work.filter((thread) => thread.status !== 'archived')
+      if (threads.length) boards.set(id, boardOf(threads, last.get(id)))
+    }
+  known.set(chats, boards)
+  last = boards
+  return boards
+}
+
+/** One chat's threads, by the chat's id on this phone; an empty board for a chat without any, or for a thread. */
+export const chatBoard = (chats: readonly Chat[], id: string): ChatBoard => chatBoards(chats).get(id) ?? NONE
+
+const countOf = ({ sections }: ChatBoard, group: ThreadBoardGroup) =>
+  sections.find((section) => section.group === group)?.threads.length ?? 0
+
+/** What the Threads button of an open chat says: how many are not done, or how many need the person, never both. */
+export function threadsButton(board: ChatBoard): { open: number; needsYou: number } | null {
+  if (!board.threads.length) return null
+  return { open: board.threads.length - countOf(board, 'done'), needsYou: countOf(board, 'needs-you') }
+}
+
+/** One row of the Threads list. `older` reads more done threads from the hosts that hold some back. */
+export type BoardRow =
+  | { kind: 'head'; key: string; group: ThreadBoardGroup; count: number; folded?: boolean }
+  | { kind: 'thread'; key: string; chat: Chat }
+  | { kind: 'older'; key: string }
+
+/** The list as flat rows, so only those on screen are drawn. Done opens to all of its threads and closes to its heading. */
+export function boardRows({ sections }: ChatBoard, doneOpen: boolean, older: boolean): BoardRow[] {
+  return sections.flatMap(({ group, threads }): BoardRow[] => {
+    const done = group === 'done'
+    const head: BoardRow = {
+      kind: 'head',
+      key: `head:${group}`,
+      group,
+      count: threads.length,
+      ...(done ? { folded: !doneOpen } : null),
+    }
+    if (done && !doneOpen) return [head]
+    return [
+      head,
+      ...threads.map((chat): BoardRow => ({ kind: 'thread', key: chat.id, chat })),
+      ...(done && older ? [{ kind: 'older', key: 'older' } as const] : []),
+    ]
+  })
+}

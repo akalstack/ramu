@@ -11,7 +11,6 @@ import {
   groupRows,
   isConversation,
   isInAppChat,
-  withTheirChats,
 } from '../src/chat/conversations'
 import { isQuietReply } from '../src/chat/quietReply'
 import { NO_PROJECT, type Task } from '../src/types/workspace'
@@ -90,15 +89,6 @@ describe('the threads a chat’s threads started', () => {
     expect(ids(groups[0]!.work.plan!)).toEqual(['helper-of-helper', 'helper', 'fix'])
     expect(ids(rest)).toEqual(['lead', 'own'])
   })
-
-  it('bring the chat and the threads between into a narrowed list, so they stay under it', () => {
-    expect(ids(withTheirChats(tasks, (task) => task.id === 'helper-of-helper'))).toEqual([
-      'helper-of-helper',
-      'helper',
-      'plan',
-      'fix',
-    ])
-  })
 })
 
 describe('threads a chat started once reportsTo has lapsed', () => {
@@ -122,10 +112,6 @@ describe('threads a chat started once reportsTo has lapsed', () => {
     expect(ids(plan.work.plan!).sort()).toEqual(['lapsed', 'lapsed-child', 'other-project', 'running'])
     expect(ids(groups.find((group) => group.key === 'a:tg')!.work.dm!)).toEqual(['moved'])
     expect(ids(rest).sort()).toEqual(['detached', 'own'])
-  })
-
-  it('stay with the chat in a narrowed list', () => {
-    expect(ids(withTheirChats(tasks, (task) => task.id === 'lapsed'))).toEqual(['plan', 'lapsed'])
   })
 })
 
@@ -155,11 +141,6 @@ describe('a thread started on another host', () => {
     expect(ids(rest)).toEqual(['unrelated'])
   })
 
-  it('brings its chat and the threads between into a narrowed list', () => {
-    expect(ids(withTheirChats(tasks, (task) => task.id === 'there-helper'))).toEqual(['there', 'there-helper', 'plan'])
-    expect(ids(withTheirChats(tasks, (task) => task.id === 'by-helper'))).toEqual(['by-helper', 'plan', 'helper'])
-  })
-
   it('stays among the threads when the chat’s host is not listed', () => {
     const { rest } = chatsSection(
       tasks.filter((task) => task.host === 'b'),
@@ -186,36 +167,6 @@ describe('rows whose ids name their host', () => {
     )
     expect(ids(groups[0]!.work['a:plan']!)).toEqual(['a:fix', 'a:sub'])
     expect(rest).toEqual([])
-  })
-})
-
-describe('withTheirChats', () => {
-  const titled = (words: string) => (task: Listed) => task.id.includes(words)
-
-  it('keeps the chat a matching thread reports to, so the thread stays under it and not in the threads below', () => {
-    const tasks = [chat('plan'), thread('fix-login', { reportsTo: 'plan' }), thread('fix-own'), chat('ideas')]
-    const kept = withTheirChats(tasks, titled('fix'))
-    expect(ids(kept)).toEqual(['plan', 'fix-login', 'fix-own'])
-    const { groups, rest } = chatsSection(kept, (task) => task.host)
-    expect(ids(groups[0]!.work.plan!)).toEqual(['fix-login'])
-    expect(ids(rest)).toEqual(['fix-own'])
-  })
-
-  it('keeps a matching chat without its threads that do not match, and nothing when nothing matches', () => {
-    const tasks = [chat('plan'), thread('fix', { reportsTo: 'plan' }), thread('own')]
-    expect(ids(withTheirChats(tasks, titled('plan')))).toEqual(['plan'])
-    expect(withTheirChats(tasks, () => false)).toEqual([])
-    expect(withTheirChats(tasks, () => true)).toEqual(tasks)
-  })
-
-  it('leaves a thread among the threads when its chat is gone or it reports to a thread', () => {
-    // The chat was deleted or archived, so the host's listed threads no longer hold it.
-    const orphan = withTheirChats([thread('fix', { reportsTo: 'gone' }), thread('lead')], titled('fix'))
-    expect(ids(orphan)).toEqual(['fix'])
-    expect(ids(chatsSection(orphan, (task) => task.host).rest)).toEqual(['fix'])
-    // A thread another thread started does not bring that thread back into a narrowed list.
-    const tasks = [thread('lead'), thread('fix', { reportsTo: 'lead' })]
-    expect(ids(withTheirChats(tasks, titled('fix')))).toEqual(['fix'])
   })
 })
 

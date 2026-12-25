@@ -36,6 +36,7 @@ import { TranscriptList } from './agent/components/TranscriptList'
 import { SENT_ROW, sentRowKey, turnRowKey, withStatusRow, type TranscriptRow } from './agent/lib/transcriptRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { conversationInUse } from '../lib/conversationInUse'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
@@ -284,7 +285,7 @@ export const AgentView = memo(function AgentView({
   const [mcpOpen, setMcpOpen] = useState(false)
   useEffect(() => {
     const open = () => {
-      if (root.current?.checkVisibility()) setMcpOpen(true)
+      if (conversationInUse(root.current)) setMcpOpen(true)
     }
     window.addEventListener('ramu:mcp-status', open)
     return () => window.removeEventListener('ramu:mcp-status', open)

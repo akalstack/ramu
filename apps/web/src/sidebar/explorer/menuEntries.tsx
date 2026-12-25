@@ -26,7 +26,6 @@ type Ctx = {
   hostId: string
   taskId: string
   viewTaskId?: string
-  readOnly?: boolean
   terminalTitle?: string
   binding: RepositoryBinding
   /** The right-clicked entry, and the whole selection when it is part of a multi-selection. */
@@ -65,7 +64,6 @@ export function explorerMenuEntries({
   hostId,
   taskId,
   viewTaskId = taskId,
-  readOnly = false,
   terminalTitle,
   binding,
   target,
@@ -118,7 +116,6 @@ export function explorerMenuEntries({
             </>
           ),
           keys: KEYS.cut,
-          disabled: readOnly,
           onSelect: () =>
             setClip(
               targets.map((entry) => entry.path),
@@ -162,7 +159,7 @@ export function explorerMenuEntries({
             </>
           ),
           keys: KEYS.delete,
-          disabled: busy || readOnly,
+          disabled: busy,
           danger: true,
           onSelect: () => deletePicked(target),
         },
@@ -178,7 +175,7 @@ export function explorerMenuEntries({
                     {t('New file…')}
                   </>
                 ),
-                disabled: busy || readOnly,
+                disabled: busy,
                 onSelect: () => begin({ type: 'create', parent: target.path, kind: 'file' }),
               },
               {
@@ -189,7 +186,7 @@ export function explorerMenuEntries({
                     {t('New folder…')}
                   </>
                 ),
-                disabled: busy || readOnly,
+                disabled: busy,
                 onSelect: () => begin({ type: 'create', parent: target.path, kind: 'dir' }),
               },
               {
@@ -224,7 +221,6 @@ export function explorerMenuEntries({
                     repoId: binding.repoId,
                     path: target.path,
                     ...(viewTaskId !== taskId ? { taskId } : {}),
-                    ...(readOnly ? { readOnly: true } : {}),
                   }),
               },
             ]),
@@ -240,7 +236,6 @@ export function explorerMenuEntries({
                   </>
                 ),
                 keys: KEYS.cut,
-                disabled: readOnly,
                 onSelect: () => setClip([target.path], true),
               },
               {
@@ -268,7 +263,7 @@ export function explorerMenuEntries({
                   : t('Paste')}
             </>
           ),
-          disabled: busy || readOnly || !pasting.length,
+          disabled: busy || !pasting.length,
           keys: KEYS.paste,
           onSelect: () => void paste(pasteDir),
         },
@@ -282,7 +277,7 @@ export function explorerMenuEntries({
                     {t('Duplicate')}
                   </>
                 ),
-                disabled: busy || readOnly,
+                disabled: busy,
                 onSelect: () =>
                   void placeInto(parentOf(target.path), {
                     kind: 'tree',
@@ -338,7 +333,7 @@ export function explorerMenuEntries({
                   </>
                 ),
                 keys: KEYS.rename,
-                disabled: busy || readOnly,
+                disabled: busy,
                 onSelect: () => begin({ type: 'rename', entry: target }),
               },
               {
@@ -350,7 +345,7 @@ export function explorerMenuEntries({
                   </>
                 ),
                 keys: KEYS.delete,
-                disabled: busy || readOnly,
+                disabled: busy,
                 danger: true,
                 onSelect: () => deletePicked(target),
               },

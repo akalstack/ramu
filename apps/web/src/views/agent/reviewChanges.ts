@@ -33,7 +33,7 @@ function openThreadChanges(ws: WorkspaceApi, taskId: string, review: ChangeRevie
   if (review) return openReview(ws, { id: review.id, taskId: review.taskId, beside: from ?? undefined })
   if (from && from !== taskId) return ws.openView(from, { kind: 'checkout', taskId })
   ws.openTask(taskId)
-  ws.setSidebar('scm')
+  ws.openTool(taskId, 'scm')
 }
 
 /**

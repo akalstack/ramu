@@ -39,7 +39,7 @@ const initial: SearchOptions = {
 }
 
 /** Search and replace in `taskId`'s checkout, the one the Files tab lists; a read-only one offers no replace. */
-export function SearchPanel({ taskId, readOnly = false }: { taskId: string; readOnly?: boolean }) {
+export function SearchPanel({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -138,7 +138,7 @@ export function SearchPanel({ taskId, readOnly = false }: { taskId: string; read
     }
     return groups
   }, [result.matches])
-  const canReplace = !!options.query && !!result.matches.length && !busy && !replaceBusy && !readOnly
+  const canReplace = !!options.query && !!result.matches.length && !busy && !replaceBusy
   const applyReplace = async () => {
     if (!canReplace || replacing.current) return
     replacing.current = true
@@ -435,7 +435,6 @@ export function SearchPanel({ taskId, readOnly = false }: { taskId: string; read
           variant="ghost"
           className="ghost bg-transparent border-transparent aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent hover:[&_svg]:text-foreground"
           aria-expanded={replaceOpen}
-          disabled={readOnly}
           onClick={() => setReplaceOpen((open) => !open)}
         >
           <ChevronRight

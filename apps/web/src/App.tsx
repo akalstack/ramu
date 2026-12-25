@@ -24,7 +24,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'react-resizable-panels'
 import { Button } from '@/components/desktop-button'
 import { STATUS_ITEM_CLASS } from '@/components/button-classes'
-import { ChevronDown, Monitor, PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
+import { Monitor, PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
 import {
   Fragment,
   useCallback,
@@ -38,7 +38,11 @@ import {
 } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
-import { useOpenThreadMenu } from './workspace/threadMenu'
+import { OpenThreadMenu, ThreadTitleMenu } from './workspace/ThreadTitle'
+import { backToThreads, useBesideShown } from './workspace/ThreadsTab'
+import { closeEscapeCover, paneHost, paneKey, setShownBeside } from './workspace/besideThreads'
+import { useChatNeedsPerson, useChatWork } from './work/useChatWork'
+import { useHandler } from './lib/steadyProps'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
 import { SidebarPeek } from './navigation/SidebarPeek'
 import { useStartChat } from './chat/newChat'
@@ -48,8 +52,7 @@ import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
 import { invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
-import { Menu, useContextMenu, type MenuEntry } from './Menu'
-import { useThreadHeading } from './workspace/threadScreen'
+import type { MenuEntry } from './Menu'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
 import { useAutoFetch } from './git/GitControls'
 import { isGitBusy, useGitBusy, withGitBackground } from './git/gitBusy'
@@ -124,7 +127,7 @@ import { reselectShowsThreadList } from './navigation/railReselect'
 import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
-import { keepPanes } from './workspace/keptPanes'
+import { keepPanes, type KeptPane } from './workspace/keptPanes'
 import { TaskPane } from './workspace/TaskPane'
 import { openPlugin, openToolSettings, toolPageOf } from './connectors/openToolSettings'
 import {
@@ -132,11 +135,12 @@ import {
   worktreeCtx,
   projectCtx,
   useHostRuntime,
-  HeldWorkspaceStore,
+  PaneStore,
+  publishedStore,
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
-import { EMPTY_TASK_UI, NEW_CHAT, NEW_CHAT_EVENT, panelTabs } from './workspace/workspaceModel'
+import { EMPTY_TASK_UI, NEW_CHAT, NEW_CHAT_EVENT, panelTabs, THREADS_VIEW } from './workspace/workspaceModel'
 import { useChatHidden, useThreadAsked } from './workspace/layoutPrefs'
 import { listRange, panelContent } from './workspace/paneSizes'
 import { useSidebarRoom } from './workspace/useRoom'
@@ -249,7 +253,10 @@ function Shell() {
     select,
   })
   // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
-  useEscapeLeavesThread(threadFillsPane, () => navHistory.backOr(() => ws.showSection('projects', null)))
+  // What covers the conversation, or a thread open beside it, closes first.
+  useEscapeLeavesThread(threadFillsPane, () => {
+    if (!closeEscapeCover()) navHistory.backOr(() => ws.showSection('projects', null))
+  })
   const { preferences } = useAppSettings()
   // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
   const [chosenSidebar, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
@@ -763,19 +770,55 @@ function Shell() {
       ([workspace, taskId]) =>
         threadShown && !landing && (startProject ? workspace === startContext : ui.activeTaskId === taskId),
     )?.[0] ?? null
-  const [shownPanes, setShownPanes] = useState<{ host: string; recent: readonly string[] }>({
-    host: shownHost,
-    recent: [],
+  const visibleTask = visiblePane ? panes.get(visiblePane)! : null
+  const visibleChat = visibleTask && ws.tasks.some((task) => task.id === visibleTask && isConversation(task))
+  const chatShown = visibleChat ? visibleTask : null
+  // The thread open beside the chat on screen is a pane of its own, drawn into the chat's Threads tab. Opened full size it
+  // is the same pane, moved, so its terminals, editors and unsent text come along.
+  const threadsShown = !!chatShown && ws.taskUi[chatShown]?.activeViewId === THREADS_VIEW.id
+  const beside = useBesideShown(shownHost, threadsShown ? chatShown : null)
+  const onScreenPanes: KeptPane[] = [
+    ...(visiblePane && visibleTask
+      ? [{ key: paneKey(shownHost, visiblePane), host: shownHost, taskId: visibleTask, beside: false }]
+      : []),
+    ...(beside
+      ? [{ key: paneKey(beside.host, beside.workspace), host: beside.host, taskId: beside.taskId, beside: true }]
+      : []),
+  ]
+  const [recentPanes, setRecentPanes] = useState<readonly KeptPane[]>([])
+  const holdsEdits = (pane: KeptPane) => {
+    // Edits not saved yet live in the pane's editor.
+    const store = pane.host === shownHost ? ws : publishedStore(pane.host)
+    return !!store?.taskUi[pane.taskId]?.views.some((view) => store.dirty[view.id])
+  }
+  const keptPanes = keepPanes(recentPanes, onScreenPanes, holdsEdits)
+  if (keptPanes !== recentPanes) setRecentPanes(keptPanes)
+  const mountedPanes = keptPanes
+    .filter(
+      (pane) =>
+        onScreenPanes.some((shown) => shown.key === pane.key) ||
+        (pane.host === shownHost
+          ? panes.has(ws.workspaceOf(pane.taskId)) || (pane.beside && !!ws.task(pane.taskId))
+          : holdsEdits(pane)),
+    )
+    // In one order, so coming on screen never moves a pane among the others.
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+  const besideKey = beside ? paneKey(beside.host, beside.workspace) : null
+  const visibleKey = visiblePane ? paneKey(shownHost, visiblePane) : null
+  const threadBeside = threadsShown && beside ? beside : null
+  useLayoutEffect(() => {
+    setShownBeside(threadBeside ? { host: threadBeside.host, taskId: threadBeside.taskId } : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object every render; the place is what it stands for
+  }, [threadBeside?.host, threadBeside?.taskId])
+  const leaveBeside = useHandler(() => {
+    if (chatShown) backToThreads(shownHost, chatShown)
   })
-  const recentPanes = shownPanes.host === shownHost ? shownPanes.recent : []
-  const keptPanes = visiblePane
-    ? keepPanes(recentPanes, visiblePane, (workspace) =>
-        // Edits not saved yet live in the pane's editor.
-        (ws.taskUi[workspace]?.views ?? []).some((view) => ws.dirty[view.id]),
-      )
-    : recentPanes
-  if (shownPanes.host !== shownHost || keptPanes !== shownPanes.recent)
-    setShownPanes({ host: shownHost, recent: keptPanes })
+  const openBesideFull = useHandler(() => {
+    if (!beside) return
+    if (beside.host === shownHost) ws.openTask(beside.taskId, 'full')
+    else select(beside.host, { kind: 'task', taskId: beside.taskId, full: true })
+  })
+  const besideActions = useMemo(() => ({ back: leaveBeside, full: openBesideFull }), [leaveBeside, openBesideFull])
 
   const paneShown = threadShown && !landing && !startProject
   const activePanelState = ws.taskUi[ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : '']
@@ -808,6 +851,8 @@ function Shell() {
     )
 
   const rightShown = paneShown && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
+  // A closed panel says when a thread behind it asks the person something.
+  const threadNeedsPerson = useChatNeedsPerson(useChatWork(), shownHost, rightShown ? null : chatShown)
   const toolButtons = (
     <nav
       className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-foreground [&_button[aria-pressed=true]]:bg-(--selected) [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
@@ -844,6 +889,13 @@ function Shell() {
         }}
       >
         <PanelRight data-icon="inline-start" />
+        {threadNeedsPerson && (
+          <span
+            role="status"
+            aria-label={t('A thread needs you')}
+            className="absolute top-[3px] right-[3px] size-2 rounded-full bg-need pointer-events-none"
+          />
+        )}
         {(terminalUnseen || heldShells > 0) && !terminalShown && (
           <span
             role="status"
@@ -1045,13 +1097,26 @@ function Shell() {
                     <NewThread key={shownHost} projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
                   )}
 
-                  {[...panes]
-                    .filter(([workspace]) => keptPanes.includes(workspace))
-                    .map(([workspace, taskId]) => (
-                      <HeldWorkspaceStore key={`${shownHost}:${workspace}`} live={workspace === visiblePane}>
-                        <TaskPane taskId={taskId} visible={workspace === visiblePane} />
-                      </HeldWorkspaceStore>
-                    ))}
+                  {mountedPanes.map((pane) => {
+                    const shown = pane.key === visibleKey || pane.key === besideKey
+                    return (
+                      <PaneHome key={pane.key} pane={pane.key} away={pane.key === besideKey}>
+                        <PaneStore
+                          host={pane.host}
+                          taskId={pane.taskId}
+                          beside={pane.beside}
+                          live={shown}
+                          onLeave={leaveBeside}
+                        >
+                          <TaskPane
+                            taskId={pane.taskId}
+                            visible={shown}
+                            side={pane.beside ? besideActions : undefined}
+                          />
+                        </PaneStore>
+                      </PaneHome>
+                    )
+                  })}
                   <ResourcesPage />
                 </div>
                 <StatusBar appOnly={pageShown} />
@@ -1130,28 +1195,35 @@ function ThreadMenuArea({
   children: (onContextMenu?: (event: MouseEvent<HTMLElement>) => void, menu?: () => MenuEntry[]) => ReactNode
 }) {
   if (!task) return children()
-  return <OpenThreadMenu task={task} render={children} />
+  return <FullThreadMenu task={task}>{children}</FullThreadMenu>
 }
 
-function OpenThreadMenu({
+/** A thread a chat started that has the whole window can go back beside that chat. */
+function FullThreadMenu({
   task,
-  render,
+  children,
 }: {
   task: Task
-  render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void, menu: () => MenuEntry[]) => ReactNode
+  children: (onContextMenu: (event: MouseEvent<HTMLElement>) => void, menu: () => MenuEntry[]) => ReactNode
 }) {
-  const menu = useOpenThreadMenu(task)
-  // The same menu as the thread's row, under one quiet line of what the thread runs on while the summary has no room.
-  const heading = useThreadHeading(task.id)
-  const entries = () => [...(heading ? [{ key: 'about', heading }] : []), ...menu.entries()]
-  const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), entries)
-  return (
-    <>
-      {render(contextMenu.onContextMenu, entries)}
-      {contextMenu.menu}
-      {menu.dialogs}
-    </>
-  )
+  const ws = useWorkspace()
+  const { id: host } = useHost()
+  const chat = useChatWork().chatOf(host, task.id)
+  const first: MenuEntry[] = chat
+    ? [
+        {
+          key: 'beside',
+          label: (
+            <>
+              <PanelRight size={14} /> {t('Open beside its chat')}
+            </>
+          ),
+          onSelect: () => ws.openTask(task.id),
+        },
+        { key: 'beside-separator', separator: true },
+      ]
+    : []
+  return <OpenThreadMenu task={task} first={first} render={children} />
 }
 
 function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: ReactNode }) {
@@ -1200,20 +1272,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
                 {ws.titleOf(ctx)}
               </span>
             )}
-            {task && (
-              <Menu
-                label={task.title}
-                align="start"
-                items={menu ?? []}
-                className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [-webkit-app-region:no-drag]"
-                icon={
-                  <>
-                    <span className="min-w-0 truncate">{task.title}</span>
-                    <ChevronDown size={14} className="flex-none" aria-hidden="true" />
-                  </>
-                }
-              />
-            )}
+            {task && <ThreadTitleMenu task={task} menu={menu ?? (() => [])} />}
             {/* No branch here: the message box under the thread shows it, with its switcher. */}
             {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
               title and branch keep the room. */}
@@ -1322,5 +1381,22 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
       <AppUpdateButton />
       <BackgroundActivity pinned={<ResourcesStatus />} />
     </footer>
+  )
+}
+
+/**
+ * One mounted pane, drawn into an element of its own that stands here, or in a chat's Threads tab while it is `away`
+ * there. Only the element moves, so nothing inside is built again.
+ */
+function PaneHome({ pane, away, children }: { pane: string; away: boolean; children: ReactNode }) {
+  const slot = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!away) slot.current?.append(paneHost(pane))
+  }, [pane, away])
+  return (
+    <>
+      <div ref={slot} className="contents" />
+      {createPortal(children, paneHost(pane))}
+    </>
   )
 }

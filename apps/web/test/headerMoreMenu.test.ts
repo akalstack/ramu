@@ -5,11 +5,13 @@ const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.m
 
 describe('the menu on the thread’s title', () => {
   it('offers the thread menu’s own actions from the same hook as the list row, drawn with its dialogs', () => {
-    const app = source('App.tsx')
-    expect(app).toContain('useOpenThreadMenu(task)')
-    expect(app).toContain('menu.entries()')
+    // The window's title and the one beside a chat are one component.
+    const title = source('workspace/ThreadTitle.tsx')
+    expect(source('App.tsx')).toContain("from './workspace/ThreadTitle'")
+    expect(title).toContain('useOpenThreadMenu(task)')
+    expect(title).toContain('menu.entries()')
     // Its dialogs (rename, delete, pull requests…) are drawn with it.
-    expect(app).toContain('{menu.dialogs}')
+    expect(title).toContain('{menu.dialogs}')
     // The conversation runs find, continue and the rest when the menu asks; it adds no entries of its own.
     expect(source('views/agent/components/AgentHeader.tsx')).toContain('useThreadScreen(')
   })

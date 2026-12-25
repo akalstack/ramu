@@ -63,7 +63,8 @@ export function applyDestination(ws: DestinationTarget, destination: HostDestina
     case 'alert': {
       if (!ws.tasks.some((entry) => entry.id === destination.taskId)) return false
       if (destination.kind === 'alert') ws.setSidebar('projects')
-      ws.openTask(destination.taskId)
+      if (destination.kind === 'task' && destination.full) ws.openTask(destination.taskId, 'full')
+      else ws.openTask(destination.taskId)
       const sourceSeq = destination.kind === 'task' ? destination.sourceSeq : undefined
       // The conversation's own view, scrolled once to the request or the message; it never puts a thread in front.
       if (destination.sessionId)

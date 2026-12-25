@@ -156,6 +156,7 @@ function Navigator() {
               animation: arrivalAnimation((route.params as { started?: string } | undefined)?.started),
             })}
           />
+          <Stack.Screen name="chat/[id]/threads" />
           <Stack.Screen name="chat/[id]/changes" />
           <Stack.Screen name="chat/[id]/file" />
           <Stack.Screen name="chat/[id]/aside" />

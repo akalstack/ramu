@@ -38,7 +38,8 @@ export function slideOut(element: Element, { axis, distance }: Slide, done: () =
 }
 
 /** The parts of the shown chat that sit on its centred reading column. */
-const COLUMN = '.task-pane[data-panel-visible] .main-chat :is(.transcript-frame, .composer-dock)'
+const COLUMN =
+  '.task-pane[data-panel-visible] .main-chat:not([data-beside-chat]) :is(.transcript-frame, .composer-dock)'
 
 /**
  * Glides the reading column from where it was, `distance` to the side, to the middle it has now. A column that grew

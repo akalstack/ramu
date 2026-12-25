@@ -39,9 +39,8 @@ const ws = {
   openTask: (id: string) => {
     ui.activeTaskId = id
   },
-  setSidebar: (sidebar: string) => {
-    ui.sidebar = sidebar
-    opened.push(`scm:${ui.activeTaskId}`)
+  openTool: (taskId: string, tool: string) => {
+    opened.push(`${tool}:${taskId}`)
   },
 } as unknown as WorkspaceApi
 const invoke = vi.fn(async (method: string, taskId?: string) => {

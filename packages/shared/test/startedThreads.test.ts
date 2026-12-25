@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  startedChip,
-  startedCounts,
-  startedGroup,
-  startedSplit,
-  startedThreads,
-  startedWait,
-} from '../src/chat/startedThreads'
+import { startedCounts, startedGroup, startedSplit, startedThreads, startedWait } from '../src/chat/startedThreads'
 import type { Task } from '../src/types/workspace'
 
 type Started = Parameters<typeof startedThreads>[1][number]
@@ -94,20 +87,6 @@ describe('working, waiting and needs-you counts', () => {
       { kind: 'needs-you', text: '1 needs you', values: {} },
     ])
     expect(startedSplit({ working: 0, waiting: 3, needsYou: 0 }).map((entry) => entry.kind)).toEqual(['waiting'])
-  })
-
-  it('puts the most urgent part on the chip with how many the rest hold', () => {
-    expect(startedChip({ working: 2, waiting: 6, needsYou: 0 })).toEqual({
-      part: { kind: 'working', text: '{0} working', values: { '0': 2 } },
-      more: 6,
-    })
-    expect(startedChip({ working: 2, waiting: 6, needsYou: 2 })?.part).toEqual({
-      kind: 'needs-you',
-      text: '{0} need you',
-      values: { '0': 2 },
-    })
-    expect(startedChip({ working: 0, waiting: 4, needsYou: 0 })).toMatchObject({ part: { kind: 'waiting' }, more: 0 })
-    expect(startedChip({ working: 0, waiting: 0, needsYou: 0 })).toBeNull()
   })
 
   it('says what a waiting thread waits for', () => {

@@ -31,8 +31,6 @@ import {
   Trash2,
 } from '../icons'
 import { Nothing } from '../components/NeedsYouParts'
-import { TouchedProjects } from '../components/TouchedProjects'
-import { isConversation } from '@ramu/shared/chat/conversations'
 import type { DirEntry, RepositoryBinding, WorktreeWorkspace } from '@ramu/shared/types'
 import {
   explorerKey,
@@ -192,9 +190,6 @@ export default function Explorer() {
   const viewOnly =
     params.readOnly === '1' ||
     (scope ? store.computers.find((computer) => computer.id === scope.host)?.access === 'viewer' : false)
-  const scopeChat = scope
-    ? store.chats?.find((chat) => chat.computerId === scope.host && chat.taskId === scope.context)
-    : undefined
   // The row whose actions are open, and its rename draft; closing the sheet changes nothing.
   const [acting, setActing] = useState<{ repoId: string; entry: DirEntry } | null>(null)
   const [renameDraft, setRenameDraft] = useState<string | null>(null)
@@ -976,9 +971,6 @@ export default function Explorer() {
                       </T>
                     ) : null}
                   </View>
-                ) : null}
-                {!searching && scope && scopeChat && isConversation(scopeChat) && (!folder || folder.path === '') ? (
-                  <TouchedProjects computerId={scope.host} chatTaskId={scope.context} />
                 ) : null}
               </View>
             }

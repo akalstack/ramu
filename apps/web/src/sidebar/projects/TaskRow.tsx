@@ -47,12 +47,12 @@ import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
-import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS } from './constants'
+import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
-import type { StartedCountPart } from '@ramu/shared/chat/startedThreads'
+import type { ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { AgentStack } from './AgentStack'
 import { ChecksChip, PullRequestIcon } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
@@ -80,9 +80,7 @@ export function TaskRow({
   projectIcon,
   hidePin,
   earlierRuns,
-  depth = 0,
   hideAgents = false,
-  subthreads,
   line,
   summary,
   hideHost = false,
@@ -90,9 +88,7 @@ export function TaskRow({
   wide,
   chat,
   inChats = false,
-  underChat = false,
-  namesProject = false,
-  otherHost = false,
+  ofChat,
 }: {
   task: Task
   projectName?: string
@@ -104,18 +100,14 @@ export function TaskRow({
    */
   line?: { text: string; tone?: 'bad' } | null
   /** How the threads under a chat stand, which its row's status line says ("4 working · 1 needs you"). */
-  summary?: StartedCountPart[]
+  summary?: ThreadBoardCount[]
   /** Every row in the list is on the same host, which the list already names. */
   hideHost?: boolean
   hidePin?: boolean
   /** Older quiet runs of the same routine folded into this row. */
   earlierRuns?: number
-  /** How many threads up the thread that started it is listed, so the row indents under it. */
-  depth?: number
   /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
   hideAgents?: boolean
-  /** The threads this one started, listed under it, and whether they are showing; the row's menu folds them. */
-  subthreads?: { count: number; open: boolean; onToggle: () => void }
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
   /**
@@ -134,14 +126,10 @@ export function TaskRow({
    */
   inChats?: boolean
   /**
-   * Listed under a chat in the Chats section, so it starts where the chat's title does and keeps to one line: the
-   * title, then where it stands.
+   * In a chat's own list, where every thread is the chat's: whether it runs on the chat's host or on another one, which
+   * the row then names.
    */
-  underChat?: boolean
-  /** Under a chat whose threads span projects, so the row says which is its own. */
-  namesProject?: boolean
-  /** Under a chat on another host than its own, so the row says which it runs on. */
-  otherHost?: boolean
+  ofChat?: 'here' | 'elsewhere'
 }) {
   useLanguage()
   // The row reads only its own facts from its store, so another thread changing there leaves it alone.
@@ -178,9 +166,11 @@ export function TaskRow({
       ]
         .filter(Boolean)
         .join(' · ') || undefined
-    : computer?.local
-      ? undefined
-      : hostName
+    : ofChat === 'elsewhere' && computer
+      ? shortHostName(computer.name)
+      : computer?.local
+        ? undefined
+        : hostName
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
   const placeName = task.projectId === NO_PROJECT && task.channel ? task.channel.name : projectName
   const place = [placeHost, placeName].filter(Boolean).join(' · ')
@@ -222,7 +212,9 @@ export function TaskRow({
   const shownActive = useRowSelect((ws) => onScreen && ws?.ui.activeTaskId === task.id && !ws.composing)
   // Marked as chosen from the click on, while the thread itself is still being drawn (lib/selection.ts).
   const rowKey = `thread:${host.id}:${task.id}`
-  const active = useChosen('sidebar', rowKey, chat ? chat.selected : shownActive)
+  // A chat's list stands beside the sidebar, whose chat keeps its highlight while a thread opens.
+  const picks = ofChat ? 'chat-threads' : 'sidebar'
+  const active = useChosen(picks, rowKey, chat ? chat.selected : shownActive)
   const tabOpen = useRowSelect((ws) => onScreen && !!ws?.ui.openTaskIds.includes(task.id))
   const unread = useRowSelect((ws) => !!ws?.unread.has(task.id))
   const archived = task.status === 'archived'
@@ -278,8 +270,7 @@ export function TaskRow({
   const markers = (
     <>
       {waitingMark}
-      {/* Under the thread that started it, the indent already says where it came from. */}
-      {task.startedFrom && depth === 0 && (
+      {task.startedFrom && !ofChat && (
         <GitFork
           size={12}
           className="flex-none text-muted-foreground"
@@ -320,7 +311,6 @@ export function TaskRow({
     ...(selectable ? { onSelectRow: () => threadSelection.toggle(task.id) } : {}),
     onOpen: open,
     tabOpen,
-    subthreads,
     sharedWorktree,
     hostName: computer?.name,
   })
@@ -392,11 +382,8 @@ export function TaskRow({
         },
       ]
     : []
-  // A row that cannot act on its host still folds the threads listed under it, which is this device's own choice.
-  const menuOpens = !unavailable || !!subthreads
-  const rowEntries =
-    unavailable && subthreads ? () => menu.entries().filter((entry) => entry.key === 'toggle-started') : menu.entries
-  const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : rowEntries)
+  const menuOpens = !unavailable
+  const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu)
@@ -518,7 +505,6 @@ export function TaskRow({
   // While its agent waits on threads it says which or how many.
   const waits = wide && !line ? rowWaits(task) : null
   const state = wide ? wideState(task, status, request, line, waits) : null
-  const compact = underChat && !!wide
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({
     project: task.projectId === NO_PROJECT ? undefined : projectName,
@@ -529,13 +515,6 @@ export function TaskRow({
   const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
   const placeText = [chip, placeHost].filter(Boolean).join(' · ')
   const emphasis = rowEmphasis(status, waits)
-  // A row's left padding when it sits under another: a thread under a chat starts past the chat's mark.
-  const indent = depth
-    ? (underChat ? CHAT_THREAD_PADDING - INDENT_PX : 8) + Math.min(depth, MAX_INDENT) * INDENT_PX
-    : null
-  // A thread under a chat says in one word at its end when it asks the person or failed; otherwise its time, or how
-  // long a working one's turn has run.
-  const endWord = compact && state?.word && state.tone !== 'run' ? state : null
   // Work under way reads first: an idle thread steps back, and one marked done further still (its whole row fades).
   const titleTone = rowTitleBright(emphasis)
     ? 'text-foreground'
@@ -544,59 +523,9 @@ export function TaskRow({
   // failed, since the line already counts a thread of it that does.
   const ownWord =
     state?.word && (!summary || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
-  // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
-  // chat's threads span several.
-  const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
   // Which provider runs it shows with the row's actions, right before the buttons, so it stands in one place on a chat,
   // a thread and a thread under a chat however long their other words are.
   const providerMark = agents && <span className="task-provider flex flex-none items-center px-0.5">{agents}</span>
-  const compactContent = (
-    <TaskEnd
-      task={task}
-      unread={unread}
-      done={done}
-      timeOnly
-      word={
-        endWord?.word ? (
-          <span
-            className={cn('task-state-word max-w-36 truncate text-caption font-medium', wordTone(endWord.tone))}
-            title={endWord.title}
-          >
-            {endWord.word}
-          </span>
-        ) : undefined
-      }
-    >
-      {(_, { mark, time }) => (
-        <span className="flex h-5 min-w-0 flex-1 items-baseline gap-1.5">
-          {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
-          <span className="flex w-3.5 flex-none justify-center self-center">{mark}</span>
-          {title(
-            cn(
-              // The title takes the room the project beside it leaves; a long project name is cut short.
-              'task-title min-w-0 flex-[1_1_auto] overflow-hidden whitespace-nowrap',
-            ),
-            cn(titleTone, (unread || emphasis === 'needs-you' || emphasis === 'failed') && 'font-medium'),
-          )}
-          {!renaming && (
-            <>
-              {beside && (
-                <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{beside}</span>
-              )}
-              {waitingMark}
-              {pinMark && <span className="flex flex-none self-center">{pinMark}</span>}
-              {pullMark && <span className="flex flex-none self-center">{pullMark}</span>}
-              {time}
-              <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
-                {providerMark}
-                {actionButtons}
-              </span>
-            </>
-          )}
-        </span>
-      )}
-    </TaskEnd>
-  )
   const wideContent = (
     <TaskEnd task={task} unread={unread} done={done} timeOnly hidePullRequestState={hasChecksChip}>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
@@ -685,10 +614,8 @@ export function TaskRow({
           data-task-row=""
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
-          aria-expanded={subthreads?.open}
           onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
-          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:opacity-100 [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.agent-stack]:hidden flex items-center gap-2 text-muted-foreground cursor-default ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
-          style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
+          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:opacity-100 [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.agent-stack]:hidden flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}
@@ -704,7 +631,7 @@ export function TaskRow({
             }
             // A plain click leaves selection mode and opens the thread, as in a file list.
             if (picked.size) threadSelection.clear()
-            if (openable) pickThen('sidebar', rowKey, open)
+            if (openable) pickThen(picks, rowKey, open)
           }}
           onDoubleClick={() => {
             if (!unavailable && canWrite()) setRenaming(true)
@@ -724,9 +651,7 @@ export function TaskRow({
               <MessagesSquare size={14} aria-hidden="true" />
             </span>
           )}
-          {compact ? (
-            compactContent
-          ) : wide ? (
+          {wide ? (
             wideContent
           ) : (
             <>
@@ -807,10 +732,6 @@ export function TaskRow({
 const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
-/** A chat's threads keep to one line, at the height of a navigation row, so many of them still scan. */
-const COMPACT_ROW_CLASS =
-  'h-(--row-nav) min-h-(--row-nav) [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
-
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
 const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | undefined) =>
   tone === 'need'
@@ -827,10 +748,6 @@ const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | unde
               ? // Waiting its turn is not done: the running colour, softened.
                 'text-(--run) opacity-70'
               : 'text-muted-foreground'
-
-/** Each level a thread sits under the one that started it indents its row, up to a few levels. */
-const INDENT_PX = 14
-const MAX_INDENT = 3
 
 /**
  * The state word at the end of a thread row's second line, coloured when the thread needs the person, failed or works,
@@ -876,26 +793,26 @@ function wideState(
   return { word, tone, title: [summary, detail].filter(Boolean).join(' · ') || undefined }
 }
 
-/** Each count's colour on a chat's status line: the running colour, softened for waiting, amber for needs you. */
-const SUMMARY_TONE: Record<StartedCountPart['kind'], string> = {
+/** Each count's colour on a chat's status line: the running colour, amber for needs you. */
+const SUMMARY_TONE: Record<'working' | 'needs-you' | 'review', string> = {
   working: 'text-(--run)',
-  waiting: 'text-(--run) opacity-70',
   'needs-you': 'text-need',
+  review: 'text-muted-foreground',
 }
 
 /** A chat's status line: how the threads under it stand, each count in its state's colour, "4 working · 1 needs you". */
-function StatusLine({ parts }: { parts: StartedCountPart[] }) {
+function StatusLine({ parts }: { parts: ThreadBoardCount[] }) {
   useLanguage()
   return (
     <span className="task-summary flex min-w-0 items-center gap-1 overflow-hidden font-medium whitespace-nowrap">
       {parts.map((part, index) => (
-        <Fragment key={part.kind}>
+        <Fragment key={part.group}>
           {index > 0 && (
             <span className="flex-none font-normal text-muted-foreground" aria-hidden="true">
               ·
             </span>
           )}
-          <span className={cn('truncate', SUMMARY_TONE[part.kind])}>{t(part.text, part.values)}</span>
+          <span className={cn('truncate', SUMMARY_TONE[part.group])}>{t(part.text, part.values)}</span>
         </Fragment>
       ))}
     </span>
