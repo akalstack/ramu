@@ -8016,6 +8016,37 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('a terminal opened from a project offers its own folder first, then the repositories its threads work in', () => {
+  const { terminalTargets, terminalTargetGroups, repositoriesUsed } = load('components/TerminalScreen.tsx', 'ios', {
+    '../runtime/types': { STANDALONE: 'no-project' },
+  })
+  const chat = (id, extra) => ({ id: `a:${id}`, taskId: id, computerId: 'a', title: id, status: 'idle', ...extra })
+  const project = (id, name) => ({ id: `a:${id}`, computerId: 'a', name, repos: [] })
+  const standalone = 'no-project'
+  const store = {
+    language: 'en',
+    projects: [project('app', 'App'), project('web', 'Web')],
+    chats: [
+      chat('trip', { projectId: standalone, channel: { inApp: true } }),
+      chat('fix', { projectId: 'a:web', reportsTo: 'trip', lastActiveAt: 1 }),
+      chat('photos', { projectId: standalone }),
+    ],
+  }
+  const used = repositoriesUsed(store, 'a', 'trip')
+  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', used)
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(groups.map((group) => [group.title, group.targets.map((target) => target.title)]))),
+    [
+      ['This project', ['trip']],
+      ['Repositories', ['Web', 'App']],
+      ['Threads', ['photos']],
+    ],
+  )
+  assert.equal(groups[0].targets[0].subtitle, 'Project folder')
+  // Elsewhere, such as from a repository, the project is one of the places rather than the default.
+  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', [])[0].title, 'Repositories')
+})
+
 for (const os of ['ios', 'android']) {
   test(`${os} ordinary terminal tabs never adopt managed command records`, async () => {
     const hooks = hookHarness(),
