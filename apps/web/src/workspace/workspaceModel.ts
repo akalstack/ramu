@@ -75,6 +75,7 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'scm':
     case 'sources':
     case 'threads':
+    case 'start':
       // One of each per workspace.
       return v.kind
     case 'screen':
@@ -99,6 +100,9 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
 
 /** A chat's Threads tab, which every chat has: added as its tabs are read and never saved among them. */
 export const THREADS_VIEW = { kind: 'threads', id: 'threads' } as const satisfies ViewDescriptor
+
+/** The panel's list of what it can open, there while it has no tab. It is never on the strip, and never saved. */
+export const START_VIEW = { kind: 'start', id: 'start' } as const satisfies ViewDescriptor
 
 /** Stable view order: conversations first, followed by the other views in opening order. */
 export function tabOrder(views: ViewDescriptor[]): ViewDescriptor[] {
@@ -237,7 +241,7 @@ export const isChangesView = (view: ViewDescriptor | undefined | null) =>
  */
 export function panelTabs(state: TaskUiState): ViewDescriptor[] {
   const grouped = new Set(terminalGroups(state).flatMap((group) => group.terminalIds.slice(1)))
-  return state.views.filter((view) => view.kind !== 'agent' && !grouped.has(view.id))
+  return state.views.filter((view) => view.kind !== 'agent' && view.kind !== 'start' && !grouped.has(view.id))
 }
 
 /**
@@ -283,9 +287,9 @@ export function placeView(
   )
 }
 
-/** A layout saved with a chat's Threads tab in front stays on it; that tab is not among the saved ones. */
+/** A layout saved with a chat's Threads or the start list in front stays on it; neither is among the saved tabs. */
 const isShown = (views: readonly ViewDescriptor[], id: string) =>
-  id === THREADS_VIEW.id || views.some((view) => view.id === id)
+  id === THREADS_VIEW.id || id === START_VIEW.id || views.some((view) => view.id === id)
 
 export const EMPTY_TASK_UI: TaskUiState = { views: [], activeViewId: null }
 
@@ -321,6 +325,11 @@ export function effectiveTaskUi(
   workspaceOf: (ctx: string) => string,
 ): Record<string, TaskUiState> {
   const effective = { ...taskUi }
+  // A panel without a tab opens on the start list, in a new thread's project too.
+  const orStart = (tabs: ViewDescriptor[]) => (tabs.length ? tabs : [START_VIEW])
+  for (const [ctx, state] of Object.entries(taskUi))
+    if (isWorkspaceCtx(ctx) && !state.views.some((view) => view.kind !== 'agent'))
+      effective[ctx] = { ...state, views: [...state.views, START_VIEW] }
   for (const task of tasks) {
     const own = taskUi[task.id] ?? EMPTY_TASK_UI
     const shared = taskUi[workspaceOf(task.id)] ?? EMPTY_TASK_UI
@@ -332,8 +341,10 @@ export function effectiveTaskUi(
       dockWidth: shared.dockWidth,
       views: [
         ...own.views.filter((v) => v.kind === 'agent'),
-        ...(isConversation(task) ? [THREADS_VIEW] : []),
-        ...shared.views.filter((v) => v.kind !== 'agent'),
+        ...orStart([
+          ...(isConversation(task) ? [THREADS_VIEW] : []),
+          ...shared.views.filter((v) => v.kind !== 'agent'),
+        ]),
       ],
       activeTerminalId: shared.activeTerminalId,
       terminalGroups: shared.terminalGroups,
@@ -377,8 +388,9 @@ export function launcherUrl(text: string): string | null {
   return domain.test(value) ? `https://${value}` : null
 }
 
-/** What the workspace panel's `+` menu can open, in display order. */
+/** What the workspace panel can open, in the order its start list and `+` menu show it. */
 export const PANEL_PLACES = [
+  'threads',
   'changes',
   'files',
   'terminal',
@@ -390,11 +402,37 @@ export const PANEL_PLACES = [
 ] as const
 export type PanelPlace = (typeof PANEL_PLACES)[number]
 
+/** The places that can open in this conversation; one that cannot is left out. */
+export function panelPlaces(can: {
+  /** A chat that has started threads. */
+  threads: boolean
+  /** This device may read files and run commands here. */
+  files: boolean
+  git: boolean
+  browser: boolean
+  /** The conversation has begun, which these belong to. */
+  session: boolean
+}): PanelPlace[] {
+  const open: Record<PanelPlace, boolean> = {
+    threads: can.threads,
+    changes: can.files && can.git,
+    files: can.files,
+    terminal: can.files,
+    browser: can.browser,
+    aside: can.session,
+    computer: can.session,
+    device: can.session,
+    sources: can.session,
+  }
+  return PANEL_PLACES.filter((place) => open[place])
+}
+
 /** Which places already have an open tab in the workspace panel. */
 export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<PanelPlace> {
   const open = new Set<PanelPlace>()
   for (const view of views) {
-    if (view.kind === 'scm') open.add('changes')
+    if (view.kind === 'threads') open.add('threads')
+    else if (view.kind === 'scm') open.add('changes')
     else if (view.kind === 'explorer') open.add('files')
     else if (view.kind === 'terminal') open.add('terminal')
     else if (view.kind === 'browser') open.add('browser')
@@ -404,9 +442,6 @@ export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: str
   }
   return open
 }
-
-/** What an empty workspace panel opens on: Changes when the checkout has uncommitted changes, else Files. */
-export const emptyPanelKind = (hasChanges: boolean): 'scm' | 'explorer' => (hasChanges ? 'scm' : 'explorer')
 
 export type PanelMenuResult =
   | { key: string; kind: 'url'; url: string }
@@ -452,6 +487,7 @@ export function withoutLauncher(ui: WorkspaceUiState): WorkspaceUiState {
 const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
   'agent',
   'threads',
+  'start',
   'file',
   'diff',
   'git',

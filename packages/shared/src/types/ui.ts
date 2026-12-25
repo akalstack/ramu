@@ -80,6 +80,11 @@ export type ViewDescriptor =
    * never saved: a saved layout names it only as its active tab.
    */
   | { kind: 'threads'; id: string }
+  /**
+   * What the panel can open, shown while it has no tab. Like `threads` it is never saved among the tabs, only named as
+   * the active one.
+   */
+  | { kind: 'start'; id: string }
   /** A kept artifact opened beside the thread, with the toolbar its kind has. */
   | { kind: 'artifact'; id: string; artifactId: string; title: string }
   /** An integrated-browser tab of this computer's desktop app. The page itself lives in the shell; `url` is where a restored tab reopens. */

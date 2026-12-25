@@ -19,7 +19,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "node scripts/rpcResults.ts && tsc -p tsconfig.json",
+    "typecheck": "node ../../scripts/typecheck.mjs .",
     "rpc-results": "node scripts/rpcResults.ts",
     "test": "node scripts/rpcResults.ts && vitest run"
   },

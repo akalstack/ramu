@@ -184,7 +184,7 @@ export function run(args) {
     writeFileSync(notesPath, notes)
     writeFileSync(packagePath, JSON.stringify(pkg, null, 2) + '\n')
     console.log(
-      `Prepared ${tag}. Edit ${notesPath}, run pnpm check, then commit and push the release commit and tag. No Git changes were committed or pushed.`,
+      `Prepared ${tag}. Edit ${notesPath}, run pnpm check:all, then commit and push the release commit and tag. No Git changes were committed or pushed.`,
     )
     return
   }
