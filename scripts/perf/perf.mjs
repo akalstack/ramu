@@ -6,6 +6,7 @@
 //   pnpm build && pnpm perf:check                        short run; fails above a budget times its headroom
 //   node scripts/perf/perf.mjs --baseline --visible       full-length run with the window on screen
 //   node scripts/perf/perf.mjs --baseline --out output/perf --label before
+//   node scripts/perf/perf.mjs --long                    days of use in about three minutes, against its own limits
 //   node scripts/perf/perf.mjs --startup 10              only starts the app, ten times, and reads how long each took
 //
 // It starts the app on a profile it creates and removes, never the installed one. Run it alone: other work on the
@@ -31,6 +32,7 @@ import {
   startupReading,
   usageBetween,
 } from './lib.mjs'
+import { countTimers, longSession } from './longSession.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const argv = process.argv.slice(2)
@@ -240,6 +242,24 @@ async function loads() {
   if (flag('profile') && !serviceInspector) log('the service opened no inspector; profiling the windows only')
   await serviceInspector?.send('Profiler.enable')
   const { project } = await host.invoke('projects.addFolder', repo)
+  if (flag('long')) {
+    // The page starts over with its timers counted from its first line.
+    await page.addInitScript(countTimers)
+    await page.reload()
+    await page.waitForSelector('nav.app-sidebar .sidebar-place[data-place="needs-you"]', { timeout: 30_000 })
+    result.long = await longSession({
+      page,
+      host,
+      projectId: project.id,
+      electronPid,
+      servicePid,
+      count: Number(value('threads', 24)),
+      turns: Number(value('turns', 3)),
+      switches: Number(value('switches', 500)),
+      log,
+    })
+    return
+  }
   const threads = []
   for (let n = 1; n <= 5; n += 1)
     threads.push(await host.invoke('tasks.create', { projectId: project.id, title: `Perf ${n}`, mode: 'current' }))
@@ -506,13 +526,22 @@ try {
 }
 
 const p = result.phases
-const measured = {
-  idleCpuPercent: p.idle?.cpuPercent,
-  rssMbFiveThreads: p.stream5Open?.rssMb,
-  threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
-  typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
-  typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
-}
+const long = result.long
+const measured = flag('long')
+  ? {
+      longHeapGrowthMb: long && round(long.steps.switched.heapMb - long.steps.settled.heapMb),
+      longNodes: long?.steps.panels.nodes,
+      longListeners: long?.steps.panels.listeners,
+      longBlockMs: long?.longestBlockMs,
+      longIdleCpuPercent: long?.idle.cpuPercent,
+    }
+  : {
+      idleCpuPercent: p.idle?.cpuPercent,
+      rssMbFiveThreads: p.stream5Open?.rssMb,
+      threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
+      typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
+      typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
+    }
 const { headroom, results: evaluated } = evaluateBudgets(measured, budgets, { baseline, runner })
 result.budgets = result.startup ? {} : evaluated
 result.rendererErrors = errors
