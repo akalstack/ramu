@@ -10,8 +10,8 @@ import { useHostChoice } from '../components/SettingsChrome'
 import { PullRefresh } from '../components/PullRefresh'
 
 /**
- * Resources on one host at a time, as the desktop's Resources page: Ramu's total, the host's memory, CPU, room for
- * agents and storage, then what each thread holds, heaviest first. Reachable from More next to Usage and limits.
+ * Resources on one host at a time, as the desktop's Resources page: its memory, processor and
+ * storage, then what each thread holds, heaviest first. Reachable from More next to Usage and limits.
  */
 export default function ResourcesScreen() {
   const say = useSay()

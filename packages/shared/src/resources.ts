@@ -68,6 +68,12 @@ export interface ResourceSnapshot {
 /** A pause of the service at least this long, in milliseconds, is one a person waiting on a window notices. */
 export const NOTICEABLE_PAUSE_MS = 200
 
+/** The service answers this late often enough, in milliseconds, that the whole app feels slow. */
+const SLOW_SERVICE_MS = 1000
+
+export const isSlowService = (value: ServiceResponsiveness | undefined): boolean =>
+  !!value && value.p99Ms >= SLOW_SERVICE_MS
+
 /**
  * How late the service's main loop ran over the last minute, in milliseconds, and the share of that time it was busy
  * (0 to 1). A late loop is every window and phone of this host waiting.
@@ -154,6 +160,22 @@ export function waitReason({ why, disk }: { why: WaitReason; disk?: string }): {
       : { text: 'Waiting: the disk is almost full', values: {} }
   const text = { agents: 'Waiting for room', memory: 'Waiting: low on memory', processor: 'Waiting: processor busy' }
   return { text: text[why], values: {} }
+}
+
+/** The one line Resources shows while work waits: how much, and the reason the first in line has. Copy to translate. */
+export function waitingLine(
+  waits: HostWaits,
+): { count: { text: string; values: Record<string, number> }; why: string } | null {
+  const [first] = waits.waiting
+  const paused = waits.paused ?? []
+  const count = waits.waiting.length + paused.length
+  if (!count) return null
+  return {
+    count: { text: count === 1 ? '1 thread waits' : '{0} threads wait', values: { 0: count } },
+    why: { agents: 'no room yet', memory: 'low on memory', processor: 'processor busy', disk: 'disk almost full' }[
+      first?.why ?? paused[0]!.why
+    ],
+  }
 }
 
 /** CPU in use across all cores above this share, twice in a row, counts as a saturated processor. */
@@ -896,6 +918,12 @@ export function resourceReport(input: ResourceReportInput) {
       cpu: cpuPercent(totals.totalCpu, cores),
       threads: memorySize(totals.threadBytes),
       service: memorySize(totals.ramuBytes),
+      ...(snapshot.responsiveness
+        ? {
+            slowestAnswers: `${Math.round(snapshot.responsiveness.p99Ms)} ms`,
+            busiestPause: `${Math.round(snapshot.responsiveness.maxMs)} ms`,
+          }
+        : {}),
     },
     idleAgents: { count: idle.taskIds.length, memory: memorySize(idle.bytes), threadIds: idle.taskIds },
     threads,

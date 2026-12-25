@@ -26,6 +26,7 @@ import {
   type StorageWork,
 } from '@ramu/shared/storage'
 import { readDisk } from './disks'
+import { onlyCopy } from './onlyCopy'
 import { checkpointCommit, snapshotTree } from '../workspace/checkpointRefs'
 import { git } from '../workspace/git'
 import * as gitCli from '../workspace/git'
@@ -98,6 +99,8 @@ export interface StorageHost {
   /** A command still runs from the thread's scratchpad. */
   scratchpadInUse?(taskId: string): boolean
   removeScratchpad?(taskId: string): Promise<void>
+  /** Scratchpads another open thread uses, by the folder's thread, with that open thread's title. */
+  scratchpadUses?(): Promise<Map<string, string>>
   /** Told after each measurement, so Needs you and the line for room follow the disk. */
   changed?(): void
 }
@@ -244,6 +247,8 @@ export class StorageService {
   private reclaimedAt: number
   /** Repositories found for leftover worktrees, by worktree folder. */
   private leftovers = new Map<string, string>()
+  /** Scratchpads found to hold nobody's only copy, by folder, with what they were like then. */
+  private readonly checked = new Map<string, string>()
 
   constructor(
     private readonly host: StorageHost,
@@ -270,6 +275,16 @@ export class StorageService {
       ...this.host.otherCaches(),
       ...(this.host.scratchpadRoot ? [this.host.scratchpadRoot] : []),
     ].map((root) => resolve(root))
+  }
+
+  /** What in a finished thread's scratchpad may be the only copy; one found clean is read again once it changed. */
+  private async onlyCopyIn(path: string, bytes: number, lastActiveAt: number) {
+    const state = `${bytes}:${lastActiveAt}`
+    if (this.checked.get(path) === state) return null
+    const only = await onlyCopy(path)
+    if (only) this.checked.delete(path)
+    else this.checked.set(path, state)
+    return only
   }
 
   /** Inside one of Ramu's own folders and not the folder itself, after links are followed. */
@@ -630,6 +645,8 @@ export class StorageService {
     if (!names.length) return 0
     const threads = this.host.scratchpadThreads?.() ?? new Map<string, StorageScratchpadThread>()
     const measured = await this.measureSizes(names.map((name) => join(root, name)))
+    const uses = (await this.host.scratchpadUses?.()) ?? new Map<string, string>()
+    const { worktreeDays } = this.host.limits()
     let total = 0
     for (const name of names) {
       const path = join(root, name)
@@ -641,6 +658,16 @@ export class StorageService {
       if (!bytes && (thread || !owned)) continue
       total += bytes
       add('caches', bytes)
+      const removable = owned && (!thread || (thread.state !== 'active' && !thread.busy))
+      const only = removable ? await this.onlyCopyIn(path, bytes, thread?.lastActiveAt ?? 0) : null
+      const usedBy = removable ? uses.get(name) : undefined
+      const waiting = !!thread && this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS
+      // A done thread's goes with its worktree, so never when those are kept.
+      const goes = thread?.state === 'archived' || (thread?.state === 'done' && worktreeDays > 0)
+      const goesAt =
+        thread && goes
+          ? thread.lastActiveAt + Math.max(SCRATCHPAD_KEEP_MS, thread.state === 'done' ? worktreeDays * 86_400_000 : 0)
+          : 0
       items.push({
         id: `scratchpad:${name}`,
         category: 'caches',
@@ -654,11 +681,15 @@ export class StorageService {
               projectName: thread.projectName,
               thread: thread.state,
               ...(thread.busy ? { busy: true } : {}),
-              // Nobody wrote in it for a week yet: what an agent left there for the person stays offered to no one.
-              ...(thread.held || this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS ? { held: true } : {}),
+              ...(thread.held ? { kept: true } : {}),
+              // For a week after the thread finished, what an agent left there for the person is not checked for them.
+              ...(thread.held || waiting || only || usedBy ? { held: true } : {}),
+              ...(removable && !thread.held && !only && !usedBy && goesAt > this.now() ? { goesAt } : {}),
             }
-          : { thread: 'none' as const }),
-        removable: owned && (!thread || (thread.state !== 'active' && !thread.busy)),
+          : { thread: 'none' as const, ...(only || usedBy ? { held: true } : {}) }),
+        ...(only ? { only } : {}),
+        ...(usedBy ? { usedBy } : {}),
+        removable,
         undo: 'none',
       })
     }
@@ -909,6 +940,8 @@ export class StorageService {
         const claim = this.host.scratchpadClaim(taskId)
         if (claim === 'other' || (!thread && claim !== 'mine')) return 'skip:Another copy of Ramu may be using it.'
         if (this.host.scratchpadInUse?.(taskId)) return 'skip:A command still runs from it.'
+        if (!confirmed && (await onlyCopy(item.path)))
+          return 'skip:It may hold the only copy of something; confirm to remove it.'
         if (!this.host.removeScratchpad) return 'skip:Ramu does not remove this from here.'
         await this.host.removeScratchpad(taskId)
         return null

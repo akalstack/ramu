@@ -7,16 +7,6 @@ export interface MeterPart {
   className: string
 }
 
-/** One entry of a meter's legend; `className` empty draws the hollow swatch that stands for what is left. */
-export interface LegendEntry {
-  key: string
-  label: string
-  text: string
-  className: string
-  /** Dimmed while it is zero, so the line keeps its shape between readings. */
-  off?: boolean
-}
-
 const percent = (part: number, whole: number) => `${whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0}%`
 
 /**
@@ -49,28 +39,6 @@ export function MeterTrack({
             style={{ width: percent(part.value, total) }}
           />
         ))}
-    </div>
-  )
-}
-
-/** The legend under a meter: a small swatch, the part's name and its figure. */
-export function MeterLegend({ entries, className }: { entries: readonly LegendEntry[]; className?: string }) {
-  return (
-    <div
-      className={cn('flex flex-wrap gap-x-3.5 gap-y-0.5 text-caption text-(--text-3) tabular-nums', className)}
-      aria-hidden="true"
-    >
-      {entries.map((entry) => (
-        <span key={entry.key} className={cn('inline-flex items-center gap-1.5', entry.off && 'opacity-55')}>
-          <span
-            className={cn(
-              'size-[7px] flex-none rounded-[2px]',
-              entry.className || 'shadow-[inset_0_0_0_1px_var(--line-2)]',
-            )}
-          />
-          {entry.label} {entry.text}
-        </span>
-      ))}
     </div>
   )
 }

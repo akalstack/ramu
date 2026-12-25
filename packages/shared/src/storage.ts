@@ -63,6 +63,17 @@ export interface StorageItem {
   busy?: boolean
   /** Its thread is pinned or kept: never removed by itself or checked for the person. */
   held?: boolean
+  /** Its thread is pinned or kept, for a scratchpad, which is also held for its first week. */
+  kept?: boolean
+  /**
+   * A scratchpad that may be the only copy of something: a repository whose work is nowhere else, a key file, or more
+   * files than Ramu checks. It is held, so nothing removes it without the person.
+   */
+  only?: { why: 'repository' | 'key' | 'unchecked'; name: string }
+  /** The title of an open thread that uses this finished thread's scratchpad. */
+  usedBy?: string
+  /** When Ramu removes a scratchpad by itself, while that is still ahead. */
+  goesAt?: number
   /** When a file Ramu may delete by age was last written. */
   modifiedAt?: number
   /** Whether Ramu can remove it from Free up space. */
@@ -164,14 +175,6 @@ export function isSafeToFree(item: StorageItem): boolean {
  * know; its id names the thread.
  */
 export const isScratchpadItem = (item: Pick<StorageItem, 'id'>): boolean => item.id.startsWith('scratchpad:')
-
-/** A scratchpad item's name as copy to translate, or null for any other item. */
-export function scratchpadItemName(item: StorageItem): { text: string; values: Record<string, string> } | null {
-  if (!isScratchpadItem(item)) return null
-  return item.thread === 'none'
-    ? { text: item.label, values: {} }
-    : { text: 'Scratchpad · {0}', values: { 0: item.label } }
-}
 
 /**
  * The breakdown apps show: each kind holding something, biggest kinds first as they usually are, with threads'
@@ -295,12 +298,6 @@ export function checkedItems(items: readonly StorageItem[], choice: FreeChoice):
   return [...new Set([...safe, ...choice.checked.filter((id) => listed.has(id))])]
 }
 
-/** The removable items, those safe first, each kind biggest first. */
-export const freeCandidates = (items: readonly StorageItem[]) =>
-  items
-    .filter((item) => item.removable)
-    .sort((a, b) => Number(isSafeToFree(b)) - Number(isSafeToFree(a)) || b.bytes - a.bytes)
-
 /**
  * A build cache inside a worktree is counted in that worktree too; this many bytes are freed by the chosen items
  * together, so choosing both does not count the cache twice.
@@ -318,10 +315,6 @@ export function selectedBytes(items: readonly StorageItem[], ids: readonly strin
     .reduce((sum, item) => sum + item.bytes, 0)
 }
 
-/** The chosen items that hold unsaved work, which the person confirms one by one. */
-export const needsConfirmation = (items: readonly StorageItem[], ids: readonly string[]) =>
-  items.filter((item) => ids.includes(item.id) && hasUnsavedWork(item))
-
 /** Copy to translate: what removing an item does to it, so nothing reads as recoverable that is not. */
 export const STORAGE_UNDO_TEXT: Record<StorageUndo, string> = {
   rebuilt: 'Can’t be undone; the next install or build makes it again',
@@ -329,51 +322,6 @@ export const STORAGE_UNDO_TEXT: Record<StorageUndo, string> = {
   'on-remote': 'Can’t be undone here; its commits stay on the remote or the default branch',
   'kept-in-git': 'Its changes are kept in Git, so a thread can bring them back',
   none: 'Can’t be undone',
-}
-
-/**
- * Copy to translate: Free up space's group headings. Items are grouped by what removing them does, so the undo is said
- * once per group and every row stays one line.
- */
-export const STORAGE_UNDO_GROUP: Record<StorageUndo, string> = {
-  rebuilt: 'The next install or build makes it again',
-  'on-remote': 'Its commits stay on the remote or the default branch',
-  'kept-in-git': 'Its changes are kept in Git, so a thread can bring them back',
-  downloaded: 'Ramu downloads the update again if needed',
-  none: 'Can’t be undone',
-}
-
-/** Group order: what comes back by itself first, what is gone for good last. */
-const UNDO_ORDER: readonly StorageUndo[] = ['rebuilt', 'on-remote', 'kept-in-git', 'downloaded', 'none']
-
-export interface StorageUndoGroup {
-  undo: StorageUndo
-  /** In {@link freeCandidates} order: safe first, then biggest. */
-  items: StorageItem[]
-  /** What removing every item would free, a cache inside a listed worktree counted once. */
-  bytes: number
-  /** Some item holds work not committed or pushed; the group is drawn in the need colour. */
-  unsaved: boolean
-}
-
-/** The removable items grouped by what removing them does, empty groups left out. */
-export function groupByUndo(items: readonly StorageItem[]): StorageUndoGroup[] {
-  const candidates = freeCandidates(items)
-  return UNDO_ORDER.flatMap((undo) => {
-    const group = candidates.filter((item) => item.undo === undo)
-    if (!group.length) return []
-    return [
-      {
-        undo,
-        items: group,
-        bytes: selectedBytes(
-          group,
-          group.map((item) => item.id),
-        ),
-        unsaved: group.some(hasUnsavedWork),
-      },
-    ]
-  })
 }
 
 /** The thread that asks an agent tool to free space, and the threads it started or follows. */
@@ -396,7 +344,13 @@ export function storageFreeDecision(caller: StorageCaller, item: StorageItem): '
 /** One line per item for the approval card and tool results. */
 export const storageItemLine = (item: StorageItem) =>
   `${item.label} (${STORAGE_CATEGORY_LABEL[item.category]}, ${memorySize(item.bytes)})${
-    hasUnsavedWork(item) ? ` — ${item.work === 'unpushed' ? 'commits not pushed' : 'changes not committed'}` : ''
+    hasUnsavedWork(item)
+      ? ` — ${item.work === 'unpushed' ? 'commits not pushed' : 'changes not committed'}`
+      : item.only
+        ? ` — may be the only copy: ${item.only.name || 'too many files to check'}`
+        : item.usedBy
+          ? ` — used by the thread ${item.usedBy}`
+          : ''
   }`
 
 /** The result of a Free up space run. */
@@ -404,15 +358,6 @@ export interface StorageFreeResult {
   freedBytes: number
   removed: { id: string; label: string; bytes: number; undo: StorageUndo; keptAt?: string }[]
   skipped: { id: string; label: string; reason: string }[]
-}
-
-/**
- * The items in the order the person already sees them, new ones after, so newer figures for an open list move no row
- * from under their pointer or finger.
- */
-export function keepOrder(order: readonly string[], items: readonly StorageItem[]): StorageItem[] {
-  const rank = new Map(order.map((id, index) => [id, index]))
-  return [...items].sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
 }
 
 /** What a Free up space run did: what the host freed, and what it left and why. `say` translates. */
@@ -446,7 +391,7 @@ export function lowDiskDetail(low: LowDisk): { text: string; values: Record<stri
 }
 
 /** Folder names that hold only what an install or a build makes again. */
-const CACHE_NAMES = new Set([
+export const CACHE_NAMES: ReadonlySet<string> = new Set([
   'node_modules',
   '.turbo',
   '.next',

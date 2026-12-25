@@ -318,6 +318,7 @@ import { registerChoreTools } from './background/choreTrash'
 import { isChoreThread, profileRamuFolder, profileWorktreesRoot, ramuFolder } from './workspace/ramuFolder'
 import { StorageService } from './background/storage'
 import { attachmentsInUse } from './background/attachmentsInUse'
+import { scratchpadUses } from './background/scratchpadUses'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
@@ -1737,6 +1738,16 @@ const storage = new StorageService({
       .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
   },
   removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
+  scratchpadUses: () =>
+    scratchpadUses(
+      db,
+      workspace.scratchpads.root,
+      workspace
+        .listTasks()
+        .filter((task) => task.status !== 'archived' && task.doneAt == null)
+        .map((task) => ({ taskId: task.id, title: task.title })),
+      Date.now(),
+    ),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
