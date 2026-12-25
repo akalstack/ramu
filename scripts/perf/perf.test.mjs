@@ -76,3 +76,22 @@ test('startupReading times the page that got ready, from the process starting', 
   assert.deepEqual(startupReading(events), { pageMs: 150, firstPaintMs: 160, codeMs: 70, readyMs: 400 })
   assert.equal(startupReading(events.filter((event) => event.name !== 'ramu:ready')), null)
 })
+
+test('the long session is judged by its own limits, and a reading that never came fails', () => {
+  const kept = {
+    longHeapGrowthMb: 4.5,
+    longNodes: 10_700,
+    longListeners: 10_044,
+    longBlockMs: 65,
+    longIdleCpuPercent: 1.5,
+  }
+  const { results } = evaluateBudgets(kept, budgets, { runner: 'local' })
+  assert.deepEqual(
+    Object.values(results).map((entry) => entry.pass),
+    [true, true, true, true, true],
+  )
+  // What the same session held when every thread ever opened stayed in the window.
+  const everything = evaluateBudgets({ ...kept, longListeners: 36_221, longNodes: undefined }, budgets)
+  assert.equal(everything.results.longListeners.pass, false)
+  assert.equal(everything.results.longNodes.pass, false)
+})
