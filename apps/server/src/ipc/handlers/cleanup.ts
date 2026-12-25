@@ -90,10 +90,9 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     setState: (key, value) => workspace.setAppState(key, value),
     changed: () => host.send('workspace:changed', {}),
   })
-  /** When the person turned it on, Ramu's merged thread branches go from every project's repositories. */
+  /** When the person turned it on, the merged branches Ramu made go from every project's repositories. */
   const deleteBranches = async () => {
-    const { deleteMergedBranches: enabled, worktreeBranchPrefix } = loadPreferences()
-    if (!enabled) return
+    if (!loadPreferences().deleteMergedBranches) return
     const kept = new Set(workspace.getAppState<{ kept?: string[] }>('thread-cleanup', {}).kept)
     const keep = new Set(
       workspace
@@ -103,8 +102,9 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     )
     for (const project of workspace.listProjects())
       for (const repo of workspace.listRepositories(project.id))
-        await deleteMergedBranches(repo.root, worktreeBranchPrefix, keep).then(
+        await deleteMergedBranches(repo.root, workspace.createdBranches(repo.id), keep).then(
           (names) => {
+            workspace.forgetBranches(repo.id, names)
             if (names.length) console.warn(`Cleanup: deleted merged branches ${names.join(', ')} in ${repo.root}.`)
           },
           (error: unknown) => console.error(`Deleting merged branches in ${repo.root}:`, error),

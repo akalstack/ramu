@@ -202,7 +202,7 @@ export function TaskRow({
   })
   // A branch Ramu named after the thread repeats its title; the thread's details and header say it.
   const ownBranch = line !== undefined ? null : (task.branch ?? boundBranch)
-  const branch = ownBranch && !derivedBranch(ownBranch, task.title) ? ownBranch : null
+  const branch = ownBranch && !derivedBranch(ownBranch, task.title, task.branchFromTitle) ? ownBranch : null
   // A thread waiting on the person says what for on its second line, in place of where its work lands.
   const request = rowRequest(task)
   const context = !!place || !!branch || !!request || !!line
@@ -514,7 +514,12 @@ export function TaskRow({
     channel: task.channel?.name,
     inChats,
   })
-  const fact = threadRowFact({ pullRequest: task.pullRequest, branch, title: task.title })
+  const fact = threadRowFact({
+    pullRequest: task.pullRequest,
+    branch,
+    title: task.title,
+    branchFromTitle: task.branchFromTitle,
+  })
   const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
   const placeText = [chip, placeHost].filter(Boolean).join(' · ')
   const emphasis = rowEmphasis(status, waits)

@@ -37,10 +37,13 @@ export const showsSummaryBranch = (thread: {
   pullRequest: boolean
   branch?: string | null
   title?: string
+  branchFromTitle?: boolean
 }): boolean =>
   thread.changed ||
   thread.pullRequest ||
-  (!!thread.branch && !/^(main|master)$/.test(thread.branch) && !derivedBranch(thread.branch, thread.title))
+  (!!thread.branch &&
+    !/^(main|master)$/.test(thread.branch) &&
+    !derivedBranch(thread.branch, thread.title, thread.branchFromTitle))
 
 type SummaryTask = LifecycleTask &
   Pick<Task, 'id' | 'status' | 'startedFrom' | 'reportsTo' | 'pullRequest'> &

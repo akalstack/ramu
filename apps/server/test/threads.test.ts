@@ -1526,6 +1526,18 @@ describe('thread_start', () => {
     expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
   })
 
+  it('takes the kind of branch or its whole name for a new worktree', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [
+        { prompt: 'Add login', title: 'Add login', checkout: 'worktree', branch: 'feat/' },
+        { prompt: 'Fix totals', title: 'Fix totals', checkout: 'worktree', branch: 'SHOP-12' },
+      ],
+    })
+    const branchOf = (index: number) => ws.listBindings(out.started[index].threadId as string)[0]!.taskBranch
+    expect([branchOf(0), branchOf(1)]).toEqual(['feat/add-login', 'SHOP-12'])
+  })
+
   it('names a running thread with the same files to the caller, and sends neither thread a message', async () => {
     await callerIn(api)
     const running = await ws.createTask({ projectId: api.id, title: 'Rename the dueDate column', mode: 'current' })

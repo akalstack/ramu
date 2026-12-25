@@ -1597,6 +1597,8 @@ export interface RamuMethods extends ArtifactMethods {
     branchPrefix: string
     branchNaming: BranchNamingStrategy
     branchInstructions: string
+    /** The prefixes a branch named by type of work gets; older hosts leave them out. */
+    branchTypes?: string[]
     configSource?: 'ramu.json' | '.ramu/config.json'
     configError?: string
     worktreeUnavailable: string | null

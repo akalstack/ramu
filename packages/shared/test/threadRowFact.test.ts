@@ -48,6 +48,9 @@ it('leaves out the branch Ramu named after the thread, and shows one the person 
     branch: 'ramu/Custom_Name',
   })
   expect(derivedBranch('fix-login-redirect', 'Fix login redirect')).toBe(false)
+  // What the host recorded decides, whatever the prefix and after the title changed.
+  expect(threadRowFact({ branch: 'feat/start', title: 'Choose the database', branchFromTitle: true })).toBeNull()
+  expect(derivedBranch('ramu/start', 'Choose the database', false)).toBe(false)
 })
 
 it('names the host on rows only when there is more than one', () => {

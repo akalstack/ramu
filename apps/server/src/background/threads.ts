@@ -437,6 +437,7 @@ export interface ThreadRequest {
   /** From a thread with no project: the person wants a scratch thread without a project, so none is chosen for it. */
   scratch?: boolean
   checkout?: 'default' | 'current' | 'worktree'
+  /** The new branch's whole name, or only its kind when it ends in a slash (`feat/`). */
   branch?: string
   bringChanges?: boolean
   readOnly?: boolean
@@ -1001,7 +1002,14 @@ const thread = z.object({
     .describe(
       "Where it works; leave it out for the repository's default. worktree gives it its own branch and files: choose it for work that runs beside other work, is risky, or is meant for its own pull request. current shares the repository's checkout only while no other thread works there; otherwise the thread gets its own worktree and the result says so.",
     ),
-  branch: z.string().min(1).max(120).optional(),
+  branch: z
+    .string()
+    .min(1)
+    .max(120)
+    .optional()
+    .describe(
+      "Its new branch: a whole name, or only the kind of work ending in a slash, such as feat/ or bugfix/, which Ramu puts before a name made from the title. Leave it out for the name the repository's setting gives.",
+    ),
   bringChanges: z.boolean().optional(),
   readOnly: z
     .boolean()
@@ -6486,9 +6494,11 @@ With continue (the default), a thread with no repository moves into this reposit
             ...(entry.workspaceId ? { workspaceId: entry.workspaceId } : {}),
             ...(entry.openBranch ? { checkout: entry.openBranch } : {}),
             ...(entry.baseBranch ? { baseBranch: entry.baseBranch } : {}),
-            ...(entry.branch
-              ? { branchChoice: { name: entry.branch, source: entry.baseBranch ? 'generated' : 'manual' } }
-              : {}),
+            ...(entry.branch?.endsWith('/')
+              ? { branchPrefix: entry.branch, branchNaming: { strategy: 'fixed', instructions: '', prompt: '' } }
+              : entry.branch
+                ? { branchChoice: { name: entry.branch, source: entry.baseBranch ? 'generated' : 'manual' } }
+                : {}),
           },
         ])) as Task
       } catch (error) {

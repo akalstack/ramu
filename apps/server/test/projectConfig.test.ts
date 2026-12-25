@@ -1,3 +1,4 @@
+import { DEFAULT_BRANCH_TYPES } from '@ramu/shared/workspaceDefaults'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -109,6 +110,17 @@ it('layers repository actions and branch defaults through the API without execut
     branchNaming: 'fixed',
     branchInstructions: 'Global instructions',
   })
+  const naming = async (workspaceConfig: object) => {
+    writeFileSync(join(root, 'ramu.json'), JSON.stringify({ workspace: workspaceConfig }))
+    return dispatcher.invoke('tasks.workspaceOptions', [project.id])
+  }
+  const configured = readFileSync(join(root, 'ramu.json'), 'utf8')
+  expect(await naming({ branchNaming: 'semantic', branchTypes: ['feat', 'fix/'] })).toMatchObject({
+    branchNaming: 'semantic',
+    branchTypes: ['feat/', 'fix/'],
+  })
+  expect(await naming({})).toMatchObject({ branchNaming: 'fixed', branchTypes: DEFAULT_BRANCH_TYPES })
+  writeFileSync(join(root, 'ramu.json'), configured)
   // The project's own choice wins over the host's in either direction, and without one the host's saved choice holds.
   const checkoutFor = async (workspaceConfig: object) => {
     writeFileSync(join(root, 'ramu.json'), JSON.stringify({ workspace: workspaceConfig }))

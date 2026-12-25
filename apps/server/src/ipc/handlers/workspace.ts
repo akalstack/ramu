@@ -1,7 +1,7 @@
 import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
 import { archivedOrder, archivedThreadsPage, type ArchivedBy, type ArchivedCursor } from '@ramu/shared/archivedThreads'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
-import { generateBranchName } from '../../workspace/branchNaming'
+import { branchConvention, generateBranchName } from '../../workspace/branchNaming'
 import { currentBranch } from '../../workspace/git'
 import { projectActionSchema } from '@ramu/shared/projectConfig'
 import { ProjectActions } from '../../workspace/projectActions'
@@ -33,6 +33,7 @@ import {
 } from '@ramu/shared/types'
 import type { Workspace } from '../../workspace/workspace'
 import {
+  parseBranchTypes,
   validBranchName,
   validBranchPrefix,
   type BranchChoice,
@@ -177,6 +178,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       worktreeBranchPrefix: config.workspace?.branchPrefix ?? prefs.worktreeBranchPrefix,
       worktreeBranchNaming: config.workspace?.branchNaming ?? prefs.worktreeBranchNaming,
       worktreeBranchInstructions: config.workspace?.branchInstructions ?? prefs.worktreeBranchInstructions,
+      worktreeBranchTypes: config.workspace?.branchTypes?.join(', ') ?? prefs.worktreeBranchTypes,
     }
   }
   const projectActions = new ProjectActions(workspace, projectConfiguration)
@@ -197,8 +199,15 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
   }
   const projectRepositories = new ProjectRepositories((projectId) => workspace.listRepositories(projectId))
   /** `thread`: the model and login the thread being started will run on, which Same as thread names its branch with. */
-  const generate = (title: string, intent: BranchNamingIntent, signal?: AbortSignal, thread?: WorkModel) => {
-    const prefs = loadPreferences()
+  const generate = async (
+    projectId: string,
+    title: string,
+    intent: BranchNamingIntent,
+    options: { signal?: AbortSignal; thread?: WorkModel; prefix?: string } = {},
+  ) => {
+    const { signal, thread } = options
+    const prefs = projectPreferences(projectId)
+    const root = workspace.listRepositories(projectId)[0]?.root
     const settings = withWorkModel(
       DEFAULT_AGENT_SETTINGS,
       resolveWorkModel(prefs.intelligence.maintenanceModel, {
@@ -220,6 +229,11 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         ).message,
       15_000,
       signal,
+      {
+        prefix: options.prefix ?? prefs.worktreeBranchPrefix,
+        types: parseBranchTypes(prefs.worktreeBranchTypes),
+        convention: intent.strategy === 'semantic' && root ? await branchConvention(root) : '',
+      },
     )
   }
   /** What marking a thread done would stop, so the person can confirm before running work ends. */
@@ -516,6 +530,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
           branchPrefix: prefs.worktreeBranchPrefix,
           branchNaming: prefs.worktreeBranchNaming,
           branchInstructions: prefs.worktreeBranchInstructions,
+          branchTypes: parseBranchTypes(prefs.worktreeBranchTypes),
           configError: error,
           worktreeUnavailable: await workspace.worktreeUnavailable(projectId),
           // Threads whose changes are still uncommitted in the project's own checkout, finished or not.
@@ -570,9 +585,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
           projectId,
           title,
           repoIds,
-          (naming?.strategy ?? prefs.worktreeBranchNaming) === 'fixed'
-            ? (naming?.branchPrefix ?? prefs.worktreeBranchPrefix)
-            : 'ramu/',
+          naming?.branchPrefix ?? prefs.worktreeBranchPrefix,
           choice,
         )
       },
@@ -594,7 +607,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         try {
           const reason = await workspace.worktreeUnavailable(projectId)
           if (reason) throw new Error(reason)
-          return await generate(title, intent, controller.signal, thread)
+          return await generate(projectId, title, intent, { signal: controller.signal, thread })
         } finally {
           pendingNames.delete(key)
         }
@@ -654,7 +667,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
             : async () => {
                 const reason = await workspace.worktreeUnavailable(input.projectId)
                 if (reason) throw new Error(reason)
-                return generate(input.title, intent, undefined, threadModel)
+                return generate(input.projectId, input.title, intent, {
+                  thread: threadModel,
+                  prefix: input.branchPrefix,
+                })
               },
         )
       },

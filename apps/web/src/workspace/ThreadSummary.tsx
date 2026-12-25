@@ -241,7 +241,8 @@ function ChangesRow({ taskId }: { taskId: string }) {
   const pullRequest = !!task?.pullRequest
   const changed = lines || changes.count > 0
   if (!bindings.length && !pullRequest) return null
-  if (!showsSummaryBranch({ changed, pullRequest, branch, title: task?.title })) return null
+  if (!showsSummaryBranch({ changed, pullRequest, branch, title: task?.title, branchFromTitle: task?.branchFromTitle }))
+    return null
   const project = ws.projectOf(taskId)?.name
   const exact = t('{0} lines added, {1} lines removed', {
     '0': formatCount(changes.added),

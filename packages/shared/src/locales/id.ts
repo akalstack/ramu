@@ -5193,10 +5193,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reconnect to message this agent.': 'Hubungkan lagi untuk mengirim pesan ke agent ini.',
   'Reconnect to use these controls.': 'Hubungkan kembali untuk menggunakan kontrol ini.',
   'How new branches are named': 'Cara branch baru dinamai',
-  'Generated names use the opening message. If generation fails, Ramu uses a default name.':
-    'Nama dibuat dari pesan pembuka. Jika gagal, Ramu menggunakan nama bawaan.',
   'Fixed prefix': 'Awalan tetap',
-  'From the opening message': 'Dari pesan pembuka',
+  'By type of work': 'Menurut jenis pekerjaan',
+  'Kind of branch': 'Jenis branch',
+  'No prefix': 'Tanpa awalan',
+  'Types of work': 'Jenis pekerjaan',
+  'The prefixes a new branch can get, separated by commas.': 'Awalan yang bisa dipakai branch baru, dipisahkan koma.',
+  'By type of work picks a prefix and a name from the opening message, and follows a branch convention in the repository’s instructions. When the type is unclear, the branch prefix is used.':
+    'Menurut jenis pekerjaan memilih awalan dan nama dari pesan pembuka, dan mengikuti aturan nama branch di petunjuk repositori. Jika jenisnya tidak jelas, awalan branch dipakai.',
   'Your naming rule': 'Aturan penamaan Anda',
   'Your own rule': 'Aturan Anda sendiri',
   'Describe the complete branch name, including any ticket or team prefix.':

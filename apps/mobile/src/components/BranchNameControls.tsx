@@ -1,13 +1,25 @@
 import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
+import { GitBranch } from '../icons'
 import type { RamuMethods } from '@ramu/shared/api'
 import type { WorktreePlanEntry } from '@ramu/shared/types'
-import { validBranchName, type BranchChoice, type BranchNamingIntent } from '@ramu/shared/workspaceDefaults'
+import {
+  branchKindOptions,
+  branchKindValue,
+  retypedBranch,
+  validBranchName,
+  type BranchChoice,
+  type BranchDefaults,
+  type BranchKind,
+  type BranchKindOption,
+  type BranchNamingIntent,
+} from '@ramu/shared/workspaceDefaults'
 import { useStore } from '../runtime/store'
-import { useT } from '../i18n'
+import { useSay, useT } from '../i18n'
 import { space } from '../theme'
 import { Button, T, TextField } from './ui'
+import { SheetGroup, SheetOption } from './SheetOptions'
 import { correlationId } from '../runtime/correlationId'
 
 /** Optional details in the existing workspace picker. Neither action allocates a thread or worktree. */
@@ -17,9 +29,12 @@ export function BranchNameControls({
   title,
   intent,
   branchPrefix,
+  defaults,
+  kind,
   choice,
   online,
   onChange,
+  onKindChange,
   onReview,
 }: {
   host: string
@@ -27,12 +42,19 @@ export function BranchNameControls({
   title: string
   intent: BranchNamingIntent
   branchPrefix: string
+  /** How the repository names branches, which `kind` replaces for this thread. */
+  defaults: BranchDefaults
+  kind?: BranchKind
   choice?: BranchChoice
   online: boolean
   onChange: (choice?: BranchChoice) => void
+  /** Another kind of branch, with the name typed so far moved under it; undefined goes back to the repository's. */
+  onKindChange: (kind?: BranchKind, choice?: BranchChoice) => void
   onReview: (plan: WorktreePlanEntry[]) => void
 }) {
   const t = useT()
+  const say = useSay()
+  const [pickingKind, setPickingKind] = useState(false)
   const store = useStore()
   const latest = useRef(store)
   latest.current = store
@@ -108,8 +130,43 @@ export function BranchNameControls({
       }
     }
   }
+  const typed = choice?.source === 'manual' ? choice.name : undefined
+  const kinds = branchKindOptions(defaults, kind)
+  const picked = branchKindValue(defaults, kind, typed)
+  const kindLabel = ({ kind: option }: BranchKindOption) =>
+    option.strategy === 'semantic'
+      ? say('By type of work')
+      : option.strategy === 'custom'
+        ? say('Your own rule')
+        : option.prefix || say('No prefix')
+  const current = kinds.find((option) => option.value === picked)
   return (
     <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+      <SheetGroup>
+        <SheetOption
+          icon={GitBranch}
+          title={say('Kind of branch')}
+          help={current ? kindLabel(current) : undefined}
+          onPress={() => setPickingKind((open) => !open)}
+        />
+        {pickingKind
+          ? kinds.map((option) => (
+              <SheetOption
+                key={option.value}
+                title={kindLabel(option)}
+                selected={option.value === picked}
+                onPress={() => {
+                  setPickingKind(false)
+                  const name = typed === undefined ? undefined : retypedBranch(defaults, kind, option.kind, typed)
+                  onKindChange(
+                    option.value === branchKindValue(defaults) ? undefined : option.kind,
+                    name === undefined ? undefined : { name, source: 'manual' },
+                  )
+                }}
+              />
+            ))
+          : null}
+      </SheetGroup>
       <T weight="500">{t.branchName}</T>
       <TextField
         value={choice?.name ?? ''}

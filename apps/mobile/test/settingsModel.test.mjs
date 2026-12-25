@@ -247,16 +247,17 @@ test('the limit choice is found by the words people use for it', () => {
     )
 })
 
-test('branch naming shows only the inputs used by the selected strategy', () => {
+test('branch naming shows only the inputs used by the selected strategy, whose names fall back to the prefix', () => {
   const paths = (strategy) =>
     visibleGroups('git', [
       setting('worktreeBranchNaming', strategy),
       setting('worktreeBranchInstructions', 'Use ticket/'),
       setting('worktreeBranchPrefix', 'ramu/'),
+      setting('worktreeBranchTypes', 'feat/'),
     ]).flatMap((group) => group.rows.map((row) => row.path))
   assert.deepEqual(paths('fixed'), ['worktreeBranchNaming', 'worktreeBranchPrefix'])
-  assert.deepEqual(paths('semantic'), ['worktreeBranchNaming'])
-  assert.deepEqual(paths('custom'), ['worktreeBranchNaming', 'worktreeBranchInstructions'])
+  assert.deepEqual(paths('semantic'), ['worktreeBranchNaming', 'worktreeBranchPrefix', 'worktreeBranchTypes'])
+  assert.deepEqual(paths('custom'), ['worktreeBranchNaming', 'worktreeBranchInstructions', 'worktreeBranchPrefix'])
 })
 
 test('browser and automatic update rows appear only when the host offers them', () => {

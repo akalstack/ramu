@@ -1,3 +1,4 @@
+import { DEFAULT_WORKSPACE_PREFERENCES } from '@ramu/shared/workspaceDefaults'
 import { z } from 'zod'
 import { cleanOverrides } from '@ramu/shared/autonomy'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
@@ -7,6 +8,7 @@ import {
   branchInstructionsSchema,
   branchNamingSchema,
   branchPrefixSchema,
+  branchTypesSchema,
   checkoutModeSchema,
   commitInstructionsSchema,
   commitStyleSchema,
@@ -143,6 +145,7 @@ export const appPreferences = z.object({
   worktreeBranchNaming: branchNamingSchema.default('fixed'),
   worktreeBranchPrefix: branchPrefixSchema.default('ramu/'),
   worktreeBranchInstructions: branchInstructionsSchema.default(''),
+  worktreeBranchTypes: branchTypesSchema.default(DEFAULT_WORKSPACE_PREFERENCES.worktreeBranchTypes),
   intelligence: intelligenceSchema.default(() => intelligenceSchema.parse({})),
   language: z.enum(['system', 'en', 'id']).default('system'),
   nickname: z.string().trim().max(40).default(''),

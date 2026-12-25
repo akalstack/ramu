@@ -105,6 +105,8 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
     FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,
   (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
+  EXISTS (SELECT 1 FROM bindings b JOIN created_branches c ON c.repo_id = b.repo_id AND c.name = b.task_branch
+    WHERE b.task_id = t.workspace_id AND c.from_title = 1) AS branchFromTitle,
   (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
   (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
   EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-kept-thread:' || t.id) AS kept,
@@ -152,6 +154,7 @@ function taskOf(
     startedElsewhere?: unknown
     archivedBy?: unknown
     instructions?: unknown
+    branchFromTitle?: unknown
   },
 ): Task {
   const { startedFrom, channel, kept, followedBy, reportsTo, startedElsewhere, archivedBy, instructions, ...rest } = row
@@ -159,6 +162,7 @@ function taskOf(
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const task: Task = {
     ...rest,
+    branchFromTitle: !!row.branchFromTitle,
     ...(typeof instructions === 'string' ? { instructions: instructions as Task['instructions'] } : {}),
     // Only a chat in the app is paused as a whole, so only it says that it is not.
     ...(instructions === 'none' || instructions === 'set' ? { paused: false } : {}),
@@ -642,19 +646,22 @@ export class Workspace {
       .prepare(
         `SELECT w.id, w.project_id AS projectId, w.name, w.created_at AS createdAt,
           (SELECT b.task_branch FROM bindings b WHERE b.task_id = w.id AND b.task_branch IS NOT NULL ORDER BY b.repo_id LIMIT 1) AS branch,
+          EXISTS (SELECT 1 FROM bindings b JOIN created_branches c ON c.repo_id = b.repo_id AND c.name = b.task_branch
+            WHERE b.task_id = w.id AND c.from_title = 1) AS branchFromTitle,
           (SELECT b.cwd FROM bindings b WHERE b.task_id = w.id AND b.mode = 'worktree' ORDER BY b.repo_id LIMIT 1) AS cwd,
           (SELECT COUNT(*) FROM bindings b WHERE b.task_id = w.id AND b.mode = 'worktree') AS checkouts
         FROM workspaces w ${projectId ? 'WHERE w.project_id = ?' : ''} ORDER BY w.created_at DESC`,
       )
-      .all(...(projectId ? [projectId] : [])) as unknown as (WorktreeWorkspace & {
+      .all(...(projectId ? [projectId] : [])) as unknown as (Omit<WorktreeWorkspace, 'branch' | 'branchFromTitle'> & {
       branch: string | null
+      branchFromTitle: number
       cwd: string | null
       checkouts: number
     })[]
     // Each checkout is in the folder made for the worktree, under its repository's name (`planWorktrees`).
-    return rows.map(({ branch, cwd, checkouts, ...row }) => ({
+    return rows.map(({ branch, branchFromTitle, cwd, checkouts, ...row }) => ({
       ...row,
-      ...(branch ? { branch } : {}),
+      ...(branch ? { branch, branchFromTitle: !!branchFromTitle } : {}),
       ...(cwd ? { path: checkouts > 1 ? dirname(cwd) : cwd, folder: basename(dirname(cwd)) } : {}),
     }))
   }
@@ -666,8 +673,10 @@ export class Workspace {
       const cwd = this.listBindings(`${WORKTREE_PREFIX}${worktree.id}`).find((binding) => binding.taskBranch)?.cwd
       if (!cwd) return
       const branch = await gitCli.checkedOutBranch(cwd)
-      if (branch) worktree.branch = branch
-      else if (await gitCli.isDetached(cwd)) worktree.detached = true
+      if (branch) {
+        if (branch !== worktree.branch) worktree.branchFromTitle = false
+        worktree.branch = branch
+      } else if (await gitCli.isDetached(cwd)) worktree.detached = true
     })
     return worktrees
   }
@@ -1337,6 +1346,37 @@ export class Workspace {
     return plan.filter((entry) => entry !== undefined)
   }
 
+  /**
+   * Notes a branch Ramu makes. It has no commit until Git made it, so a branch of that name someone else makes first
+   * never counts as Ramu's.
+   */
+  private recordBranch(repoId: string, name: string, made: { fromTitle: boolean } | { startOid: string }): void {
+    if ('startOid' in made)
+      this.db
+        .prepare(
+          `INSERT INTO created_branches (repo_id, name, start_oid) VALUES (?, ?, ?)
+           ON CONFLICT (repo_id, name) DO UPDATE SET start_oid = excluded.start_oid`,
+        )
+        .run(repoId, name, made.startOid)
+    else
+      this.db
+        .prepare('INSERT OR REPLACE INTO created_branches (repo_id, name, from_title) VALUES (?, ?, ?)')
+        .run(repoId, name, made.fromTitle ? 1 : 0)
+  }
+
+  /** The branches Ramu made in a repository, each with the commit it was made on. */
+  createdBranches(repoId: string): Map<string, string> {
+    const rows = this.db
+      .prepare('SELECT name, start_oid AS oid FROM created_branches WHERE repo_id = ? AND start_oid IS NOT NULL')
+      .all(repoId) as { name: string; oid: string }[]
+    return new Map(rows.map((row) => [row.name, row.oid]))
+  }
+
+  forgetBranches(repoId: string, names: string[]): void {
+    const forget = this.db.prepare('DELETE FROM created_branches WHERE repo_id = ? AND name = ?')
+    for (const name of names) forget.run(repoId, name)
+  }
+
   /** Each Git repository folder of a project with the repository it belongs to. */
   private async gitSources(projectId: string): Promise<Map<string, string>> {
     const sources = new Map<string, string>()
@@ -1571,6 +1611,8 @@ export class Workspace {
         for (const repo of repos) {
           const p = plan!.find((e) => e.repoId === repo.id)!
           insertBinding.run(task.workspaceId!, repo.id, 'worktree', p.path, p.taskBranch, p.baseRef, 'pending')
+          if (input.checkout?.repoId !== repo.id)
+            this.recordBranch(repo.id, p.taskBranch, { fromTitle: !choice || choice.source === 'fallback' })
         }
       }
       if (plan && task.workspaceId && !input.workspaceId)
@@ -1654,6 +1696,7 @@ export class Workspace {
           const oid = baseOid ?? (await gitCli.git(repo.root, ['rev-parse', '--verify', b.baseRef!])).trim()
           await gitCli.git(repo.root, ['branch', '--', b.taskBranch!, oid])
           this.setAppState(ownershipKey, oid)
+          this.recordBranch(b.repoId, b.taskBranch!, { startOid: oid })
         }
         await gitCli.worktreeAddExistingBranch(repo.root, b.cwd, b.taskBranch!)
         const admin = await adminDir(b.cwd)

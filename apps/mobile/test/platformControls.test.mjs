@@ -5547,6 +5547,10 @@ for (const os of ['ios', 'android']) {
       onChange: (choice) => {
         props = { ...props, choice }
       },
+      defaults: { strategy: 'fixed', prefix: 'team/', types: ['feat/', 'fix/'] },
+      onKindChange: (kind, choice) => {
+        props = { ...props, kind, choice }
+      },
     }
     const render = () => hooks.render(() => BranchNameControls(props))
     const button = (tree, title) =>
@@ -5590,6 +5594,7 @@ for (const os of ['ios', 'android']) {
     const hooks = hookHarness()
     const requests = []
     const { BranchNameControls } = load('components/BranchNameControls.tsx', os, {
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
       react: hooks.react,
       '@ramu/shared/workspaceDefaults': workspaceDefaults,
       '../runtime/store': {
@@ -5601,7 +5606,7 @@ for (const os of ['ios', 'android']) {
           },
         }),
       },
-      '../i18n': { useT: () => components },
+      '../i18n': { useT: () => components, useSay: () => (text) => text },
     })
     let props = {
       host: 'a',
@@ -5613,6 +5618,10 @@ for (const os of ['ios', 'android']) {
       onChange: (choice) => {
         props = { ...props, choice }
       },
+      defaults: { strategy: 'fixed', prefix: 'team/', types: ['feat/', 'fix/'] },
+      onKindChange: (kind, choice) => {
+        props = { ...props, kind, choice }
+      },
     }
     const render = () => hooks.render(() => BranchNameControls(props))
     const button = (tree, title) =>
@@ -5621,6 +5630,17 @@ for (const os of ['ios', 'android']) {
       )
     let tree = render()
     assert.equal(button(tree, 'branchNameGenerate'), undefined)
+    const option = (title) => nodes(tree).find((node) => node.type === 'SheetOption' && node.props.title === title)
+    assert.equal(option('Kind of branch').props.help, 'team/')
+    find(tree, 'TextField').props.onChangeText('team/login')
+    tree = render()
+    option('Kind of branch').props.onPress()
+    tree = render()
+    option('fix/').props.onPress()
+    tree = render()
+    assert.equal(props.choice.name, 'fix/login')
+    assert.equal(option('Kind of branch').props.help, 'fix/')
+    assert.equal(option('feat/'), undefined, 'the list folds once a kind is picked')
     find(tree, 'TextField').props.onChangeText('bad..name')
     tree = render()
     assert.equal(button(tree, 'branchNamePreview').props.disabled, true)

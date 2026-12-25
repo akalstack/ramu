@@ -122,18 +122,18 @@ interface FileState extends ChangedFile {
   staged: boolean | 'all'
 }
 
-/** `ramu/` plus a short slug of the commit subject; a subject with nothing usable in it gets a random suffix. */
+/** The host's branch prefix plus a short slug of the commit subject; a subject with nothing usable in it gets a random suffix. */
 /** Returned by work the person cancelled part-way, so no "done" toast follows. */
 const CANCELLED = Symbol('cancelled')
 
-function newBranchName(subject: string) {
+function newBranchName(subject: string, prefix = 'ramu/') {
   const slug = subject
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 24)
     .replace(/-+$/, '')
-  return `ramu/${slug || `commit-${Date.now().toString(36).slice(-4)}`}`
+  return `${prefix && `${prefix.replace(/\/$/, '')}/`}${slug || `commit-${Date.now().toString(36).slice(-4)}`}`
 }
 
 /** Entries Git could not merge (`conflicted`), or every other entry. */
@@ -805,7 +805,7 @@ export default function SourceControl() {
         action === 'branch'
           ? {
               expectedBranch: branch === '(detached)' ? null : branch,
-              newBranch: newBranchName(subject),
+              newBranch: newBranchName(subject, store.appPreferences[chat.computerId]?.worktreeBranchPrefix),
             }
           : onBranch,
       )

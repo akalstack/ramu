@@ -35,11 +35,13 @@ export function worktreePath(worktree: Pick<WorktreeWorkspace, 'path' | 'folder'
 
 /** A worktree's branch when it says something its name and folder do not: one the person named, or none at all. */
 export function worktreeBranch(
-  worktree: Pick<WorktreeWorkspace, 'name' | 'branch' | 'detached'>,
+  worktree: Pick<WorktreeWorkspace, 'name' | 'branch' | 'branchFromTitle' | 'detached'>,
 ): { detached: true } | { detached: false; name: string } | null {
   if (worktree.detached) return { detached: true }
   const { branch } = worktree
-  return branch && !derivedBranch(branch, worktree.name) ? { detached: false, name: branch } : null
+  return branch && !derivedBranch(branch, worktree.name, worktree.branchFromTitle)
+    ? { detached: false, name: branch }
+    : null
 }
 
 /** Whether a worktree matches a search: by its name, where it is, or its branch, whichever the person remembers. */

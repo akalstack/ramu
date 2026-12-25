@@ -2,7 +2,7 @@
 // getramu.dev serves for editors, generated from it so the two cannot drift. Every field's description lives here.
 import { z } from 'zod'
 import { STACK_IDS } from './stacks'
-import { validBranchPrefix } from './workspaceDefaults'
+import { validBranchPrefix, validBranchTypes } from './workspaceDefaults'
 
 /**
  * Always the latest format. A file never carries a version number: Ramu keeps renamed keys working until a later
@@ -15,6 +15,8 @@ export const PROJECT_CONFIG_SCHEMA_V1_URL = 'https://getramu.dev/schema/v1/ramu.
 // Host preferences a repository can override; the host's settings use the same fields with their defaults.
 export const checkoutModeSchema = z.enum(['current', 'worktree'])
 export const branchNamingSchema = z.enum(['fixed', 'semantic', 'custom'])
+/** The setting's list, as typed: `feat/, bugfix/`. */
+export const branchTypesSchema = z.string().max(600).refine(validBranchTypes, 'Invalid Git branch prefix')
 export const branchPrefixSchema = z.string().max(120).refine(validBranchPrefix, 'Invalid Git branch prefix')
 export const branchInstructionsSchema = z.string().max(2000)
 export const commitStyleSchema = z.enum(['conventional', 'repository', 'custom'])
@@ -89,7 +91,15 @@ export const projectConfigSchema = z
               .transform(() => 'fixed' as const),
           ])
           .optional()
-          .describe('How new branches are named.'),
+          .describe(
+            'How new branches are named: `fixed` puts `branchPrefix` before the title, `semantic` picks one of `branchTypes` by the type of work, `custom` follows `branchInstructions`.',
+          ),
+        branchTypes: z
+          .array(branchPrefixSchema.min(1))
+          .min(1)
+          .max(20)
+          .optional()
+          .describe('The prefixes `semantic` picks from, such as `["feat/", "fix/"]`.'),
         branchInstructions: branchInstructionsSchema.optional().describe('Instructions for naming branches.'),
       })
       .optional()

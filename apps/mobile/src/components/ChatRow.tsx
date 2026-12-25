@@ -204,7 +204,12 @@ export const ChatRow = memo(function ChatRow({
   const wordSoft = !chat.pending && emphasis === 'held' ? { opacity: HELD_OPACITY } : null
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
-  const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
+  const fact = threadRowFact({
+    pullRequest: chat.pullRequest,
+    branch: chat.branch,
+    title: chat.title,
+    branchFromTitle: chat.branchFromTitle,
+  })
   const pr = chat.pullRequest ?? null
   const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
   // Where its pull request stands is the glyph's colour, with the words for VoiceOver.

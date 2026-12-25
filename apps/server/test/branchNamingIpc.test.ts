@@ -3,11 +3,17 @@ import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import type { HandlerContext } from '../src/ipc/types'
 import { registerWorkspaceHandlers } from '../src/ipc/handlers/workspace'
 const intent = { strategy: 'semantic', instructions: '', prompt: 'Fix login' }
+const project = {
+  projectConfiguration: () => ({ config: { workspace: { branchTypes: ['fix/'] } } }),
+  listProjects: () => [],
+  listRepositories: () => [],
+}
 it('uses isolated, bounded, non-deferred analysis and the host maintenance model', async () => {
   const analyze = vi.fn(async () => ({ message: 'fix/login' }))
   const methods = registerWorkspaceHandlers({
-    workspace: { getAppState: () => null, worktreeUnavailable: async () => null },
+    workspace: { ...project, getAppState: () => null, worktreeUnavailable: async () => null },
     agents: { analyze },
+    watchers: { projectConfigs: { ensure: () => {} } },
     loadPreferences: () => ({
       ...DEFAULT_APP_PREFERENCES,
       intelligence: {
@@ -44,6 +50,7 @@ it('registers cancellation before async project validation and never creates wor
   const createTask = vi.fn()
   const methods = registerWorkspaceHandlers({
     workspace: {
+      ...project,
       getAppState: () => null,
       createTask,
       worktreeUnavailable: () =>
@@ -52,6 +59,7 @@ it('registers cancellation before async project validation and never creates wor
         }),
     },
     agents: { analyze },
+    watchers: { projectConfigs: { ensure: () => {} } },
     loadPreferences: () => DEFAULT_APP_PREFERENCES,
   } as unknown as HandlerContext)
   const request = 'b73d4a3d-df8d-4c96-9b47-b34a5db4734f'
@@ -65,8 +73,9 @@ it('registers cancellation before async project validation and never creates wor
 it('names a branch set to Same as thread with the model and login the new thread will run on', async () => {
   const analyze = vi.fn(async () => ({ message: 'fix/login' }))
   const methods = registerWorkspaceHandlers({
-    workspace: { getAppState: () => null, worktreeUnavailable: async () => null },
+    workspace: { ...project, getAppState: () => null, worktreeUnavailable: async () => null },
     agents: { analyze },
+    watchers: { projectConfigs: { ensure: () => {} } },
     loadPreferences: () => ({
       ...DEFAULT_APP_PREFERENCES,
       intelligence: { ...DEFAULT_APP_PREFERENCES.intelligence, maintenanceModel: { use: 'thread' } },
