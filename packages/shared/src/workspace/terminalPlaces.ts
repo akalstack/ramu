@@ -21,6 +21,18 @@ export interface TerminalPlace {
 /** The repository id a project's own folder goes by in the file views. */
 export const OWN_FOLDER_REPO = 'general'
 
+/**
+ * What a folder in a file view is called: a conversation's own is its Project folder and a thread's without a
+ * repository its Thread folder, both to be translated; any other goes by its own name.
+ */
+export const folderName = (
+  binding: Pick<RepositoryBinding, 'repoId' | 'repoName'>,
+  conversation: boolean,
+): { name: string; own: boolean } =>
+  binding.repoId === OWN_FOLDER_REPO
+    ? { name: conversation ? 'Project folder' : 'Thread folder', own: true }
+    : { name: binding.repoName, own: false }
+
 type PlaceTask = Pick<Task, 'id' | 'status' | 'startedFrom' | 'reportsTo' | 'projectId' | 'lastActiveAt'>
 
 /** The repositories a project's threads work in, the one worked in last first. */

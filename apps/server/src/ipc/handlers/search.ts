@@ -41,7 +41,7 @@ const replacementPlans = async (
 ) => {
   const plans: Awaited<ReturnType<typeof files.replacementPlan>> = []
   let count = 0
-  for (const binding of workspace.fileBindings(taskId)) {
+  for (const binding of workspace.explorerBindings(taskId)) {
     if (binding.setupState !== 'ready' || (options.repoId && options.repoId !== binding.repoId)) continue
     const found = await files.searchText(
       cwdOf(taskId, binding.repoId),
@@ -91,7 +91,7 @@ export const registerSearchHandlers: RegisterHandlers = (ctx) => {
         lockCheckouts(
           ctx,
           workspace
-            .fileBindings(t)
+            .explorerBindings(t)
             .filter((binding) => binding.setupState === 'ready')
             .map((binding) => binding.cwd),
           async () => {
@@ -136,7 +136,7 @@ export const registerSearchHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, options: SearchOptions) => {
         const matches: SearchMatch[] = []
         let limited = false
-        for (const binding of workspace.fileBindings(taskId)) {
+        for (const binding of workspace.explorerBindings(taskId)) {
           if (binding.setupState !== 'ready' || (options.repoId && binding.repoId !== options.repoId)) continue
           const result = await files.searchText(
             cwdOf(taskId, binding.repoId),

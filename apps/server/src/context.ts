@@ -256,7 +256,7 @@ export async function withContext(
   const skills = prompt.includes('$')
     ? [
         ...new Map(
-          [...managedSkills, ...discoverSkills(workspace.agentScope(taskId))].map((skill) => [skill.name, skill]),
+          [...managedSkills, ...discoverSkills(workspace.readScope(taskId))].map((skill) => [skill.name, skill]),
         ).values(),
       ]
     : []

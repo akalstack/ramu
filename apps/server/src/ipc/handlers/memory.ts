@@ -167,7 +167,7 @@ export const registerMemoryHandlers: RegisterHandlers = ({
     args: z.tuple([id]),
     run: (ctx: string) => [
       ...new Map(
-        [...managedSkills(ctx), ...discoverSkills(workspace.agentScope(ctx))].map((skill) => [skill.name, skill]),
+        [...managedSkills(ctx), ...discoverSkills(workspace.readScope(ctx))].map((skill) => [skill.name, skill]),
       ).values(),
     ],
   },

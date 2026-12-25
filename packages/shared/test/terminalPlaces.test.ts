@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NO_PROJECT, type RepositoryBinding } from '../src/types'
-import { terminalPlaceName, terminalPlaces } from '../src/workspace/terminalPlaces'
+import { folderName, terminalPlaceName, terminalPlaces } from '../src/workspace/terminalPlaces'
 
 const repository = (id: string, name: string, extra = {}) => ({ id, name, root: `/code/${id}`, ...extra })
 const thread = (id: string, projectId: string, lastActiveAt: number) => ({
@@ -86,5 +86,14 @@ describe('a terminal tab', () => {
     expect(terminalPlaceName({ repoId: 'web' }, [binding('web')])).toBeUndefined()
     expect(terminalPlaceName({ repoId: 'api' }, several)).toBe('API')
     expect(terminalPlaceName({ taskId: 'project:web', title: 'Web' }, [])).toBe('Web')
+  })
+})
+
+describe('a folder in the file views', () => {
+  it('calls a conversation’s own folder the Project folder and a thread’s the Thread folder', () => {
+    const own = { repoId: 'general', repoName: 'Thread files' }
+    expect(folderName(own, true)).toEqual({ name: 'Project folder', own: true })
+    expect(folderName(own, false)).toEqual({ name: 'Thread folder', own: true })
+    expect(folderName({ repoId: 'web', repoName: 'Web' }, true)).toEqual({ name: 'Web', own: false })
   })
 })
