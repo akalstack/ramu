@@ -76,7 +76,8 @@ function LiveOutput({
   const [state, setState] = useState({ key, read: NO_COMMAND_READ })
   const [attempt, setAttempt] = useState(0)
   const pre = useRef<HTMLPreElement>(null)
-  const [follow] = useState(endFollow)
+  // A finished command opens at its first line; one that still prints keeps its newest in view.
+  const [follow] = useState(() => endFollow(running))
   useEffect(() => {
     if (offline) return
     let active = true

@@ -193,8 +193,9 @@ export const ToolGroup = memo(function ToolGroup({
         : 'done'
   })
   const running = status.running > 0
-  // While the group is still growing, an open list that is read to its end keeps its newest call in view.
-  const bodyRef = useScrollFade<HTMLDivElement>(live && active)
+  // While the group is still growing, an open list that is read to its end keeps its newest call in view, until a row in it
+  // is opened to be read.
+  const bodyRef = useScrollFade<HTMLDivElement>({ stick: live && active, rows: true })
   const primaryTool = status.current ?? (live ? tools.at(-1)! : tools[0]!)
   const primaryNormalized = normalizeToolUse(primaryTool)
   // A settled group wears the mark of what it changed: one that also wrote files is not a terminal.
@@ -362,7 +363,7 @@ export function ToolGroupSteps({
   entries,
   ...call
 }: Omit<CallProps, 'active' | 'hold' | 'onBackground'> & { entries: ToolEntry[] }) {
-  const bodyRef = useScrollFade<HTMLDivElement>()
+  const bodyRef = useScrollFade<HTMLDivElement>({ rows: true })
   return (
     <ToolGroupBody bodyRef={bodyRef} entries={entries} thought={undefined} active={false} hold={undefined} {...call} />
   )

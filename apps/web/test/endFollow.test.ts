@@ -78,3 +78,38 @@ it('keeps following when content shrinks and the box is clamped up to its new en
   follow.scrolled(output.el)
   expect(follow.following).toBe(true)
 })
+
+it('stays on what was opened inside it, also when that ends at the end, until the reader goes there', () => {
+  const follow = endFollow()
+  const output = box(300)
+  follow.follow(output.el)
+  follow.hold(output.el)
+  // The browser reports the move that showed the opened row; more arrives below it.
+  follow.scrolled(output.el)
+  output.el.scrollHeight = 500
+  follow.follow(output.el)
+  expect(output.el.scrollTop).toBe(200)
+  output.to(400)
+  follow.scrolled(output.el)
+  expect(follow.following).toBe(true)
+})
+
+it('follows on when what was opened is closed at the end, and not when it is closed further up', () => {
+  const follow = endFollow()
+  const output = box(300)
+  output.to(200)
+  follow.hold(output.el)
+  follow.resume(output.el)
+  expect(follow.following).toBe(true)
+  output.to(50)
+  follow.hold(output.el)
+  follow.resume(output.el)
+  expect(follow.following).toBe(false)
+})
+
+it('shows the start of something already finished', () => {
+  const follow = endFollow(false)
+  const { el } = box(300)
+  follow.follow(el)
+  expect(el.scrollTop).toBe(0)
+})
