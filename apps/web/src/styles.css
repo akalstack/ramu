@@ -1715,6 +1715,12 @@ button.ghost.danger-text {
   @apply max-w-[420px];
 }
 
+/* shadcn's menu row ends with a check that keeps its room while hidden. A list whose rows are never checked has no use
+   for it, and what those rows end with (a shortcut, a repository's name) would stop short of the edge. */
+[data-slot='command-item']:not([data-checked]) > svg:last-child {
+  @apply hidden;
+}
+
 /* Close and clear icons share one size and weight wherever they appear. */
 :is(
     .tab-close,

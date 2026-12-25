@@ -159,15 +159,13 @@ export function PanelPlusMenu({
         onSelect={() => choose(result)}
       >
         <span className="flex flex-none items-center text-muted-foreground">{meta.icon}</span>
-        <span className="min-w-0 flex-1 truncate">{t(meta.label)}</span>
-        <span className="ml-auto flex flex-none items-center gap-2 pl-3">
-          {isOpen && <Check size={13} className="text-foreground" aria-label={t('Already open')} />}
-          {keys && (
-            <span aria-hidden="true" className="text-caption text-(--text-3) tabular-nums">
-              {keys}
-            </span>
-          )}
-        </span>
+        <span className="min-w-0 truncate">{t(meta.label)}</span>
+        {isOpen && <Check size={13} className="flex-none text-foreground" aria-label={t('Already open')} />}
+        {keys && (
+          <span aria-hidden="true" className="ml-auto flex-none pl-3 text-caption text-(--text-3) tabular-nums">
+            {keys}
+          </span>
+        )}
       </CommandItem>
     )
   }

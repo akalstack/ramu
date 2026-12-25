@@ -1283,7 +1283,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&:not(.active)_.tab-close]:absolute [&:not(.active)_.tab-close]:right-[3px] [&:not(.active):hover_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&:not(.active):has(.tab-close:focus-visible)_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || !active ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
@@ -1297,28 +1297,31 @@ function FileTab({
         onClick={activate}
         onAuxClick={(event) => event.button === 1 && !fixed && close([view])}
       >
-        {view.kind === 'threads' ? (
-          <ThreadsTabIcon taskId={taskId} />
-        ) : view.kind === 'screen' ? (
-          <ScreenIcon screen={view.screen} />
-        ) : view.kind === 'agents' ? (
-          <AgentsTabLead view={view} />
-        ) : view.kind === 'command' ? (
-          <CommandTabLead view={view} />
-        ) : (
-          <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
-        )}
-        <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
-        {ws.dirty[view.id] && (
-          <span
-            className="dirty w-[7px] h-[7px] rounded-full [background:var(--text-2)] flex-none"
-            aria-label={t('Unsaved changes')}
-          />
-        )}
+        <span className="tab-face flex min-w-0 items-center gap-1.5">
+          {view.kind === 'threads' ? (
+            <ThreadsTabIcon taskId={taskId} />
+          ) : view.kind === 'screen' ? (
+            <ScreenIcon screen={view.screen} />
+          ) : view.kind === 'agents' ? (
+            <AgentsTabLead view={view} />
+          ) : view.kind === 'command' ? (
+            <CommandTabLead view={view} />
+          ) : (
+            <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
+          )}
+          <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
+          {ws.dirty[view.id] && (
+            <span
+              className="dirty w-[7px] h-[7px] rounded-full [background:var(--text-2)] flex-none"
+              aria-label={t('Unsaved changes')}
+            />
+          )}
+        </span>
+        {/* Room for it only in the shown tab; on another it comes over the end of the name, so no tab moves. */}
         {!fixed && (
           <Button
             variant="secondary"
-            className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
+            className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 focus-visible:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
             aria-label={t('Close view')}
             onClick={(event) => {
               event.stopPropagation()
