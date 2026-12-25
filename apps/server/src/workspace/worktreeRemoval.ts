@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { promisify } from 'node:util'
 import { stopProcess } from '../ramuDaemons'
 import { git, unsavedCommits, worktreePaths, worktreeRemove } from './git'
+import { dropSkillLinks } from './threadFolder'
 
 // `git worktree remove` deletes the checkout in place, which takes minutes for a large one. A restart in the middle
 // leaves a checkout that reads as full of uncommitted deletions, which nothing may then remove by itself. So a checkout
@@ -115,9 +116,10 @@ async function refuseUnsaved(path: string, admin: string) {
     throw new Error(`Not removed: ${path} has commits no branch holds.`)
 }
 
-/** Removes folders left empty above a removed worktree, never `root` itself. */
-async function removeEmptyParents(root: string, path: string) {
-  for (let dir = dirname(path); inside(root, dir); dir = dirname(dir))
+/** Removes folders left empty above a removed worktree, or with only Ramu's skill links in them, never `root` itself. */
+async function removeEmptyParents(root: string, path: string, skillExports?: string) {
+  for (let dir = dirname(path); inside(root, dir); dir = dirname(dir)) {
+    if (skillExports) await dropSkillLinks(dir, skillExports)
     if (
       !(await rmdir(dir).then(
         () => true,
@@ -125,6 +127,7 @@ async function removeEmptyParents(root: string, path: string) {
       ))
     )
       return
+  }
 }
 
 const run = promisify(execFile)
@@ -155,7 +158,7 @@ async function stopOrphansIn(path: string) {
 export async function removeWorktree(
   repoRoot: string,
   path: string,
-  options: { roots: readonly string[]; discardChanges?: boolean; owner?: string },
+  options: { roots: readonly string[]; discardChanges?: boolean; owner?: string; skillExports?: string },
 ): Promise<void> {
   const discard = options.discardChanges === true
   if (!existsSync(path)) {
@@ -191,7 +194,7 @@ export async function removeWorktree(
   } finally {
     busy.delete(aside)
   }
-  await removeEmptyParents(place.root, place.path)
+  await removeEmptyParents(place.root, place.path, options.skillExports)
 }
 
 /** Unregisters a moved checkout whose removal stopped before Git was told. */
@@ -209,19 +212,55 @@ async function unregister(aside: string) {
 /** Empty folders older than this are ones no thread is being set up in. */
 const EMPTY_FOR_MS = 60 * 60_000
 
+/** An aside from before asides named their copy. */
+const UNTAGGED = /-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const TAGGED = /-own[0-9a-f]{12}-[0-9a-f-]{36}$/
+/** The file earlier versions could not delete, since Electron reads it as a folder: part of an installed Electron. */
+const ASAR = 'default_app.asar'
+const ELECTRON_ASAR = /(^|\/)electron\/dist\/(Electron\.app\/Contents\/Resources|resources)\/default_app\.asar$/
+
 /**
- * Finishes removals a restart interrupted, and drops the empty `<project>/<thread>` folders removals leave. Only what
- * `owner` moved aside is deleted, with its retries and permission fixes; folders are otherwise removed only when empty.
- * An aside another copy moved, or one from before asides named their copy, stays as it is.
+ * Whether an aside was deleted but for the one file earlier versions could not delete. Which copy moved it is not known,
+ * but nothing of anyone's is left in it. Anything else there, a link included, answers no.
  */
-export async function finishRemovals(roots: readonly string[], now = Date.now(), owner = ''): Promise<void> {
+async function onlyElectronLeft(aside: string): Promise<boolean> {
+  const folders = [aside]
+  let found = false
+  while (folders.length) {
+    const folder = folders.pop()!
+    const entries = await readdir(folder, { withFileTypes: true }).catch(() => null)
+    if (!entries) return false
+    for (const entry of entries) {
+      const path = join(folder, entry.name)
+      if (entry.name === ASAR && ELECTRON_ASAR.test(relative(aside, path).split(sep).join('/'))) found = true
+      else if (entry.isDirectory()) folders.push(path)
+      else return false
+    }
+  }
+  return found
+}
+
+/**
+ * Finishes removals a restart interrupted, and drops the `<project>/<thread>` folders removals leave empty or with only
+ * Ramu's skill links (those into `skillExports`). Only what `owner` moved aside is deleted, with its retries and
+ * permission fixes. An aside another copy moved stays as it is, and so does one from before asides named their copy,
+ * unless only the file those versions could not delete is left in it.
+ */
+export async function finishRemovals(
+  roots: readonly string[],
+  now = Date.now(),
+  owner = '',
+  skillExports?: string,
+): Promise<void> {
   const subfolders = async (dir: string) =>
     (await readdir(dir, { withFileTypes: true }).catch(() => []))
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
       .map((entry) => join(dir, entry.name))
   const dropIfEmpty = async (dir: string) => {
     const info = await stat(dir).catch(() => null)
-    if (info && now - info.mtimeMs >= EMPTY_FOR_MS) await rmdir(dir).catch(() => {})
+    if (!info || now - info.mtimeMs < EMPTY_FOR_MS) return
+    if (skillExports) await dropSkillLinks(dir, skillExports)
+    await rmdir(dir).catch(() => {})
   }
   for (const root of roots) {
     const holding = join(root, ASIDE)
@@ -229,7 +268,11 @@ export async function finishRemovals(roots: readonly string[], now = Date.now(),
     if ((await lstat(holding).catch(() => null))?.isDirectory()) {
       for (const name of await readdir(holding)) {
         const aside = join(await realpath(holding), name)
-        if (!name.includes(ownerTag(owner)) || busy.has(aside) || queued.has(aside) || !due(aside, now)) continue
+        if (busy.has(aside) || queued.has(aside) || !due(aside, now)) continue
+        if (!name.includes(ownerTag(owner))) {
+          if (UNTAGGED.test(name) && !TAGGED.test(name) && (await onlyElectronLeft(aside))) deleteLater(aside, now)
+          continue
+        }
         await unregister(aside).catch((error: unknown) =>
           console.error(`Could not make Git forget the removed worktree ${name} (${shortError(error)}).`),
         )

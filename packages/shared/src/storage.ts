@@ -67,9 +67,10 @@ export interface StorageItem {
   kept?: boolean
   /**
    * A scratchpad that may be the only copy of something: a repository whose work is nowhere else, a key file, or more
-   * files than Ramu checks. It is held, so nothing removes it without the person.
+   * files than Ramu checks. It is held, so nothing removes it without the person. `files` is a folder a thread left
+   * behind, by what it holds.
    */
-  only?: { why: 'repository' | 'key' | 'unchecked'; name: string }
+  only?: { why: 'repository' | 'key' | 'unchecked' | 'files'; name: string }
   /** The title of an open thread that uses this finished thread's scratchpad. */
   usedBy?: string
   /** When Ramu removes a scratchpad by itself, while that is still ahead. */
@@ -169,6 +170,13 @@ export function isSafeToFree(item: StorageItem): boolean {
       return false
   }
 }
+
+/**
+ * A folder beside a removed worktree with files an agent left in it, listed as trash so apps from before it was shown
+ * put it with what cannot be undone; its id holds its path.
+ */
+export const LEFTOVER = 'leftover:'
+export const isLeftoverItem = (item: Pick<StorageItem, 'id'>): boolean => item.id.startsWith(LEFTOVER)
 
 /**
  * A thread's scratchpad, listed among Ramu's other caches so apps from before scratchpads show it under a kind they
@@ -343,14 +351,16 @@ export function storageFreeDecision(caller: StorageCaller, item: StorageItem): '
 
 /** One line per item for the approval card and tool results. */
 export const storageItemLine = (item: StorageItem) =>
-  `${item.label} (${STORAGE_CATEGORY_LABEL[item.category]}, ${memorySize(item.bytes)})${
+  `${item.label} (${isLeftoverItem(item) ? 'Folder a thread left behind' : STORAGE_CATEGORY_LABEL[item.category]}, ${memorySize(item.bytes)})${
     hasUnsavedWork(item)
       ? ` — ${item.work === 'unpushed' ? 'commits not pushed' : 'changes not committed'}`
-      : item.only
-        ? ` — may be the only copy: ${item.only.name || 'too many files to check'}`
-        : item.usedBy
-          ? ` — used by the thread ${item.usedBy}`
-          : ''
+      : item.only?.why === 'files'
+        ? ` — holds ${item.only.name}`
+        : item.only
+          ? ` — may be the only copy: ${item.only.name || 'too many files to check'}`
+          : item.usedBy
+            ? ` — used by the thread ${item.usedBy}`
+            : ''
   }`
 
 /** The result of a Free up space run. */

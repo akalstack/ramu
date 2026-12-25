@@ -8,7 +8,9 @@ import {
   isCriticalDisk,
   isLowDisk,
   isSafeToFree,
+  isLeftoverItem,
   isScratchpadItem,
+  LEFTOVER,
   parseDu,
   preselected,
   reclaimable,
@@ -32,7 +34,8 @@ import { git } from '../workspace/git'
 import * as gitCli from '../workspace/git'
 import { folderBytes } from './threadCleanup'
 import { ownerName, type Claim } from '../workspace/ownership'
-import { finishRemovals, removeWorktree } from '../workspace/worktreeRemoval'
+import { deleteTree, finishRemovals, removeWorktree } from '../workspace/worktreeRemoval'
+import { ownEntries, skillExportRoot } from '../workspace/threadFolder'
 
 const run = promisify(execFile)
 
@@ -112,6 +115,8 @@ const DISK_FRESH_MS = 5000
 const DISK_CHECK_MS = 60_000
 /** While Free up space removes, the threads are read again this often, so one that just started working is seen. */
 const THREADS_FRESH_MS = 1000
+/** A thread's folder without a worktree is left over once nothing in it changed for this long. */
+const LEFTOVER_AFTER_MS = 7 * 86_400_000
 /** A download written to more recently than this may still be under way. */
 const PARTIAL_FRESH_MS = 3_600_000
 const DU_TIMEOUT_MS = 5 * 60_000
@@ -209,6 +214,12 @@ const commonFolder = (paths: string[]) => {
   const parents = new Set(paths.map((path) => dirname(path)))
   return parents.size === 1 && paths.length > 1 ? [...parents][0]! : paths[0]!
 }
+
+/** The visible folders in a folder, never through a link. */
+const subfolders = async (dir: string) =>
+  (await readdir(dir, { withFileTypes: true }).catch(() => []))
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => join(dir, entry.name))
 
 /** Git worktrees under `root`, up to three levels down, which is how Ramu lays them out. */
 async function worktreeFolders(root: string, depth = 3): Promise<string[]> {
@@ -319,9 +330,12 @@ export class StorageService {
 
   /** Deletes what a restart left of a removal, so it does not stay on the disk. */
   private finishRemovals() {
-    return finishRemovals(this.worktreeRoots(), this.now(), ownerName(this.host.userData)).catch((error: unknown) =>
-      console.error('Finishing removed worktrees:', error),
-    )
+    return finishRemovals(
+      this.worktreeRoots(),
+      this.now(),
+      ownerName(this.host.userData),
+      skillExportRoot(this.host.userData),
+    ).catch((error: unknown) => console.error('Finishing removed worktrees:', error))
   }
 
   /** Once a minute: a low disk is measured again now and then, so Needs you can say what would free it. */
@@ -493,6 +507,10 @@ export class StorageService {
       }
     }
     this.leftovers = leftovers
+    for (const item of await this.leftoverFolders(leftoverFolders.map(({ cwd }) => cwd))) {
+      items.push(item)
+      add('worktree', item.bytes)
+    }
 
     const data = this.host.userData
     const names = await readdir(data).catch(() => [] as string[])
@@ -696,6 +714,63 @@ export class StorageService {
     return total
   }
 
+  /**
+   * Threads' folders with files in them but no worktree: a clone, pictures or notes an agent left beside its checkout.
+   * Nothing removes one by itself; Free up space shows what it holds and the person decides.
+   */
+  private async leftoverFolders(checkouts: readonly string[]): Promise<StorageItem[]> {
+    const found: { path: string; label: string; holds: string[] }[] = []
+    for (const root of this.worktreeRoots())
+      for (const project of await subfolders(root))
+        for (const path of await subfolders(project)) {
+          if (checkouts.some((cwd) => cwd === path || strictlyInside(cwd, path))) continue
+          const holds = await this.leftIn(path)
+          if (holds?.length) found.push({ path, label: relative(root, path), holds })
+        }
+    const measured = await this.measureSizes(found.map(({ path }) => path))
+    return Promise.all(
+      found.map(async ({ path, label, holds }) => {
+        const bytes = measured.get(path) ?? 0
+        const [first, second, ...more] = holds
+        const name = [first, second].filter(Boolean).join(', ') + (more.length ? ` +${more.length}` : '')
+        return {
+          id: `${LEFTOVER}${path}`,
+          // Apps from before leftovers show the trash as what cannot be undone, which this is too.
+          category: 'trash' as const,
+          label,
+          path,
+          bytes,
+          thread: 'none' as const,
+          only: (await this.onlyCopyIn(path, bytes, 0)) ?? { why: 'files' as const, name },
+          removable: true,
+          undo: 'none' as const,
+        }
+      }),
+    )
+  }
+
+  /**
+   * What a thread's folder still holds, or null when it is not left over: a thread not finished uses it, or something in
+   * it changed in the last week, as another copy of Ramu at work there would.
+   */
+  private async leftIn(path: string): Promise<string[] | null> {
+    const used = this.host
+      .threads()
+      .some(
+        (thread) =>
+          (thread.busy || (!thread.archived && !thread.done)) &&
+          thread.worktrees.some(({ cwd }) => resolve(cwd) === path || strictlyInside(resolve(cwd), path)),
+      )
+    if (used) return null
+    const names = (await ownEntries(path, skillExportRoot(this.host.userData)))?.filter((name) => name !== '.DS_Store')
+    if (!names) return null
+    for (const entry of [path, ...names.map((name) => join(path, name))]) {
+      const info = await lstat(entry).catch(() => null)
+      if (!info || this.now() - info.mtimeMs < LEFTOVER_AFTER_MS) return null
+    }
+    return names
+  }
+
   /** The downloaded update Ramu installs next, by file name. */
   private stagedUpdate(): Promise<string | null> {
     return readFile(join(this.host.userData, 'app-updates', 'ready.json'), 'utf8')
@@ -804,7 +879,7 @@ export class StorageService {
         continue
       }
       // The trash is emptied by its own owner, never by path.
-      if (item.category !== 'trash' && !this.ours(item.path)) {
+      if ((item.category !== 'trash' || isLeftoverItem(item)) && !this.ours(item.path)) {
         skip('It is outside Ramu’s own folders.')
         continue
       }
@@ -862,6 +937,14 @@ export class StorageService {
     threads: Map<string, StorageThread>,
     confirmed: boolean,
   ): Promise<string | null> {
+    if (isLeftoverItem(item)) {
+      if (!confirmed) return 'skip:It holds files; confirm to remove it.'
+      // Read again: a thread may have started there, or a file may have changed, since the measurement.
+      if ((await worktreeFolders(item.path)).length || !(await this.leftIn(item.path))?.length)
+        return 'skip:Something uses it again; measure again.'
+      await deleteTree(item.path)
+      return null
+    }
     // The trash and old media are found again by their owners; everything else by its path.
     const byPath = !['trash', 'screenshots', 'recordings'].includes(item.category)
     if (byPath && !existsSync(item.path)) return 'skip:It is no longer there; measure again.'
@@ -894,6 +977,7 @@ export class StorageService {
             roots: this.worktreeRoots(),
             discardChanges: work !== 'saved',
             owner: ownerName(this.host.userData),
+            skillExports: skillExportRoot(this.host.userData),
           })
         }
         return kept.length ? kept.join(', ') : null

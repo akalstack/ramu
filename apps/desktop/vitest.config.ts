@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     maxWorkers: process.env.CI ? undefined : testWorkers(),
     include: ['test/**/*.test.ts'],
+    globalSetup: ['../../scripts/test-temp.mjs'],
     setupFiles: recordSetup(),
     testTimeout: 30_000,
   },

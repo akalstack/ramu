@@ -23,6 +23,11 @@ for (const name of [
   'RAMU_SOCKET',
   'RAMU_OWNER',
   'RAMU_DESKTOP_APP',
+  // A thread's commits carry the person's name; a test's carry the one its repository sets.
+  'GIT_AUTHOR_NAME',
+  'GIT_AUTHOR_EMAIL',
+  'GIT_COMMITTER_NAME',
+  'GIT_COMMITTER_EMAIL',
 ])
   delete process.env[name]
 afterAll(() => rmSync(home, { recursive: true, force: true }))

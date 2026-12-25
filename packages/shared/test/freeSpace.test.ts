@@ -13,7 +13,14 @@ import {
   setChecked,
   toggleGroup,
 } from '../src/freeSpace'
-import { checkedItems, selectedBytes, type FreeChoice, type StorageItem } from '../src/storage'
+import {
+  checkedItems,
+  preselected,
+  selectedBytes,
+  storageItemLine,
+  type FreeChoice,
+  type StorageItem,
+} from '../src/storage'
 
 const MB = 1024 * 1024
 const GB = 1024 * MB
@@ -195,4 +202,23 @@ it('folds rows past the first six, never a single one, and keeps their places as
   const order = rows(3).map((row) => row.key)
   const grown = freeGroups([cache('t2', 'dist', 9 * GB), cache('t9', 'dist', 8 * GB), cache('t0', 'dist', GB)])[0]!.rows
   expect(keepRows(order, grown).map((row) => row.key)).toEqual(['thread:t0', 'thread:t2', 'thread:t9'])
+})
+
+it('shows a folder a thread left behind however small, says what it holds, and confirms it by name', () => {
+  const left: StorageItem = {
+    id: 'leftover:/w/shop/old',
+    category: 'trash',
+    label: 'shop/old',
+    path: '/w/shop/old',
+    bytes: 3 * MB,
+    only: { why: 'files', name: 'notes.md, shots' },
+    removable: true,
+    undo: 'none',
+  }
+  expect(freeable([left])).toEqual([left])
+  expect(preselected([left])).toEqual([])
+  expect(leftOut(left)).toEqual({ text: 'Holds {0}', values: { 0: 'notes.md, shots' } })
+  expect(freeGroups([left]).flatMap((group) => group.rows)).toMatchObject([{ title: 'shop/old' }])
+  expect(storageItemLine(left)).toBe('shop/old (Folder a thread left behind, 3 MB) — holds notes.md, shots')
+  expect(freeRequest([left], [left.id], true)).toMatchObject({ confirmed: [left.id], asking: 1 })
 })

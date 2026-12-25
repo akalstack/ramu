@@ -12817,4 +12817,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Advanced': 'Lanjutan',
   '${0} used this month. Your own messages do not count.': '${0} terpakai bulan ini. Pesanmu sendiri tidak dihitung.',
   'Show all {0} not allowed': 'Tampilkan semua {0} yang tidak diizinkan',
+  'Holds {0}': 'Berisi {0}',
 }

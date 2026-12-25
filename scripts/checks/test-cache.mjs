@@ -19,6 +19,7 @@ export function testKey(root = ROOT, env = process.env) {
     ),
     'apps/server/test/vitestSetup.ts',
     'scripts/test-workers.mjs',
+    'scripts/test-temp.mjs',
     'scripts/node-test.mjs',
     'scripts/test.mjs',
     ...readdirSync(join(root, 'scripts/checks')).map((file) => `scripts/checks/${file}`),

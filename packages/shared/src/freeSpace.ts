@@ -1,6 +1,7 @@
 import {
   hasUnsavedWork,
   isSafeToFree,
+  isLeftoverItem,
   isScratchpadItem,
   preselected,
   selectedBytes,
@@ -63,7 +64,10 @@ const cachesIn = (tree: StorageItem, items: readonly StorageItem[]) =>
 
 /** What Free up space can remove now. What a working thread uses is counted apart, by {@link inUse}. */
 export const freeable = (items: readonly StorageItem[]): StorageItem[] =>
-  items.filter((item) => item.removable && !item.busy && (item.bytes >= WORTH_FREEING || hasUnsavedWork(item)))
+  items.filter(
+    (item) =>
+      item.removable && !item.busy && (item.bytes >= WORTH_FREEING || hasUnsavedWork(item) || isLeftoverItem(item)),
+  )
 
 /** What working threads hold, which stays until they are done. */
 export function inUse(items: readonly StorageItem[]): { threads: number; bytes: number } {
@@ -88,7 +92,9 @@ export function leftOut(item: StorageItem): Copy | null {
       ? { text: 'Work only here: {0}', values: { 0: item.only.name } }
       : item.only.why === 'key'
         ? { text: 'Holds a key: {0}', values: { 0: item.only.name } }
-        : { text: 'Too many files to check' }
+        : item.only.why === 'files'
+          ? { text: 'Holds {0}', values: { 0: item.only.name } }
+          : { text: 'Too many files to check' }
   if (item.usedBy) return { text: 'Used by {0}', values: { 0: item.usedBy } }
   // A scratchpad is also held for its first week, which is no reason to leave it out.
   if (item.kept || (item.held && !isScratchpadItem(item))) return { text: 'Pinned or kept' }
@@ -269,7 +275,9 @@ export function freeRequest(items: readonly StorageItem[], chosen: readonly stri
   const asking = toConfirm(items, chosen)
   return {
     ids: [...chosen],
-    confirmed: asking.filter((item) => hasUnsavedWork(item) || isScratchpadItem(item)).map((item) => item.id),
+    confirmed: asking
+      .filter((item) => hasUnsavedWork(item) || isScratchpadItem(item) || isLeftoverItem(item))
+      .map((item) => item.id),
     ...(checksOnFree
       ? { safe: items.filter((item) => chosen.includes(item.id) && isSafeToFree(item)).map((item) => item.id) }
       : {}),

@@ -39,6 +39,7 @@ import { homedir } from 'node:os'
 import type { Db } from '../db'
 import type { SettingsStore } from '../settings/settingsStore'
 import { loadProjectConfig } from './projectConfig'
+import { skillExportRoot } from './threadFolder'
 import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
 import { WorktreeRoots } from './worktreeRoots'
@@ -288,6 +289,7 @@ export class Workspace {
   repositoryAdded?: (repo: Repository) => void
   private readonly allocation = new KeyedLock()
   private readonly owner: string
+  private readonly skillExports: string | undefined
   /** Where chores and deleted threads with no project put files, so they can be undone. */
   readonly trash: ChoreTrash
   /** Each thread's scratch folder, beside the worktrees and outside every checkout. */
@@ -303,6 +305,7 @@ export class Workspace {
     userData = '',
   ) {
     this.owner = ownerName(userData)
+    this.skillExports = userData ? skillExportRoot(userData) : undefined
     this.trash = new ChoreTrash(db)
     this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
     this.scratchpads = new Scratchpads(
@@ -714,7 +717,12 @@ export class Workspace {
 
   /** Removes one of Ramu's worktrees so that a restart part way leaves nothing half removed. */
   removeCheckout(repoRoot: string, cwd: string, discardChanges = false): Promise<void> {
-    return removeWorktree(repoRoot, cwd, { roots: this.worktreeRoots(), discardChanges, owner: this.owner })
+    return removeWorktree(repoRoot, cwd, {
+      roots: this.worktreeRoots(),
+      discardChanges,
+      owner: this.owner,
+      skillExports: this.skillExports,
+    })
   }
 
   /**
