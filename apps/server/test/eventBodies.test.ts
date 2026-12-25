@@ -189,9 +189,12 @@ it('commits a row only once its body is saved, so no other connection finds one 
 it('reads on the host a row whose body a read worker cannot find yet', async () => {
   const writes = eventWrites(db)
   const big = output('build')
+  // The timer that sends the body to be saved never fires, so a slow read worker cannot lose the race to the save.
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
   writes.insert('s', big)
   // Committed at once, as for a turn's result, before the body is saved.
   writes.commit()
+  vi.useRealTimers()
   const pool = new ReadPool(path, { script })
   pools.push(pool)
   store.reads = pool
