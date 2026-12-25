@@ -88,7 +88,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
     'storage_free',
     {
       description:
-        "Free up space by removing items storage_status listed, by id. Worktrees are removed with their thread kept (its agent then reads the project's checkout); a worktree holding work not committed or pushed has that work kept in Git under refs/ramu/kept/ first. Build caches are folders Git ignores, made again by the next install or build. You free your own build caches and safe items of threads you started or follow by yourself; anything else, and anything with unsaved work, asks the person on an approval card, and if they decline do not retry. Nothing outside Ramu's own folders is touched.",
+        "Free up space by removing items storage_status listed, by id. Worktrees are removed with their thread kept (its agent then reads the repository's checkout); a worktree holding work not committed or pushed has that work kept in Git under refs/ramu/kept/ first. Build caches are folders Git ignores, made again by the next install or build. You free your own build caches and safe items of threads you started or follow by yourself; anything else, and anything with unsaved work, asks the person on an approval card, and if they decline do not retry. Nothing outside Ramu's own folders is touched.",
       inputSchema: {
         ids: z.array(z.string().min(1).max(4096)).min(1).max(200).describe('Item ids from storage_status.'),
         why: z.string().min(1).max(500).describe('One line the person reads, such as "The disk is nearly full".'),

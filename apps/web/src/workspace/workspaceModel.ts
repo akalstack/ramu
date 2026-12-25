@@ -76,6 +76,9 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'sources':
     case 'threads':
     case 'start':
+    case 'pulls':
+    case 'outputs':
+    case 'routines':
       // One of each per workspace.
       return v.kind
     case 'screen':
@@ -103,6 +106,23 @@ export const THREADS_VIEW = { kind: 'threads', id: 'threads' } as const satisfie
 
 /** The panel's list of what it can open, there while it has no tab. It is never on the strip, and never saved. */
 export const START_VIEW = { kind: 'start', id: 'start' } as const satisfies ViewDescriptor
+
+/** The tabs a chat shows by itself, after Threads, once they have something. Opened, one is a saved tab like the rest. */
+export const CONTENT_VIEWS = ['pulls', 'outputs', 'routines'] as const
+export type ContentView = (typeof CONTENT_VIEWS)[number]
+export const isContentView = (kind: string): kind is ContentView => (CONTENT_VIEWS as readonly string[]).includes(kind)
+
+/** A chat's strip: Threads, then its contents that hold something or are open, then the other tabs in opening order. */
+export function chatTabs(tabs: readonly ViewDescriptor[], filled: ReadonlySet<ContentView>): ViewDescriptor[] {
+  return [
+    ...tabs.filter((view) => view.kind === 'threads'),
+    ...CONTENT_VIEWS.flatMap((kind): ViewDescriptor[] => {
+      const open = tabs.find((view) => view.kind === kind)
+      return open ? [open] : filled.has(kind) ? [{ kind, id: kind }] : []
+    }),
+    ...tabs.filter((view) => view.kind !== 'threads' && !isContentView(view.kind)),
+  ]
+}
 
 /** Stable view order: conversations first, followed by the other views in opening order. */
 export function tabOrder(views: ViewDescriptor[]): ViewDescriptor[] {
@@ -385,8 +405,12 @@ export function launcherUrl(text: string): string | null {
 /** What the workspace panel can open, in the order its start list and `+` menu show it. */
 export const PANEL_PLACES = [
   'threads',
+  'pulls',
   'changes',
   'files',
+  'outputs',
+  'agents',
+  'routines',
   'terminal',
   'browser',
   'aside',
@@ -406,11 +430,17 @@ export function panelPlaces(can: {
   browser: boolean
   /** The conversation has begun, which these belong to. */
   session: boolean
+  /** What it has any of. */
+  has: ReadonlySet<ContentView | 'agents'>
 }): PanelPlace[] {
   const open: Record<PanelPlace, boolean> = {
     threads: can.threads,
+    pulls: can.has.has('pulls'),
     changes: can.files && can.git,
     files: can.files,
+    outputs: can.has.has('outputs'),
+    agents: can.has.has('agents'),
+    routines: can.has.has('routines'),
     terminal: can.files,
     browser: can.browser,
     aside: can.session,
@@ -425,7 +455,9 @@ export function panelPlaces(can: {
 export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<PanelPlace> {
   const open = new Set<PanelPlace>()
   for (const view of views) {
-    if (view.kind === 'threads') open.add('threads')
+    if (view.kind === 'threads' || isContentView(view.kind)) open.add(view.kind)
+    else if (view.kind === 'agents' && !view.dedicated && (!sessionId || view.sessionId === sessionId))
+      open.add('agents')
     else if (view.kind === 'scm') open.add('changes')
     else if (view.kind === 'explorer') open.add('files')
     else if (view.kind === 'terminal') open.add('terminal')
@@ -499,6 +531,9 @@ const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
   'aside',
   'agents',
   'command',
+  'pulls',
+  'outputs',
+  'routines',
 ])
 
 /**

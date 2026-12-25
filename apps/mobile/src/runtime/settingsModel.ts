@@ -207,7 +207,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'choice',
           path: 'defaultCheckoutMode',
           title: 'Default workspace for new threads',
-          help: 'Current checkout: threads work in the project’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
+          help: 'Current checkout: threads work in the repository’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
           words: 'checkout workspace worktree isolation default branch naming',
           options: [
             { value: 'current', label: 'Current checkout' },
@@ -396,7 +396,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'text',
           path: 'nickname',
           title: 'Preferred nickname',
-          help: 'What Ramu calls you in chats and replies. Leave empty to use your full name.',
+          help: 'What Ramu calls you in projects and replies. Leave empty to use your full name.',
           words: 'nickname panggilan name nama call sapaan',
           maxLength: 40,
         },
@@ -421,7 +421,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'toggle',
           path: 'threadsStartThreads',
           title: 'Let threads start threads',
-          help: "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
+          help: "Threads can start threads in any repository, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.",
           words: 'agent thread start delegate host',
         },
         {
@@ -548,9 +548,9 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'choice',
           path: 'chatHistoryDays',
-          title: 'Keep chat history for',
-          help: 'Deletes older chat messages. Can’t be undone.',
-          words: 'cleanup chat history clear delete trim keep days retention chats chat apps',
+          title: 'Keep conversation history for',
+          help: 'Deletes older messages. Can’t be undone.',
+          words: 'cleanup chat project conversation history clear delete trim keep days retention chats chat apps',
           options: choice([30, 7, 90, 0], (n) => (n === 0 ? 'Forever' : `${String(n)} days`)),
         },
         {
@@ -581,7 +581,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'choice',
           path: 'memory.staleAfterDays',
           title: 'Archive unused memories after',
-          help: 'Archives never-used project notes; you can restore them.',
+          help: 'Archives never-used repository notes; you can restore them.',
           words: 'cleanup memory stale decay archive expire days',
           options: choice([30, 60, 90, 180, 365], days),
           when: { path: 'memory.enabled', equals: true },
@@ -605,7 +605,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'toggle',
           path: 'inAppChat',
-          title: 'Chat in Ramu',
+          title: 'Projects in Ramu',
           words: 'chat in app conversation orchestrate assistant talk ask ramu chats chat apps channels',
         },
       ],
@@ -963,7 +963,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           path: 'reportsTogetherSeconds',
           title: 'Gather thread reports',
           help: 'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.',
-          words: 'thread reports batch digest together wake parent chat finished follow up notify once',
+          words: 'thread reports batch digest together wake parent chat project finished follow up notify once',
           options: [...REPORTS_TOGETHER_CHOICES],
         },
       ],
@@ -1182,8 +1182,8 @@ export type SearchHit = { title: string } & Pick<SettingsMatch<unknown>, 'hits' 
   ({ section: SettingsSection; page?: true } | { view: 'archived' })
 
 const ARCHIVED_VIEW = {
-  title: 'Archived chats and threads',
-  words: 'archived archive history restore unarchive delete archived threads',
+  title: 'Archived projects and threads',
+  words: 'archived archive history restore unarchive delete archived threads chats projects',
 }
 
 /** The desktop's search words for a row the phone draws too, so both find it by the same ones. */
@@ -1238,7 +1238,7 @@ export function searchSettings(
   add(ARCHIVED_VIEW)
 
   const found = matchSettings(query, [...rows.values()], (row) => {
-    const label = row.section ? sectionLabel(row.section) : 'Chats & threads'
+    const label = row.section ? sectionLabel(row.section) : 'Projects & threads'
     return {
       titles: [say(row.title), row.title],
       words: row.words,

@@ -445,7 +445,7 @@ export default function NewChat() {
   type Send = Parameters<NonNullable<React.ComponentProps<typeof Composer>['onSend']>>
   /** A project on another online host: the thread starts there, as it would here, and opens. Text only. */
   /**
-   * A message that waited on "Choose a project" went back into the box while the sheet was open. Once the thread has
+   * A message that waited on 'Choose a repository' went back into the box while the sheet was open. Once the thread has
    * started from the sheet it leaves the box, so it is not there to be sent a second time.
    */
   const clearChosen = () => {
@@ -632,11 +632,11 @@ export default function NewChat() {
         openThread(id, 'rise')
         return
       }
-      setRouting({ text, status: say('Choosing a project…'), sentAt: Date.now(), attachments })
+      setRouting({ text, status: say('Choosing a repository…'), sentAt: Date.now(), attachments })
       const revision = ++routeRevision.current
       const verified = await agentDraft.verify()
       if (revision !== routeRevision.current)
-        throw new Error(say('The message changed while choosing a project. Send again.'))
+        throw new Error(say('The message changed while choosing a repository. Send again.'))
       let raw = destination
       if (!raw) {
         const outcome = await storeRef.current.invoke(selected, 'projects.route', text, verified, {
@@ -644,7 +644,7 @@ export default function NewChat() {
           localHost: computers.find((x) => x.id === selected)?.name,
         })
         if (revision !== routeRevision.current)
-          throw new Error(say('The message changed while choosing a project. Send again.'))
+          throw new Error(say('The message changed while choosing a repository. Send again.'))
         if (outcome.kind === 'resolved' && others.targets.has(outcome.projectId)) {
           await startElsewhere(outcome.projectId, text, verified)
           return
@@ -655,7 +655,7 @@ export default function NewChat() {
             const local = list.find((p) => rawId(p.id) === projectId)
             if (remote) return { computerId: remote.computerId, projectId: remote.projectId, name: remote.name }
             if (local) return { computerId: selected, projectId, name: local.name }
-            throw new Error(say('That project is no longer available. Choose a project.'))
+            throw new Error(say('That repository is no longer available. Choose a repository.'))
           })
           await startInPlaces(places, text, verified)
           return
@@ -710,7 +710,7 @@ export default function NewChat() {
         return
       }
       const destinationProject = list.find((p) => rawId(p.id) === raw)
-      if (!destinationProject) throw new Error(say('That project is no longer available. Choose a project.'))
+      if (!destinationProject) throw new Error(say('That repository is no longer available. Choose a repository.'))
       // The destination's repository model defaults apply as if the project had been picked by hand.
       const base = preset ?? DEFAULT_AGENT_SETTINGS
       const destinationDefaults = agentDraft.choice.selection
@@ -741,7 +741,7 @@ export default function NewChat() {
       const branch = currentBranchChoice(undefined, text.split('\n')[0]!.slice(0, 60) || 'Discuss attachments', intent)
       if (checkout.mode === 'worktree' && branch && !validBranchName(branch.name)) throw new Error(t.branchNameInvalid)
       if (revision !== routeRevision.current)
-        throw new Error(say('The message changed while choosing a project. Send again.'))
+        throw new Error(say('The message changed while choosing a repository. Send again.'))
       const id = await createChat({
         computerId: selected,
         projectId: destinationProject.id,
@@ -799,7 +799,7 @@ export default function NewChat() {
         <View style={{ flex: 1 }}>
           <T weight="500">{translate(store.language, 'Choose for me')}</T>
           <T size={font.caption} tone="text2">
-            {translate(store.language, 'Ramu picks one or more projects from your first message')}
+            {translate(store.language, 'Ramu picks one or more repositories from your first message')}
           </T>
         </View>
         {auto && projectId === null ? <Check size={16} color={c.accent} /> : null}
@@ -843,7 +843,7 @@ export default function NewChat() {
       >
         <FolderPlus size={17} color={c.text2} />
         <View style={{ flex: 1 }}>
-          <T weight="500">{say('Add project…')}</T>
+          <T weight="500">{say('Add repository…')}</T>
           <T size={font.caption} tone="text2">
             {say('Use a folder on {0}', { 0: pc?.name ?? '' })}
           </T>
@@ -865,7 +865,7 @@ export default function NewChat() {
         <View style={{ flex: 1 }}>
           <T weight="500">{say('Standalone')}</T>
           <T size={font.caption} tone="text2">
-            {say('No project folder')}
+            {say('No folder of its own')}
           </T>
         </View>
         {projectId === STANDALONE ? <Check size={16} color={c.accent} /> : null}
@@ -883,7 +883,7 @@ export default function NewChat() {
               icon={ChevronLeft}
               systemIcon="chevron.left"
               actionId="new-thread-back"
-              label={say('Back to projects')}
+              label={say('Back to repositories')}
               onPress={() => setPicker('project')}
             />
           ) : undefined
@@ -905,7 +905,7 @@ export default function NewChat() {
         }
         scrollEdge={picker === 'project'}
         align="center"
-        title={picker === 'project' ? say('Choose a project') : t.newChat}
+        title={picker === 'project' ? say('Choose a repository') : t.newChat}
       />
       {picker === 'project' ? (
         <PageScrollView
@@ -1001,7 +1001,7 @@ export default function NewChat() {
                       ? say('Standalone')
                       : auto
                         ? say('Choose for me')
-                        : say('Choose a project'))
+                        : say('Choose a repository'))
                   }
                   onPress={() => setPicker(choices?.length ? 'choice' : 'project')}
                 />
@@ -1050,7 +1050,7 @@ export default function NewChat() {
               if (projectId === null && auto) return startInAuto(text, attachments, context)
               if (projectId === null) {
                 setPicker('project')
-                throw new Error(say('Choose a project first.'))
+                throw new Error(say('Choose a repository first.'))
               }
               if (workspaceId && !offline && !existingWorkspace) throw new Error(t.workspaceUnavailable)
               if (resolution.blocked) throw new Error(resolution.reason ?? say('Worktree unavailable'))
@@ -1186,14 +1186,14 @@ export default function NewChat() {
           ))}
         </SheetGroup>
       </Sheet>
-      <Sheet open={picker === 'choice'} onClose={() => setPicker(null)} title={say('Choose a project')}>
+      <Sheet open={picker === 'choice'} onClose={() => setPicker(null)} title={say('Choose a repository')}>
         <SheetGroup
           footer={say(
             choices?.some((choice) => choice.reason)
-              ? 'More than one project could fit. Choose where to start.'
+              ? 'More than one repository could fit. Choose where to start.'
               : suggestNew
                 ? 'This looks like something new. Choose where to start.'
-                : 'No project matched. Choose where to start.',
+                : 'No repository matched. Choose where to start.',
           )}
         >
           {choices?.some((choice) => choice.reason) ? null : (
@@ -1202,8 +1202,8 @@ export default function NewChat() {
               title={say('Standalone')}
               help={
                 suggestNew
-                  ? say('Suggested · something new that needs no project yet')
-                  : say('Something new that needs no project yet')
+                  ? say('Suggested · something new that needs no repository yet')
+                  : say('Something new that needs no repository yet')
               }
               onPress={() => {
                 const request = pending.current
@@ -1226,7 +1226,7 @@ export default function NewChat() {
           (store.drafts[`${composerKey}:attachments`] ?? '[]') !== '[]' ? null : (
             <SheetOption
               icon={MessagesSquare}
-              title={say('Ask in a chat')}
+              title={say('Ask in a project')}
               help={say('Talk it through with Ramu first; it can start the threads')}
               onPress={askInChat}
             />
@@ -1275,7 +1275,7 @@ export default function NewChat() {
           })}
         </SheetGroup>
         <SheetGroup>
-          <SheetOption icon={Search} title={say('Choose another project')} onPress={() => setPicker('project')} />
+          <SheetOption icon={Search} title={say('Choose another repository')} onPress={() => setPicker('project')} />
         </SheetGroup>
       </Sheet>
 

@@ -1356,8 +1356,8 @@ async function main() {
           else {
             const result = await dialog.showOpenDialog(win, {
               properties: ['openDirectory', 'createDirectory'],
-              title: payload.path === 'repository' ? t('Connect a repository') : t('Add project'),
-              buttonLabel: payload.path === 'repository' ? t('Connect') : t('Add project'),
+              title: payload.path === 'repository' ? t('Connect a repository') : t('Add repository'),
+              buttonLabel: payload.path === 'repository' ? t('Connect') : t('Add repository'),
             })
             value = result.canceled ? null : (result.filePaths[0] ?? null)
           }

@@ -427,7 +427,7 @@ export function RoutinesPage({
             )}
             {load.state !== 'first-load' && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
               <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
-                {t('No reminders. Say "remind me…" in a chat, or give a routine a message for you.')}
+                {t('No reminders. Say "remind me…" in a project, or give a routine a message for you.')}
               </p>
             )}
           </div>
@@ -555,7 +555,7 @@ function RoutineRow({
       )}
       {t(KIND_TAGS[routineKind(s)])} ·{' '}
       {destination?.title && (
-        <>{t(destination.kind === 'chat' ? 'In chat {0}' : 'In thread {0}', { 0: destination.title })} · </>
+        <>{t(destination.kind === 'chat' ? 'In project {0}' : 'In thread {0}', { 0: destination.title })} · </>
       )}
       {state}
     </>
@@ -677,7 +677,7 @@ function RoutineDetail({
   const project =
     s.projectId === NO_PROJECT
       ? null
-      : (ws.projects.find((p) => p.id === s.projectId)?.name ?? t('Unavailable project'))
+      : (ws.projects.find((p) => p.id === s.projectId)?.name ?? t('Unavailable repository'))
   const isolated = s.workspaceId && (ws.workspaces.find((w) => w.id === s.workspaceId)?.name ?? t('Isolated workspace'))
   const standby = failover?.standbys[s.id]
   const standbyName = standby ? (failover?.links.find((link) => link.hostId === standby)?.name ?? standby) : null
@@ -897,17 +897,19 @@ function RoutineDetail({
                       variant="ghost"
                       size="sm"
                       className="-ml-2 max-w-full"
-                      title={destination.kind === 'chat' ? t('Open chat') : t('Open thread')}
+                      title={destination.kind === 'chat' ? t('Open project') : t('Open thread')}
                       onClick={() => ws.openTask(targetTask.id)}
                     >
                       {destination.kind === 'chat' ? <MessageSquare size={13} /> : <MessagesSquare size={13} />}
                       <span className="truncate">{destination.title}</span>
                     </Button>
                   ) : (
-                    <span className="[overflow-wrap:anywhere]">{destination.title ?? t('Deleted chat or thread')}</span>
+                    <span className="[overflow-wrap:anywhere]">
+                      {destination.title ?? t('Deleted project or thread')}
+                    </span>
                   )}
                   <span className="text-caption text-muted-foreground">
-                    {[destination.kind === 'chat' ? t('Chat') : t('Thread'), project].filter(Boolean).join(' · ')}
+                    {[destination.kind === 'chat' ? t('Project') : t('Thread'), project].filter(Boolean).join(' · ')}
                   </span>
                   {note && (
                     <span
@@ -947,7 +949,7 @@ function RoutineDetail({
             <Fact label={t('Started from')}>
               <Button variant="ghost" size="sm" className="-ml-2" onClick={() => ws.openTask(source.id)}>
                 <MessageSquare size={13} />
-                {isConversation(source) ? t('Open originating chat') : t('Open originating thread')}
+                {isConversation(source) ? t('Open originating project') : t('Open originating thread')}
               </Button>
             </Fact>
           )}
@@ -1589,7 +1591,7 @@ function RoutineEditor({
                     {t('New thread')}
                   </SegmentedItem>
                   <SegmentedItem value="existing" className="h-auto min-w-0 shrink whitespace-normal">
-                    {t('Existing chat or thread')}
+                    {t('Existing project or thread')}
                   </SegmentedItem>
                 </SegmentedControl>
               </div>
@@ -1603,13 +1605,13 @@ function RoutineEditor({
               ) : (
                 <div className="routine-form-row grid [grid-template-columns:1fr_1fr] gap-4">
                   <label>
-                    {t('Project')}
+                    {t('Repository')}
                     <Dropdown
-                      label={t('Project')}
+                      label={t('Repository')}
                       value={input.projectId}
                       onChange={(projectId) => setInput({ ...input, projectId, workspaceId: null })}
                       options={[
-                        { value: NO_PROJECT, label: t('No project') },
+                        { value: NO_PROJECT, label: t('No repository') },
                         ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
                       ]}
                     />
@@ -1808,7 +1810,7 @@ function RoutineEditor({
           )}
           {rule.kind === 'checks' && input.projectId === NO_PROJECT && (
             <p className="routine-wide col-span-full m-0 small text-caption text-bad" role="alert">
-              {t('Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.')}
+              {t('Choose a repository on GitHub, GitLab, Bitbucket or Azure DevOps.')}
             </p>
           )}
           {rule.kind === 'connector' && (
@@ -1830,13 +1832,13 @@ function RoutineEditor({
           )}
           {kind === 'message' && whenKind(rule) === 'event' && (
             <label>
-              {t('Project')}
+              {t('Repository')}
               <Dropdown
-                label={t('Project')}
+                label={t('Repository')}
                 value={input.projectId}
                 onChange={(projectId) => setInput({ ...input, projectId, workspaceId: null })}
                 options={[
-                  { value: NO_PROJECT, label: t('No project') },
+                  { value: NO_PROJECT, label: t('No repository') },
                   ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
                 ]}
               />
@@ -1992,17 +1994,17 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
     <TranscriptRow
       label={routine.name}
       icon={<CalendarClock />}
+      card
       state={routine.state === 'paused' ? { text: t('Paused'), tone: 'muted' } : undefined}
       title={routine.name}
-      note={
-        isWait(routine) ? waitLabel(routine, t, formatLocale()) : formatRoutineTime(routine.nextRunAt, routine.timezone)
-      }
+      meta={[
+        t('Routine'),
+        isWait(routine)
+          ? waitLabel(routine, t, formatLocale())
+          : formatRoutineTime(routine.nextRunAt, routine.timezone),
+      ]}
       ongoing={routine.state !== 'paused'}
-      actions={
-        <Button variant="ghost" size="xs" title={t('Open routine')} onClick={open}>
-          {t('Open')}
-        </Button>
-      }
+      onPress={open}
       memoryKey={`routine:${routine.id}`}
     >
       <div className="flex min-w-0 flex-col gap-0.5 text-caption text-muted-foreground">
@@ -2016,7 +2018,7 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
         <span>{t(KIND_TAGS[routineKind(routine)])}</span>
         {routine.destination?.title && (
           <span className="truncate">
-            {t(routine.destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', {
+            {t(routine.destination.kind === 'chat' ? 'Runs in project {0}' : 'Runs in thread {0}', {
               0: routine.destination.title,
             })}
           </span>

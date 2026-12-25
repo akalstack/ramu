@@ -48,7 +48,7 @@ describe('routineDestination', () => {
     })
     const gone = routineDestination(routine, undefined)
     expect(destinationLost(gone)).toBe(true)
-    expect(destinationFlag(gone)).toBe('Chat or thread deleted')
+    expect(destinationFlag(gone)).toBe('Project or thread deleted')
     expect(routineDestination({ targetTaskId: null }, undefined)).toBeNull()
   })
 })

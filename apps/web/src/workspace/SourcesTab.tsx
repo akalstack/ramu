@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { keyFields, type SourceCall, type SourceCallDetail, type SourceGroup } from '@ramu/shared/chat/threadSources'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { Check, ChevronRight, Copy, Plug, Sparkles } from '@/icons'
+import { Check, ChevronRight, Copy, Plug, Plus, Sparkles } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { copyText } from '../ipc'
 import { useHost } from './HostProvider'
@@ -38,6 +38,21 @@ export function SourcesTab({ taskId }: { taskId: string }) {
                 onToggle={() => setFoldChoice(`source:${group.key}`, choice(`source:${group.key}`) === false)}
               />
             ))}
+          </div>
+        )}
+        {groups && (
+          <div className="mt-3 flex justify-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
+              }
+            >
+              <Plus data-icon="inline-start" />
+              {t('Add a source')}
+            </Button>
           </div>
         )}
       </OverlayScrollArea>

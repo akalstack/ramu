@@ -151,7 +151,7 @@ export function TerminalDock({
                   {detail
                     ? `${say('Worktree')} · ${detail}`
                     : kind === 'project'
-                      ? say('Project')
+                      ? say('Repository')
                       : kind === 'worktree'
                         ? say('Worktree')
                         : say('Thread')}
@@ -181,7 +181,7 @@ export function TerminalDock({
           <ChevronDown size={14} color={c.text2} />
         </Pressable>
         {button(Copy, say('Copy from terminal'), onCopy, !hasShell)}
-        {onAddToChat ? button(MessageSquarePlus, say('Add screen to chat'), onAddToChat, !hasShell) : null}
+        {onAddToChat ? button(MessageSquarePlus, say('Add screen to message'), onAddToChat, !hasShell) : null}
       </View>
     )
   // A capsule holding capsule keys and round buttons. One row, keyboard up or down, so the terminal above never changes height when the keyboard comes and goes.

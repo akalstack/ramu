@@ -89,8 +89,8 @@ export function ProjectRoutingSettings({ project, onClose }: { project: MobilePr
           disabled={busy || !owner}
           multiline
           maxLength={280}
-          accessibilityLabel={t('What this project is')}
-          placeholder={t('What this project is')}
+          accessibilityLabel={t('What this repository is')}
+          placeholder={t('What this repository is')}
         />
         {error ? <T tone="bad">{error}</T> : null}
         {!online ? <T tone="text2">{t('Reconnect to use these controls.')}</T> : null}

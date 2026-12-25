@@ -80,7 +80,7 @@ export class WebhookSetup {
 
   async connectGithub(id: string, repoId: string): Promise<Routine> {
     const repo = this.workspace.listRepositories(this.routines.get(id).projectId).find((entry) => entry.id === repoId)
-    if (!repo) throw new Error('That repository is not in the routine’s project')
+    if (!repo) throw new Error('That repository is not in the routine’s repository')
     const config = this.config(id)
     const old = this.routines.githubHook(id)
     if (old) await this.github.remove(repo.root, old).catch(() => {})

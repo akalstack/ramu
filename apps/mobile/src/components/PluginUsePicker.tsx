@@ -84,7 +84,7 @@ export function PluginUsePicker({
           {summary}
         </T>
         <T size={font.caption} tone="text2">
-          {say('All includes logins and projects added later.')}
+          {say('All includes logins and repositories added later.')}
         </T>
       </View>
 
@@ -185,7 +185,7 @@ export function PluginUsePicker({
         <View style={{ gap: space.s }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <SectionLabel>
-              {say('Projects')}{' '}
+              {say('Repositories')}{' '}
               {allProjects === 'all'
                 ? say('All ({count})', { count: projects.length })
                 : say('{0} of {1}', { 0: chosenProjectCount, 1: projects.length })}
@@ -214,11 +214,11 @@ export function PluginUsePicker({
               setQuery(text)
               setLimit(PROJECTS_PAGE)
             }}
-            placeholder={say('Search projects')}
+            placeholder={say('Search repositories')}
           />
           {filteredProjects.length === 0 ? (
             <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
-              {say('No projects match.')}
+              {say('No repositories match.')}
             </T>
           ) : (
             <SheetGroup>

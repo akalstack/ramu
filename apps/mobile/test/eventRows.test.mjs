@@ -87,3 +87,20 @@ test('a message with nothing for the person draws no row and leaves no gap; one 
   const rows = [text('a'), resume, { ...resume, id: 'r2' }, picture, text('b')]
   assert.deepEqual([...closeRows(rows, rows)], ['r', 'r2'])
 })
+
+test('three small lines of different kinds fold into one, and what needs the person never does', () => {
+  const slept = (id) => ({ kind: 'note', id, title: 'The host slept', quiet: true })
+  const failed = { kind: 'note', id: 'f', title: 'Compaction failed', failed: true }
+  const three = [note('a'), slept('s'), goal('g', 'resumed')]
+  const [run] = draw(three)
+  assert.equal(run.kind, 'updates')
+  assert.deepEqual(
+    run.items.map((item) => item.id),
+    ['a', 's', 'g'],
+  )
+  assert.equal(draw(three)[0], run)
+  assert.deepEqual(shape([note('a'), slept('s')]), ['a', 's'])
+  assert.deepEqual(shape([note('a'), slept('s'), failed, goal('g', 'resumed')]), ['a', 's', 'f', 'g'])
+  assert.deepEqual(shape([note('a'), slept('s'), goal('g', 'blocked')]), ['a', 's', 'g'])
+  assert.deepEqual(findInRows([run], 'Thread a')[0].folds, ['updates:a'])
+})

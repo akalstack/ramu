@@ -113,10 +113,10 @@ export function ProjectIconSheet({
     info?.source === 'custom'
       ? say('Using an image you chose.')
       : info?.source === 'detected'
-        ? say('Using {0} from the project.', { 0: info.path ?? '' })
+        ? say('Using {0} from the repository.', { 0: info.path ?? '' })
         : info?.source === 'initials'
-          ? say('Using the project’s initials.')
-          : say('No icon found in the project, so its initials show.')
+          ? say('Using the repository’s initials.')
+          : say('No icon found in the repository, so its initials show.')
 
   return (
     <Sheet open={open} onClose={onClose} title={say('Change icon')}>
@@ -132,7 +132,7 @@ export function ProjectIconSheet({
       {candidates.length ? (
         <View style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.s }}>
           <T size={font.caption} tone="text2" weight="500">
-            {say('Found in the project')}
+            {say('Found in the repository')}
           </T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
             {candidates.map((candidate, index) => {

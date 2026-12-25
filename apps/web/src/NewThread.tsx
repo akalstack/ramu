@@ -349,7 +349,7 @@ export function NewThread({
   const host = useHost()
   const runtime = useHostRuntime()
   const addProject = useAddProject()
-  // The picker's "Add project…": registers the folder and selects it for the thread about to start. It never opens
+  // The picker's 'Add repository…': registers the folder and selects it for the thread about to start. It never opens
   // the project or turns an existing chat into a thread.
   const pickerAdd = useAddProject(undefined, {
     onAdded: (id) => {
@@ -688,7 +688,7 @@ export function NewThread({
   ) => {
     const places = parts.map((part) => {
       const place = targetOf(part.projectId)
-      if (!place) throw new Error(t('That project is no longer available. Choose a project.'))
+      if (!place) throw new Error(t('That repository is no longer available. Choose a repository.'))
       return place
     })
     const started: { hostId: string; taskId: string }[] = []
@@ -718,7 +718,7 @@ export function NewThread({
   const creationRequest = useRef<{ fingerprint: string; id: string } | null>(null)
   const send = async (context: FileContext[] = [], picked?: string, loaded = false): Promise<void> => {
     if (sending.current) throw new Error(t('A message is already being sent.'))
-    if (needsRepository) throw new Error(t('Add a repository to this project first'))
+    if (needsRepository) throw new Error(t('This folder has no repository yet. Add one first.'))
     const messageTitle =
       title ||
       (context[0] ? titleFrom(t('Discuss {0}', { '0': context[0].path.split(/[\\/]/).pop() ?? context[0].path })) : '')
@@ -747,7 +747,7 @@ export function NewThread({
       throw new Error(t('Saved workspace is unavailable. Choose another workspace.'))
     }
     if (!general && !options.data) {
-      if (loaded) throw new Error(t('Could not load where this project works.'))
+      if (loaded) throw new Error(t('Could not load where this repository works.'))
       // Sent before the project's settings arrived, or after they failed to: the message waits for them and then goes
       // out as they say, rather than asking the person to press Send again.
       sending.current = true
@@ -777,7 +777,7 @@ export function NewThread({
       text: prompt.trim(),
       attachments,
       sentAt: Date.now(),
-      status: auto && !picked ? t('Choosing a project…') : t('Starting the agent…'),
+      status: auto && !picked ? t('Choosing a repository…') : t('Starting the agent…'),
       settings: agentDraft.settings,
     }
     setPending(opening)
@@ -810,7 +810,7 @@ export function NewThread({
             localHost: currentHostName,
           })
           if (revision !== routeRevision.current)
-            throw new Error(t('The message changed while choosing a project. Send again.'))
+            throw new Error(t('The message changed while choosing a repository. Send again.'))
           if (outcome.kind === 'resolved' && otherHosts.targets.has(outcome.projectId)) {
             await startElsewhere(outcome.projectId, routed, sendSettings)
             return
@@ -831,8 +831,8 @@ export function NewThread({
             destination = NO_PROJECT
             setRouteNote(
               outcome.name
-                ? t('Starting with no project; the agent makes one if the work needs it')
-                : t('Starting with no project, since it needs none'),
+                ? t('Starting with no repository; the agent makes one if the work needs it')
+                : t('Starting with no repository, since it needs none'),
             )
           } else if (outcome.kind === 'resolved') {
             destination = outcome.projectId
@@ -854,8 +854,8 @@ export function NewThread({
             setChoices(ws.projects.filter((p) => p.id !== NO_PROJECT).map((p) => ({ projectId: p.id, reason: '' })))
             setError(
               outcome.reason === 'no-projects'
-                ? t('Add a project first.')
-                : t('Could not choose a project automatically. Choose one to continue.'),
+                ? t('Add a repository first.')
+                : t('Could not choose a repository automatically. Choose one to continue.'),
             )
             return
           }
@@ -871,8 +871,9 @@ export function NewThread({
           }
         } else {
           if (!destination || !ws.projects.some((p) => p.id === destination))
-            throw new Error(t('That project is no longer available. Choose a project.'))
-          if (!(ws.repos[destination] ?? []).length) throw new Error(t('Add a repository to this project first'))
+            throw new Error(t('That repository is no longer available. Choose a repository.'))
+          if (!(ws.repos[destination] ?? []).length)
+            throw new Error(t('This folder has no repository yet. Add one first.'))
           // The destination's repository model defaults apply as if the project had been picked by hand.
           const destinationDefaults = agentDraft.choice.selection
             ? undefined
@@ -1006,8 +1007,8 @@ export function NewThread({
     id === null
       ? t('Choose for me')
       : id === NO_PROJECT
-        ? t('No project')
-        : (ws.projects.find((p) => p.id === id)?.name ?? t('No project'))
+        ? t('No repository')
+        : (ws.projects.find((p) => p.id === id)?.name ?? t('No repository'))
   /** A waiting thread taken back: its first message returns to this box, on the project it was to start in. */
   const editQueued = (item: PendingThread) => {
     const destination = item.projectId ?? AUTO_PROJECT
@@ -1026,13 +1027,13 @@ export function NewThread({
     ...ws.projects.map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} size={16} /> })),
     {
       value: ADD_PROJECT,
-      label: t('Add project…'),
+      label: t('Add repository…'),
       icon: <Plus size={16} />,
       title: t('Use a folder or repository that already exists on this host'),
       disabled: pickerAdd.busy,
     },
     // Work outside every project is the rare case, so it comes last.
-    { value: NO_PROJECT, label: t('No project') },
+    { value: NO_PROJECT, label: t('No repository') },
   ]
   const choiceLabels = routingLabels([
     ...ws.projects.map((p) => ({ id: p.id, name: p.name, host: currentHostName })),
@@ -1135,7 +1136,8 @@ export function NewThread({
                 t('What needs doing?')
               ) : (
                 <>
-                  {t('What needs doing in')} <span className="start-project">{project?.name ?? t('a project')}</span>?
+                  {t('What needs doing in')} <span className="start-project">{project?.name ?? t('a repository')}</span>
+                  ?
                 </>
               )}
             </h1>
@@ -1221,7 +1223,7 @@ export function NewThread({
                       onSelect: () => void options.refetch(),
                     }}
                   >
-                    {t('Could not load where this project works.')}
+                    {t('Could not load where this repository works.')}
                   </StartNotice>
                 )}
                 {!pending && busyNote && (
@@ -1272,13 +1274,13 @@ export function NewThread({
                 {!pending && limitSwitch && <StartNotice tone="warn">{limitSwitch}</StartNotice>}
                 {!pending && routeNote && <StartNotice>{routeNote}</StartNotice>}
                 {choices && (
-                  <div className="flex flex-col gap-2 px-2 py-1" role="group" aria-label={t('Choose a project')}>
+                  <div className="flex flex-col gap-2 px-2 py-1" role="group" aria-label={t('Choose a repository')}>
                     <p className="m-0 text-caption leading-[1.45] text-muted-foreground">
                       {choices.length === 1 || choices.some((c) => c.reason)
-                        ? t('More than one project could fit. Choose where to start.')
+                        ? t('More than one repository could fit. Choose where to start.')
                         : suggestNew
                           ? t('This looks like something new. Choose where to start.')
-                          : t('No project matched. Choose where to start.')}
+                          : t('No repository matched. Choose where to start.')}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {!choices.some((choice) => choice.reason) && (
@@ -1286,10 +1288,10 @@ export function NewThread({
                           variant="secondary"
                           size="xs"
                           disabled={busy}
-                          title={t('Something new that needs no project yet')}
+                          title={t('Something new that needs no repository yet')}
                           onClick={() => void send([], NO_PROJECT).catch((e) => setError(errorText(e)))}
                         >
-                          {t('No project')}
+                          {t('No repository')}
                           {suggestNew ? <span className="text-muted-foreground"> · {t('Suggested')}</span> : null}
                         </Button>
                       )}
@@ -1306,7 +1308,7 @@ export function NewThread({
                             title={t('Talk it through with Ramu first; it can start the threads')}
                             onClick={askInChat}
                           >
-                            {t('Ask in a chat')}
+                            {t('Ask in a project')}
                           </Button>
                         )}
                       {choices.map((choice) => (
@@ -1371,8 +1373,8 @@ export function NewThread({
                   extra={sshItems}
                 />
                 <Combobox
-                  label={t('Project')}
-                  searchPlaceholder={t('Search projects…')}
+                  label={t('Repository')}
+                  searchPlaceholder={t('Search repositories…')}
                   value={auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
                   // A chosen project shows its own icon; Auto and No project the folder.
                   icon={!auto && project ? undefined : <FolderClosed size={13} />}
@@ -1519,7 +1521,7 @@ export function NewThread({
               pending
                 ? t('Reply to the agent')
                 : needsRepository
-                  ? t('Add a repository to this project first')
+                  ? t('This folder has no repository yet. Add one first.')
                   : queues
                     ? t('Message · starts when {0} is back', { '0': currentHostName })
                     : t('Message the agent')

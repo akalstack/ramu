@@ -225,7 +225,7 @@ export function WebhookSetup({ computer, routine }: { computer: string; routine:
                 : repos.length
                   ? say('Ramu can create the webhook on GitHub for you.')
                   : say(
-                      'Add the address and secret to the repository’s webhooks on GitHub, or add a GitHub repository to this project.',
+                      'Add the address and secret to the repository’s webhooks on GitHub, or choose a repository on GitHub.',
                     )}
             </T>
             {repos.length > 1 ? (

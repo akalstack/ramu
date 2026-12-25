@@ -43,7 +43,8 @@ it('lists every host with the one on screen chosen, and greys out those that can
     createElement(RunOnMenu, {
       className: '',
       onPick: (computer) => picked.push(computer.id),
-      unavailable: (computer) => (computer.id === 'server' ? 'Chats off' : computer.id === 'away' ? 'Offline' : null),
+      unavailable: (computer) =>
+        computer.id === 'server' ? 'Projects off' : computer.id === 'away' ? 'Offline' : null,
     }),
   )
   const hosts = state.items.map((item) => ('label' in item ? item : null)!)
@@ -52,7 +53,7 @@ it('lists every host with the one on screen chosen, and greys out those that can
     ['server', false, true],
     ['away', false, true],
   ])
-  expect(text(hosts[1]!.label)).toContain('Chats off')
+  expect(text(hosts[1]!.label)).toContain('Projects off')
   expect(text(hosts[2]!.label)).toContain('Offline')
   hosts[0]!.onSelect?.()
   expect(picked).toEqual(['here'])

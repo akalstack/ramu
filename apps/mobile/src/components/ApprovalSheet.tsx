@@ -158,8 +158,8 @@ export function ApprovalSheet({
           kind="ghost"
           title={
             item
-              ? say(isConversation(chat) ? 'Open chat to reply instead' : 'Open thread to reply instead')
-              : say(isConversation(chat) ? 'Open chat' : 'Open thread')
+              ? say(isConversation(chat) ? 'Open project to reply instead' : 'Open thread to reply instead')
+              : say(isConversation(chat) ? 'Open project' : 'Open thread')
           }
           onPress={openThread}
         />

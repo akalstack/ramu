@@ -70,7 +70,7 @@ export function IdentityMismatchDialog() {
       }
     >
       {t(
-        '{action} would use an account of {actual} ({actualEmail}), but this project is {expected} ({expectedEmail}).',
+        '{action} would use an account of {actual} ({actualEmail}), but this repository is {expected} ({expectedEmail}).',
         {
           action: t(mismatch.action),
           actual: mismatch.actual.name,

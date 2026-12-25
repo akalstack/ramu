@@ -61,7 +61,10 @@ export default function ChatThreadsScreen() {
     void latest()
       .invoke(host, paused ? 'chats.resume' : 'chats.pause', id.slice(host.length + 1))
       .catch((error: unknown) =>
-        Alert.alert(say(paused ? 'Resume chat' : 'Pause chat'), error instanceof Error ? error.message : String(error)),
+        Alert.alert(
+          say(paused ? 'Resume project' : 'Pause project'),
+          error instanceof Error ? error.message : String(error),
+        ),
       )
       .finally(() => setChanging(false))
   }
@@ -95,7 +98,7 @@ export default function ChatThreadsScreen() {
           pausable ? (
             <HeaderButton
               icon={paused ? Play : CirclePause}
-              label={say(paused ? 'Resume chat' : 'Pause chat')}
+              label={say(paused ? 'Resume project' : 'Pause project')}
               disabled={changing}
               onPress={togglePause}
             />

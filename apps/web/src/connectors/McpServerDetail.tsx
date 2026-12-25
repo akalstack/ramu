@@ -414,7 +414,7 @@ export function McpServerDetail({
             ? { placeLocked: connectorOwns(entry.connector.name) }
             : several
               ? {
-                  placeLocked: t('Used in {0} projects. Change them with Edit.', {
+                  placeLocked: t('Used in {0} repositories. Change them with Edit.', {
                     0: connection.scope.projectIds.length,
                   }),
                 }

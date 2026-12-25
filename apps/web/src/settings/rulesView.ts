@@ -39,8 +39,6 @@ export function activationLabel(activation: RuleActivation): string {
 /** Where Claude Code's copy of a path rule is written, for the editor before and after saving. */
 export function claudeCopyNote(projectId: string | null): string {
   return projectId
-    ? t(
-        "Claude Code's copy is written to .claude/rules in each of this project's repositories, where it can be committed and shared.",
-      )
+    ? t("Claude Code's copy is written to .claude/rules in each repository, where it can be committed and shared.")
     : t("Claude Code's copy is written to the rules folder in your Claude config home.")
 }

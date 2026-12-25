@@ -55,6 +55,7 @@ export function EventRow({
   fresh = false,
   news,
   reports,
+  later,
   assistantActions = false,
   outcomes,
   resolutions,
@@ -88,6 +89,8 @@ export function EventRow({
   news?: ThreadNews
   /** The reports of this message still to draw here, when a started row above shows the others. */
   reports?: readonly ThreadReportOrigin[]
+  /** The threads named here whose card is further up. */
+  later?: ReadonlySet<string>
   assistantActions?: boolean
   outcomes: Map<string, string>
   resolutions?: ReadonlyMap<string, RequestResolution>
@@ -188,6 +191,7 @@ export function EventRow({
         <ThreadsStartedCard
           threads={e.threads}
           news={news}
+          later={later}
           here={taskId}
           {...(e.request ? { request: e.request } : {})}
         />
@@ -252,6 +256,8 @@ export function EventRow({
         <UserEntry
           event={e}
           reports={reports}
+          news={news}
+          later={later}
           taskId={taskId}
           latest={latest}
           askedQuestions={askedQuestions}

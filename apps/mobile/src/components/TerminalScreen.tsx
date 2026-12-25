@@ -613,7 +613,7 @@ export function TerminalScreen({
           return (
             <SheetGroup
               key={kind}
-              title={say(kind === 'project' ? 'Projects' : kind === 'worktree' ? 'Worktrees' : 'Threads')}
+              title={say(kind === 'project' ? 'Repositories' : kind === 'worktree' ? 'Worktrees' : 'Threads')}
             >
               {group.map((target) => (
                 <SheetOption
@@ -685,7 +685,7 @@ export function terminalTargets(store: ReturnType<typeof useStore>, computerId: 
             ctx,
             kind: 'chat',
             title: chat.title,
-            subtitle: say('Thread without a project'),
+            subtitle: say('Thread without a repository'),
             project: false,
           }
         : {

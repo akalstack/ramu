@@ -109,7 +109,7 @@ export class IdentityService {
   /** Removes an identity; its pinned projects and accounts move to `moveTo` (or become shared). */
   remove(id: string, moveTo: string | null) {
     const settings = this.settings()
-    if (moveTo === id) throw new Error('Choose another identity for its projects.')
+    if (moveTo === id) throw new Error('Choose another identity for its repositories.')
     const identities = settings.identities.filter((identity) => identity.id !== id)
     const pins = Object.fromEntries(
       Object.entries(settings.pins).flatMap(([project, identity]) =>
@@ -335,7 +335,7 @@ export class IdentityService {
     }
     if (mismatch)
       throw new IdentityMismatchError(
-        `${action} would act as ${mismatch.actual.name}, but this project is ${mismatch.expected.name}. Use ${mismatch.expected.name}, or continue as ${mismatch.actual.name} from the card.`,
+        `${action} would act as ${mismatch.actual.name}, but this repository is ${mismatch.expected.name}. Use ${mismatch.expected.name}, or continue as ${mismatch.actual.name} from the card.`,
         mismatch.expected,
         mismatch.actual,
       )

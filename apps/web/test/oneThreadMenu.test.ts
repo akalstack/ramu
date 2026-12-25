@@ -192,7 +192,7 @@ it('orders a thread’s menu by use, with Copy and Continue folded once they hol
     'Schedule a message…',
     '# Reports to Water the beds',
     'Stop reporting back',
-    ['Follow in chat…', expect.anything()],
+    ['Follow in project…', expect.anything()],
     'Report a problem…',
     '—',
     'Mark done',

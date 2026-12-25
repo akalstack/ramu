@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/docs.astro
 title: Getting started
-description: Install Ramu on macOS, Windows or Linux, connect a coding agent and start your first chat.
+description: Install Ramu on macOS, Windows or Linux, connect a coding agent and start your first project.
 ---
 
 # Getting started
@@ -21,13 +21,13 @@ The desktop app updates itself, and **Settings → About** shows the version and
 A new install opens **Getting started**, three steps that each can be skipped:
 
 1. **Connect a provider** finds the agent tools you have installed and picks the default agent for new threads.
-2. **Add projects** lists the Git repositories you worked in lately; you can also open a folder or clone one.
-3. **Start your first chat**, where you talk and plan. It needs no project. A thread does work in one project and reports back to the chat; with a project added, you can start a thread here instead.
+2. **Add repositories** lists the Git repositories you worked in lately; you can also open a folder or clone one.
+3. **Start your first project**, where you talk and plan. It needs no repository. A thread does work in one repository and reports back to the project; with a repository added, you can start a thread here instead.
 
 New threads start in **Full access**, which runs commands without asking. Change that in **Settings → Permissions**. To use Ramu from your phone, see [Phone](/docs/phone).
 
 ## 3. Start a thread
 
-**New thread** (⌘N), then say what you want. **Choose for me** picks the project from your message. Or say it in a **chat** and Ramu starts the threads for you. To build something new, just ask: the agent makes the project when it needs one. Continue with [Threads](/docs/threads).
+**New thread** (⌘N), then say what you want. **Choose for me** picks the repository from your message. Or say it in a **project** and Ramu starts the threads for you. To build something new, just ask: the agent makes the repository when it needs one. Continue with [Threads](/docs/threads).
 
 Full guides: [Install and update](https://github.com/akalstack/ramu/blob/main/docs/guide/install.md), [Providers](https://github.com/akalstack/ramu/blob/main/docs/guide/providers.md).

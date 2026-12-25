@@ -195,13 +195,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => !showAccountNames(),
     },
     ...(shell.addProject
-      ? [{ id: 'project.add', title: t('Add project…'), category: t('Project'), run: shell.addProject }]
+      ? [{ id: 'project.add', title: t('Add repository…'), category: t('Repository'), run: shell.addProject }]
       : []),
     {
       // Every host's projects, to rename, reorder, set up or remove them.
       id: 'project.manage',
-      title: t('Manage projects'),
-      category: t('Project'),
+      title: t('Manage repositories'),
+      category: t('Repository'),
       run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'projects' } })),
     },
     {
@@ -217,8 +217,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     {
       // A chat with Ramu inside the app, under Chats; offered only where a host keeps chats on.
       id: 'chats.new',
-      title: t('New chat'),
-      category: t('Chats'),
+      title: t('New project'),
+      category: t('Projects'),
       keys: NEW_CHAT_KEYS,
       // Its screen opens empty; the chat is made once its first message is sent.
       run: () => shell.newChat?.(),
@@ -226,7 +226,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'chat.new',
-      title: t('New thread in this project'),
+      title: t('New thread in this repository'),
       category: t('Thread'),
       keys: 'ctrl+mod+i',
       run: () => taskId && ws.newTask(ws.projectOf(taskId)?.id),
@@ -648,7 +648,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.search',
-      title: t('Search in project'),
+      title: t('Search in repository'),
       category: t('View'),
       keys: 'mod+shift+f',
       run: () => inFront(shell.showSearch),

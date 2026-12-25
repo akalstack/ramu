@@ -302,7 +302,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
       const id = `${row.hostId}\n${row.task.projectId}`
       const project = projects.find((entry) => entry.id === row.task.projectId)?.name
       const host = row.hostId === primaryHostId ? null : computers.find((entry) => entry.id === row.hostId)?.name
-      const label = [project ?? t('Chats'), host && shortHostName(host)].filter(Boolean).join(' · ')
+      const label = [project ?? t('Projects'), host && shortHostName(host)].filter(Boolean).join(' · ')
       const group = byGroup.get(id) ?? { id, label, rows: [] }
       group.rows.push(row)
       byGroup.set(id, group)
@@ -457,7 +457,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
 
   const title =
     target.kind === 'chat'
-      ? t('Change model for this chat and its threads')
+      ? t('Change model for this project and its threads')
       : t('Change model for {0} selected items', { 0: selection?.items.length ?? 0 })
   const titleByKey = new Map(rows.map((row) => [row.key, row.task.title]))
   const unchangedResults = results?.filter((entry) => entry.reason === 'unchanged').length ?? 0
@@ -523,8 +523,8 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
                   if (picked) setScope(picked)
                 }}
               >
-                <SegmentedItem value="chat-and-threads">{t('This chat and its threads')}</SegmentedItem>
-                <SegmentedItem value="chat-only">{t('This chat only')}</SegmentedItem>
+                <SegmentedItem value="chat-and-threads">{t('This project and its threads')}</SegmentedItem>
+                <SegmentedItem value="chat-only">{t('This project only')}</SegmentedItem>
               </SegmentedControl>
             )}
 

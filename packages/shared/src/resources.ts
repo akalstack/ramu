@@ -680,7 +680,7 @@ export function resourceThreadName(
   thread: Pick<ThreadResources, 'taskId' | 'items'>,
 ): { text: string; copy: boolean } {
   if (title) return { text: title, copy: false }
-  if (isWorkspaceContext(thread.taskId)) return { text: 'Project terminal', copy: true }
+  if (isWorkspaceContext(thread.taskId)) return { text: 'Repository terminal', copy: true }
   const leftover = leftoverLabel(thread)
   return leftover ? { text: leftover, copy: false } : { text: 'Untitled thread', copy: true }
 }

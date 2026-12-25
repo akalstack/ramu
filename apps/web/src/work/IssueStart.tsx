@@ -73,7 +73,7 @@ export function IssueRowStart({
 }) {
   useLanguage()
   const { home, start, busy } = useStartFromIssue(row, source)
-  const label = !online ? t('Offline') : home ? t('Start thread') : t('This host has no project to start it in')
+  const label = !online ? t('Offline') : home ? t('Start thread') : t('This host has no repository to start it in')
   return (
     <Button
       variant="ghost"
@@ -205,16 +205,18 @@ export function IssueStart({
       ? [
           {
             key: 'clone',
-            label: t('Clone {0} as a project', { '0': repository }),
+            label: t('Clone {0} to this host', { '0': repository }),
             onSelect: () => void addProject.cloneProject(repository),
           },
         ]
       : []),
-    ...(!home && !repository ? [{ key: 'add', label: t('Add project…'), onSelect: () => void addProject.add() }] : []),
+    ...(!home && !repository
+      ? [{ key: 'add', label: t('Add repository…'), onSelect: () => void addProject.add() }]
+      : []),
     ...(online && others.length
       ? [
           { key: 'sep-projects', separator: true as const },
-          { key: 'heading-projects', heading: t('Other projects') },
+          { key: 'heading-projects', heading: t('Other repositories') },
           ...others.map((entry) => ({
             key: entry.id,
             label: t('Start thread in {0}', { '0': entry.name }),
@@ -233,7 +235,7 @@ export function IssueStart({
     ? t('Offline')
     : home
       ? t('Starts it in {0} on {1}', { '0': home.name, '1': hostName })
-      : t('This host has no project to start it in')
+      : t('This host has no repository to start it in')
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -280,11 +282,11 @@ export function IssueStart({
           <Button
             variant="secondary"
             disabled={addProject.busy}
-            title={t('Clone it into a folder on the host and add it as a project')}
+            title={t('Clone it into a folder on the host and add it to Ramu')}
             onClick={() => void addProject.cloneProject(repository)}
           >
             <FolderDown size={14} aria-hidden />
-            {t('Clone {0} as a project', { '0': repository })}
+            {t('Clone {0} to this host', { '0': repository })}
           </Button>
         )}
       </div>

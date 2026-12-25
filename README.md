@@ -6,7 +6,7 @@
 
 <h3 align="center">Tell Ramu. Your agents take it from there.</h3>
 
-<p align="center">Say what you want and threads run in parallel across your projects, on Claude Code, Codex and your other coding agents, on your own computers. Free and open source, on accounts you own.</p>
+<p align="center">Say what you want and threads run in parallel across your repositories, on Claude Code, Codex and your other coding agents, on your own computers. Free and open source, on accounts you own.</p>
 
 <p align="center">
   <a href="https://github.com/akalstack/ramu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-8b5cf6" alt="License: MIT" /></a>
@@ -23,12 +23,12 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme.png" alt="Ramu's desktop app. One chat message about a small shop started three threads: two are finished with passing checks, one is working." width="900" />
+  <img src="assets/readme.png" alt="Ramu's desktop app. One message about a small shop started three threads: two are finished with passing checks, one is working." width="900" />
 </p>
 
 Ramu runs **Claude Code, Codex, OpenCode, Grok Build and Antigravity** on the plans you already pay for.
 
-- **One chat, many agents.** Say what you want in a chat. Ramu starts a thread for each job, in the right project and on its own branch; they run side by side and report back. [Chats →](docs/guide/channels.md)
+- **One conversation, many agents.** Say what you want in a project. Ramu starts a thread for each job, in the right repository and on its own branch; they run side by side and report back. [Projects →](docs/guide/channels.md)
 - **Limits don't stop you.** Rank your fallbacks. When one plan runs out, another picks up with the context, and hands the thread back when your first choice has room. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback)
 - **Pull requests looked after.** A thread opens the pull request when you ask, fixes failing checks until they are green and drafts replies to review comments for you to send, each with its own switch. You decide when to merge. [Pull request watch →](docs/guide/git-hosting.md#the-pull-request-watch)
 - **From your phone or chat apps.** Answer, review and approve in the iPhone or Android app. From Telegram, Discord, Slack or WhatsApp, ask for work, answer questions and hear what needs you. [Mobile →](apps/mobile/README.md) · [Channels →](docs/guide/channels.md)
@@ -57,8 +57,8 @@ The install script picks what suits your system (Homebrew, APT, DNF, the AUR or 
 ## Get started
 
 1. Open Ramu. **Getting started** finds the coding agents on your computer and signs you in to one: Claude Code, Codex, OpenCode, Grok Build or Antigravity.
-2. Add a project, or skip it and let an agent create one.
-3. Start a chat and say what you want.
+2. Add a repository, or skip it and let an agent create one.
+3. Start a project and say what you want.
 
 New threads start in **Full access**, which runs commands without asking. Change it in **Settings → Permissions**, and read [what Ramu can reach](docs/security-model.md).
 
@@ -67,7 +67,7 @@ To add your phone, open the hosts list at the foot of the sidebar, choose **Conn
 ## Read more
 
 - [Getting started](docs/guide/getting-started.md), step by step
-- [Chats, threads and Needs you](docs/guide/needs-you.md)
+- [Projects, threads and Needs you](docs/guide/needs-you.md)
 - [The phone app](apps/mobile/README.md)
 - [Models, fallback and access](docs/guide/working-with-agents.md)
 - [Run agents on another computer or a server](docs/guide/remote-hosts.md)

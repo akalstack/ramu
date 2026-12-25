@@ -144,7 +144,7 @@ export async function confirmChatDeletion(
         done?.()
       } catch (error) {
         Alert.alert(
-          byNoun(noun, t('Could not update chat'), t('Could not update thread')),
+          byNoun(noun, t('Could not update project'), t('Could not update thread')),
           t(error instanceof Error ? error.message : String(error)),
         )
       }
@@ -157,7 +157,7 @@ export async function confirmChatDeletion(
         ? t('This removes the thread from the host. Choose whether to keep its worktree. Branches are kept.')
         : byNoun(
             noun,
-            t('This removes the chat from the host.'),
+            t('This removes the project from the host.'),
             t('This removes the thread from the host. Files in the checkout stay.'),
           ),
       ...commands.map(
@@ -169,7 +169,7 @@ export async function confirmChatDeletion(
             byNoun(
               noun,
               t(
-                'Background commands must stop before the chat is deleted. If one keeps running, the chat stays so you can inspect or force stop it.',
+                'Background commands must stop before the project is deleted. If one keeps running, the project stays so you can inspect or force stop it.',
               ),
               t(
                 'Background commands must stop before the thread is deleted. If one keeps running, the thread stays so you can inspect or force stop it.',
@@ -186,15 +186,15 @@ export async function confirmChatDeletion(
         : []),
     ].join('\n\n')
     presented?.()
-    Alert.alert(byNoun(noun, t('Delete chat?'), t('Delete thread?')), message, [
+    Alert.alert(byNoun(noun, t('Delete project?'), t('Delete thread?')), message, [
       { text: t('Cancel'), style: 'cancel' },
       {
         text: live
           ? unknown
-            ? byNoun(noun, t('Stop known commands and delete chat'), t('Stop known commands and delete thread'))
-            : byNoun(noun, t('Stop commands and delete chat'), t('Stop commands and delete thread'))
+            ? byNoun(noun, t('Stop known commands and delete project'), t('Stop known commands and delete thread'))
+            : byNoun(noun, t('Stop commands and delete project'), t('Stop commands and delete thread'))
           : unknown
-            ? byNoun(noun, t('Delete chat and forget records'), t('Delete thread and forget records'))
+            ? byNoun(noun, t('Delete project and forget records'), t('Delete thread and forget records'))
             : t('Delete'),
         style: 'destructive',
         onPress: () => {
@@ -216,7 +216,7 @@ export async function confirmChatDeletion(
   } catch (error) {
     if (isCurrent())
       Alert.alert(
-        byNoun(threadNoun(chat), t('Could not update chat'), t('Could not update thread')),
+        byNoun(threadNoun(chat), t('Could not update project'), t('Could not update thread')),
         error instanceof Error ? error.message : String(error),
       )
   }
@@ -613,7 +613,7 @@ export function ChatActionsSheet({
     latest().computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
   const say = (text: string, values?: TranslationValues) => translate(language, text, values)
   const noun = threadNoun(chat)
-  const couldNotUpdate = () => byNoun(noun, say('Could not update chat'), say('Could not update thread'))
+  const couldNotUpdate = () => byNoun(noun, say('Could not update project'), say('Could not update thread'))
   const run = async (fn: () => Promise<unknown>) => {
     if (hostAway(latest(), chat) || !writable()) return
     onClose()
@@ -753,8 +753,8 @@ export function ChatActionsSheet({
         {renaming ? (
           <NameForm
             current={chat.title}
-            label={byNoun(noun, say('Chat title'), say('Thread title'))}
-            placeholder={byNoun(noun, say('Chat title'), say('Thread title'))}
+            label={byNoun(noun, say('Project title'), say('Thread title'))}
+            placeholder={byNoun(noun, say('Project title'), say('Thread title'))}
             disabled={viewOnly || !online}
             note={titleSourceNote(chat.titleSource) ? say(titleSourceNote(chat.titleSource)!) : null}
             {...(chat.settings && !pendingName ? { suggest: suggestName } : {})}
@@ -857,7 +857,7 @@ export function ProjectActionsSheet({
       await store.refresh(project.computerId)
     } catch (error) {
       Alert.alert(
-        translate(store.language, 'Could not update project'),
+        translate(store.language, 'Could not update repository'),
         error instanceof Error ? error.message : String(error),
       )
     }
@@ -917,7 +917,7 @@ export function ProjectActionsSheet({
             key: `identity:${entry.id}`,
             group: 'edit' as const,
             icon: UsersRound,
-            label: translate(store.language, 'Use {name} for this project', { name: entry.name }),
+            label: translate(store.language, 'Use {name} for this repository', { name: entry.name }),
             onPress: () => {
               if (!writable()) return
               onClose()
@@ -974,7 +974,7 @@ export function ProjectActionsSheet({
       key: 'settings',
       group: 'setup',
       icon: SlidersHorizontal,
-      label: say('Project settings'),
+      label: say('Repository settings'),
       viewer: true,
       onPress: () => later(() => router.push(projectSettingsHref(project)), false),
     },
@@ -1015,7 +1015,7 @@ export function ProjectActionsSheet({
       key: 'remove',
       group: 'danger',
       icon: Trash2,
-      label: say('Remove project…'),
+      label: say('Remove repository…'),
       danger: true,
       onPress: () => {
         if (!writable()) return
@@ -1052,13 +1052,13 @@ export function ProjectActionsSheet({
       />
     )
   return (
-    <Sheet open={open} onClose={onClose} title={renaming ? say('Rename project') : project.name}>
+    <Sheet open={open} onClose={onClose} title={renaming ? say('Rename repository') : project.name}>
       {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
       {renaming ? (
         <NameForm
           current={project.name}
-          label={say('Project name')}
-          placeholder={say('Project name')}
+          label={say('Repository name')}
+          placeholder={say('Repository name')}
           disabled={viewOnly || !store.isOnline(project.computerId)}
           onSave={async (next) => {
             if (!writable()) throw new Error(say('Host is offline'))

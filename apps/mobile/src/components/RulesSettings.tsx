@@ -99,7 +99,7 @@ export function RulesSettings({ hostId }: { hostId: string }) {
                   ? (store.projects.find(
                       (project) => project.computerId === hostId && project.id === `${hostId}:${rule.projectId}`,
                     )?.name ?? rule.projectId)
-                  : t('All projects'),
+                  : t('All repositories'),
                 rule.providers.length ? rule.providers.map(providerName).join(', ') : t('All providers'),
                 t(rule.enabled ? ACTIVATION_LABELS[rule.activation] : 'Disabled'),
                 ...(rule.activation === 'paths' ? [rule.paths.join(', ')] : []),
@@ -232,11 +232,11 @@ export function RuleEditor({
           placeholder={t('Rule text')}
           style={{ minHeight: 160 }}
         />
-        <T weight="600">{t('Project scope')}</T>
+        <T weight="600">{t('Repository scope')}</T>
         {!scopeChosen ? <T tone="text2">{t('Choose where this rule applies before saving.')}</T> : null}
         <Button
           kind={scopeChosen && draft.projectId === null ? 'secondary' : 'ghost'}
-          title={t('All projects and no-project threads on this host')}
+          title={t('All repositories and threads without one on this host')}
           disabled={disabled}
           onPress={() => {
             setScopeChosen(true)

@@ -99,7 +99,7 @@ function draw(
     restored: state === 'restored',
     helpersWorking: false,
     latestAssistant: model.latestAssistant,
-    reports: { rows: new Map(), left: new Map(), asked: new Set() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
     hasSourceSeq: false,
     eventSequences: new Map(events.map((event, index) => [event, index + 1])),
     onBackground: undefined,

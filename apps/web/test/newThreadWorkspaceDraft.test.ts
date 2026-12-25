@@ -383,9 +383,9 @@ it('expires a generated snapshot with changed request inputs and preserves inval
 })
 
 it('revalidates model defaults before allocating a thread and preserves the draft when they need review', async () => {
-  state.modelFailure = 'Project model defaults changed. Review the model before sending.'
+  state.modelFailure = 'Repository model defaults changed. Review the model before sending.'
   render()
-  await expect(state.composer!.onSubmit([])).rejects.toThrow('Project model defaults changed')
+  await expect(state.composer!.onSubmit([])).rejects.toThrow('Repository model defaults changed')
   expect(state.calls).toEqual([])
   expect(state.consumed).toBe(0)
   expect(state.modelConsumed).toBe(0)

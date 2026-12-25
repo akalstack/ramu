@@ -257,7 +257,7 @@ export function AsidePanel({
                 disabled={readOnly}
                 title={
                   chat
-                    ? translate('Adds this question and answer to your message in the chat. Nothing is sent.')
+                    ? translate('Adds this question and answer to your message in the conversation. Nothing is sent.')
                     : translate('Adds this question and answer to your message in the thread. Nothing is sent.')
                 }
                 onClick={() => onQuote(asideExchange(messages[index - 1]?.text ?? '', message.text))}
@@ -277,7 +277,7 @@ export function AsidePanel({
       render: () => (
         <p className="muted text-muted-foreground small text-caption">
           {chat
-            ? translate('Ask without interrupting the chat. Replies stay in this aside.')
+            ? translate('Ask without interrupting the conversation. Replies stay in this aside.')
             : translate('Ask without interrupting the thread. Replies stay in this aside.')}
         </p>
       ),
@@ -291,7 +291,7 @@ export function AsidePanel({
             {open.from === 'user'
               ? translate('You wrote')
               : chat
-                ? translate('From the chat')
+                ? translate('From the conversation')
                 : translate('From the thread')}
           </span>
           {passage}
@@ -326,10 +326,10 @@ export function AsidePanel({
             size="icon-xs"
             className={ICON_BUTTON_CLASS}
             disabled={readOnly}
-            aria-label={chat ? translate('Continue in a new chat') : translate('Continue in a new thread')}
+            aria-label={chat ? translate('Continue in a new project') : translate('Continue in a new thread')}
             title={
               chat
-                ? translate('Continue in a new chat. The aside stays here, and nothing is sent until you send it.')
+                ? translate('Continue in a new project. The aside stays here, and nothing is sent until you send it.')
                 : translate('Continue in a new thread. The aside stays here, and nothing is sent until you send it.')
             }
             onClick={() => onPromote(carried)}

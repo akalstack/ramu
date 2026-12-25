@@ -22,7 +22,7 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
         <SettingsLabel
           title={t('Default workspace for new threads')}
           help={t(
-            'Current checkout: threads work in the project’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
+            'Current checkout: threads work in the repository’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
           )}
         />
         <Dropdown

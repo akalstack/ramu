@@ -119,7 +119,7 @@ it('merges through the service without following a deployment, and sends conflic
 
   list.mockResolvedValue({ availability: 'ready', viewer: 'me', pullRequests: [pr({ mergeable: 'conflicts' })] })
   await expect(methods['forge.updateBranch']!.run('project:', 'outside:friend/site', URL_HERE)).rejects.toThrow(
-    'Clone this repository as a project',
+    'Clone this repository to',
   )
 })
 

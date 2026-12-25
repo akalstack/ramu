@@ -20,6 +20,7 @@ vi.mock('../src/workspace/workspaceLifetime', () => ({
   workspaceVisible: () => true,
 }))
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
+vi.mock('../src/views/agent/components/UpdatesRow', () => ({ UpdatesRow: () => null }))
 vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))
 vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
@@ -285,7 +286,7 @@ it('counts a running turn at its top as Working for, then folds into Worked for 
 
 it('draws nothing for a question its thread’s own row shows', () => {
   const question: ChatBlock = { kind: 'event', event: { kind: 'user', text: 'Which one?' } }
-  const asked = { rows: new Map(), left: new Map(), asked: new Set([question]) }
+  const asked = { rows: new Map(), left: new Map(), asked: new Set([question]), later: new Map() }
   expect(render({ ended: true, opening: question })).toContain('Which one?')
   expect(render({ ended: true, opening: question, reports: asked })).not.toContain('Which one?')
 })

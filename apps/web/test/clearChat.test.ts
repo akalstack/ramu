@@ -25,11 +25,11 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-describe('Clear chat', () => {
+describe('Clear conversation', () => {
   it('asks the host to clear only once Undo was not taken in time', async () => {
     const clear = vi.fn(async () => ({ cleared: true }))
     clearAfterUndo(clear)
-    expect(toasts.added[0]!.title).toBe('Chat cleared')
+    expect(toasts.added[0]!.title).toBe('Conversation cleared')
     vi.advanceTimersByTime(CLEAR_UNDO_MS - 1)
     expect(clear).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)

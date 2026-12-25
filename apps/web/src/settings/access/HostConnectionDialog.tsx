@@ -84,7 +84,7 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
         <DialogHeader>
           <DialogTitle>{t('Connection settings')}</DialogTitle>
           <DialogDescription>
-            {t('Saved on this device. The other host’s projects and settings stay as they are.')}
+            {t('Saved on this device. The other host’s repositories and settings stay as they are.')}
           </DialogDescription>
         </DialogHeader>
         <DialogScrollBody>

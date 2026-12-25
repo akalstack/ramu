@@ -19,7 +19,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
       if (target.kind === 'chat') {
         return {
           value: target.value,
-          label: t('This chat'),
+          label: t('This project'),
           icon: <MessageSquare size={14} className="text-muted-foreground" />,
         }
       }
@@ -42,12 +42,12 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
   return (
     <div className={`chat-project-picker flex min-w-0 flex-1 ${className}`}>
       <Combobox
-        label={t('Project')}
+        label={t('Repository')}
         value={picker.target.value}
         options={options}
         onChange={picker.setTarget}
         icon={selectedIcon}
-        searchPlaceholder={t('Search projects…')}
+        searchPlaceholder={t('Search repositories…')}
         emptyText={t('No matches')}
         className="h-7 min-h-7 w-full gap-1.5 bg-transparent px-2 text-control text-muted-foreground hover:text-foreground"
       />

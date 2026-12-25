@@ -54,7 +54,7 @@ export function setSavedPanelTarget(hostId: string, chatId: string, value: strin
  */
 export function chatPickerOptions(chatId: string, projects: readonly Project[]): ChatPanelTarget[] {
   return [
-    { kind: 'chat', value: chatId, contextId: chatId, label: 'This chat' },
+    { kind: 'chat', value: chatId, contextId: chatId, label: 'This project' },
     ...projects
       .filter((project) => project.id !== NO_PROJECT && project.id !== AUTO_PROJECT)
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -148,7 +148,7 @@ export function useChatPanelTarget(taskId: string | null): ChatPanelTargetState 
     [taskId, showPicker, ws.projects],
   )
   const fallback: ChatPanelTarget = useMemo(
-    () => ({ kind: 'chat', value: taskId ?? '', contextId: taskId ?? '', label: 'This chat' }),
+    () => ({ kind: 'chat', value: taskId ?? '', contextId: taskId ?? '', label: 'This project' }),
     [taskId],
   )
   const target = showPicker && options.length ? resolveChatTarget(options, saved) : fallback

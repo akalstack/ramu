@@ -3,8 +3,8 @@
 On the desktop, one sidebar runs down the left edge:
 
 - At the top: **Search** (⌘K, [below](#search)).
-- Rows: **New chat**, with a **New thread** button at its end (while chats are off, the row itself is **New thread**), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
-- Your [chats and threads](#chats-and-threads).
+- Rows: **New project**, with a **New thread** button at its end (while projects are off, the row itself is **New thread**), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
+- Your [projects and threads](#projects-and-threads).
 - At the foot: the [hosts footer](#hosts-footer).
 
 Opening a place leaves the sidebar as it is, with your threads one click away. **Customize** lists its sections in a column beside the sidebar; drag its edge to resize it (double-click makes it follow the window again). In a narrow window the sections are tabs above the content. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** hides the sidebar, leaving New, Search and the bell in the window's title bar; narrow windows start hidden. Back and Forward (the arrows in the title bar, ⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
@@ -15,19 +15,19 @@ In the message box, **Enter** sends and **Shift+Enter** starts a new line. ⌘�
 
 **Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
 
-The phone has five tabs: **Work** (your chats and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**).
+The phone has five tabs: **Work** (your projects and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**).
 
-## Chats and threads
+## Projects and threads
 
-The sidebar lists your chats and every host's threads, with or without a project:
+The sidebar lists your projects and every host's threads, with or without a repository:
 
-- **Filter** narrows the list to threads that need you or are running, or to a project, identity or host. Archived threads are never listed here; see [Archived chats and threads](working-with-agents.md#archived-chats-and-threads).
+- **Filter** narrows the list to threads that need you or are running, or to a repository, identity or host. Archived threads are never listed here; see [Archived projects and threads](working-with-agents.md#archived-projects-and-threads).
 - Pinned threads come first, then those that need you, are working, are waiting and are finished. Choose **Sort by dragging** in **Filter** to set your own order. Done threads fold at the bottom and open ten at a time.
-- A chat is one row that says how its threads stand. They list [beside the chat](channels.md#a-chats-threads).
+- A project is one row that says how its threads stand. They list [beside the project](channels.md#a-projects-threads).
 - Threads started while their host was away show **Starts when … is back**.
 - Hover a row to see who started it and which agents worked in it.
 
-[Managing projects](working-with-agents.md#managing-projects) covers the project menu and **Settings → Projects**.
+[Managing repositories](working-with-agents.md#managing-repositories) covers the repository menu and **Settings → Repositories**.
 
 ## Search
 
@@ -39,37 +39,37 @@ The foot of the sidebar shows who is signed in, or the host, with a dot for whet
 
 ## Starting a thread yourself
 
-**New thread** (⌘N, the button at the end of the **New chat** row, or **+** on the **Threads** heading) opens a message box with the project's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
+**New thread** (⌘N, the button at the end of the **New project** row, or **+** on the **Threads** heading) opens a message box with the repository's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
 
 **Choose for me** reads your first message and picks where to start:
 
-- **One project** it names or clearly fits: the thread starts there.
-- **Several projects** the request needs changes in: one thread starts in each, each told which part is its own.
-- **Something new** that belongs to none of them: the thread starts with **No project** (**Standalone** on the phone), and the agent creates a project when the work needs one.
+- **One repository** it names or clearly fits: the thread starts there.
+- **Several repositories** the request needs changes in: one thread starts in each, each told which part is its own.
+- **Something new** that belongs to none of them: the thread starts with **No repository** (**Standalone** on the phone), and the agent creates a repository when the work needs one.
 
-When it can't tell, it asks, offering **No project**, **Ask in a chat** (your message moves to a new chat for you to send) and the matching projects.
+When it can't tell, it asks, offering **No repository**, **Ask in a project** (your message moves to a new project for you to send) and the matching repositories.
 
-**Building something new:** ask for it in a chat, or in a thread with no project. The agent creates the project and the work continues there ([Agents](working-with-agents.md#threads-started-by-agents), [Shipping an app](shipping.md)). To make the folder yourself, use **Empty project…** in **Settings → Projects**: a name and where it goes.
+**Building something new:** ask for it in a project, or in a thread with no repository. The agent creates the repository and the work continues there ([Agents](working-with-agents.md#threads-started-by-agents), [Shipping an app](shipping.md)). To make the folder yourself, use **Empty repository…** in **Settings → Repositories**: a name and where it goes.
 
-**Where a new project goes:** the folder you last chose, else where most of your projects are, else an existing projects folder (`~/Projects`, `~/Developer`, `~/Code`, `~/src`), else a new `~/Projects`, never your home folder itself. When an agent creates one, a card shows the folder with **Change…**, **Create project** and **Not now**. With Full access it doesn't ask.
+**Where a new repository goes:** the folder you last chose, else where most of your repositories are, else an existing repositories folder (`~/Projects`, `~/Developer`, `~/Code`, `~/src`), else a new `~/Projects`, never your home folder itself. When an agent creates one, a card shows the folder with **Change…**, **Create repository** and **Not now**. With Full access it doesn't ask.
 
 **Cloning over SSH or HTTPS:** when the host refuses a clone over SSH (no key, an unknown or changed host key), Ramu tries once over HTTPS with the account you signed in to for that server (GitHub, GitLab or Azure DevOps in **Settings → Git**, else the host's own Git credentials), and the reverse when HTTPS is refused. It says which one worked and tries that one first for the server next time. A missing repository or an unreachable server is not retried.
 
-**Choosing a folder:** on this computer, **Open a folder** uses the system dialog. For another host, for a clone and on the phone, Ramu shows the host's folder browser, starting at your home folder, the root and each mounted drive. You can type a path (`~` works). System folders such as `/usr` or `C:\Windows` can't be projects. Only owner devices can browse. To limit browsing, start the host with `RAMU_BROWSE_ROOTS` set to the allowed folders, separated by `:` (`;` on Windows).
+**Choosing a folder:** on this computer, **Open a folder** uses the system dialog. For another host, for a clone and on the phone, Ramu shows the host's folder browser, starting at your home folder, the root and each mounted drive. You can type a path (`~` works). System folders such as `/usr` or `C:\Windows` can't be repositories. Only owner devices can browse. To limit browsing, start the host with `RAMU_BROWSE_ROOTS` set to the allowed folders, separated by `:` (`;` on Windows).
 
 ## Issues
 
 **Issues** lists issues from every connected tracker on every host, newest change first:
 
-- **GitHub:** open issues in your projects' repositories, and anywhere that involves you, through the same sign-in as pull requests.
-- **GitLab:** open issues in your projects' repositories, and those assigned to you.
-- **Jira** and **Linear:** open issues assigned to you (also your teams' on Linear; reported or watched on Jira), once you [sign in](connectors.md#jira-and-linear). Each is matched to a Ramu project by name, alias or key.
+- **GitHub:** open issues in your repositories' repositories, and anywhere that involves you, through the same sign-in as pull requests.
+- **GitLab:** open issues in your repositories' repositories, and those assigned to you.
+- **Jira** and **Linear:** open issues assigned to you (also your teams' on Linear; reported or watched on Jira), once you [sign in](connectors.md#jira-and-linear). Each is matched to a Ramu repository by name, alias or key.
 
-Filter by state, tracker, project and identity. Each row shows the key, status, **Yours** when assigned to you, the project and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
+Filter by state, tracker, repository and identity. Each row shows the key, status, **Yours** when assigned to you, the repository and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
 
 **Search** (`/` on desktop) filters the loaded issues as you type and, once you pause, asks each service's own search, so it also finds older issues the list has not loaded, within the state shown. A number finds that issue. GitHub and GitLab search the same places the list reads; Jira and Linear search the issues the list covers, with no age limit on closed ones. A host that is offline, or runs an older Ramu, is searched only in the issues already loaded, and the page says so.
 
-Choosing an issue shows its details. **Start thread** (**New thread** on the phone) opens a thread in the issue's project with the issue as context. The thread stays linked: its pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, after the connector's **Ask** or **Allow**.
+Choosing an issue shows its details. **Start thread** (**New thread** on the phone) opens a thread in the issue's repository with the issue as context. The thread stays linked: its pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, after the connector's **Ask** or **Allow**.
 
 ## Needs you
 
@@ -126,7 +126,7 @@ A finished state, such as a merged pull request, leaves once you have seen it an
 
 A paired phone gets a push when a thread fails or needs you, unless you are looking at that thread. A finished thread sends one only when **Finished work** is on; otherwise it shows its unread dot and its row's state. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with. A push about one thread opens that thread. One that isn't about a thread opens the place that lists it: a review asked of you opens **Pull requests**, a device asking to pair opens **Devices**, and several together open **Needs you** when one is a question, approval or failure, otherwise **Work**. A pull request being ready to merge sends nothing: **Pull requests** and the **Merge** button show it. A plan near its limit sends nothing either; the gauge at the foot of the sidebar shows it.
 
-On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has run, how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A chat, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
+On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has run, how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A project, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
 
 ### When a row appears and goes
 

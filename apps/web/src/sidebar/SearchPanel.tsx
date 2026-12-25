@@ -106,7 +106,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
     return () => clearTimeout(timer)
   }, [options])
   useEffect(() => {
-    if (search.error) notifyError(errorText(search.error), `Search · ${project?.name ?? 'Project'}`)
+    if (search.error) notifyError(errorText(search.error), `Search · ${project?.name ?? 'Repository'}`)
   }, [search.error, project?.name])
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -450,7 +450,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
         <SearchInput
           ref={input}
           maxLength={1000}
-          aria-label={t('Search project files')}
+          aria-label={t('Search repository files')}
           placeholder={t('Search')}
           value={options.query}
           onChange={(event) => setOptions({ ...options, query: event.target.value })}

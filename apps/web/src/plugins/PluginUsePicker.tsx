@@ -83,7 +83,9 @@ export function PluginUsePicker({
           <h4 className="m-0 text-caption font-medium text-(--text-3)">{t('Who gets it')}</h4>
           <span className="text-caption font-medium text-foreground">{summary}</span>
         </div>
-        <p className="m-0 text-caption text-muted-foreground">{t('All includes logins and projects added later.')}</p>
+        <p className="m-0 text-caption text-muted-foreground">
+          {t('All includes logins and repositories added later.')}
+        </p>
       </div>
 
       {/* Providers and their logins */}
@@ -227,7 +229,7 @@ export function PluginUsePicker({
                 disabled={disabled}
                 onCheckedChange={() => onChange(setAllProjects(value, allProjects !== 'all'))}
               />
-              <span>{t('Projects')}</span>
+              <span>{t('Repositories')}</span>
               <span className="text-caption font-normal text-muted-foreground tabular-nums">
                 {allProjects === 'all'
                   ? t('All ({count})', { count: projects.length })
@@ -260,11 +262,11 @@ export function PluginUsePicker({
               setQuery(text)
               setLimit(PROJECTS_PAGE)
             }}
-            label={t('Filter projects')}
-            placeholder={t('Search projects')}
+            label={t('Filter repositories')}
+            placeholder={t('Search repositories')}
           />
           {filteredProjects.length === 0 ? (
-            <p className="m-0 py-2 text-caption text-muted-foreground">{t('No projects match.')}</p>
+            <p className="m-0 py-2 text-caption text-muted-foreground">{t('No repositories match.')}</p>
           ) : (
             <div className="flex max-h-44 flex-col gap-0.5 overflow-y-auto pr-1">
               {filteredProjects.slice(0, limit).map((project) => {

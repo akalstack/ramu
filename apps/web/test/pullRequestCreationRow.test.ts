@@ -37,7 +37,7 @@ it('opens the pull request it just created as a tab of the thread', () => {
       },
     }),
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Open pull request' }))
+  fireEvent.click(screen.getByRole('button', { name: /#7|Pull request/ }))
   expect(openView).toHaveBeenCalledWith('t', {
     kind: 'pull-request',
     repoId: 'r',

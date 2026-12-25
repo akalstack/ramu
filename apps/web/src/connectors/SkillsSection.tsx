@@ -193,7 +193,7 @@ export function SkillsSection({
   const directory = (results?.skills ?? popular ?? []).filter((entry) => !have.has(entry.name))
   const open = all.find((skill) => skill.id === openId) ?? null
   const scopeOf = (skill: ManagedSkill) =>
-    skill.projectId ? (projects.find((project) => project.id === skill.projectId)?.name ?? t('One project')) : null
+    skill.projectId ? (projects.find((project) => project.id === skill.projectId)?.name ?? t('One repository')) : null
   const skillItem = (skill: ManagedSkill) => (
     <ExtensionItem
       key={skill.id}

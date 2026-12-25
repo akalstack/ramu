@@ -1723,9 +1723,9 @@ function ChatView({
     })
   const confirmContinue = () =>
     Alert.alert(
-      isConversation(chat) ? tr('Continue in a new chat?') : tr('Continue in a new thread?'),
+      isConversation(chat) ? tr('Continue in a new project?') : tr('Continue in a new thread?'),
       isConversation(chat)
-        ? tr('Start a new chat with a summary of this one, so you can carry on with a fresh conversation.')
+        ? tr('Start a new project with a summary of this one, so you can carry on with a fresh conversation.')
         : tr('Start a new thread in this checkout using the current conversation as context.'),
       [
         { text: tr('Cancel'), style: 'cancel' },
@@ -1755,7 +1755,7 @@ function ChatView({
         {
           projectId,
           title: firstSentenceTitle(text),
-          prompt: `The person picked this reply in their chat with Ramu and started this thread to work on it:\n\n${text}`,
+          prompt: `The person picked this reply in their conversation with Ramu and started this thread to work on it:\n\n${text}`,
         },
         chat.settings,
       )
@@ -1929,7 +1929,7 @@ function ChatView({
       ? [
           {
             icon: MessageSquarePlus,
-            label: isConversation(chat) ? tr('Continue in new chat') : tr('Continue in new thread'),
+            label: isConversation(chat) ? tr('Continue in new project') : tr('Continue in new thread'),
             symbol: 'plus.bubble' as const,
             group: 'continue' as const,
             onPress: confirmContinue,
@@ -2070,8 +2070,8 @@ function ChatView({
                   accessible
                   accessibilityLabel={
                     hostOnline
-                      ? tr('Project {0}', { 0: project ?? '' })
-                      : tr('Project {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
+                      ? tr('Repository {0}', { 0: project ?? '' })
+                      : tr('Repository {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
                   }
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
                 >
@@ -2153,7 +2153,7 @@ function ChatView({
                     />
                   )}
                   <HeaderMenu
-                    label={isConversation(chat) ? tr('Chat actions') : tr('Thread actions')}
+                    label={isConversation(chat) ? tr('Project actions') : tr('Thread actions')}
                     onPress={() => setActions('menu')}
                     actions={[
                       // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
@@ -2447,11 +2447,13 @@ function ChatView({
                                   : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
                                     ? 'work'
                                     : // One event row becoming a run of several stays in its place too.
-                                      item.kind === 'events'
-                                      ? item.family === 'started'
-                                        ? 'threads'
-                                        : 'note'
-                                      : item.kind
+                                      item.kind === 'updates'
+                                      ? 'note'
+                                      : item.kind === 'events'
+                                        ? item.family === 'started'
+                                          ? 'threads'
+                                          : 'note'
+                                        : item.kind
                               }
                               estimatedItemSize={260}
                               drawDistance={400}
@@ -2592,7 +2594,9 @@ function ChatView({
                             <Archive size={18} color={c.text2} />
                             <T tone="text2" style={{ flex: 1 }} accessibilityRole="text">
                               {archivedBy ??
-                                (isConversation(chat) ? tr('This chat is archived.') : tr('This thread is archived.'))}
+                                (isConversation(chat)
+                                  ? tr('This project is archived.')
+                                  : tr('This thread is archived.'))}
                             </T>
                             <Button
                               kind="secondary"

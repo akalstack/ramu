@@ -140,7 +140,7 @@ describe('permission request visibility', () => {
     expect(expanded).toContain('Copy command')
     expect(expanded).toContain('Command writes outside the sandbox')
     expect(expanded).toContain('Full access still asks: {0}.')
-    expect(expanded).toContain('Allowed for this project')
+    expect(expanded).toContain('Allowed for this repository')
     expect(expanded).toContain('Bash(pnpm --filter @ramu/web test:*)')
     expect(expanded).toContain('Bash')
   })
@@ -176,7 +176,7 @@ describe('permission request visibility', () => {
     const savedMarkup = renderToStaticMarkup(
       createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed-project' }),
     )
-    expect(rowText(savedMarkup)).toContain('Allowed for this project · git status')
+    expect(rowText(savedMarkup)).toContain('Allowed for this repository · git status')
     expect(savedMarkup).toContain('Forget')
 
     const pendingMarkup = renderToStaticMarkup(
@@ -239,7 +239,7 @@ describe('permission request visibility', () => {
     )
     expect(projectMarkup).toContain('/home/ana/Projects')
     expect(projectMarkup).toContain('Change…')
-    expect(projectMarkup).toContain('Create project')
+    expect(projectMarkup).toContain('Create repository')
     expect(projectMarkup).toContain('Not now')
     expect(projectMarkup).not.toContain('Allow once')
 

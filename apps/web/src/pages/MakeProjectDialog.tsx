@@ -64,8 +64,8 @@ export function MakeProjectDialog({
   }
   return (
     <Dialog
-      title={t('Make it a project?')}
-      confirmLabel={mode === 'project' && !startThread ? t('Export') : t('Make it a project')}
+      title={t('Make it a repository?')}
+      confirmLabel={mode === 'project' && !startThread ? t('Export') : t('Make it a repository')}
       confirmDisabled={!valid}
       busy={busy}
       error={error}
@@ -75,9 +75,9 @@ export function MakeProjectDialog({
       <p>
         {page.capabilities.records || page.capabilities.ai
           ? t(
-              'This artifact keeps records or uses a model on this host, so it cannot go on the web as is. A project can have its own database and server.',
+              'This artifact keeps records or uses a model on this host, so it cannot go on the web as is. A repository can have its own database and server.',
             )
-          : t('A project can have a backend, more files, sign-in and its own domain.')}
+          : t('A repository can have a backend, more files, sign-in and its own domain.')}
       </p>
       <ChoiceChips
         size="sm"
@@ -87,18 +87,18 @@ export function MakeProjectDialog({
         onValueChange={(values) => values[0] && setMode(values[0] as 'project' | 'new')}
       >
         <ChoiceChip value="project" className="px-2.5" disabled={!projects.length}>
-          {t('Into a project')}
+          {t('Into a repository')}
         </ChoiceChip>
         <ChoiceChip value="new" className="px-2.5">
-          {t('New project')}
+          {t('New repository')}
         </ChoiceChip>
       </ChoiceChips>
       <div className="flex flex-col gap-2">
         {mode === 'project' && (
           <Combobox
-            label={t('Project')}
+            label={t('Repository')}
             value={projectId}
-            searchPlaceholder={t('Search projects…')}
+            searchPlaceholder={t('Search repositories…')}
             options={projects.map((project) => ({ value: project.id, label: project.name }))}
             onChange={setProjectId}
           />
@@ -108,8 +108,8 @@ export function MakeProjectDialog({
           maxLength={mode === 'project' ? 400 : 100}
           spellCheck={false}
           autoCapitalize="off"
-          aria-label={mode === 'project' ? t('Folder in the project') : t('Project name')}
-          placeholder={mode === 'project' ? t('Folder in the project') : t('Project name')}
+          aria-label={mode === 'project' ? t('Folder in the repository') : t('Repository name')}
+          placeholder={mode === 'project' ? t('Folder in the repository') : t('Repository name')}
           aria-invalid={!!folder && !valid}
           onChange={(event) => setName(event.target.value)}
         />
@@ -117,16 +117,16 @@ export function MakeProjectDialog({
         {mode === 'project' && (
           <label className="flex items-center gap-2 text-caption text-muted-foreground cursor-default">
             <Checkbox checked={startThread} onCheckedChange={(checked) => setStartThread(checked === true)} />
-            {t('Start a thread there to build it into the project')}
+            {t('Start a thread there to build it into the repository')}
           </label>
         )}
         <p className="m-0 text-caption text-muted-foreground">
           {mode === 'project'
             ? t(
-                'Ramu writes the artifact’s sources and records to this folder in the project. A folder that already holds files is kept, and a numbered one is used instead.',
+                'Ramu writes the artifact’s sources and records to this folder in the repository. A folder that already holds files is kept, and a numbered one is used instead.',
               )
             : t(
-                'Ramu writes the artifact’s sources and records to a new folder, adds it to your projects and starts a thread there to turn it into an app.',
+                'Ramu writes the artifact’s sources and records to a new folder, adds it to your repositories and starts a thread there to turn it into an app.',
               )}
         </p>
       </div>

@@ -175,7 +175,7 @@ export function InstalledSkills() {
               title={skill.name}
               badges={
                 <Badge variant="outline">
-                  {skill.projectId ? projects.find((p) => p.id === skill.projectId)?.name : t('All projects')}
+                  {skill.projectId ? projects.find((p) => p.id === skill.projectId)?.name : t('All repositories')}
                 </Badge>
               }
               meta={
@@ -281,7 +281,7 @@ export function InstalledSkills() {
               label={t('Skill scope')}
               value={projectId}
               options={[
-                { value: '', label: t('All projects') },
+                { value: '', label: t('All repositories') },
                 ...projects.map((project) => ({ value: project.id, label: project.name })),
               ]}
               onChange={setProjectId}
@@ -325,7 +325,7 @@ export function InstalledSkills() {
                       value: skillScope,
                       options: [
                         { value: 'all', label: t('Everything') },
-                        { value: 'global', label: t('All projects') },
+                        { value: 'global', label: t('All repositories') },
                         ...projects.map((p) => ({ value: p.id, label: p.name })),
                       ],
                       onChange: setSkillScope,
@@ -362,7 +362,7 @@ export function InstalledSkills() {
                 <>
                   <Badge variant="secondary">{t('Installed')}</Badge>
                   <Badge variant="outline">
-                    {skill.projectId ? projects.find((p) => p.id === skill.projectId)?.name : t('All projects')}
+                    {skill.projectId ? projects.find((p) => p.id === skill.projectId)?.name : t('All repositories')}
                   </Badge>
                 </>
               }
@@ -473,7 +473,7 @@ export function InstalledSkills() {
                 label={`${t('Move skill')}: ${skill.name}`}
                 value={valueOf(`skill-project:${skill.id}`, skill.projectId ?? '')}
                 options={[
-                  { value: '', label: t('All projects') },
+                  { value: '', label: t('All repositories') },
                   ...projects.map((p) => ({ value: p.id, label: p.name })),
                 ]}
                 onChange={(id) =>
@@ -513,7 +513,7 @@ export function InstalledSkills() {
           <p>{preview.description}</p>
           <p className="break-all">
             {preview.source} ·{' '}
-            {preview.projectId ? projects.find((p) => p.id === preview.projectId)?.name : t('All projects')}
+            {preview.projectId ? projects.find((p) => p.id === preview.projectId)?.name : t('All repositories')}
           </p>
           <p>{t('Review the files before installing. Its scripts come with it; Ramu never runs them itself.')}</p>
           <ul>
@@ -611,7 +611,7 @@ export function InstalledSkills() {
                 label={t('Skill scope')}
                 value={draft.projectId}
                 options={[
-                  { value: '', label: t('All projects') },
+                  { value: '', label: t('All repositories') },
                   ...projects.map((project) => ({ value: project.id, label: project.name })),
                 ]}
                 onChange={(projectId) => setDraft({ ...draft, projectId })}

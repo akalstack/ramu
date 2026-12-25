@@ -20,8 +20,8 @@ describe('approvalOutcome', () => {
     expect(approvalOutcome('allowed-project', 'Bash(pnpm test:*)')).toMatchObject({
       state: 'allowed',
       savedScope: 'project',
-      label: 'Allowed for this project',
-      detailLabel: 'Allowed for this project',
+      label: 'Allowed for this repository',
+      detailLabel: 'Allowed for this repository',
       markLabel: 'Allowed',
       pattern: 'Bash(pnpm test:*)',
     })

@@ -365,7 +365,7 @@ export function WebhookPanel({
           ) : repos.length === 0 ? (
             <span className="text-muted-foreground">
               {t(
-                'Add the address and secret to the repository’s webhooks on GitHub, or add a GitHub repository to this project.',
+                'Add the address and secret to the repository’s webhooks on GitHub, or choose a repository on GitHub.',
               )}
             </span>
           ) : (

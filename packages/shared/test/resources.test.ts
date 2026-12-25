@@ -249,7 +249,7 @@ it('names a thread by its title, else its project terminal, else what it still r
   ]
   expect(resourceThreadName('Fix login', { taskId: 't', items })).toEqual({ text: 'Fix login', copy: false })
   expect(resourceThreadName(undefined, { taskId: 'project:p', items })).toEqual({
-    text: 'Project terminal',
+    text: 'Repository terminal',
     copy: true,
   })
   expect(resourceThreadName(undefined, { taskId: 't', items })).toEqual({ text: 'vite', copy: false })

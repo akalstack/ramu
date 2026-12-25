@@ -156,7 +156,7 @@ export function saveProblem(form: {
   } else {
     if (!form.prompt.trim()) return { field: 'prompt', message: 'Say what the agent should do.' }
     if (form.destination) {
-      if (!form.destination.taskId) return { field: 'destination', message: 'Choose the chat or thread it runs in.' }
+      if (!form.destination.taskId) return { field: 'destination', message: 'Choose the project or thread it runs in.' }
       if (form.destination.lost) return { field: 'destination', message: form.destination.lost }
     }
   }

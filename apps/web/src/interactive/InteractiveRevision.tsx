@@ -48,7 +48,7 @@ export function InteractiveVersionRow({
     }
   }
   return (
-    <section className="my-2 rounded-lg bg-fill/60" aria-label={reference.title}>
+    <section className="min-w-0" aria-label={reference.title}>
       <div className="flex min-h-9 items-center gap-1.5 py-1 pr-1.5 pl-2">
         <Button
           variant="ghost"
@@ -61,7 +61,7 @@ export function InteractiveVersionRow({
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </Button>
         <AppWindow size={14} className="flex-none text-muted-foreground" aria-hidden />
-        <span className="min-w-0 truncate text-body font-medium">{reference.title}</span>
+        <span className="min-w-0 truncate text-control text-muted-foreground">{reference.title}</span>
         <span className="flex-none text-caption text-muted-foreground">
           {t('v{version} · replaced by v{latest}', { version: reference.version, latest: latest.version })}
         </span>

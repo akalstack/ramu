@@ -723,7 +723,7 @@ export default function Explorer() {
               {settingsProject ? (
                 <HeaderButton
                   icon={SlidersHorizontal}
-                  label={say('Project settings')}
+                  label={say('Repository settings')}
                   systemIcon="slider.horizontal.3"
                   onPress={() => router.push(projectSettingsHref(settingsProject))}
                 />
@@ -759,7 +759,7 @@ export default function Explorer() {
             <>
               <HeaderButton
                 icon={SlidersHorizontal}
-                label={say('Project settings')}
+                label={say('Repository settings')}
                 systemIcon="slider.horizontal.3"
                 onPress={() => router.push(projectSettingsHref(project))}
               />

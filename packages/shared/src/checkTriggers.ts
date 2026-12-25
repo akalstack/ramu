@@ -22,7 +22,7 @@ export const MAX_CHECK_TARGETS = 20
 export const CHECK_STARTER = {
   name: 'Fix failed checks',
   prompt:
-    'A CI run failed. Read the failing jobs and the end of their logs below, find the cause in this project, and make the fix on a new branch from the failed branch. Run the same check locally when you can. If the failure looks flaky or unrelated to the code, say so instead of changing code. Do not push or merge.',
+    'A CI run failed. Read the failing jobs and the end of their logs below, find the cause in this repository, and make the fix on a new branch from the failed branch. Run the same check locally when you can. If the failure looks flaky or unrelated to the code, say so instead of changing code. Do not push or merge.',
 }
 
 /** The host's name as the editors show it. */
@@ -112,7 +112,7 @@ export function checkStatusText(
       return { text: 'Waiting while this computer is under heavy load.', values: {} }
     case 'no-repository':
       return {
-        text: 'This project has no repository on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.',
+        text: 'This repository is not on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.',
         values: {},
       }
   }

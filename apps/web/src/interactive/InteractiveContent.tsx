@@ -369,7 +369,7 @@ function InteractiveDocumentCard({
         className={
           expanded
             ? 'fixed inset-4 z-50 flex flex-col overflow-hidden rounded-xl bg-(--surface) shadow-2xl [-webkit-app-region:no-drag]'
-            : 'my-3 overflow-hidden rounded-xl bg-(--surface)'
+            : 'my-1.5 overflow-hidden rounded-(--radius-m) border border-(--line) bg-(--surface)'
         }
         id={onClose ? undefined : interactiveAnchor(reference.id)}
         aria-label={reference.title}

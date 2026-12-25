@@ -1029,8 +1029,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string): Promise<RevertOutcome> => {
         // The revert is made with Git in a checkout of the repository itself, which a repository no project holds lacks.
-        if (outsideRepository(repoId))
-          throw new Error('Clone this repository as a project to revert its pull requests.')
+        if (outsideRepository(repoId)) throw new Error('Clone this repository to revert its pull requests.')
         const cwd = gitCwdOf(taskId, repoId)
         await guardForge(ctx, taskId, cwd, 'Reverting this pull request')
         const outcome = await redacted(() => revertPullRequest(cwd, url))
@@ -1057,7 +1056,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string): Promise<StackRebaseOutcome> => {
         // The layers are rebased with Git in a checkout of the repository itself.
-        if (outsideRepository(repoId)) throw new Error('Clone this repository as a project to rebase its stacks.')
+        if (outsideRepository(repoId)) throw new Error('Clone this repository to rebase its stacks.')
         const cwd = gitCwdOf(taskId, repoId)
         await guardForge(ctx, taskId, cwd, 'Rebasing this stack')
         const stack = await redacted(() => readStack(cwd, repoId, url, true))
@@ -1156,8 +1155,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           return { where: 'service' as const, taskId: null, conflicts: 0, pushed: false }
         }
         if (pr.fork) throw new Error('This pull request comes from a fork. Its author has to update it.')
-        if (outsideRepository(repoId))
-          throw new Error('Clone this repository as a project to resolve the conflicts in a thread.')
+        if (outsideRepository(repoId)) throw new Error('Clone this repository to resolve the conflicts in a thread.')
         // A checkout that has the branch: the linked thread's first, then the one this view belongs to.
         const candidates = [
           ...(ctx.pullRequestIndex?.threadsFor(url) ?? []).reverse(),

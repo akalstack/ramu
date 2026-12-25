@@ -31,13 +31,13 @@ const anyHost = invokeOn as unknown as Invoke
 
 const problemText = (problem: ContinuationPackage['problem'], chat: boolean) =>
   problem === 'no-remote'
-    ? t('This project has no Git remote, so another host has nothing to start from. Add a remote and push first.')
+    ? t('This repository has no Git remote, so another host has nothing to start from. Add a remote and push first.')
     : problem === 'several-repositories'
       ? t('A multi-repository workspace must already exist on that host. This one has no match there yet.')
       : problem === 'update-host'
-        ? t('This host runs an older Ramu that cannot continue a chat elsewhere. Update Ramu on it first.')
+        ? t('This host runs an older Ramu that cannot continue a project elsewhere. Update Ramu on it first.')
         : chat
-          ? t('This chat has no conversation to continue yet.')
+          ? t('This project has no conversation to continue yet.')
           : t('This thread has no conversation to continue yet.')
 
 const ids = () => ({ key: crypto.randomUUID(), cloneId: crypto.randomUUID() })
@@ -275,7 +275,7 @@ export function ContinueOnHostDialog({
           <DialogDescription>
             {chat
               ? t(
-                  'The conversation travels with secrets removed and goes on there as a chat. This chat stays here, and that host may use a different provider account.',
+                  'The conversation travels with secrets removed and goes on there as a project. This project stays here, and that host may use a different provider account.',
                 )
               : t(
                   'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
@@ -289,7 +289,7 @@ export function ContinueOnHostDialog({
             {pack.running && (
               <li className="text-bad">
                 {chat
-                  ? t('Stop this chat first. A running agent cannot move.')
+                  ? t('Stop this project first. A running agent cannot move.')
                   : t('Stop this thread first. A running agent cannot move.')}
               </li>
             )}
@@ -299,7 +299,7 @@ export function ContinueOnHostDialog({
               targets.map((id) => ({ id, plan: plans[id] })),
             ).map(({ id }) => (
               <li key={id} className="text-need">
-                {t('Update Ramu on {0} to take this chat’s instructions there. It continues without them.', {
+                {t('Update Ramu on {0} to take this project’s instructions there. It continues without them.', {
                   0: name(id),
                 })}
               </li>
@@ -347,7 +347,7 @@ export function ContinueOnHostDialog({
                         </Button>
                       </p>
                     ) : plan.match ? (
-                      <p className="m-0">{t('Project: {0}', { 0: plan.match.name })}</p>
+                      <p className="m-0">{t('Repository: {0}', { 0: plan.match.name })}</p>
                     ) : (
                       <p className="m-0 flex flex-wrap items-center gap-2">
                         {t('Set up on {0}: clones {1} into {2}', {
@@ -359,7 +359,7 @@ export function ContinueOnHostDialog({
                           variant="ghost"
                           size="xs"
                           disabled={busy}
-                          aria-label={t('Change where the project goes')}
+                          aria-label={t('Change where the repository goes')}
                           onClick={() =>
                             void pickHostFolder(id, { purpose: 'parent', start: plan.parent }).then(
                               (parent) => parent && setPlans((current) => ({ ...current, [id]: { ...plan, parent } })),

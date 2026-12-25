@@ -169,7 +169,7 @@ export function MemoryImport({
                       disabled={busy}
                       options={[
                         { value: NOWHERE, label: t("Don't import") },
-                        { value: EVERYWHERE, label: t('All projects') },
+                        { value: EVERYWHERE, label: t('All repositories') },
                         ...projects.map((project) => ({ value: project.id, label: project.name })),
                       ]}
                       onChange={(next) =>

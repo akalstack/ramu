@@ -289,7 +289,13 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'subagent-held')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle(SUBAGENT_HOLD_LINES[e.why]) })
     else if (e.kind === 'queue-resumed')
-      items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle('Messages resumed by “{0}”.', { 0: e.by.title }) })
+      items.push({
+        kind: 'note',
+        id,
+        quiet: true,
+        icon: 'recovery',
+        ...noteTitle('Messages resumed by “{0}”.', { 0: e.by.title }),
+      })
     else if (e.kind === 'claude-token-held')
       items.push({
         kind: 'note',
@@ -303,6 +309,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
+        quiet: true,
         icon: 'recovery',
         ...noteTitle('The host slept {0}–{1} · work went on when it woke', {
           0: clockTime(e.from),
@@ -608,12 +615,19 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           command: { text: e.command, state: e.failed ? 'failed' : 'finished', id: e.commandId },
         })
     } else if (e.kind === 'recovery')
-      items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle('Resumed after restart') })
+      items.push({
+        kind: 'note',
+        id,
+        ...(e.setupOmissions ? {} : { quiet: true }),
+        icon: 'recovery',
+        ...noteTitle('Resumed after restart'),
+      })
     else if (e.kind === 'compaction' && e.state !== 'started') {
       const sizes = compactionSizes(e)
       items.push({
         kind: 'note',
         id,
+        ...(e.state === 'completed' ? { quiet: true as const } : {}),
         icon: 'compaction',
         ...(e.state === 'failed'
           ? noteTitle('Compaction failed')

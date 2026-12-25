@@ -27,7 +27,7 @@ const canonical = new URL('/', Astro.site)
 // Shorter copy for link previews (WhatsApp, Slack, X...), which cut the description after a line or two.
 const shareTitle = 'Ramu: one chat for every coding agent'
 const shareDescription =
-  'Threads run in parallel across your projects on Claude Code, Codex and more, on your own computers. Free and open source.'
+  'Threads run in parallel across your repositories on Claude Code, Codex and more, on your own computers. Free and open source.'
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -56,7 +56,7 @@ const MORE = [
     items: [
       {
         title: 'Start something new',
-        body: 'Ask in a chat, and an agent creates the project and builds it.',
+        body: 'Ask in a project, and an agent creates the repository and builds it.',
         href: '/docs/getting-started',
       },
       {
@@ -91,7 +91,7 @@ const MORE = [
       },
       {
         title: 'Work and personal, apart',
-        body: 'Git author, logins and accounts follow the project.',
+        body: 'Git author, logins and accounts follow the repository.',
         href: `${GUIDE}/identities.md`,
       },
       {
@@ -112,7 +112,7 @@ const MORE = [
     ],
   },
   {
-    title: 'Beyond the chat',
+    title: 'Beyond the conversation',
     items: [
       {
         title: 'Git where you keep it',
@@ -164,7 +164,7 @@ const MORE = [
       <div class="hero-copy">
         <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
         <p>
-          Say what you want done. Ramu starts a thread for each job, in the right project, on Claude Code, Codex and
+          Say what you want done. Ramu starts a thread for each job, in the right repository, on Claude Code, Codex and
           your other coding agents. All on your own computers.
         </p>
         <div class="actions">

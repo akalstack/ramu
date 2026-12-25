@@ -4,6 +4,7 @@
 import type { AgentStep } from './chat/agentActivity'
 import { toolKind } from './chat/agentTools'
 import type { Ordinal } from './i18n'
+import { NO_PROJECT } from './types/workspace'
 import { holdStatus, roomAction, type RoomAction } from './chat/threadStatus'
 import type {
   AgentEvent,
@@ -826,6 +827,8 @@ export interface WorkSplitPart {
   effort: string | null
   /** The login its agent named for it when that is not the one the starting thread was on, so the card shows it. */
   namedLogin?: { provider: AgentProvider; accountId: string }
+  /** For a suggestion: why the agent thinks it is worth doing, in one line. */
+  why?: string
 }
 
 /** Two parallel parts in one project whose branches Git could not merge. */
@@ -853,12 +856,30 @@ export interface WorkSplit {
   mergeOrder: string[] | null
   /** Why the agent that put the card up withdrew it before the person acted; null otherwise. */
   withdrawn: string | null
+  /**
+   * Work the agent suggests instead of starting: each part starts, is done in the conversation or is dismissed on its
+   * own. Absent on a request the person made, and from older hosts.
+   */
+  suggested?: true
+  /** The thread or chat a suggestion was made in. */
+  taskId?: string
 }
+
+/**
+ * Whether the conversation that got a suggestion can do it itself: a thread its own project's work, a chat only work
+ * that needs no project's files.
+ */
+export const canDoHere = (part: Pick<WorkSplitPart, 'project' | 'host'>, projectId: string | undefined) =>
+  !part.host && (part.project.id === NO_PROJECT || (!!projectId && part.project.id === projectId))
 
 /** A split card's actions, each applied on the host that holds the split. */
 export type WorkSplitAction =
   /** Start all: every part that needs nothing starts now, the rest as their needs reach their checkpoint. */
   | { kind: 'start' }
+  /** One suggestion in its own thread, sent to its conversation as the person's message, or put away. */
+  | { kind: 'start-part'; partId: string }
+  | { kind: 'do-here'; partId: string }
+  | { kind: 'dismiss'; partId: string }
   /** Edit, before the part started: another project or job (its title and brief). */
   | { kind: 'edit'; partId: string; projectId?: string; job?: string; prompt?: string }
   | { kind: 'remove'; partId: string }

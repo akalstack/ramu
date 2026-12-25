@@ -35,7 +35,7 @@ it('project approvals stay within their project, provider and exact request', ()
   expect(approvals.match('codex', action, 'p2')).toBeUndefined()
   expect(approvals.match('claude-code', action, 'p1')).toBeUndefined()
   expect(approvals.match('codex', permissionKey('Bash', { command: 'ls' }), 'p1')).toBeUndefined()
-  expect(() => approvals.remember('codex', action, 'project')).toThrow('project')
+  expect(() => approvals.remember('codex', action, 'project')).toThrow('repository')
 })
 it('user approvals survive restarting and can be forgotten without removing project approvals', () => {
   const action = permissionKey('Bash', { command: 'pwd' })

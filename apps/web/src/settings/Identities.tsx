@@ -84,13 +84,13 @@ function ruleReading(input: string): { rule: IdentityRule | null; text: string }
   const rule = parseRule(input)
   if (!rule) return { rule, text: t('Use a folder such as ~/work/** or a remote such as github.com/acme.') }
   return rule.kind === 'folder'
-    ? { rule, text: t('Projects in folders matching {0}', { 0: rule.pattern }) }
+    ? { rule, text: t('Repositories in folders matching {0}', { 0: rule.pattern }) }
     : {
         rule,
         text:
           rule.owner === '*'
-            ? t('Projects with a remote on {0}', { 0: rule.host })
-            : t('Projects with a remote on {0} owned by {1}', { 0: rule.host, 1: rule.owner }),
+            ? t('Repositories with a remote on {0}', { 0: rule.host })
+            : t('Repositories with a remote on {0} owned by {1}', { 0: rule.host, 1: rule.owner }),
       }
 }
 
@@ -249,7 +249,7 @@ function IdentityCard({
       meta={
         caught.length
           ? t('Used by {names}', { names: caught.map((entry) => projectName(entry.projectId)).join(', ') })
-          : t('No project uses it yet.')
+          : t('No repository uses it yet.')
       }
       actions={
         <>
@@ -320,8 +320,8 @@ function IdentityCard({
       <div className="flex flex-col gap-1.5 border-t border-(--line) pt-3">
         <span className="text-caption text-muted-foreground">
           {identity.isDefault
-            ? t('Projects no rule picks use the default identity. Rules pick it from a folder or remote.')
-            : t('Rules pick this identity for a project from its folder or remote.')}
+            ? t('Repositories no rule picks use the default identity. Rules pick it from a folder or remote.')
+            : t('Rules pick this identity for a repository from its folder or remote.')}
         </span>
         <RuleEditor
           rules={identity.rules}
@@ -382,7 +382,7 @@ export function IdentitySettings() {
       <div className="mb-2 flex items-start justify-between gap-4">
         <p className="m-0 max-w-[560px] text-caption text-muted-foreground">
           {t(
-            'Accounts that belong together, such as work and personal. Each project acts as one, picked from its folder or remote: its threads, commits, pull requests and deploys use that identity’s accounts.',
+            'Accounts that belong together, such as work and personal. Each repository acts as one, picked from its folder or remote: its threads, commits, pull requests and deploys use that identity’s accounts.',
           )}
         </p>
         <Button
@@ -441,8 +441,8 @@ export function IdentitySettings() {
             )}
           </p>
           <SettingsSectionHead
-            title={t('Projects')}
-            help={t('Pin a project to another identity; it follows its rules otherwise.')}
+            title={t('Repositories')}
+            help={t('Pin a repository to another identity; it follows its rules otherwise.')}
           />
           <SettingsCardList>
             {snapshot.projects.map((entry) => (
@@ -526,7 +526,7 @@ export function IdentitySettings() {
               />
             </Field>
             <p className="m-0 text-caption text-muted-foreground">
-              {t('Add rules after it is created, such as the folder or remote of its projects.')}
+              {t('Add rules after it is created, such as the folder or remote of its repositories.')}
             </p>
           </div>
         </Dialog>
@@ -546,7 +546,7 @@ export function IdentitySettings() {
           }
         >
           <Dropdown
-            label={t('Move its projects to')}
+            label={t('Move its repositories to')}
             value={moveTo}
             options={identities
               .filter((identity) => identity.id !== removing.id)

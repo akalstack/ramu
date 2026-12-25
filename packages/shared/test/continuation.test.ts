@@ -299,10 +299,10 @@ describe('a chat', () => {
     expect(chatStays(pack.chat)).toEqual([])
     const lines = chatStays({ files: true, threads: 2, routines: ['Brief', 'Digest'], app: 'Telegram' })
     expect(lines.map((line) => translate('en', line.text, line.values))).toEqual([
-      '2 threads it started are still running. They keep running here and report to this chat.',
-      'Files in this chat’s own folder stay here. Attach any the chat needs there.',
-      'Routines that report to this chat stay here: Brief, Digest',
-      'Messages from Telegram keep coming to this chat. There it goes on as a chat in Ramu.',
+      '2 threads it started are still running. They keep running here and report to this project.',
+      'Files in this project’s own folder stay here. Attach any the project needs there.',
+      'Routines that report to this project stay here: Brief, Digest',
+      'Messages from Telegram keep coming to this project. There it goes on as a project in Ramu.',
     ])
     for (const { text } of [...lines, ...chatStays({ ...pack.chat, threads: 1 })])
       expect(translate('id', text), text).not.toBe(translate('en', text))

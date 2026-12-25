@@ -75,7 +75,9 @@ export async function planArchivedDeletion(
 }
 
 export const deletionTitle = (total: number, say: Say) =>
-  total === 1 ? say('Delete 1 archived chat or thread?') : say('Delete {0} archived chats and threads?', { 0: total })
+  total === 1
+    ? say('Delete 1 archived project or thread?')
+    : say('Delete {0} archived projects and threads?', { 0: total })
 
 /** The confirmation's text, one paragraph per entry. `many` names each host and its share. */
 export function deletionNotes(plan: DeletionPlan, many: boolean, say: Say): string[] {

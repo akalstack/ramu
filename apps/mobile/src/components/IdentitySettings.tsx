@@ -210,7 +210,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
             <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.m }}>
               {usedBy(identity.id).length
                 ? t('Used by {names}', { names: usedBy(identity.id).join(', ') })
-                : t('No project uses it yet.')}
+                : t('No repository uses it yet.')}
             </T>
             {!locked && (!identity.isDefault || identities.length >= 2) ? (
               <>
@@ -262,7 +262,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
               )
             })}
           </Card>
-          <SectionLabel>{t('Projects')}</SectionLabel>
+          <SectionLabel>{t('Repositories')}</SectionLabel>
           <Card style={{ marginHorizontal: space.l }}>
             {snapshot.projects.map((entry, index) => (
               <View key={entry.projectId}>
@@ -346,7 +346,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
         onClose={() => setRemoving(null)}
         title={removing ? t('Remove {name}?', { name: removing.name }) : ''}
       >
-        <SheetGroup title={t('Move its projects to')}>
+        <SheetGroup title={t('Move its repositories to')}>
           {identities
             .filter((entry) => entry.id !== removing?.id)
             .map((entry) => (

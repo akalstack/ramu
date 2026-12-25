@@ -53,7 +53,9 @@ export function projectFactsText(config: ProjectConfig): string | undefined {
     stack.id && STACKS[stack.id].prerequisites ? `Needs: ${STACKS[stack.id].prerequisites}` : '',
     stack.database ? 'Stores data in Postgres: read DATABASE_URL (DATABASE_URL_UNPOOLED for migrations).' : '',
   ].filter(Boolean)
-  return lines.length ? `Project facts from ramu.json (use these commands):\n${lines.join('\n')}` : undefined
+  return lines.length
+    ? `Facts about this repository from ramu.json (use these commands):\n${lines.join('\n')}`
+    : undefined
 }
 
-export const NO_PROJECT_GUIDE = `This thread has no project. Make the smallest thing that does the job: a calculator, tracker, game, deck, dashboard or mockup is a Page artifact and writing to keep a Doc, each shown with artifact_show and no project. When the person asks for something that needs its own folder and repository, such as a backend, data shared between people or its own domain, call project_create with a name and their request, and the work continues there.`
+export const NO_PROJECT_GUIDE = `This thread has no repository. Make the smallest thing that does the job: a calculator, tracker, game, deck, dashboard or mockup is a Page artifact and writing to keep a Doc, each shown with artifact_show and no repository. When the person asks for something that needs its own folder and repository, such as a backend, data shared between people or its own domain, call project_create with a name and their request, and the work continues there.`

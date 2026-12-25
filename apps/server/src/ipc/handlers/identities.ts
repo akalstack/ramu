@@ -230,7 +230,7 @@ export const registerIdentityHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.string().min(1).max(200)]),
       run: async (projectId: string) => {
         const identity = service().forProject(projectId)
-        if (!identity) throw new Error('This project has no identity yet.')
+        if (!identity) throw new Error('This repository has no identity yet.')
         const repositories = ctx.workspace.listRepositories(projectId)
         for (const repo of repositories) {
           await git(repo.root, ['config', '--local', 'user.name', identity.gitAuthor.name])

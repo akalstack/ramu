@@ -83,8 +83,8 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
   const projects = store.projects.filter((project) => project.computerId === hostId)
   const projectName = (id: string | null) =>
     id === null
-      ? say('All projects')
-      : (projects.find((project) => hostProjectId(hostId, project.id) === id)?.name ?? say('Removed project'))
+      ? say('All repositories')
+      : (projects.find((project) => hostProjectId(hostId, project.id) === id)?.name ?? say('Removed repository'))
 
   /** Shows `next` at once, then puts `before` back and says why if the host refuses. */
   const optimistic = (next: Memory[], call: () => Promise<unknown>) => {
@@ -385,7 +385,7 @@ function MemoryEditor({
           title={say('Scope')}
           value={draft.projectId ?? GLOBAL}
           options={[
-            { value: GLOBAL, label: say('All projects') },
+            { value: GLOBAL, label: say('All repositories') },
             ...projects.map((project) => ({ value: project.id, label: project.name })),
           ]}
           onChange={(scope) => onChange({ ...draft, projectId: scope === GLOBAL ? null : String(scope) })}

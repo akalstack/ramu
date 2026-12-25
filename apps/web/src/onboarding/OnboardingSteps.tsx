@@ -279,7 +279,7 @@ export function ProjectsStep({
     <div className="flex flex-col gap-3">
       {projects.length > 0 && (
         <>
-          <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">{t('Your projects')}</h3>
+          <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">{t('Your repositories')}</h3>
           <Group>
             {projects.slice(0, 5).map((project) => (
               <Row
@@ -385,7 +385,7 @@ export function ChatStep({
       {thread && (
         <>
           <h3 id="first-run-project" className="m-0 mt-1 text-caption font-medium text-(--text-3)">
-            {t('Project')}
+            {t('Repository')}
           </h3>
           <div role="radiogroup" aria-labelledby="first-run-project">
             <Group className="max-h-[184px] overflow-y-auto">
@@ -429,7 +429,7 @@ export function ChatStep({
       )}
       {projects.length > 0 && (
         <Button variant="link" className="self-start text-caption" onClick={() => onThread(!thread)}>
-          {thread ? t('or start a chat instead') : t('or start a thread in this project')}
+          {thread ? t('or start a project instead') : t('or start a thread in this repository')}
         </Button>
       )}
     </div>
@@ -438,8 +438,8 @@ export function ChatStep({
 
 const STEP_NAMES: Record<FirstRunStep, string> = {
   provider: 'Connect a provider',
-  projects: 'Add projects',
-  thread: 'Start your first chat',
+  projects: 'Add repositories',
+  thread: 'Start your first project',
 }
 
 export const stepName = (step: FirstRunStep) => t(STEP_NAMES[step])

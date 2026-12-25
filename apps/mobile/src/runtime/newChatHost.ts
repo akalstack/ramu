@@ -19,6 +19,6 @@ export function newChatHost(
   const host = computers.find((c) => c.id === computerId)
   if (!host || host.status === 'revoked') throw new Error('Pair a host first.')
   if (projectId !== standalone && !projects.some((p) => p.id === projectId && p.computerId === computerId))
-    throw new Error('Choose a project on this host.')
+    throw new Error('Choose a repository on this host.')
   return computerId
 }
