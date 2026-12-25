@@ -28,6 +28,8 @@ import { takeBrowserNavigation, onBrowserNavigation } from './browserNavigation'
 import { takeWantedTab, onWantedTab, NEW_TAB } from './browserPane'
 import { HostBrowserDownloads } from './HostBrowserDownloads'
 import { useScreenZoom, useTapMarks } from '../chat/screenZoom'
+import { AgentPointerLayer } from '../chat/AgentPointer'
+import { onHostEvent } from '../workspace/workspace'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, useMayUse } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
@@ -253,10 +255,13 @@ export function HostBrowserView({
     }
     const offNavigation = onBrowserNavigation(refresh)
     const offWanted = onWantedTab(refresh)
+    // The agent acted, or the tabs changed: read them now rather than at the next look.
+    const offChanged = onHostEvent(host.id, 'hostBrowser:changed', refresh)
     refresh()
     return () => {
       active = false
       clearTimeout(timer)
+      offChanged()
       offNavigation()
       offWanted()
       if (allowed()) void host.invoke('hostBrowser.disconnect').catch(() => {})
@@ -846,6 +851,7 @@ export function HostBrowserView({
                   if (own && historyButton(event.button)) event.preventDefault()
                 }}
               />
+              <AgentPointerLayer pointer={tab?.pointer ?? null} picture={image} style={zoom.style} />
               {taps.marks}
               {zoom.zoomed && (
                 <div className="absolute right-3 bottom-3">

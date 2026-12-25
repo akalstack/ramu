@@ -274,7 +274,8 @@ Task {
     configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(options.fps))
     configuration.pixelFormat = options.h264 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange : kCVPixelFormatType_32BGRA
     configuration.queueDepth = 3
-    configuration.showsCursor = true
+    // An agent acts in an app without moving the real pointer, so the only pointer over its window is the person's own.
+    configuration.showsCursor = options.window == nil
     let output = Output(
       quality: options.quality, pointsWidth: pointsWidth, width: configuration.width, height: configuration.height)
     if options.h264 {

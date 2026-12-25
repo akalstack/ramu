@@ -1,4 +1,5 @@
 import { useTapMarks } from './TapMarks'
+import { AgentPointerLayer } from './AgentPointer'
 import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { BROWSER_NEXT_STEP_LABEL, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
@@ -1155,6 +1156,7 @@ export function BrowserViewer({
                 live
                 style={{ width: '100%', height: '100%' }}
               />
+              <AgentPointerLayer pointer={tab?.pointer ?? null} size={placed} />
             </View>
             {/* One native hit target over the whole area: image descendants must never change touch coordinates. */}
             <View

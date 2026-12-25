@@ -85,6 +85,12 @@ export type ComputerRuntimeStatus =
       detail?: string
     }
 
+export interface ComputerPerformOptions {
+  byPerson?: boolean
+  /** Told where an action that named an element landed, in the picture's pixels, when the runtime reports it. */
+  landed?: (at: { x: number; y: number }) => void
+}
+
 /** The native side. The server never imports a platform runtime directly; a fake implements this in tests. */
 export interface ComputerBackend {
   status(): ComputerRuntimeStatus
@@ -100,7 +106,7 @@ export interface ComputerBackend {
   perform(
     target: ComputerTarget,
     action: ComputerAction,
-    options?: { byPerson?: boolean },
+    options?: ComputerPerformOptions,
   ): Promise<ComputerCapture | void>
   /** Release held keys and buttons after cancellation, an ownership change or connection loss. */
   releaseInput(target: ComputerTarget): void

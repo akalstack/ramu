@@ -25,7 +25,9 @@ vi.mock('react', async () => ({
 vi.mock('../src/workspace/HostProvider', () => ({
   HostProvider: 'HostProvider',
   useHost: () => ({ id: 'host', status: 'connected', invoke: state.invoke }),
+  useHostConnection: () => ({ offline: false }),
 }))
+vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({}) }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => ({ computers: [] }) }))
 vi.mock('../src/workspace/hostOverview', () => ({ useHostOverviews: () => [{ data: { tasks: [] } }] }))
@@ -39,7 +41,7 @@ vi.mock('../src/chat/BrowserActivity', () => ({
 vi.mock('../src/chat/Notifications', () => ({ notifyError: state.notify }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({}) }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage() {} }))
-vi.mock('../src/ipc', () => ({ ramu: {} }))
+vi.mock('../src/ipc', () => ({ ramu: { on: () => () => {} } }))
 vi.mock('../src/Menu', () => ({ Menu: 'Menu' }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'Button' }))
 vi.mock('@/components/desktop-checkbox', () => ({ Checkbox: 'Checkbox' }))

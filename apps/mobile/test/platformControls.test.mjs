@@ -571,6 +571,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/browserPresented')) return load('runtime/browserPresented.ts', os, overrides, globals)
       if (id.endsWith('/remoteKeyboard')) return remoteKeyboard
       if (id.endsWith('/computerGestures')) return computerGestures
+      if (id.endsWith('/AgentPointer')) return { useAgentPointer: () => null, AgentPointerLayer: 'AgentPointerLayer' }
       if (id.endsWith('/TapMarks')) return { useTapMarks: () => ({ mark() {}, marks: null }) }
       if (id.endsWith('/ViewerChrome'))
         return new Proxy(

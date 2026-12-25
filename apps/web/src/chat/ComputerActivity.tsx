@@ -46,6 +46,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { controllerLabel } from './computerLabels'
 import { useComputerVideo } from './useComputerVideo'
 import { useScreenZoom, useTapMarks } from './screenZoom'
+import { AgentPointerLayer, useAgentPointer } from './AgentPointer'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission } from '@ramu/shared/devicePermissions'
@@ -364,6 +365,7 @@ function Viewer({
   const layer = useRef<HTMLDivElement>(null)
   const zoom = useScreenZoom(!human)
   const taps = useTapMarks()
+  const agentPointer = useAgentPointer(session.screen)
   /** The computer pixel under the pointer; the picture is letterboxed inside the screen area. */
   const point = (event: { clientX: number; clientY: number }) => {
     const box = (layer.current ?? screen.current)?.getBoundingClientRect()
@@ -539,7 +541,7 @@ function Viewer({
         }}
       >
         <div ref={zoom.attach} data-zoomed={zoom.zoomed || undefined} className="h-full w-full">
-          <div ref={layer} className="h-full w-full" style={zoom.style}>
+          <div ref={layer} className="relative h-full w-full" style={zoom.style}>
             {live ? (
               <video
                 ref={videoElement}
@@ -578,6 +580,7 @@ function Viewer({
                 </div>
               </div>
             )}
+            <AgentPointerLayer pointer={agentPointer} picture={surface} />
           </div>
         </div>
         {taps.marks}

@@ -11,6 +11,7 @@ export const ON_DEMAND_CHANNELS: readonly string[] = [
   'context:changed',
   'term:data',
   'term:behind',
+  'agent:pointer',
 ]
 /** Channels no phone screen reads: a host that streams them wastes the link. */
 const UNUSED_CHANNELS: readonly string[] = [

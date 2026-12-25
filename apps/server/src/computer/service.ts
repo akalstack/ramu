@@ -1,5 +1,6 @@
 import type { ComputerBackend, ComputerGrant } from '@ramu/shared/computerBridge'
 import type { ThreadHold } from '@ramu/shared/types'
+import type { AgentPointer } from '@ramu/shared/agentPointer'
 import { EvidenceFiles } from './evidence'
 import { ComputerSession } from './session'
 import { TargetClaims } from './claims'
@@ -41,6 +42,8 @@ export class ComputerService {
   }
   /** Told when a thread joins, leaves or moves up a line for its target, so its card can show its place. */
   waitingChanged: () => void = () => {}
+  /** Told where a thread's agent acts on its screen, and null once its pointer goes away. */
+  pointerChanged: (threadId: string, pointer: AgentPointer | null) => void = () => {}
 
   /** Threads waiting in line for their display or app, each with its place; the thread using it is number 1. */
   holds(): Map<string, ThreadHold> {
@@ -91,6 +94,7 @@ export class ComputerService {
           generation,
         )
       : new ComputerSession(grant, this.backend, this.now, undefined, this.claims, generation)
+    session.pointerChanged = (pointer) => this.pointerChanged(threadId, pointer)
     this.sessions.set(threadId, session)
     return session
   }
