@@ -104,7 +104,23 @@ A question may mark one option **Recommended** and, for a reversible choice, say
 
 Each thread takes one row for its most urgent reason, with **+N more**. **Open thread** and [**Next**](#threads-and-needs-you) go straight to the request, review or error. A question is ready for your answer; an approval keeps the keyboard in the message box, so a key you were typing can't allow it. Viewer devices see items without buttons.
 
-In the thread itself, one line above the message box says why it needs you, with the same words and first step as its row: **Goal reached its turn limit** with **Continue**, **Stopped by an error** with **Retry**, **Held by cleanup** with **Push** or **Keep**, a reminder with **Done** and **Snooze**. A question or approval whose card is in view needs no line; when its card is out of view, or a helper asked, **Show**, **Answer** or **Sign in** takes you to it. On the phone it stays a chip above the message box, and **Next** opens it for you. The line goes when the need is settled on any device. Opening a failed thread takes it off the count, but its line stays until you retry, send a message, close it or leave the thread.
+In the thread itself, the line above the message box says why it needs you, with the same words and first step as its row: **Goal reached its turn limit** with **Continue**, **Stopped by an error** with **Retry**, **Held by cleanup** with **Push** or **Keep**, a reminder with **Done** and **Snooze**. A question or approval whose card is in view needs no line; when its card is out of view, or a helper asked, **Show**, **Answer** or **Sign in** takes you to it. On the phone it stays a chip above the message box, and **Next** opens it for you. The line goes when the need is settled on any device. Opening a failed thread takes it off the count, but its line stays until the thread goes on or is marked done.
+
+### Where a thread stands
+
+What is true of a thread now stays in one row above the message box, on the desktop and the phone, however far you scroll. What happened stays in the conversation. The row holds:
+
+- what needs you, as above
+- its pull request, with its checks, conflicts, a queued or automatic merge, and **Open PR**
+- **Ready for a pull request** with **Create pull request**, and one being created or that could not be
+- a usage limit, its own or that of threads it started
+- messages paused by a **Stop**, with **Resume messages**, and a paused or blocked goal, with **Resume goal**
+- waiting for room, with **Start now**, or for another thread, with **Open thread**
+- work that was pushed, and **Done** with **Reopen**
+
+With several, the row shows the one that matters most: what needs you, then what failed or is stuck, then what is ready, then what is under way, then what is finished. **+2** at its end opens the others as a list. Press the words where they have a small arrow to read or change the rest.
+
+A finished state, such as a merged pull request, leaves once you have seen it and moved on from the thread, when you send a message, or with **×**. One that failed or waits stays for as long as it is true.
 
 ### Phone notifications and Live Activity
 

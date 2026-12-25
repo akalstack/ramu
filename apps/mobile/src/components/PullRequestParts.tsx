@@ -112,6 +112,17 @@ const STATE_ICON: Record<PullRequestStateIcon, typeof CircleX> = {
   auto: Zap,
 }
 
+/** A pull request state's own mark in its colour, for a line whose words already say it. */
+export function PullRequestStateMark({
+  icon,
+  tone,
+  size = 15,
+}: Pick<PullRequestBadge, 'icon' | 'tone'> & { size?: number }) {
+  const { c } = useTheme()
+  const Icon = STATE_ICON[icon]
+  return <Icon size={size} color={c[paletteTone(tone)]} />
+}
+
 /**
  * A pull request's status as a small tinted badge with its mark, as the desktop draws it. A list row and its detail
  * header draw the same badge from the same shared status, so they always read alike.

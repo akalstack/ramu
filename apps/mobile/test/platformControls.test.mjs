@@ -18538,10 +18538,10 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     settings: { access: 'full', autoFallback: false },
     items: [{ kind: 'note', wait: true, limit: { retryAt: Date.now() + 60_000, guessed: false } }],
   }
-  const { LimitTray } = load('components/LimitTray.tsx', 'ios', {
+  const { useLimit, LimitDetails } = load('components/LimitTray.tsx', 'ios', {
     react: new Proxy({}, { get: (_, key) => hooks.react[key] }),
     './ui': new Proxy({}, { get: (_, key) => String(key) }),
-    './ComposerNotice': { ComposerNotice: 'ComposerNotice' },
+    './StateNotice': { StateNotice: 'StateNotice' },
     './Composer': { ModelChip: 'ModelChip' },
     './ChoiceOption': { Option: 'Option' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
@@ -18585,13 +18585,16 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     },
   })
   let follows = null
-  const tray = nodes(outer.render(() => LimitTray({ chatId: 'a:chat', follow: (take) => (follows = take) })))
-  const notice = tray.find((node) => node.type === 'ComposerNotice').props
-  assert.match(notice.detail, /\. No fallback model has room\.$/, 'the line says why nothing takes over')
-  assert.equal(notice.lines, 2, 'and wraps rather than cutting it off')
-  const rows = tray.find((node) => node.type?.name === 'LimitMoveRows')
-  hooks = inner
-  const render = () => nodes(inner.render(() => rows.type(rows.props)))
+  // The strip holds the limit and the sheet draws it, so both see the same ticks.
+  const render = () => {
+    hooks = outer
+    const limit = outer.render(() => useLimit(chat, (take) => (follows = take)))
+    assert.match(limit.whole, /\. No fallback model has room\.$/, 'the sheet says why nothing takes over')
+    const details = nodes(LimitDetails({ chat, limit, onDone: () => {} }))
+    const rows = details.find((node) => node.type?.name === 'LimitMoveRows')
+    hooks = inner
+    return nodes(inner.render(() => rows.type(rows.props)))
+  }
   const button = (title) => render().find((node) => node.type === 'Button' && node.props.title === title)
   const ticks = () => render().filter((node) => node.type === 'Option')
   const last = () => moved.at(-1).map((item) => item.taskId)

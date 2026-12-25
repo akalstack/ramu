@@ -351,7 +351,7 @@ export function ThreadActivity({
         ) : null}
         {opened === 'provider' ? (
           online ? (
-            <LimitTray chatId={chat.id} />
+            <LimitTray chat={chat} onDone={() => setOpened(null)} />
           ) : (
             <T tone="text2" style={{ paddingHorizontal: space.l }}>
               {say('Reconnect to check the provider limit.')}

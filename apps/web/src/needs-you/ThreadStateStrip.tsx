@@ -26,7 +26,7 @@ import { formatLocale, t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { timeAgo } from '../Menu'
 import type { AutoResumeControl } from '../models/autoResumeMenu'
-import { openNearbyModels, useLimitMove } from '../models/LimitMove'
+import { LimitMoveButton, LimitMoveRow, openNearbyModels, useLimitMove } from '../models/LimitMove'
 import { LimitTrayRow } from '../models/ProviderWait'
 import type { LimitRetry } from '../models/useLimitRetry'
 import type { LimitRoute } from '../models/useLimitRoute'
@@ -339,8 +339,8 @@ function LimitLine({
       stillLimited={limit.retry.stillLimited}
       busy={limit.retry.busy}
       onTry={limit.retry.tryNow}
-      move={move}
-      onPickModel={onPickModel}
+      move={move?.move && <LimitMoveButton move={move} />}
+      choices={move && <LimitMoveRow move={move} onPickModel={onPickModel} />}
     />
   )
 }

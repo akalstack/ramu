@@ -28,11 +28,6 @@ vi.mock('@/components/ui/popover', () => ({
   PopoverTrigger: ({ children }: { children: ReactNode }) => children,
   PopoverContent: ({ children }: { children: ReactNode }) => createElement('div', { 'data-details': '' }, children),
 }))
-vi.mock('../src/models/LimitMove', () => ({
-  LimitMoveButton: ({ move }: { move: { label: string } }) => createElement('button', { 'data-move': '' }, move.label),
-  LimitMoveRow: () => createElement('i', { 'data-choices': '' }),
-}))
-
 const { LimitTrayRow } = await import('../src/models/ProviderWait')
 const { limitPlaceholder, limitResume, limitTrayCopy, resumeTime } = await import('../src/models/limitCopy')
 const { autoResumeControl, autoResumeEntries, autoResumeSection } = await import('../src/models/autoResumeMenu')
@@ -210,7 +205,6 @@ it('says why no fallback takes over, until the limit has reset', () => {
 })
 
 it('puts the move to a place with room on the line, and trying the limit again behind its words', () => {
-  const move = { label: 'Switch to Codex', move: () => {} } as never
   const parts = (wait: ProviderWaitState, readOnly = false) =>
     renderToStaticMarkup(
       createElement(LimitTrayRow, {
@@ -219,8 +213,8 @@ it('puts the move to a place with room on the line, and trying the limit again b
         readOnly,
         autoResume: autoResumeControl({}, undefined, () => {}),
         onTry: () => {},
-        move: readOnly ? null : move,
-        onPickModel: () => {},
+        move: createElement('button', { 'data-move': '' }, 'Switch to Codex'),
+        choices: createElement('i', { 'data-choices': '' }),
       }),
     ).split('data-details')
   const [details, line] = [parts(known)[1]!, parts(known)[1]!.split('</div></div>').at(-1)!]

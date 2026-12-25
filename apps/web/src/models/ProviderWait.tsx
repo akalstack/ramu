@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronDown, Clock3, RefreshCw, WifiOff } from '@/icons'
 import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { limitTrayView, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
@@ -6,7 +7,6 @@ import { t, useLanguage } from '../i18n'
 import { limitTrayCopy } from './limitCopy'
 import { Menu } from '../Menu'
 import { StateLine, StateText } from '../needs-you/StateLine'
-import { LimitMoveButton, LimitMoveRow, type LimitMove } from './LimitMove'
 import { autoResumeLabel, autoResumeSection, autoResumeTitle, type AutoResumeControl } from './autoResumeMenu'
 import { useRestartingHosts } from '../workspace/restartingHosts'
 
@@ -28,7 +28,7 @@ export function LimitTrayRow({
   noFallback,
   holder,
   move,
-  onPickModel,
+  choices,
 }: {
   /** The login it waits for, from `limitHolder`. */
   holder?: string | null
@@ -41,9 +41,10 @@ export function LimitTrayRow({
   stillLimited?: boolean
   busy?: boolean
   onTry: () => void
-  /** Where else it can go on. Without it, only the limit can be tried again. */
-  move?: LimitMove | null
-  onPickModel?: () => void
+  /** The button that takes it to a place with room, when there is one. */
+  move?: ReactNode
+  /** Everywhere else it can go on, for what the words open. */
+  choices?: ReactNode
 }) {
   useLanguage()
   const view = limitTrayView(wait, autoResume.effective.value, now)
@@ -58,7 +59,7 @@ export function LimitTrayRow({
   const queues = t(
     'You can keep writing. Messages you send now are queued and the wait continues. Stop clears the wait.',
   )
-  const moves = !readOnly && !view.primary && !!move?.move
+  const moves = !readOnly && !view.primary && !!move
   const tryButton = (
     <Button
       variant={view.primary ? 'default' : 'ghost'}
@@ -78,11 +79,11 @@ export function LimitTrayRow({
       // The message box says so too, but only until something is typed.
       detail={`${detail} · ${t('new messages are queued')}`}
       tooltip={[`${title} · ${detail}`, note, wait.reason, queues].filter(Boolean).join('\n')}
-      actions={moves ? <LimitMoveButton move={move!} /> : tryButton}
+      actions={moves ? move : tryButton}
       details={
         <>
           <StateText>{[`${title} · ${detail}`, note, wait.reason, queues].filter(Boolean).join('\n')}</StateText>
-          {move && onPickModel && !readOnly && <LimitMoveRow move={move} onPickModel={onPickModel} />}
+          {!readOnly && choices}
           <div className="flex items-center gap-2">
             {moves && tryButton}
             <Menu
