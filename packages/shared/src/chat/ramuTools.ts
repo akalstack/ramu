@@ -168,6 +168,7 @@ const KNOWN = new Set([
   'test_device_type',
   'delegate',
   'delegate_cancel',
+  'chat_instructions',
   'thread_board',
   'thread_continue_in_worktree',
   'thread_done',
@@ -557,6 +558,8 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       return reply('Opened pull request', 'Opening pull request', 'review', quote(text(args.title)))
     case 'thread_list':
       return reply('Listed threads', 'Listing threads', 'message', text(args.project))
+    case 'chat_instructions':
+      return reply('Changed this chat’s instructions', 'Changing this chat’s instructions', 'message')
     case 'thread_board':
       return reply('Read the board', 'Reading the board', 'message', text(args.project))
     case 'thread_unarchive':

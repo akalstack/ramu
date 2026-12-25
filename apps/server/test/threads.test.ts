@@ -48,6 +48,12 @@ import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
 import { configureProviderBinaries } from '../src/providers/providerBinaries'
 import { isInAppChat, markConversationThread, markInAppChat, openInAppChats } from '../src/workspace/channelThreads'
+import {
+  instructionsBlock,
+  instructionsToInherit,
+  instructionsView,
+  saveChatInstructions,
+} from '../src/workspace/chatInstructions'
 import { continuedFrom } from '@ramu/shared/continuation'
 import { transcriptOf } from '../src/agent/handoff'
 import type { ReadJob } from '../src/agent/readQueries'
@@ -1843,6 +1849,7 @@ describe('thread_start', () => {
       expect(calls).not.toContain('tasks.create')
       hostChats = true
       expect(await service.prepareChat()).toEqual({
+        instructions: true,
         settings: expect.objectContaining({ provider: 'codex', access: 'auto' }),
       })
     })
@@ -5605,5 +5612,64 @@ describe('thread_start login selection', () => {
     await tools('caller').call('thread_update', { threadId, model: 'opus' })
     expect(service.parked(threadId)!.settings).toMatchObject({ provider: 'claude-code', accountId: 'work' })
     admission.stop()
+  })
+})
+
+describe('a chat’s standing instructions', () => {
+  const chat = async () => {
+    const task = await ws.createTask({ projectId: NO_PROJECT, title: 'Trip planning', mode: 'current' })
+    markInAppChat(db, task.id, 'Chat')
+    session('chat', task.id, { access: 'full' })
+    return task
+  }
+
+  it('go to every thread it starts, and theirs, as they were then', async () => {
+    const task = await chat()
+    saveChatInstructions(db, task.id, 'Always write the test first.', 'person')
+    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'Add the field', project: 'api' }] })
+    const started = out.started[0].threadId as string
+    saveChatInstructions(db, task.id, 'Something newer.', 'person')
+    expect(instructionsView(db, started)).toEqual({
+      text: 'Always write the test first.',
+      from: { chat: 'Trip planning' },
+    })
+    expect(instructionsBlock(db, started)).toContain('Always write the test first.')
+    expect(instructionsToInherit(db, started)).toMatchObject({ text: 'Always write the test first.' })
+    expect(ws.getTask(started).instructions).toBe('started')
+    expect(ws.getTask(task.id).instructions).toBe('set')
+  })
+
+  it('come with a paired host’s request, naming that host', async () => {
+    const [started] = await service.startForHost(
+      { id: 'dev1', name: 'studio', kind: 'host', maxAccess: 'edits', role: 'owner' } as DeviceInfo,
+      {
+        thread: { prompt: 'Backfill', project: 'web' },
+        depth: 1,
+        access: 'edits',
+        settings: DEFAULT_AGENT_SETTINGS,
+        from: { host: 'laptop', thread: 'Chat', request: '' },
+        instructions: { text: 'Keep it small.', chat: 'Trip planning' },
+      },
+    )
+    expect(instructionsView(db, started!.taskId)).toEqual({
+      text: 'Keep it small.',
+      from: { chat: 'Trip planning', host: 'studio' },
+    })
+  })
+
+  it('change through the chat’s agent only when the person asked in this turn', async () => {
+    const task = await chat()
+    const change = () => tools('chat').call('chat_instructions', { instructions: 'Reply in Indonesian.' })
+    await expect(change()).rejects.toThrow(/Only the person/)
+    personTurn = { seq: 1, first: false }
+    await expect(change()).resolves.toEqual({ saved: true, characters: 20 })
+    expect(instructionsView(db, task.id)).toMatchObject({ text: 'Reply in Indonesian.', by: 'agent' })
+  })
+
+  it('are offered to a chat only', async () => {
+    const task = await ws.createTask({ projectId: api.id, title: 'Plain', mode: 'current' })
+    session('plain', task.id)
+    expect(tools('plain').registered.chat_instructions).toBeUndefined()
+    expect(ws.getTask(task.id).instructions).toBeUndefined()
   })
 })

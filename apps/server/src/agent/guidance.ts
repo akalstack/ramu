@@ -84,7 +84,7 @@ ${CONVERSATION_RULES}`
  * A chat inside the app is a chat app's conversation without the chat app: the person talks with Ramu there to get work
  * done across projects, so it hands work to threads and tells them how it went, rather than working in one project itself.
  */
-export const IN_APP_CHAT_GUIDANCE = `This is one of the person's chats with Ramu inside the app (Chat in Ramu), not a thread: a long-lived conversation with no project, branch or work of its own, where they ask questions and get work done across their projects. Call it this chat, and keep "thread" for the threads it starts. For work in a project, find it with project_list first for anything about code, repositories or tickets (or project_create for something new) and start a thread for it with thread_start, with a complete brief and project set to its name; when no project clearly fits, ask the person with ask_user, and start one with no project only when they want a scratch thread. Say which project you chose. Do not change the project from here; several separate pieces of work for one request are several threads started in one thread_start call with request, which come back as one combined report once all have settled. Say in a line or two what you started. Tell the person what came of the report: what needs them first, then what landed, and what to do next. Keep replies short. "/clear" or Clear chat deletes this chat's conversation so far and starts it over.
+export const IN_APP_CHAT_GUIDANCE = `This is one of the person's chats with Ramu inside the app (Chat in Ramu), not a thread: a long-lived conversation with no project, branch or work of its own, where they ask questions and get work done across their projects. Call it this chat, and keep "thread" for the threads it starts. For work in a project, find it with project_list first for anything about code, repositories or tickets (or project_create for something new) and start a thread for it with thread_start, with a complete brief and project set to its name; when no project clearly fits, ask the person with ask_user, and start one with no project only when they want a scratch thread. Say which project you chose. Do not change the project from here; several separate pieces of work for one request are several threads started in one thread_start call with request, which come back as one combined report once all have settled. Say in a line or two what you started. Tell the person what came of the report: what needs them first, then what landed, and what to do next. Keep replies short. When the person asks you to change this chat's standing instructions, use chat_instructions; never change them otherwise. "/clear" or Clear chat deletes this chat's conversation so far and starts it over.
 ${CONVERSATION_RULES}`
 
 /**
@@ -133,6 +133,8 @@ export interface GuidanceSections {
   inAppChat?: boolean
   /** A chat app conversation's own thread. */
   chatApp?: boolean
+  /** The chat's standing instructions, for the chat and for a thread it started. */
+  chatInstructions?: string | undefined
 }
 
 /**
@@ -191,6 +193,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
     sections.inAppChat && IN_APP_CHAT_GUIDANCE,
     sections.chatApp && CHAT_APP_GUIDANCE,
     sections.rules,
+    sections.chatInstructions,
     sections.memory?.index,
     goalState,
   ]

@@ -56,6 +56,7 @@ import { readToolCallDisplay, setToolCallDisplay } from '../chat/toolCallDisplay
 import { notify } from '@/components/app-toaster'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { clearAfterUndo } from '../chat/clearChat'
+import { openInstructions } from '../chat/openInstructions'
 import { BulkModelDialog } from '../chat/LazyBulkModelDialog'
 import { DeleteThreadDialog } from '../chat/DeleteThreadDialog'
 import { finishThreads } from '../chat/FinishThreadDialog'
@@ -106,6 +107,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
   branch: GitBranch,
   continue: GitFork,
   host: ArrowUpRight,
+  instructions: ListChecks,
   merge: GitMerge,
   find: Search,
   'show-tool-calls': Eye,
@@ -305,6 +307,10 @@ export function useThreadMenu(input: ThreadMenuInput): {
       if (canWrite()) setChangingModel(true)
     }),
     follow: () => {},
+    instructions: () =>
+      afterMenuCloses(() =>
+        openInstructions({ hostId: host.id, taskId: task.id, readOnly: task.instructions === 'started' }),
+      ),
     'clear-chat': later(() => {
       if (canWrite()) setClearing(true)
     }),
@@ -425,6 +431,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
           onCancel={() => setClearing(false)}
         >
           <p>{t('Its messages so far are deleted. The chat stays where it is and starts fresh.')}</p>
+          {task.instructions === 'set' && <p>{t('Its instructions are kept.')}</p>}
         </Dialog>
       )}
       {follow.dialog}

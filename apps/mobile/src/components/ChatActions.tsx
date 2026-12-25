@@ -12,6 +12,7 @@ import {
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadMarkdown } from '@ramu/shared/chat/threadMarkdown'
 import { chatToolCallDisplayOf, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { openInstructions } from '../runtime/openInstructions'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../runtime/toolCallRows'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
@@ -337,6 +338,7 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   follow: MessageSquareShare,
   stop: Square,
   clear: MessageCircleDashed,
+  instructions: ListChecks,
   done: Check,
   reopen: RotateCcw,
   archive: Archive,
@@ -360,6 +362,7 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   model: 'slider.horizontal.3',
   follow: 'bubble.left.and.bubble.right',
   clear: 'eraser',
+  instructions: 'list.bullet.clipboard',
   done: 'checkmark.circle',
   reopen: 'arrow.uturn.backward',
   archive: 'archivebox',
@@ -510,6 +513,10 @@ export function useChatMenu(
     },
     follow: () => {
       if (writable()) onFollow()
+    },
+    instructions: () => {
+      close()
+      afterDismissals(() => openInstructions(router, chat))
     },
     'clear-chat': () => {
       close()

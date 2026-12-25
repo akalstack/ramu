@@ -173,6 +173,7 @@ function Navigator() {
           <Stack.Screen name="archived" />
           <Stack.Screen name="project-settings" />
           <Stack.Screen name="report" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="instructions" options={{ presentation: 'modal' }} />
           <Stack.Screen name="customize" />
           <Stack.Screen name="routines/[id]" />
           <Stack.Screen name="pull-request" />
