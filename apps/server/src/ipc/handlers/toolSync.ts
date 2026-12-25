@@ -82,7 +82,7 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
         const project = entry.projectId
           ? ctx.workspace.listProjects().find((item) => item.id === entry.projectId)
           : null
-        if (entry.projectId && !project?.root) throw new Error('That project has no folder on this host.')
+        if (entry.projectId && !project?.root) throw new Error('That repository has no folder on this host.')
         // A server of the same name here is the one to change, not a second copy beside it; a connector's stays its own.
         const fromConnectors = new Set(
           (ctx.connectors?.list() ?? []).flatMap((connector) => connector.mcpConnections.map((server) => server.id)),

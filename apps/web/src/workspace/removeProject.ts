@@ -9,10 +9,10 @@ import { t } from '../i18n'
  */
 export const removeProjectNotice = () => [
   t(
-    'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Its project rules are deleted too.',
+    'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Its repository rules are deleted too.',
   ),
   t(
-    'Its folder, worktrees and branches stay on the host. Adding the folder again brings the project back without its threads.',
+    'Its folder, worktrees and branches stay on the host. Adding the folder again brings the repository back without its threads.',
   ),
 ]
 

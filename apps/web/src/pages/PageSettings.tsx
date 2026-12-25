@@ -39,7 +39,7 @@ export function capabilityLine(name: ArtifactCapability, page: Pick<ArtifactInfo
         purpose: c.notify?.purpose ?? '',
       })
     case 'folder':
-      return t('Reads one project folder: {path}', { path: c.folder?.path ?? '' })
+      return t('Reads one repository folder: {path}', { path: c.folder?.path ?? '' })
     case 'ramu':
       return t('Reads what you see in Ramu, read-only: {purpose}', { purpose: c.ramu?.purpose ?? '' })
     case 'mail':

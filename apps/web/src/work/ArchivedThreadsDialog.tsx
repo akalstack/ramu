@@ -260,7 +260,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
         <div className="flex h-11 flex-none items-center gap-2 border-b border-(--line) px-5">
           <Archive size={16} className="text-muted-foreground" />
           <DialogTitle className="m-0! pr-0 text-control! font-semibold">{t('Archived')}</DialogTitle>
-          <span className="truncate text-caption text-muted-foreground">{t('Chats and threads you archived')}</span>
+          <span className="truncate text-caption text-muted-foreground">{t('Projects and threads you archived')}</span>
           {(rows.length > 0 || moreArchived(archives)) && (
             <Button
               size="sm"
@@ -296,7 +296,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
         )}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" role="list" aria-label={t('Archived')}>
           {load.state === 'first-load' ? (
-            <LoadingLine label={t('Loading archived chats and threads')} />
+            <LoadingLine label={t('Loading archived projects and threads')} />
           ) : load.state === 'ready' ? (
             <>
               {rows.map((row) => (
@@ -352,10 +352,10 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
           ) : (
             <p role="status" className="m-auto p-6 text-center text-control text-muted-foreground">
               {load.state === 'offline'
-                ? t('Archived chats and threads show once a host is connected.')
+                ? t('Archived projects and threads show once a host is connected.')
                 : load.state === 'error'
-                  ? t('Archived chats and threads could not be read.')
-                  : t('Nothing archived. Archiving a chat or thread takes it out of every list; it waits here.')}
+                  ? t('Archived projects and threads could not be read.')
+                  : t('Nothing archived. Archiving a project or thread takes it out of every list; it waits here.')}
             </p>
           )}
         </div>

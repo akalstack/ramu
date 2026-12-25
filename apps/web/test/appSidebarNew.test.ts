@@ -49,9 +49,9 @@ function open(own: Partial<ComponentProps<typeof AppSidebar>> = {}) {
 }
 
 const button = () => screen.getByRole('button', { name: thread })
-const row = () => screen.getByRole('button', { name: 'New chat' })
+const row = () => screen.getByRole('button', { name: 'New project' })
 
-it('opens New thread from the button at the end of the New chat row, and New chat from the row', async () => {
+it('opens New thread from the button at the end of the New project row, and New project from the row', async () => {
   const { onNewThread, onNewChat } = open()
   fireEvent.click(button())
   expect(onNewThread).toHaveBeenCalledOnce()
@@ -66,7 +66,7 @@ it('keeps the two apart: siblings, the row first, each with its own tooltip', ()
   open()
   expect(row().contains(button())).toBe(false)
   expect(row().compareDocumentPosition(button()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(row().title).toBe('New chat (mod+shift+n)')
+  expect(row().title).toBe('New project (mod+shift+n)')
   expect(button().title).toBe(thread)
 })
 

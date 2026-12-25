@@ -70,23 +70,23 @@ export function MakeProjectSheet({
     <Sheet
       open={open && !location.picking}
       onClose={() => !busy && !location.picking && onClose()}
-      title={say('Make it a project?')}
+      title={say('Make it a repository?')}
     >
       <SheetScrollView contentContainerStyle={{ padding: space.l, gap: space.m }}>
         <T size={font.control} tone="text2">
           {page.capabilities.records || page.capabilities.ai
             ? say(
-                'This artifact keeps records or uses a model on this host, so it cannot go on the web as is. A project can have its own database and server.',
+                'This artifact keeps records or uses a model on this host, so it cannot go on the web as is. A repository can have its own database and server.',
               )
-            : say('A project can have a backend, more files, sign-in and its own domain.')}
+            : say('A repository can have a backend, more files, sign-in and its own domain.')}
         </T>
         {projects.length ? (
           <Segmented
             value={mode}
             onChange={setMode}
             options={[
-              { key: 'project', label: say('Into a project') },
-              { key: 'new', label: say('New project') },
+              { key: 'project', label: say('Into a repository') },
+              { key: 'new', label: say('New repository') },
             ]}
           />
         ) : null}
@@ -103,32 +103,32 @@ export function MakeProjectSheet({
           </Card>
         ) : null}
         <T size={font.caption} tone="text2">
-          {mode === 'project' ? say('Folder in the project') : say('Project name')}
+          {mode === 'project' ? say('Folder in the repository') : say('Repository name')}
         </T>
         <TextField value={name} onChangeText={setName} maxLength={mode === 'project' ? 400 : 100} />
         {mode === 'new' ? (
           <ProjectParentRow location={location} disabled={busy} />
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-            <T style={{ flex: 1 }}>{say('Start a thread there to build it into the project')}</T>
+            <T style={{ flex: 1 }}>{say('Start a thread there to build it into the repository')}</T>
             <Toggle
               value={startThread}
               onValueChange={setStartThread}
-              accessibilityLabel={say('Start a thread there to build it into the project')}
+              accessibilityLabel={say('Start a thread there to build it into the repository')}
             />
           </View>
         )}
         <T size={font.caption} tone="text2">
           {mode === 'project'
             ? say(
-                'Ramu writes the artifact’s sources and records to this folder in the project. A folder that already holds files is kept, and a numbered one is used instead.',
+                'Ramu writes the artifact’s sources and records to this folder in the repository. A folder that already holds files is kept, and a numbered one is used instead.',
               )
             : say(
-                'Ramu writes the artifact’s sources and records to a new folder, adds it to your projects and starts a thread there to turn it into an app.',
+                'Ramu writes the artifact’s sources and records to a new folder, adds it to your repositories and starts a thread there to turn it into an app.',
               )}
         </T>
         <Button
-          title={mode === 'project' && !startThread ? say('Export') : say('Make it a project')}
+          title={mode === 'project' && !startThread ? say('Export') : say('Make it a repository')}
           disabled={busy || !valid}
           onPress={() => void confirm()}
         />

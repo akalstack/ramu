@@ -29,7 +29,9 @@ const parts = {
   './ClaudeBatchStatus': { ClaudeBatchStatus: () => null },
   './ExtensionIcon': { ExtensionIcon: () => null },
   './LoadingLine': { LoadingLine: ({ label }) => label },
-  './PluginUsePicker': { PluginUsePicker: () => createElement('div', null, 'All providers, all logins, all projects') },
+  './PluginUsePicker': {
+    PluginUsePicker: () => createElement('div', null, 'All providers, all logins, all repositories'),
+  },
   './Screen': { ActionError: box },
   './SettingRows': { RowLabel: ({ title, help }) => `${help}: ${title}` },
   './SheetOptions': { SheetGroup: box, SheetOption: box },

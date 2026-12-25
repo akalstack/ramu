@@ -345,7 +345,7 @@ export function IssuesPage() {
         actions={
           <RefreshButton
             label={t('Refresh issues')}
-            title={t('Assigned to you, mentioning you or in your projects')}
+            title={t('Assigned to you, mentioning you or in your repositories')}
             busy={refreshing}
             onClick={() => void refresh()}
           />
@@ -407,18 +407,18 @@ export function IssuesPage() {
                 {projects.length > 0 && (
                   <ToolbarFilter
                     chosen={project !== ALL}
-                    clearLabel={t('Clear {0} filter', { '0': t('Project') })}
+                    clearLabel={t('Clear {0} filter', { '0': t('Repository') })}
                     onClear={() => setProject(ALL)}
                   >
                     <Combobox
                       bare
-                      label={t('Project')}
-                      searchPlaceholder={t('Search projects')}
+                      label={t('Repository')}
+                      searchPlaceholder={t('Search repositories')}
                       value={project}
                       onChange={setProject}
                       className={TOOLBAR_CONTROL_CLASS}
                       options={[
-                        { value: ALL, label: t('All projects') },
+                        { value: ALL, label: t('All repositories') },
                         ...projects.map((name) => ({ value: name, label: name })),
                       ]}
                     />
@@ -576,7 +576,7 @@ function ConnectTrackers() {
 
 const ISSUE_GROUP_LABEL = {
   yours: () => t('Assigned to you'),
-  others: () => t('Mentioning you or in your projects'),
+  others: () => t('Mentioning you or in your repositories'),
 }
 
 function TrackerMark({ tracker }: { tracker: TrackedIssue['tracker'] }) {

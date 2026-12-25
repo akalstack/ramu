@@ -18,7 +18,7 @@ export function grantText(say: ReturnType<typeof useSay>, name: ArtifactCapabili
         purpose: c.notify?.purpose ?? '',
       })
     case 'folder':
-      return say('Reads one project folder: {path}', { path: c.folder?.path ?? '' })
+      return say('Reads one repository folder: {path}', { path: c.folder?.path ?? '' })
     case 'ramu':
       return say('Reads what you see in Ramu, read-only: {purpose}', { purpose: c.ramu?.purpose ?? '' })
     case 'mail':

@@ -183,25 +183,25 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
     case 'schedule':
       return { action, label: 'Schedule a message…', icon: 'schedule' }
     case 'change-model':
-      return { action, label: 'Change model for this chat and its threads…', icon: 'model' }
+      return { action, label: 'Change model for this project and its threads…', icon: 'model' }
     case 'follow':
-      return { action, label: 'Follow in chat…', icon: 'follow' }
+      return { action, label: 'Follow in project…', icon: 'follow' }
     case 'instructions':
       return {
         action,
-        label: facts.instructions === 'started' ? 'Chat instructions' : 'Instructions…',
+        label: facts.instructions === 'started' ? 'Project instructions' : 'Instructions…',
         icon: 'instructions',
       }
     case 'clear-chat':
-      return { action, label: 'Clear chat…', icon: 'clear', danger: true }
+      return { action, label: 'Clear conversation…', icon: 'clear', danger: true }
     case 'stop':
       return { action, label: 'Stop thread', icon: 'stop' }
     case 'stop-started':
       return { action, label: 'Stop all started threads ({0})', values: { 0: facts.startedRunning! }, icon: 'stop' }
     case 'pause':
-      return { action, label: 'Pause chat', icon: 'pause' }
+      return { action, label: 'Pause project', icon: 'pause' }
     case 'resume':
-      return { action, label: 'Resume chat', icon: 'resume' }
+      return { action, label: 'Resume project', icon: 'resume' }
     case 'done':
       return facts.done ? { action, label: 'Reopen', icon: 'reopen' } : { action, label: 'Mark done', icon: 'done' }
     case 'archive':
@@ -229,7 +229,7 @@ function conversationItem(
     case 'continue':
       return {
         action,
-        label: facts.kind === 'thread' ? 'Continue in new thread' : 'Continue in new chat',
+        label: facts.kind === 'thread' ? 'Continue in new thread' : 'Continue in new project',
         icon: 'continue',
         folder: 'continue',
       }

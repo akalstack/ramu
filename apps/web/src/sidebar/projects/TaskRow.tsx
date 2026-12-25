@@ -398,7 +398,7 @@ export function TaskRow({
         disabled={!menuOpens}
         aria-haspopup="menu"
         aria-expanded={!!contextMenu.menu}
-        aria-label={isConversation(task) ? t('Chat actions') : t('Thread actions')}
+        aria-label={isConversation(task) ? t('Project actions') : t('Thread actions')}
         title={t('More actions')}
         onClick={(e) => {
           e.stopPropagation()
@@ -416,8 +416,8 @@ export function TaskRow({
           aria-label={
             isConversation(task)
               ? task.pinnedAt
-                ? t('Unpin chat')
-                : t('Pin chat')
+                ? t('Unpin project')
+                : t('Pin project')
               : task.pinnedAt
                 ? t('Unpin thread')
                 : t('Pin thread')
@@ -438,7 +438,7 @@ export function TaskRow({
           size="icon-xs"
           className={ICON_BUTTON_CLASS}
           disabled={unavailable}
-          aria-label={t('Archive chat')}
+          aria-label={t('Archive project')}
           title={t('Archive')}
           onClick={(e) => {
             e.stopPropagation()
@@ -498,7 +498,7 @@ export function TaskRow({
         <Sparkles
           size={12}
           className="muted text-muted-foreground mode-icon flex-none"
-          aria-label={isConversation(task) ? t('Naming chat') : t('Naming thread')}
+          aria-label={isConversation(task) ? t('Naming project') : t('Naming thread')}
         />
       )}
     </>
@@ -647,7 +647,7 @@ export function TaskRow({
             <span
               className="chat-mark flex size-5 flex-none items-center justify-center self-center text-(--text-3)"
               role="img"
-              aria-label={t('Chat')}
+              aria-label={t('Project')}
             >
               <MessagesSquare size={14} aria-hidden="true" />
             </span>

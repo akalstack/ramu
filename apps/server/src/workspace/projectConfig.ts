@@ -51,7 +51,7 @@ export function loadProjectConfig(root: string | null): ProjectConfigResult {
       const path = realpathSync(join(base, source))
       const rel = relative(base, path)
       if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`))
-        throw new Error('Outside project')
+        throw new Error('Outside repository')
       fd = openSync(path, 'r')
       const stat = fstatSync(fd)
       if (!stat.isFile() || stat.size > 256 * 1024) throw new Error('Invalid configuration file')
@@ -61,7 +61,7 @@ export function loadProjectConfig(root: string | null): ProjectConfigResult {
       return { source, config }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
-      return { source, config: {}, error: 'Project configuration is invalid or unavailable.' }
+      return { source, config: {}, error: 'Repository configuration is invalid or unavailable.' }
     } finally {
       if (fd !== undefined) closeSync(fd)
     }

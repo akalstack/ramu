@@ -89,12 +89,12 @@ export async function connectCheckout(
   const root = await folders.inspect(inspected.root)
   if (!(await isCheckoutOf(root, wanted)))
     throw new Error(
-      `${root} does not push to ${wanted.repository}. Choose a clone of that repository, or clone it as a project.`,
+      `${root} does not push to ${wanted.repository}. Choose a clone of that repository, or clone it again.`,
     )
   const project = projectFor(workspace, root)
   if (project) return { project, repository: await workspace.addRepository(project.id, root) }
   const added = await workspace.addProjectFromFolder(root)
   const repository = added.repositories.find((repo) => repo.root === root)
-  if (!repository) throw new Error(`${root} could not be added as a project.`)
+  if (!repository) throw new Error(`${root} could not be added as a repository.`)
   return { project: added.project, repository }
 }

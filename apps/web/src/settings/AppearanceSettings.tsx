@@ -101,7 +101,7 @@ export function AppearanceSettings({
       <SettingsRow setting="nickname">
         <SettingsLabel
           title={t('Preferred nickname')}
-          help={t('What Ramu calls you in chats and replies. Leave empty to use your full name.')}
+          help={t('What Ramu calls you in projects and replies. Leave empty to use your full name.')}
         />
         <Input
           maxLength={40}
@@ -241,7 +241,7 @@ export function AppearanceSettings({
       </SettingsRow>
       <div className="settings-appearance-sample mt-3 flex h-10 items-center gap-2.5 rounded-(--radius-row) bg-(--sunken) px-3 shadow-[inset_0_0_0_1px_var(--line)]">
         <AccentSwatch accent={draft.accent} size={14} />
-        <span>{t('Project workspace')}</span>
+        <span>{t('Repository workspace')}</span>
         <span className="min-w-0 truncate text-(--text-3)">{t('Preview of your primary accent')}</span>
       </div>
     </div>

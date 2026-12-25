@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { PULSE, WORKING_PULSE } from '@ramu/shared/tokens'
+import { keptView } from '../src/lib/keptView'
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
@@ -9,7 +10,7 @@ it('every pulse on the desktop reads the one shared period and range', () => {
   expect(styles).toContain(`--pulse-period: ${PULSE.periodMs / 1000}s`)
   expect(styles).toContain(`--pulse-min: ${PULSE.minOpacity}`)
   // In the file that imports Tailwind: a theme token anywhere else never reaches its utilities.
-  expect(read('../src/ui.css')).toContain('--animate-pulse: pulse var(--pulse-period) ease-in-out infinite')
+  expect(read('../src/ui.css')).toContain('--animate-pulse: pulse var(--pulse-period) var(--pulse-ease) infinite')
   // The first frame, before the stylesheet loads, breathes the same way.
   const html = read('../index.html')
   expect(html).toContain(`boot-breathe ${PULSE.periodMs / 1000}s ease-in-out infinite`)
@@ -33,4 +34,13 @@ it('working words rise to the shared peak, and their two copies always add up to
     Number(new RegExp(`@keyframes ${name} \\{\\s*50% \\{\\s*opacity: ([\\d.]+)`).exec(styles)?.[1])
   expect(halfway('working-glow')).toBe(WORKING_PULSE.peak)
   expect(halfway('working-fade')).toBeCloseTo(1 - WORKING_PULSE.peak, 6)
+})
+
+it('loops stop in a view kept off screen, where they would redraw the window for nothing', () => {
+  expect(keptView(true)).not.toHaveProperty('data-view-kept')
+  expect(keptView(false)).toHaveProperty('data-view-kept', true)
+  const rule = /\[data-view-kept\] :is\(([^{]+)\) \{\s*animation: none !important/.exec(read('../src/styles.css'))?.[1]
+  for (const loop of ['.status-glyph', '.animate-pulse', '.animate-spin', '.loading-dots > i', '.working-text > span'])
+    expect(rule).toContain(loop)
+  expect(read('../src/views/agent/components/WorkingText.tsx')).toContain('className="working-text ')
 })

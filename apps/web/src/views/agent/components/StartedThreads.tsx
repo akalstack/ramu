@@ -35,13 +35,15 @@ import {
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { startLimitWords, startMoveWords } from './LimitMoves'
-import { cardAgent, leadProvider } from '@ramu/shared/chat/threadCard'
+import { cardAgent, leadProvider, threadNote } from '@ramu/shared/chat/threadCard'
 import { startedHeading, threadPlace } from '@ramu/shared/chat/threadRow'
+import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ThreadPlaceLine } from '../../../chat/ThreadPlaceLine'
 import { TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
 import { OpenThreadQuestion } from './OpenThreadQuestion'
+import { UndoNote } from './UndoNote'
 import type {
   AgentProvider,
   MessageOrigin,
@@ -179,16 +181,20 @@ export function ThreadsStartedCard({
   threads,
   request,
   news,
+  later,
   here,
 }: {
   threads: StartedThread[]
   request?: ReportRequest
   news?: ThreadNews
+  /** The threads whose card is further up; see `ReportPlaces.later`. */
+  later?: ReadonlySet<string>
   here?: string
 }) {
   useLanguage()
   const ws = useWorkspace()
   const alone = threads.length === 1 && !request
+  const isLater = (thread: StartedThread) => !!later?.has(threadKey(thread))
   const rows = threads.map((thread, index) => {
     const at = threadKey(thread)
     return (
@@ -197,7 +203,7 @@ export function ThreadsStartedCard({
         thread={thread}
         news={news?.get(at)}
         here={here}
-        alone={alone}
+        later={isLater(thread)}
         foot={alone ? <StartedThreadsActions threads={threads} /> : undefined}
       />
     )
@@ -229,6 +235,7 @@ export function ThreadsStartedCard({
         ) : undefined
       }
       actions={<StartedThreadsActions threads={threads} />}
+      cards
       data-started-threads=""
       {...(request ? { 'data-request': '' } : {})}
     >
@@ -273,7 +280,7 @@ export function ThreadRow({
   at = news?.at,
   question = news?.question && questionOf(news.question),
   here,
-  alone,
+  later = false,
   foot,
 }: {
   thread?: StartedThread
@@ -283,8 +290,8 @@ export function ThreadRow({
   question?: ThreadQuestionEvent
   /** The thread whose transcript shows the row, so a report there can stop coming. */
   here?: string
-  /** No line above it says it was started, so the row does. */
-  alone?: boolean
+  /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
+  later?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
@@ -294,10 +301,15 @@ export function ThreadRow({
   const labelAccount = useAccountLabel('mention')
   const [answering, setAnswering] = useState(false)
   const [merging, setMerging] = useState<string | null>(null)
+  const [undone, setUndone] = useState(false)
   const named = (thread ?? report ?? question)!
   const task = localTask(ws, named as { taskId?: string; host?: string })
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
-  const view = threadRowView({ thread, report, task, goal: task?.goalState, question }, t)
+  // A small line says what came then; how the thread stands now is on its card.
+  const view = threadRowView(
+    later && report && !question?.open ? { report } : { thread, report, task, goal: task?.goalState, question },
+    t,
+  )
   const name = task?.title || named.title
   const host = thread?.host ?? report?.host
   const delivery = reportDelivery(report ?? {}, t, live)
@@ -339,8 +351,12 @@ export function ThreadRow({
     (report ? reportsHere(task, here) : !!parentThreadId(task))
   const reason = words.reason ?? thread?.error
   const open = task ? () => ws.openTask(task.id) : undefined
-  const begun = alone && view.begun
+  const begun = later && view.begun
   const mark = begun ? 'started' : view.mark
+  const asks = !viewOnly && !!view.ask && !!(form || open)
+  const line = later && !asks
+  const noted = news?.note?.kind === 'event' ? threadNoteOf(news.note.event) : null
+  const undoable = noted && !undone && threadNote(noted, task).undoable ? noted : null
   return (
     <>
       <TranscriptRow
@@ -348,11 +364,21 @@ export function ThreadRow({
         role={report ? 'note' : 'group'}
         glyph={mark ? undefined : view.glyph}
         icon={mark && <EventIcon mark={mark} />}
-        lead={begun ? t(EVENT_MARKS.started.label) : undefined}
+        lead={line && begun ? t(EVENT_MARKS.started.label) : undefined}
+        asks={asks}
+        card={!line}
+        onPress={line ? undefined : open}
+        meta={[
+          t('Thread'),
+          place.project && <ThreadPlaceLine key="project" place={{ project: place.project }} project={project} />,
+          host && t('on {0}', { 0: host }),
+          at !== undefined && <CardTime key="at" at={at} />,
+          note,
+        ]}
         state={{ text: view.state, tone: view.tone }}
         title={name}
         note={
-          place.project ? (
+          !line ? undefined : place.project ? (
             <span className="flex min-w-0 items-center gap-2">
               <ThreadPlaceLine place={{ project: place.project }} project={project} />
               {note && <span className="min-w-0 truncate">{note}</span>}
@@ -384,7 +410,7 @@ export function ThreadRow({
                 )}
               </Button>
             ))}
-            {at !== undefined && <CardTime at={at} />}
+            {line && at !== undefined && <CardTime at={at} />}
           </>
         }
         actions={
@@ -397,9 +423,9 @@ export function ThreadRow({
             ))}
             {view.ask && (form || open) ? (
               <Button
-                variant="secondary"
+                variant="default"
                 size="xs"
-                className="mr-2 text-need"
+                className="mr-1"
                 aria-expanded={form ? answering : undefined}
                 onClick={form ? () => setAnswering(!answering) : open}
                 data-row-ask={view.ask}
@@ -407,12 +433,14 @@ export function ThreadRow({
                 {t(REPORT_ASK_LABELS[view.ask])}
               </Button>
             ) : (
+              line &&
               open && (
                 <Button variant="ghost" size="xs" title={t('Open thread')} onClick={open} data-row-open="">
                   {t('Open')}
                 </Button>
               )
             )}
+            {undoable && <UndoNote event={undoable} title={name} onUndone={() => setUndone(true)} />}
           </>
         }
         menu={reporting && <ReportingMenu taskId={task.id} name={name} />}
@@ -427,8 +455,8 @@ export function ThreadRow({
         <span title={routingWords(thread?.routing) || undefined} className="flex min-w-0 max-w-full gap-2 text-caption">
           <ThreadPlaceLine place={place} project={project} />
           {noProject && (
-            <span className="flex-none text-need" data-started-no-project="" title={t('Started without a project')}>
-              {t('No project')}
+            <span className="flex-none text-need" data-started-no-project="" title={t('Started without a repository')}>
+              {t('No repository')}
             </span>
           )}
           {thread && task && !parentThreadId(task) && (
@@ -715,6 +743,8 @@ export function ThreadMessageCard({
   from,
   at,
   reports,
+  news,
+  later,
   here,
   status,
 }: {
@@ -723,6 +753,9 @@ export function ThreadMessageCard({
   /** Where the message stands while it waits, with its actions. */
   status?: ReactNode
   reports?: readonly ThreadReportOrigin[]
+  /** What has come since for the threads drawn here. */
+  news?: ThreadNews
+  later?: ReadonlySet<string>
   /** The thread whose transcript shows the card, so a report there can stop coming. */
   here?: string
 }) {
@@ -730,7 +763,7 @@ export function ThreadMessageCard({
   if (from.kind === 'thread-report')
     return (
       <>
-        <ThreadReports from={from} reports={reports} at={at} here={here} />
+        <ThreadReports from={from} reports={reports} news={news} later={later} at={at} here={here} />
         {status && <div className="pr-1 pl-8">{status}</div>}
       </>
     )
@@ -774,11 +807,15 @@ export function ThreadLink({
 function ThreadReports({
   from,
   reports,
+  news,
+  later,
   at,
   here,
 }: {
   from: Extract<MessageOrigin, { kind: 'thread-report' }>
   reports?: readonly ThreadReportOrigin[]
+  news?: ThreadNews
+  later?: ReadonlySet<string>
   at?: number
   here?: string
 }) {
@@ -786,7 +823,20 @@ function ThreadReports({
   // Chats recorded before reports were joined by thread can hold one thread twice.
   const all = reports ?? collapseReports([first, ...(also ?? [])])
   if (!all.length) return null
-  const row = (report: ThreadReportOrigin) => <ThreadRow key={threadKey(report)} report={report} at={at} here={here} />
+  const row = (report: ThreadReportOrigin) => {
+    const key = threadKey(report)
+    const since = news?.get(key)
+    return (
+      <ThreadRow
+        key={key}
+        news={since}
+        report={since?.report ?? report}
+        at={since?.at ?? at}
+        here={here}
+        later={!!later?.has(key)}
+      />
+    )
+  }
   if (all.length === 1 && !request) return row(all[0]!)
   const headline = request ? requestHeadline(all) : reportsHeadline(all)
   const words = t(headline.text, headline.values)
@@ -795,6 +845,7 @@ function ThreadReports({
       label={request?.text ?? words}
       icon={<GitFork />}
       note={request ? words : undefined}
+      cards={!later?.size}
       data-thread-reports=""
       {...(request ? { 'data-request-report': '' } : {})}
     >

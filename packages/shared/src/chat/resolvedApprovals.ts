@@ -18,9 +18,9 @@ export type SavedApprovalScope = 'project' | 'user' | 'destination'
 export interface ApprovalOutcomeInfo {
   state: ApprovalOutcomeState
   savedScope: SavedApprovalScope | null
-  /** Short English catalog key for the collapsed row (e.g. 'Allowed', 'Allowed for this project', 'Denied'). */
+  /** Short English catalog key for the collapsed row (e.g. 'Allowed', 'Allowed for this repository', 'Denied'). */
   label: string
-  /** Explicit English catalog key for the expanded detail view (e.g. 'Allowed once', 'Allowed for this project'). */
+  /** Explicit English catalog key for the expanded detail view (e.g. 'Allowed once', 'Allowed for this repository'). */
   detailLabel: string
   /** Short mark label for folded tool rows ('Allowed' | 'Denied' | 'Cancelled' | 'Expired'). */
   markLabel: 'Allowed' | 'Denied' | 'Cancelled' | 'Expired'
@@ -96,8 +96,8 @@ export function approvalOutcome(outcome: string | undefined, pattern?: string): 
       return {
         state: 'allowed',
         savedScope: 'project',
-        label: 'Allowed for this project',
-        detailLabel: 'Allowed for this project',
+        label: 'Allowed for this repository',
+        detailLabel: 'Allowed for this repository',
         markLabel: 'Allowed',
         ...extra,
       }

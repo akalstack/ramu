@@ -73,7 +73,7 @@ export function remoteRefusal(
 ): string | null {
   if (!deviceMayInvoke(device, method))
     return device?.kind === 'host'
-      ? 'A paired host may only start, check and message the threads it starts here, read this host’s resources, follow and link its parts of a request across projects, list projects and models, offer its tools, hand over its routines and settle which host sends a notice.'
+      ? 'A paired host may only start, check and message the threads it starts here, read this host’s resources, follow and link its parts of a request across repositories, list repositories and models, offer its tools, hand over its routines and settle which host sends a notice.'
       : method.startsWith('hostThreads.') ||
           method.startsWith('hostTools.') ||
           method.startsWith('hostRoutines.') ||

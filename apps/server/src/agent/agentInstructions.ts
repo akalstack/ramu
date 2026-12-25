@@ -12,6 +12,6 @@ export const FULL_TEXT_PREAMBLE = `Text you write before a tool call may reach t
 export const FILE_LINK_PREAMBLE = `Link files you cite or produce by absolute path, as in [http.ts:42](/absolute/path/http.ts:42), so the user can open them in Ramu. Show a picture with ![description](/absolute/path.png). Link threads as [title](ramu-thread:<threadId>).`
 
 /** Repeated whole-project checks are what keeps a host busy while several threads work. */
-export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the full suite only for changes across the project.`
+export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the full suite only for changes across the repository.`
 
 export const PULL_REQUEST_WAIT_PREAMBLE = `This thread follows pull requests it opens or links with pull_request_link while checked out here: failing checks, passing checks and review comments arrive as a message. Push, link it if needed, then end your turn (or use pull_request_merge with whenChecksPass). Never wait for checks with commands, sleep or --watch; end your turn, results arrive as a message.`

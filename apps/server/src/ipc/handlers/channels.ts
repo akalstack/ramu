@@ -79,7 +79,7 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     'chats.start': {
       args: z.tuple([]),
       run: async () => {
-        if (!ctx.inAppChat) throw new Error('Update this host to chat in Ramu.')
+        if (!ctx.inAppChat) throw new Error('Update this host to use projects.')
         const preferences = ctx.loadPreferences()
         if (!preferences.inAppChat) ctx.savePreferences({ ...preferences, inAppChat: true })
         return { taskId: await ctx.inAppChat.start() }
@@ -88,7 +88,7 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     'chats.enable': {
       args: z.tuple([z.boolean()]),
       run: (on: boolean) => {
-        if (!ctx.inAppChat) throw new Error('Update this host to chat in Ramu.')
+        if (!ctx.inAppChat) throw new Error('Update this host to use projects.')
         const preferences = ctx.loadPreferences()
         if (preferences.inAppChat !== on) ctx.savePreferences({ ...preferences, inAppChat: on })
         return { inAppChat: on }
@@ -97,16 +97,16 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     'chats.clear': {
       args: z.tuple([id]),
       run: async (taskId: string) => {
-        if (!ctx.threadClear) throw new Error('Update this host to clear chats.')
+        if (!ctx.threadClear) throw new Error('Update this host to clear projects’ conversations.')
         if (ctx.workspace.getAppState(conversationThreadKey(taskId), null) === null)
-          throw new Error('Only a chat can be cleared this way.')
+          throw new Error('Only a project can be cleared this way.')
         return { cleared: (await ctx.threadClear.clear(taskId)).cleared }
       },
     },
     'chats.instructions': {
       args: z.tuple([id]),
       run: (taskId: string) => {
-        if (!ctx.chatInstructions) throw new Error('Update this host to use chat instructions.')
+        if (!ctx.chatInstructions) throw new Error('Update this host to use project instructions.')
         ctx.workspace.getTask(taskId)
         return ctx.chatInstructions.view(taskId)
       },
@@ -114,28 +114,28 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
     'chats.setInstructions': {
       args: z.tuple([id, z.string().max(CHAT_INSTRUCTIONS_MAX)]),
       run: (taskId: string, text: string) => {
-        if (!ctx.chatInstructions) throw new Error('Update this host to use chat instructions.')
+        if (!ctx.chatInstructions) throw new Error('Update this host to use project instructions.')
         return ctx.chatInstructions.set(taskId, text, 'person')
       },
     },
     'chats.pause': {
       args: z.tuple([id]),
       run: (taskId: string) => {
-        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        if (!ctx.chatPause) throw new Error('Update this host to pause projects.')
         return ctx.chatPause.pauseChat(taskId)
       },
     },
     'chats.resume': {
       args: z.tuple([id]),
       run: (taskId: string) => {
-        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        if (!ctx.chatPause) throw new Error('Update this host to pause projects.')
         return ctx.chatPause.resume(taskId)
       },
     },
     'chats.pauseState': {
       args: z.tuple([id]),
       run: (taskId: string) => {
-        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        if (!ctx.chatPause) throw new Error('Update this host to pause projects.')
         return ctx.chatPause.state(taskId)
       },
     },

@@ -159,7 +159,7 @@ test('a new issue or pull request routine needs a project and no time', () => {
   const rule = { kind: 'forge', event: 'pull-request-opened', labels: [], skipOwn: false, skipDrafts: true }
   assert.equal(describeRule(rule), 'When a new pull request is opened')
   assert.equal(describeRule({ ...rule, event: 'issue-opened' }, 'id'), 'Saat issue baru dibuka')
-  assert.equal(validateInput({ ...valid(), rule }), 'Choose a project whose repository is on GitHub.')
+  assert.equal(validateInput({ ...valid(), rule }), 'Choose a repository on GitHub.')
   assert.equal(validateInput({ ...valid(), projectId: 'p1', rule }), null)
   assert.equal(ruleOfKind('forge', { kind: 'daily', time: '09:00' }).event, 'issue-opened')
 })
@@ -167,10 +167,7 @@ test('a new issue or pull request routine needs a project and no time', () => {
 test('a "Check failed" routine needs a project and no time, and says which branches it watches', () => {
   const rule = { kind: 'checks', targets: [], myPullRequests: true }
   assert.equal(describeRule(rule), 'When a check fails on the default branch or my pull requests')
-  assert.equal(
-    validateInput({ ...valid(), rule }),
-    'Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.',
-  )
+  assert.equal(validateInput({ ...valid(), rule }), 'Choose a repository on GitHub, GitLab, Bitbucket or Azure DevOps.')
   assert.equal(validateInput({ ...valid(), projectId: 'p1', rule }), null)
   assert.deepEqual(ruleOfKind('checks', { kind: 'daily', time: '09:00' }), rule)
 })

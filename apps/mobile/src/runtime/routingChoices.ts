@@ -1,4 +1,4 @@
-// Labels for Auto's "Choose a project" list. Projects with the same name on different hosts carry the host name;
+// Labels for Auto's 'Choose a repository' list. Projects with the same name on different hosts carry the host name;
 // projects with the same name on the same host carry their folder, so every row in the list is distinguishable.
 import { routingLabels } from '@ramu/shared/workspace/projectRouting'
 

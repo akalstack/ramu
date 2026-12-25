@@ -116,7 +116,7 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
         <DialogHeader>
           <DialogTitle>{repair ? t('Pair {0} again', { 0: repair.name }) : t('Add a host')}</DialogTitle>
           <DialogDescription>
-            {t('Its projects, agents and terminals stay on that host. This computer opens and controls them.')}
+            {t('Its repositories, agents and terminals stay on that host. This computer opens and controls them.')}
           </DialogDescription>
         </DialogHeader>
         <DialogScrollBody>

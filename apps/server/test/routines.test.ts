@@ -220,7 +220,7 @@ describe('durable dispatch', () => {
              INSERT INTO tasks (id, project_id, title, mode, status, created_at)
              VALUES ('elsewhere', 'other', 'Elsewhere', 'current', 'idle', 0);`)
     expect(() => service.save({ ...input({ kind: 'daily', time: '09:00' }), targetTaskId: 'elsewhere' })).toThrow(
-      'another project',
+      'another repository',
     )
   })
   const onThread = async (title = 'Release') => {

@@ -223,7 +223,7 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
               title={say(by < 0 ? 'Move up' : 'Move down')}
               disabled={block !== null}
               onPress={() =>
-                void write('Could not update project', () => store.reorderProjects(project.computerId, order))
+                void write('Could not update repository', () => store.reorderProjects(project.computerId, order))
               }
             />
           ) : null
@@ -270,14 +270,14 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
       <SheetOption
         icon={Trash2}
         danger
-        title={say('Remove project…')}
+        title={say('Remove repository…')}
         disabled={block !== null}
         onPress={() =>
           confirmRemoveProject(
             say,
             project.name,
             () =>
-              void write('Could not update project', () =>
+              void write('Could not update repository', () =>
                 store.invoke(project.computerId, 'projects.remove', raw, { deleteThreads: true }),
               ).then((done) => done && onGone()),
           )
@@ -331,11 +331,11 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
 
       <SheetSlot>
         {open === 'name' ? (
-          <Sheet open title={say('Rename project')} onClose={() => setOpen(null)}>
+          <Sheet open title={say('Rename repository')} onClose={() => setOpen(null)}>
             <NameForm
               current={project.name}
-              label={say('Project name')}
-              placeholder={say('Project name')}
+              label={say('Repository name')}
+              placeholder={say('Repository name')}
               disabled={block !== null}
               onSave={async (next) => {
                 if (latest.current.block) throw new Error(say('Host is offline'))

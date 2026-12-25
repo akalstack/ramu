@@ -38,7 +38,7 @@ export async function confirmDisconnect(
     const first = rows.find((row) => row.use.hold && row.threadId)?.threadId
     const answer = await new Promise<'again' | 'go' | null>((resolve) =>
       Alert.alert(
-        say('Disconnect “{0}” from this project?', { 0: repoName }),
+        say('Disconnect “{0}” from this repository?', { 0: repoName }),
         [
           review.intro,
           ...rows.slice(0, SHOWN).map((row) => `• ${row.title}: ${row.reason}`),

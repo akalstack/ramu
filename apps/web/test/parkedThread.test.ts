@@ -81,12 +81,12 @@ it('opens on the person’s first message as their bubble, saying it sends when 
 it('draws a first message a chat wrote as an incoming message, waiting after its thread, with Cancel start', () => {
   const html = render({
     prompt: 'Show the delivery ETA',
-    from: { kind: 'thread-message', title: 'Ramu’s chat', detail: 'Show the delivery ETA' },
+    from: { kind: 'thread-message', title: 'A project in Ramu', detail: 'Show the delivery ETA' },
     settings,
     messages: [],
     waiting: { kind: 'thread', taskId: 'api', title: 'Add the ETA field' },
   })
-  expect(html).toContain('data-incoming="Ramu’s chat"')
+  expect(html).toContain('data-incoming="A project in Ramu"')
   expect(html).not.toContain('data-bubble')
   expect(html).toContain('after')
   expect(html).toContain('Add the ETA field')

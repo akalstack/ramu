@@ -8,7 +8,7 @@ import { useWorkspaceActions } from '../../../workspace/workspace'
 import { beginThread } from '../../../workspace/beginThread'
 
 /**
- * "Continue in new chat" or "…thread": a fresh one that opens with this one's transcript as hidden context. A chat goes
+ * 'Continue in new project' or "…thread": a fresh one that opens with this one's transcript as hidden context. A chat goes
  * on in a new chat with Ramu; a thread in a new thread on the same checkout or, for a thread on the project's checkout,
  * a new worktree that brings its uncommitted changes.
  */

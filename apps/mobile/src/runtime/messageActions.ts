@@ -46,7 +46,7 @@ export function messageActionEntries(
 
   entries.push({
     kind: 'quote-new',
-    label: context.inChat ? 'Quote in new chat' : 'Quote in new thread',
+    label: context.inChat ? 'Quote in new project' : 'Quote in new thread',
     afterDismiss: true,
   })
 

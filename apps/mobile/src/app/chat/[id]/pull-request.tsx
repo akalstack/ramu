@@ -671,7 +671,7 @@ export default function PullRequestScreen() {
     run(
       purpose,
       async () => {
-        if (!projectId) throw new Error(say('This checkout is not part of a project.'))
+        if (!projectId) throw new Error(say('This checkout is not part of a repository in Ramu.'))
         const started = await openPullRequestThread(store.invoke, {
           computerId,
           taskId,
@@ -696,7 +696,7 @@ export default function PullRequestScreen() {
   const revert = () =>
     run('revert', async () => {
       setNotice(null)
-      if (!projectId) throw new Error(say('This checkout is not part of a project.'))
+      if (!projectId) throw new Error(say('This checkout is not part of a repository in Ramu.'))
       const outcome = await store.invoke(
         computerId,
         'thread.beginRevert',
@@ -884,13 +884,13 @@ export default function PullRequestScreen() {
           say('Review {0} with an agent?', { 0: outside }),
           [
             folder
-              ? say('Clones it into {0}, in a folder named {1}, and adds it as a project.', {
+              ? say('Clones it into {0}, in a folder named {1}, and adds it.', {
                   0: folder.parent,
                   1: folder.name,
                 })
               : existing?.project
-                ? say('Uses the clone in {0}, in project {1}.', { 0: existing.path, 1: existing.project })
-                : say('Adds the clone in {0} as a project.', { 0: existing?.path ?? '' }),
+                ? say('Uses the clone in {0}, in {1}.', { 0: existing.path, 1: existing.project })
+                : say('Adds the clone in {0}.', { 0: existing?.path ?? '' }),
             say(OUTSIDE_REVIEW_NOTE),
           ].join('\n\n'),
           [
@@ -1040,7 +1040,7 @@ export default function PullRequestScreen() {
       : open && canWrite && stepAction
         ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
         : open && canWrite && outside
-          ? { key: 'clone', icon: FolderGit2, title: say('Clone as project'), onPress: cloneAsProject }
+          ? { key: 'clone', icon: FolderGit2, title: say('Clone'), onPress: cloneAsProject }
           : open && canWrite && mergeOffer !== 'none'
             ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
             : canFinishReview
@@ -1299,7 +1299,7 @@ export default function PullRequestScreen() {
               {outside && open ? (
                 <PullRequestNote icon={FolderGit2}>
                   {say(
-                    '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.',
+                    '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
                     { 0: outside },
                   )}
                 </PullRequestNote>
@@ -1465,7 +1465,7 @@ export default function PullRequestScreen() {
                               icon: FolderGit2,
                               title: say('Use existing clone in {0}', { 0: folderName(checkout.path) }),
                               help: checkout.project
-                                ? say('{0} · in project {1}', { 0: checkout.path, 1: checkout.project })
+                                ? say('{0} · in {1}', { 0: checkout.path, 1: checkout.project })
                                 : checkout.path,
                               disabled: connecting,
                               onPress: () => void connectCheckout(checkout.path),
@@ -1483,7 +1483,7 @@ export default function PullRequestScreen() {
                         ? {
                             key: 'clone',
                             icon: FolderGit2,
-                            title: say('Clone {0} as a project', { 0: outside }),
+                            title: say('Clone {0} to this host', { 0: outside }),
                             onPress: cloneAsProject,
                           }
                         : null,
@@ -1645,7 +1645,7 @@ export default function PullRequestScreen() {
                                 {comment.bot ? <Pill>{say('bot')}</Pill> : null}
                                 {!comment.trusted ? (
                                   <T size={font.caption} tone="need">
-                                    {say('From outside the project')}
+                                    {say('From outside the repository')}
                                   </T>
                                 ) : null}
                                 {comment.createdAt ? (

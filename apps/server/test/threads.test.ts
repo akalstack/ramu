@@ -503,7 +503,7 @@ describe('a chat', () => {
     expect(asChat.registered).not.toHaveProperty('review_before_pull_request')
     for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list', 'thread_board'])
       expect(asChat.registered, kept).toHaveProperty(kept)
-    await expect(asChat.call('thread_done', {})).rejects.toThrow('This is a chat, not a thread')
+    await expect(asChat.call('thread_done', {})).rejects.toThrow('This is a project’s conversation')
   })
 })
 
@@ -511,7 +511,7 @@ describe('Start a thread from this', () => {
   it('starts a thread in the picked project that reports back to the chat, and only from a chat', async () => {
     const { task } = await callerIn(api)
     const input = { projectId: web.id, title: 'Fix the date picker', prompt: 'The date picker shows the wrong month.' }
-    await expect(service.startFromChat('caller', input, DEFAULT_AGENT_SETTINGS)).rejects.toThrow('Only a chat')
+    await expect(service.startFromChat('caller', input, DEFAULT_AGENT_SETTINGS)).rejects.toThrow('Only a project')
     inConversation(task.id)
     const started = await service.startFromChat('caller', input, DEFAULT_AGENT_SETTINGS)
     expect(ws.getTask(started.taskId)).toMatchObject({ projectId: web.id, title: 'Fix the date picker' })
@@ -1572,7 +1572,7 @@ describe('thread_start', () => {
     await callerIn(api)
     await expect(
       tools('caller').call('thread_start', { threads: [{ prompt: 'x', project: 'mobile' }] }),
-    ).rejects.toThrow(/No project matches "mobile".*api, web/)
+    ).rejects.toThrow(/No repository matches "mobile".*api, web/)
     expect(calls).not.toContain('tasks.create')
   })
 
@@ -1601,7 +1601,7 @@ describe('thread_start', () => {
     await callerIn({ id: NO_PROJECT } as Project)
     await expect(
       tools('caller').call('thread_start', { threads: [{ prompt: 'Review the COD earning fix' }] }),
-    ).rejects.toThrow(/no project matched.*ask the person.*ask_user.*scratch true/s)
+    ).rejects.toThrow(/no repository matched.*ask the person.*ask_user.*scratch true/s)
     expect(calls).not.toContain('tasks.create')
   })
 
@@ -1609,7 +1609,7 @@ describe('thread_start', () => {
     await callerIn({ id: NO_PROJECT } as Project)
     await expect(
       tools('caller').call('thread_start', { threads: [{ prompt: 'api and web both need the change' }] }),
-    ).rejects.toThrow(/Projects on this host: api, web.*ask_user/s)
+    ).rejects.toThrow(/Repositories on this host: api, web.*ask_user/s)
   })
 
   it('never gives a started thread more access than the caller', async () => {
@@ -1917,7 +1917,7 @@ describe('thread_start', () => {
     await callerIn(api)
     await expect(
       tools('caller').call('thread_start', { threads: [{ prompt: 'x', project: 'web', bringChanges: true }] }),
-    ).rejects.toThrow(/same project/)
+    ).rejects.toThrow(/same repository/)
   })
 })
 
@@ -2152,7 +2152,7 @@ describe('project_create', () => {
     await call('project_create', { name: 'third', brief: 'A third app.' })
     cards[1]!.resolve(false)
     await vi.waitFor(() => expect(delivered).toHaveLength(2))
-    expect(delivered[1]!.text).toContain('chose not to create this project')
+    expect(delivered[1]!.text).toContain('chose not to create this repository')
     expect(createdIn).toHaveLength(1)
   })
 
@@ -3170,6 +3170,20 @@ describe('thread_done and thread_unarchive', () => {
     expect(ws.getTask(other.id).doneAt).toBeTruthy()
   })
 
+  it('keeps a thread open whose message was edited, though the new one takes the old one’s number', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'running'
+    said('other', 5, 'user', 'Add a footer.')
+    await tools('chat').call('thread_done', { threadId: other.id })
+    // The person edits that message: the conversation goes back to before it and the new one is number 5 too.
+    service.conversationCut('other')
+    sessions.get('other')!.state = 'idle'
+    said('other', 6, 'text', 'Header done.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+  })
+
   it('keeps a running thread open when the person writes to it before its turn ends', async () => {
     const { other } = await ramuChat()
     sessions.get('other')!.state = 'running'
@@ -3460,7 +3474,7 @@ describe('threads another host asks for', () => {
     expect(sessions.get('started-1')!.settings.serviceTier).toBe('standard')
     await expect(
       service.startForHost(device, request({ thread: { prompt: 'x', project: 'the shop frontend' } })),
-    ).rejects.toThrow(/No project here/)
+    ).rejects.toThrow(/No repository here/)
     expect(vi.mocked((service as unknown as { agents: AgentService }).agents.analyze)).not.toHaveBeenCalled()
   })
 
@@ -4458,7 +4472,7 @@ describe('thread_list', () => {
       expect.objectContaining({ threadId: old.id, state: 'done' }),
     ])
     expect(await call('thread_list', { limit: 1 })).toMatchObject({ more: 1 })
-    await expect(call('thread_list', { project: 'nope' })).rejects.toThrow('No project named')
+    await expect(call('thread_list', { project: 'nope' })).rejects.toThrow('No repository named')
     // Reading what runs starts nothing, so every thread lists them.
     await callerIn(api)
     expect(tools('caller').registered.thread_list).toBeDefined()

@@ -76,7 +76,7 @@ export function projectSetupOf(
   const sharing = workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {})
   const skillSharing = workspace.getAppState<SkillSharing>(SKILL_SHARING_KEY, {})
   const project = workspace.listProjects().find((entry) => entry.id === projectId)
-  if (!project) throw new Error('Unknown project.')
+  if (!project) throw new Error('Unknown repository.')
   const roots = projectRoots(workspace, project)
   const managed = (getMcpConnector?.().list().connections ?? [])
     .filter(({ connection }) => connection.scope.hostWide || connection.scope.projectIds.includes(projectId))
@@ -150,7 +150,7 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
         } else {
           use = second
           const known = new Set(workspace.listProjects().map((project) => project.id))
-          if (use.scope.projectIds.some((projectId) => !known.has(projectId))) throw new Error('Unknown project.')
+          if (use.scope.projectIds.some((projectId) => !known.has(projectId))) throw new Error('Unknown repository.')
         }
         const server = importableServer(workspace, service, key)
         const connection = service.save({

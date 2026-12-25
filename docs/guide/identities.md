@@ -2,17 +2,17 @@
 
 ## Identities
 
-An **identity** groups accounts that belong together, such as Work and Personal: a Git author (name and email) and which of the host's accounts it uses. Ramu picks a project's identity from its folder or remote, so you never switch by hand. With one account of each kind, nothing changes.
+An **identity** groups accounts that belong together, such as Work and Personal: a Git author (name and email) and which of the host's accounts it uses. Ramu picks a repository's identity from its folder or remote, so you never switch by hand. With one account of each kind, nothing changes.
 
-Manage them in **Settings → Identities** on the desktop or phone. One identity is the default for projects no rule matches.
+Manage them in **Settings → Identities** on the desktop or phone. One identity is the default for repositories no rule matches.
 
-### Which identity a project uses
+### Which identity a repository uses
 
 - **Rules** match a folder (`~/work/**`) or a remote (`github.com/acme`, or `gitlab.acme.com/*`). The most specific rule wins.
-- **Pinning** a project (**Identity** in its menu) overrides the rules. **Follow its rules** clears the pin.
+- **Pinning** a repository (**Identity** in its menu) overrides the rules. **Follow its rules** clears the pin.
 - Settings suggests rules for remote owners no rule matches yet.
 
-With two or more identities, projects and thread headers show a chip in the identity's color, and **Work** can filter by identity.
+With two or more identities, repositories and thread headers show a chip in the identity's color, and **Work** can filter by identity.
 
 ### Accounts
 
@@ -20,23 +20,23 @@ Every account is shared by all identities until you put it in one, using the ide
 
 Some services need a separate sign-in per identity: **Add account** on an MCP server or a Jira or Linear key adds an identity's own account. Agents still see one server and never choose the account.
 
-### What follows the project's identity
+### What follows the repository's identity
 
 - **Commits:** Ramu sets `GIT_AUTHOR_*` and `GIT_COMMITTER_*` to the identity's author. It never edits your Git config on its own; **Write to Git config** does that for commits made outside Ramu.
 - **Provider logins:** threads start on, and fall back only to, logins the identity may use.
 - **GitHub:** Ramu's calls, and agents' pushes through `GH_TOKEN`, use the identity's GitHub account unless the repository has its own.
 - **GitLab, Bitbucket and Azure DevOps:** Ramu's calls for a repository use the identity's saved account of that service, or a shared one ([Several accounts](git-hosting.md#several-accounts-on-gitlab-bitbucket-or-azure-devops)).
-- **MCP connectors** and **browser profiles** put in an identity reach only its projects.
+- **MCP connectors** and **browser profiles** put in an identity reach only its repositories.
 
-Before Ramu pushes, opens a pull request or merges, it checks the account against the project's identity. On a mismatch it stops and asks: **Continue as ‹other›** once, or fix the account.
+Before Ramu pushes, opens a pull request or merges, it checks the account against the repository's identity. On a mismatch it stops and asks: **Continue as ‹other›** once, or fix the account.
 
 ### Knowledge levels
 
-With a second identity, what agents know has three levels: **Project**, **Identity** (every project of that identity) and **Everywhere**. Notes, skills and rules can be limited to an identity, and searching past threads stays within the thread's identity.
+With a second identity, what agents know has three levels: **Repository**, **Identity** (every repository of that identity) and **Everywhere**. Notes, skills and rules can be limited to an identity, and searching past threads stays within the thread's identity.
 
 ### Between hosts
 
-Identities are one set per host, shared by all its projects and chats and by every phone and desktop connected to it; no app keeps its own copy. Hosts do not sync them on their own: **Copy settings from…** with the identities group adds or updates them by id after a review that shows each difference. Otherwise they are compared across hosts by Git author email. **Continue on ‹host›** warns when the thread would run as a different author there, and asks you to confirm.
+Identities are one set per host, shared by all its repositories and projects and by every phone and desktop connected to it; no app keeps its own copy. Hosts do not sync them on their own: **Copy settings from…** with the identities group adds or updates them by id after a review that shows each difference. Otherwise they are compared across hosts by Git author email. **Continue on ‹host›** warns when the thread would run as a different author there, and asks you to confirm.
 
 ## Moving settings
 

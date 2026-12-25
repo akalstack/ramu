@@ -69,7 +69,7 @@ const quoted = (text: string) => `<chat-instructions>\n${text}\n</chat-instructi
 /** The instructions as an agent reads them, marked with where they came from. */
 export function inheritedBlock({ text, chat, host }: InheritedInstructions): string {
   const where = `${JSON.stringify(chat)}${host ? ` on the paired host ${JSON.stringify(host)}` : ''}`
-  return `Standing instructions the person wrote for the chat ${where}, which this thread was started from. ${RULES}\n${quoted(text)}`
+  return `Standing instructions the person wrote for the project ${where}, which this thread was started from. ${RULES}\n${quoted(text)}`
 }
 
 /** What the session of `taskId` is told: undefined when there is nothing to follow. */
@@ -79,7 +79,7 @@ export function instructionsBlock(db: Db, taskId: string): string | undefined {
   if (!isInAppChat(db, taskId)) return undefined
   const saved = read<Saved>(db, chatInstructionsKey(taskId))
   return saved
-    ? `Standing instructions the person wrote for this chat; the threads you start get them too. ${RULES} They are exact and always applied, so do not save them as memory notes.\n${quoted(saved.text)}`
+    ? `Standing instructions the person wrote for this project; the threads you start get them too. ${RULES} They are exact and always applied, so do not save them as memory notes.\n${quoted(saved.text)}`
     : undefined
 }
 
@@ -93,7 +93,7 @@ export function noteInstructions(db: Db, taskId: string, resumed: boolean): stri
   if (block === before) return ''
   write(db, toldInstructionsKey(taskId), block)
   if (!resumed) return ''
-  return `<ramu-session-guidance>\nThis chat's standing instructions changed. Follow this from now on instead of the earlier ones:\n${block || 'The person removed them.'}\n</ramu-session-guidance>\n\n`
+  return `<ramu-session-guidance>\nThis project's standing instructions changed. Follow this from now on instead of the earlier ones:\n${block || 'The person removed them.'}\n</ramu-session-guidance>\n\n`
 }
 
 /** What clients and the chat's agent read and change. */
@@ -109,7 +109,7 @@ export class ChatInstructionsService {
   }
 
   set(taskId: string, text: string, by: Saved['by']): InstructionsView {
-    if (!isInAppChat(this.db, taskId)) throw new Error('Only a chat has standing instructions.')
+    if (!isInAppChat(this.db, taskId)) throw new Error('Only a project has standing instructions.')
     if (text.trim().length > CHAT_INSTRUCTIONS_MAX)
       throw new Error(`Standing instructions are limited to ${CHAT_INSTRUCTIONS_MAX} characters.`)
     saveChatInstructions(this.db, taskId, text, by)

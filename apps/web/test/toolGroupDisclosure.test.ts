@@ -242,7 +242,7 @@ it('shows an Allowed or Denied mark on a tool row with a folded approval and ren
     ),
   )
   expect(expanded).toContain('Approval')
-  expect(expanded).toContain('Allowed for this project')
+  expect(expanded).toContain('Allowed for this repository')
   expect(expanded).toContain('Bash(git push:*)')
   expect(expanded).toContain('git push origin main')
   expect(expanded).toContain('Copy command')

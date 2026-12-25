@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createElement, Fragment } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ChatGoal } from '@ramu/shared/types'
+import { NO_PROJECT, type ChatGoal } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({
   task: {} as Record<string, unknown>,
@@ -194,15 +194,24 @@ it('opens the thread’s pull request as a tab beside the conversation, not on t
   expect(state.openTask).not.toHaveBeenCalled()
 })
 
-it('lists the latest three results of this thread, and the rest behind View all', async () => {
+it('counts what the thread made and opens the list of it, or the one thing by name', async () => {
   everything()
   await show()
-  const titles = () => screen.queryAllByRole('button', { name: /^Page/ }).map((button) => button.textContent)
-  expect(titles()).toEqual(['📦Page 5', '📦Page 4', '📦Page 3'])
-  fireEvent.click(screen.getByRole('button', { name: /^View all.*4$/ }))
-  expect(titles()).toHaveLength(4)
+  expect(text('results')).toBe('Artifacts4')
+  fireEvent.click(screen.getByRole('button', { name: /^Artifacts/ }))
+  expect(state.openView).toHaveBeenCalledWith('t', { kind: 'outputs' })
+  cleanup()
+  state.pages = [page('5', 's'), page('2', 'other')]
+  await show()
   fireEvent.click(screen.getByRole('button', { name: /Page 5/ }))
   expect(state.openView).toHaveBeenCalledWith('t', { kind: 'artifact', artifactId: '5', title: 'Page 5' })
+})
+
+it('leaves a chat’s threads to its panel', async () => {
+  everything()
+  Object.assign(state.task, { projectId: NO_PROJECT, channel: 'app' })
+  await show()
+  expect(rows()).not.toContain('threads')
 })
 
 it('lists started threads that are not done, those that need the person first', async () => {
@@ -216,21 +225,28 @@ it('lists started threads that are not done, those that need the person first', 
   expect(text('threads')).toBe('AsksWorkingFinishedShow less')
 })
 
-it('folds the sources to their count, with the way to add one inside', async () => {
+it('counts the sources and opens their tab', async () => {
   everything()
   await show()
-  expect(text('sources')).toBe('Sources · 2')
+  expect(text('sources')).toBe('Sources2')
   fireEvent.click(screen.getByRole('button', { name: /^Sources/ }))
-  expect(text('sources')).toBe('Sources · 2Linear3Figma2Add a source')
+  expect(state.openView).toHaveBeenCalledWith('t', { kind: 'sources' })
 })
 
 it('sets every row in the size of the controls, a step under the conversation', async () => {
   everything()
   await show(goal(), true)
-  for (const name of [/^View all.*4$/, /^View all.*done$/, /^Sources/])
-    fireEvent.click(screen.getByRole('button', { name }))
+  fireEvent.click(screen.getByRole('button', { name: /^View all.*done$/ }))
   const card = document.querySelector('aside')!
-  for (const words of ['Labels print', '1 of 2', 'pull-request-views', '#241 Tidy', 'Page 1', 'Finished', 'Linear']) {
+  for (const words of [
+    'Labels print',
+    '1 of 2',
+    'pull-request-views',
+    '#241 Tidy',
+    'Artifacts',
+    'Finished',
+    'Sources',
+  ]) {
     const row = within(card).getByText(words).closest('.h-8')
     expect(row?.classList.contains('text-control'), words).toBe(true)
   }

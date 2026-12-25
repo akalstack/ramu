@@ -496,7 +496,7 @@ export function LocalBrowserView({
       const state = ws.taskUi[taskId]
       const chats = (state?.views ?? []).flatMap((entry) => (entry.kind === 'agent' ? [entry] : []))
       const chat = chats.find((entry) => entry.id === state?.activeAgentViewId) ?? chats.at(-1)
-      if (!chat) return setError(t("Open this thread's chat, then pick the element again."))
+      if (!chat) return setError(t("Open this thread's conversation, then pick the element again."))
       if (!sendElementToChat(host, chat.sessionId, attachment)) ws.activateView(taskId, chat.id)
       setPickNotice(t('Added to the message box.'))
     } catch (reason) {

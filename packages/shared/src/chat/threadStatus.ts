@@ -378,7 +378,7 @@ function waitStatus(wait: LifecycleWait, reason?: string): ThreadStatus | null {
     case 'room':
       return holdStatus(wait.hold)
     case 'paused':
-      return { kind: 'paused', short: 'Paused', full: 'Paused', next: 'Resume the chat to continue.' }
+      return { kind: 'paused', short: 'Paused', full: 'Paused', next: 'Resume the project to continue.' }
     case 'limit':
       return { kind: 'limit', short: 'Limit reached', full: 'Limit reached' }
     case 'checks': {

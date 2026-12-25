@@ -132,9 +132,9 @@ export function ExistingCheckout({
           <p className="m-0 [overflow-wrap:anywhere]">
             {asking === 'existing'
               ? first?.project
-                ? t('Uses the clone in {0}, in project {1}.', { '0': first.path, '1': first.project })
-                : t('Adds the clone in {0} as a project.', { '0': first?.path ?? '' })
-              : t('Clones it into {0}, in a folder named {1}, and adds it as a project.', {
+                ? t('Uses the clone in {0}, in {1}.', { '0': first.path, '1': first.project })
+                : t('Adds the clone in {0}.', { '0': first?.path ?? '' })
+              : t('Clones it into {0}, in a folder named {1}, and adds it.', {
                   '0': asking.parent,
                   '1': asking.name,
                 })}
@@ -146,7 +146,7 @@ export function ExistingCheckout({
         <Button
           size="sm"
           disabled={busy}
-          title={first.project ? t('{0} · in project {1}', { '0': first.path, '1': first.project }) : first.path}
+          title={first.project ? t('{0} · in {1}', { '0': first.path, '1': first.project }) : first.path}
           onClick={() => void run(async () => first.path)}
         >
           <FolderGit2 size={13} />

@@ -11,7 +11,7 @@ export const MEMORY_CONTENT_MAX = 4000
 export const MEMORY_KIND_LABELS: Record<Memory['kind'], string> = {
   user: 'About you',
   feedback: 'Feedback',
-  project: 'Project',
+  project: 'Repository',
   reference: 'Reference',
 }
 

@@ -25,7 +25,7 @@ const command = (max = 1000) => z.string().trim().min(1).max(max)
 export const projectActionSchema = z
   .object({
     id: z.string().min(1).max(64).describe('Unique within the file; keeps the action’s order and visibility per host.'),
-    name: z.string().trim().min(1).max(60).describe('The label in the project menu.'),
+    name: z.string().trim().min(1).max(60).describe('The label in the repository’s menu.'),
     command: command(4000).describe('The shell command, run only when someone chooses the action.'),
     keys: z.string().max(40).optional().describe('A keyboard shortcut, such as `mod+shift+t`.'),
     // Heavy commands queue behind installs, test suites and builds so agents don't overload the host together.
@@ -36,13 +36,13 @@ export const projectActionSchema = z
         'Agents running this command wait for room on the host, as they do for installs, test suites and builds.',
       ),
   })
-  .describe('A command in the project menu.')
+  .describe('A command in the repository’s menu.')
 
 /** Repository configuration deliberately excludes credentials, binaries and permission escalation. */
 export const projectConfigSchema = z
   .object({
     $schema: z.string().max(300).optional().describe('The JSON Schema editors check this file with.'),
-    name: z.string().min(1).max(200).optional().describe('The project’s name.'),
+    name: z.string().min(1).max(200).optional().describe('The repository’s name in Ramu.'),
     agent: z
       .object({
         preferredProvider: z
@@ -64,7 +64,7 @@ export const projectConfigSchema = z
         'Action IDs must be unique',
       )
       .optional()
-      .describe('Commands in the project menu, run only when someone chooses them.'),
+      .describe('Commands in the repository’s menu, run only when someone chooses them.'),
     heavyCommands: z
       .array(command(300))
       .max(50)
@@ -77,7 +77,7 @@ export const projectConfigSchema = z
         defaultCheckoutMode: checkoutModeSchema
           .optional()
           .describe(
-            'Where new threads work: `current` is the project’s own checkout, `worktree` gives each thread its own branch and files. Without it, the host’s setting applies (`current` unless changed).',
+            'Where new threads work: `current` is the repository’s own checkout, `worktree` gives each thread its own branch and files. Without it, the host’s setting applies (`current` unless changed).',
           ),
         branchPrefix: branchPrefixSchema.optional().describe('Prefix for new branches, such as `feat/`.'),
         branchNaming: z
@@ -93,7 +93,7 @@ export const projectConfigSchema = z
         branchInstructions: branchInstructionsSchema.optional().describe('Instructions for naming branches.'),
       })
       .optional()
-      .describe('Overrides the host’s defaults for new threads and worktrees in this project.'),
+      .describe('Overrides the host’s defaults for new threads and worktrees in this repository.'),
     stack: z
       .object({
         id: z.enum(STACK_IDS).optional().describe('One of Ramu’s stacks.'),
@@ -105,29 +105,29 @@ export const projectConfigSchema = z
           .optional()
           .describe('A framework an agent looked up rather than one of Ramu’s stacks, such as Tauri.'),
         dev: command().optional().describe('Starts the development server.'),
-        build: command().optional().describe('Builds the project.'),
+        build: command().optional().describe('Builds the repository.'),
         test: command()
           .optional()
-          .describe('Tests the project. Goals are checked with it, read from the default branch.'),
+          .describe('Tests the repository. Goals are checked with it, read from the default branch.'),
         quickCheck: command()
           .optional()
           .describe(
             'A cheap check, such as a type check, Ramu runs after each goal turn that changed files. Read only from the default branch, like `test` and `build` for goals.',
           ),
-        database: z.boolean().optional().describe('The project stores data in a Postgres database.'),
+        database: z.boolean().optional().describe('The repository’s app stores data in a Postgres database.'),
       })
       .optional()
-      .describe('What the project is built with, so threads know how to run, build, test and deploy it.'),
+      .describe('What the repository is built with, so threads know how to run, build, test and deploy it.'),
     commit: z
       .object({
         commitStyle: commitStyleSchema.optional().describe('How commit messages are written.'),
         commitInstructions: commitInstructionsSchema.optional().describe('Instructions for commit messages.'),
       })
       .optional()
-      .describe('Overrides the host’s commit message defaults for this project.'),
+      .describe('Overrides the host’s commit message defaults for this repository.'),
   })
   .describe(
-    'Team defaults for a project in Ramu. Ramu reads it without running anything, and ignores credentials, paths and permissions in it.',
+    'Team defaults for a repository in Ramu. Ramu reads it without running anything, and ignores credentials, paths and permissions in it.',
   )
 export type ProjectConfig = z.infer<typeof projectConfigSchema>
 
@@ -149,7 +149,7 @@ export function projectConfigJsonSchema(id = PROJECT_CONFIG_SCHEMA_URL): JsonSch
       },
     }),
     $id: id,
-    title: 'Ramu project configuration (ramu.json)',
+    title: 'Ramu repository configuration (ramu.json)',
   }
 }
 

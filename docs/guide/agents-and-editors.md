@@ -20,14 +20,14 @@ ramu -p -c "Now add a test for it"
 ramu -p -r <thread id> "And update the changelog"
 ```
 
-The project is the one that holds the current folder; name another with `--project` or `--cwd`. The thread works in that folder, unless another thread is working there or you pass `--checkout worktree`.
+The repository is the one that holds the current folder; name another with `--project` or `--cwd`. The thread works in that folder, unless another thread is working there or you pass `--checkout worktree`.
 
 | Option                           | Meaning                                                              |
 | -------------------------------- | -------------------------------------------------------------------- |
 | `--provider`, `--model`, `--effort` | Which agent and model; the default is this host's default model |
 | `--access edits\|auto\|full`     | `edits` unless you say otherwise                                     |
 | `--checkout current\|worktree`   | Where a new thread works                                             |
-| `-c`, `--continue`               | Continue the thread last started from a terminal in this project     |
+| `-c`, `--continue`               | Continue the thread last started from a terminal in this repository     |
 | `-r`, `--resume <id>`            | Continue this thread                                                 |
 | `--output-format`                | `text`, `json` or `stream-json`, with the field names `claude -p` uses |
 | `--include-partial-messages`     | With `stream-json`, also print text as it arrives                    |

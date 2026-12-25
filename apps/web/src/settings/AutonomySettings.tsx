@@ -51,14 +51,14 @@ export function AutonomySettings({ draft, onChange, busy }: DraftProps) {
         <SettingsLabel
           title={t('Autonomy')}
           help={t(
-            'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A project can ask more.',
+            'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A repository can ask more.',
           )}
         />
         <Dropdown
-          label={t('Project')}
+          label={t('Repository')}
           value={projectId}
           options={[
-            { value: '', label: t('Every project') },
+            { value: '', label: t('Every repository') },
             ...projects.map((project) => ({ value: project.id, label: project.name })),
           ]}
           onChange={setProjectId}

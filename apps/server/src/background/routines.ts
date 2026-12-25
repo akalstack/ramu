@@ -788,7 +788,7 @@ export class RoutineService {
   private checkIdentity(value: Pick<RoutineInput, 'identityId' | 'projectId'>): void {
     if (!value.identityId || value.projectId === NO_PROJECT) return
     if (this.identityOf(value.projectId) !== value.identityId)
-      throw new Error("This routine is limited to another identity than its project's.")
+      throw new Error("This routine is limited to another identity than its repository's.")
   }
   /** Reads what routines' threads used; the host sets it from its cost report and usage readings. */
   meter: RoutineMeter = { usd: () => 0, billed: () => false, planPercent: () => null }
@@ -967,12 +967,12 @@ export class RoutineService {
   private stopAtLostTarget(s: Routine, run: RoutineRun): boolean {
     const lost = s.destination
     if (!lost || (lost.state !== 'archived' && lost.state !== 'deleted')) return false
-    const what = lost.kind === 'chat' ? 'chat' : 'thread'
+    const what = lost.kind === 'chat' ? 'project' : 'thread'
     const named = lost.title ? ` “${clipText(lost.title, 80)}”` : ''
     const reason =
       lost.state === 'archived'
         ? `Its ${what}${named} is archived. Unarchive it, or edit the routine to choose another place.`
-        : `The chat or thread it sends into${named} was deleted. Edit the routine to choose another place.`
+        : `The project or thread it sends into${named} was deleted. Edit the routine to choose another place.`
     this.setRun(run.id, 'failed', reason)
     if (s.once) {
       if (!this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)?.wait?.day)
@@ -1049,7 +1049,7 @@ export class RoutineService {
       throw new Error('Steps and a target thread need a prompt.')
     if (!value.message) delete value.message
     if (value.deliver && (!value.message || value.prompt || value.once || value.targetTaskId))
-      throw new Error('Posting to a chat needs a routine with a message only: no prompt, wait or target thread.')
+      throw new Error('Posting to a chat app needs a routine with a message only: no prompt, wait or target thread.')
     if (!value.readOnly) delete value.readOnly
     if (!value.alsoOn?.length) delete value.alsoOn
     if (value.once) {
@@ -1070,24 +1070,22 @@ export class RoutineService {
     const events = [value.rule, ...(value.alsoOn ?? [])].flatMap((rule) => (rule.kind === 'forge' ? [rule.event] : []))
     if (new Set(events).size !== events.length) throw new Error('Each event can start a routine once.')
     if (value.alsoOn?.length && value.projectId === NO_PROJECT)
-      throw new Error('New issue and pull request triggers need a project whose repository is on GitHub.')
+      throw new Error('New issue and pull request triggers need a repository on GitHub.')
     if (value.readOnly && value.targetTaskId)
       throw new Error('A read-only routine starts its own threads; it cannot send into an existing one.')
     this.checkIdentity(value)
     if (value.projectId !== NO_PROJECT && !this.workspace.listProjects().some((p) => p.id === value.projectId))
-      throw new Error('Unknown project')
+      throw new Error('Unknown repository')
     if (value.workspaceId && this.workspace.getWorktreeWorkspace(value.workspaceId).projectId !== value.projectId)
-      throw new Error('Workspace belongs to another project')
+      throw new Error('Workspace belongs to another repository')
     // Where it was asked for is only a link back: a routine outlives that chat, and stays editable.
     if (value.sourceTaskId && !this.threadExists(value.sourceTaskId)) delete value.sourceTaskId
     if (value.targetTaskId && this.workspace.getTask(value.targetTaskId).projectId !== value.projectId)
-      throw new Error('The thread belongs to another project')
+      throw new Error('The thread belongs to another repository')
     if (value.rule.kind === 'forge' && value.projectId === NO_PROJECT)
-      throw new Error('New issue and pull request triggers need a project whose repository is on GitHub.')
+      throw new Error('New issue and pull request triggers need a repository on GitHub.')
     if (value.rule.kind === 'checks' && value.projectId === NO_PROJECT)
-      throw new Error(
-        'A "Check failed" trigger needs a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.',
-      )
+      throw new Error('A "Check failed" trigger needs a repository on GitHub, GitLab, Bitbucket or Azure DevOps.')
     return value
   }
   save(input: RoutineInput, id?: string, now = Date.now()): Routine {
@@ -1383,7 +1381,7 @@ export class RoutineService {
   ): Routine {
     const named = transfer.projectName?.toLowerCase()
     const project = named ? this.workspace.listProjects().find((p) => p.name.toLowerCase() === named) : undefined
-    if (named && !project) throw new Error(`No project here is named "${transfer.projectName}". Add it first.`)
+    if (named && !project) throw new Error(`No repository here is named "${transfer.projectName}". Add it first.`)
     const { standbyHostId: _standby, ...routine } = transfer.routine
     const value = this.validate({
       ...routine,

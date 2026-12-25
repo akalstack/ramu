@@ -96,8 +96,8 @@ it('keeps only Rules and Environment variables in Agent setup', () => {
 it('opens on every project, says so, and counts the projects that chose differently', () => {
   const html = render({ skills: [skill({ shared: true, shareScope: 'host', exceptions: 2 })] })
   expect(html).toContain('Your settings')
-  expect(html).toContain('Every project. Choose one to see its own skills, or to make an exception.')
-  expect(html).toContain('Different in 2 projects')
+  expect(html).toContain('Every repository. Choose one to see its own skills, or to make an exception.')
+  expect(html).toContain('Different in 2 repositories')
 })
 
 it('leaves MCP servers to their own page, and says when no agent has a skill', () => {

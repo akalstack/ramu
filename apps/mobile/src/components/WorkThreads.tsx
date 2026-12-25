@@ -52,6 +52,7 @@ import type { Chat } from '../runtime/types'
 import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
+import { RenamedWordsNote } from './RenamedWordsNote'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
@@ -465,7 +466,7 @@ export function WorkThreads() {
       <View
         accessible
         accessibilityRole="text"
-        accessibilityLabel={say('Catching up on chats and threads…')}
+        accessibilityLabel={say('Catching up on projects and threads…')}
         accessibilityLiveRegion="polite"
         style={{ flexShrink: 1 }}
       >
@@ -504,7 +505,7 @@ export function WorkThreads() {
         <ThreadFoldLine
           fold={row.fold}
           place={row.place}
-          of={say(row.place === 'chats' ? 'Chats' : 'Threads')}
+          of={say(row.place === 'chats' ? 'Projects' : 'Threads')}
           onMore={() => toggle(row.moreKey)}
           onDone={() => toggle(row.doneKey)}
         />
@@ -720,6 +721,7 @@ export function WorkThreads() {
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Work')}</LargeTitle>
+            <RenamedWordsNote />
             <WorkPinned />
             {!merged && pc?.status === 'online' ? <FirstRunCard computerId={pc.id} /> : null}
             {!merged && pc?.status === 'online' && pc.busy ? (
@@ -791,8 +793,8 @@ export function WorkThreads() {
                   {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
                   {projectList.length > 1 ? (
                     <Chip
-                      label={shownProject ?? say('All projects')}
-                      accessibilityLabel={say('Project: {0}', { 0: shownProject ?? say('All projects') })}
+                      label={shownProject ?? say('All repositories')}
+                      accessibilityLabel={say('Repository: {0}', { 0: shownProject ?? say('All repositories') })}
                       selected={shownProject !== null}
                       onPress={() => setPickingProject(true)}
                     />
@@ -800,7 +802,7 @@ export function WorkThreads() {
                   {/* The project filtered to, by name: its settings, on the selected host's copy when there are several. */}
                   {settingsProject ? (
                     <Chip
-                      label={say('Project settings')}
+                      label={say('Repository settings')}
                       icon={SlidersHorizontal}
                       onPress={() => router.push(projectSettingsHref(settingsProject))}
                     />
@@ -894,12 +896,12 @@ export function WorkThreads() {
         </SheetGroup>
       </Sheet>
 
-      <Sheet open={pickingProject} onClose={() => setPickingProject(false)} title={say('Project')}>
+      <Sheet open={pickingProject} onClose={() => setPickingProject(false)} title={say('Repository')}>
         <SheetGroup>
           {[null, ...projectList].map((name) => (
             <SheetOption
               key={name ?? ''}
-              title={name ?? say('All projects')}
+              title={name ?? say('All repositories')}
               selected={shownProject === name}
               onPress={() => {
                 setPickingProject(false)

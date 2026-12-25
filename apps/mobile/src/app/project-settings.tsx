@@ -22,19 +22,19 @@ export default function ProjectSettingsScreen() {
   const host = project ? computers.find((entry) => entry.id === project.computerId)?.name : undefined
   return (
     <Screen bg="window">
-      <Header large scrollEdge collapsed={edge.scrolled} title={say('Project settings')} subtitle={host} />
+      <Header large scrollEdge collapsed={edge.scrolled} title={say('Repository settings')} subtitle={host} />
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2 }}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >
-        <LargeTitle>{say('Project settings')}</LargeTitle>
+        <LargeTitle>{say('Repository settings')}</LargeTitle>
         {project ? (
           <ProjectSettingsPage key={project.id} project={project} onGone={() => goBackOrHome(router)} />
         ) : (
           <View style={{ paddingHorizontal: space.l }}>
-            <T tone="text2">{say('This project is not on a connected host.')}</T>
+            <T tone="text2">{say('This repository is not on a connected host.')}</T>
           </View>
         )}
       </PageScrollView>

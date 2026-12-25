@@ -37,7 +37,9 @@ import {
   FileText,
   GitBranch,
   GitMerge,
+  CalendarClock,
   GitPullRequest,
+  Paperclip,
   Globe,
   History,
   Files,
@@ -62,6 +64,7 @@ import {
   useState,
   type DragEvent,
   type ReactNode,
+  useMemo,
 } from 'react'
 import { ChangesTab, type BesideColumn } from '../changes/ChangesTab'
 import type { ChangesTarget } from '../changes/useCheckoutChanges'
@@ -100,10 +103,20 @@ import { ColumnRail, FileColumn } from './WorkspaceTools'
 import { useAppear } from '../lib/appear'
 import { keptView } from '../lib/keptView'
 import { keepChats, type ChatTab } from './keptChats'
-import { columnFor, panelTabs, workspaceToolOf, type PanelPlace } from './workspaceModel'
+import {
+  chatTabs,
+  columnFor,
+  isContentView,
+  panelTabs,
+  workspaceToolOf,
+  type ContentView,
+  type PanelPlace,
+} from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelPlusMenu } from './PanelPlusMenu'
-import { usePlaces } from './panelPlaces'
+import { PLACE_META, usePlaces } from './panelPlaces'
+import { useWorkContents } from './useWorkContents'
+import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
 import {
   fileTabContextLabel,
@@ -124,13 +137,16 @@ import { AsideTab } from './AsideTab'
 import { openAside } from '../chat/asideTabs'
 import { AgentsTab } from './AgentsTab'
 import { CommandTab } from './CommandTab'
-import { useAgentsTabMeta, useCommandTabMeta } from '../chat/agentTabs'
+import { openAgentsTab, useAgentsTabMeta, useCommandTabMeta } from '../chat/agentTabs'
 import { openComputer } from '../chat/openComputer'
 import { showInExplorer } from '../sidebar/explorer/explorerReveal'
 import { BorrowedCheckout } from './BorrowedCheckout'
+import { openThreadPullRequest } from '../git/openThreadPullRequest'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
 import { WindowDragArea } from '../components/window-drag-area'
+
+const NO_THREADS: ReturnType<ReturnType<typeof useChatWork>['of']> = []
 
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
@@ -169,8 +185,8 @@ export const TaskPane = memo(function TaskPane({
   // A chat that has started no thread yet has nothing under Threads: its panel starts on the list of what can open.
   const chatWork = useChatWork()
   const isChat = state.views.some((view) => view.kind === 'threads')
-  const hasThreads = isChat && chatWork.of(host, taskId).length > 0
-  const panelTabList = panelTabs(state).filter((view) => view.kind !== 'threads' || hasThreads)
+  const started = isChat ? chatWork.of(host, taskId) : NO_THREADS
+  const hasThreads = started.length > 0
   const agentViews = tabs.filter((v): v is ChatTab => v.kind === 'agent')
   // A file or terminal of a project or thread this chat inspected, restored with the window, needs its folders to open.
   const borrowed = [
@@ -187,6 +203,25 @@ export const TaskPane = memo(function TaskPane({
     for (const id of borrowed ? borrowed.split(',') : []) void ws.refreshBindings(id).catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads once per missing thread; the function is not stable
   }, [borrowed])
+  const panelShown = state.views.some((v) => v.id === state.activeViewId && v.kind !== 'agent')
+  const focusedSession = agentViews.find((v) => v.id === state.activeAgentViewId) ?? agentViews.at(-1)
+  const contents = useWorkContents(taskId, started, focusedSession?.sessionId, visible && panelShown)
+  const hasAgents = !!useAgentsTabMeta(focusedSession?.sessionId ?? '').status
+  const hasPulls = contents.pullRequests.length > 0
+  const hasOutputs = contents.artifacts.length > 0 || contents.added.length > 0
+  const hasRoutines = contents.routines.length > 0
+  const filled = useMemo(
+    () =>
+      new Set<ContentView | 'agents'>([
+        ...(hasPulls ? (['pulls'] as const) : []),
+        ...(hasOutputs ? (['outputs'] as const) : []),
+        ...(hasRoutines ? (['routines'] as const) : []),
+        ...(hasAgents ? (['agents'] as const) : []),
+      ]),
+    [hasPulls, hasOutputs, hasRoutines, hasAgents],
+  )
+  const openTabs = panelTabs(state).filter((view) => view.kind !== 'threads' || hasThreads)
+  const panelTabList = isChat ? chatTabs(openTabs, filled as ReadonlySet<ContentView>) : openTabs
   const [sessions, setSessions] = useState<AgentSessionInfo[]>(() => cachedDataOn(host, 'agent.list', taskId) ?? [])
   const startingThread = useStartingThread(taskId)
   // The host's copy of the first message has reached the thread, which draws it from then on.
@@ -520,10 +555,15 @@ export const TaskPane = memo(function TaskPane({
     sessionId: focusedChat?.sessionId,
     threads: hasThreads,
     chat: isChat,
+    has: filled,
   })
   const openPlace = (place: PanelPlace, alreadyOpen = false) => {
-    if (place === 'threads') ws.openView(taskId, { kind: 'threads' })
-    else if (place === 'files') ws.setSidebar('explorer')
+    const [only, ...others] = contents.pullRequests
+    if (place === 'pulls' && !isChat && only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
+    else if (place === 'threads' || isContentView(place)) ws.openView(taskId, { kind: place })
+    else if (place === 'agents') {
+      if (focusedChat) openAgentsTab(ws, taskId, focusedChat.sessionId, '*')
+    } else if (place === 'files') ws.setSidebar('explorer')
     else if (place === 'changes') openSourceControl(ws, taskId)
     else if (place === 'sources') openSources(ws, taskId)
     else if (place === 'aside') {
@@ -554,14 +594,16 @@ export const TaskPane = memo(function TaskPane({
   }
 
   const unfinished = bindings.filter((b) => b.setupState !== 'ready')
+  const kept = keptView(visible)
 
   return (
     <section
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
+      data-view-kept={kept['data-view-kept']}
       style={
         {
-          ...keptView(visible),
+          ...kept.style,
           ...(clearOfSummary && { '--summary-inset': listCss('summary') }),
         } as React.CSSProperties
       }
@@ -680,7 +722,7 @@ export const TaskPane = memo(function TaskPane({
               const own = chatTaskId === taskId
               const shown = chatView?.id === v.id
               return (
-                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" style={keptView(shown)}>
+                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" {...keptView(shown)}>
                   <ErrorBoundary resetKey={v.id}>
                     <ThreadProvider.Provider
                       value={
@@ -805,6 +847,9 @@ export const TaskPane = memo(function TaskPane({
                           view={view}
                           tabs={panelTabList}
                           active={shownTab?.id === view.id}
+                          fixed={
+                            view.kind === 'threads' || (isChat && isContentView(view.kind) && filled.has(view.kind))
+                          }
                           repoName={repoName}
                         />
                       ))}
@@ -875,7 +920,7 @@ export const TaskPane = memo(function TaskPane({
                   <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
                     <div
                       className="terminal-area flex-1 min-h-0 min-w-0 flex"
-                      style={keptView(drawn?.kind === 'terminal')}
+                      {...keptView(drawn?.kind === 'terminal')}
                     >
                       <TerminalPanel
                         taskId={workspaceId}
@@ -888,7 +933,7 @@ export const TaskPane = memo(function TaskPane({
                     </div>
                     <div
                       className="editor-area relative isolate flex-1 min-h-0 min-w-0 flex flex-col"
-                      style={keptView(!!drawn && drawn.kind !== 'terminal')}
+                      {...keptView(!!drawn && drawn.kind !== 'terminal')}
                     >
                       {tabs
                         .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
@@ -907,6 +952,7 @@ export const TaskPane = memo(function TaskPane({
                             v.kind === 'explorer' ||
                             v.kind === 'threads' ||
                             v.kind === 'start' ||
+                            isContentView(v.kind) ||
                             v.kind === 'scm' ||
                             v.kind === 'sources' ||
                             v.kind === 'aside' ||
@@ -918,7 +964,7 @@ export const TaskPane = memo(function TaskPane({
                               key={v.id}
                               className="view flex-1 min-w-0 min-h-0 flex-col"
                               data-shown={drawn?.id === v.id || undefined}
-                              style={keptView(drawn?.id === v.id)}
+                              {...keptView(drawn?.id === v.id)}
                             >
                               {!ready ? (
                                 <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
@@ -945,6 +991,17 @@ export const TaskPane = memo(function TaskPane({
                                       {v.kind === 'threads' &&
                                         (hasThreads ? <ThreadsTab taskId={taskId} visible={shown} /> : startList)}
                                       {v.kind === 'start' && startList}
+                                      {v.kind === 'pulls' && (
+                                        <PullRequestsTab taskId={taskId} items={contents.pullRequests} />
+                                      )}
+                                      {v.kind === 'outputs' && (
+                                        <OutputsTab
+                                          taskId={taskId}
+                                          artifacts={contents.artifacts}
+                                          added={contents.added}
+                                        />
+                                      )}
+                                      {v.kind === 'routines' && <RoutinesTab routines={contents.routines} />}
                                       {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                       {v.kind === 'aside' && <AsideTab view={v} />}
                                       {v.kind === 'agents' && <AgentsTab view={v} />}
@@ -996,7 +1053,7 @@ export const TaskPane = memo(function TaskPane({
                   >
                     <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
                       {columns.map((entry) => (
-                        <div key={entry.key} className="min-h-0 flex-1 flex-col" style={keptView(entry.shown)}>
+                        <div key={entry.key} className="min-h-0 flex-1 flex-col" {...keptView(entry.shown)}>
                           <VisitedView visible={visible && entry.shown && columnDrawn}>
                             <FileColumn
                               taskId={taskId}
@@ -1155,21 +1212,22 @@ function FileTab({
   view,
   tabs,
   active: open,
+  fixed,
   repoName,
 }: {
   taskId: string
   view: ViewDescriptor
   tabs: ViewDescriptor[]
   active: boolean
+  /** One of a chat's own tabs: it leads the strip, and nothing closes or moves it. */
+  fixed: boolean
   repoName: (repoId?: string) => string
 }) {
   useLanguage()
   const ws = useWorkspace()
   const { id: hostId } = useHost()
   const workspaceId = ws.workspaceOf(taskId)
-  // A chat's Threads tab stays where it is: it leads the strip, and nothing closes or moves it.
-  const fixed = view.kind === 'threads'
-  const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads')
+  const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads' && tab.id !== tab.kind)
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
   const previewTip =
     isPreviewable(view) && view.preview
@@ -1361,6 +1419,9 @@ function FileTab({
 function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string }) {
   useLanguage()
   if (kind === 'git') return <GitBranch size={13} className="kind" />
+  if (kind === 'pulls') return <GitPullRequest size={13} className="kind" />
+  if (kind === 'outputs') return <Paperclip size={13} className="kind" />
+  if (kind === 'routines') return <CalendarClock size={13} className="kind" />
   if (kind === 'pull-request') return <GitPullRequest size={13} className="kind" />
   if (kind === 'artifact') return <AppWindow size={13} className="kind" />
   if (kind === 'conflict') return <GitMerge size={13} className="kind text-need" />
@@ -1481,6 +1542,7 @@ function ViewLabel({
   if (v.kind === 'browser') return <>{t('Browser')}</>
   if (v.kind === 'threads') return <>{t('Threads')}</>
   if (v.kind === 'explorer') return <>{t('Files')}</>
+  if (v.kind === 'pulls' || v.kind === 'outputs' || v.kind === 'routines') return <>{t(PLACE_META[v.kind].label)}</>
   if (v.kind === 'scm') return <>{t('Changes')}</>
   if (v.kind === 'sources') return <>{t('Sources')}</>
   if (v.kind === 'aside') {
@@ -1532,7 +1594,7 @@ function ViewLabel({
         <span className="tab-repo text-muted-foreground text-caption">{repoName(v.repoId)}</span>
       </>
     )
-  // The start list is never on the strip.
+  // Never on the strip.
   if (v.kind === 'start') return null
   const name = basename(v.path)
   const workspaceId = ws.workspaceOf(taskId)

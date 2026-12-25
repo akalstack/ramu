@@ -199,7 +199,7 @@ it('creates an authored skill that learning never changes, and copies instead of
     'lowercase',
   )
   expect(() => service.create({ name: 'x', description: 'd', content: 'c', projectId: 'nope' })).toThrow(
-    'Unknown project',
+    'Unknown repository',
   )
   const edited = service.edit(mine.id, { content: 'Check tests and docs.' }, 1)
   expect(edited).toMatchObject({ revision: 2, content: 'Check tests and docs.', description: 'Before merging' })
@@ -248,7 +248,7 @@ it('lets an agent write a skill only after the person has read and approved its 
     return reply.isError ? { error: reply.content[0].text as string } : JSON.parse(reply.content[0].text)
   }
 
-  answers = ['All projects', 'Cancel']
+  answers = ['All repositories', 'Cancel']
   expect(await call(input)).toEqual({ cancelled: true })
   // The question is one line; the skill's text is shown below it.
   expect(asked[1]).toBe('Add the skill review-checklist?')
@@ -265,7 +265,7 @@ it('lets an agent write a skill only after the person has read and approved its 
   // A taken name, a project skill outside a project and a credential are refused before the person is asked.
   const before = asked.length
   expect((await call({ ...input, scope: 'user' })).error).toContain('already exists')
-  expect((await call({ ...input, name: 'other', scope: 'project' })).error).toContain('Open a project thread')
+  expect((await call({ ...input, name: 'other', scope: 'project' })).error).toContain('Open a repository thread')
   expect(
     (await call({ ...input, name: 'other', scope: 'user', content: 'Use ghp_abcdefghijklmnopqrstuvwxyz0123456789' }))
       .error,
@@ -353,7 +353,9 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   expect(learning.skills().find((s) => s.id === copy.id)!.content).toBe('Mine.')
   expect(learning.skills().find((s) => s.id === installed.id)!.content).not.toBe('Mine.')
 
-  expect(await call('skill_update', { id: installed.id, scope: 'project' })).toEqual({ error: 'Open a project first.' })
+  expect(await call('skill_update', { id: installed.id, scope: 'project' })).toEqual({
+    error: 'Open a repository first.',
+  })
   expect(await call('skill_update', { id: copy.id, scope: 'user' })).toEqual({ error: 'Unknown installed skill.' })
 
   // Turning a skill off keeps its text; removing takes it away.

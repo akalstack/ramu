@@ -19,7 +19,7 @@ export async function startCheckoutChat(
   hostInvoke: RamuBridge['invoke'] = invoke,
 ): Promise<void> {
   const project = ws.projectOf(taskId)
-  if (!project) throw new Error(t('This checkout is not part of a project.'))
+  if (!project) throw new Error(t('This checkout is not part of a repository in Ramu.'))
   const context = ws.workspaceOf(taskId)
   const isolated = isWorktreeCtx(context) ? context.slice('worktree:'.length) : undefined
   await beginThread(

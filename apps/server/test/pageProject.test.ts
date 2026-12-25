@@ -106,7 +106,7 @@ it('exports into a project without a thread when asked, and never writes through
   expect(made.folder).toBe(join(root, 'pricing'))
   expect(startInProject).not.toHaveBeenCalled()
   await expect(makePageProject(ctx, 'a', { kind: 'project', projectId: 'p1', folder: 'escape/x' })).rejects.toThrow(
-    /inside the project/,
+    /inside the repository/,
   )
   expect(existsSync(join(outside, 'x', 'index.html'))).toBe(false)
 })

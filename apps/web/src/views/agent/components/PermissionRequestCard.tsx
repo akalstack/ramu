@@ -278,7 +278,7 @@ export function PermissionRequestCard({
             ? [
                 {
                   key: `project-${index}`,
-                  label: translate('Allow for this project'),
+                  label: translate('Allow for this repository'),
                   onSelect: () => void act(true, 'project', rule),
                 },
               ]
@@ -344,7 +344,7 @@ export function PermissionRequestCard({
                 ? translate('Try again')
                 : translate('Link')
           : e.projectLocation
-            ? translate('Create project')
+            ? translate('Create repository')
             : undefined
       }
       allowDisabled={
@@ -355,7 +355,7 @@ export function PermissionRequestCard({
         e.hostLink
           ? translate('Change this any time under Settings → Hosts and phones → Linked hosts.')
           : e.projectLocation
-            ? translate('Your next project goes in the same place unless you change it.')
+            ? translate('Your next repository goes in the same place unless you change it.')
             : translate('Applies to this request only.')
       }
       onAllow={allow}
@@ -501,7 +501,7 @@ export function PermissionRequestCard({
                 size="sm"
                 className="px-1.5"
                 disabled={busy}
-                aria-label={translate('Change where the project goes')}
+                aria-label={translate('Change where the repository goes')}
                 onClick={() =>
                   void pickHostFolder(host, { purpose: 'parent', start: parent }).then((dir) => dir && setParent(dir))
                 }

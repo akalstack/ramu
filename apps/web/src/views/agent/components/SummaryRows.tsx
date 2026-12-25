@@ -2,12 +2,12 @@ import { useMemo } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
 import { planProgress } from '@ramu/shared/chat/planSteps'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { FileText, ListChecks } from '@/icons'
-import { t, useLanguage } from '../../../i18n'
+import { ListChecks, Paperclip } from '@/icons'
+import { formatCount, t, useLanguage } from '../../../i18n'
 import { usePageIndex } from '../../../pages/pageIndex'
 import { useWorkspace } from '../../../workspace/workspace'
 import { closeSummaryPopover } from '../../../workspace/summaryPane'
-import { Row, RowArrow, ShortList, SUMMARY_POPOVER } from '../../../workspace/summaryParts'
+import { Row, RowArrow, SUMMARY_POPOVER } from '../../../workspace/summaryParts'
 import { PlanSteps } from './PlanCard'
 
 /** How far the agent is in its own list of steps; it opens the list. Nothing once every step is done. */
@@ -41,7 +41,7 @@ export function ThreadProgressRow({ entries }: { entries: Extract<AgentEvent, { 
   )
 }
 
-/** The artifacts this thread made, latest first; each opens beside the chat. */
+/** What this thread made; it opens beside the chat. */
 export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
@@ -50,30 +50,32 @@ export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId
     () => [...pages.values()].filter((page) => page.sessionId === sessionId).sort((a, b) => b.changedAt - a.changedAt),
     [pages, sessionId],
   )
+  const [only] = made
+  if (!only) return null
+  // One is named and opened; several are counted, and listed in their tab.
+  const several = made.length > 1
   return (
-    <ShortList
-      icon={<FileText aria-hidden="true" />}
-      counts={String(made.length)}
-      rows={made.map((page) => (
-        <Row
-          key={page.id}
-          icon={
-            <span
-              className="grid size-4 flex-none place-items-center text-[length:14px] leading-none"
-              aria-hidden="true"
-            >
-              {page.icon}
-            </span>
-          }
-          title={page.title}
-          onClick={() => {
-            closeSummaryPopover()
-            ws.openView(taskId, { kind: 'artifact', artifactId: page.id, title: page.title })
-          }}
-        >
-          <span className="min-w-0 truncate">{page.title}</span>
-        </Row>
-      ))}
-    />
+    <Row
+      icon={
+        several ? (
+          <Paperclip aria-hidden="true" />
+        ) : (
+          <span className="grid size-4 flex-none place-items-center text-[length:14px] leading-none" aria-hidden="true">
+            {only.icon}
+          </span>
+        )
+      }
+      value={several ? formatCount(made.length) : undefined}
+      title={several ? undefined : only.title}
+      onClick={() => {
+        closeSummaryPopover()
+        ws.openView(
+          taskId,
+          several ? { kind: 'outputs' } : { kind: 'artifact', artifactId: only.id, title: only.title },
+        )
+      }}
+    >
+      <span className="min-w-0 truncate">{several ? t('Artifacts') : only.title}</span>
+    </Row>
   )
 }

@@ -32,8 +32,8 @@ import { Button, InsetGroup, T, TextField } from '../components/ui'
 
 const STEP_NAMES: Record<FirstRunStep, string> = {
   provider: 'Connect a provider',
-  projects: 'Add projects',
-  thread: 'Start your first chat',
+  projects: 'Add repositories',
+  thread: 'Start your first project',
 }
 
 /**
@@ -305,7 +305,7 @@ export default function FirstRun() {
             </View>
           )}
           <Button
-            title={thread ? say('Start thread') : say('Start chat')}
+            title={thread ? say('Start thread') : say('Start project')}
             busy={busy}
             disabled={thread ? !projectId || !threadPrompt.trim() : !chatPrompt.trim()}
             onPress={() => void (thread ? startThread() : startFirstChat())}
@@ -314,7 +314,7 @@ export default function FirstRun() {
             <Button
               kind="link"
               size="sm"
-              title={thread ? say('or start a chat instead') : say('or start a thread in this project')}
+              title={thread ? say('or start a project instead') : say('or start a thread in this repository')}
               disabled={busy}
               onPress={() => setWantsThread(!thread)}
             />

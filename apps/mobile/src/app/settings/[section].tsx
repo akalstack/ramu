@@ -178,7 +178,7 @@ function ArchivedThreadsLink() {
       <GroupRow
         icon={Archive}
         title={say('Archived')}
-        detail={say('Chats and threads you archived')}
+        detail={say('Projects and threads you archived')}
         onPress={() => router.push('/archived')}
       />
     </InsetGroup>
@@ -194,9 +194,9 @@ function TranscriptSettings() {
       <SectionLabel>{say('Transcript')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <ToggleRow
-          title={say('Show tool calls in chats')}
+          title={say('Show tool calls in projects')}
           help={say(
-            'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+            'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
           )}
           value={chatToolCallDisplayOf(drafts[CHAT_TOOL_CALLS_KEY]) === 'shown'}
           onChange={(on) => setDraft(CHAT_TOOL_CALLS_KEY, on ? CHAT_TOOL_CALLS_SHOWN : '')}

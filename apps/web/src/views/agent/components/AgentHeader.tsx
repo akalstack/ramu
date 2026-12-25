@@ -188,7 +188,7 @@ export function AgentHeader({
           readOnly={readOnly}
         />
       </InSummary>
-      <InSummary slot="results" shown={summary && !!taskId}>
+      <InSummary slot="results" shown={summary && !!taskId && !chat}>
         {taskId && <ThreadResults sessionId={sessionId} taskId={taskId} />}
       </InSummary>
       <InSummary slot="origin" shown={summary}>

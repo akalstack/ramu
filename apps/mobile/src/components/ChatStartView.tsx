@@ -19,7 +19,7 @@ export function ChatStartView() {
         {chatGreeting(hour, say)}
       </T>
       <T tone="text2" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
-        {say('Ask a question, start work in a project, review pull requests or check on your threads.')}
+        {say('Ask a question, start work in a repository, review pull requests or check on your threads.')}
       </T>
     </View>
   )

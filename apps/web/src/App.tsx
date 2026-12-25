@@ -587,7 +587,7 @@ function Shell() {
       // ⌘K is left to the editor's own chords while a file has focus.
       {
         id: 'chat.archived',
-        title: t('Archived chats and threads'),
+        title: t('Archived projects and threads'),
         category: t('Thread'),
         run: showArchivedThreads,
       },
@@ -1215,7 +1215,7 @@ function FullThreadMenu({
           key: 'beside',
           label: (
             <>
-              <PanelRight size={14} /> {t('Open beside its chat')}
+              <PanelRight size={14} /> {t('Open beside its project')}
             </>
           ),
           onSelect: () => ws.openTask(task.id),
@@ -1261,7 +1261,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
             )}
             {starting && (
               <span className="header-title leading-[20px] [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
-                {starting === 'chat' ? t('New chat') : t('New thread')}
+                {starting === 'chat' ? t('New project') : t('New thread')}
               </span>
             )}
             {!starting && isProject && project && ctx && (

@@ -187,8 +187,8 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
         <ToggleRow
           {...draft}
           setting="inAppChat"
-          title="Chat in Ramu"
-          description="Chat with Ramu inside the app to get work done across your projects: it picks projects, starts threads and tells you how they went. Your chats are listed first under Chats. Turning it off archives them."
+          title="Projects in Ramu"
+          description="Talk to Ramu inside the app to get work done across your repositories: it picks repositories, starts threads and tells you how they went. Your projects are listed first under Projects. Turning it off archives them."
         />
       )}
       <p className="m-0 pb-4 text-caption text-muted-foreground">

@@ -134,7 +134,7 @@ export function latestReply(events: readonly { event: AgentEvent }[]): string | 
 
 export const broughtBack = (host: string, reply: string, chat = false) =>
   chat
-    ? `Result from this chat as it went on on ${host}:\n\n${reply}`
+    ? `Result from this conversation as it went on on ${host}:\n\n${reply}`
     : `Result from the continued thread on ${host}. It worked in its own checkout there:\n\n${reply}`
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -227,8 +227,8 @@ export type ChatBlock = 'chats-off' | 'too-old'
 /** The words for each, with the host's name; phrases to translate. */
 export const CHAT_BLOCKS: Record<ChatBlock, string> = {
   'chats-off':
-    'Unavailable: chats are turned off on {0}. Turn on Chat in Ramu there, under Settings → Chat apps, first.',
-  'too-old': 'Unavailable: {0} runs an older Ramu that cannot take a chat. Update Ramu there first.',
+    'Unavailable: projects are turned off on {0}. Turn on Projects in Ramu there, under Settings → Chat apps, first.',
+  'too-old': 'Unavailable: {0} runs an older Ramu that cannot take a project. Update Ramu there first.',
 }
 
 export interface TargetProblem {
@@ -261,23 +261,23 @@ export function chatStays({ files, threads, routines, app }: ChatLeftBehind): {
 }[] {
   return [
     ...(threads === 1
-      ? [{ text: '1 thread it started is still running. It keeps running here and reports to this chat.' }]
+      ? [{ text: '1 thread it started is still running. It keeps running here and reports to this project.' }]
       : threads
         ? [
             {
-              text: '{0} threads it started are still running. They keep running here and report to this chat.',
+              text: '{0} threads it started are still running. They keep running here and report to this project.',
               values: { 0: threads },
             },
           ]
         : []),
-    ...(files ? [{ text: 'Files in this chat’s own folder stay here. Attach any the chat needs there.' }] : []),
+    ...(files ? [{ text: 'Files in this project’s own folder stay here. Attach any the project needs there.' }] : []),
     ...(routines.length
-      ? [{ text: 'Routines that report to this chat stay here: {0}', values: { 0: routines.join(', ') } }]
+      ? [{ text: 'Routines that report to this project stay here: {0}', values: { 0: routines.join(', ') } }]
       : []),
     ...(app
       ? [
           {
-            text: 'Messages from {0} keep coming to this chat. There it goes on as a chat in Ramu.',
+            text: 'Messages from {0} keep coming to this project. There it goes on as a project in Ramu.',
             values: { 0: app },
           },
         ]

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import {
   showsSummaryBranch,
   SUMMARY_GROUPS,
@@ -6,7 +6,6 @@ import {
   threadSummary,
   type SummaryRowName,
 } from '@ramu/shared/chat/threadSummary'
-import { capSources } from '@ramu/shared/chat/threadSources'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
 import type { TaskPullRequest } from '@ramu/shared/types'
@@ -15,7 +14,7 @@ import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { StatusGlyph } from '@/components/status-glyph'
-import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow } from '@/icons'
+import { GitBranch, GitPullRequest, ListChecks, Plug, Workflow } from '@/icons'
 import { openInstructions } from '../chat/openInstructions'
 import { useHostId } from './HostProvider'
 import type { Task } from '@ramu/shared/types'
@@ -28,7 +27,7 @@ import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
 import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
 import { openSourceControl, openSources } from './panelOpen'
-import { FoldRow, Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
+import { Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { listCss } from './paneSizes'
@@ -64,11 +63,13 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
   const open = narrow ? popover : card
   const button = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
-  const needsYou = useMemo(
-    () => threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
-    [taskId, ws.tasks],
-  )
   const task = ws.task(taskId)
+  const isChat = !!task && isConversation(task)
+  const needsYou = useMemo(
+    // A chat's panel button says it for its threads.
+    () => !isChat && threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
+    [isChat, taskId, ws.tasks],
+  )
   // Quiet marks for what the closed card holds: a running goal, changes not yet committed.
   const bindings = (ws.bindings[taskId] ?? []).filter((binding) => !binding.folderOnly)
   const uncommitted = useGitChangeCount(taskId, bindings) > 0
@@ -149,7 +150,8 @@ function SummaryRows({ taskId }: { taskId: string }) {
     'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
     commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
     instructions: task?.instructions && !viewOnly && <InstructionsRow taskId={taskId} kind={task.instructions} />,
-    threads: <StartedThreadRows taskId={taskId} />,
+    // A chat's threads have their own tab in the panel.
+    threads: !task || isConversation(task) ? null : <StartedThreadRows taskId={taskId} />,
     sources: <SourceRows taskId={taskId} />,
   }
   return (
@@ -318,7 +320,7 @@ function InstructionsRow({ taskId, kind }: { taskId: string; kind: NonNullable<T
       icon={<ListChecks aria-hidden="true" />}
       onClick={() => openInstructions({ hostId, taskId, readOnly: kind === 'started' })}
     >
-      {kind === 'none' ? t('Add instructions') : t('Chat instructions')}
+      {kind === 'none' ? t('Add instructions') : t('Project instructions')}
     </Row>
   )
 }
@@ -356,53 +358,23 @@ function StartedThreadRows({ taskId }: { taskId: string }) {
   )
 }
 
-/** What the thread drew on, folded to its count. */
+/** How many sources the thread drew on; it opens their tab, which lists them. */
 function SourceRows({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
   const groups = useSourceGroups(taskId)
-  const capped = useMemo(() => capSources(groups ?? []), [groups])
-  const [open, setOpen] = useState(false)
   if (!groups?.length) return null
-  const openAll = () => {
-    setSummaryPane(false)
-    openSources(ws, taskId)
-  }
   return (
-    <>
-      <FoldRow icon={<Plug aria-hidden="true" />} open={open} onToggle={() => setOpen((shown) => !shown)}>
-        {t('Sources')} · {groups.length}
-      </FoldRow>
-      {open && (
-        <div data-unfolded="" className="flex flex-col gap-0.5">
-          {capped.shown.map((group) => (
-            <Row
-              key={group.key}
-              quiet
-              icon={group.kind === 'skill' ? <Sparkles aria-hidden="true" /> : <Plug aria-hidden="true" />}
-              value={<span aria-label={t('{0} calls', { '0': group.count })}>{group.count}</span>}
-              onClick={openAll}
-            >
-              <span className="min-w-0 truncate">{group.kind === 'skill' ? t('Skills') : group.label}</span>
-            </Row>
-          ))}
-          {capped.hidden > 0 && (
-            <Row quiet icon={<span className="size-4 flex-none" aria-hidden="true" />} onClick={openAll}>
-              {t('View all')}
-            </Row>
-          )}
-          <Row
-            quiet
-            icon={<Plus aria-hidden="true" />}
-            onClick={() => {
-              setSummaryPane(false)
-              window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
-            }}
-          >
-            {t('Add a source')}
-          </Row>
-        </div>
-      )}
-    </>
+    <Row
+      quiet
+      icon={<Plug aria-hidden="true" />}
+      value={formatCount(groups.length)}
+      onClick={() => {
+        setSummaryPane(false)
+        openSources(ws, taskId)
+      }}
+    >
+      {t('Sources')}
+    </Row>
   )
 }

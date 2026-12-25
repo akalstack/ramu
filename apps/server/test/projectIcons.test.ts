@@ -208,11 +208,11 @@ describe('changing a project icon', () => {
     const outside = tempDir()
     put(outside, 'secret.png', png())
     await expect(icons.set('p1', { kind: 'file', path: join(outside, 'secret.png') })).rejects.toThrow(
-      /inside the project/,
+      /inside the repository/,
     )
-    await expect(icons.set('p1', { kind: 'file', path: '../secret.png' })).rejects.toThrow(/inside the project/)
+    await expect(icons.set('p1', { kind: 'file', path: '../secret.png' })).rejects.toThrow(/inside the repository/)
     symlinkSync(join(outside, 'secret.png'), join(folder, 'link.png'))
-    await expect(icons.set('p1', { kind: 'file', path: 'link.png' })).rejects.toThrow(/inside the project/)
+    await expect(icons.set('p1', { kind: 'file', path: 'link.png' })).rejects.toThrow(/inside the repository/)
     expect((await icons.info('p1')).source).toBe('none')
   })
 

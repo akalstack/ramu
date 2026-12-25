@@ -349,7 +349,7 @@ export function ConnectionEditor({
                 {t('Everywhere')}
               </ChoiceChip>
               <ChoiceChip value="chosen" className={`px-2.5 ${SEGMENT}`} disabled={!projects.length}>
-                {t('Chosen projects')}
+                {t('Chosen repositories')}
               </ChoiceChip>
               {chatApps.length > 0 && (
                 <ChoiceChip value="chat" className={`px-2.5 ${SEGMENT}`}>

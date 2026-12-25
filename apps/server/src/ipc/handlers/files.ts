@@ -94,7 +94,7 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
     return Promise.all(
       source.paths.map(async (path) => {
         const absolute = await files.resolveEntryInRoot(cwd, path)
-        if (absolute === cwd) throw new Error('Choose files or folders inside the project.')
+        if (absolute === cwd) throw new Error('Choose files or folders inside the repository.')
         return absolute
       }),
     )

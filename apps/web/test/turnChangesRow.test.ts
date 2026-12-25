@@ -39,23 +39,27 @@ const review = (paths: string[], undone = false): ChangeReview =>
   }) as unknown as ChangeReview
 const draw = (one: ChangeReview) => renderToStaticMarkup(createElement(TurnChanges, { reviews: [one] }))
 
-it('shows what a turn changed as one row with Undo and View changes, its files folded', () => {
+it('shows what a turn changed as one card with Undo that a press opens, its files folded', () => {
   const html = draw(review(['src/a.ts', 'src/b.ts']))
   expect(html).toContain('Edited 2 files')
   expect(html).toContain('aria-expanded="false"')
   expect(html).toContain('Undo')
-  expect(html).toContain('View changes')
+  expect(html.match(/data-card/g)).toHaveLength(1)
+  expect(html).toContain('aria-label="Details of Edited 2 files"')
+  expect(html).not.toContain('View changes')
   expect(html).not.toContain('src/b.ts')
 })
 
-it('names a lone file on the row, with nothing to open', () => {
+it('names a lone file on the card and where it is, with no list', () => {
   const html = draw(review(['src/a.ts']))
-  expect(html).toContain('Edited a.ts')
+  expect(html).toMatch(/data-row-title[^>]*>a\.ts</)
+  expect(html).toMatch(/data-row-meta.*Edited.*src/)
   expect(html).not.toContain('aria-expanded="')
 })
 
 it('says when the changes were undone, and settles the row', () => {
   const html = draw(review(['src/a.ts'], true))
   expect(html).toContain('Changes undone')
-  expect(html).not.toContain('data-ongoing')
+  expect(html).not.toContain('data-card')
+  expect(html).not.toContain('>Undo')
 })

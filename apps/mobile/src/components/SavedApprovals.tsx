@@ -68,7 +68,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
                       : [
                           providerNames[rule.provider],
                           rule.scope === 'project'
-                            ? `${say('Project')}: ${rule.projectName ?? rule.projectId}`
+                            ? `${say('Repository')}: ${rule.projectName ?? rule.projectId}`
                             : say('User'),
                         ].join(' · ')}
                   </T>

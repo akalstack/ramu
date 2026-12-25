@@ -375,7 +375,7 @@ export class ProjectIcons {
   }
 
   private file(projectId: string): string {
-    if (!/^[\w-]{1,100}$/.test(projectId)) throw new Error('Unknown project')
+    if (!/^[\w-]{1,100}$/.test(projectId)) throw new Error('Unknown repository')
     return join(this.dir(), `${projectId}.icon`)
   }
 
@@ -398,10 +398,10 @@ export class ProjectIcons {
     try {
       root = await realpath(folder ?? '')
     } catch {
-      throw new Error('This project has no folder')
+      throw new Error('This repository has no folder')
     }
     const read = await readInside(root, path, PROJECT_ICON_MAX_BYTES)
-    if (!read) throw new Error('Choose an image inside the project, at most 512 KB.')
+    if (!read) throw new Error('Choose an image inside the repository, at most 512 KB.')
     return read.bytes
   }
 }

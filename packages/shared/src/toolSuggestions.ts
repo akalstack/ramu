@@ -84,6 +84,6 @@ export function toolForLink(url: URL): SuggestedTool | null {
 /** Why a tool is suggested, as an English copy key and its values for the person's language. */
 export function reasonCopy(reason: SuggestionReason): { text: string; values: Record<string, string | number> } {
   if (reason.kind === 'link') return { text: 'This thread links to {0}.', values: { 0: reason.host } }
-  if (reason.kind === 'project') return { text: 'This project has {0}.', values: { 0: reason.file } }
+  if (reason.kind === 'project') return { text: 'This repository has {0}.', values: { 0: reason.file } }
   return { text: 'Suggested by the agent: {0}', values: { 0: reason.reason } }
 }

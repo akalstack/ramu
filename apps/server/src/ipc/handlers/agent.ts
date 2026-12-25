@@ -5,6 +5,7 @@ import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/t
 import { readFile, rm, stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { threadSources } from '@ramu/shared/chat/threadSources'
+import { FILES_THREADS } from '@ramu/shared/chat/workContents'
 import type { AgentSettings, FileContext, PermissionScope, SecretAnswer, SecretInput } from '@ramu/shared/types'
 import type { SecretReference } from '@ramu/shared/secrets'
 import { ENVIRONMENT_KEY_PATTERN, reservedEnvironmentKey } from '@ramu/shared/providers/environment'
@@ -192,6 +193,10 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         const used = agents.toolsUsed(taskId)
         return threadSources(used.names, used.skillInputs)
       },
+    },
+    'agent.files': {
+      args: z.tuple([z.array(id).max(FILES_THREADS)]),
+      run: (taskIds: string[]) => agents.readPooled({ kind: 'files', taskIds }),
     },
     // The calls behind them, for the Sources tab; what one returned is read when it is opened.
     'agent.sourceCalls': { args: z.tuple([id]), run: (taskId: string) => agents.sourceCalls(taskId) },

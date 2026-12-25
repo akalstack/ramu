@@ -125,7 +125,7 @@ export function filesSource(
 export function projectsSource(ws: WorkspaceApi): PaletteSource {
   return {
     id: 'projects',
-    label: t('Projects'),
+    label: t('Repositories'),
     priority: 20,
     modes: ['all'],
     debounceMs: 0,

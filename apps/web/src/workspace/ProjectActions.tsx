@@ -63,7 +63,7 @@ export function ProjectActions({ project }: { project: Project }) {
   const menu = useProjectMenu(project)
   return (
     <>
-      <Menu label={t('Project actions')} align="end" icon={<Ellipsis size={14} />} items={menu.items} />
+      <Menu label={t('Repository actions')} align="end" icon={<Ellipsis size={14} />} items={menu.items} />
       {menu.dialogs}
     </>
   )
@@ -392,7 +392,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
       danger: true,
       label: (
         <>
-          <X size={14} /> {t(' Remove project')}
+          <X size={14} /> {t('Remove repository')}
         </>
       ),
       onSelect: () => afterMenuCloses(() => setRemoving(true)),
@@ -460,7 +460,7 @@ function RemoveProjectDialog({ project, onClose }: { project: Project; onClose: 
   return (
     <Dialog
       title={t('Remove “{0}” from Ramu?', { 0: project.name })}
-      confirmLabel={t('Remove project')}
+      confirmLabel={t('Remove repository')}
       confirmDisabled={viewOnly}
       danger
       busy={busy}
@@ -506,7 +506,7 @@ function RenameProjectDialog({
   const save = () => onSave(value.trim())
   return (
     <Dialog
-      title={t('Rename project')}
+      title={t('Rename repository')}
       confirmLabel={t('Rename')}
       confirmDisabled={readOnly || !value.trim()}
       onConfirm={save}
@@ -515,7 +515,7 @@ function RenameProjectDialog({
       <Input
         autoFocus
         readOnly={readOnly}
-        aria-label={t('Project name')}
+        aria-label={t('Repository name')}
         value={value}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {

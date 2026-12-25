@@ -68,7 +68,7 @@ export function arrangeSections<
     needOf: () => 'idle' as WorkGroupKey,
     sort: 'manual',
   })
-  const chats: ArrangeSection<T> = { key: 'chats', title: 'Chats', items: [] }
+  const chats: ArrangeSection<T> = { key: 'chats', title: 'Projects', items: [] }
   const apps: ArrangeSection<T>[] = []
   let own = chats
   for (const row of rows) {

@@ -42,11 +42,11 @@ export function EmptyProjectSheet({
     <Sheet
       open={open && !location.picking}
       onClose={() => !busy && !location.picking && onClose()}
-      title={say('Empty project')}
+      title={say('Empty repository')}
     >
       <SheetScrollView contentContainerStyle={{ padding: space.l, gap: space.m }}>
         <T size={font.caption} tone="text2">
-          {say('Project name')}
+          {say('Repository name')}
         </T>
         <TextField value={name} onChangeText={setName} maxLength={100} autoCapitalize="none" autoCorrect={false} />
         <ProjectParentRow location={location} disabled={busy} />
@@ -54,7 +54,7 @@ export function EmptyProjectSheet({
           {say('A new folder with its own Git repository. Start a thread in it when you want something built.')}
         </T>
         <Button
-          title={say('Create project')}
+          title={say('Create repository')}
           disabled={busy || !PROJECT_NAME.test(folder)}
           onPress={() => void create()}
         />

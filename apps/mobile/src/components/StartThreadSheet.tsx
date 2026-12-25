@@ -25,8 +25,8 @@ export function StartThreadSheet({
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
         <T size={font.caption} tone="text2">
           {projects.length
-            ? say('The thread works on this reply in the project you pick, and reports back to this chat.')
-            : say('Add a project first: a thread works in one.')}
+            ? say('The thread works on this reply in the repository you pick, and reports back to this project.')
+            : say('Add a repository first: a thread works in one.')}
         </T>
         {projects.length ? (
           <Card>

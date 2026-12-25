@@ -1,23 +1,23 @@
-# Chats
+# Projects
 
-A chat is a long-lived conversation with Ramu where you ask questions and get work done across your projects: Ramu answers what it can, starts a thread for each piece of work, and tells you how each went. You chat in the app (**Chat in Ramu**), or from a chat app (Telegram, Discord, Slack or WhatsApp) linked to one host as a channel, and get the answer there. Each conversation has its own thread on the host ([Conversation threads](#conversation-threads)). A channel answers only the people on its list; anyone else gets no reply.
+A project is a long-lived conversation with Ramu where you ask questions and get work done across your repositories: Ramu answers what it can, starts a thread for each piece of work, and tells you how each went. You talk to it in the app (**Projects in Ramu**), or from a chat app (Telegram, Discord, Slack or WhatsApp) linked to one host as a channel, and get the answer there. Each conversation has its own thread on the host ([Conversation threads](#conversation-threads)). A channel answers only the people on its list; anyone else gets no reply.
 
-Chats are set in **Settings → Hosts and devices → Chat apps**: **Chat in Ramu**, then the linked chat apps, then **Link a chat app**. Tokens and keys stay in the host's credential store.
+Projects are set in **Settings → Hosts and devices → Chat apps**: **Projects in Ramu**, then the linked chat apps, then **Link a chat app**. Tokens and keys stay in the host's credential store.
 
-## Chat in Ramu
+## Projects in Ramu
 
-Chat in Ramu is on by default. **Chats** leads the thread list on the desktop and the phone: your chats in the app first, as one list with the most recently active on top (on the desktop, chats with work under way lead, and the eight most recent idle chats show, and older ones wait behind **N more**), then one group per linked chat app under its mark, name and count (**Telegram · 4**), the most recently active first inside. A tap on a group's heading folds it, remembered on that device; folded, it shows an amber or working mark while a chat inside needs you or is working. A chat's row is always two lines, as a thread's is: its title with its time, then its host beside a computer mark on the left and where the chat stands on the right (**Working**, **2 threads working**, **Needs input**, **Stopped**), or nothing while it is idle. A chat with threads says how they stand there instead, in one line such as **2 working · 1 needs you**, and how many wait for your review when nothing else goes on. Its messages are read in the chat, not on its row. A chat that is not done (at work, its threads at work, waiting its turn, asking you or failed) has a bright title and its state in colour; one that ended or is idle is softer. A chat with a reply you have not read has a dot beside its title, cleared once you open it on any device. A thread a chat started or follows lists beside that chat, not in the sidebar (see [A chat's threads](#a-chats-threads)). A row is one thing to click, with no buttons beside its state. Whatever you close here stays closed, and whatever you open stays open, through new messages, updates and restarts. Closing a group on the desktop also hides the row of the thread on screen: the thread stays open, and the group's line takes the selected colour to say it is in there. Only going to a thread inside another way (a link, search, a shortcut or a notification) opens the group again, once. A chat stays in **Chats** whatever it is doing, and the folded heading shows an amber or working mark when a chat needs you or is working. On the desktop and the phone the rest of your work follows under its own **Threads** heading. After the first ten open threads, one short line such as **10 more · 32 done** holds the rest; each half opens its part and then folds it again, remembered on that device. A thread names its host only when it runs on another computer. On the desktop that heading has a **+** that opens New thread, each heading folds, and the filter box searches both: while it narrows the list, a chat's threads that match show under **Threads** too, so a search finds every one. A thread whose chat is archived or deleted lists under **Threads**.
+They are on by default. **Projects** leads the thread list on the desktop and the phone: your projects in the app first, as one list with the most recently active on top (on the desktop, projects with work under way lead, and the eight most recent idle projects show, and older ones wait behind **N more**), then one group per linked chat app under its mark, name and count (**Telegram · 4**), the most recently active first inside. A tap on a group's heading folds it, remembered on that device; folded, it shows an amber or working mark while a project inside needs you or is working. A project's row is always two lines, as a thread's is: its title with its time, then its host beside a computer mark on the left and where the project stands on the right (**Working**, **2 threads working**, **Needs input**, **Stopped**), or nothing while it is idle. A project with threads says how they stand there instead, in one line such as **2 working · 1 needs you**, and how many wait for your review when nothing else goes on. Its messages are read in the project, not on its row. A project that is not done (at work, its threads at work, waiting its turn, asking you or failed) has a bright title and its state in colour; one that ended or is idle is softer. A project with a reply you have not read has a dot beside its title, cleared once you open it on any device. A thread a project started or follows lists beside that project, not in the sidebar (see [A project's threads](#a-projects-threads)). A row is one thing to click, with no buttons beside its state. Whatever you close here stays closed, and whatever you open stays open, through new messages, updates and restarts. Closing a group on the desktop also hides the row of the thread on screen: the thread stays open, and the group's line takes the selected colour to say it is in there. Only going to a thread inside another way (a link, search, a shortcut or a notification) opens the group again, once. A project stays in **Projects** whatever it is doing, and the folded heading shows an amber or working mark when a project needs you or is working. On the desktop and the phone the rest of your work follows under its own **Threads** heading. After the first ten open threads, one short line such as **10 more · 32 done** holds the rest; each half opens its part and then folds it again, remembered on that device. A thread names its host only when it runs on another computer. On the desktop that heading has a **+** that opens New thread, each heading folds, and the filter box searches both: while it narrows the list, a project's threads that match show under **Threads** too, so a search finds every one. A thread whose project is archived or deleted lists under **Threads**.
 
-- **Start a chat:** **+** on the **Chats** heading, or **New chat** in the command menu (⌘K) on the desktop. A host with no chats shows a quiet **Start a chat** row. Nothing is made until you start one, and its agent starts with your first message.
-- **Which host it runs on:** the one you last used for a new chat on that device: where you sent a chat's first message, or the one you picked in New chat's host menu. Opening threads or chats on other hosts does not change it. A list narrowed to one host starts chats there instead. Before you have used one, a chat starts on the computer you are on, or on the phone's selected host. While that host is offline or has chats turned off, New chat uses the next one that can and says why (**Mini is offline**), and goes back to it once it can. A message you have begun stays on its host until you pick another.
-- **Continue on another host:** **Continue on ‹host›** in a chat's menu carries the conversation to a chat there ([Continue a chat](working-with-agents.md#continue-a-chat)).
-- **Turn it off:** **Settings → Chat apps → Chat in Ramu** (or, on the phone, press and hold the **Chats** heading and choose **Turn off chat in Ramu**). Your chats in the app are archived and leave the list; chat apps still show.
+- **Start a project:** **+** on the **Projects** heading, or **New project** in the command menu (⌘K) on the desktop. A host with no projects shows a quiet **Start a project** row. Nothing is made until you start one, and its agent starts with your first message.
+- **Which host it runs on:** the one you last used for a new project on that device: where you sent a project's first message, or the one you picked in New project's host menu. Opening threads or projects on other hosts does not change it. A list narrowed to one host starts projects there instead. Before you have used one, a project starts on the computer you are on, or on the phone's selected host. While that host is offline or has projects turned off, New project uses the next one that can and says why (**Mini is offline**), and goes back to it once it can. A message you have begun stays on its host until you pick another.
+- **Continue on another host:** **Continue on ‹host›** in a project's menu carries the conversation to a project there ([Continue a project](working-with-agents.md#continue-a-project)).
+- **Turn it off:** **Settings → Chat apps → Projects in Ramu** (or, on the phone, press and hold the **Projects** heading and choose **Turn off projects in Ramu**). Your projects in the app are archived and leave the list; chat apps still show.
 
-A chat answers questions and small lookups itself. For work in a project it starts a thread with complete instructions and says what it started, and the thread reports back to the chat. A thread it only passed a message to sends one reply back, not a report of everything it does later; see [messaging between threads](working-with-agents.md). With each message the chat's agent is told which threads it started or follows are still open (up to eight, with their branch and pull request), so a follow-up on that work goes to its thread instead of starting a new one. A report that needs nothing from you leaves only its card in the chat, and a chat app is sent nothing. A chat is not a thread: it has no project, branch or goal of its own, so its header shows no changes, commits or checkpoints, it never reads as verified or delivered, and its agent has no tools to review or push work of its own, only to start, message and follow the threads it names. On a reply in a chat, **Start a thread from this** (in the reply's actions on the desktop, in its menu on the phone) asks for a project and starts a thread there with the reply as its first message; the thread reports back to the chat. **Fork chat** in the same dialog continues the conversation itself in a new chat.
+A project answers questions and small lookups itself. For work in a repository it starts a thread with complete instructions and says what it started, and the thread reports back to the project. A thread it only passed a message to sends one reply back, not a report of everything it does later; see [messaging between threads](working-with-agents.md). With each message the project's agent is told which threads it started or follows are still open (up to eight, with their branch and pull request), so a follow-up on that work goes to its thread instead of starting a new one. A report that needs nothing from you leaves only its card in the project, and a chat app is sent nothing. A project is not a thread: it has no repository, branch or goal of its own, so its header shows no changes, commits or checkpoints, it never reads as verified or delivered, and its agent has no tools to review or push work of its own, only to start, message and follow the threads it names. On a reply in a project, **Start a thread from this** (in the reply's actions on the desktop, in its menu on the phone) asks for a repository and starts a thread there with the reply as its first message; the thread reports back to the project. **Fork project** in the same dialog continues the conversation itself in a new project.
 
-### A chat's threads
+### A project's threads
 
-The threads a chat started or follows, and those they started, list beside the conversation. On the desktop, open the panel on the right and choose **Threads**, its first tab. On the phone, tap **Threads** under the chat's title. Threads on another [linked host](remote-hosts.md) are there too, with the host's name. The list shows only the groups that hold something:
+The threads a project started or follows, and those they started, list beside the conversation. On the desktop, open the panel on the right and choose **Threads**, its first tab. On the phone, tap **Threads** under the project's title. Threads on another [linked host](remote-hosts.md) are there too, with the host's name. The list shows only the groups that hold something:
 
 - **Needs you:** it asks a question, waits for an approval or failed.
 - **Ready for review:** its pull request is open.
@@ -27,45 +27,47 @@ The threads a chat started or follows, and those they started, list beside the c
 - **Idle:** you stopped or paused it, or it has not started.
 - **Done:** marked done; folded until you open it.
 
-Click a thread to open it in the same place, with the conversation still beside it. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there. **Back to threads** returns to the list, and **Open full size** gives the thread the whole window; **Open beside its chat** in its title's menu, or Esc, puts it back. Links, search results and notifications open a chat's thread beside its chat too. On the phone a thread opens as its own screen, and Back returns to the list, then to the chat.
+Click a thread to open it in the same place, with the conversation still beside it. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there. **Back to threads** returns to the list, and **Open full size** gives the thread the whole window; **Open beside its project** in its title's menu, or Esc, puts it back. Links, search results and notifications open a project's thread beside its project too. On the phone a thread opens as its own screen, and Back returns to the list, then to the project.
 
-Ramu remembers for each chat whether the panel is open and which thread it shows. While it is closed, its button has an amber dot when a thread needs you. In a narrow window it covers the conversation, and Esc closes it.
+What came of the project and its threads is in the same panel, each part once there is something in it: **Pull requests** from all its threads with their state and checks, **Attachments & artifacts** with the files you added and the artifacts made, and **Routines** set up there. Click one to open it in the panel; a routine opens on the **Routines** page. Attachments, artifacts and routines are those of the project's own host. On the phone they are groups in the project's details, and a thread's details list its own.
 
-A thread moves to **Done** when you, an agent or Ramu marks it done once its work is delivered (see **Done by itself** in [Working with agents](working-with-agents.md)), and leaves the list when it is archived (by default after 7 days unopened, **Settings → Chats & threads → Cleanup**). A thread the chat started marks itself done as soon as its report arrives, unless it runs on another host, has work only that host's branch holds, a question, a goal or a thread of its own still open, messages waiting, or you wrote in it, reopened it, pinned it or kept it.
+Ramu remembers for each project whether the panel is open and which thread it shows. While it is closed, its button has an amber dot when a thread needs you. In a narrow window it covers the conversation, and Esc closes it.
 
-Skills and MCP servers kept to chat apps (**Where it works**) can include **Chat in Ramu**.
+A thread moves to **Done** when you, an agent or Ramu marks it done once its work is delivered (see **Done by itself** in [Working with agents](working-with-agents.md)), and leaves the list when it is archived (by default after 7 days unopened, **Settings → Projects & threads → Cleanup**). A thread the project started marks itself done as soon as its report arrives, unless it runs on another host, has work only that host's branch holds, a question, a goal or a thread of its own still open, messages waiting, or you wrote in it, reopened it, pinned it or kept it.
 
-## Chat history
+Skills and MCP servers kept to chat apps (**Where it works**) can include **Projects in Ramu**.
 
-**Settings → Chats & threads → Cleanup → Keep chat history for** (30 days by default; 7, 90 days or **Forever**) keeps a rolling window in every chat, in the app or a chat app:
+## Conversation history
+
+**Settings → Projects & threads → Cleanup → Keep conversation history for** (30 days by default; 7, 90 days or **Forever**) keeps a rolling window in every project, in the app or a chat app:
 
 - Tool calls, their output and the agent's thinking go after 7 days.
-- Older messages and cards go when the window ends. The start of the chat then says **Older messages were cleared after 30 days**.
+- Older messages and cards go when the window ends. The start of the project then says **Older messages were cleared after 30 days**.
 - Always kept: the current turn, anything waiting on you, the cards of threads still running or reporting back, the newest 50 messages, and anything the agent hasn't compacted yet or learning hasn't read yet.
 
 What the agent already knows is untouched, and the cost of every turn stays in **Usage**. Threads clear their tool details the same way ([Cleanup without asking](working-with-agents.md#cleanup-without-asking)).
 
-**Clear chat…** in the chat's menu (on the desktop and the phone) asks first, then deletes the conversation so far and starts the chat fresh in the same thread; `/clear` does the same without asking. **Undo** is offered for a few seconds before anything is deleted. It keeps the chat's [standing instructions](#standing-instructions).
+**Clear conversation…** in the project's menu (on the desktop and the phone) asks first, then deletes the conversation so far and starts the project fresh in the same thread; `/clear` does the same without asking. **Undo** is offered for a few seconds before anything is deleted. It keeps the project's [standing instructions](#standing-instructions).
 
 ## Standing instructions
 
-Write once how a chat should work, up to 16,000 characters: **Instructions…** in the chat's menu, or in its details, on the desktop and the phone. The chat's agent follows them as your own instructions, and so does every thread the chat starts from then on, on this host or a [linked one](remote-hosts.md). A repository's own rules, such as `AGENTS.md`, still apply, and what you say in a message wins over them.
+Write once how a project should work, up to 16,000 characters: **Instructions…** in the project's menu, or in its details, on the desktop and the phone. The project's agent follows them as your own instructions, and so does every thread the project starts from then on, on this host or a [linked one](remote-hosts.md). A repository's own rules, such as `AGENTS.md`, still apply, and what you say in a message wins over them.
 
-- A change reaches the chat from its next turn, and threads started after it. Threads already started keep what they started with, which **Chat instructions** in their menu or details shows.
-- Ramu changes the text only when you ask it to in the chat. The editor says who changed it last.
+- A change reaches the project from its next turn, and threads started after it. Threads already started keep what they started with, which **Project instructions** in their menu or details shows.
+- Ramu changes the text only when you ask it to in the project. The editor says who changed it last.
 - They are exact and always sent, unlike [memory](memory-and-learning.md) notes, which an agent looks up when they matter.
-- [Continuing the chat on another host](working-with-agents.md) takes them along. A host running an older Ramu does not offer them; a thread it runs for a chat gets the text in its first message.
+- [Continuing the project on another host](working-with-agents.md) takes them along. A host running an older Ramu does not offer them; a thread it runs for a project gets the text in its first message.
 
 
-## Pausing a chat
+## Pausing a project
 
-**Pause chat**, in the chat's menu and above its [threads](#a-chats-threads), stops the turn of the chat and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the chat, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The chat and its threads read **Paused**, also after a restart.
+**Pause project**, in the project's menu and above its [threads](#a-projects-threads), stops the turn of the project and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the project, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The project and its threads read **Paused**, also after a restart.
 
-- **Resume**, above the message box or **Resume chat** in the menu, lets them continue. They start within the host's usual limits, so some may wait their turn. A routine whose times passed meanwhile sends only the latest run.
-- Write in one of the paused threads and that thread runs; the chat and the other threads stay paused. Messages you send the chat itself wait until Resume.
+- **Resume**, above the message box or **Resume project** in the menu, lets them continue. They start within the host's usual limits, so some may wait their turn. A routine whose times passed meanwhile sends only the latest run.
+- Write in one of the paused threads and that thread runs; the project and the other threads stay paused. Messages you send the project itself wait until Resume.
 - Development servers and other commands left running keep running.
 - Threads on a [linked host](remote-hosts.md) pause too. The line above the message box names any that keep running because their host runs an older Ramu or could not be reached.
-- A host running an older Ramu has no Pause; its chats keep **Stop all started threads**.
+- A host running an older Ramu has no Pause; its projects keep **Stop all started threads**.
 
 ## Linking Telegram
 
@@ -105,7 +107,7 @@ WhatsApp has no buttons for linked devices, so choices arrive as numbered lines;
 
 | Sender      | What happens                                                                                                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Owner**   | The message goes to the conversation's thread, as if typed in the app, and the answer comes back to the chat.                                                                                                                   |
+| **Owner**   | The message goes to the conversation's thread, as if typed in the app, and the answer comes back to the project.                                                                                                                   |
 | **Can ask** | Questions are answered in a read-only thread. A request that would change anything waits: the owner gets a message with **Run it** and **Ignore**, and a notification that opens the thread. Their work stops at a monthly limit ($2 by default). |
 | Anyone else | No reply. The channel lists ignored senders and groups with **Allow**.                                                                                                                                                          |
 
@@ -126,7 +128,7 @@ When someone introduces themselves, Ramu fills in their entry and lists the chan
 
 ## Groups
 
-A group must be allowed first. There, Ramu answers only allowed senders who mention it (`@yourbot` or "Ramu") or reply to one of its messages. When called, it reads up to the last 30 messages from the last two hours, in memory only, and keeps private notes, costs and other projects out of the group.
+A group must be allowed first. There, Ramu answers only allowed senders who mention it (`@yourbot` or "Ramu") or reply to one of its messages. When called, it reads up to the last 30 messages from the last two hours, in memory only, and keeps private notes, costs and other repositories out of the group.
 
 **Profile** beside an allowed group sets what the group is, Ramu's role there, and its language and tone.
 
@@ -137,7 +139,7 @@ Each chat app's card has **Tools**: the MCP servers and skills its threads use, 
 - **Only here** keeps a server or skill to this chat app, so coding threads never get it. A Home Assistant server set this way controls your home from WhatsApp and nowhere else.
 - The switch turns one off here. One kept to this app alone turns off; one also used elsewhere just leaves this app.
 - **Add** uses a server from **Customize → MCP servers**, or a skill kept to another chat app, here too.
-- When adding a server or skill in **Customize**, **Where it works** offers **Everywhere**, a project, or **Only in chat apps**. Everywhere is the default.
+- When adding a server or skill in **Customize**, **Where it works** offers **Everywhere**, a repository, or **Only in chat apps**. Everywhere is the default.
 
 A server runs only for the owner's own messages. A **Can ask** sender's thread gets a server only when its **Others can use this too** is on for that chat app, which it is not by default, even for a server available everywhere. The host checks this on every call, whatever the message says. Skills only add instructions, so everyone a chat app answers gets its skills. On the phone, a server's or skill's sheet in **More → Customize** has the same **Where it works** choices.
 
@@ -152,13 +154,13 @@ Anything you send with a message reaches the agent in the same turn: a picture o
 
 ## Conversation threads
 
-Each conversation has one long-lived thread with no project:
+Each conversation has one long-lived thread with no repository:
 
 - **Direct messages:** one thread per app, such as **Telegram**.
 - **Groups:** one per group or channel, such as **Telegram · Billing team**.
 - **Slack threads and Telegram forum topics:** one each, titled after their first message.
 
-They are listed under **Chats**, under the chat app's name. Your direct-message thread stays while the app is linked; group threads can be archived or deleted like any thread.
+They are listed under **Projects**, under the chat app's name. Your direct-message thread stays while the app is linked; group threads can be archived or deleted like any thread.
 
 Owner commands, sent on their own:
 

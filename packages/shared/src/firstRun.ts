@@ -39,10 +39,10 @@ export const FIRST_RUN_TARGET_MS = 5 * 60_000
  * already use, and a chat counts for it: a chat is a thread on the host.
  */
 export const FIRST_CHAT_EXPLAINED =
-  'A chat is where you talk and plan; a thread does work in one project and reports back to the chat.'
+  'A project is one long conversation where you talk and plan; a thread does work in one repository and reports back to the project.'
 
 /** Starting points for the first chat. The first one is prefilled once there is a project to ask about. */
-export const FIRST_CHAT_EXAMPLES = ['What’s broken in my project?', 'Plan a feature'] as const
+export const FIRST_CHAT_EXAMPLES = ['What’s broken in my repository?', 'Plan a feature'] as const
 
 /** The prefilled message for a first thread instead, a read-only task any repository answers. */
 export const FIRST_THREAD_PROMPT =

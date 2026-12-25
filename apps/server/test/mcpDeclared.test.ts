@@ -228,7 +228,7 @@ describe('servers found in the person’s own files', () => {
     const [a, b] = found().servers
     expect(() =>
       call('mcpConnectors.import', a!.key, { providers: ['codex'], scope: { projectIds: ['gone'], hostWide: false } }),
-    ).toThrow('Unknown project')
+    ).toThrow('Unknown repository')
     expect(() => call('mcpConnectors.import', b!.key, { providers: ['codex'], scope: everywhere })).toThrow(
       'may contain a key',
     )

@@ -16,7 +16,7 @@ it('pulses on the clock’s phase with opacity alone, so a new label never resta
   const short = at(500, 'Running ls')
   // Mounted a whole pass later with a much longer label: the same length, at the same point of its pass.
   const long = at(500 + WORKING_PULSE.periodMs, `Running ${'pnpm test '.repeat(12)}`)
-  const timing = `${WORKING_PULSE.periodMs}ms ease-in-out -500ms infinite`
+  const timing = `${WORKING_PULSE.periodMs}ms var(--working-ease) -500ms infinite`
   expect(short).toEqual([`working-fade ${timing}`, `working-glow ${timing}`])
   expect(long).toEqual(short)
 })
