@@ -900,6 +900,13 @@ export class Workspace {
     return held.size ? tasks.map((task) => (held.has(task.id) ? { ...task, paused: true } : task)) : tasks
   }
 
+  /** Only the thread's status, for a check made often: a whole thread takes a dozen reads. Throws when there is none. */
+  taskStatus(id: string): TaskStatus {
+    const row = this.db.prepare('SELECT status FROM tasks WHERE id = ?').get(id) as { status: TaskStatus } | undefined
+    if (!row) throw new Error(`Unknown thread ${id}`)
+    return row.status
+  }
+
   hasTask(id: string): boolean {
     return this.db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(id) !== undefined
   }
