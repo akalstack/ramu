@@ -35,7 +35,7 @@ import { GoalQueueTray, type QueuedEdit } from './Composer'
 import { confirmClearGoal } from './confirmClearGoal'
 import { GoalSheet } from './GoalSheet'
 import { moveQueued } from '../runtime/queueOrder'
-import { oneLine, queuedText } from '@ramu/shared/chat/queueActions'
+import { oneLine, queuedText, sendAllIds } from '@ramu/shared/chat/queueActions'
 import { LimitTray } from './LimitTray'
 export function ThreadActivity({
   chat,
@@ -309,6 +309,14 @@ export function ThreadActivity({
                 ? (message) => {
                     setOpened(null)
                     latest().sendQueuedNow(chat.id, message)
+                  }
+                : undefined
+            }
+            onSendAll={
+              online && sendAllIds(chat.queue ?? []).length
+                ? () => {
+                    setOpened(null)
+                    latest().sendAllQueuedNow(chat.id)
                   }
                 : undefined
             }

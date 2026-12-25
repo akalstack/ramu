@@ -31,7 +31,7 @@ vi.mock('@dnd-kit/sortable', () => ({
   arrayMove: () => ['b', 'a'],
 }))
 const { QueuedMessages, queuedModeLabel } = await import('../src/views/agent/components/QueuedMessages')
-const render = (readOnly: boolean, editingId: string | null = null) =>
+const render = (readOnly: boolean, editingId: string | null = null, onSendAll?: () => void) =>
   renderToStaticMarkup(
     createElement(QueuedMessages, {
       sessionId: 's',
@@ -51,6 +51,7 @@ const render = (readOnly: boolean, editingId: string | null = null) =>
         await work()
       },
       onSend: vi.fn(),
+      ...(onSendAll ? { onSendAll } : {}),
       onEditPending: vi.fn(),
       editingId,
       onEdit: vi.fn(),
@@ -86,6 +87,12 @@ it('restores the host queue controls for an owner', () => {
   expect([...html.matchAll(sendNowButtons)].some(([button]) => button.includes('disabled=""'))).toBe(false)
   state.reorder({ active: { id: 'a' }, over: { id: 'b' } })
   expect(state.invoke).toHaveBeenCalledWith('agent.reorderQueued', 's', ['b', 'a'])
+})
+
+it('has one Send all above the rows, and none for a viewer', () => {
+  expect(render(false, null, () => {}).match(/Send all<\/button>/g)).toHaveLength(1)
+  expect(render(false)).not.toContain('Send all')
+  expect(render(true, null, () => {})).not.toContain('Send all')
 })
 
 it('marks the message open in the message box and keeps it from being sent or edited twice', () => {
