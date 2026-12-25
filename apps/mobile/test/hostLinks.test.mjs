@@ -21,9 +21,9 @@ test('a Settings link opens the page for the host it is about, not the one selec
     params: { section: 'git' },
   })
   assert.equal(store.selected, 'server')
-  assert.deepEqual(hostSettingsLink(store, 'server', 'system', 'Agents running at once').params, {
+  assert.deepEqual(hostSettingsLink(store, 'server', 'system', 'Subagents').params, {
     section: 'system',
-    target: 'Agents running at once',
+    target: 'Subagents',
   })
 })
 

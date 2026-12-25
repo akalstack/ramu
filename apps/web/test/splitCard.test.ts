@@ -251,11 +251,11 @@ it('marks a part held for the person as Held, with the running thread it may dup
   expect(html).toContain('>Held<')
 })
 
-it('says a part waits for room with its place in line, the sidebar’s words, and offers Start now', () => {
+it('says why a part waits with its place in line, the sidebar’s words, and offers Start now', () => {
   live.tasks.t2 = {
     status: 'idle',
     executionState: 'idle',
-    hold: { kind: 'room', why: 'agents', position: 2, running: 4, limit: 4 },
+    hold: { kind: 'room', why: 'memory', position: 2 },
   }
   live.tasks.t3 = { status: 'failed', executionState: 'failed' }
   const html = render(
@@ -269,8 +269,8 @@ it('says a part waits for room with its place in line, the sidebar’s words, an
     }),
   )
   live.tasks = {}
-  expect(html).toContain('title="Header · Waiting for room · 2nd in line · 4 of 4 agents running"')
-  expect(html).toContain('>Waiting for room · 2nd<')
+  expect(html).toContain('title="Header · Waiting: low on memory · 2nd in line"')
+  expect(html).toContain('>Waiting: low on memory<')
   expect(html).toContain('Start now')
   expect(html).toContain('>Failed<')
   expect(html).toContain('>Starting<')

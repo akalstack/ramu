@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { commandGate, whenRoom } from '../src/agent/commandGate'
 import { CommandQueue } from '../src/background/commandQueue'
+import { crowdedRoom } from './testRoom'
 
 const tick = () => new Promise((done) => setTimeout(done, 0))
 
@@ -10,7 +11,7 @@ function gateFor(queue: CommandQueue, sessionId: string, project: string[] = [])
 }
 
 it('lets a light command through at once, without taking room', () => {
-  const queue = new CommandQueue(() => 1)
+  const queue = new CommandQueue(crowdedRoom())
   const ran: string[] = []
   whenRoom(gateFor(queue, 'a'), 'git status', 'call-1', () => ran.push('git status'))
   whenRoom(gateFor(queue, 'a'), undefined, undefined, () => ran.push('no command'))
@@ -20,7 +21,7 @@ it('lets a light command through at once, without taking room', () => {
 })
 
 it('holds a second provider’s heavy command until the first one’s call ends', async () => {
-  const queue = new CommandQueue(() => 1)
+  const queue = new CommandQueue(crowdedRoom())
   const [codex, openCode] = [gateFor(queue, 'codex'), gateFor(queue, 'opencode')]
   const ran: string[] = []
   whenRoom(codex, 'pnpm build', 'call-1', () => ran.push('codex'))
@@ -42,7 +43,7 @@ it('holds a second provider’s heavy command until the first one’s call ends'
 })
 
 it('never runs a command whose session stopped while it waited, and counts the project’s own heavy commands', async () => {
-  const queue = new CommandQueue(() => 1)
+  const queue = new CommandQueue(crowdedRoom())
   const ran: string[] = []
   whenRoom(gateFor(queue, 'first', ['./scripts/e2e.sh']), './scripts/e2e.sh', 'call-1', () => ran.push('first'))
   whenRoom(gateFor(queue, 'second'), 'cargo build', 'call-2', () => ran.push('second'))
@@ -56,7 +57,7 @@ it('never runs a command whose session stopped while it waited, and counts the p
 })
 
 it('lets Start now push a waiting provider command through', async () => {
-  const queue = new CommandQueue(() => 1)
+  const queue = new CommandQueue(crowdedRoom())
   const ran: string[] = []
   whenRoom(gateFor(queue, 'first'), 'pnpm install', 'call-1', () => ran.push('first'))
   whenRoom(gateFor(queue, 'second'), 'pnpm install', 'call-2', () => ran.push('second'))
@@ -67,7 +68,7 @@ it('lets Start now push a waiting provider command through', async () => {
 })
 
 it('makes whole-project typechecks take turns, while one package’s or one file’s check runs at once', async () => {
-  const queue = new CommandQueue(() => 1)
+  const queue = new CommandQueue(crowdedRoom())
   const ran: string[] = []
   const gates = new Map<string, ReturnType<typeof gateFor>>()
   const run = (session: string, command: string) => {

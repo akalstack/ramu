@@ -1,10 +1,10 @@
 import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { describe, expect, it, vi } from 'vitest'
 import type { HookCallback, HookInput } from '@anthropic-ai/claude-agent-sdk'
-import { roomInUse } from '@ramu/shared/resources'
-import { AdmissionQueue } from '../src/background/admission'
+import { PROCESSOR_WAIT_MS } from '../src/background/admission'
 import { CommandQueue, IDLE_HOLD_GRACE_MS, launchWhenRoom, waitedNote } from '../src/background/commandQueue'
 import { heavyCommandHooks } from '../src/agent/heavyCommandHooks'
+import { crowdedRoom, testRoom } from './testRoom'
 
 const owner = (taskId: string, toolUseId?: string) => ({
   taskId,
@@ -34,45 +34,47 @@ const settled = async <T>(promise: Promise<T>) => {
 }
 
 describe('CommandQueue', () => {
-  it('announces those waiting when the figures they show move, not at each check that changed nothing', async () => {
+  it('announces those waiting when why they wait changes, not at each check that changed nothing', async () => {
     const changed = vi.fn()
-    let limit = 1
-    const queue = new CommandQueue(() => limit, changed)
-    const first = await queue.acquire(owner('a'))
+    const room = crowdedRoom()
+    const queue = new CommandQueue(room, changed)
+    await queue.acquire(owner('a'))
     const second = queue.acquire(owner('b'))
-    const third = queue.acquire(owner('c'))
     changed.mockClear()
     queue.pump()
     queue.pump()
     expect(changed).not.toHaveBeenCalled()
-    limit = 0
+    room.now = { why: 'disk', disk: 'Drive' }
     queue.pump()
     expect(changed).toHaveBeenCalledTimes(1)
-    limit = 1
+    expect(queue.holdOf('b')).toMatchObject({ why: 'disk', disk: 'Drive' })
+    room.now = null
     queue.pump()
-    changed.mockClear()
-    queue.release(first.id)
-    await second
-    expect(changed).toHaveBeenCalled()
-    expect(await settled(third)).toBe(false)
+    expect((await second).how).toBe('room')
   })
 
   it('lets a caller hold a place in the app line for a command that is not an app launch', async () => {
-    const queue = new CommandQueue(() => 2)
-    const suite = await queue.acquire(owner('lander'))
+    const queue = new CommandQueue(crowdedRoom())
     const apps = await queue.acquire(owner('lander'), undefined, 'app')
-    expect(apps.how).toBe('free')
-    // An Electron or perf run waits until the suite gives its app place back; other heavy work still has room.
+    // An Electron or perf run waits until it gives its app place back; one heavy command still runs beside it.
     const perf = queue.acquire({ ...owner('agent'), command: 'pnpm perf:check' })
     expect(await settled(perf)).toBe(false)
-    expect((await queue.acquire(owner('other'))).how).toBe('free')
+    const build = await queue.acquire(owner('other'))
+    expect(build.how).toBe('free')
     queue.release(apps.id)
+    expect(await settled(perf)).toBe(false)
+    queue.release(build.id)
     expect((await perf).how).toBe('room')
-    queue.release(suite.id)
   })
 
-  it('runs up to the limit at once and lets the rest through first come, first served', async () => {
-    const queue = new CommandQueue(() => 1)
+  it('runs any number at once while the host has room', async () => {
+    const queue = new CommandQueue(testRoom())
+    for (const taskId of ['a', 'b', 'c', 'd', 'e', 'f']) expect((await queue.acquire(owner(taskId))).how).toBe('free')
+    expect(queue.runningCount()).toBe(6)
+  })
+
+  it('keeps one running while the host is short of something, and lets the rest through first come, first served', async () => {
+    const queue = new CommandQueue(crowdedRoom())
     const first = await queue.acquire(owner('a'))
     expect(first.how).toBe('free')
     const second = queue.acquire(owner('b'))
@@ -80,7 +82,7 @@ describe('CommandQueue', () => {
     expect(await settled(second)).toBe(false)
     expect(queue.holdOf('b')?.commands[0]?.ahead).toBe(0)
     expect(queue.holdOf('c')?.commands[0]?.ahead).toBe(1)
-    expect(queue.holdOf('c')).toMatchObject({ kind: 'command', running: 1, limit: 1 })
+    expect(queue.holdOf('c')).toMatchObject({ kind: 'command', why: 'memory' })
 
     queue.release(first.id)
     const room = await second
@@ -91,8 +93,31 @@ describe('CommandQueue', () => {
     expect((await third).aheadAtStart).toBe(1)
   })
 
+  it('goes ahead after a while when only the processor holds it, and never while memory does', async () => {
+    let clock = 0
+    const room = testRoom({ why: 'processor' })
+    const queue = new CommandQueue(
+      room,
+      () => {},
+      () => clock,
+    )
+    await queue.acquire(owner('a'))
+    const second = queue.acquire(owner('b'))
+    clock = PROCESSOR_WAIT_MS.unattended - 1
+    queue.pump()
+    expect(await settled(second)).toBe(false)
+    clock += 1
+    queue.pump()
+    expect((await second).how).toBe('room')
+    room.now = { why: 'memory' }
+    const third = queue.acquire(owner('c'))
+    clock += 10 * PROCESSOR_WAIT_MS.unattended
+    queue.pump()
+    expect(await settled(third)).toBe(false)
+  })
+
   it('lets a stopped thread leave the line without giving it room', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     const first = await queue.acquire(owner('a'))
     const abort = new AbortController()
     const stopped = queue.acquire(owner('b'), abort.signal)
@@ -110,7 +135,7 @@ describe('CommandQueue', () => {
   })
 
   it('gives back the room of a session that stopped', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     await queue.acquire(owner('a'))
     const waiting = queue.acquire(owner('b'))
     queue.leave('session-a')
@@ -118,7 +143,7 @@ describe('CommandQueue', () => {
   })
 
   it('runs a thread’s waiting commands at once on Start now', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     await queue.acquire(owner('a'))
     const waiting = queue.acquire(owner('b'))
     expect(queue.startNow('a')).toBe(false)
@@ -129,7 +154,7 @@ describe('CommandQueue', () => {
   })
 
   it('holds the room of a command moved to the background until that command ends', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     const room = await queue.acquire(owner('a', 'call-1'))
     queue.runsAsTask(room.id, 'bg-1')
     const waiting = queue.acquire(owner('b'))
@@ -140,7 +165,7 @@ describe('CommandQueue', () => {
   })
 
   it('gives back a call’s room when its turn ends without the call reporting its end', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     await queue.acquire(owner('a', 'call-1'))
     const waiting = queue.acquire(owner('b'))
     queue.turnEnded('session-a', () => false)
@@ -148,7 +173,7 @@ describe('CommandQueue', () => {
   })
 
   it('holds a launched background command’s room until it exits, and none for one already running', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     const fresh = await launchWhenRoom(queue, owner('a'), 'build', undefined, () => ({
       id: 't1',
       startedAt: Date.now(),
@@ -190,7 +215,7 @@ describe('heavyCommandHooks', () => {
   const signal = () => ({ signal: new AbortController().signal })
 
   it('never holds a light command, even when the host is full', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     await queue.acquire(owner('x'))
     await expect(pre(queue, 'a')(call('git status', '1'), '1', signal())).resolves.toEqual({})
     await expect(pre(queue, 'a')(call('pnpm vitest run src/a.test.ts', '2'), '2', signal())).resolves.toEqual({})
@@ -198,7 +223,7 @@ describe('heavyCommandHooks', () => {
   })
 
   it('holds a heavy call until there is room, names it on the thread and tells the agent it waited', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     const first = await queue.acquire(owner('x'))
     const held = pre(queue, 'a')(call('./e2e.sh', 'call-9'), 'call-9', signal())
     expect(await settled(held)).toBe(false)
@@ -219,7 +244,7 @@ describe('heavyCommandHooks', () => {
   })
 
   it('refuses a heavy call stopped while it waited', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     await queue.acquire(owner('x'))
     const abort = new AbortController()
     const held = pre(queue, 'a')(call('pnpm install', '1'), '1', { signal: abort.signal })
@@ -229,7 +254,7 @@ describe('heavyCommandHooks', () => {
   })
 
   it('keeps the room of a call that runs in the background', async () => {
-    const queue = new CommandQueue(() => 1)
+    const queue = new CommandQueue(crowdedRoom())
     await pre(queue, 'a')(call('pnpm build', '1', { run_in_background: true }), '1', signal())
     const done = {
       ...(call('pnpm build', '1', { run_in_background: true }) as object),
@@ -246,44 +271,28 @@ describe('heavyCommandHooks', () => {
 describe('app and browser launches', () => {
   const owner = (taskId: string, command: string) => ({ taskId, sessionId: `s-${taskId}`, command })
 
-  it('wait in a line of their own, one at a time, beside the heavy commands', async () => {
-    const queue = new CommandQueue(
-      () => 2,
-      () => {},
-      Date.now,
-      () => 1,
-    )
-    const order: string[] = []
-    const run = (taskId: string, command: string) =>
-      queue.acquire(owner(taskId, command)).then((room) => {
-        order.push(taskId)
-        return room
-      })
-    const smoke = await run('a', 'pnpm test:desktop-smoke')
-    // A second app launch waits although heavy commands have room; builds still start beside the open app.
-    void run('b', 'node /tmp/ramu-shots/launch.mjs')
-    const build = await run('c', 'pnpm build')
-    await run('d', 'pnpm test')
-    void run('e', 'pnpm install')
+  it('wait in a line of their own while the host is short, and run side by side while it has room', async () => {
+    const room = testRoom()
+    const queue = new CommandQueue(room)
+    await queue.acquire(owner('a', 'pnpm test:desktop-smoke'))
+    expect((await queue.acquire(owner('b', 'node /tmp/ramu-shots/launch.mjs'))).how).toBe('free')
+    room.now = { why: 'memory' }
+    const app = queue.acquire(owner('c', 'npx electron .'))
+    // One heavy command always runs, whatever apps are open.
+    expect((await queue.acquire(owner('d', 'pnpm build'))).how).toBe('free')
+    void queue.acquire(owner('e', 'pnpm install'))
     await Promise.resolve()
-    expect(order).toEqual(['a', 'c', 'd'])
-    expect(queue.apps()).toEqual({ running: 1, limit: 1, waiting: 1 })
-    expect(queue.holdOf('b')).toMatchObject({ app: true, running: 1, limit: 1, commands: [{ ahead: 0 }] })
-    expect(queue.holdOf('e')).toMatchObject({ running: 2, limit: 2, commands: [{ ahead: 0 }] })
+    expect(queue.holdOf('c')).toMatchObject({ app: true, why: 'memory', commands: [{ ahead: 0 }] })
+    expect(queue.holdOf('e')).toMatchObject({ why: 'memory', commands: [{ ahead: 0 }] })
     expect(queue.holdOf('e')).not.toHaveProperty('app')
-    // A build ending lets the install in, not the app launch.
-    queue.release(build.id)
-    await Promise.resolve()
-    expect(order).toEqual(['a', 'c', 'd', 'e'])
-    // The app closing lets the next launch in.
-    queue.release(smoke.id)
-    await Promise.resolve()
-    expect(order).toEqual(['a', 'c', 'd', 'e', 'b'])
-    expect(queue.apps()).toEqual({ running: 1, limit: 1, waiting: 0 })
+    room.now = null
+    queue.pump()
+    expect((await app).how).toBe('room')
+    expect(queue.runningCount()).toBe(5)
   })
 
   it('give their place back when the thread’s turn ends or its session stops', async () => {
-    const queue = new CommandQueue(() => 2)
+    const queue = new CommandQueue(crowdedRoom())
     await queue.acquire(owner('a', 'npx playwright test'))
     const waiting = queue.acquire(owner('b', 'npx electron .'))
     let started = false
@@ -292,7 +301,7 @@ describe('app and browser launches', () => {
     await Promise.resolve()
     expect(started).toBe(true)
     queue.leave('s-b')
-    expect(queue.apps().running).toBe(0)
+    expect(queue.runningCount()).toBe(0)
   })
 })
 
@@ -303,10 +312,9 @@ describe('idle reclamation and simultaneous releases', () => {
     const onIdleRelease = vi.fn()
     const onSlotFreed = vi.fn()
     const queue = new CommandQueue(
-      () => 1,
+      crowdedRoom(),
       () => {},
       () => clock,
-      () => 1,
       {
         idlePolicy: {
           idleSince: (taskId) => idleMap.get(taskId) ?? null,
@@ -342,153 +350,43 @@ describe('idle reclamation and simultaneous releases', () => {
     expect(onSlotFreed).toHaveBeenCalledTimes(1)
   })
 
-  it('wakes waiters in order on two simultaneous releases without skipping even with re-entrant changed() reads', async () => {
-    const acquiredDuringChange: number[] = []
-    const queue: CommandQueue = new CommandQueue(
-      () => 2,
-      () => {
-        acquiredDuringChange.push(queue.runningCount())
-      },
-    )
-    const r1 = await queue.acquire(owner('r1'))
-    const r2 = await queue.acquire(owner('r2'))
+  it('wakes waiters in order on releases that follow each other, whatever changed() reads meanwhile', async () => {
+    const running: number[] = []
+    const queue: CommandQueue = new CommandQueue(crowdedRoom(), () => running.push(queue.runningCount()))
+    const first = await queue.acquire(owner('first'))
     const order: string[] = []
-    const w1 = queue.acquire(owner('w1')).then((room) => {
-      order.push('w1')
-      return room
-    })
-    const w2 = queue.acquire(owner('w2')).then((room) => {
-      order.push('w2')
-      return room
-    })
-    const w3 = queue.acquire(owner('w3')).then((room) => {
-      order.push('w3')
-      return room
-    })
-
-    // Two simultaneous releases: w1 and w2 both wake in order, w3 stays 1st, and changed() never saw a transient dip below 2.
-    queue.release(r1.id)
-    queue.release(r2.id)
-    await Promise.all([w1, w2])
+    const waiting = ['w1', 'w2', 'w3'].map((taskId) =>
+      queue.acquire(owner(taskId)).then((room) => {
+        order.push(taskId)
+        return room
+      }),
+    )
+    queue.release(first.id)
+    queue.release((await waiting[0]!).id)
+    await waiting[1]
     expect(order).toEqual(['w1', 'w2'])
-    expect(await settled(w3)).toBe(false)
     expect(queue.holdOf('w3')?.commands[0]?.ahead).toBe(0)
-    expect(acquiredDuringChange.slice(-2)).toEqual([2, 2])
-  })
-
-  it('simulated overload: an idle Electron app is reclaimed and queued threads drain cleanly', async () => {
-    let clock = 0
-    const working = new Set<string>(['agent-a', 'agent-b'])
-    const idleSince = new Map<string, number>([['limit-reached-thread', 0]])
-    const stoppedTerminals: string[] = []
-    const commandQueue = new CommandQueue(
-      () => 1,
-      () => {},
-      () => clock,
-      () => 1,
-      {
-        idlePolicy: {
-          idleSince: (taskId) => idleSince.get(taskId) ?? null,
-          graceMs: IDLE_HOLD_GRACE_MS,
-          onIdleRelease: ({ app, terminalId }) => {
-            if (app && terminalId) stoppedTerminals.push(terminalId)
-          },
-        },
-        onSlotFreed: () => admission.pump(),
-      },
-    )
-    const admission = new AdmissionQueue(
-      {
-        pressure: () => null,
-        running: () =>
-          roomInUse({
-            agents: working.size,
-            devices: 0,
-            heavyCommands: commandQueue.runningCount(),
-            servers: 0,
-          }),
-        limit: () => 2,
-        working: () => [...working],
-      },
-      () => {},
-      () => clock,
-    )
-
-    try {
-      // Initial overloaded state: 2 working agents + 1 limit-reached thread holding an Electron app (used = 2.5 > limit 2).
-      const electron = await commandQueue.acquire({
-        taskId: 'limit-reached-thread',
-        sessionId: 's-lim',
-        command: 'npx electron .',
-      })
-      commandQueue.runsAsTerminal(electron.id, 'term-electron')
-      const startedThreads: string[] = []
-      const startThread = (taskId: string) => {
-        const go = () => {
-          if (admission.enter(taskId, go, undefined, 'delegated')) {
-            startedThreads.push(taskId)
-            working.add(taskId)
-          }
-        }
-        go()
-      }
-      startThread('queued-1')
-      startThread('queued-2')
-      expect(startedThreads).toEqual([])
-      expect(admission.queued()).toEqual(['queued-1', 'queued-2'])
-
-      // One working agent finishes: there is room for one more, beside the idle app.
-      working.delete('agent-a')
-      admission.pump()
-      expect(startedThreads).toEqual(['queued-1'])
-
-      // Grace period passes: limit-reached thread's Electron app is reclaimed and stopped.
-      clock += IDLE_HOLD_GRACE_MS
-      expect(commandQueue.reclaimIdle()).toBe(1)
-      expect(stoppedTerminals).toEqual(['term-electron'])
-      expect(startedThreads).toEqual(['queued-1'])
-
-      // Remaining working agent finishes: queued-2 wakes up too; nothing stuck.
-      working.delete('agent-b')
-      admission.pump()
-      expect(startedThreads).toEqual(['queued-1', 'queued-2'])
-      expect(admission.queued()).toEqual([])
-    } finally {
-      admission.stop()
-    }
+    // Nobody ever saw the place empty between one ending and the next starting.
+    expect(running.slice(-2)).toEqual([1, 1])
   })
 })
 
 describe('a chat’s heavy commands', () => {
   const owner = (taskId: string, command = 'pnpm test') => ({ taskId, sessionId: `session-${taskId}`, command })
   const chats = new Set(['chat', 'chat-2', 'chat-3'])
-  const make = (lowMemory = () => false) =>
-    new CommandQueue(
-      () => 1,
-      () => {},
-      Date.now,
-      () => 1,
-      { isChat: (taskId) => chats.has(taskId), lowMemory },
-    )
+  const make = (room: ReturnType<typeof testRoom>) =>
+    new CommandQueue(room, () => {}, Date.now, { isChat: (taskId) => chats.has(taskId) })
 
-  it('does not wait behind a thread’s, but only one runs past the limit', async () => {
-    const queue = make()
-    const first = await queue.acquire(owner('thread'))
+  it('does not wait for a busy processor, nor behind a thread’s', async () => {
+    const queue = make(testRoom({ why: 'processor' }))
+    await queue.acquire(owner('thread'))
     void queue.acquire(owner('thread-2'))
     await expect(queue.acquire(owner('chat'))).resolves.toMatchObject({ how: 'free' })
-    void queue.acquire(owner('chat-2'))
-    expect(queue.runningCount()).toBe(2)
-    expect(queue.holdOf('chat-2')?.commands[0]?.ahead).toBe(0)
-    expect(queue.holdOf('thread-2')?.commands[0]?.ahead).toBe(1)
-    // The thread's command ends: the waiting chat goes, not the thread that waited longer.
-    queue.release(first.id)
-    expect(queue.holdOf('chat-2')).toBeNull()
-    expect(queue.holdOf('thread-2')).not.toBeNull()
-    expect(queue.runningCount()).toBe(2)
+    expect(queue.holdOf('thread-2')?.commands[0]?.ahead).toBe(0)
   })
 
-  it('takes the next free slot ahead of threads when memory is short', async () => {
-    const queue = make(() => true)
+  it('goes next, ahead of threads, when memory is short', async () => {
+    const queue = make(crowdedRoom())
     const first = await queue.acquire(owner('thread'))
     void queue.acquire(owner('thread-2'))
     const chat = queue.acquire(owner('chat'))
@@ -498,13 +396,13 @@ describe('a chat’s heavy commands', () => {
     expect(queue.holdOf('thread-2')?.commands[0]?.ahead).toBe(0)
   })
 
-  it('goes first for an app launch, without a second launch past the limit', async () => {
-    const queue = make()
+  it('goes first for an app launch too', async () => {
+    const queue = make(crowdedRoom())
     const open = await queue.acquire(owner('thread', 'electron .'))
     void queue.acquire(owner('thread-2', 'electron .'))
     const chat = queue.acquire(owner('chat', 'electron .'))
-    expect(queue.apps().running).toBe(1)
     queue.release(open.id)
     await expect(chat).resolves.toMatchObject({ how: 'room' })
+    expect(queue.holdOf('thread-2')).not.toBeNull()
   })
 })

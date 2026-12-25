@@ -10,7 +10,7 @@ import { catalogEntryFor } from './settingsCatalog'
  * - `host`: only means something on one machine (its paths, screen, test devices, browser, service), so it always names
  *   the host it belongs to.
  * - `device`: kept on this desktop or phone (appearance, language, haptics); never sent to another host.
- * - `hybrid`: one value everywhere, with optional per-host overrides (a busier host runs more agents at once).
+ * - `hybrid`: one value everywhere, with optional per-host overrides (a shared server updates on its own schedule).
  */
 export type SettingScope = 'everywhere' | 'host' | 'device' | 'hybrid'
 
@@ -109,10 +109,7 @@ export const SETTING_SCOPES = {
   inAppChat: 'host',
   chatHistoryDays: 'host',
   toolDetailsDays: 'everywhere',
-  // The same everywhere unless one host needs its own: a bigger machine runs more at once, a shared server updates on
-  // its own schedule.
-  agentsAtOnce: 'hybrid',
-  heavyCommandsAtOnce: 'hybrid',
+  // The same everywhere unless one host needs its own: a shared server updates on its own schedule.
   subagents: 'hybrid',
   reportsTogetherSeconds: 'hybrid',
   warmHelpers: 'hybrid',

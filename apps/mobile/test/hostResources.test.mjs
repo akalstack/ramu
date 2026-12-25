@@ -265,26 +265,21 @@ test('an opened thread lists what it runs, confirms before stopping a server or 
   ])
 })
 
-test('Room for agents shows slots in use, who is waiting and why, and Start now runs threads.startNow', async () => {
+test('what waits shows why, in line, and Start now runs threads.startNow; nothing shows while nothing waits', async () => {
   const calls = []
-  const withRoom = {
-    ...snapshot,
-    room: {
-      used: 3.5,
-      limit: 4,
-      automatic: true,
-      agents: 2,
-      devices: 1,
-      heavyCommands: 1,
-      servers: 0,
-      waiting: [{ taskId: 't-wait', title: 'Write docs', position: 1, why: 'memory', since: Date.now() - 5 * 60_000 }],
+  const running = { agents: 2, devices: 1, heavyCommands: 1, servers: 0, subagents: 0 }
+  const waiting = (entry) => ({ ...snapshot, waits: { running, waiting: entry ? [entry] : [] } })
+  const since = Date.now() - 5 * 60_000
+  const { flat, texts } = draw({
+    computers: [host],
+    chats,
+    snapshots: {
+      h1: waiting({ taskId: 't-wait', title: 'Write docs', position: 1, why: 'disk', disk: 'Drive', since }),
     },
-  }
-  const { flat, texts } = draw({ computers: [host], chats, snapshots: { h1: withRoom }, calls })
-  assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Room for agents 3.5 of 4, 1 waiting')))
-  assert.ok(texts.includes('The host sets this limit from its memory, cores and load.'))
+    calls,
+  })
   assert.ok(texts.includes('Write docs'))
-  assert.ok(texts.includes('The host is low on memory · 5m'))
+  assert.ok(texts.includes('Waiting: Drive is almost full · 5m'))
   const startNow = flat.find(
     (node) => node.type === 'Button' && node.props?.accessibilityLabel === 'Start now, Write docs',
   )
@@ -292,16 +287,11 @@ test('Room for agents shows slots in use, who is waiting and why, and Start now 
   startNow.props.onPress()
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(calls, [['h1', 'threads.startNow', 't-wait']])
-})
-
-test('a limit the person chose reads as its own sentence under Room for agents', () => {
-  const chosen = {
-    ...snapshot,
-    room: { used: 0, limit: 4, automatic: false, agents: 0, devices: 0, heavyCommands: 0, servers: 0, waiting: [] },
-  }
-  const { texts } = draw({ computers: [host], chats, snapshots: { h1: chosen } })
-  assert.ok(texts.includes('You chose this limit.'))
-  assert.ok(!texts.some((text) => /^limit /.test(text)))
+  const calm = draw({ computers: [host], chats, snapshots: { h1: waiting() } })
+  assert.ok(!calm.texts.some((text) => /Waiting|limit|at once/.test(text)))
+  // A host that still counts agents is read too.
+  const older = { ...snapshot, room: { waiting: [{ taskId: 't-old', title: 'Old', position: 1, why: 'agents' }] } }
+  assert.ok(draw({ computers: [host], chats, snapshots: { h1: older } }).texts.includes('Waiting for room'))
 })
 
 const other = { id: 'h2', name: 'Build box', status: 'online' }

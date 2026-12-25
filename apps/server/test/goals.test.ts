@@ -15,6 +15,7 @@ import { conversationThreadKey } from '../src/workspace/channelThreads'
 import { goalInstructions, goalPreferencesSchema, goalState, registerGoalTools } from '../src/agent/goals'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { NativeGoalReport } from '../src/agent/agentRunner'
+import { crowdedRoom } from './testRoom'
 
 let db: Db, service: AgentService, prefs: AppPreferences, id: string
 let emit: (event: AgentEvent, limit?: boolean) => void
@@ -260,7 +261,7 @@ describe('Ramu goals', () => {
   })
 
   it('waits for room before handing a goal over, and never counts that turn as the person asking', async () => {
-    const admission = new AdmissionQueue({ pressure: () => null, running: () => 4, limit: () => 4 })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     service.setGoal(id, 'Implement and verify login')
     done()

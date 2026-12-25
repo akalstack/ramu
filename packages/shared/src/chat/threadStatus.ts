@@ -1,6 +1,7 @@
 import type { StatusKind } from '../tokens'
 import { ordinal, type Ordinal } from '../i18n'
-import type { QueuedCommand, RoomHolders, Task, ThreadHold, TitleSource } from '../types/workspace'
+import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
+import { waitReason, type WaitReason } from '../resources'
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
@@ -42,22 +43,61 @@ export interface ThreadStatus {
 const commandName = ({ command, description }: { command: string; description?: string }): string =>
   commandLine(description || heavyPart(command) || command, 60)
 
+type Waits = 'command' | 'commands' | 'next' | 'start'
+
 /**
- * A heavy command waiting for room: its place in line, as its row and the thread's state both say it, in the words and
- * value slots a thread waiting for room uses (`{2}` the place, `{0}` of `{1}` running). `ahead` counts the commands
- * before it.
+ * What waits, why and its place in line, in full: `{2}` is the place, `{3}` a full disk's name, `{4}` the command and
+ * `{5}` how many commands wait. Whole sentences, so each language orders them its own way.
  */
-export function queuedCommandStatus(command: QueuedCommand, running: number, limit: number, app = false): ThreadStatus {
+const WAITS_IN_FULL: Record<Waits, Record<WaitReason | 'named-disk', string>> = {
+  start: {
+    agents: 'Waiting for room · {2} in line',
+    memory: 'Waiting: low on memory · {2} in line',
+    processor: 'Waiting: processor busy · {2} in line',
+    disk: 'Waiting: the disk is almost full · {2} in line',
+    'named-disk': 'Waiting: {3} is almost full · {2} in line',
+  },
+  next: {
+    agents: 'Next turn waits for room · {2} in line',
+    memory: 'Next turn waits: low on memory · {2} in line',
+    processor: 'Next turn waits: processor busy · {2} in line',
+    disk: 'Next turn waits: the disk is almost full · {2} in line',
+    'named-disk': 'Next turn waits: {3} is almost full · {2} in line',
+  },
+  command: {
+    agents: '{4} waits for room · {2} in line',
+    memory: '{4} waits: low on memory · {2} in line',
+    processor: '{4} waits: processor busy · {2} in line',
+    disk: '{4} waits: the disk is almost full · {2} in line',
+    'named-disk': '{4} waits: {3} is almost full · {2} in line',
+  },
+  commands: {
+    agents: '{5} heavy commands wait for room · the first is {2} in line',
+    memory: '{5} heavy commands wait: low on memory · the first is {2} in line',
+    processor: '{5} heavy commands wait: processor busy · the first is {2} in line',
+    disk: '{5} heavy commands wait: the disk is almost full · the first is {2} in line',
+    'named-disk': '{5} heavy commands wait: {3} is almost full · the first is {2} in line',
+  },
+}
+
+const waitsInFull = (what: Waits, { why, disk }: { why?: WaitReason; disk?: string }) =>
+  WAITS_IN_FULL[what][why === 'disk' && disk ? 'named-disk' : (why ?? 'agents')]
+
+/**
+ * A heavy command waiting for room, as its row and the thread's state both say it, in the words a thread waiting for
+ * room uses. `ahead` counts the commands before it.
+ */
+export function queuedCommandStatus(
+  command: QueuedCommand,
+  hold: Pick<Extract<ThreadHold, { kind: 'command' }>, 'why' | 'disk'>,
+): ThreadStatus {
+  const reason = waitReason({ ...hold, why: hold.why ?? 'agents' })
   return {
     kind: 'waiting',
-    short: 'Waiting for room · {2}',
-    full: app
-      ? 'Waiting for room: {3} · {2} in line · {0} of {1} app or browser launches running'
-      : 'Waiting for room: {3} · {2} in line · {0} of {1} heavy commands running',
-    values: { 0: running, 1: limit, 2: ordinal(command.ahead + 1), 3: commandName(command) },
-    next: app
-      ? 'It runs by itself when the app or browser another thread launched closes, or choose Start now.'
-      : 'It runs by itself when a heavy command ends, or choose Start now.',
+    short: reason.text,
+    full: waitsInFull('command', hold),
+    values: { ...reason.values, 2: ordinal(command.ahead + 1), 4: commandName(command) },
+    next: 'It runs by itself when there is room, or choose Start now.',
   }
 }
 
@@ -65,19 +105,19 @@ export function queuedCommandStatus(command: QueuedCommand, running: number, lim
 export function queuedCall(hold: ThreadHold | null | undefined, toolUseId: string): ThreadStatus | null {
   if (hold?.kind !== 'command') return null
   const command = hold.commands.find((entry) => entry.toolUseId === toolUseId)
-  return command ? queuedCommandStatus(command, hold.running, hold.limit, hold.app) : null
+  return command ? queuedCommandStatus(command, hold) : null
 }
 
 /** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
 export function holdStatus(hold: ThreadHold): ThreadStatus {
   if (hold.kind === 'command') {
     const first = hold.commands[0]!
-    const status = queuedCommandStatus(first, hold.running, hold.limit, hold.app)
+    const status = queuedCommandStatus(first, hold)
     return hold.commands.length > 1
       ? {
           ...status,
-          full: '{4} heavy commands waiting for room · the first is {2} in line',
-          values: { ...status.values, 4: hold.commands.length },
+          full: waitsInFull('commands', hold),
+          values: { ...status.values, 5: hold.commands.length },
         }
       : status
   }
@@ -97,25 +137,12 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
       next: 'It resumes by itself when the host has room, or choose Resume now.',
     }
   if (hold.kind === 'room' && hold.why && hold.position) {
-    const full = {
-      agents: hold.next
-        ? 'Next turn waits · {2} in line · {0} of {1} agents running'
-        : 'Waiting for room · {2} in line · {0} of {1} agents running',
-      memory: hold.next
-        ? 'Next turn waits · {2} in line · low on memory'
-        : 'Waiting for room · {2} in line · low on memory',
-      processor: hold.next
-        ? 'Next turn waits · {2} in line · processor busy'
-        : 'Waiting for room · {2} in line · processor busy',
-      disk: hold.next
-        ? 'Next turn waits · {2} in line · disk nearly full'
-        : 'Waiting for room · {2} in line · disk nearly full',
-    }[hold.why]
+    const reason = waitReason({ ...hold, why: hold.why })
     return {
       kind: 'waiting',
-      short: hold.next ? 'Next turn waits · {2}' : 'Waiting for room · {2}',
-      full,
-      values: { 0: hold.running ?? 0, 1: hold.limit ?? 0, 2: ordinal(hold.position) },
+      short: hold.next ? 'Next turn waits' : reason.text,
+      full: waitsInFull(hold.next ? 'next' : 'start', hold),
+      values: { ...reason.values, 2: ordinal(hold.position) },
       next: hold.next
         ? 'It continues by itself when there is room, or choose Continue now.'
         : 'It starts by itself when there is room, or choose Start now.',
@@ -163,126 +190,16 @@ export function waitDuration(since: number | undefined, now = Date.now()): strin
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-/**
- * Summarizes what currently holds room on the host ("3 agents working, 2 commands") and the distinct thread titles
- * holding it (at most `maxThreads`, with "+N" when clipped). Null when no holders were reported or none hold room.
- */
-export function roomHoldersSummary(
-  holders: RoomHolders | undefined,
-  translate: (key: string, values?: Record<string, string | number | Ordinal>) => string,
-  options: { app?: boolean; maxThreads?: number } = {},
-): { counts: string; threads: string[]; threadsLabel: string } | null {
-  if (!holders) return null
-  const parts: string[] = []
-  const agents = holders.agents ?? []
-  const commands = holders.commands ?? []
-  const servers = holders.servers ?? []
-  const devices = holders.devices ?? []
-  if (agents.length > 0)
-    parts.push(
-      agents.length === 1 ? translate('1 agent working') : translate('{0} agents working', { 0: agents.length }),
-    )
-  if (commands.length > 0)
-    parts.push(
-      options.app
-        ? commands.length === 1
-          ? translate('1 app open')
-          : translate('{0} apps open', { 0: commands.length })
-        : commands.length === 1
-          ? translate('1 command')
-          : translate('{0} commands', { 0: commands.length }),
-    )
-  if (servers.length > 0)
-    parts.push(servers.length === 1 ? translate('1 dev server') : translate('{0} dev servers', { 0: servers.length }))
-  if (devices.length > 0)
-    parts.push(devices.length === 1 ? translate('1 test device') : translate('{0} test devices', { 0: devices.length }))
-  if (!parts.length) return null
-  const seen = new Set<string>()
-  const threads: string[] = []
-  for (const list of [commands, agents, servers, devices])
-    for (const item of list) {
-      const title = item.title.trim()
-      if (!title || seen.has(item.taskId)) continue
-      seen.add(item.taskId)
-      threads.push(title)
-    }
-  const max = options.maxThreads ?? 3
-  const shown = threads.slice(0, max)
-  const extra = threads.length - shown.length
-  const threadsLabel = extra > 0 ? `${shown.join(', ')} +${extra}` : shown.join(', ')
-  return { counts: parts.join(', '), threads, threadsLabel }
-}
-
-/** A thread's waiting commands, then which thread's command holds the slot they wait for. */
-function heldCommandLead(
-  hold: Extract<ThreadHold, { kind: 'command' }>,
-  translate: (key: string, values?: Record<string, string | number | Ordinal>) => string,
-  counts: string,
-): string {
-  const waiting =
-    hold.commands.length > 1
-      ? translate('{0} heavy commands waiting for room', { 0: hold.commands.length })
-      : translate('Waiting for room: {0}', { 0: commandName(hold.commands[0]!) })
-  const [holder, ...others] = hold.holders?.commands ?? []
-  if (!holder?.command) return `${waiting} · ${counts}`
-  const values = { 0: holder.title, 1: commandName({ ...holder, command: holder.command }), 2: others.length }
-  const held = others.length
-    ? translate('“{0}” is running {1}, and {2} more', values)
-    : translate('“{0}” is running {1}', values)
-  return `${waiting} · ${held}`
-}
-
-/**
- * Formatted wait text for desktop and phone cards: names what holds the room (with the holding thread titles) and how
- * long it has waited, falling back to `holdStatus(hold).full` when the host did not report holders.
- */
+/** Why something waits and its place in line, in full and short, each with how long it has waited. */
 export function holdWaitText(
   hold: ThreadHold,
   translate: (key: string, values?: Record<string, string | number | Ordinal>) => string,
   now = Date.now(),
-): { line: string; compact: string; holders: string | null; threads: string | null; elapsed: string | null } {
+): { line: string; compact: string } {
   const status = holdStatus(hold)
   const elapsed = hold.kind === 'room' || hold.kind === 'command' ? waitDuration(hold.since, now) : null
-  const summary =
-    hold.kind === 'room' && !hold.paused && (!hold.why || hold.why === 'agents')
-      ? roomHoldersSummary(hold.holders, translate)
-      : hold.kind === 'command'
-        ? roomHoldersSummary(hold.holders, translate, { app: hold.app })
-        : null
-  const base = translate(status.full, status.values)
-  if (!summary) {
-    const line = elapsed ? `${base} · ${elapsed}` : base
-    const compactBase = translate(status.short, status.values)
-    return {
-      line,
-      compact: elapsed ? `${compactBase} · ${elapsed}` : compactBase,
-      holders: null,
-      threads: null,
-      elapsed,
-    }
-  }
-  const lead =
-    hold.kind === 'command'
-      ? heldCommandLead(hold, translate, summary.counts)
-      : hold.kind === 'room' && hold.next
-        ? translate('Next turn waits: {0}', { 0: summary.counts })
-        : translate('Waiting for room: {0}', { 0: summary.counts })
-  const place =
-    hold.kind === 'command'
-      ? translate('{0} in line', { 0: ordinal(hold.commands[0]!.ahead + 1) })
-      : hold.kind === 'room' && hold.position
-        ? translate('{0} in line', { 0: ordinal(hold.position) })
-        : null
-  const withThreads = summary.threadsLabel && hold.kind !== 'command' ? `${lead} (${summary.threadsLabel})` : lead
-  const line = [withThreads, place, elapsed].filter(Boolean).join(' · ')
-  const compact = [lead, elapsed].filter(Boolean).join(' · ')
-  return {
-    line,
-    compact,
-    holders: summary.counts,
-    threads: summary.threadsLabel || null,
-    elapsed,
-  }
+  const timed = (text: string) => [translate(text, status.values), elapsed].filter(Boolean).join(' · ')
+  return { line: timed(status.full), compact: timed(status.short) }
 }
 
 /**
@@ -407,22 +324,22 @@ export const REMOTE_WAITS: Record<RemoteKind, { short: string; timed: string; fu
   ci: {
     short: 'Waiting for CI',
     timed: 'Waiting for CI · {0}',
-    full: 'Waiting for CI to finish. It holds no agent slot.',
+    full: 'Waiting for CI to finish.',
   },
   eas: {
     short: 'Waiting for EAS build',
     timed: 'Waiting for EAS build · {0}',
-    full: 'Waiting for the EAS build to finish. It holds no agent slot.',
+    full: 'Waiting for the EAS build to finish.',
   },
   deploy: {
     short: 'Waiting for deploy',
     timed: 'Waiting for deploy · {0}',
-    full: 'Waiting for the deploy to finish. It holds no agent slot.',
+    full: 'Waiting for the deploy to finish.',
   },
   upload: {
     short: 'Waiting for upload',
     timed: 'Waiting for upload · {0}',
-    full: 'Waiting for the upload to finish. It holds no agent slot.',
+    full: 'Waiting for the upload to finish.',
   },
 }
 

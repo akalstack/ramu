@@ -57,7 +57,7 @@ describe('scope table', () => {
     expect(settingScope('testDevices.slim')).toBe('host')
     expect(settingScope('keepAwake')).toBe('host')
     expect(settingScope('language')).toBe('device')
-    expect(settingScope('agentsAtOnce')).toBe('hybrid')
+    expect(settingScope('reportsTogetherSeconds')).toBe('hybrid')
     // Outside the catalog, a setting follows its group.
     expect(settingScope('providerBinaries.codex.binary')).toBe('host')
     expect(settingScope('agentBrowser.providerOverrides.codex')).toBe('host')
@@ -68,9 +68,9 @@ describe('scope table', () => {
 
 describe('write planner', () => {
   const hosts = [
-    host('laptop', { memory: true, keepAwake: false, language: 'en', agentsAtOnce: 4 }),
-    host('server', { memory: false, keepAwake: false, language: 'en', agentsAtOnce: 16 }),
-    host('mini', { memory: true, agentsAtOnce: 4 }, { online: false }),
+    host('laptop', { memory: true, keepAwake: false, language: 'en', reportsTogetherSeconds: 4 }),
+    host('server', { memory: false, keepAwake: false, language: 'en', reportsTogetherSeconds: 16 }),
+    host('mini', { memory: true, reportsTogetherSeconds: 4 }, { online: false }),
   ]
   const plan = (changes: { path: string; value: unknown }[], overrides = {}) =>
     planSettingWrites({ changes, hosts, editing: 'server', device: 'laptop', overrides, at: 1 })
@@ -88,20 +88,20 @@ describe('write planner', () => {
     expect(plan([{ path: 'language', value: 'id' }]).queued).toEqual([])
   })
   it('leaves a hybrid setting’s overrides alone', () => {
-    const result = plan([{ path: 'agentsAtOnce', value: 6 }], { agentsAtOnce: ['server'] })
+    const result = plan([{ path: 'reportsTogetherSeconds', value: 6 }], { reportsTogetherSeconds: ['server'] })
     expect(result.writes.map((write) => write.host)).toEqual(['laptop'])
     expect(result.queued.map((write) => write.host)).toEqual(['mini'])
   })
   it('names a setting once on each host when a change lists it twice', () => {
     const result = plan([
-      { path: 'agentsAtOnce', value: 6 },
-      { path: 'agentsAtOnce', value: 6 },
+      { path: 'reportsTogetherSeconds', value: 6 },
+      { path: 'reportsTogetherSeconds', value: 6 },
     ])
     expect(result.writes.map((write) => write.edits.map((edit) => edit.path))).toEqual([
-      ['agentsAtOnce'],
-      ['agentsAtOnce'],
+      ['reportsTogetherSeconds'],
+      ['reportsTogetherSeconds'],
     ])
-    expect(result.queued.map((write) => write.path)).toEqual(['agentsAtOnce'])
+    expect(result.queued.map((write) => write.path)).toEqual(['reportsTogetherSeconds'])
   })
   it('sends shared settings to the one host chosen for the page, and leaves host and device settings where they live', () => {
     const only = (changes: { path: string; value: unknown }[], chosen: string) =>
@@ -114,11 +114,11 @@ describe('write planner', () => {
     expect(everywhere.queued).toEqual([])
     // A hybrid change becomes that host's own value, override or not.
     const hybrid = planSettingWrites({
-      changes: [{ path: 'agentsAtOnce', value: 8 }],
+      changes: [{ path: 'reportsTogetherSeconds', value: 8 }],
       hosts,
       editing: 'laptop',
       device: 'laptop',
-      overrides: { agentsAtOnce: ['server'] },
+      overrides: { reportsTogetherSeconds: ['server'] },
       only: 'server',
       at: 1,
     })
@@ -215,10 +215,10 @@ describe('offline queue', () => {
     const writes = [
       { host: 'mini', path: 'memory', value: false, at: 1, before: true },
       { host: 'mini', path: 'keepAwake', value: true, at: 1, before: false },
-      { host: 'mini', path: 'agentsAtOnce', value: 8, at: 1, before: 4 },
+      { host: 'mini', path: 'reportsTogetherSeconds', value: 8, at: 1, before: 4 },
       { host: 'mini', path: 'language', value: 'id', at: 1 },
     ]
-    const now = fields({ memory: true, keepAwake: 'later', agentsAtOnce: 8, language: 'en' })
+    const now = fields({ memory: true, keepAwake: 'later', reportsTogetherSeconds: 8, language: 'en' })
     expect(queuedConflicts(writes, now).map((write) => write.path)).toEqual(['keepAwake'])
   })
   it('keeps each host’s last-known settings, newest replacing older, and reads anything unreadable as empty', () => {
@@ -238,10 +238,10 @@ describe('offline queue', () => {
   })
   it('frees changes v1.1.0-rc.4 held twice, which their host refused on every connection', () => {
     // As that version stored them: one save put the same setting in the queue twice.
-    const held = { host: 'mini', path: 'agentsAtOnce', value: 8, at: 1, before: 4 }
+    const held = { host: 'mini', path: 'reportsTogetherSeconds', value: 8, at: 1, before: 4 }
     const stored = parseSettingQueue(JSON.stringify([held, held]))
     expect(stored).toEqual([held])
-    expect(queuedEdits(stored, fields({ agentsAtOnce: 4 }))).toHaveLength(1)
+    expect(queuedEdits(stored, fields({ reportsTogetherSeconds: 4 }))).toHaveLength(1)
     expect(queueSettingWrites([], [held, held])).toEqual([held])
   })
   it('reads a stored queue and drops anything unreadable', () => {
@@ -288,14 +288,14 @@ describe('changes a host refuses', () => {
   it('saves every other change when one is refused', async () => {
     const saved: string[] = []
     const { refused } = await patchSettingEdits(
-      [edit('agentsAtOnce', 8), edit('bad', 1), edit('autoPull', true)],
+      [edit('reportsTogetherSeconds', 8), edit('bad', 1), edit('autoPull', true)],
       async (edits) => {
         await bad(edits)
         saved.push(...edits.map((entry) => entry.path))
       },
       async () => {},
     )
-    expect(saved).toEqual(['agentsAtOnce', 'autoPull'])
+    expect(saved).toEqual(['reportsTogetherSeconds', 'autoPull'])
     expect(refused).toEqual([{ path: 'bad', reason: 'Unsupported setting: bad' }])
   })
 
@@ -372,13 +372,13 @@ it('counts a view-only host that already holds the value as saved, and offers no
     name: id,
     online: true,
     locked: true,
-    settings: fields({ agentsAtOnce: value }),
+    settings: fields({ reportsTogetherSeconds: value }),
   })
-  const own = { id: 'mine', name: 'mine', online: true, settings: fields({ agentsAtOnce: 4 }) }
+  const own = { id: 'mine', name: 'mine', online: true, settings: fields({ reportsTogetherSeconds: 4 }) }
   const run = (other: number) => {
     const hosts = [own, locked('theirs', other)]
     const plan = planSettingWrites({
-      changes: [{ path: 'agentsAtOnce', value: 8 }],
+      changes: [{ path: 'reportsTogetherSeconds', value: 8 }],
       hosts,
       editing: 'mine',
       device: 'mine',

@@ -3,11 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   agentSafeName,
   roomNeeded,
-  roomBreakdown,
-  roomLineValues,
-  roomLines,
-  roomSummary,
-  ROOM_WAIT_REASONS,
+  hostWaits,
+  waitReason,
   heaviestThreads,
   appName,
   cpuCause,
@@ -488,125 +485,41 @@ it('names processes for agents without environment assignments or credentials', 
   expect(agentSafeName('')).toBe('process')
 })
 
-it('says how much room a waiting start needs, by why it waits', () => {
+it('says what a waiting start needs, by why it waits', () => {
   const gb = 1024 ** 3
-  expect(roomNeeded({ why: 'agents', position: 1, running: 6, limit: 6 }, {})).toMatch(
-    /^room for 1 more agent \(6 of 6/,
+  expect(roomNeeded({ why: 'memory' }, { memory: { totalBytes: 32 * gb, availableBytes: 1.5 * gb } })).toMatch(
+    /^about 512 MB more free memory \(1\.5 GB is free, under 2\.0 GB counts as low\)/,
   )
-  expect(roomNeeded({ why: 'agents', position: 3, running: 6, limit: 6 }, {})).toMatch(/^room for 3 more agents/)
-  expect(
-    roomNeeded(
-      { why: 'memory', position: 1, running: 2, limit: 6 },
-      { memory: { totalBytes: 32 * gb, availableBytes: 1.5 * gb } },
-    ),
-  ).toMatch(/^about 512 MB more free memory \(1\.5 GB is free, under 2\.0 GB counts as low\)/)
-  expect(
-    roomNeeded(
-      { why: 'processor', position: 1, running: 2, limit: 6 },
-      { load: { average: 12, cores: 8 }, cpu: { used: 0.934, cores: 8 } },
-    ),
-  ).toMatch(/CPU 93% of 8 cores in use, load 12, under 75% counts as calm/)
-  expect(roomNeeded({ why: 'processor', position: 1, running: 2, limit: 6 }, {})).toMatch(
-    /^the processor to calm down; a start held only by it goes after waiting 20 minutes$/,
+  // macOS says memory is short long before little reads as available.
+  expect(roomNeeded({ why: 'memory' }, { memory: { totalBytes: 32 * gb, availableBytes: 5 * gb } })).toMatch(
+    /^the system to report less memory pressure/,
   )
+  expect(roomNeeded({ why: 'processor' }, { load: { average: 12, cores: 8 }, cpu: { used: 0.934, cores: 8 } })).toMatch(
+    /CPU 93% of 8 cores in use, load 12, under 75% counts as calm/,
+  )
+  expect(roomNeeded({ why: 'processor' }, {})).toMatch(/^the processor to calm down; /)
+  expect(roomNeeded({ why: 'disk', disk: 'Drive' }, {})).toMatch(/^more free space on Drive: storage_status/)
 })
 
-it('scales room usage for a meter and maps every wait reason to copy', () => {
-  expect(
-    roomBreakdown({
-      used: 3.54,
-      limit: 4,
-      agents: 2,
-      devices: 1,
-      heavyCommands: 1,
-      servers: 1,
-    }),
-  ).toEqual({
-    used: 3.5,
-    total: 4,
-    agents: 2,
-    devices: 1,
-    heavy: 0.5,
-    servers: 0.5,
-    subagents: 0,
-  })
-  // When used exceeds the limit (for example after Start now), the bar's whole expands to fit it.
-  expect(
-    roomBreakdown({
-      used: 5,
-      limit: 4,
-      agents: 5,
-      devices: 0,
-      heavyCommands: 0,
-      servers: 0,
-    }).total,
-  ).toBe(5)
-  expect(Object.keys(ROOM_WAIT_REASONS).sort()).toEqual(['agents', 'disk', 'memory', 'processor'])
-})
-
-it('says why more runs than the limit instead of a bare figure', () => {
-  const say = (room: Parameters<typeof roomSummary>[0]) => {
-    const summary = roomSummary(room)
-    return [translate('en', summary.headline, summary.values), summary.note, summary.over]
-  }
-  // Within the limit: the plain figure and where the limit comes from.
-  expect(say({ used: 2.5, limit: 3, agents: 2, automatic: false, startedByPerson: 2 })).toEqual([
-    '2.5 of 3',
-    'You chose this limit.',
-    false,
-  ])
-  // Eight agents on a host that allows three, five of them the person's own.
-  expect(say({ used: 8.5, limit: 3, agents: 8, automatic: false, startedByPerson: 5 })).toEqual([
-    '8 agents running · limit 3 · 5 did not wait for room',
-    'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.',
-    true,
-  ])
-  // Over through builds and dev servers, or on a host that does not say who started what.
-  expect(say({ used: 3.5, limit: 3, agents: 3, automatic: true, startedByPerson: 3 })[0]).toBe('3.5 in use · limit 3')
-  expect(say({ used: 5, limit: 3, agents: 5, automatic: true })[0]).toBe('5 in use · limit 3')
-})
-
-describe('room lines', () => {
+describe('what waits on a host', () => {
   const GB = 1024 ** 3
-  it('says what holds the automatic limit, the heavy limit and what waits on remote work', () => {
-    const lines = roomLines({
-      limit: 3,
-      automatic: true,
-      reason: 'memory',
-      heavyLimit: { limit: 1, reason: 'processor' },
-      remote: [{ taskId: 'a', title: 'A', kind: 'ci' }],
-      peaks: { agentBytes: 1.5 * GB, heavyBytes: 2 * GB, deviceBytes: 3 * GB },
-    })
-    expect(lines.map((line) => line.key)).toEqual(['limit', 'heavy', 'remote', 'peaks'])
-    const words = (key: string) => `<${key}>`
-    expect(lines[0]).toMatchObject({ text: 'Automatic · now {0} ({1})' })
-    expect(roomLineValues(lines[0]!, words)).toEqual({ 0: 3, 1: '<memory>' })
-    expect(roomLineValues(lines[1]!, words)).toEqual({ 0: 1, 1: '<processor busy>' })
-    expect(lines[3]!.values).toEqual({ 0: '1.5', 1: '2.0' })
+  it('says why, naming a full disk that has a name of its own', () => {
+    const say = (entry: Parameters<typeof waitReason>[0], language: 'en' | 'id' = 'en') => {
+      const { text, values } = waitReason(entry)
+      return translate(language, text, values)
+    }
+    expect(say({ why: 'memory' })).toBe('Waiting: low on memory')
+    expect(say({ why: 'processor' })).toBe('Waiting: processor busy')
+    expect(say({ why: 'disk', disk: 'Drive' })).toBe('Waiting: Drive is almost full')
+    expect(say({ why: 'disk' })).toBe('Waiting: the disk is almost full')
+    expect(say({ why: 'disk', disk: 'Drive' }, 'id')).toBe('Menunggu: Drive hampir penuh')
   })
 
-  it("names the person's limit while the host runs fewer", () => {
-    const [line] = roomLines({ limit: 3, automatic: false, reason: 'swap', chosen: 6 })
-    expect(line).toMatchObject({ text: 'Your limit is {0} · now {1} ({2})', values: { 0: 6, 1: 3 } })
-    expect(roomLines({ limit: 6, automatic: false, reason: 'chosen' })).toEqual([])
-    expect(roomLines({ limit: 4, automatic: true })).toEqual([])
-  })
-
-  it('says when Automatic raised the limit from measured agents or lowered it under strain', () => {
-    const [raised] = roomLines({
-      limit: 5,
-      automatic: true,
-      reason: 'measured',
-      moved: 'raised',
-      measuredAgentBytes: 600 * 1024 ** 2,
-    })
-    expect(raised).toMatchObject({
-      text: 'Automatic · raised to {0}: agents here measured {1} MB each',
-      values: { 0: 5, 1: 600 },
-    })
-    const [lowered] = roomLines({ limit: 2, automatic: true, reason: 'swap', moved: 'lowered' })
-    expect(lowered).toMatchObject({ text: 'Automatic · lowered to {0} ({1})' })
-    expect(roomLineValues(lowered!, (key) => `<${key}>`)).toEqual({ 0: 2, 1: '<swapping>' })
+  it('reads the line of a host that still counts agents too', () => {
+    const waiting = [{ taskId: 'a', title: 'A', position: 1, why: 'agents' as const }]
+    expect(hostWaits({ room: { waiting } })?.waiting).toEqual(waiting)
+    expect(hostWaits({ waits: { waiting: [] }, room: { waiting } })?.waiting).toEqual([])
+    expect(hostWaits({})).toBeUndefined()
   })
 
   it('reads how much macOS and Linux swapped out', () => {

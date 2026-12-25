@@ -1,8 +1,8 @@
 import type { AgentSessionInfo, ContextUsage, MessageOrigin } from '@ramu/shared/types'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
-import { requestOutcomes } from '@ramu/shared/chat/questions'
 import { freshContinuationDue } from './freshContinuation'
 import type { GoalManager } from './goalManager'
+import { hasOpenRequest } from './idleAgents'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { ProviderWaits } from './providerWait'
 import type { SessionStore } from './sessionStore'
@@ -138,24 +138,10 @@ export class IdleCompaction {
       this.host.queued(id).length ||
       this.host.providerWait(id) ||
       this.host.isRecoveryPending(id) ||
-      this.unanswered(id) ||
+      hasOpenRequest(this.host.requestEvents(id)) ||
       this.host.hasNativeWork(id) ||
       this.host.heldCommands(id) ||
       this.host.workspaceBusy(session.covers)
-    )
-  }
-
-  /** A question, approval or secret still waiting for the person, even one the agent did not stop for. */
-  private unanswered(id: string): boolean {
-    const events = this.host.requestEvents(id)
-    const outcomes = requestOutcomes(events)
-    return events.some(
-      (event) =>
-        (event.kind === 'question' ||
-          event.kind === 'permission-request' ||
-          event.kind === 'elicitation' ||
-          event.kind === 'secret-request') &&
-        !outcomes.has(event.requestId),
     )
   }
 }

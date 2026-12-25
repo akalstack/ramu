@@ -588,7 +588,7 @@ const WAITING_FOR_APPROVAL =
   'It waits for the person to approve its start on the card in this thread: its agent starts by itself once they allow it, and you get a message with their answer. Do not start it again or check on it.'
 
 const WAITING_FOR_ROOM =
-  'Its start waits for room on this host, which runs as many agents as it may or is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card or row. Tell the person it is waiting and its place in line. thread_message reaches it with its brief; do not start it again or check on it.'
+  'Its start waits for room on this host, which is low on memory, processor or disk right now: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card or row. Tell the person it is waiting and its place in line. thread_message reaches it with its brief; do not start it again or check on it.'
 
 /** The login `settings` runs on when it is not the one `own` is on, for a card to show; undefined when it is the same. */
 const otherLogin = (settings: AgentSettings, own: AgentSettings): StartedThread['namedLogin'] =>
@@ -653,11 +653,9 @@ function routingRule(
 /** Why a thread waits in the line for room, in the words thread tools give. */
 function roomReason(wait: AdmissionWait): string {
   if (wait.why === 'memory') return 'because the host is low on memory'
-  if (wait.why === 'disk') return 'because the host’s disk is nearly full; free up space in Resources'
-  if (wait.why === 'processor') return 'because the host’s processor is busy, so waiting threads start one at a time'
-  return wait.running > wait.limit
-    ? `because ${wait.running} agents already run here and the limit is ${wait.limit}`
-    : `because ${wait.running} of ${wait.limit} agents already run here`
+  if (wait.why === 'disk')
+    return `because ${wait.disk ? `the disk ${wait.disk}` : 'the host’s disk'} is nearly full; free up space in Resources`
+  return 'because the host’s processor is busy, so waiting threads start one at a time'
 }
 
 /** A thread to be marked done once its turn ends, kept so it still is after a restart. */

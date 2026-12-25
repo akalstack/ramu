@@ -214,16 +214,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   reduceMotion: boolean
   /** Keep working while I'm away: the host stays awake while plugged in, and on battery while agents work. */
   keepAwake: boolean
-  /**
-   * How many agents may run at once before turns nobody started just now wait for room; null follows this host's
-   * memory. Turns the person starts always start.
-   */
-  agentsAtOnce: number | null
-  /**
-   * How many heavy commands agents start (installs, test suites, builds) run at once before the rest wait for room;
-   * null is a quarter of this host's cores.
-   */
-  heavyCommandsAtOnce: number | null
   /** Whether agents may start subagents and helpers: the provider decides, only when the person asks, or never. */
   subagents: import('../subagents').SubagentMode
   /**
@@ -318,8 +308,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   updateWait: true,
   appAutoUpdate: true,
   keepAwake: false,
-  agentsAtOnce: null,
-  heavyCommandsAtOnce: null,
   subagents: 'auto',
   reportsTogetherSeconds: DEFAULT_REPORTS_TOGETHER_SECONDS,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,

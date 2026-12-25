@@ -72,7 +72,7 @@ A person can let host A's agents use host B: the switch for that direction under
 
 - **Access ceiling.** Threads a pairing starts default to **Allow edits**, and never more than the asking thread on A. Raising it warns that a compromised host could run commands here.
 - **`projects`** returns each project's id, name, aliases, description and Git author email, plus this host's platform and architecture; never folders, hostnames or hardware.
-- **`resources`** returns this host's memory, CPU and room for agents, naming only threads that pairing started.
+- **`resources`** returns this host's memory, CPU and what waits for room, naming only threads that pairing started.
 - **`models`** returns each provider's models and efforts, never accounts or errors. B resolves the model itself and falls back to its default.
 - **`status`** returns the latest reply, tool call count and latest tool summary (redacted, 200 characters) of threads that pairing started, never tool input or output. `stop` interrupts only those threads. Reports reach A labelled as not from the person.
 - **`checkpoint`** sends a thread's redacted conversation and private ref to linked hosts. A host keeps it only for a project with the same remote, and uses it only when the person chooses **Continue on**.

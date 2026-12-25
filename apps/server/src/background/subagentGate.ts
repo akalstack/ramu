@@ -27,8 +27,8 @@ export interface SubagentSources {
   lowMemory(): boolean
   /** How full the login these settings run on is, in percent; null when nothing is known. */
   planUsed(settings: AgentSettings): number | null
-  /** Whether another helper would go past the host's limit of agents. */
-  full(): boolean
+  /** Whether the host has no room for another helper now. */
+  busy(): boolean
   /** Shows the thread's line saying why. */
   held(sessionId: string, why: SubagentHold): void
 }
@@ -54,7 +54,7 @@ export const SUBAGENTS_NOT_ASKED =
 const SHORT: Record<SubagentHold, string> = {
   memory: 'This host is low on memory',
   plan: "This login's plan is almost used up",
-  room: 'As many agents run on this host as may',
+  room: 'This host is busy',
 }
 
 const refusal = (why: SubagentHold, many: boolean) =>
@@ -95,7 +95,7 @@ export class SubagentGate {
   short(settings: AgentSettings, helper = false): SubagentHold | null {
     if (this.sources.lowMemory()) return 'memory'
     if ((this.sources.planUsed(settings) ?? 0) >= PLAN_NEARLY_USED_PERCENT) return 'plan'
-    return helper && this.sources.full() ? 'room' : null
+    return helper && this.sources.busy() ? 'room' : null
   }
 
   /** The thread's subagents and helpers running or just let through, without the call that asks. */

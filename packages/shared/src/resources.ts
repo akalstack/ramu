@@ -2,7 +2,6 @@
 import { redactSecrets } from './secrets'
 import type { AgentProvider } from './types/agent'
 import { processOwners, serverUrl, type ThreadServer } from './servers'
-import { LIMIT_REASONS } from './roomLimit'
 
 export interface HostMemory {
   totalBytes: number
@@ -58,8 +57,10 @@ export interface ResourceSnapshot {
   hostCpu?: number
   /** The service's own processes' CPU, outside any thread. */
   ramuCpu?: number
-  /** Room for agents and the line waiting for it. */
-  room?: HostRoom
+  /** What runs, and what waits because the host is short of something. */
+  waits?: HostWaits
+  /** The same from a host that still counts agents, whose own figures are left out here. */
+  room?: HostWaits
   /** How promptly the service has answered lately; absent until it has measured. */
   responsiveness?: ServiceResponsiveness
 }
@@ -93,223 +94,66 @@ export interface HostPressure {
   memory: boolean
   /** The processors stayed above nine tenths of their capacity. */
   cpu: boolean
-  /** The disk is nearly full, so work nobody asked for just now waits. */
+  /** A disk it writes to is nearly full, so work that would write to it waits. */
   disk?: boolean
 }
 
-/**
- * How many agents may run at once on Automatic: one for every 4 GB and no more than the cores, at least two and at most
- * twelve. Agents themselves use little processor, but the builds, tests and dev servers they start use a lot, so while
- * the observed load stays above the cores each half a core of extra load takes a slot away, down to two.
- */
-export function automaticAgentLimit(totalBytes: number, cores = Infinity, loadPerCore?: number | null): number {
-  const base = Math.min(12, Math.max(2, Math.min(Math.floor(totalBytes / (4 * 1024 ** 3)), cores)))
-  if (!loadPerCore || loadPerCore <= 1) return base
-  return Math.max(2, base - Math.ceil((loadPerCore - 1) * 2))
-}
-
-/**
- * What work on a host weighs against the agent limit: each agent at work and each booted test device counts one, and
- * a heavy command running, or a dev server, bundler or watcher a thread left running, counts half, since the processor
- * they keep busy is what slows every thread on the host. A subagent counts half too, whether it runs inside its thread's
- * process (the provider's own) or in one of its own (a Ramu helper): that process is small beside the commands agents
- * run, and heavy ones count by themselves.
- */
-export const roomInUse = (counts: RoomCounts) =>
-  counts.agents + counts.devices + (counts.heavyCommands + counts.servers + (counts.subagents ?? 0)) / 2
-
-/** What takes room on a host for the agent limit. */
-export interface RoomCounts {
+/** The work under way on a host. */
+export interface RunningWork {
   agents: number
   devices: number
   heavyCommands: number
   servers: number
-  /** Running subagents and helpers of every thread. Absent from a host that does not count them. */
-  subagents?: number
+  /** Running subagents and helpers of every thread. */
+  subagents: number
 }
 
 /**
- * The host's room for agents as the line for room sees it: what takes it, the limit and whether that limit is the
- * automatic one, and the threads waiting with why, so the person sees why a thread has not started.
+ * Why work waits: the host is low on memory, its processor is saturated or a disk the work writes to is nearly full.
+ * `agents` comes only from a host that still runs a fixed number at once.
  */
-export interface HostRoom extends RoomCounts {
-  used: number
-  limit: number
-  automatic: boolean
-  /**
-   * How many of the agents at work the person started themselves or pushed through with Start now: those never wait
-   * for room, so they are why more can run than the limit. Absent from a host that does not report it.
-   */
-  startedByPerson?: number
-  /** App and browser launches agents started: how many run of how many may, and how many wait their turn. */
-  apps?: { running: number; limit: number; waiting: number }
-  /** The providers of agents at work whose heavy commands do not wait for room, by name; see `commandsHeld`. */
-  unheld?: string[]
-  /** What holds the limit where it is, and the person's own limit while the host runs fewer than that. */
-  reason?: import('./roomLimit').LimitReason
-  chosen?: number
-  /** Whether Automatic now runs more than the host's size allows, from measured agents, or fewer, from strain. */
-  moved?: 'raised' | 'lowered'
-  /** What one agent here was measured to hold, in bytes, while that is what raised the limit. */
-  measuredAgentBytes?: number
-  /**
-   * The person chose a limit and keeps pushing past it with Start now on a calm host: Automatic would allow this many
-   * now. Shown once until dismissed; the person's limit stays as it is.
-   */
-  suggestAutomatic?: { automatic: number }
-  /** How many heavy commands may run at once now, and what holds that. */
-  heavyLimit?: { limit: number; reason: import('./roomLimit').LimitReason }
-  /** Threads whose turn only waits on work elsewhere (CI, a cloud build): they hold no agent slot. */
-  remote?: { taskId: string; title: string; kind: import('./heavyCommands').RemoteKind; since?: number }[]
-  /** What an agent, a heavy command and a test device were measured to hold here, in bytes, which the limit plans with. */
-  peaks?: import('./roomLimit').RoomPeaks
-  /** Threads whose heavy commands the host holds suspended because it stayed under pressure; they resume by themselves. */
-  paused?: { taskId: string; title: string; commands: number; why: 'memory' | 'processor' }[]
+export type WaitReason = 'agents' | 'memory' | 'processor' | 'disk'
+
+/** What waits on a host and what stands still, so the person sees why and can let one go first. */
+export interface HostWaits {
+  running?: RunningWork
+  /** The threads in line to start, first in line first. */
   waiting: {
     taskId: string
     title: string
     position: number
-    why: 'agents' | 'memory' | 'processor' | 'disk'
+    why: WaitReason
+    /** The full disk's name, when it has one of its own. */
+    disk?: string
     since?: number
   }[]
+  /** Threads whose heavy commands the host holds suspended because it stayed under pressure; they resume by themselves. */
+  paused?: { taskId: string; title: string; commands: number; why: 'memory' | 'processor' }[]
+  /** The providers of agents at work whose heavy commands cannot wait, by name; see `commandsHeld`. */
+  unheld?: string[]
 }
 
-/** Copy keys naming why a thread waits for room on a host, shared by desktop and phone. */
+/** What waits on the host a snapshot is from, whichever way it says it. */
+export const hostWaits = (snapshot: Pick<ResourceSnapshot, 'waits' | 'room'>): HostWaits | undefined =>
+  snapshot.waits ?? snapshot.room
+
 /** Copy keys saying why a thread's heavy commands stand still, shared by desktop and phone. */
 export const PAUSED_REASONS: Record<'memory' | 'processor', string> = {
   memory: 'Paused · low on memory',
   processor: 'Paused · processor busy',
 }
 
-export const ROOM_WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], string> = {
-  agents: 'Every agent slot is in use',
-  memory: 'The host is low on memory',
-  processor: 'The processor is busy, so waiting threads start one at a time',
-  disk: 'The disk is nearly full',
-}
-
-/** Room figures scaled for a meter: agents and devices count one each, the rest half. */
-export function roomBreakdown(
-  room: Pick<HostRoom, 'used' | 'limit' | 'agents' | 'devices' | 'heavyCommands' | 'servers' | 'subagents'>,
-) {
-  return {
-    used: Math.round(room.used * 10) / 10,
-    total: Math.max(room.limit, room.used),
-    agents: room.agents,
-    devices: room.devices,
-    heavy: room.heavyCommands / 2,
-    servers: room.servers / 2,
-    subagents: (room.subagents ?? 0) / 2,
-  }
-}
-
-/**
- * The room meter's headline and the line under it, as copy keys with their values. While more runs than the limit it
- * says how many agents run, the limit and how many of them the person started, since a bare "8.5 of 3" reads as the
- * limit not working.
- */
-export function roomSummary(room: Pick<HostRoom, 'used' | 'limit' | 'agents' | 'automatic' | 'startedByPerson'>): {
-  headline: string
-  note: string
-  values: Record<number, string | number>
-  over: boolean
-} {
-  const values = { 0: Math.round(room.used * 10) / 10, 1: room.limit, 2: room.agents, 3: room.startedByPerson ?? 0 }
-  const chosen = room.automatic ? 'The host sets this limit from its memory, cores and load.' : 'You chose this limit.'
-  if (room.used <= room.limit) return { headline: '{0} of {1}', note: chosen, values, over: false }
-  if (room.agents > room.limit && values[3] > 0)
-    return {
-      headline: '{2} agents running · limit {1} · {3} did not wait for room',
-      note: 'Threads you start or message, and threads picking up their own reports or finished commands, start right away. New work from agents waits for room.',
-      values,
-      over: true,
-    }
-  return {
-    headline: '{0} in use · limit {1}',
-    note: 'Nothing running is stopped when the limit drops, and builds and dev servers count as half an agent. New work from agents waits for room.',
-    values,
-    over: true,
-  }
-}
-
-/** One line under the room meter: a copy key, its values, and which of those are copy keys themselves. */
-export interface RoomLine {
-  key: 'limit' | 'heavy' | 'remote' | 'peaks'
+/** Why something waits, as a copy key with its values, shared by desktop and phone. */
+export function waitReason({ why, disk }: { why: WaitReason; disk?: string }): {
   text: string
-  values: Record<number, string | number>
-  /** The value slots holding a copy key, to translate before filling in. */
-  keys?: number[]
-}
-
-/**
- * What the room meter says under its bar about limits that move by themselves: the agent limit now and what holds it
- * ("Automatic · now 3 (memory)"), the same for heavy commands, how many threads wait on remote work without taking
- * room, and what the host plans for an agent and a heavy command from what it measured. Empty from a host that does
- * not report these.
- */
-export function roomLines(
-  room: Pick<
-    HostRoom,
-    'limit' | 'automatic' | 'reason' | 'chosen' | 'heavyLimit' | 'remote' | 'peaks' | 'moved' | 'measuredAgentBytes'
-  >,
-): RoomLine[] {
-  const lines: RoomLine[] = []
-  if (room.reason && room.reason !== 'chosen')
-    lines.push(
-      room.chosen !== undefined
-        ? {
-            key: 'limit',
-            text: 'Your limit is {0} · now {1} ({2})',
-            values: { 0: room.chosen, 1: room.limit, 2: LIMIT_REASONS[room.reason] },
-            keys: [2],
-          }
-        : room.moved === 'raised' && room.measuredAgentBytes
-          ? {
-              key: 'limit',
-              text: 'Automatic · raised to {0}: agents here measured {1} MB each',
-              values: { 0: room.limit, 1: Math.round(room.measuredAgentBytes / 1024 ** 2) },
-            }
-          : room.moved === 'lowered'
-            ? {
-                key: 'limit',
-                text: 'Automatic · lowered to {0} ({1})',
-                values: { 0: room.limit, 1: LIMIT_REASONS[room.reason] },
-                keys: [1],
-              }
-            : {
-                key: 'limit',
-                text: 'Automatic · now {0} ({1})',
-                values: { 0: room.limit, 1: LIMIT_REASONS[room.reason] },
-                keys: [1],
-              },
-    )
-  if (room.heavyLimit)
-    lines.push({
-      key: 'heavy',
-      text: 'Builds and tests: {0} at once ({1})',
-      values: { 0: room.heavyLimit.limit, 1: LIMIT_REASONS[room.heavyLimit.reason] },
-      keys: [1],
-    })
-  if (room.remote?.length)
-    lines.push({
-      key: 'remote',
-      text: 'Waiting on CI or a cloud build, taking no room: {0}',
-      values: { 0: room.remote.length },
-    })
-  if (room.peaks)
-    lines.push({
-      key: 'peaks',
-      text: 'Plans for {0} GB an agent and {1} GB a build or test run, from what ran here.',
-      values: { 0: gigabytes(room.peaks.agentBytes), 1: gigabytes(room.peaks.heavyBytes) },
-    })
-  return lines
-}
-
-/** A room line's values with the copy keys among them translated. */
-export function roomLineValues(line: RoomLine, translate: (key: string) => string): Record<number, string | number> {
-  const values = { ...line.values }
-  for (const slot of line.keys ?? []) values[slot] = translate(String(values[slot]))
-  return values
+  values: Record<string, string>
+} {
+  if (why === 'disk')
+    return disk
+      ? { text: 'Waiting: {3} is almost full', values: { 3: disk } }
+      : { text: 'Waiting: the disk is almost full', values: {} }
+  const text = { agents: 'Waiting for room', memory: 'Waiting: low on memory', processor: 'Waiting: processor busy' }
+  return { text: text[why], values: {} }
 }
 
 /** CPU in use across all cores above this share, twice in a row, counts as a saturated processor. */
@@ -410,10 +254,6 @@ export interface HostResources {
   arch?: string
   /** Test device platforms ready on this host. */
   testDevices?: ('ios' | 'android')[]
-  /** How many agents **Agents running at once** lets run on Automatic here, from this host's memory. */
-  automaticAgents?: number
-  /** How many heavy commands **Heavy commands at once** lets run on Automatic here, from this host's cores. */
-  automaticHeavyCommands?: number
   /** Set while the host's disk is low, for Needs you. */
   lowDisk?: import('./storage').LowDisk | null
   /** When the Ramu account signed this host out, until it is signed in again, for Needs you. */
@@ -631,6 +471,12 @@ export function parseVmStat(text: string, totalBytes: number): HostMemory | null
 }
 
 const GB = 1024 ** 3
+
+/** macOS's `kern.memorystatus_vm_pressure_level`: 1 normal, 2 warn, 4 critical; null for anything else. */
+export function memoryPressureLevel(text: string): 'normal' | 'warn' | 'critical' | null {
+  const level = Number(text.trim())
+  return level === 1 ? 'normal' : level === 2 ? 'warn' : level === 4 ? 'critical' : null
+}
 
 /** Low means under a tenth of the host, capped so a very large host is not called low with gigabytes to spare. */
 export const isLowMemory = ({ totalBytes, availableBytes }: HostMemory) =>
@@ -880,31 +726,26 @@ export function agentSafeName(name: string): string {
   return redactSecrets(words.join(' ')).slice(0, 80) || 'process'
 }
 
-/**
- * How much room a start waiting in line needs before it goes, in the words agents read: agent slots for a full host,
- * free memory for a low one, a lower load for a busy processor, free disk space for a nearly full disk. `running` and `limit` are the line's own figures.
- */
+/** What a waiting start needs before it goes, in the words agents read. */
 export function roomNeeded(
-  wait: { why: 'agents' | 'memory' | 'processor' | 'disk'; position: number; running: number; limit: number },
+  wait: { why: WaitReason; disk?: string },
   host: {
     memory?: HostMemory | null
     load?: { average: number; cores: number }
     cpu?: { used: number; cores: number }
   },
 ): string {
-  if (wait.why === 'agents') {
-    const slots = Math.max(1, Math.ceil(wait.running - wait.limit + wait.position))
-    return `room for ${slots} more agent${slots === 1 ? '' : 's'} (${wait.running} of ${wait.limit} run): a working thread finishing or a test device stopping frees one, a dev server or heavy command stopping frees half`
-  }
+  if (wait.why === 'agents') return 'a working thread to finish'
   if (wait.why === 'memory') {
     if (!host.memory) return 'more free memory; stopping idle agents frees it'
     const threshold = Math.min(host.memory.totalBytes * 0.1, 2 * GB)
-    const short = Math.max(0, threshold - host.memory.availableBytes)
+    const short = threshold - host.memory.availableBytes
+    if (short <= 0) return 'the system to report less memory pressure; stopping idle agents helps'
     return `about ${memorySize(Math.max(short, 64 * MB))} more free memory (${memorySize(host.memory.availableBytes)} is free, under ${memorySize(threshold)} counts as low); stopping idle agents frees it`
   }
   if (wait.why === 'disk')
-    return 'more free disk space: storage_status lists what Ramu holds and storage_free removes what is safe'
-  const after = 'a start held only by it goes after waiting 20 minutes'
+    return `more free space on ${wait.disk ?? 'its disk'}: storage_status lists what Ramu holds and storage_free removes what is safe`
+  const after = 'a start held only by it goes anyway after 5 minutes when the person asked for it, 20 otherwise'
   if (!host.cpu) return `the processor to calm down; ${after}`
   // The same figure as the Resources page's CPU meter, so what the agent reads matches what the person sees.
   const load = host.load ? `, load ${host.load.average}` : ''
@@ -936,7 +777,7 @@ export interface ResourceReportInput {
 const SUMMARY_THREADS = 5
 
 /**
- * One host's resources as an agent reads them: compact figures first (memory, CPU, room and who waits for it, Ramu's
+ * One host's resources as an agent reads them: compact figures first (memory, CPU, what runs and what waits, Ramu's
  * total, idle agents), then the heaviest threads, and each thread's processes and servers only when asked. Threads the
  * caller may not see are added up as `otherThreads`, never named. Names are made safe with `agentSafeName`; no command
  * line or environment is read here.
@@ -991,9 +832,8 @@ export function resourceReport(input: ResourceReportInput) {
           }),
     }
   })
-  const room = snapshot.room
-  const waiting = room?.waiting.filter((entry) => input.describe(entry.taskId)) ?? []
-  const running = room ? Math.floor(room.used) : 0
+  const waits = hostWaits(snapshot)
+  const waiting = waits?.waiting.filter((entry) => input.describe(entry.taskId)) ?? []
   return {
     host: input.host,
     ...(input.current ? { current: true } : {}),
@@ -1011,27 +851,24 @@ export function resourceReport(input: ResourceReportInput) {
       ...(input.load ? { load: input.load.average } : {}),
       ...(input.pressure?.cpu ? { saturated: true } : {}),
     },
-    ...(room
+    ...(waits
       ? {
           room: {
-            used: room.used,
-            limit: room.limit,
-            automatic: room.automatic,
-            // Why the limit stands where it does, so an agent can say why it moved.
-            ...(room.reason ? { limitReason: LIMIT_REASONS[room.reason] } : {}),
-            ...(room.moved ? { limitMoved: room.moved } : {}),
-            ...(room.startedByPerson !== undefined ? { startedByPerson: room.startedByPerson } : {}),
-            ...(room.unheld?.length ? { commandsNotHeld: room.unheld } : {}),
-            ...(room.apps ? { appLaunches: room.apps } : {}),
-            takenBy: {
-              agents: room.agents,
-              testDevices: room.devices,
-              heavyCommands: room.heavyCommands,
-              devServers: room.servers,
-            },
-            ...(room.paused?.length
+            ...(waits.running
               ? {
-                  pausedUnderPressure: room.paused.map((entry) => ({
+                  running: {
+                    agents: waits.running.agents,
+                    subagents: waits.running.subagents,
+                    testDevices: waits.running.devices,
+                    heavyCommands: waits.running.heavyCommands,
+                    devServers: waits.running.servers,
+                  },
+                }
+              : {}),
+            ...(waits.unheld?.length ? { commandsNotHeld: waits.unheld } : {}),
+            ...(waits.paused?.length
+              ? {
+                  pausedUnderPressure: waits.paused.map((entry) => ({
                     threadId: entry.taskId,
                     title: entry.title,
                     commands: entry.commands,
@@ -1044,16 +881,13 @@ export function resourceReport(input: ResourceReportInput) {
               title: entry.title,
               position: entry.position,
               why: entry.why,
-              needs: roomNeeded(
-                { why: entry.why, position: entry.position, running, limit: room.limit },
-                {
-                  memory,
-                  ...(input.load ? { load: input.load } : {}),
-                  cpu: { used: cpuShare(cpu.used, cores), cores },
-                },
-              ),
+              needs: roomNeeded(entry, {
+                memory,
+                ...(input.load ? { load: input.load } : {}),
+                cpu: { used: cpuShare(cpu.used, cores), cores },
+              }),
             })),
-            ...(room.waiting.length > waiting.length ? { otherWaiting: room.waiting.length - waiting.length } : {}),
+            ...(waits.waiting.length > waiting.length ? { otherWaiting: waits.waiting.length - waiting.length } : {}),
           },
         }
       : {}),

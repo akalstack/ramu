@@ -45,17 +45,11 @@ function setup(states: Record<string, AgentSessionInfo['state']> = {}) {
     threads: [...live].map(thread),
     ramuBytes: 500 * MB,
     cores: 8,
-    room: {
-      agents: 6,
-      devices: 0,
-      heavyCommands: 0,
-      servers: 0,
-      used: 6,
-      limit: 6,
-      automatic: true,
+    waits: {
+      running: { agents: 6, devices: 0, heavyCommands: 1, servers: 0, subagents: 2 },
       waiting: [
-        { taskId: 'stranger', title: 'Thread stranger', position: 1, why: 'agents' },
-        { taskId: 'sibling', title: 'Thread sibling', position: 2, why: 'agents' },
+        { taskId: 'stranger', title: 'Thread stranger', position: 1, why: 'memory' },
+        { taskId: 'sibling', title: 'Thread sibling', position: 2, why: 'disk', disk: 'Drive' },
       ],
     },
   }))
@@ -186,8 +180,8 @@ describe('resources_status', () => {
     expect(host).toMatchObject({ host: 'Studio', current: true, memory: { free: '4.0 GB' } })
     const report = host as { threads: { threadId: string }[]; room: { waiting: { needs: string }[] } }
     expect(report.threads).toHaveLength(4)
-    expect(report.room.waiting[0]!.needs).toMatch(/^room for 1 more agent/)
-    expect(report.room.waiting[1]!.needs).toMatch(/^room for 2 more agents/)
+    expect(report.room.waiting[0]!.needs).toMatch(/^the system to report less memory pressure/)
+    expect(report.room.waiting[1]!.needs).toMatch(/^more free space on Drive/)
   })
 
   it('shows a read-only thread its own and related threads, adding up the rest without naming them', async () => {

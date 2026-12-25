@@ -76,13 +76,16 @@ export function rowEmphasis(
 export const rowTitleBright = (emphasis: RowEmphasis): boolean => emphasis !== 'quiet'
 
 const SHORT_WORDS: Record<string, string> = {
-  'Waiting for room · {2}': 'Waiting · {2}',
   'Waiting for room': 'Waiting',
+  'Waiting: low on memory': 'Waiting · {2}',
+  'Waiting: processor busy': 'Waiting · {2}',
+  'Waiting: the disk is almost full': 'Waiting · {2}',
+  'Waiting: {3} is almost full': 'Waiting · {2}',
 }
 
 /**
- * A status's word at the end of a row, kept short so rows line up: "Waiting · 1st" for a wait for room, whose full
- * words stay in the tooltip and for VoiceOver. A catalog key with the status's own values.
+ * A status's word at the end of a row, kept short so rows line up: "Waiting · 1st" for a wait for room, whose
+ * reason stays in the tooltip and for VoiceOver. A catalog key with the status's own values.
  */
 export function rowStateWord<Status extends { short: string }>(status: Status): string {
   return SHORT_WORDS[status.short] ?? status.short

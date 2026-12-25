@@ -60,6 +60,7 @@ import { nativeGoalDriver } from './agent/nativeFeatures'
 import { ProviderWaits } from './agent/providerWait'
 import { STOP_MARK, WRITING_STATES, type StopMark } from './agent/constants'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
+import { hasOpenRequest } from './agent/idleAgents'
 import { UserRequests } from './agent/userRequests'
 import { CatalogService } from './agent/catalogService'
 import { FallbackRouter } from './agent/fallbackRouter'
@@ -1244,6 +1245,34 @@ export class AgentService {
         !(this.parts.store.queued(session.id).length && !this.parts.store.queuePaused(session.id))
       )
         this.parts.process.stop(session.id)
+  }
+
+  /**
+   * Closes the processes of the resting agents `rested` names, which answer again from their saved session with the
+   * thread's next message, so an open thread nobody writes to holds no memory. Nothing reads as stopped: the state,
+   * goal and queue stay as they are. Returns how many closed.
+   */
+  closeRested(rested: (session: AgentSessionInfo) => boolean): number {
+    const { store, process, registry, dispatcher } = this.parts
+    let closed = 0
+    for (const id of new Set([...registry.live.keys(), ...registry.runners.keys()])) {
+      const session = this.get(id)
+      if (session.state !== 'idle' || !session.providerSessionId || !rested(session)) continue
+      const holds =
+        this.restarting(id) ||
+        dispatcher.steering.has(id) ||
+        store.isRecoveryPending(id) ||
+        (store.queued(id).length > 0 && !store.queuePaused(id)) ||
+        goalContinues(this.getGoal(id)) ||
+        // What runs or waits inside the process itself would end with it.
+        store.hasNativeWork(id) ||
+        hasOpenRequest(store.requestEvents(id)) ||
+        store.wakesItself(id)
+      if (holds) continue
+      process.halt(id)
+      closed += 1
+    }
+    return closed
   }
 
   /** A reopened thread gets the goal closed with it back, paused: it never restarts by itself. */

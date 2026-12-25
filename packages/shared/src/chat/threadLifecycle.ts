@@ -1,6 +1,7 @@
+import { waitReason } from '../resources'
 import type { ChatGoal } from '../types/goal'
 import type { Task, ThreadHold } from '../types/workspace'
-import { ordinal, type Ordinal } from '../i18n'
+import type { Ordinal } from '../i18n'
 import { goalHold } from './goalHold'
 
 /**
@@ -291,24 +292,15 @@ const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], str
   'queue-paused': 'Messages paused',
 }
 
-/** A hold's own words: its place in line for room, or the screen or app it waits for. */
+/** A hold's own words: what the host is short of, or the screen or app it waits for. */
 function holdChip(hold: ThreadHold): LifecycleChip {
-  // The same words and place in line as the thread's status row, so a queued thread reads alike everywhere.
+  // The same words as the thread's status row, so a queued thread reads alike everywhere.
   if (hold.kind === 'room' && hold.paused) return { label: 'Paused · host busy', tone: 'quiet' }
-  if (hold.kind === 'room')
-    return hold.position
-      ? {
-          label: hold.next ? 'Next turn waits · {2}' : 'Waiting for room · {2}',
-          values: { 2: ordinal(hold.position) },
-          tone: 'quiet',
-        }
-      : { label: hold.next ? 'Next turn waits' : 'Waiting for room', tone: 'quiet' }
-  if (hold.kind === 'command')
-    return {
-      label: 'Waiting for room · {2}',
-      values: { 2: ordinal((hold.commands[0]?.ahead ?? 0) + 1) },
-      tone: 'quiet',
-    }
+  if (hold.kind === 'room' && hold.next) return { label: 'Next turn waits', tone: 'quiet' }
+  if (hold.kind === 'room' || hold.kind === 'command') {
+    const { text, values } = waitReason({ ...hold, why: hold.why ?? 'agents' })
+    return { label: text, values, tone: 'quiet' }
+  }
   if (hold.kind === 'app') return { label: 'Waiting for {0}', values: { 0: hold.app }, tone: 'quiet' }
   return { label: 'Waiting for the screen', tone: 'quiet' }
 }

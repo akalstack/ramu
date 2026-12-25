@@ -59,6 +59,7 @@ import { continuedFrom } from '@ramu/shared/continuation'
 import { transcriptOf } from '../src/agent/handoff'
 import type { ReadJob } from '../src/agent/readQueries'
 import { checkoutTurnEnded, checkoutTurnStarted } from '../src/background/checkoutWork'
+import { crowdedRoom, testRoom } from './testRoom'
 
 type Handler = (
   input: Record<string, unknown>,
@@ -543,11 +544,7 @@ describe('waiting for room', () => {
     let mode: SubagentMode = 'auto'
     let lowMemory = true
     const working = () => [...sessions.values()].filter((s) => s.id.startsWith('started-') && s.state === 'running')
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     service.subagents = new SubagentGate({
       mode: () => mode,
@@ -556,7 +553,7 @@ describe('waiting for room', () => {
       helpers: () => working().length,
       lowMemory: () => lowMemory,
       planUsed: () => plan,
-      full: () => false,
+      busy: () => false,
       held: () => {},
     })
     await callerIn(api)
@@ -576,8 +573,8 @@ describe('waiting for room', () => {
   })
 
   it('holds threads Ramu starts while the host is under pressure, in order, with Start now and after a restart', async () => {
-    let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }
-    const room = () => new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
+    const host = crowdedRoom()
+    const room = () => new AdmissionQueue({ room: host })
     const admission = room()
     service.admission = admission
     await callerIn(api)
@@ -598,7 +595,7 @@ describe('waiting for room', () => {
     service.admission = restarted
     service.resumeWaitingStarts()
     expect(restarted.queued()).toEqual([first])
-    pressure = null
+    host.now = null
     restarted.pump()
     await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
     expect(sessions.get('started-2')!.taskId).toBe(first)
@@ -647,8 +644,7 @@ describe('waiting for room', () => {
   })
 
   it('keeps a stopped waiting thread out of the line, says so, and puts it back only when the person asks', async () => {
-    const room = () =>
-      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const room = () => new AdmissionQueue({ room: crowdedRoom() })
     const admission = room()
     service.admission = admission
     await callerIn(api)
@@ -691,8 +687,7 @@ describe('waiting for room', () => {
   })
 
   it('queues again a thread an earlier release took out of the line without saying so', async () => {
-    const room = () =>
-      new AdmissionQueue({ pressure: () => ({ memory: true, cpu: false }), running: () => 0, limit: () => 4 })
+    const room = () => new AdmissionQueue({ room: crowdedRoom() })
     const admission = room()
     service.admission = admission
     await callerIn(api)
@@ -709,11 +704,7 @@ describe('waiting for room', () => {
   })
 
   it('tells the asking agent a waiting thread starts by itself, keeps a message for its brief, and starts only one agent however often Start now is pressed', async () => {
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     await callerIn(api)
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Wait for room' }] })
@@ -741,11 +732,7 @@ describe('waiting for room', () => {
     admission.stop()
   })
   it('lets the starting thread change a waiting thread with thread_update: brief, title, place in line, then cancel', async () => {
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     await callerIn(api)
     const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
@@ -774,11 +761,7 @@ describe('waiting for room', () => {
     admission.stop()
   })
   it('lets the person read and edit a parked brief, queue messages and move it up, and its agent starts with all of it', async () => {
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     await callerIn(api)
     const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
@@ -816,11 +799,7 @@ describe('waiting for room', () => {
     expect(service.moveParked(third, 'front')).toBe(true)
     expect(admission.queued()).toEqual([third, first, second])
     expect(service.moveParked(third, 'up')).toBe(false)
-    const restarted = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const restarted = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = restarted
     service.resumeWaitingStarts()
     expect(restarted.queued()).toEqual([third, first, second])
@@ -854,11 +833,7 @@ describe('waiting for room', () => {
   })
 
   it('keeps the files of waiting messages over a restart, drops removed ones and sends the rest when it starts', async () => {
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     const stored = (id: string) => ({ id, name: `${id}.txt`, size: 1, mimeType: 'text/plain', path: `/store/${id}` })
     const resolve = (ids: string[]) =>
       ids.map((id) => {
@@ -900,11 +875,7 @@ describe('waiting for room', () => {
   })
 
   it('starts a parked thread with its brief when an older app sends it a message, instead of losing the brief', async () => {
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     await callerIn(api)
     const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
@@ -924,11 +895,7 @@ describe('waiting for room', () => {
 })
 
 it('starts on the next login that is on when its own was turned off while it waited', async () => {
-  const admission = new AdmissionQueue({
-    pressure: () => ({ memory: true, cpu: false }),
-    running: () => 0,
-    limit: () => 4,
-  })
+  const admission = new AdmissionQueue({ room: crowdedRoom() })
   service.admission = admission
   await callerIn(api)
   const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
@@ -950,23 +917,16 @@ it('starts on the next login that is on when its own was turned off while it wai
 
 describe('starts the person asked for', () => {
   const full = () => {
-    // Four agents at work on a host that allows four, and the processor saturated as well.
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: false, cpu: true }),
-      running: () => 4,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: testRoom({ why: 'processor' }) })
     service.admission = admission
     return admission
   }
 
-  it('starts a thread the person just asked for past a busy processor, and makes it wait at the agent limit with its place', async () => {
-    // Three agents at work on a host that allows four, and the processor saturated: room for one more.
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: false, cpu: true }),
-      running: () => 3,
-      limit: () => 4,
-    })
+  it('starts what the person asked for at once while there is room, and says why and where the rest wait', async () => {
+    const room = testRoom()
+    // The first start fills what the worktrees' disk had left.
+    room.take = () => void (room.now = { why: 'disk', disk: 'Drive' })
+    const admission = new AdmissionQueue({ room })
     service.admission = admission
     // The caller works in its own worktree, so the threads it starts may use the project's checkout.
     await callerIn(api, 'full', 'worktree')
@@ -979,17 +939,15 @@ describe('starts the person asked for', () => {
     // The second one is told to the caller as waiting, with its place in line and why.
     expect(admission.queued()).toEqual([out.started[1].threadId])
     expect(out.started[1].note).toContain('Tell the person it is waiting and its place in line')
-    expect(out.started[1].note).toContain('1st in line, because 4 of 4 agents already run here')
+    expect(out.started[1].note).toContain('1st in line, because the disk Drive is nearly full')
     admission.stop()
   })
 
   it('holds a requested thread while memory is low, ahead of unattended work, and says when it started', async () => {
-    let memory = true
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory, cpu: true }),
-      running: () => 3,
-      limit: () => 4,
-    })
+    const room = crowdedRoom()
+    // Just recovered: one goes through, the next a while later.
+    room.take = () => void (room.apart = 'memory')
+    const admission = new AdmissionQueue({ room })
     service.admission = admission
     await callerIn(api)
     const routine = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Unattended part' }] }))
@@ -1000,7 +958,7 @@ describe('starts the person asked for', () => {
     expect(admission.queued()).toEqual([asked, routine])
     expect(admission.waitOf(asked)).toMatchObject({ position: 1, why: 'memory' })
     // Memory recovers: the requested thread starts by itself and the caller gets one line; the other still waits.
-    memory = false
+    room.now = null
     admission.pump()
     await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
     expect(sessions.get('started-1')!.taskId).toBe(asked)
@@ -1037,12 +995,7 @@ describe('starts the person asked for', () => {
   })
 
   it('holds starts from the brief a thread was started with, which nobody wrote just now', async () => {
-    // A saturated processor with room for more agents: it holds unattended work, not what the person just asked for.
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: false, cpu: true }),
-      running: () => 1,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: testRoom({ why: 'processor' }) })
     service.admission = admission
     const { task } = await callerIn(api, 'full', 'worktree')
     db.prepare(
@@ -1055,8 +1008,8 @@ describe('starts the person asked for', () => {
     // The person writing to that thread afterwards is their own request again.
     personTurn = { seq: 9, first: false }
     const asked = await tools('caller').call('thread_start', { threads: [{ prompt: 'Now do this' }] })
-    expect(asked.started[0].note).toBeUndefined()
-    expect(calls).toContain('agent.start')
+    // It goes before what nobody asked for just now.
+    expect(admission.queued()).toEqual([asked.started[0].threadId, out.started[0].threadId])
     admission.stop()
   })
   it('names a paired host with room and the same project for a thread that waits here, without starting there', async () => {
@@ -4432,11 +4385,7 @@ describe('thread_list', () => {
   })
 
   it('says a thread waits for room on this host and its place in line', async () => {
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
     session('chat-session', chat.id, { access: 'full' })
@@ -4755,11 +4704,7 @@ describe('orchestrating threads', () => {
   // Two threads, the second set to start after the first, which never ran: it waits for room.
   const waitingPair = async () => {
     checkoutDefault = 'worktree'
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     await callerIn(api)
     sessions.get('caller')!.state = 'idle'
@@ -5617,11 +5562,7 @@ describe('thread_start login selection', () => {
   })
 
   it('gives a waiting thread moved back to the chat’s provider the login the chat is on now', async () => {
-    const admission = new AdmissionQueue({
-      pressure: () => ({ memory: true, cpu: false }),
-      running: () => 0,
-      limit: () => 4,
-    })
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
     service.admission = admission
     await callerIn(api)
     ws.setAppState('app-preferences', { providerBinaries })

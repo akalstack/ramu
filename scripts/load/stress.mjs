@@ -37,7 +37,6 @@ const options = {
   // Other work on the host skews a run: wait up to this many seconds for the load to fall under `calmLoad`.
   calm: number('calm', 0),
   calmLoad: number('calmLoad', 3),
-  limit: args.limit === undefined ? null : Number(args.limit),
   label: args.label ?? 'run',
   out: args.out ? resolve(args.out) : null,
 }
@@ -176,10 +175,6 @@ let pauseEvents = 0
 let summary
 try {
   host = await connected()
-  if (options.limit !== null) {
-    const preferences = await host.invoke('settings.app.get')
-    await host.invoke('settings.app.set', { ...preferences, agentsAtOnce: options.limit })
-  }
   const { project } = await host.invoke('projects.addFolder', repo)
   const load = `[load mem=${options.mem} cpu=${options.cpu} secs=${options.secs} turns=${options.turns} cmd="pnpm test"]`
   const waiting = `[load mem=0 cpu=0 secs=${options.secs * options.turns} turns=1 cmd="gh run watch 1"]`
@@ -220,7 +215,7 @@ try {
       await timed(host, 'tasks.list'),
       await timed(host, 'servers.list'),
     ]
-    const room = snapshot.value?.room
+    const room = snapshot.value?.waits
     const tasks = (list.value ?? []).filter((task) => !parents.includes(task.id))
     seen = Math.max(seen, tasks.length)
     const working = tasks.filter((task) => ['running', 'starting'].includes(task.executionState)).length
@@ -243,11 +238,9 @@ try {
       listMs: list.ms,
       serversMs: servers.ms,
       late: [snapshot, list, servers].filter((call) => call.late).length,
-      used: room?.used ?? null,
-      limit: room?.limit ?? null,
       waiting: room?.waiting?.length ?? 0,
       paused: room?.paused?.length ?? 0,
-      heavy: room?.heavyCommands ?? null,
+      heavy: room?.running?.heavyCommands ?? null,
       working,
       loopP99: snapshot.value?.responsiveness?.p99Ms ?? null,
       loopMax: snapshot.value?.responsiveness?.maxMs ?? null,
@@ -280,7 +273,6 @@ try {
     threads: { expected, seen, done, peakWorking },
     seconds: round(elapsed),
     throughputTurnsPerMinute: round((done * options.turns * 60) / elapsed),
-    limit: { first: samples.find((sample) => sample.limit !== null)?.limit ?? null, lowest: null, highest: null },
     admission: {
       waited: waited.length,
       medianSeconds: round(percentile(waited, 0.5)),
@@ -308,9 +300,6 @@ try {
       pressureSeconds: samples.filter((sample) => sample.pressure?.cpu).length,
     },
   }
-  const limits = samples.map((sample) => sample.limit).filter((value) => value !== null)
-  summary.limit.lowest = limits.length ? Math.min(...limits) : null
-  summary.limit.highest = limits.length ? Math.max(...limits) : null
 } finally {
   await host?.invoke('background.stop').catch(() => {})
   host?.close()

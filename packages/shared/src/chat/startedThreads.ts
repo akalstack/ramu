@@ -103,7 +103,7 @@ export type StartedWait = 'room' | 'thread' | 'person' | 'limit' | 'held'
 
 /** Each wait's words, English catalog keys. */
 export const STARTED_WAIT_LABELS: Record<StartedWait, string> = {
-  room: 'Waits for a free slot',
+  room: 'Waits for room',
   thread: 'Waits for another thread',
   person: 'Waits for you',
   limit: 'Waits for usage to reset',

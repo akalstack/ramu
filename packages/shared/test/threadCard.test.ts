@@ -87,21 +87,18 @@ describe('startedView', () => {
         kind: 'room',
         host: 'mac',
         next: true,
-        why: 'agents',
+        why: 'memory',
         position: 1,
-        running: 3,
-        limit: 2,
-        holders: { agents: [{ taskId: 'a', title: 'Fix login' }], commands: [] },
       },
     })
-    expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for a free slot', ongoing: true })
-    expect(waiting.detail).toContain('1 agent working')
+    expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for free memory', ongoing: true })
+    expect(waiting.detail).toBe('Next turn waits: low on memory · 1st in line')
   })
 
   it('still says why on a host that reports no more than a hold on room', () => {
     expect(view({ hold: { kind: 'room', host: 'mac' } })).toMatchObject({
       status: 'Waiting',
-      reason: 'Waiting for a free slot',
+      reason: 'Waiting for room',
       detail: 'Waiting for room on this Mac',
     })
   })
