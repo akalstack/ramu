@@ -72,6 +72,16 @@ const isChecksPassedNotice = (message: QueuedMessage) =>
 /** A slash command would read an update behind it as its arguments. */
 const takesUpdates = (message: { text: string }) => !message.text.trimStart().startsWith('/')
 
+/** Joined into another request, a command would be read as text, and a second review's feedback would lose its review. */
+function goesTogether(messages: QueuedMessage[]): QueuedMessage[] {
+  if (messages[0] && !takesUpdates(messages[0])) return messages.slice(0, 1)
+  const end = messages.findIndex(
+    (message, index) =>
+      !takesUpdates(message) || (!!message.reviewId && messages.slice(0, index).some((before) => before.reviewId)),
+  )
+  return end < 0 ? messages : messages.slice(0, end)
+}
+
 /** What MessageDispatcher needs from the rest of the service. */
 export interface MessageDispatcherHost
   extends
@@ -122,12 +132,30 @@ export class MessageDispatcher {
   private readonly wokenWhileStarting = new Map<string, boolean>()
 
   readonly steering = new Set<string>()
+  /** The pass over a session's waiting steers under way, which also takes one chosen meanwhile. */
+  private readonly steeringPass = new Map<string, Promise<boolean>>()
+
+  /**
+   * Messages the person chose to send now, by session, with the mode each had: only these skip the wait for the running
+   * tools, each as its own message, and one the agent refuses goes back to waiting as it did.
+   */
+  private readonly sendNow = new Map<string, Map<string, QueuedMessage['mode']>>()
 
   /** The id of the message each session is being sent, until it is recorded; see `sentId`. */
   private readonly sentIds = new Map<string, { sent: string; id: string }>()
 
   /** Updates going out with a message, until it is recorded: one request, but each keeps its own row. */
-  private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[]; brief?: string }>()
+  private readonly joining = new Map<
+    string,
+    {
+      sent: string
+      text: string
+      updates: QueuedMessage[]
+      brief?: string
+      /** Sent with Send all: the first message's own files, and the messages that went with it. */
+      group?: { attachments: Attachment[]; others: QueuedMessage[] }
+    }
+  >()
 
   /** Queued messages found too large to start a session with, until another one of the queue gets through. */
   private readonly refusedSizes = new Map<string, Set<string>>()
@@ -181,6 +209,7 @@ export class MessageDispatcher {
       id,
       messages.map((message) => (message.id === messageId ? { ...message, mode: 'queue' } : message)),
     )
+    this.sendNow.get(id)?.delete(messageId)
     this.release(id)
   }
 
@@ -241,12 +270,13 @@ export class MessageDispatcher {
   }
 
   /**
-   * Sends one queued message ahead of the rest: steers a running turn, or starts a turn now even while the queue is
-   * paused. With `interrupt`, a running turn is stopped first and the message starts the next one.
+   * Sends one queued message ahead of the rest, and nothing else: steers a running turn, or starts a turn now even
+   * while the queue is paused. With `interrupt`, it does not wait for the running tools, and a turn on a provider that
+   * takes no input is stopped first.
    */
   async sendQueuedNow(id: string, messageId: string, interrupt = false): Promise<void> {
     this.host.pauseExempt?.(id)
-    const session = this.host.get(id)
+    await this.turnStarted(id)
     if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
     const message = this.host.queued(id).find((entry) => entry.id === messageId)
     if (!message) throw new Error('That message has already been sent or removed.')
@@ -262,52 +292,187 @@ export class MessageDispatcher {
       } finally {
         this.sendingMessages.delete(messageId)
       }
-      if (this.host.providerWait(id)) {
-        this.host.scheduleProvider(id)
-        return
+    }
+    await this.choosing(id, async () => {
+      const session = this.host.get(id)
+      if (WRITING_STATES.includes(session.state)) {
+        // Send now on a provider that takes input mid-turn steers at once, without waiting for the running tools and
+        // without stopping the turn; only a provider that cannot steer has its turn stopped first.
+        if (!this.canSteer(session, true)) {
+          if (interrupt) return this.interruptAndSend(id, [message])
+          throw new Error(
+            `${providerName(session.provider)} can't take a message mid-turn. Stop the turn to send it now.`,
+          )
+        }
+        if (await this.steerChosen(id, [message], interrupt)) return
       }
-    }
-    if (WRITING_STATES.includes(session.state)) {
-      // Send now on a provider that takes input mid-turn steers at once, without waiting for the running tools and
-      // without stopping the turn; only a provider that cannot steer has its turn stopped first.
-      if (interrupt && !this.canSteer(session, true)) return this.interruptAndSend(id, message)
-      if (!this.canSteer(session, true))
-        throw new Error(
-          `${providerName(session.provider)} can't take a message mid-turn. Stop the turn to send it now.`,
-        )
-      this.updateQueue(
-        id,
-        this.host
-          .queued(id)
-          .map((entry) => (entry.id === messageId ? { ...withHold(entry, false), mode: 'steer' } : entry)),
-        false,
-      )
-      return this.dispatchSteering(id, interrupt)
-    }
-    this.updateQueue(
-      id,
-      this.host.queued(id).filter((entry) => entry.id !== messageId),
-    )
-    try {
-      await this.sendQueued(id, message, switchFrom)
-    } catch (error) {
-      this.updateQueue(id, [message, ...this.host.queued(id)])
-      throw error
-    }
+      await this.startChosen(id, [message.id], switchFrom)
+    })
   }
 
   /**
-   * Stops the running turn and sends `message` as the next one. The rest of the queue is held meanwhile so it cannot
-   * go out first, and keeps its own paused state afterwards; if the send fails, the message returns to the front of a
-   * paused queue. Goals keep running: this redirects the turn, not the goal.
+   * Sends the queued messages the person saw when they pressed Send all, in order, each kept as its own message: into
+   * the running turn, or as one turn. A provider that would stop its turn for each has it stopped once. A message being
+   * edited or waiting for its branch stays; once one fails, it and those after it stay too. As with Send now, a paused
+   * queue does not hold them.
    */
-  private async interruptAndSend(id: string, message: QueuedMessage): Promise<void> {
+  async sendAllQueuedNow(id: string, messageIds: readonly string[]): Promise<void> {
+    this.host.pauseExempt?.(id)
+    await this.turnStarted(id)
+    const pressed = new Set(messageIds)
+    /** Feedback the agent has to switch branches for goes out by itself, or the others would be worked on over there. */
+    const alone = new Set<string>()
+    const waiting = () =>
+      this.host
+        .queued(id)
+        .filter(
+          (message) =>
+            pressed.has(message.id) &&
+            !message.held &&
+            !message.waits &&
+            !alone.has(message.id) &&
+            !this.sendingMessages.has(message.id),
+        )
+    let refused: unknown
+    for (const message of waiting()) {
+      if (!message.checkout) continue
+      try {
+        if (await this.validateCheckout(id, message)) alone.add(message.id)
+      } catch (error) {
+        refused ??= error
+        if (!(error instanceof BranchWait)) alone.add(message.id)
+      }
+    }
+    // Their rows now say what they wait for, which also leaves them out here.
+    if (refused) await this.markWaits(id)
+    if (!waiting().length) {
+      if (refused) throw refused
+      const [first] = alone
+      return first === undefined ? undefined : this.sendQueuedNow(id, first, true)
+    }
+    await this.choosing(id, async () => {
+      const session = this.host.get(id)
+      if (WRITING_STATES.includes(session.state)) {
+        // The same test as for Ramu's own messages: false where a steer cancels the turn, which would happen for each.
+        if (!this.canSteer(session)) return this.interruptAndSend(id, waiting())
+        if (await this.steerChosen(id, waiting(), true)) return
+      }
+      await this.startChosen(
+        id,
+        waiting().map((message) => message.id),
+      )
+    })
+  }
+
+  /** Runs a send the person chose; meanwhile nothing else in the queue may start a turn ahead of it. */
+  private async choosing(id: string, send: () => Promise<void>): Promise<void> {
+    this.startingSends.add(id)
+    try {
+      await send()
+    } finally {
+      this.startingSends.delete(id)
+      this.wakeAfterStart(id)
+    }
+  }
+
+  /** A message chosen while the turn before it is still starting waits for that turn, then joins it. */
+  private async turnStarted(id: string): Promise<void> {
+    const deadline = Date.now() + STOP_WAIT_MS
+    while (this.startingSends.has(id)) {
+      if (this.host.shutdown() || Date.now() > deadline)
+        throw new Error('The turn is still starting. Try again in a moment.')
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+  }
+
+  /** Resolves once the running turn is over. */
+  private async turnOver(id: string): Promise<void> {
+    const deadline = Date.now() + STOP_WAIT_MS
+    while (WRITING_STATES.includes(this.host.get(id).state)) {
+      if (this.host.shutdown() || Date.now() > deadline)
+        throw new Error('The turn did not stop in time. Stop it, then send the message.')
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+  }
+
+  /** Steers the chosen messages into the running turn; false when that turn ended first, with them still queued. */
+  private async steerChosen(id: string, chosen: QueuedMessage[], now: boolean): Promise<boolean> {
+    const ids = new Set(chosen.map((message) => message.id))
+    if (now) {
+      const marked = this.sendNow.get(id) ?? new Map<string, QueuedMessage['mode']>()
+      for (const message of chosen) if (!marked.has(message.id)) marked.set(message.id, message.mode)
+      this.sendNow.set(id, marked)
+    }
+    this.updateQueue(
+      id,
+      this.host.queued(id).map((entry) => (ids.has(entry.id) ? { ...withHold(entry, false), mode: 'steer' } : entry)),
+    )
+    if (!(await (this.steeringPass.get(id) ?? this.dispatchSteering(id))) || !now) return true
+    await this.turnOver(id)
+    return false
+  }
+
+  /** Starts a turn with the chosen messages ahead of the rest of the queue, which keeps its order and its pause. */
+  private async startChosen(id: string, messageIds: string[], switchFrom?: string): Promise<void> {
+    const before = this.host.queued(id)
+    const chosen = before.filter((message) => messageIds.includes(message.id))
+    if (!chosen.length) return
+    const paused = this.host.queuePaused(id)
+    if (this.host.providerWait(id)) {
+      if (paused)
+        throw new Error(
+          'The provider is at its limit and the queue is paused. Resume it to send when the limit resets.',
+        )
+      // First in line for when the limit resets.
+      this.updateQueue(id, [...chosen, ...before.filter((message) => !chosen.includes(message))])
+      this.host.scheduleProvider(id)
+      return
+    }
+    const group = goesTogether(chosen)
+    // Steers left by the turn a Stop ended would go into this one, though the pause holds them.
+    const rest = before
+      .filter((entry) => !group.includes(entry))
+      .map((entry): QueuedMessage => (paused && entry.mode === 'steer' ? { ...entry, mode: 'queue' } : entry))
+    this.updateQueue(id, rest, rest.length > 0 && paused)
+    try {
+      await this.sendGroup(id, group, switchFrom)
+    } catch (error) {
+      this.putBack(id, group, before, paused)
+      throw error
+    }
+    // What could not be part of the message that started the turn joins it, where the agent takes input.
+    const later = chosen.slice(group.length)
+    const session = this.host.get(id)
+    if (later.length && WRITING_STATES.includes(session.state) && this.canSteer(session))
+      await this.steerChosen(id, later, true)
+  }
+
+  /** Messages that were not sent return to where they were among those still waiting. */
+  private putBack(id: string, messages: QueuedMessage[], before: QueuedMessage[], paused: boolean): void {
+    const place = new Map(before.map((message, index) => [message.id, index]))
+    const at = (message: QueuedMessage) => place.get(message.id) ?? before.length
+    this.updateQueue(
+      id,
+      [...messages, ...this.host.queued(id)].sort((a, b) => at(a) - at(b)),
+      paused,
+    )
+  }
+
+  /**
+   * Stops the running turn once and sends `messages` as the next one. The rest of the queue is held meanwhile so it
+   * cannot go out first, and keeps its own paused state afterwards; if the send fails, the messages return to their
+   * places in a paused queue. Goals keep running: this redirects the turn, not the goal.
+   */
+  private async interruptAndSend(id: string, chosen: QueuedMessage[]): Promise<void> {
     let paused = this.host.queuePaused(id)
-    this.sendingMessages.add(message.id)
+    const messages = goesTogether(chosen)
+    const before = this.host.queued(id)
+    const ids = new Set(messages.map((message) => message.id))
+    messages.forEach((message) => this.sendingMessages.add(message.id))
     this.redirecting.add(id)
     this.updateQueue(
       id,
-      this.host.queued(id).filter((entry) => entry.id !== message.id),
+      before.filter((entry) => !ids.has(entry.id)),
       true,
     )
     try {
@@ -316,19 +481,14 @@ export class MessageDispatcher {
       const runner = this.host.runners.get(id)
       if (runner) await runner.interrupt()
       else await this.host.live.get(id)?.query.interrupt()
-      const deadline = Date.now() + STOP_WAIT_MS
-      while (WRITING_STATES.includes(this.host.get(id).state)) {
-        if (this.host.shutdown() || Date.now() > deadline)
-          throw new Error('The turn did not stop in time. Stop it, then send the message.')
-        await new Promise((resolve) => setTimeout(resolve, 25))
-      }
-      await this.sendQueued(id, message)
+      await this.turnOver(id)
+      await this.sendGroup(id, messages)
     } catch (error) {
       paused = true
-      this.updateQueue(id, [message, ...this.host.queued(id)], true)
+      this.putBack(id, messages, before, true)
       throw error
     } finally {
-      this.sendingMessages.delete(message.id)
+      messages.forEach((message) => this.sendingMessages.delete(message.id))
       this.redirecting.delete(id)
       if (!this.host.shutdown()) this.updateQueue(id, this.host.queued(id), paused)
     }
@@ -710,31 +870,37 @@ export class MessageDispatcher {
   }
 
   /**
-   * Steers waiting messages into the running turn; `now` does not wait for the running tools to finish first. A paused
-   * queue does not hold them: the pause keeps a stopped thread from starting a turn by itself, while a steer is for the
+   * Steers waiting messages into the running turn once its running tools finish; one the person chose to send now goes
+   * at once and by itself, and leaves the others waiting. True when the turn ended before taking one. A paused queue
+   * does not hold them: the pause keeps a stopped thread from starting a turn by itself, while a steer is for the
    * turn running now. Held after a Stop, one never reached the work the agent then carried on with.
    */
-  async dispatchSteering(id: string, now = false): Promise<void> {
+  async dispatchSteering(id: string): Promise<boolean> {
     if (
       this.host.shutdown() ||
-      (!now && this.host.activeTools.get(id)?.size) ||
+      (!this.sendNow.has(id) && (this.host.activeTools.get(id)?.size || this.host.pauseHeld?.(id))) ||
       this.steering.has(id) ||
-      this.host.transitioning.has(id) ||
-      this.host.pauseHeld?.(id)
+      this.host.transitioning.has(id)
     )
-      return
+      return false
     // With no turn in progress there is nothing to steer; holding the flag would stop dispatchQueued from resuming a failed or stopped chat.
-    if (!WRITING_STATES.includes(this.host.get(id).state)) return
+    if (!WRITING_STATES.includes(this.host.get(id).state)) return false
     this.steering.add(id)
+    const pass = this.steerWaiting(id)
+    this.steeringPass.set(id, pass)
+    return pass
+  }
+
+  private async steerWaiting(id: string): Promise<boolean> {
+    let ended = false
     try {
       // Brief window so messages sent within milliseconds of each other are steered as one request.
       await new Promise((resolve) => setTimeout(resolve, 75))
-      while (
-        !this.host.shutdown() &&
-        this.host.get(id).state === 'running' &&
-        (now || !this.host.activeTools.get(id)?.size)
-      ) {
-        const waiting = this.host.queued(id).filter((message) => message.mode === 'steer' && !message.held)
+      while (!this.host.shutdown() && this.host.get(id).state === 'running') {
+        const steers = this.host.queued(id).filter((message) => message.mode === 'steer' && !message.held)
+        const chosen = steers.find((message) => this.sendNow.get(id)?.has(message.id))
+        const waits = this.host.activeTools.get(id)?.size || this.host.pauseHeld?.(id)
+        const waiting = chosen ? [chosen] : waits ? [] : steers
         if (!waiting.length) break
         // An answer to a question goes as its own message: joined to what the person typed next, their words would
         // read in the chat as part of the answer.
@@ -754,7 +920,7 @@ export class MessageDispatcher {
         if (!codex && !live) break
         const combined = combineQueued(batch)
         // The person's message is a request anyway, so updates that were waiting go with it.
-        const updates = this.updatesFor(id, combined)
+        const updates = chosen ? [] : this.updatesFor(id, combined)
         const sending = [...batch, ...updates]
         const text = withUpdates({ text: combined.text }, updates)
         sending.forEach((message) => this.sendingMessages.add(message.id))
@@ -764,8 +930,20 @@ export class MessageDispatcher {
         } catch (error) {
           // Keep unsent input visible and recoverable; a finishing turn may win the race. A turn that ended first is
           // not an error: the message stays in the queue and starts the next turn.
-          if (!(error instanceof TurnEnded))
+          ended = error instanceof TurnEnded
+          if (!ended) {
             this.host.record(id, { kind: 'error', message: `Steering message is still pending: ${String(error)}` })
+            // Those chosen with it stay too, each waiting as it did before.
+            const modes = this.sendNow.get(id)
+            if (chosen && modes)
+              this.updateQueue(
+                id,
+                this.host
+                  .queued(id)
+                  .map((entry) => (modes.has(entry.id) ? { ...entry, mode: modes.get(entry.id)! } : entry)),
+              )
+          }
+          this.sendNow.delete(id)
           break
         } finally {
           sending.forEach((message) => this.sendingMessages.delete(message.id))
@@ -781,9 +959,11 @@ export class MessageDispatcher {
           steered: true,
         })
         this.recordUpdates(id, updates)
+        if (chosen && this.sendNow.get(id)?.delete(chosen.id) && !this.sendNow.get(id)!.size) this.sendNow.delete(id)
       }
     } finally {
       this.steering.delete(id)
+      this.steeringPass.delete(id)
       const state = this.host.shutdown() ? null : this.host.get(id).state
       if (state === 'idle')
         queueMicrotask(() => {
@@ -792,6 +972,7 @@ export class MessageDispatcher {
       // A failed or stopped chat that is waiting on the workspace queue (e.g. a late answer) was refused while this flag was held.
       else if (state && !WRITING_STATES.includes(state) && this.workspaceQueue.has(id)) this.wakeWorkspaceQueue()
     }
+    return ended
   }
 
   /** A wait that ends. Its chat may have been deleted meanwhile, which leaves nothing queued and no session to read, or
@@ -1023,8 +1204,9 @@ export class MessageDispatcher {
     this.sentIds.delete(id)
     const joining = this.joining.get(id)
     this.joining.delete(id)
-    const updates = joining?.sent === sent ? joining.updates : []
-    const text = updates.length ? joining!.text : sent
+    const joined = joining?.sent === sent ? joining : undefined
+    const updates = joined?.updates ?? []
+    const text = joined?.text ?? sent
     const { reports, rest } = splitReports(updates)
     // A report that went out with other reports behind it is one card with them.
     if (from?.kind === 'thread-report' && reports.length) {
@@ -1032,7 +1214,9 @@ export class MessageDispatcher {
       this.host.record(id, userEvent(reportsText(all), attachments, reportsOrigin(all), messageId))
       return this.recordUpdates(id, rest)
     }
-    this.host.record(id, userEvent(text, attachments, from, messageId))
+    this.host.record(id, userEvent(text, joined?.group?.attachments ?? attachments, from, messageId))
+    for (const other of joined?.group?.others ?? [])
+      this.host.record(id, { ...userEvent(other.text, other.attachments ?? [], other.from, other.id), steered: true })
     this.recordUpdates(id, updates)
   }
 
@@ -1065,6 +1249,37 @@ export class MessageDispatcher {
         this.joining.delete(id)
         this.updateQueue(id, [...updates, ...this.host.queued(id)])
       }
+      throw error
+    }
+  }
+
+  /** Sends messages taken off the queue as one request, without the updates still waiting there. */
+  private async sendGroup(id: string, messages: QueuedMessage[], switchFrom?: string): Promise<void> {
+    const words = messages.filter((message) => !message.joins)
+    const [first, ...others] = words.length ? words : messages.slice(0, 1)
+    const updates = messages.filter((message) => message !== first && !others.includes(message))
+    const text =
+      switchFrom && first!.checkout ? withSwitch(first!.text, switchFrom, first!.checkout.branch) : first!.text
+    const combined = combineQueued([{ ...first!, text }, ...others])
+    const sent = withUpdates({ ...first!, text: combined.text }, updates)
+    if (updates.length || others.length)
+      this.joining.set(id, {
+        sent,
+        text,
+        updates,
+        ...(first!.brief ? { brief: first!.brief } : {}),
+        ...(others.length ? { group: { attachments: first!.attachments ?? [], others } } : {}),
+      })
+    try {
+      await this.sendMessage(id, {
+        text: sent,
+        attachments: combined.attachments,
+        ...(combined.reviewId ? { reviewId: combined.reviewId } : {}),
+        from: first!.from,
+        messageId: first!.id,
+      })
+    } catch (error) {
+      this.joining.delete(id)
       throw error
     }
   }

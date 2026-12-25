@@ -1436,6 +1436,10 @@ export class AgentService {
     return this.parts.dispatcher.sendQueuedNow(...args)
   }
 
+  sendAllQueuedNow(...args: Parameters<MessageDispatcher['sendAllQueuedNow']>) {
+    return this.parts.dispatcher.sendAllQueuedNow(...args)
+  }
+
   resumeQueue(...args: Parameters<MessageDispatcher['resumeQueue']>) {
     return this.parts.dispatcher.resumeQueue(...args)
   }

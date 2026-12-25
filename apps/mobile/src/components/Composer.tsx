@@ -682,6 +682,7 @@ export function GoalQueueTray({
   onClearGoal,
   onRemove,
   onSendNow,
+  onSendAll,
   onSteer,
   onEdit,
   onMove,
@@ -700,6 +701,8 @@ export function GoalQueueTray({
   onRemove?: (id: string) => void
   /** Sends a queued message now; while a turn runs, the host stops it first. */
   onSendNow?: (id: string) => void
+  /** Sends every message waiting in this conversation; left out with fewer than two. */
+  onSendAll?: () => void
   /** Steers a queued message into the running turn once its active tools finish, without stopping it. */
   onSteer?: (id: string) => void
   /** Opens a queued message in the message box, held on the host meanwhile so it keeps its place and is not sent half-changed. */
@@ -782,6 +785,16 @@ export function GoalQueueTray({
             </Pressable>
           ) : null}
         </View>
+      ) : null}
+      {onSendAll && queue.length ? (
+        <Button
+          kind="ghost"
+          size="sm"
+          title={say('Send all')}
+          accessibilityHint={say('Send every waiting message now, in order')}
+          style={{ alignSelf: 'flex-end', minHeight: 28, paddingVertical: 0, paddingHorizontal: space.s }}
+          onPress={onSendAll}
+        />
       ) : null}
       {queue.map((q, index) => {
         // While a turn runs the quick action steers (it waits for active tools and keeps the turn); idle, it sends.
@@ -961,6 +974,7 @@ export function Composer({
   onClearGoal,
   onRemoveQueued,
   onSendQueuedNow,
+  onSendAllQueued,
   onSteerQueued,
   onEditQueued,
   onMoveQueued,
@@ -1031,6 +1045,7 @@ export function Composer({
   onClearGoal?: () => void
   onRemoveQueued?: (id: string) => void
   onSendQueuedNow?: (id: string) => void
+  onSendAllQueued?: () => void
   onSteerQueued?: (id: string) => void
   onEditQueued?: QueuedEdit
   onMoveQueued?: (id: string, delta: -1 | 1) => void
@@ -1754,6 +1769,7 @@ export function Composer({
           onClearGoal={onClearGoal}
           onRemove={onRemoveQueued}
           onSendNow={onSendQueuedNow}
+          onSendAll={onSendAllQueued}
           onSteer={onSteerQueued}
           onEdit={onEditQueued}
           onMove={onMoveQueued}

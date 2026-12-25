@@ -9,7 +9,7 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { McpStatusDialog } from './agent/components/McpStatusDialog'
 import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../chat/ComputerActivity'
 import { BrowserActivity, OpenAskedBrowser, useBrowserActivity } from '../chat/BrowserActivity'
-import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
+import { sendAllIds, withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { RecordingNote } from '../chat/RecordingNote'
 import { useRecording } from '../chat/useRecording'
 import { useFollowLiveUse } from '../liveView/useFollowLiveUse'
@@ -483,6 +483,24 @@ export const AgentView = memo(function AgentView({
         throw error
       } finally {
         setQueueActions(({ [messageId]: _done, ...rest }) => rest)
+      }
+    })
+  const sendableNow = sendAllIds(hostQueue)
+  const sendAllQueued = () =>
+    void act(async () => {
+      setQueueActions((current) => ({
+        ...current,
+        ...Object.fromEntries(sendableNow.map((id) => [id, 'send' as const])),
+      }))
+      try {
+        await invoke('agent.sendAllQueuedNow', view.sessionId, sendableNow)
+      } catch (error) {
+        sendableNow.forEach((id) => queueTray.forget(id))
+        throw error
+      } finally {
+        setQueueActions((current) =>
+          Object.fromEntries(Object.entries(current).filter(([id]) => !sendableNow.includes(id))),
+        )
       }
     })
   const queueSteer = (key: string, messageId: string) =>
@@ -1053,6 +1071,11 @@ export const AgentView = memo(function AgentView({
     notify: (notice) => setError(translate(notice)),
     focus: (caret) => focusComposer(root.current, caret),
   })
+  // Shown once: above the queued rows, or without any, on the first message waiting in the conversation.
+  const sendAllOn =
+    sendableNow.length && !queueTray.rows.length && !trayPending.length
+      ? pendingSteers.rows.find((row) => sendableNow.includes(row.item.id))?.item.id
+      : undefined
   const steerRows = pendingSteers.rows.map((row) => ({
     key: row.key,
     node: (
@@ -1064,6 +1087,7 @@ export const AgentView = memo(function AgentView({
           ? {}
           : {
               onSendNow: () => sendQueued(row.item.id, true),
+              ...(row.item.id === sendAllOn ? { onSendAll: sendAllQueued } : {}),
               onEdit: () => queuedEdit.start(row.item, 'steer'),
               onRelease: () => void act(() => invoke('agent.holdQueued', view.sessionId, row.item.id, false)),
               onQueue: () => queueSteer(row.key, row.item.id),
@@ -1957,6 +1981,7 @@ export const AgentView = memo(function AgentView({
                               configuring={configuring}
                               act={act}
                               onSend={sendQueued}
+                              {...(sendableNow.length ? { onSendAll: sendAllQueued } : {})}
                               onEditPending={(item) => queuedEdit.start(item, 'outbox')}
                               editingId={queuedEdit.edit?.id ?? null}
                               onEdit={(message) =>
