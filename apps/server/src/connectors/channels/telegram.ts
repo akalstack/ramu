@@ -1,6 +1,7 @@
 import { translate } from '@ramu/shared/i18n'
 import {
   isSilent,
+  TokenRefused,
   type ChannelMark,
   type ChannelImage,
   type ChannelTransport,
@@ -156,7 +157,7 @@ export class TelegramTransport implements ChannelTransport {
     const answer = (await response.json().catch(() => ({ ok: false }))) as Answer<T>
     if (answer.ok && answer.result !== undefined) return answer.result
     if (response.status === 401 || answer.error_code === 401)
-      throw new Error('Telegram refused the bot token. Make a new token with @BotFather and link the bot again.')
+      throw new TokenRefused('Telegram refused the bot token. Send /token to @BotFather and paste the new one.')
     if (answer.error_code === 409)
       throw new Error('Another program is reading this bot’s messages. Stop it, or make a separate bot for Ramu.')
     if (answer.error_code === 429) {

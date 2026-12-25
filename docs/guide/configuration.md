@@ -8,14 +8,14 @@ The host keeps its settings in `settings.json` in its data folder, beside `ramu.
 { "language": "en", "accent": "teal", "defaultCheckoutMode": "current" }
 ```
 
-Settings has five groups, the same on the desktop and the phone (the phone leaves out linking chat apps, the editor and shortcuts):
+Settings has five groups, the same on the desktop and the phone (the phone leaves out the editor and shortcuts):
 
 | Group | Sections |
 | --- | --- |
 | **You** | Ramu account, Providers (each provider's logins and CLI), Identities, Memory and learning, Notifications |
 | **Agents** | Models, Usage and limits, Projects & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests |
 | **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Repositories |
-| **Hosts and devices** | Hosts and phones, Running in background, Chat apps (linking chat apps on the desktop only) |
+| **Hosts and devices** | Hosts and phones, Running in background, Chat apps |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
 On the desktop, connectors, MCP servers and skills have their own place, **Customize** in the sidebar ([Connectors](connectors.md)).

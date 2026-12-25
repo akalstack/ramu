@@ -16845,6 +16845,76 @@ test('a server’s Where it works on the phone keeps it to chosen chat apps and 
   hooks.dispose()
 })
 
+test('Chat apps on the phone gives each app a row with its state, and sets one up only where the host allows it', async () => {
+  const channel = {
+    id: 'tg',
+    kind: 'telegram',
+    account: '@ramu_bot',
+    owner: { id: 'me', name: 'Me' },
+    canAsk: [],
+    groups: [],
+    ignored: [],
+    state: 'error',
+    error: 'Telegram could not be reached.',
+    qr: null,
+  }
+  const rowsOf = (canAdminister, change = {}) => {
+    const hooks = hookHarness(),
+      calls = [],
+      pushed = []
+    const { ChatApps } = load('components/ChatApps.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useRouter: () => ({ push: (to) => pushed.push(to) }) },
+      '@ramu/shared/chatAppSetup': sharedModule('chatAppSetup'),
+      '@ramu/shared/chatAppTools': { chatAppName: () => 'Telegram' },
+      '@ramu/shared/brands': { brandOf: (name) => name },
+      '@ramu/shared/devicePermissions': { administerRefusal: () => 'Change it on the host.' },
+      '@ramu/shared/types': {
+        CHANNEL_KINDS: ['telegram', 'slack'],
+        CHANNEL_APP_NAMES: { telegram: 'Telegram', slack: 'Slack' },
+      },
+      '../i18n': fillingSay,
+      '../runtime/store': {
+        useStore: () => ({ invoke: async (_host, ...call) => (calls.push(call), channel) }),
+      },
+      '../runtime/useChannels': {
+        useChannels: () => ({
+          summary: { canAdminister, channels: [{ ...channel, ...change }] },
+          error: null,
+          online: true,
+          put() {},
+        }),
+      },
+      './ListRow': { GroupRow: 'GroupRow' },
+      './Logos': { BrandIcon: 'BrandIcon' },
+      './SettingHighlight': { SettingHighlight: 'SettingHighlight' },
+      './SettingRows': { Hint: 'Hint' },
+      './LoadingLine': { LoadingLine: 'LoadingLine' },
+      './ui': proxyUi(),
+    })
+    const shown = nodes(hooks.render(() => ChatApps({ hostId: 'h' })))
+    const rows = shown
+      .filter((node) => typeof node.type === 'function' && node.props.kind)
+      .map((node) => node.type(node.props))
+    return { rows, calls, pushed }
+  }
+  const { rows, calls, pushed } = rowsOf(true)
+  assert.equal(rows[0].props.detail, 'Not connected. Telegram could not be reached.\nOnly you can write to it.')
+  rows[0].props.action.props.onPress()
+  assert.deepEqual(calls, [['channels.retry', 'tg']])
+  rows[0].props.onPress()
+  assert.deepEqual(JSON.parse(JSON.stringify(pushed)), [
+    { pathname: '/chat-app', params: { host: 'h', kind: 'telegram', id: 'tg' } },
+  ])
+  assert.equal(rows[1].props.detail, 'Not set up\nAn app in your Slack workspace')
+  assert.equal(rows[1].props.action.props.title, 'Set up')
+  const viewer = rowsOf(false, { needsToken: true, error: 'refused' }).rows
+  assert.equal(viewer[0].props.action, undefined, 'a new token is the host’s to take')
+  assert.ok(viewer[0].props.onPress, 'its settings can still be read')
+  assert.equal(viewer[1].props.onPress, undefined)
+  assert.equal(viewer[1].props.action, undefined)
+})
+
 test('managed skills stay off a view-only device, which may not read the learning library', async () => {
   const hooks = hookHarness(),
     calls = []

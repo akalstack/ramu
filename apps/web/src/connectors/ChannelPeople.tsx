@@ -2,12 +2,12 @@ import { useFollowing } from '../lib/useFollowing'
 import { LoadingLine } from '@/components/loading-line'
 import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { CHAT_APPS } from '@ramu/shared/chatAppSetup'
 import {
   CHANNEL_APP_NAMES,
   type ChannelAccess,
   type ChannelGroup,
   type ChannelInfo,
-  type ChannelKind,
   type ChannelPeople,
   type ChannelPerson,
   type ChannelPersonUpdate,
@@ -45,31 +45,26 @@ export function openChannelPerson(personId: string, host?: string) {
   window.dispatchEvent(new CustomEvent(OPEN_PERSON, { detail: personId }))
 }
 
+/** Runs `show` when a person's entry is asked for, so the page that lists People comes back. */
+export function onOpenChannelPerson(show: () => void): () => void {
+  window.addEventListener(OPEN_PERSON, show)
+  return () => window.removeEventListener(OPEN_PERSON, show)
+}
+
 const ACCESS_LABELS: Record<ChannelAccess, string> = {
   owner: 'Owner',
   'can-ask': 'Can ask',
   none: 'No access',
 }
 
-/** How a sender's id is read in each app, which Chat apps owns with the rest of each app's copy. */
-export type AccountIdRule = (kind: ChannelKind) => { label: string; idOf: (typed: string) => string | null }
-
-const peopleKey = (host: string) => ['channel-people', host]
+export const peopleKey = (host: string) => ['channel-people', host]
 
 /**
  * People: one entry per person across the host's chat apps, used in direct messages and groups alike. Each says what
  * Ramu calls them, the owner's private note, how to talk to them, what they said about themselves, their linked
  * accounts and their access.
  */
-export function PeopleSection({
-  channels,
-  canAdminister,
-  idRule,
-}: {
-  channels: ChannelInfo[]
-  canAdminister: boolean
-  idRule: AccountIdRule
-}) {
+export function PeopleSection({ channels, canAdminister }: { channels: ChannelInfo[]; canAdminister: boolean }) {
   useLanguage()
   const invoke = useSettingsInvoke()
   const on = useSettingsEvents()
@@ -120,7 +115,7 @@ export function PeopleSection({
         <SettingsEmpty>{t('People Ramu talks to show here, with the owner first.')}</SettingsEmpty>
       )}
       {channels.some((channel) => channel.account) && (
-        <AddPerson channels={channels.filter((channel) => channel.account)} idRule={idRule} onAdded={put} />
+        <AddPerson channels={channels.filter((channel) => channel.account)} />
       )}
     </>
   )
@@ -318,7 +313,7 @@ function PersonEditor({
         <span>
           {t('Access')}
           {person.access === 'owner' && (
-            <span className="text-muted-foreground"> · {t('Change the owner by linking another account.')}</span>
+            <span className="text-muted-foreground"> · {t('Change it in the chat app’s own settings.')}</span>
           )}
         </span>
         <Dropdown
@@ -362,15 +357,9 @@ function Field({ id, label, help, children }: { id: string; label: string; help:
 }
 
 /** Adds someone by their id in one app, with Can ask access; others are added with **Allow** once they wrote. */
-function AddPerson({
-  channels,
-  idRule,
-  onAdded,
-}: {
-  channels: ChannelInfo[]
-  idRule: AccountIdRule
-  onAdded: (next: ChannelPeople) => void
-}) {
+export function AddPerson({ channels }: { channels: ChannelInfo[] }) {
+  const queries = useQueryClient()
+  const host = useContext(SettingsScopeContext)?.primaryId ?? ''
   const invoke = useSettingsInvoke()
   const [channelId, setChannelId] = useState(channels[0]!.id)
   const [id, setId] = useState('')
@@ -378,7 +367,7 @@ function AddPerson({
   const [error, setError] = useState<string | null>(null)
   const idField = useId()
   const channel = channels.find((entry) => entry.id === channelId) ?? channels[0]!
-  const rule = idRule(channel.kind)
+  const rule = CHAT_APPS[channel.kind]
   const typed = rule.idOf(id)
   return (
     <form
@@ -390,7 +379,7 @@ function AddPerson({
         setError(null)
         invoke('channels.person.add', channel.id, typed, name.trim()).then(
           (next) => {
-            onAdded(next)
+            queries.setQueryData(peopleKey(host), next)
             setId('')
             setName('')
           },
@@ -411,9 +400,9 @@ function AddPerson({
         />
       )}
       <label htmlFor={idField} className="sr-only">
-        {rule.label}
+        {t(rule.userId)}
       </label>
-      <Input id={idField} placeholder={rule.label} value={id} onChange={(event) => setId(event.target.value)} />
+      <Input id={idField} placeholder={t(rule.userId)} value={id} onChange={(event) => setId(event.target.value)} />
       <Input
         aria-label={t('Name')}
         placeholder={t('Name')}

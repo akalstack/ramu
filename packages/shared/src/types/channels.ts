@@ -173,6 +173,8 @@ export interface ChannelInfo {
   state: 'connecting' | 'connected' | 'error'
   /** Why the channel cannot reach the app, such as a revoked token. */
   error: string | null
+  /** The app refused the token, so only a new one connects it again; absent otherwise and on an older host. */
+  needsToken?: boolean
 }
 
 export interface ChannelsSummary {

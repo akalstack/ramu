@@ -2184,6 +2184,12 @@ export interface RamuMethods extends ArtifactMethods {
    * credential store. WhatsApp takes no token: the channel shows a QR code to link a separate number as a device.
    */
   'channels.add'(kind: ChannelKind, token?: string, appToken?: string): ChannelInfo
+  /** Replaces a linked bot's token, checked with the app first; an empty one keeps the saved one. WhatsApp has none. */
+  'channels.setToken'(id: string, token?: string, appToken?: string): ChannelInfo
+  /** Connects a channel that failed again now. */
+  'channels.retry'(id: string): ChannelInfo
+  /** Sends a test message to the owner's direct messages. */
+  'channels.test'(id: string): { sent: true }
   /** Changes who may talk on a channel, its reactions or its limit. */
   'channels.update'(id: string, update: ChannelUpdate): ChannelInfo
   'channels.notifications'(id: string, notifications: ChannelNotifications): ChannelInfo

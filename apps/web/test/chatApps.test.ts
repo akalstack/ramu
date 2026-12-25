@@ -37,6 +37,8 @@ vi.mock('../src/Menu', () => ({ Dropdown: 'dropdown', useContextMenu: () => ({ m
 vi.mock('../src/ipc', () => ({ copyText: async () => {}, invoke: async () => {} }))
 
 const { ChannelsSection } = await import('../src/connectors/ChannelsSection')
+const { ChannelSettings } = await import('../src/connectors/ChannelSettings')
+const { ChannelSetup } = await import('../src/connectors/ChannelSetup')
 
 const channel = (change: Partial<ChannelInfo>): ChannelInfo => ({
   id: 'c1',
@@ -64,31 +66,86 @@ beforeEach(() => {
   state.learning = { skills: [] }
 })
 
-it('offers each chat app to link, with its own mark', () => {
-  state.summary = { canAdminister: true, channels: [] } as unknown as ChannelsSummary
-  const html = page()
-  for (const name of ['Telegram', 'Discord', 'Slack', 'WhatsApp']) expect(html).toContain(name)
-  expect(html).toContain('Link a chat app')
-  expect(html).not.toContain('Linked chat apps')
-})
-
-it('shows only the code to scan for a WhatsApp number still waiting, and does not offer another', () => {
+const owner = { id: 'me', name: 'Me' }
+const linked = (change: Partial<ChannelInfo> = {}) => {
   state.summary = {
     canAdminister: true,
-    channels: [channel({ kind: 'whatsapp', account: '', qr: 'code', state: 'connecting' })],
+    channels: [channel({ owner, ...change })],
   } as unknown as ChannelsSummary
+}
+const settings = (change: Partial<ChannelInfo> = {}, canAdminister = true) =>
+  renderToStaticMarkup(
+    createElement(ChannelSettings, {
+      channel: channel({ owner, ...change }),
+      channels: [channel({ owner, ...change })],
+      canAdminister,
+      onChange: () => {},
+      onRemoved: () => {},
+      onLinkAnother: () => {},
+    }),
+  )
+const setUp = (linkedAs: ChannelInfo | null, kind: ChannelInfo['kind'] = 'telegram') =>
+  renderToStaticMarkup(createElement(ChannelSetup, { kind, channel: linkedAs, onLinked: () => {}, onFinish: () => {} }))
+
+it('has one row for every chat app, with how it stands and one thing to do', () => {
+  linked({ canAsk: [{ id: 'rina', name: 'Rina' }] })
   const html = page()
-  expect(html).toContain('WhatsApp link code')
-  expect(html).not.toContain('Can ask')
-  expect(html).not.toContain('A separate number, linked as a device')
-  expect(html).toContain('A bot you make with @BotFather')
+  for (const name of ['Telegram', 'Discord', 'Slack', 'WhatsApp']) expect(html).toContain(`<strong>${name}</strong>`)
+  expect(html).toContain('Connected as @ramu_bot')
+  expect(html).toContain('You can write to it, and people you allowed: 1.')
+  expect(html).toContain('aria-label="Open: Telegram"')
+  expect(html.match(/Not set up/g)).toHaveLength(3)
+  expect(html).toContain('aria-label="Set up: Slack"')
 })
 
-it('shows who may talk there once an app is linked', () => {
-  state.summary = { canAdminister: true, channels: [channel({})] } as unknown as ChannelsSummary
+it('says a refused token needs signing in, and why another app is not connected', () => {
+  linked({ state: 'error', error: 'Telegram refused the bot token.', needsToken: true })
+  expect(page()).toContain('Needs sign-in. Telegram refused the bot token.')
+  expect(page()).toContain('aria-label="Sign in again: Telegram"')
+  linked({ state: 'error', error: 'Telegram could not be reached.' })
+  expect(page()).toContain('Not connected. Telegram could not be reached.')
+  expect(page()).toContain('aria-label="Try again: Telegram"')
+})
+
+it('offers no set-up on a device that may not change the host’s connections', () => {
+  state.summary = { canAdminister: false, channels: [channel({ owner })] } as unknown as ChannelsSummary
   const html = page()
-  expect(html).toContain('Linked chat apps')
-  expect(html).toContain('Can ask')
+  expect(html).toContain('aria-label="Open: Telegram"')
+  expect(html).not.toContain('Set up')
+  expect(settings({}, false)).not.toContain('Unlink')
+})
+
+it('sets an app up in steps that end in a test message', () => {
+  const start = setUp(null)
+  expect(start).toContain('Paste the token it gives you.')
+  expect(start).not.toContain('Send a test message')
+  const code = setUp(channel({ linkCode: '482913' }))
+  expect(code).toContain('482913')
+  expect(code).not.toContain('Paste the token here')
+  const linkedNow = setUp(channel({ owner }))
+  expect(linkedNow).not.toContain('482913')
+  expect(linkedNow).toContain('Send a test message')
+})
+
+it('shows WhatsApp’s code to scan while its number is not linked', () => {
+  expect(setUp(null, 'whatsapp')).toContain('Use a separate number, never your own.')
+  const html = setUp(channel({ kind: 'whatsapp', account: '', qr: 'code', state: 'connecting' }), 'whatsapp')
+  expect(html).toContain('alt="WhatsApp link code"')
+  expect(html).not.toContain('Send a test message')
+})
+
+it('says who reaches the agent and with what rights, apart from who was not let in', () => {
+  const html = settings({
+    canAsk: [{ id: 'rina', name: 'Rina' }],
+    groups: [{ id: 'g', name: 'Billing' }],
+    ignored: [{ id: 'x', name: 'Stranger', kind: 'sender', count: 3, last: 1 }],
+  })
+  expect(html).toContain('You (Me)')
+  expect(html).toContain('Everything you can do in Ramu.')
+  expect(html).toContain('Answers and read-only work. Anything that would change something asks you first.')
+  expect(html).toContain('Group Billing')
+  expect(html).toContain('Stranger (not allowed)')
+  expect(html).toContain('aria-label="Allow Stranger"')
 })
 
 it('lists the tools a chat app’s threads use and why, with Others can use this too once someone else may ask', () => {
@@ -108,22 +165,14 @@ it('lists the tools a chat app’s threads use and why, with Others can use this
       server('linear', 'Linear', { hostWide: false, projectIds: ['p1'] }),
     ],
   }
-  state.summary = {
-    canAdminister: true,
-    channels: [channel({ kind: 'whatsapp', owner: { id: 'me', name: 'Me' } })],
-  } as unknown as ChannelsSummary
-  const alone = page()
+  const alone = settings({ kind: 'whatsapp' })
   expect(alone).toContain('Home Assistant')
   expect(alone).toContain('Only in WhatsApp')
   expect(alone).toContain('Available everywhere')
   expect(alone).toContain('Use an installed server or skill here too')
   // Nobody but the owner may ask yet, so there is no one to let in.
   expect(alone).not.toContain('Others can use this too')
-  state.summary = {
-    canAdminister: true,
-    channels: [channel({ kind: 'whatsapp', owner: { id: 'me', name: 'Me' }, canAsk: [{ id: 'rina', name: 'Rina' }] })],
-  } as unknown as ChannelsSummary
-  const shared = page()
+  const shared = settings({ kind: 'whatsapp', canAsk: [{ id: 'rina', name: 'Rina' }] })
   expect(shared).toContain('Others can use this too')
   expect(shared).toContain('A server runs only for your own messages unless others can use it.')
 })

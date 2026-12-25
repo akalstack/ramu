@@ -597,8 +597,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
   ],
-  // Chat in Ramu and how long chats keep their history. Linking a chat app is work for the host's keyboard (a token
-  // to paste, a manifest to copy), so the page says where that is instead.
+  // Projects in Ramu; the chat apps themselves are a list of their own on the page (`ChatApps`).
   'chat-apps': [
     {
       rows: [

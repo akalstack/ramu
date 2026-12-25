@@ -171,6 +171,7 @@ function Navigator() {
           <Stack.Screen name="memory" />
           <Stack.Screen name="resources" />
           <Stack.Screen name="problems" />
+          <Stack.Screen name="chat-app" />
           <Stack.Screen name="archived" />
           <Stack.Screen name="project-settings" />
           <Stack.Screen name="report" options={{ presentation: 'modal' }} />
