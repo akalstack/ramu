@@ -153,10 +153,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
   const eventId = (index: number) => `event-${seqs?.[index] ?? index}`
-  // Where the turn whose memory line comes next began: after the last end of a turn.
+  // Where the work whose notes come next began: after the last end of a turn.
   let turnFrom = 0
-  /** The line under a turn's work naming the notes it used and saved, as on the desktop; nothing when there are none. */
-  const memoryLine = (end: number, id: string): TranscriptItem[] => {
+  /** The notes the work up to `end` used and saved; nothing when there are none. `withMemoryRows` makes the turn's one row of them. */
+  const memoryItem = (end: number, id: string): TranscriptItem[] => {
     const turn = events.slice(turnFrom, end).filter((event) => !event.agentId)
     turnFrom = end + 1
     const memory = turnMemory(turn, (toolUseId) => {
@@ -643,7 +643,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(carried.has(e) ? { carried: true as const } : {}),
         ...(carriedOn.has(e) ? { continues: true as const } : {}),
       })
-      items.push(...memoryLine(index, id))
+      items.push(...memoryItem(index, id))
     } else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state)) {
       items.push({
         kind: 'end',
@@ -652,7 +652,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         interrupted: e.state === 'stopped',
         ...(e.state === 'failed' ? { failed: true } : {}),
       })
-      items.push(...memoryLine(index, id))
+      items.push(...memoryItem(index, id))
     }
     // Keep exact event positions even for requests whose IDs are provider-owned.
     for (let i = before; i < items.length; i++) {

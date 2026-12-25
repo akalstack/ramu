@@ -255,8 +255,8 @@ import { isDocumentKind, mediaKind } from '@ramu/shared/mediaFile'
 import AttachmentMedia from './AttachmentMedia'
 import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
-import { MemoryTurnLine } from './MemoryTurnLine'
-import { LearningTurnLine } from './LearningReviews'
+import { TurnMemoryRow } from './TurnMemoryRow'
+import { LearningSuggestion } from './LearningReviews'
 import { SplitCard } from './SplitCard'
 import { RoutineCard } from './RoutineCard'
 import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
@@ -1238,9 +1238,9 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         <NoteRow item={item} chat={chat} />
       )
     case 'learning':
-      return <LearningTurnLine item={item} computerId={chat.computerId} />
+      return <LearningSuggestion item={item} computerId={chat.computerId} />
     case 'memory':
-      return <MemoryTurnLine item={item} computerId={chat.computerId} />
+      return <TurnMemoryRow item={item} computerId={chat.computerId} />
     case 'end':
       return null
   }

@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
-import { savedLine, turnMemory, usedLine, type MemoryNoteRef, type SavedMemoryNote } from '@ramu/shared/chat/memoryUse'
+import { learnedInTurn, memoryItemKind, memoryRow, type MemoryRowItem } from '@ramu/shared/chat/memoryRow'
+import { NO_MEMORY, turnMemory } from '@ramu/shared/chat/memoryUse'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
-import type { AgentEvent, Memory } from '@ramu/shared/types'
+import { learningLine, reviewsForTurn, suggestionText, undoneText } from '@ramu/shared/learningReviews'
+import type { AgentEvent, LearningJob, Memory } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Brain } from '@/icons'
+import { Brain, Sparkles } from '@/icons'
 import { notifyError } from '../chat/Notifications'
+import { TranscriptRow } from '../chat/TranscriptRow'
 import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { invokerFor, invokeUncachedOn } from '../ipc'
 import { t, useLanguage } from '../i18n'
@@ -15,239 +17,318 @@ import { errorText } from '../lib/errors'
 import { openMemoryNote } from '../settings/memoryFocus'
 import { useHost } from '../workspace/HostProvider'
 import { onHostEvent } from '../workspace/workspace'
+import { useLearningSnapshot } from './learningQueries'
+import { LearningReviewActions } from './LearningReviewActions'
 
 type ToolResult = Extract<AgentEvent, { kind: 'tool-result' }>
 
-const memoryKey = (host: string) => ipcQueryKeyOn(host, 'memory.get')
+const notesKey = (host: string) => ipcQueryKeyOn(host, 'memory.get')
 
-/** The host's notes, read once for every chip on screen and again when memory changes there. */
+/** The host's notes, read once for every row on screen and again when memory changes there. */
 function useMemoryNotes(host: string, enabled: boolean): Memory[] | undefined {
   useEffect(() => {
     if (!enabled) return
     return onHostEvent(host, 'memory:changed', () => {
-      void queryClient.invalidateQueries({ queryKey: memoryKey(host) }, { cancelRefetch: false })
+      void queryClient.invalidateQueries({ queryKey: notesKey(host) }, { cancelRefetch: false })
     })
   }, [host, enabled])
   return useQuery({
-    queryKey: memoryKey(host),
+    queryKey: notesKey(host),
     queryFn: () => invokeUncachedOn(host, 'memory.get'),
     enabled,
   }).data?.memories
 }
 
-/**
- * The quiet lines at the end of a turn's work naming the person's notes it used and saved: one line each, a count when
- * there are several. Each opens the notes, to read one in Memory, mark it not relevant, or undo a save. The lines are
- * drawn from the turn's own events, so they are there with the turn's end; a title looked up later fills in place.
- */
-export function TurnMemory({
-  user,
-  items,
-  results,
-  readOnly,
-}: {
+/** The work whose notes the row names: its events, and the message that started it. */
+interface MemoryWork {
   /** The message that started the turn, which a "Not relevant" mark is made for. */
   user: ChatBlock | null
   items: readonly ChatBlock[]
   results: ReadonlyMap<string, ToolResult>
+}
+
+/**
+ * What a turn did with the person's memory, as one row where its work ended: the notes it saved and used and what was
+ * learned from it, each on a line of its own once opened. What waits for the person's approval is a card of its own
+ * under it. Drawn from the turn's own events, so it is there with the turn's end; a title looked up later fills in place.
+ */
+export function TurnMemory({
+  sessionId,
+  sequences,
+  here,
+  work,
+  memoryKey,
+  readOnly = false,
+}: {
+  sessionId: string
+  /** The numbers of the turn's events. */
+  sequences: readonly number[]
+  /** Whether what was learned at an event shows at this place in the turn. */
+  here: (seq: number) => boolean
+  /** Left out where only what was learned shows: above a steered message, and while the turn is still at work. */
+  work?: MemoryWork
+  /** Names the row in the conversation, so it stays open or closed as it was left. */
+  memoryKey: string
   readOnly?: boolean
 }) {
   useLanguage()
   const { id: host } = useHost()
+  // Kept here rather than on each line, so closing the row does not forget them.
+  const [done, setDone] = useState<ReadonlySet<string>>(new Set())
+  const [kept, setKept] = useState<ReadonlyMap<string, number>>(new Map())
+  const [said, setSaid] = useState('')
+  const user = work?.user
+  const items = work?.items
+  const results = work?.results
   const { memory, request } = useMemo(() => {
-    const events = items.flatMap<AgentEvent>((block) =>
-      block.kind === 'tools' ? block.tools : block.event.agentId ? [] : [block.event],
-    )
+    const events = (items ?? []).flatMap<AgentEvent>((block) => (block.kind === 'tools' ? block.tools : [block.event]))
     const opening = user?.kind === 'event' ? user.event : undefined
     return {
-      memory: turnMemory(
-        events.filter((event) => !event.agentId),
-        (id) => {
-          const result = results.get(id)
-          return result && !result.running ? { text: result.summary, failed: result.isError } : undefined
-        },
-      ),
+      memory: events.length
+        ? turnMemory(
+            events.filter((event) => !event.agentId),
+            (id) => {
+              const result = results?.get(id)
+              return result && !result.running ? { text: result.summary, failed: result.isError } : undefined
+            },
+          )
+        : NO_MEMORY,
       request: opening?.kind === 'user' ? visibleMessage(opening.text) : '',
     }
   }, [user, items, results])
-  const shown = memory.used.length > 0 || memory.saved.length > 0
-  const notes = useMemoryNotes(host, shown)
-  if (!shown) return null
-  const note = (id: string) => notes?.find((m) => m.id === id)
-  const used = memory.used.map((ref) => ({ ...ref, title: ref.title ?? note(ref.id)?.title }))
+  const jobs = useLearningSnapshot(host, true)?.jobs
+  const { learned, waiting } = learnedInTurn(
+    jobs ? reviewsForTurn(jobs, sessionId, sequences).filter((job) => here(job.seq)) : [],
+  )
+  const notes = useMemoryNotes(host, memory.used.length > 0 || memory.saved.length > 0)
+  const row = memoryRow({ memory, learned, notes, done }, t)
+  if (!row && !waiting.length && !said) return null
+  const finish = (id: string, result: string) => {
+    setDone((before) => new Set(before).add(id))
+    setSaid(result)
+  }
   return (
     <>
-      {used.length > 0 && (
-        <MemoryLine label={usedLine(used, t)}>
-          {used.map((ref) => (
-            <UsedNote key={ref.id} host={host} note={ref} memory={note(ref.id)} request={request} readOnly={readOnly} />
-          ))}
-        </MemoryLine>
+      {row && (
+        <TranscriptRow
+          label={t('Memory')}
+          icon={<Brain />}
+          title={row.title}
+          note={row.note}
+          holds={row.items.map((item) => item.title)}
+          memoryKey={memoryKey}
+          data-turn-memory=""
+        >
+          <ul className="m-0 flex w-full list-none flex-col p-0">
+            {row.items.map((item) => (
+              <MemoryItem
+                key={`${item.kind}:${item.id}`}
+                host={host}
+                item={item}
+                request={request}
+                kept={kept.get(item.id) ?? 0}
+                readOnly={readOnly}
+                onDone={(result) => finish(item.id, result)}
+                onUndone={(count) => {
+                  setKept((before) => new Map(before).set(item.id, count))
+                  setSaid(undoneText(count, t))
+                }}
+              />
+            ))}
+          </ul>
+        </TranscriptRow>
       )}
-      {memory.saved.length > 0 && (
-        <MemoryLine label={savedLine(memory.saved, t)}>
-          {memory.saved.map((saved) => (
-            <SavedNote key={saved.id} host={host} note={saved} memory={note(saved.id)} readOnly={readOnly} />
-          ))}
-        </MemoryLine>
-      )}
+      {waiting.map((job) => (
+        <Suggestion key={job.id} host={host} job={job} readOnly={readOnly} onDone={setSaid} />
+      ))}
+      {/* Out of the flow, so it takes no room in the turn. There before anything is done, or its first words go unread. */}
+      <span role="status" className="sr-only">
+        {said}
+      </span>
     </>
   )
 }
 
-/** One line, one height whatever it says: the words are cut to the line rather than wrapping when a title fills in. */
-function MemoryLine({ label, children }: { label: string; children: React.ReactNode }) {
+/** Something learned that is saved only once the person applies it, on the card of what waits for them. */
+function Suggestion({
+  host,
+  job,
+  readOnly,
+  onDone,
+}: {
+  host: string
+  job: LearningJob
+  readOnly: boolean
+  onDone: (result: string) => void
+}) {
+  const line = learningLine(job)
+  if (!line) return null
+  const words = suggestionText(line, t)
+  const title = job.inUse ? t('Skill fixed while in use: {0}', { 0: words }) : words
   return (
-    <div role="group" aria-label={t('Memory')} className="turn-memory flex h-6 min-w-0 items-center">
-      <Popover>
-        <PopoverTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="xs"
-              className="min-w-0 max-w-full gap-1.5 px-1 -ml-1 font-normal text-caption text-muted-foreground hover:text-foreground"
-            />
-          }
-        >
-          <Brain size={12} className="flex-none" aria-hidden />
-          <span className="min-w-0 truncate">{label}</span>
-        </PopoverTrigger>
-        <PopoverContent align="start" sideOffset={6} className="w-[min(420px,calc(100vw-16px))] gap-0 p-1">
-          <ul className="m-0 flex list-none flex-col p-0">{children}</ul>
-        </PopoverContent>
-      </Popover>
-    </div>
+    <TranscriptRow
+      label={title}
+      icon={<Sparkles />}
+      title={title}
+      asks={!readOnly}
+      ongoing={!readOnly}
+      actions={
+        <LearningReviewActions
+          host={host}
+          job={job}
+          line={line}
+          readOnly={readOnly}
+          onDone={(action) => onDone(action === 'apply' ? t('Applied') : t('Dismissed'))}
+        />
+      }
+    />
   )
 }
 
-/** A note in the popover: its title opens it in Memory, its text is a short excerpt, and one action sits beside it. */
-function NoteRow({
+/** One line of the opened row: what happened, to what, and its own action, whose result takes the action's place. */
+function MemoryItem({
   host,
-  id,
-  title,
-  memory,
-  status,
-  action,
+  item,
+  request,
+  kept,
+  readOnly,
+  onDone,
+  onUndone,
 }: {
   host: string
-  id: string
-  title: string
-  memory: Memory | undefined
-  /** What was done to it from here, said where its action was, so the row keeps its size. */
-  status: string | null
-  action: React.ReactNode
+  item: MemoryRowItem
+  request: string
+  /** How many items Undo left alone because they changed since. */
+  kept: number
+  readOnly: boolean
+  onDone: (result: string) => void
+  onUndone: (kept: number) => void
 }) {
+  // The button pressed by keyboard is gone once it is done, so the focus moves to what it did.
+  const line = useRef<HTMLLIElement>(null)
+  const result = useRef<HTMLSpanElement>(null)
+  const [acted, setActed] = useState(false)
+  useEffect(() => {
+    if (
+      acted &&
+      item.done &&
+      (document.activeElement === document.body || line.current?.contains(document.activeElement))
+    )
+      result.current?.focus({ preventScroll: true })
+  }, [acted, item.done])
+  const status =
+    item.kind === 'used'
+      ? t('Marked not relevant')
+      : item.kind === 'learned' && kept
+        ? t('Undone, {0} kept', { 0: kept })
+        : t('Undone')
+  const outcome = item.done && (
+    <span
+      ref={result}
+      tabIndex={-1}
+      className="flex-none px-2 text-caption text-muted-foreground outline-none"
+      title={kept ? undoneText(kept, t) : undefined}
+    >
+      {status}
+    </span>
+  )
   return (
-    <li className="flex min-w-0 items-start gap-2 rounded-(--radius-s) px-2 py-1.5">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Button
-          variant="link"
-          size="xs"
-          className="h-auto min-w-0 justify-start p-0 text-left text-control text-foreground"
-          onClick={() => openMemoryNote(host, id)}
-        >
-          <span className="min-w-0 truncate">{title}</span>
-        </Button>
-        {memory && <span className="line-clamp-2 text-caption text-muted-foreground">{memory.content}</span>}
-      </div>
-      <div className="flex h-6 flex-none items-center">
-        {status ? <span className="text-caption text-muted-foreground">{status}</span> : action}
-      </div>
+    <li ref={line} className="flex min-h-7 min-w-0 items-center gap-2">
+      <span className="w-15 flex-none text-caption text-(--text-3)">{memoryItemKind(item, t)}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        {item.kind === 'learned' ? (
+          <span className="min-w-0 truncate" title={item.title}>
+            {item.title}
+          </span>
+        ) : (
+          <Button
+            variant="link"
+            size="xs"
+            className="min-w-0 justify-start p-0 text-control font-normal text-foreground"
+            title={item.title}
+            onClick={() => openMemoryNote(host, item.id)}
+          >
+            <span className="min-w-0 truncate">{item.title}</span>
+          </Button>
+        )}
+        {item.kind === 'learned' && item.job.inUse && (
+          <span className="flex-none text-caption text-(--text-3)">{t('Fixed while in use')}</span>
+        )}
+      </span>
+      {item.kind === 'learned' ? (
+        <span className="flex flex-none items-center gap-1">
+          <LearningReviewActions
+            host={host}
+            job={item.job}
+            line={learningLine(item.job)!}
+            about={item.title}
+            readOnly={readOnly}
+            onDone={(_, count) => {
+              setActed(true)
+              onUndone(count)
+            }}
+          />
+          {outcome}
+        </span>
+      ) : (
+        outcome || (
+          <NoteAction
+            host={host}
+            item={item}
+            request={request}
+            readOnly={readOnly}
+            onDone={() => {
+              setActed(true)
+              onDone(status)
+            }}
+          />
+        )
+      )}
     </li>
   )
 }
 
-function useAction(host: string) {
-  const [busy, setBusy] = useState(false)
-  const run = (work: (invoke: ReturnType<typeof invokerFor>) => Promise<unknown>, done: () => void) => {
-    setBusy(true)
-    void work(invokerFor(host))
-      .then(done, (error) => notifyError(errorText(error), 'Memory'))
-      .finally(() => setBusy(false))
-  }
-  return { busy, run }
-}
-
-function UsedNote({
+/** Undo for a note the turn saved, Not relevant for one it used. */
+function NoteAction({
   host,
-  note,
-  memory,
+  item,
   request,
   readOnly,
+  onDone,
 }: {
   host: string
-  note: MemoryNoteRef
-  memory: Memory | undefined
+  item: Exclude<MemoryRowItem, { kind: 'learned' }>
   request: string
-  readOnly?: boolean
+  readOnly: boolean
+  onDone: () => void
 }) {
-  const [marked, setMarked] = useState(false)
-  const { busy, run } = useAction(host)
+  const [busy, setBusy] = useState(false)
+  const used = item.kind === 'used'
+  const label = used ? t('Not relevant') : t('Undo')
+  const press = () => {
+    const invoke = invokerFor(host)
+    setBusy(true)
+    void (used ? invoke('memory.notRelevant', item.id, request) : invoke('memory.undoChange', item.id))
+      .then(onDone, (error) => notifyError(errorText(error), 'Memory'))
+      .finally(() => setBusy(false))
+  }
   return (
-    <NoteRow
-      host={host}
-      id={note.id}
-      title={note.title ?? t('A note no longer in memory')}
-      memory={memory}
-      status={marked ? t('Marked not relevant') : null}
-      action={
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={readOnly || busy || !request}
-          title={t('Rank this note lower for requests like this one')}
-          onClick={() =>
-            run(
-              (invoke) => invoke('memory.notRelevant', note.id, request),
-              () => setMarked(true),
-            )
-          }
-        >
-          {t('Not relevant')}
-        </Button>
+    <Button
+      size="xs"
+      variant="ghost"
+      className="flex-none"
+      disabled={readOnly || busy || (used && !request)}
+      aria-label={t('{0}: {1}', { 0: label, 1: item.title })}
+      title={
+        used
+          ? t('Rank this note lower for requests like this one')
+          : item.change === 'added'
+            ? t('Archive this new note')
+            : t('Put back the text it had before')
       }
-    />
-  )
-}
-
-function SavedNote({
-  host,
-  note,
-  memory,
-  readOnly,
-}: {
-  host: string
-  note: SavedMemoryNote
-  memory: Memory | undefined
-  readOnly?: boolean
-}) {
-  const [undone, setUndone] = useState(false)
-  const { busy, run } = useAction(host)
-  // A note this turn added and the person has since archived is undone too, whichever device they did it from.
-  const gone = undone || (note.change === 'added' && memory?.status === 'archived')
-  return (
-    <NoteRow
-      host={host}
-      id={note.id}
-      title={memory?.title ?? note.title}
-      memory={memory}
-      status={gone ? t('Undone') : null}
-      action={
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={readOnly || busy}
-          title={note.change === 'added' ? t('Archive this new note') : t('Put back the text it had before')}
-          onClick={() =>
-            run(
-              (invoke) => invoke('memory.undoChange', note.id),
-              () => setUndone(true),
-            )
-          }
-        >
-          {t('Undo')}
-        </Button>
-      }
-    />
+      onClick={press}
+    >
+      {label}
+    </Button>
   )
 }

@@ -23,13 +23,16 @@ vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => nu
 vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
-vi.mock('../src/Changes', () => ({ TurnChanges: () => null }))
+vi.mock('../src/Changes', () => ({ TurnChanges: () => createElement('p', {}, 'Edited files') }))
 vi.mock('../src/views/agent/components/AgentGroup', () => ({ AgentGroup: () => null }))
 vi.mock('../src/views/agent/components/AgentTaskRow', () => ({ AgentTaskRow: () => null }))
 vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: () => null }))
-vi.mock('../src/learning/TurnMemory', () => ({ TurnMemory: () => null }))
+vi.mock('../src/ipc', () => ({ invokerFor: () => async () => {}, invokeUncachedOn: async () => ({}) }))
+vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: () => [], queryClient: {} }))
+vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: () => {} }))
 vi.mock('../src/learning/LearningReviewActions', () => ({ LearningReviewActions: () => null }))
-vi.mock('../src/learning/learningText', () => ({ learningLineText: () => 'Learned', undoKeptText: () => '' }))
+vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQuery: () => ({}) }))
 const jobs = vi.hoisted(() => ({ current: [] as object[] }))
 vi.mock('../src/learning/learningQueries', () => ({ useLearningSnapshot: () => ({ jobs: jobs.current }) }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
@@ -49,7 +52,7 @@ const learned = (id: string, seq: number) => ({
   proposal: null,
   changes: { memories: [{ id: 'm', title: 'Note', action: 'added', updatedAt: 1 }], skills: [] },
 })
-const render = (events: AgentEvent[], ended = true) => {
+const render = (events: AgentEvent[], ended = true, reviews?: object[]) => {
   const [user, ...items] = events.map(block)
   const turn: Turn = { key: 0, user: user!, items, ended }
   const ctx = {
@@ -57,7 +60,9 @@ const render = (events: AgentEvent[], ended = true) => {
     cwd: '/project',
     taskId: 'task',
     blocks: [user!, ...items],
-    results: new Map(),
+    results: new Map(
+      events.flatMap((event) => (event.kind === 'tool-result' ? [[event.toolUseId, event] as const] : [])),
+    ),
     outcomes: new Map(),
     questionStates: new Map(),
     askedQuestions: new Map(),
@@ -77,11 +82,12 @@ const render = (events: AgentEvent[], ended = true) => {
       ctx,
       dateSeparator: undefined,
       dateNow: Date.now(),
-      reviews: undefined,
+      reviews: reviews as never,
       completedGoals: undefined,
     }),
   )
 }
+const rows = (html: string) => html.match(/data-turn-memory/g)?.length ?? 0
 const result = { kind: 'result', isError: false, text: '', costUsd: null } as unknown as AgentEvent
 const steered: AgentEvent[] = [
   { kind: 'user', text: 'First' },
@@ -95,7 +101,7 @@ it('keeps what was learned above a message steered in after it, while that one i
   jobs.current = [learned('a', 3)]
   for (const ended of [false, true]) {
     const html = render(steered, ended)
-    expect(html.match(/Learned/g)).toHaveLength(1)
+    expect(rows(html)).toBe(1)
     expect(html.indexOf('Learned')).toBeLessThan(html.indexOf('Second'))
   }
 })
@@ -112,4 +118,36 @@ it('leaves no gap for a message only the agent reads', () => {
   ])
   const wrapper = /<div class="([^"]*)" data-block-index="0"[^>]*><\/div>/.exec(html)
   expect(wrapper?.[1]).toContain('empty:hidden')
+})
+
+const saving = [
+  { kind: 'user', text: 'First' },
+  { kind: 'tool-use', toolUseId: 'a', name: 'mcp__ramu__memory_save', summary: '', input: '{"title":"Use pnpm"}' },
+  {
+    kind: 'tool-result',
+    toolUseId: 'a',
+    isError: false,
+    summary: '{"action":"added","memory":{"id":"n","title":"Use pnpm"}}',
+  },
+  { kind: 'text', text: 'Answer' },
+  result,
+] as unknown as AgentEvent[]
+
+it('ends a turn in one memory row, a skill fixed part-way through included, above its changes', () => {
+  const fix = {
+    ...learned('fix', 2),
+    inUse: true,
+    changes: { memories: [], skills: [{ id: 'k', name: 'Release', before: 1, after: 2 }] },
+  }
+  jobs.current = [fix, learned('review', 5)]
+  const html = render(saving, true, [{ id: 'r', endSeq: 5 }])
+  expect(rows(html)).toBe(1)
+  expect(html).toContain('Saved 1 note · Learned {0}')
+  expect(html.indexOf('Answer')).toBeLessThan(html.indexOf('data-turn-memory'))
+  expect(html.indexOf('data-turn-memory')).toBeLessThan(html.indexOf('Edited files'))
+})
+
+it('waits for the turn to end before it says what the turn saved', () => {
+  jobs.current = [learned('review', 5)]
+  expect(rows(render(saving, false))).toBe(0)
 })

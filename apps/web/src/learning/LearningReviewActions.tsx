@@ -18,17 +18,18 @@ export function LearningReviewActions({
   job,
   line,
   readOnly = false,
-  className,
-  onUndone,
+  about,
+  onDone,
 }: {
   host: string
   job: LearningJob
   line: LearningLine
   /** A viewer device or a read-only transcript: the details stay readable, nothing changes. */
   readOnly?: boolean
-  className?: string
-  /** How many saved items Undo left alone because they changed since. */
-  onUndone?: (kept: number) => void
+  /** Names what the buttons act on, for assistive tech, where several reviews stand together. */
+  about?: string
+  /** What was done, with how many saved items Undo left alone because they changed since. */
+  onDone?: (action: 'apply' | 'dismiss' | 'undo', kept: number) => void
 }) {
   useLanguage()
   const [busy, setBusy] = useState(false)
@@ -47,14 +48,60 @@ export function LearningReviewActions({
   const undoable = line.state === 'saved'
   const disabled = readOnly || busy
   const scripts = waiting && writesScripts(job.proposal)
-  const apply = () => run(() => invoke('learning.apply', job.id))
+  const named = (label: string) => (about ? t('{0}: {1}', { 0: label, 1: about }) : undefined)
+  const apply = () =>
+    run(async () => {
+      await invoke('learning.apply', job.id)
+      onDone?.('apply', 0)
+    })
   return (
     <>
+      <Button
+        size="xs"
+        variant="ghost"
+        aria-label={named(t('Details'))}
+        aria-haspopup="dialog"
+        onClick={() => setDetails(true)}
+      >
+        {t('Details')}
+      </Button>
+      {undoable && (
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-label={named(t('Undo'))}
+          disabled={disabled}
+          onClick={() =>
+            run(async () => {
+              const { kept } = await invoke('learning.undo', job.id)
+              onDone?.('undo', kept)
+            })
+          }
+        >
+          {t('Undo')}
+        </Button>
+      )}
+      {waiting && (
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-label={named(t('Dismiss'))}
+          disabled={disabled}
+          onClick={() =>
+            run(async () => {
+              await invoke('learning.dismiss', job.id)
+              onDone?.('dismiss', 0)
+            })
+          }
+        >
+          {t('Dismiss')}
+        </Button>
+      )}
       {waiting && (
         <Button
           size="xs"
           variant="secondary"
-          className={className}
+          aria-label={named(scripts ? t('Read script, then apply') : t('Apply'))}
           disabled={disabled}
           aria-haspopup={scripts ? 'dialog' : undefined}
           onClick={scripts ? () => setDetails(true) : apply}
@@ -62,36 +109,6 @@ export function LearningReviewActions({
           {scripts ? t('Read script, then apply') : t('Apply')}
         </Button>
       )}
-      {waiting && (
-        <Button
-          size="xs"
-          variant="ghost"
-          className={className}
-          disabled={disabled}
-          onClick={() => run(() => invoke('learning.dismiss', job.id))}
-        >
-          {t('Dismiss')}
-        </Button>
-      )}
-      {undoable && (
-        <Button
-          size="xs"
-          variant="ghost"
-          className={className}
-          disabled={disabled}
-          onClick={() =>
-            run(async () => {
-              const { kept } = await invoke('learning.undo', job.id)
-              onUndone?.(kept)
-            })
-          }
-        >
-          {t('Undo')}
-        </Button>
-      )}
-      <Button size="xs" variant="ghost" className={className} aria-haspopup="dialog" onClick={() => setDetails(true)}>
-        {t('Details')}
-      </Button>
       {details && (
         <LearningDetailsDialog
           host={host}

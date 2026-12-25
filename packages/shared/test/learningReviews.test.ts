@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { translate, type TranslationValues } from '../src/i18n'
 import type { LearningJob } from '../src/types'
-import { learningLine, readLearningProposal, reviewsForTurn, waitingReviews } from '../src/learningReviews'
+import {
+  learningCounts,
+  learningLine,
+  readLearningProposal,
+  reviewsForTurn,
+  suggestionText,
+  undoneText,
+  waitingReviews,
+} from '../src/learningReviews'
 
 const job = (over: Partial<LearningJob>): LearningJob => ({
   id: 'j',
@@ -104,4 +113,22 @@ it('keeps the review of each result a carried-on turn ended on, and none whose e
   ]
   expect(reviewsForTurn(jobs, 's', [5, 9, 14, 20]).map((entry) => entry.id)).toEqual(['first', 'second'])
   expect(reviewsForTurn(jobs, 's', [])).toEqual([])
+})
+
+describe('the words of a review', () => {
+  const say = (text: string, values?: TranslationValues) => translate('en', text, values)
+  it('counts only what it touches, one and many apart', () => {
+    expect(learningCounts({ notes: 2, newSkills: 1, updatedSkills: 0 }, say)).toBe('2 notes, 1 new skill')
+    expect(learningCounts({ notes: 1, newSkills: 0, updatedSkills: 3 }, say)).toBe('1 note, 3 updated skills')
+  })
+  it('says what a waiting one would save', () => {
+    expect(suggestionText(learningLine(job({ proposal }))!, say)).toBe(
+      'Ramu can save 2 notes, 1 new skill, 1 updated skill',
+    )
+  })
+  it('says how many items Undo left because they changed since', () => {
+    expect(undoneText(0, say)).toBe('Undone')
+    expect(undoneText(1, say)).toBe('Undone. 1 item changed since, so it was kept.')
+    expect(undoneText(2, say)).toBe('Undone. 2 items changed since, so they were kept.')
+  })
 })

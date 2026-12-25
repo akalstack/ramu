@@ -12,7 +12,14 @@ Every new thread starts with your own preferences and corrections, and any note 
 
 ### What a turn used and saved
 
-When a turn's work is done, a quiet line at its end names the notes it relied on, on the desktop and the phone: **Used your note: …**, or **Used 2 of your notes** when there are several. A note counts only when the agent read it and then went on working, or cited it in its reply when following a note it was given; Ramu removes the citation from the reply. A turn that saved or rewrote a note says **Saved to memory: …** the same way. Open the line to see each note: its title opens it in Memory, **Not relevant** ranks it lower for requests like this one (it stays as it is for other work), and **Undo** archives a note the turn added or puts back the text a note had before the turn rewrote it. Undo leaves a note alone if it changed again since.
+When a turn's work is done, one row at its end says what it did with your memory, on the desktop and the phone: **Saved 2 notes · Learned 1 new skill**, with **Used 1 note** beside it. A single note or skill is named instead of counted, and a turn that only used notes says so: **Used your note: …**. A note counts as used only when the agent read it and then went on working, or cited it in its reply when following a note it was given; Ramu removes the citation from the reply.
+
+Open the row to see each item on a line of its own:
+
+- **Saved** and **Used** notes open in Memory when you choose their title.
+- **Undo** on a saved note archives it, or puts back the text it had before the turn rewrote it. It leaves the note alone if it changed again since.
+- **Not relevant** on a used note ranks it lower for requests like this one. The note stays as it is for other work.
+- **Learned** items have **Details** and **Undo** (see [Learning](#learning)).
 
 **Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one project to all projects. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory and learning**) runs it and any waiting learning reviews at once.
 
@@ -49,16 +56,16 @@ To bring over skills, use **Customize → Skills → Add → From Hermes or Open
 - **Memories** come from what you said in the thread, not from the agent's own opinions. A preference you state about how agents should work is saved for all projects; anything else stays with the project. The review updates or splits an existing note rather than adding a near-duplicate, and never changes a note you wrote.
 - **Skills** are only for a procedure of several steps that worked in the thread and will recur, such as a release or a test setup. A one-off fix or a single fact is saved as a memory, and a change to a task an existing skill covers updates that skill.
 
-A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. The line stays under that turn as the conversation goes on. Undo takes back exactly what that review saved and leaves alone anything changed since.
+The [memory row](#what-a-turn-used-and-saved) of the turn it learned from says what it saved, such as **Learned 2 notes, 1 updated skill**. Open the row for **Details** and **Undo**. The row stays under that turn as the conversation goes on. Undo takes back everything that review saved and leaves alone anything changed since, saying how many items it kept.
 
-- **Save automatically** saves notes, new skills and changes to existing skills at once, and the line offers **Undo**. A review proposes at most one new skill.
-- **Ask me first** saves nothing until you choose **Apply** or **Dismiss** on the line.
+- **Save automatically** saves notes, new skills and changes to existing skills at once, with **Undo** in the memory row. A review proposes at most one new skill.
+- **Ask me first** saves nothing by itself. A card under the turn, such as **Ramu can save 1 new skill**, waits for **Apply** or **Dismiss**. Once applied, it joins the memory row.
 
 A review knows which of Ramu's skills the thread followed and fixes a step that turned out wrong there.
 
 ### Skills improve while in use
 
-An agent that follows a skill Ramu learned and finds one of its steps wrong, outdated or missing fixes it once the step works, without waiting for the end of the task. The fix is saved as **Automatic learning** is set: at once, with a line "Skill fixed while in use" under the turn offering **Undo**, or waiting for **Apply** in **Ask me first**. It never changes a skill you wrote, an installed skill or a pinned one, and it isn't used while learning is **Off**. A thread makes at most three such fixes and all threads at most ten a day; one fix per skill waits for you at a time.
+An agent that follows a skill Ramu learned and finds one of its steps wrong, outdated or missing fixes it once the step works, without waiting for the end of the task. The fix is saved as **Automatic learning** is set: at once, marked **Fixed while in use** in the turn's memory row with **Undo**, or on a card that waits for **Apply** in **Ask me first**. It never changes a skill you wrote, an installed skill or a pinned one, and it isn't used while learning is **Off**. A thread makes at most three such fixes and all threads at most ten a day; one fix per skill waits for you at a time.
 
 Each thread that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
 

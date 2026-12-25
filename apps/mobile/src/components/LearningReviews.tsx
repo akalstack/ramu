@@ -1,13 +1,12 @@
-import { useState } from 'react'
-import { View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { AccessibilityInfo, View } from 'react-native'
 import { Sparkles } from '../icons'
 import type { LearningJob } from '@ramu/shared/types'
-import { readLearningProposal, writesScripts } from '@ramu/shared/learningReviews'
+import { readLearningProposal, suggestionText, undoneText, writesScripts } from '@ramu/shared/learningReviews'
 import { codeFence } from '@ramu/shared/review/lineDiff'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import { learningLineText, undoneText } from '../runtime/learningLines'
 import type { TranscriptItem } from '../runtime/types'
 import { useSay } from '../i18n'
 import { showError, showToast } from '../runtime/toast'
@@ -27,27 +26,24 @@ function useLearningActions(computerId: string) {
   const [busy, setBusy] = useState(false)
   const viewer = store.computers.find((computer) => computer.id === computerId)?.access === 'viewer'
   const disabled = busy || viewer || !store.isOnline(computerId)
-  const act = (action: Action, jobId: string) => {
+  const act = (action: Action, jobId: string, done?: (kept: number) => void) => {
     if (disabled) return
     tap()
     setBusy(true)
     void auto
       .actLearning(computerId, action, jobId)
-      .then((kept) => (action === 'undo' ? showToast(undoneText(kept, say)) : undefined))
+      .then((kept) => {
+        done?.(kept)
+        AccessibilityInfo.announceForAccessibility(
+          action === 'undo' ? undoneText(kept, say) : action === 'apply' ? say('Applied') : say('Dismissed'),
+        )
+        // The row only has room to say how many were kept.
+        if (kept) showToast(undoneText(kept, say))
+      })
       .catch(showError)
       .finally(() => setBusy(false))
   }
-  const button = (action: Action, jobId: string) => (
-    <Button
-      key={action}
-      kind={action === 'apply' ? 'secondary' : 'ghost'}
-      size="sm"
-      title={action === 'apply' ? say('Apply') : action === 'dismiss' ? say('Dismiss') : say('Undo')}
-      disabled={disabled}
-      onPress={() => act(action, jobId)}
-    />
-  )
-  return { button, apply: disabled ? undefined : (jobId: string) => act('apply', jobId) }
+  return { act, disabled, viewer }
 }
 
 /** One note or skill: what it is and its name, its text as the model wrote it, and why. */
@@ -72,10 +68,13 @@ function LearnedItem({ label, name, text, reason }: { label: string; name: strin
 function LearningDetails({
   computerId,
   jobId,
+  about,
   apply,
 }: {
   computerId: string
   jobId: string
+  /** Names the review for a screen reader, where several stand together. */
+  about?: string
   /** Offered when the review writes a script, so it is applied from where the script is read. */
   apply?: () => void
 }) {
@@ -95,6 +94,7 @@ function LearningDetails({
         kind={apply ? 'secondary' : 'ghost'}
         size="sm"
         title={apply ? say('Read script, then apply') : say('Details')}
+        accessibilityLabel={about ? say('{0}: {1}', { 0: say('Details'), 1: about }) : undefined}
         onPress={() => {
           tap()
           setOpen(true)
@@ -246,8 +246,42 @@ export function LearningReviewActions({
   )
 }
 
-/** The quiet line under a turn a review learned from: what it saved or would save, and what can be done about it. */
-export function LearningTurnLine({
+/** What can be done about a review that saved something: read its details and take it back. */
+export function LearnedActions({
+  computerId,
+  job,
+  title,
+  undone,
+  onUndone,
+}: {
+  computerId: string
+  job: LearningJob
+  title: string
+  /** What Undo did, in the button's place. */
+  undone: ReactNode
+  onUndone: (kept: number) => void
+}) {
+  const say = useSay()
+  const { act, disabled } = useLearningActions(computerId)
+  return (
+    <>
+      <LearningDetails computerId={computerId} jobId={job.id} about={title} />
+      {undone || (
+        <Button
+          kind="ghost"
+          size="sm"
+          title={say('Undo')}
+          accessibilityLabel={say('{0}: {1}', { 0: say('Undo'), 1: title })}
+          disabled={disabled}
+          onPress={() => act('undo', job.id, onUndone)}
+        />
+      )}
+    </>
+  )
+}
+
+/** What a review would save, on the card of what waits for the person until they apply or dismiss it. */
+export function LearningSuggestion({
   item,
   computerId,
 }: {
@@ -256,28 +290,45 @@ export function LearningTurnLine({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const { button, apply } = useLearningActions(computerId)
+  const { act, disabled, viewer } = useLearningActions(computerId)
   const { line, jobId } = item
   const job = useBackgroundWork()
     .of(computerId)
     .learning?.jobs.find((entry) => entry.id === jobId)
-  const scripts = line.state === 'proposed' && writesScripts(job?.proposal ?? null)
-  const actions: Action[] = line.state === 'saved' ? ['undo'] : line.state === 'proposed' ? ['apply', 'dismiss'] : []
-  const words = learningLineText(line, say)
+  const scripts = writesScripts(job?.proposal ?? null)
+  const suggestion = suggestionText(line, say)
+  const words = job?.inUse ? say('Skill fixed while in use: {0}', { 0: suggestion }) : suggestion
   return (
     <TranscriptRow
       label={words}
       icon={<Sparkles size={14} color={c.text2} />}
       title={words}
       titleLines={2}
+      asks={!viewer}
+      ongoing={!viewer}
       below={
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.l }}>
-          {actions.map((action) => (action === 'apply' && scripts ? null : button(action, jobId)))}
-          <LearningDetails
-            computerId={computerId}
-            jobId={jobId}
-            apply={scripts && apply ? () => apply(jobId) : undefined}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+          {scripts && !disabled ? null : <LearningDetails computerId={computerId} jobId={jobId} />}
+          <Button
+            kind="ghost"
+            size="sm"
+            title={say('Dismiss')}
+            disabled={disabled}
+            onPress={() => act('dismiss', jobId)}
           />
+          {scripts ? (
+            disabled ? null : (
+              <LearningDetails computerId={computerId} jobId={jobId} apply={() => act('apply', jobId)} />
+            )
+          ) : (
+            <Button
+              kind="secondary"
+              size="sm"
+              title={say('Apply')}
+              disabled={disabled}
+              onPress={() => act('apply', jobId)}
+            />
+          )}
         </View>
       }
     />

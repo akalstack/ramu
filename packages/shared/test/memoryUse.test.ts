@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { memoryMarks, savedLine, stripMemoryMarks, turnMemory, usedLine } from '../src/chat/memoryUse'
+import { memoryMarks, stripMemoryMarks, turnMemory, usedLine } from '../src/chat/memoryUse'
 import type { AgentEvent } from '../src/types'
 
 const ID = '9e716e2e-603d-47f9-a2be-7212640cb247'
@@ -136,20 +136,10 @@ describe('turnMemory', () => {
   })
 })
 
-describe('memory lines', () => {
+describe('a turn that only used notes', () => {
   it('names one note and counts several', () => {
     expect(usedLine([{ id: ID, title: 'Use the drive' }], say)).toBe('Used your note: Use the drive')
     expect(usedLine([{ id: ID }], say)).toBe('Used 1 of your notes')
     expect(usedLine([{ id: ID }, { id: OTHER }], say)).toBe('Used 2 of your notes')
-    expect(savedLine([{ id: ID, title: 'Prefers pnpm', change: 'added' }], say)).toBe('Saved to memory: Prefers pnpm')
-    expect(
-      savedLine(
-        [
-          { id: ID, title: 'a', change: 'added' },
-          { id: OTHER, title: 'b', change: 'updated' },
-        ],
-        say,
-      ),
-    ).toBe('Saved 2 notes to memory')
   })
 })

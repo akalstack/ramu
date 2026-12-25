@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { briefRowHost, briefRowLook, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { reasonDestination, reasonText, rowReasons, type NeedsYouReason } from '@ramu/shared/needsYouReasons'
-import { learningLine } from '@ramu/shared/learningReviews'
+import { learningLine, suggestionText } from '@ramu/shared/learningReviews'
 import {
   placeOfRow,
   placesOf,
@@ -24,7 +24,6 @@ import {
 import { StatusGlyph } from '@/components/status-glyph'
 import { t } from '../i18n'
 import { invokeOn } from '../ipc'
-import { learningLineText } from '../learning/learningText'
 import { useHostSelection } from '../workspace/HostSelection'
 import { BriefDetail, useBriefRows } from './Brief'
 import { HeldThreads } from './HeldThreads'
@@ -167,7 +166,7 @@ export function useTriageItems() {
           host: review.computerId,
           lead: <Sparkles size={16} />,
           title: review.job.sessionTitle ?? t('Thread'),
-          reason: learningLineText(line),
+          reason: suggestionText(line, t),
           at: review.job.createdAt,
           where,
           online: online(review.computerId),

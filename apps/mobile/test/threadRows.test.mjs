@@ -15,7 +15,7 @@ registerHooks({
 const { transcript } = await import('../src/runtime/transcript.ts')
 const { updateThreadMetadata } = await import('../src/runtime/transcriptChanges.ts')
 const changeCards = await import('../src/runtime/changeCards.ts')
-const learningLines = await import('../src/runtime/learningLines.ts')
+const memoryRows = await import('../src/runtime/memoryRows.ts')
 const toolCallRows = await import('../src/runtime/toolCallRows.ts')
 const turns = await import('../src/runtime/turns.ts')
 const eventRows = await import('../src/runtime/eventRows.ts')
@@ -29,7 +29,7 @@ const loaded = { exports: {} }
 const deps = {
   './eventRows': eventRows,
   './changeCards': changeCards,
-  './learningLines': learningLines,
+  './memoryRows': memoryRows,
   './toolCallRows': toolCallRows,
 }
 vm.runInNewContext(
