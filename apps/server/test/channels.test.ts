@@ -75,7 +75,9 @@ class FakeHost implements ChannelHost {
   resolvedIds: string[] = []
   outcome: Record<string, ReturnType<ChannelHost['progress']>> = {}
   spent = 0
+  refuses: string | null = null
   async toConversation(text: string, origin: MessageOrigin, conversation: Conversation, attachments?: Attachment[]) {
+    if (this.refuses) throw new Error(this.refuses)
     this.chat.push({ text, origin, conversation, ...(attachments?.length ? { attachments } : {}) })
     if (origin.kind === 'channel-message') this.queued.add(origin.detail)
     return { sessionId: 'chat-session', after: 10 + this.chat.length - 1 }
@@ -242,6 +244,9 @@ const message = (over: Partial<IncomingMessage> = {}): IncomingMessage => ({
   mentionsBot: false,
   ...over,
 })
+
+const ownerSays = (service: ChannelService, channelId: string, over: Partial<IncomingMessage>) =>
+  service.receive(channelId, { kind: 'message', message: message(over) }, NOW)
 
 async function linkOwner(service: ChannelService, channelId: string, code: string) {
   await service.receive(channelId, { kind: 'message', message: message({ text: `/start ${code}` }) }, NOW)
@@ -677,6 +682,95 @@ describe('channels', () => {
     expect(transport.sent.at(-1)!.text).toBe('That was already answered.')
   })
 
+  it('sends a plain question with its answers, and takes a tap or the owner’s own words', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    const ask = (requestId: string) => {
+      host.action = { requestId, task: 'Which branch?', key: 'branch', options: ['main', 'beta'] }
+      host.outcome['chat-session'] = { delivered: true, status: 'needs-input', reply: null }
+    }
+    await ownerSays(service, channel.id, { id: 'm2', text: 'release it' })
+    ask('q1')
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)!.text).toBe('Which branch?\n\nPick one, or write your answer here.')
+    expect(transport.sent.at(-1)!.options?.choices?.map((choice) => choice.label)).toEqual(['main', 'beta'])
+    // Words answer the question instead of queueing behind the turn that waits for them.
+    await ownerSays(service, channel.id, { id: 'm3', text: 'the release branch' })
+    expect(host.actionAnswers.at(-1)).toEqual({
+      sessionId: 'chat-session',
+      requestId: 'q1',
+      answers: { branch: 'the release branch' },
+    })
+    expect(host.chat).toHaveLength(1)
+    // With no question open, words are a message again.
+    await ownerSays(service, channel.id, { id: 'm4', text: 'thanks' })
+    expect(host.chat).toHaveLength(2)
+  })
+
+  it('tells the owner when a message could not be taken, instead of losing it', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    host.refuses = 'The disk is full.'
+    await ownerSays(service, channel.id, { id: 'm2', text: 'sort my photos' })
+    expect(transport.sent.at(-1)).toMatchObject({
+      text: 'Ramu could not take this message: The disk is full. Send it again in a moment.',
+      options: { replyTo: 'm2' },
+    })
+    expect(transport.marks.at(-1)).toEqual({ messageId: 'm2', mark: 'failed' })
+  })
+
+  it('takes a message an app hands over twice only once', async () => {
+    const { service, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'pay the bill' })
+    await ownerSays(service, channel.id, { id: 'm2', text: 'pay the bill' })
+    expect(host.chat).toHaveLength(1)
+  })
+
+  it('makes a new link code after a few wrong ones', async () => {
+    const { service, channel } = await setup()
+    const code = channel.linkCode!
+    const wrong = code === '111111' ? '222222' : '111111'
+    for (let index = 0; index < 5; index++)
+      await service.receive(channel.id, { kind: 'message', message: message({ id: `g${index}`, text: wrong }) }, NOW)
+    expect(service.list()[0]!.linkCode).toMatch(/^\d{6}$/)
+    expect(service.list()[0]!.linkCode).not.toBe(code)
+    await service.receive(channel.id, { kind: 'message', message: message({ id: 'g9', text: code }) }, NOW)
+    expect(service.list()[0]!.owner).toBeNull()
+  })
+
+  it('Stop in one forum topic leaves the others running, and stops work nobody here asked for', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    const group = { id: '-100', kind: 'group' as const, name: 'Team' }
+    service.update(channel.id, { groups: [{ id: group.id, name: group.name }] })
+    const inTopic = (id: string, thread: string, text: string) =>
+      ownerSays(service, channel.id, { id, text, mentionsBot: true, conversation: { ...group, thread } })
+    await inTopic('a1', '1', 'write the notes')
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'ok' }
+    await inTopic('b1', '2', 'stop')
+    expect(transport.sent.at(-1)!.text).toBe('Nothing from here is running.')
+    expect(host.stopped).toEqual([])
+    // Work a report woke has no message waiting for it, and stops too.
+    await service.tick(NOW)
+    host.outcome['chat-session'] = { delivered: true, status: 'running', working: true, reply: null }
+    await inTopic('a2', '1', 'stop')
+    expect(host.stopped).toEqual(['chat-session'])
+  })
+
+  it('takes the commands without a slash on Slack, which keeps slashes for itself', async () => {
+    const transport = new FakeTransport()
+    const { service, host } = makeService(() => transport)
+    const channel = await service.add('slack', 'xoxb-token-value', 'xapp-token-value')
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'hello' })
+    await ownerSays(service, channel.id, { id: 'm3', text: 'clear' })
+    expect(host.cleared).toHaveLength(1)
+    await ownerSays(service, channel.id, { id: 'm4', text: 'help' })
+    expect(transport.sent.at(-1)!.text).toContain('\nclear — delete')
+    expect(host.chat).toHaveLength(1)
+  })
+
   it('a wrong code links nobody and gets no reply', async () => {
     const { service, transport, channel } = await setup()
     await service.receive(channel.id, { kind: 'message', message: message({ text: '000000' }) }, NOW)
@@ -778,6 +872,10 @@ describe('channels', () => {
     expect(transport.sent.at(-2)).toMatchObject({ conversationId: '600', options: { replyTo: '9' } })
     expect(transport.sent.at(-1)!.conversationId).toBe('500')
     expect(host.notes.at(-1)!.title).toContain('monthly limit')
+    // The owner hears about each sender once a month; the sender is told every time.
+    await service.receive(channel.id, { kind: 'message', message: { ...budi, id: '10' } }, NOW)
+    expect(transport.sent.at(-1)).toMatchObject({ conversationId: '600', options: { replyTo: '10' } })
+    expect(transport.sent.filter((entry) => entry.text.includes('monthly limit'))).toHaveLength(1)
   })
 
   it('in a group answers only an allowed sender who calls it, with the recent conversation', async () => {
@@ -950,8 +1048,6 @@ describe('notices in the owner’s direct messages', () => {
 })
 
 describe('channels like a person in the chat', () => {
-  const ownerSays = (service: ChannelService, channelId: string, over: Partial<IncomingMessage>) =>
-    service.receive(channelId, { kind: 'message', message: message(over) }, NOW)
   const react = (service: ChannelService, channelId: string, messageId: string, emoji: string, senderId = '500') =>
     service.receive(
       channelId,

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChannelImage, IncomingEvent } from '../src/connectors/channels/transport'
 import {
+  newMessages,
   WhatsAppTransport,
   type WhatsAppConnection,
   type WhatsAppGroup,
@@ -407,6 +408,18 @@ describe('WhatsApp channel', () => {
     expect(link.images).toEqual([{ jid: '1234@lid', image, caption: 'After' }])
     stop.abort()
     await done
+  })
+
+  it('takes messages written while the number was offline, but not old ones or its own', () => {
+    const now = 1_800_000_000_000
+    const at = (id: string, hoursAgo: number, fromMe = false) => ({
+      key: { id, fromMe },
+      messageTimestamp: now / 1000 - hoursAgo * 3600,
+    })
+    const waited = [at('new', 3), at('old', 30), at('mine', 1, true)]
+    expect(newMessages(waited, 'append', now).map((message) => message.key.id)).toEqual(['new'])
+    expect(newMessages(waited, 'notify', now)).toHaveLength(3)
+    expect(newMessages(waited, 'prepend', now)).toEqual([])
   })
 
   it('writes bold, edits and captions with WhatsApp’s own marks', async () => {
