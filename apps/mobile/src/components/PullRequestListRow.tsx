@@ -8,7 +8,6 @@ import {
   pullRequestWaitingDetail,
 } from '@ramu/shared/pullRequests'
 import { pullRequestRowModel, type PullRequestReviewerState } from '@ramu/shared/pullRequestRowModel'
-import type { PullRequestRowGroup } from '@ramu/shared/pullRequestCategories'
 import { Check, MessageSquare, MessagesSquare, X } from '../icons'
 import { ROW_FONT_LIMIT, font, radius, space, useRowHeight, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
@@ -63,7 +62,7 @@ function ReviewerFace({
 
 /**
  * One pull request in the list, in three lines from the shared row model: the title (up to two lines) with its age;
- * the repository, number, author and stack place; then the facts: its status where its section does not say it, reviewers
+ * the repository, number, author and stack place; then the facts: its status, reviewers
  * with what they said, open threads and the diff size. Colour sits on the lead mark and the badge only. A tap opens it; a long press opens its detail sheet.
  */
 export function PullRequestListRow({
@@ -73,7 +72,6 @@ export function PullRequestListRow({
   selected,
   showAuthor = true,
   showDiffSize = true,
-  section,
   stack,
   offline = false,
   onOpen,
@@ -90,8 +88,6 @@ export function PullRequestListRow({
   showAuthor?: boolean
   /** Whether the diff line counts show on the facts line. */
   showDiffSize?: boolean
-  /** The section it lists under, whose heading may already say its status. */
-  section?: PullRequestRowGroup<unknown>['kind']
   /** Its place in its stack of pull requests, from the bottom. */
   stack?: { position: number; total: number }
   /** What this phone last read of a host that is offline now. */
@@ -104,9 +100,8 @@ export function PullRequestListRow({
   const minHeight = useRowHeight(60)
   const factsHeight = useRowHeight(FACT_FACE)
   const { pr } = row
-  const model = pullRequestRowModel(row, { section, stack, showAuthor, showDiffSize })
+  const model = pullRequestRowModel(row, { stack, showAuthor, showDiffSize })
   const thread = row.threads.at(-1)
-  const facts = !!model.badge || !!model.reviewers.length || !!model.openThreads || model.linked || !!model.diff
   const waiting = pullRequestWaitingDetail(row.stage, pr.waiting, say)
   const place = [
     model.stack ? say('Stack {0}/{1}', { 0: model.stack.position, 1: model.stack.total }) : null,
@@ -204,63 +199,61 @@ export function PullRequestListRow({
             </View>
           ) : null}
         </View>
-        {facts ? (
-          <View
-            style={{
-              minHeight: factsHeight,
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              columnGap: space.s,
-              rowGap: 4,
-              marginTop: 2,
-            }}
-          >
-            {model.badge ? <StateBadge state={model.badge} /> : null}
-            {model.reviewers.length ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                {model.reviewers.map((who) => (
-                  <ReviewerFace key={who.login} computerId={row.host} login={who.login} state={who.state} />
-                ))}
-                {model.moreReviewers ? (
-                  <T size={font.caption} weight="600" tone="text2">
-                    {say('+{0}', { 0: model.moreReviewers })}
-                  </T>
-                ) : null}
-              </View>
-            ) : null}
-            {model.openThreads && model.badge?.key !== 'conversations' ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <MessageSquare size={13} color={c.text3} />
-                <T
-                  maxFontSizeMultiplier={ROW_FONT_LIMIT}
-                  size={font.caption}
-                  tone="text3"
-                  style={{ fontVariant: ['tabular-nums'] }}
-                >
-                  {String(model.openThreads)}
+        <View
+          style={{
+            minHeight: factsHeight,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            columnGap: space.s,
+            rowGap: 4,
+            marginTop: 2,
+          }}
+        >
+          <StateBadge state={model.status} />
+          {model.reviewers.length ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {model.reviewers.map((who) => (
+                <ReviewerFace key={who.login} computerId={row.host} login={who.login} state={who.state} />
+              ))}
+              {model.moreReviewers ? (
+                <T size={font.caption} weight="600" tone="text2">
+                  {say('+{0}', { 0: model.moreReviewers })}
                 </T>
-              </View>
-            ) : null}
-            {model.linked ? <MessagesSquare size={13} color={c.text3} /> : null}
-            {model.diff ? (
+              ) : null}
+            </View>
+          ) : null}
+          {model.openThreads && model.status.key !== 'conversations' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+              <MessageSquare size={13} color={c.text3} />
               <T
                 maxFontSizeMultiplier={ROW_FONT_LIMIT}
                 size={font.caption}
-                mono
-                numberOfLines={1}
-                style={{ marginLeft: 'auto', fontVariant: ['tabular-nums'] }}
+                tone="text3"
+                style={{ fontVariant: ['tabular-nums'] }}
               >
-                <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.caption} mono tone="ok">
-                  {`+${diffCount(model.diff.additions)}`}
-                </T>{' '}
-                <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.caption} mono tone="bad">
-                  {`−${diffCount(model.diff.deletions)}`}
-                </T>
+                {String(model.openThreads)}
               </T>
-            ) : null}
-          </View>
-        ) : null}
+            </View>
+          ) : null}
+          {model.linked ? <MessagesSquare size={13} color={c.text3} /> : null}
+          {model.diff ? (
+            <T
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+              size={font.caption}
+              mono
+              numberOfLines={1}
+              style={{ marginLeft: 'auto', fontVariant: ['tabular-nums'] }}
+            >
+              <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.caption} mono tone="ok">
+                {`+${diffCount(model.diff.additions)}`}
+              </T>{' '}
+              <T maxFontSizeMultiplier={ROW_FONT_LIMIT} size={font.caption} mono tone="bad">
+                {`−${diffCount(model.diff.deletions)}`}
+              </T>
+            </T>
+          ) : null}
+        </View>
       </View>
     </Pressable>
   )

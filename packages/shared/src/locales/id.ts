@@ -946,8 +946,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   rename: 'ganti nama',
   '{0} open': '{0} terbuka',
   'Review asked': 'Review diminta',
-  'Needs your review': 'Perlu tinjauanmu',
-  'Waiting on others': 'Menunggu orang lain',
   '1 result': '1 hasil',
   '{0} results': '{0} hasil',
   'Review my changes before pull requests': 'Tinjau perubahanku sebelum pull request',
@@ -4947,7 +4945,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Merge method': 'Cara merge',
   'Merge options': 'Opsi merge',
   'Merge pull request': 'Merge pull request',
-  'Merged and closed': 'Di-merge dan ditutup',
   'No open review threads.': 'Tidak ada thread review terbuka.',
   'Open in thread': 'Buka di thread',
   'Open in Pull requests': 'Buka di Pull request',
@@ -7253,12 +7250,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search title, author, branch or repository': 'Cari judul, penulis, branch, atau repository',
   'No repositories with a hosting service': 'Belum ada repository dengan layanan hosting',
   'No pull requests match': 'Tidak ada pull request yang cocok',
-  'No pull requests waiting on you': 'Tidak ada pull request yang menunggu tindakanmu',
   'No pull requests here': 'Tidak ada pull request di sini',
   'Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.':
     'Publikasikan project ke GitHub, GitLab, Bitbucket, atau Azure DevOps untuk melihat pull request-nya di sini.',
-  'Reviews asked of you and your pull requests that are ready or blocked show here.':
-    'Review yang diminta darimu dan pull request-mu yang siap atau terhambat muncul di sini.',
   'Try another tab or repository.': 'Coba tab atau repository lain.',
   'Choose a pull request': 'Pilih pull request',
   'It opens here with its checks, review threads and merge.':
@@ -7325,6 +7319,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Sort: 'Urutkan',
   '{0} lines added, {1} removed': '{0} baris ditambahkan, {1} dihapus',
   'To review': 'Perlu direview',
+  Others: 'Lainnya',
+  'By whose it is': 'Menurut pemiliknya',
   'No diff to show for this file.': 'Tidak ada diff untuk file ini.',
   'Showing the first {0} files. Open it on the hosting service for the rest.':
     'Menampilkan {0} file pertama. Buka di layanan hosting untuk sisanya.',
@@ -11313,8 +11309,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No chats match these filters': 'Tidak ada obrolan yang cocok dengan filter ini',
   'Waiting on author': 'Menunggu penulis',
   'Waiting on stack': 'Menunggu tumpukan',
-  'Yours to fix': 'Perlu kamu perbaiki',
-  Drafts: 'Draf',
   'No conflicts': 'Tidak ada konflik',
   'No open conversations': 'Tidak ada percakapan terbuka',
   'No review required': 'Tidak perlu tinjauan',

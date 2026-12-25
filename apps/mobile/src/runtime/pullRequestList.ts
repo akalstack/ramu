@@ -1,4 +1,4 @@
-import { PULL_REQUEST_FILTERS, pullRequestRepoDisplay, type PullRequestFilter } from '@ramu/shared/pullRequests'
+import { pullRequestRepoDisplay } from '@ramu/shared/pullRequests'
 
 /** The access notices hidden on this phone, kept with its other small preferences. */
 export const HIDDEN_ACCESS_KEY = 'pull-requests-hidden-access'
@@ -20,9 +20,3 @@ export function hiddenAccess(saved: string | undefined): string[] {
 
 /** A diff's line count as a row shows it: whole below ten thousand, then in thousands (42k), as the desktop's list does. */
 export const diffCount = (lines: number) => (lines < 10_000 ? String(lines) : `${Math.round(lines / 1000)}k`)
-
-/** The phone's filter chips: All open first, since it lists every open one grouped by whose move it is. */
-export const PHONE_PULL_REQUEST_FILTERS: PullRequestFilter[] = [
-  'open',
-  ...PULL_REQUEST_FILTERS.filter((filter) => filter !== 'open'),
-]

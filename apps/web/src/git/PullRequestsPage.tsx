@@ -21,17 +21,15 @@ import { useQueries, type QueryKey } from '@tanstack/react-query'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
-  CheckCircle2,
-  Clock,
   Eye,
   FolderGit2,
   GitPullRequest,
-  GitPullRequestDraft,
   Layers,
   MessageSquare,
   MessagesSquare,
   SlidersHorizontal,
   User,
+  Users,
   type LucideIcon,
 } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -41,21 +39,20 @@ import { SearchField } from '@/components/search-field'
 import { Row } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
-import { ChipMenu } from '@/components/chip-menu'
 import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { LoadingLine } from '@/components/loading-line'
 import { StillReading } from '@/components/still-reading'
 import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
+import type { ForgeService, PullRequestGroup, RepositoryPullRequests } from '@ramu/shared/types'
 import {
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   FORGE_NAMES,
+  PULL_REQUEST_FILTERS,
   PULL_REQUEST_FILTER_LABEL,
   PULL_REQUEST_GROUPINGS,
   PULL_REQUEST_GROUPING_LABEL,
-  PULL_REQUEST_OPEN_FILTERS,
   PULL_REQUEST_SORTS,
   PULL_REQUEST_SORT_LABEL,
   isCustomizedPullRequestListPrefs,
@@ -69,19 +66,12 @@ import {
   pullRequestWaitingDetail,
   sortPullRequestRows,
   type MergedPullRequestRow,
+  type PullRequestFilter,
   type PullRequestGrouping,
   type PullRequestListPrefs,
-  type PullRequestOpenFilter,
   type PullRequestSort,
 } from '@ramu/shared/pullRequests'
-import {
-  groupPullRequestRows,
-  inPullRequestFilter,
-  pullRequestNeedsYou,
-  pullRequestRowBadge,
-  type PullRequestCategory,
-  type PullRequestRowGroup,
-} from '@ramu/shared/pullRequestCategories'
+import { groupPullRequestRows, inPullRequestFilter, pullRequestNeedsYou } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -116,12 +106,10 @@ const ALL = ''
 const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
 const PREFS_KEY = 'ramu.pull-requests-prefs'
-const GROUP_ICONS: Record<PullRequestCategory, LucideIcon> = {
+const GROUP_ICONS: Record<PullRequestGroup, LucideIcon> = {
+  mine: User,
   review: Eye,
-  yours: User,
-  ready: CheckCircle2,
-  waiting: Clock,
-  draft: GitPullRequestDraft,
+  other: Users,
 }
 
 /** The list customization last chosen on this device, migrating the earlier sort-only key when present. */
@@ -226,16 +214,14 @@ const typing = (target: EventTarget | null) =>
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. Open ones are grouped by what the person does next, and a row adds its status only where its group
- * does not say it. A pull request whose repository several hosts have shows once. Choosing one shows it in full
+ * that is yours. Open ones are grouped by whose they are, so one stays in place while its row's status changes. A pull request whose repository several hosts have shows once. Choosing one shows it in full
  * beside the list, read from and acted on at the host it is on.
  */
 export function PullRequestsPage() {
   useLanguage()
   const { activeHost, select } = useHostSelection()
-  // The list shows open pull requests by what they need, or the merged and closed ones newest first.
-  const [state, setState] = useState<'open' | 'closed'>('open')
-  const [openFilter, setOpenFilter] = useState<PullRequestOpenFilter>('open')
+  const [filter, setFilter] = useState<PullRequestFilter>('open')
+  const state = filter === 'closed' ? 'closed' : 'open'
   // `pending` holds a host's repository until that host's list arrives and gives it a key.
   const [repoKey, setRepoKey] = useState<string>(ALL)
   const [identity, setIdentity] = useState<string>(ALL)
@@ -326,7 +312,7 @@ export function PullRequestsPage() {
   const wantedRow = wantedKey ? allRows.find((row) => pullRequestLinkKey(row.pr.url) === wantedKey) : undefined
   useEffect(() => {
     if (!wanted) return
-    if (wanted.closed && state !== 'closed') return setState('closed')
+    if (wanted.closed && state !== 'closed') return setFilter('closed')
     // Lists that arrived without it will not gain it later; holding on would select it at some unrelated moment.
     if (!wantedRow) {
       if (!listsArrived) return
@@ -372,13 +358,11 @@ export function PullRequestsPage() {
         ? (entry.service ?? 'github') === repoKey.slice(SERVICE.length)
         : pullRequestRepoKey(entry) === repoKey))
   const scoped = allRows.filter((row) => inScope(row) && matchesPullRequestRow(row, search))
-  const stateRows = scoped.filter((row) =>
-    state === 'closed'
-      ? row.pr.state !== 'open'
-      : row.pr.state === 'open' && inPullRequestFilter(row, openFilter) && (!prefs.hideDrafts || !row.pr.draft),
+  const stateRows = scoped.filter(
+    (row) => inPullRequestFilter(row, filter) && (state === 'closed' || !prefs.hideDrafts || !row.pr.draft),
   )
   const sorted = sortPullRequestRows(stateRows, prefs.sort)
-  const groups = groupPullRequestRows(sorted, prefs.grouping, state === 'closed')
+  const groups = groupPullRequestRows(sorted, prefs.grouping, filter)
   // Visible rows in the order drawn, which the arrow keys follow (collapsed groups are skipped).
   const rows = groups.flatMap((entry) => (entry.kind !== 'all' && !groupOpen(entry.key) ? [] : entry.rows))
   // A mark for the computer says something only when the rows are not all on the same one.
@@ -409,22 +393,18 @@ export function PullRequestsPage() {
     open.map(({ host }, index) => ({ host: host.id, repositories: openPages.repositories[index] ?? [] })),
     preferred,
   ).filter((row) => row.pr.state === 'open')
-  const listState = state === 'closed' ? 'closed' : 'open'
   const inScopeRepos = repositories.filter(inScope)
-  const moreToLoad = hasMorePullRequests(inScopeRepos, listState)
-  const cappedNotes = cappedPullRequestLists(inScopeRepos, listState).map(({ repoName, count }) =>
+  const moreToLoad = hasMorePullRequests(inScopeRepos, state)
+  const cappedNotes = cappedPullRequestLists(inScopeRepos, state).map(({ repoName, count }) =>
     t('Showing the first {0} pull requests of {1}', { '0': String(count), '1': repoName }),
   )
   const openCount = openMerged.length
   const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
-  const needsYouInScope = scoped.filter((row) => row.pr.state === 'open' && pullRequestNeedsYou(row)).length
   const customized = isCustomizedPullRequestListPrefs(prefs)
-  const hasFilters =
-    !!search.trim() || repoKey !== ALL || (state === 'open' && (openFilter !== 'open' || prefs.hideDrafts))
+  const hasFilters = !!search.trim() || repoKey !== ALL || (state === 'open' && prefs.hideDrafts)
   const clearFilters = () => {
     setSearch('')
     setRepoKey(ALL)
-    setOpenFilter('open')
     if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
   }
 
@@ -497,10 +477,10 @@ export function PullRequestsPage() {
     : []
   const rowContext = useContextMenu(t('Pull request actions'), contextItems)
 
-  const row = (entry: MergedPullRequestRow, section: PullRequestRowGroup<unknown>['kind']) => {
+  const row = (entry: MergedPullRequestRow) => {
     const { pr } = entry
     const thread = entry.threads.at(-1)
-    const badge = pullRequestRowBadge(entry, section)
+    const { badge } = pullRequestStatusOf(entry)
     const elsewhere = entry.sources.slice(1).map((source) => hostName(source.host))
     const waiting = pullRequestWaitingDetail(entry.stage, pr.waiting, t)
     return (
@@ -516,7 +496,7 @@ export function PullRequestsPage() {
         ]
           .filter(Boolean)
           .join(' · ')}
-        lead={<PullRequestIcon pr={pr} state={pullRequestStatusOf(entry).badge} size={15} tinted />}
+        lead={<PullRequestIcon pr={pr} state={badge} size={15} tinted />}
         lines={2}
         title={<span className={cn(pr.draft && 'text-muted-foreground')}>{pr.title}</span>}
         reason={
@@ -546,7 +526,7 @@ export function PullRequestsPage() {
               </span>
             )}
             {/* Open review threads beside where it lives, as one more fact about it, not a column of their own. */}
-            {!!pr.openThreads && badge?.key !== 'conversations' && (
+            {!!pr.openThreads && badge.key !== 'conversations' && (
               <span
                 className="hidden flex-none items-center gap-0.5 text-(--text-3) tabular-nums @min-[440px]:inline-flex"
                 title={t('Open review threads')}
@@ -593,7 +573,7 @@ export function PullRequestsPage() {
                 )}
               </span>
             )}
-            {badge && <StateWord state={badge} title={waiting ?? undefined} className="font-medium" />}
+            <StateWord state={badge} title={waiting ?? undefined} className="font-medium" />
             {spansHosts && (
               <span
                 className="inline-flex w-3.5 justify-center text-(--text-3) opacity-70"
@@ -700,12 +680,16 @@ export function PullRequestsPage() {
                 ? t('No pull requests match these filters')
                 : state === 'closed'
                   ? t('No merged or closed pull requests')
-                  : t('No open pull requests')}
+                  : filter === 'open'
+                    ? t('No open pull requests')
+                    : t('No pull requests here')}
           </EmptyTitle>
           <EmptyDescription>
             {!reachable.length && !attention.length
               ? t('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
-              : t('Try another repository or search.')}
+              : hasFilters || filter === 'open' || filter === 'closed'
+                ? t('Try another repository or search.')
+                : t('Try another tab or repository.')}
           </EmptyDescription>
         </EmptyHeader>
         {hasFilters && (
@@ -727,20 +711,16 @@ export function PullRequestsPage() {
         tabs={
           <PageTabs
             label={t('Show')}
-            value={state}
+            value={filter}
             onChange={(next) => {
-              setState(next)
+              setFilter(next)
               setSelected(null)
             }}
-            tabs={[
-              {
-                value: 'open',
-                label: t('Open'),
-                badge: needsYouCount || undefined,
-                count: openCount,
-              },
-              { value: 'closed', label: t('Merged and closed') },
-            ]}
+            tabs={PULL_REQUEST_FILTERS.map((value) => ({
+              value,
+              label: t(PULL_REQUEST_FILTER_LABEL[value]),
+              ...(value === 'open' ? { badge: needsYouCount || undefined, count: openCount } : {}),
+            }))}
           />
         }
         actions={
@@ -748,7 +728,7 @@ export function PullRequestsPage() {
             <PullRequestViewsMenu
               hostId={activeHost}
               current={{
-                filter: state === 'closed' ? 'closed' : openFilter,
+                filter,
                 repo: repoKey,
                 search,
                 sort: prefs.sort,
@@ -756,8 +736,7 @@ export function PullRequestsPage() {
                 hideDrafts: prefs.hideDrafts,
               }}
               onApply={(view) => {
-                setState(view.filter === 'closed' ? 'closed' : 'open')
-                if (view.filter !== 'closed') setOpenFilter(view.filter)
+                setFilter(view.filter)
                 setRepoKey(view.repo)
                 setSearch(view.search)
                 updatePrefs({ sort: view.sort, grouping: view.grouping, hideDrafts: view.hideDrafts })
@@ -794,32 +773,6 @@ export function PullRequestsPage() {
                     shortcut="/"
                   />
                 </ToolbarSearch>
-                {state === 'open' && (
-                  <ToolbarFilter
-                    chosen={openFilter !== 'open'}
-                    clearLabel={t('Clear {0} filter', { '0': t('Filter') })}
-                    onClear={() => {
-                      setOpenFilter('open')
-                      setSelected(null)
-                    }}
-                  >
-                    <ChipMenu
-                      label={t('Filter')}
-                      value={openFilter}
-                      options={PULL_REQUEST_OPEN_FILTERS.map((entry) => ({
-                        value: entry,
-                        label:
-                          entry === 'needs-you' && needsYouInScope > 0
-                            ? `${t(PULL_REQUEST_FILTER_LABEL[entry])} (${needsYouInScope})`
-                            : t(PULL_REQUEST_FILTER_LABEL[entry]),
-                      }))}
-                      onChange={(value) => {
-                        setOpenFilter(value as PullRequestOpenFilter)
-                        setSelected(null)
-                      }}
-                    />
-                  </ToolbarFilter>
-                )}
                 {identityNames.length > 0 && (
                   <ToolbarFilter
                     chosen={shownIdentity !== ALL}
@@ -903,7 +856,7 @@ export function PullRequestsPage() {
                 if (entry.kind === 'all') {
                   return (
                     <div key={entry.key} className="flex flex-col pt-2">
-                      {entry.rows.map((item) => row(item, entry.kind))}
+                      {entry.rows.map((item) => row(item))}
                     </div>
                   )
                 }
@@ -923,7 +876,7 @@ export function PullRequestsPage() {
                     />
                     {isOpen && (
                       <div id={sectionId} className="flex flex-col">
-                        {entry.rows.map((item) => row(item, entry.kind))}
+                        {entry.rows.map((item) => row(item))}
                       </div>
                     )}
                   </section>

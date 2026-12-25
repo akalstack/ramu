@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   activePullRequestView,
   MAX_VIEW_NAME,
+  parsePullRequestViews,
   type PullRequestSavedView,
   type PullRequestViewState,
 } from '@ramu/shared/pullRequestViews'
@@ -36,7 +37,13 @@ export function PullRequestViewsMenu({
   const call = queryInvokerFor(hostId)
   const queryClient = useQueryClient()
   const key = ipcQueryKeyOn(hostId, 'forge.pullRequestViews')
-  const views = useQuery({ queryKey: key, queryFn: () => call('forge.pullRequestViews'), refetchOnWindowFocus: true })
+  const views = useQuery({
+    queryKey: key,
+    queryFn: () => call('forge.pullRequestViews'),
+    // An older host may still hold a filter this version no longer has.
+    select: parsePullRequestViews,
+    refetchOnWindowFocus: true,
+  })
   const [naming, setNaming] = useState<Naming | null>(null)
   const [name, setName] = useState('')
   const [deleting, setDeleting] = useState<PullRequestSavedView | null>(null)

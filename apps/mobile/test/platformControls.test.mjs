@@ -16975,8 +16975,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
     {
       kind: 'section',
       key: 'review',
-      section: 'review',
-      label: 'Needs your review',
+      label: 'To review',
       count: 1,
     },
   )
@@ -16987,11 +16986,27 @@ test('every pull request row opens in full on the phone, a repository in no proj
   const byRepo = nodes(render()).find((node) => node.type === 'SheetOption' && node.props.title === 'By repository')
   assert.ok(byRepo, 'Customize sheet offers grouping by repository')
   byRepo.props.onPress()
-  assert.equal(listOf(render()).props.data[0].section, 'repo')
+  assert.equal(listOf(render()).props.data[0].label, 'Lionparcel / hydra')
   const reset = nodes(render()).find((node) => node.type === 'Button' && node.props.title === 'Reset')
   assert.ok(reset, 'Customize sheet offers Reset when customized')
   reset.props.onPress()
-  assert.equal(listOf(render()).props.data[0].section, 'review')
+  assert.equal(listOf(render()).props.data[0].key, 'review')
+  // The filter offers the desktop's four tabs; one that holds a single section repeats no heading over it.
+  const filterOptions = () => {
+    const sheet = nodes(render()).find((node) => node.type === 'Sheet' && node.props.title === 'Filter')
+    return nodes(sheet).filter((node) => node.type === 'SheetOption')
+  }
+  assert.deepEqual(
+    filterOptions().map((node) => node.props.title),
+    ['All open', 'Yours', 'To review', 'Closed'],
+  )
+  const choose = (title) =>
+    filterOptions()
+      .find((node) => node.props.title === title)
+      .props.onPress()
+  choose('To review')
+  assert.deepEqual([...listOf(render()).props.data.map((item) => item.kind)], ['row'])
+  choose('All open')
   // Full-screen PageLegendList uses automatic insets and omits flexGrow so short lists never overscroll on iOS.
   assert.equal(listOf(render()).props.contentContainerStyle.flexGrow, undefined)
   assert.ok(listOf(render()).props.contentContainerStyle.paddingBottom > 0)

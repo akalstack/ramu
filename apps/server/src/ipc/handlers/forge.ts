@@ -231,7 +231,10 @@ const VIEWS_KEY = 'pull-request-views'
 const pullRequestViewInput = z.object({
   id: z.string().min(1).max(100).optional(),
   name: z.string().min(1).max(200),
-  filter: z.enum(['open', 'needs-you', 'mine', 'review', 'closed']),
+  // An older phone or desktop still sends `needs-you`, which is now All open.
+  filter: z
+    .enum(['open', 'needs-you', 'mine', 'review', 'closed'])
+    .transform((filter) => (filter === 'needs-you' ? 'open' : filter)),
   repo: z.string().max(500),
   search: z.string().max(200),
   sort: z.enum(['updated', 'readiness', 'oldest']),
