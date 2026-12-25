@@ -1,5 +1,6 @@
 import {
   DEFAULT_PULL_REQUEST_LIST_PREFS,
+  PULL_REQUEST_FILTERS,
   PULL_REQUEST_GROUPINGS,
   PULL_REQUEST_SORTS,
   type PullRequestFilter,
@@ -29,12 +30,14 @@ export type PullRequestViewState = Omit<PullRequestSavedView, 'id' | 'name'>
 
 export const MAX_PULL_REQUEST_VIEWS = 30
 export const MAX_VIEW_NAME = 60
-const FILTERS: readonly PullRequestFilter[] = ['open', 'needs-you', 'mine', 'review', 'closed']
 
 /** A view's name as kept: one line, trimmed and bounded. */
 export const viewName = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, MAX_VIEW_NAME)
 
-/** The views read back from storage, dropping any that are not views and filling fields an older one lacks. */
+/**
+ * The views read back from storage or from a host, dropping any that are not views and filling fields an older one
+ * lacks. A filter this version does not have, such as an older one's `needs-you`, reads as All open.
+ */
 export function parsePullRequestViews(raw: unknown): PullRequestSavedView[] {
   if (!Array.isArray(raw)) return []
   return raw
@@ -47,7 +50,9 @@ export function parsePullRequestViews(raw: unknown): PullRequestSavedView[] {
         {
           id: view.id,
           name,
-          filter: FILTERS.includes(view.filter as PullRequestFilter) ? (view.filter as PullRequestFilter) : 'open',
+          filter: PULL_REQUEST_FILTERS.includes(view.filter as PullRequestFilter)
+            ? (view.filter as PullRequestFilter)
+            : 'open',
           repo: typeof view.repo === 'string' ? view.repo.slice(0, 500) : '',
           search: typeof view.search === 'string' ? view.search.slice(0, 200) : '',
           sort: PULL_REQUEST_SORTS.includes(view.sort as PullRequestSort)

@@ -4,7 +4,6 @@ import type {
   MergeRules,
   PullRequestChecksState,
   PullRequestFile,
-  PullRequestGroup,
   PullRequestReviewStage,
   PullRequestStage,
   PullRequestSummary,
@@ -239,8 +238,8 @@ export function pullRequestReviewStage(
 
 /**
  * Where a reviewed pull request stands for its reviewer, once they have already reviewed it:
- * - `unknown`: the hosting service could not check post-review activity (fall back to keeping it in Needs your review).
- * - `waiting`: nothing happened since their latest review ("Waiting on author", in Waiting on others).
+ * - `unknown`: the hosting service could not check post-review activity (fall back to asking for the person's review).
+ * - `waiting`: nothing happened since their latest review ("Waiting on author").
  * - `re-requested`: review was re-requested after their latest review ("Re-review requested").
  * - `commits`: the author pushed new commits after their latest review ("New commits since your review").
  * - `replies`: someone else replied to or commented on their threads after their latest review ("1 new reply" / "{0} new replies").
@@ -283,8 +282,8 @@ export function pullRequestReviewFollowUp(
 }
 
 /**
- * The timestamp a pull request row shows: when post-review activity happened on a reviewed pull request that returned
- * to Needs your review, otherwise the pull request's `updatedAt`.
+ * The timestamp a pull request row shows: when post-review activity happened on a reviewed pull request that needs
+ * their review again, otherwise the pull request's `updatedAt`.
  */
 export function pullRequestRowTime(
   pr: Pick<PullRequestSummary, 'state' | 'group' | 'viewerReview' | 'updatedAt'>,
@@ -367,18 +366,6 @@ export function pullRequestGlyph(pr: { state: PullRequestSummary['state']; draft
   return pr.draft ? ('draft' as const) : ('open' as const)
 }
 
-const GROUP_ORDER: PullRequestGroup[] = ['mine', 'review', 'other']
-
-/** Rows split into Yours, Review requested and Other, each newest first; empty groups are left out. */
-export function groupPullRequests<T extends Pick<PullRequestSummary, 'group' | 'updatedAt'>>(
-  rows: T[],
-): { group: PullRequestGroup; rows: T[] }[] {
-  return GROUP_ORDER.map((group) => ({
-    group,
-    rows: rows.filter((row) => row.group === group).sort((a, b) => b.updatedAt - a.updatedAt),
-  })).filter((entry) => entry.rows.length)
-}
-
 /** Matches a search against number, title, author and branch. */
 export function matchesPullRequest(
   pr: Pick<PullRequestSummary, 'number' | 'title' | 'author' | 'headBranch'>,
@@ -400,16 +387,15 @@ export function checksRollup(
 }
 
 /** The tabs of the Pull requests page, the same on the desktop and the phone. */
-export type PullRequestFilter = 'needs-you' | 'mine' | 'review' | 'open' | 'closed'
+export type PullRequestFilter = 'open' | 'mine' | 'review' | 'closed'
 
-export const PULL_REQUEST_FILTERS: PullRequestFilter[] = ['needs-you', 'mine', 'review', 'open', 'closed']
+export const PULL_REQUEST_FILTERS: readonly PullRequestFilter[] = ['open', 'mine', 'review', 'closed']
 
 /** English source strings for `t()`. */
 export const PULL_REQUEST_FILTER_LABEL: Record<PullRequestFilter, string> = {
-  'needs-you': 'Needs you',
+  open: 'All open',
   mine: 'Yours',
   review: 'To review',
-  open: 'All open',
   closed: 'Closed',
 }
 
@@ -632,11 +618,6 @@ export function matchesPullRequestRow(row: PullRequestRow, search: string): bool
   return words.every((word) => haystack.includes(word))
 }
 
-/** Open-state filters shared by the desktop toolbar and phone chips. */
-export type PullRequestOpenFilter = Exclude<PullRequestFilter, 'closed'>
-
-export const PULL_REQUEST_OPEN_FILTERS: readonly PullRequestOpenFilter[] = ['open', 'needs-you', 'mine', 'review']
-
 /** A repository's display name: its project and repository, or just the name when both match. */
 export const pullRequestRepoDisplay = (entry: Pick<PullRequestRow, 'projectName' | 'repoName'>): string =>
   entry.projectName === entry.repoName ? entry.repoName : `${entry.projectName} / ${entry.repoName}`
@@ -653,14 +634,17 @@ export const PULL_REQUEST_SORT_LABEL: Record<PullRequestSort, string> = {
   oldest: 'Oldest updated',
 }
 
-/** How the Pull requests list groups its rows. */
+/**
+ * How the Pull requests list groups its rows. `needs` groups by whose each is: saved views, kept preferences and other
+ * versions' hosts and phones know the default grouping by that id, and refuse one they have not heard of.
+ */
 export type PullRequestGrouping = 'needs' | 'repo' | 'none'
 
 export const PULL_REQUEST_GROUPINGS: readonly PullRequestGrouping[] = ['needs', 'repo', 'none']
 
 /** English source strings for `t()`. */
 export const PULL_REQUEST_GROUPING_LABEL: Record<PullRequestGrouping, string> = {
-  needs: 'By what it needs',
+  needs: 'By whose it is',
   repo: 'By repository',
   none: 'None',
 }

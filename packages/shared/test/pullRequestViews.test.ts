@@ -11,7 +11,7 @@ import {
 const view = (id: string, name: string, extra: Partial<PullRequestSavedView> = {}): PullRequestSavedView => ({
   id,
   name,
-  filter: 'needs-you',
+  filter: 'open',
   repo: '',
   search: '',
   sort: 'updated',
@@ -31,6 +31,17 @@ describe('saved pull request views', () => {
       ]),
     ).toEqual([view('a', 'My reviews', { filter: 'review' })])
     expect(parsePullRequestViews(null)).toEqual([])
+  })
+
+  it('keeps a view saved on the old Needs you tab, as All open, with the rest of what it holds', () => {
+    const old = {
+      ...view('a', 'Mine in web', { repo: 'p/web', sort: 'oldest', hideDrafts: true }),
+      filter: 'needs-you',
+    }
+    const [read] = parsePullRequestViews([old])
+    expect(read).toEqual({ ...old, filter: 'open' })
+    const { id: _id, name: _name, ...shown } = read!
+    expect(activePullRequestView([read!], shown)?.id).toBe('a')
   })
 
   it('adds a view, replaces one by id in place, and replaces another of the same name', () => {

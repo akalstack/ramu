@@ -18,6 +18,7 @@ import type { ForgeService, PullRequestPageRequest, RepositoryPullRequests } fro
 import {
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   FORGE_NAMES,
+  PULL_REQUEST_FILTERS,
   PULL_REQUEST_FILTER_LABEL,
   PULL_REQUEST_GROUPINGS,
   PULL_REQUEST_GROUPING_LABEL,
@@ -34,7 +35,7 @@ import {
   type PullRequestFilter,
   type PullRequestListPrefs,
 } from '@ramu/shared/pullRequests'
-import { groupPullRequestRows, inPullRequestFilter, type PullRequestRowGroup } from '@ramu/shared/pullRequestCategories'
+import { groupPullRequestRows, inPullRequestFilter, pullRequestNeedsYou } from '@ramu/shared/pullRequestCategories'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { copyText } from '../runtime/feedback'
@@ -61,11 +62,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { PullRequestListNotices } from './PullRequestListNotices'
 import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
-import {
-  PHONE_PULL_REQUEST_FILTERS,
-  PULL_REQUEST_PREFS_KEY,
-  pullRequestRepoLabel as repoLabel,
-} from '../runtime/pullRequestList'
+import { PULL_REQUEST_PREFS_KEY, pullRequestRepoLabel as repoLabel } from '../runtime/pullRequestList'
 import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { StateBadge } from './PullRequestParts'
 import { PullRequestListRow, PullRequestRowSkeleton } from './PullRequestListRow'
@@ -95,19 +92,16 @@ type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { ki
 let lastFilter: PullRequestFilter = 'open'
 let lastScope: Scope = { kind: 'all' }
 
-type PullRequestSection = PullRequestRowGroup<unknown>['kind']
-
 /** A list item: a pull request, or a section heading with its count. */
 type ListItem =
-  | { kind: 'row'; row: MergedPullRequestRow; section: PullRequestSection; first: boolean }
-  | { kind: 'section'; key: string; section: PullRequestSection; label: string; count: number }
+  { kind: 'row'; row: MergedPullRequestRow } | { kind: 'section'; key: string; label: string; count: number }
 
 /** Where a pull request opens: its host, project and repository there, and its address. */
 export type PullRequestTarget = { computer: string; project: string; repoId: string; url: string }
 
 /**
- * Every pull request on every paired host in one list, as the desktop's Pull requests page: the reviews asked of you
- * and your own ones that wait on you first, with the thread working on each. It is the Pull requests tab's page; a row
+ * Every pull request on every paired host in one list, as the desktop's Pull requests page: yours, those to
+ * review and the others, what waits on you first in each, with the thread working on each. It is the Pull requests tab's page; a row
  * opens one in full. As a pane it sits
  * beside the open pull request on a wide window, marks it, and opens another in its place.
  */
@@ -307,7 +301,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   }, [repo, lists, say])
   // Only what waits on the person is counted; the other filters say enough by name.
   const needsYouCount = openRows.filter(
-    (row) => inPullRequestFilter(row, 'needs-you') && (!prefs.hideDrafts || !row.pr.draft),
+    (row) => pullRequestNeedsYou(row) && (!prefs.hideDrafts || !row.pr.draft),
   ).length
   const scopeLabel =
     scope.kind === 'all'
@@ -513,16 +507,12 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             ? say('No repositories with a hosting service')
             : hasFilters
               ? say('No pull requests match these filters')
-              : filter === 'needs-you'
-                ? say('No pull requests waiting on you')
-                : say('No pull requests here')
+              : say('No pull requests here')
         }
         detail={
           !anyReachable && !attention.length
             ? say('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
-            : filter === 'needs-you'
-              ? say('Reviews asked of you and your pull requests that are ready or blocked show here.')
-              : say('Try another tab or repository.')
+            : say('Try another tab or repository.')
         }
         action={
           hasFilters ? <Button kind="secondary" title={say('Clear filters')} onPress={clearFilters} /> : undefined
@@ -530,24 +520,20 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       />
     ))
   )
-  // Group rows the same way as desktop: by what it needs (on Open and Needs you), by repository on any tab, or flat.
-  const effectiveGrouping =
-    prefs.grouping === 'repo' ? 'repo' : filter === 'open' || filter === 'needs-you' ? prefs.grouping : 'none'
   // A computer's name says something only when the rows are not all on the same one.
   const spansHosts = multi && new Set(rows.flatMap((row) => row.sources.map((source) => source.host))).size > 1
-  const grouped = groupPullRequestRows(rows, effectiveGrouping, closed)
+  const grouped = groupPullRequestRows(rows, prefs.grouping, filter)
   const items: ListItem[] = grouped.flatMap((group) =>
     group.kind === 'all'
-      ? group.rows.map((row, index) => ({ kind: 'row' as const, row, section: group.kind, first: index === 0 }))
+      ? group.rows.map((row) => ({ kind: 'row' as const, row }))
       : [
           {
             kind: 'section' as const,
             key: group.key,
-            section: group.kind,
             label: group.kind === 'repo' ? group.label : say(group.label),
             count: group.rows.length,
           },
-          ...group.rows.map((row, index) => ({ kind: 'row' as const, row, section: group.kind, first: index === 0 })),
+          ...group.rows.map((row) => ({ kind: 'row' as const, row })),
         ],
   )
   const list = {
@@ -558,7 +544,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     renderItem: ({ item, index }: { item: ListItem; index: number }) => {
       if (item.kind === 'section')
         return (
-          <GroupLabel need={item.section === 'review' || item.section === 'yours'} count={item.count} first={!index}>
+          <GroupLabel count={item.count} first={!index}>
             {item.label}
           </GroupLabel>
         )
@@ -572,7 +558,6 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             selected={pane?.openUrl === row.pr.url}
             showAuthor={prefs.showAuthor}
             showDiffSize={prefs.showDiffSize}
-            section={item.section}
             stack={stackPlace.get(row.pr.url)}
             offline={away.has(row.host)}
             onOpen={() => open(row)}
@@ -717,18 +702,11 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
       </Sheet>
       <Sheet open={pickingFilter} onClose={() => setPickingFilter(false)} title={say('Filter')}>
         <SheetGroup>
-          {PHONE_PULL_REQUEST_FILTERS.map((entry) => (
+          {PULL_REQUEST_FILTERS.map((entry) => (
             <SheetOption
               key={entry}
               title={say(PULL_REQUEST_FILTER_LABEL[entry])}
               selected={filter === entry}
-              trailing={
-                entry === 'needs-you' && needsYouCount ? (
-                  <T size={font.control} tone="need" weight="600">
-                    {needsYouCount}
-                  </T>
-                ) : undefined
-              }
               onPress={() => {
                 setPickingFilter(false)
                 setFilter(entry)

@@ -74,11 +74,9 @@ describe('pullRequestRowModel', () => {
     expect(pullRequestRowModel(row({ openThreads: null })).openThreads).toBeNull()
   })
 
-  it('has one status, said as a badge only where its section does not say it', () => {
-    const ready = row({ reviewDecision: 'approved' })
-    expect(pullRequestRowModel(ready, { section: 'ready' })).toMatchObject({ status: { key: 'ready' }, badge: null })
-    expect(pullRequestRowModel(ready, { section: 'repo' }).badge?.key).toBe('ready')
-    expect(pullRequestRowModel(row({ checks: 'failure' }), { section: 'yours' }).badge?.key).toBe('checks-failed')
+  it('has one status', () => {
+    expect(pullRequestRowModel(row({ reviewDecision: 'approved' })).status.key).toBe('ready')
+    expect(pullRequestRowModel(row({ checks: 'failure' })).status.key).toBe('checks-failed')
   })
 
   it('says whether a thread already works on it', () => {
