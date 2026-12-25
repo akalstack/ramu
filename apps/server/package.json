@@ -41,7 +41,7 @@
     "build": "node ../../packages/shared/scripts/rpcResults.ts && vite build",
     "dev": "node ../../packages/shared/scripts/rpcResults.ts && vite build --watch",
     "start": "node dist/cli.js serve",
-    "typecheck": "node ../../packages/shared/scripts/rpcResults.ts && node --max-old-space-size=4096 ../../node_modules/typescript/lib/tsc.js -p tsconfig.json",
+    "typecheck": "node ../../scripts/typecheck.mjs .",
     "test": "node ../../packages/shared/scripts/rpcResults.ts && vitest run"
   },
   "dependencies": {

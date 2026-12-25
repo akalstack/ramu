@@ -23,7 +23,7 @@
     "./deviceProver": "./src/deviceProver.ts"
   },
   "scripts": {
-    "typecheck": "node ../shared/scripts/rpcResults.ts && tsc -p tsconfig.json",
+    "typecheck": "node ../../scripts/typecheck.mjs .",
     "test": "node ../shared/scripts/rpcResults.ts && vitest run"
   },
   "dependencies": {
