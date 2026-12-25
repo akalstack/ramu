@@ -1,3 +1,4 @@
+import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { t } from '../i18n'
 import type { PlaceEntry } from './panelPlaces'
@@ -22,12 +23,12 @@ export function StartList({ places, onOpen }: { places: readonly PlaceEntry[]; o
         }}
       >
         {places.map(({ place, label, icon, keys }) => (
-          <button
+          <Button
             key={place}
-            type="button"
+            variant="ghost"
             data-place={place}
             onClick={() => onOpen(place)}
-            className="flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-(--radius-control) border-0 bg-transparent px-2.5 text-left text-control text-foreground outline-none hover:bg-hover focus-visible:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-auto min-h-9 w-full min-w-0 justify-start gap-2.5 px-2.5 text-left text-control font-normal text-foreground"
           >
             <span className="flex flex-none items-center text-muted-foreground" aria-hidden="true">
               {icon}
@@ -38,7 +39,7 @@ export function StartList({ places, onOpen }: { places: readonly PlaceEntry[]; o
                 {keys}
               </span>
             )}
-          </button>
+          </Button>
         ))}
       </div>
     </OverlayScrollArea>
