@@ -524,14 +524,16 @@ export const TaskPane = memo(function TaskPane({
   }
 
   const unfinished = bindings.filter((b) => b.setupState !== 'ready')
+  const kept = keptView(visible)
 
   return (
     <section
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
+      data-view-kept={kept['data-view-kept']}
       style={
         {
-          ...keptView(visible),
+          ...kept.style,
           ...(clearOfSummary && { '--summary-inset': listCss('summary') }),
         } as React.CSSProperties
       }
@@ -650,7 +652,7 @@ export const TaskPane = memo(function TaskPane({
               const own = chatTaskId === taskId
               const shown = chatView?.id === v.id
               return (
-                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" style={keptView(shown)}>
+                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" {...keptView(shown)}>
                   <ErrorBoundary resetKey={v.id}>
                     <ThreadProvider.Provider
                       value={
@@ -854,7 +856,7 @@ export const TaskPane = memo(function TaskPane({
                   <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
                     <div
                       className="terminal-area flex-1 min-h-0 min-w-0 flex"
-                      style={keptView(drawn?.kind === 'terminal')}
+                      {...keptView(drawn?.kind === 'terminal')}
                     >
                       <TerminalPanel
                         taskId={workspaceId}
@@ -867,7 +869,7 @@ export const TaskPane = memo(function TaskPane({
                     </div>
                     <div
                       className="editor-area relative isolate flex-1 min-h-0 min-w-0 flex flex-col"
-                      style={keptView(!!drawn && drawn.kind !== 'terminal')}
+                      {...keptView(!!drawn && drawn.kind !== 'terminal')}
                     >
                       {tabs
                         .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
@@ -896,7 +898,7 @@ export const TaskPane = memo(function TaskPane({
                               key={v.id}
                               className="view flex-1 min-w-0 min-h-0 flex-col"
                               data-shown={drawn?.id === v.id || undefined}
-                              style={keptView(drawn?.id === v.id)}
+                              {...keptView(drawn?.id === v.id)}
                             >
                               {!ready ? (
                                 <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
@@ -972,7 +974,7 @@ export const TaskPane = memo(function TaskPane({
                   >
                     <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
                       {columns.map((entry) => (
-                        <div key={entry.key} className="min-h-0 flex-1 flex-col" style={keptView(entry.shown)}>
+                        <div key={entry.key} className="min-h-0 flex-1 flex-col" {...keptView(entry.shown)}>
                           <VisitedView visible={visible && entry.shown && columnDrawn}>
                             <FileColumn
                               taskId={taskId}
