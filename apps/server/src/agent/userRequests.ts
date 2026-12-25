@@ -63,6 +63,13 @@ export type SecretRequestResult =
   | { status: 'declined' | 'cancelled' | 'timed_out' }
 
 type SecretEvent = Extract<AgentEvent, { kind: 'secret-request' }>
+type PermissionRequest = Extract<AgentEvent, { kind: 'permission-request' }>
+
+/** Which saved choice answers a permission request for the person. */
+type SavedAnswer =
+  | { by: 'deploys' | 'auto' | 'thread' }
+  | { by: 'destination'; savedApprovalId: string }
+  | { by: 'rule'; scope: PermissionScope; pattern?: string }
 
 /** What UserRequests needs from the rest of the service. */
 export interface UserRequestsHost
@@ -684,44 +691,19 @@ export class UserRequests {
     return event
   }
 
-  applySavedPermission(id: string, request: Extract<AgentEvent, { kind: 'permission-request' }>): void {
-    if (
-      (request.approvalSessionId && request.approvalSessionId !== id) ||
-      this.host.shutdown() ||
-      (!request.approvalKey && !request.productionDeploy && !request.outward) ||
-      requestOutcomes(this.host.requestEvents(id)).get(request.requestId)
-    )
-      return
+  /** What already allows this request: a choice the person saved, or a command that only reads. Null when they decide. */
+  private savedAnswer(id: string, request: PermissionRequest): SavedAnswer | null {
+    if ((request.approvalSessionId && request.approvalSessionId !== id) || this.host.shutdown()) return null
+    if (!request.approvalKey && !request.productionDeploy && !request.outward) return null
     const session = this.host.get(id)
-    if (!['running', 'starting', 'needs-input'].includes(session.state)) return
-    if (request.productionDeploy) {
-      if (this.deploysFreely(id))
-        try {
-          this.replyPermission(id, request.requestId, true)
-        } catch {
-          /* A provider may withdraw the request before this microtask. */
-        }
-      return
-    }
-    if (request.outward && !request.outward.sensitive.length) {
-      const rule = new PermissionApprovals(this.db).destinationRule(request.outward.destinationKey)
-      if (rule) {
-        try {
-          this.answerProvider(id, request.requestId, true)
-          this.host.record(id, {
-            kind: 'request-resolved',
-            requestId: request.requestId,
-            outcome: 'allowed-destination',
-            savedApprovalId: rule.id,
-          })
-        } catch {
-          /* A provider may withdraw the request before this microtask. */
-        }
-        return
-      }
-    }
-    if (!request.approvalKey) return
+    if (!['running', 'starting', 'needs-input'].includes(session.state)) return null
+    if (request.productionDeploy) return this.deploysFreely(id) ? { by: 'deploys' } : null
     const approvals = new PermissionApprovals(this.db)
+    if (request.outward && !request.outward.sensitive.length) {
+      const rule = approvals.destinationRule(request.outward.destinationKey)
+      if (rule) return { by: 'destination', savedApprovalId: rule.id }
+    }
+    if (!request.approvalKey) return null
     const rule = approvals.find(
       request.approvalProvider ?? session.provider,
       request.approvalKey,
@@ -729,44 +711,39 @@ export class UserRequests {
       request.approvalCommand,
       session.settings.access,
     )
-    // A command that only reads inside the workspace runs without a card on every provider, as Claude's hook lets it;
-    // an "Always ask" rule the person saved still asks.
-    if (
-      rule?.behavior !== 'ask' &&
-      request.approvalCommand &&
-      readsInWorkspace(request.approvalCommand, session.cwd, projectRoots(this.db))
-    ) {
-      try {
-        this.replyPermission(id, request.requestId, true)
-        this.host.record(id, { kind: 'request-resolved', requestId: request.requestId, outcome: 'allowed-auto' })
-      } catch {
-        /* A provider may withdraw the request before this microtask. */
-      }
-      return
-    }
-    // An "Always ask" rule still wins over what the thread allowed for itself.
-    if (rule?.behavior !== 'ask' && this.allowedInThread(id, request)) {
-      try {
-        this.replyPermission(id, request.requestId, true)
-        this.host.record(id, { kind: 'request-resolved', requestId: request.requestId, outcome: 'allowed-thread' })
-      } catch {
-        /* A provider may withdraw the request before this microtask. */
-      }
-      return
-    }
-    if (rule && rule.behavior !== 'ask') {
-      try {
-        if (rule.builtin) {
-          this.replyPermission(id, request.requestId, true)
-          this.host.record(id, {
-            kind: 'request-resolved',
-            requestId: request.requestId,
-            outcome: 'allowed-auto',
-          })
-        } else this.replyPermission(id, request.requestId, true, undefined, rule.scope, rule.pattern)
-      } catch {
-        /* A provider may withdraw the request before this microtask. */
-      }
+    // An "Always ask" rule the person saved wins over a command that only reads and over what the thread allowed itself.
+    if (rule?.behavior === 'ask') return null
+    // A command that only reads inside the workspace runs without a card on every provider, as Claude's hook lets it.
+    if (request.approvalCommand && readsInWorkspace(request.approvalCommand, session.cwd, projectRoots(this.db)))
+      return { by: 'auto' }
+    if (this.allowedInThread(id, request)) return { by: 'thread' }
+    if (!rule) return null
+    return rule.builtin ? { by: 'auto' } : { by: 'rule', scope: rule.scope, pattern: rule.pattern }
+  }
+
+  /** Whether a request is already decided, so it must never reach the person as one that waits. */
+  alreadyAllowed(id: string, request: PermissionRequest): boolean {
+    return this.savedAnswer(id, request) !== null
+  }
+
+  applySavedPermission(id: string, request: PermissionRequest): void {
+    const answer = this.savedAnswer(id, request)
+    if (!answer || requestOutcomes(this.host.requestEvents(id)).get(request.requestId)) return
+    const { requestId } = request
+    try {
+      if (answer.by === 'rule')
+        return this.replyPermission(id, requestId, true, undefined, answer.scope, answer.pattern)
+      if (answer.by === 'destination') this.answerProvider(id, requestId, true)
+      else this.replyPermission(id, requestId, true)
+      if (answer.by !== 'deploys')
+        this.host.record(id, {
+          kind: 'request-resolved',
+          requestId,
+          outcome: `allowed-${answer.by}`,
+          ...(answer.by === 'destination' ? { savedApprovalId: answer.savedApprovalId } : {}),
+        })
+    } catch {
+      /* A provider may withdraw the request before this runs. */
     }
   }
 

@@ -158,6 +158,7 @@ Sending mail or messages, commenting, pushing, publishing, paying and deleting r
 - **Identities and moving settings:** an identity holds only references to accounts already on its host. Paired devices edit identities only with the **Change settings** permission. **Copy**, **Export** and **Import settings** carry only portable settings, never executable paths, credentials, tokens, workspace state or device permissions.
 - **Connector sign-ins:** Jira, Linear, Google and Microsoft credentials are entered only on the host, kept in its credential store and checked before saving. Google and Microsoft use OAuth with PKCE through your own client, returning to a loopback listener on port 7417 opened just for that sign-in.
 - **Production deploys** ask outside Full access, with **Allow production deploys in this thread** as the widest choice.
+- **Allowed actions never show as waiting.** What the access mode or a saved choice already allows is decided before any card, notification or "needs you" state: an automatic pull request write or settings change appears only with its outcome, and a request a saved approval answers is shown together with its answer.
 
 ## CI
 

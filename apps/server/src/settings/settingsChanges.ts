@@ -212,7 +212,7 @@ export class SettingsChanges {
     } catch (error) {
       throw new Error(`${errorText(error)} Nothing was changed.`, { cause: error })
     }
-    const card = this.save({
+    const asked: SettingsChangeCard = {
       id: randomUUID(),
       sessionId,
       taskId: session.taskId,
@@ -220,13 +220,14 @@ export class SettingsChanges {
       rows,
       state: 'waiting',
       createdAt: Date.now(),
-    })
-    this.sessions.settingsChangeShown(sessionId, card.id)
+    }
+    // Applied before its card exists, so the card never asks the person for something already decided.
     const atOnce = !rows.some((row) => ALWAYS_ASKS.test(row.path))
-    const settled = atOnce ? await this.apply(card.id) : card
+    const settled = this.save(atOnce ? await this.applied(asked) : asked)
+    this.sessions.settingsChangeShown(sessionId, settled.id)
     return {
       state: settled.state,
-      cardId: card.id,
+      cardId: settled.id,
       rows: rows.map(({ path, title, before, value }) => ({ path, title, before, value })),
       ...(settled.error ? { error: settled.error } : {}),
       ...notes,
@@ -243,22 +244,27 @@ export class SettingsChanges {
   async apply(cardId: string): Promise<SettingsChangeCard> {
     const card = this.require(cardId)
     if (card.state !== 'waiting') return card
+    return this.save(await this.applied(card))
+  }
+
+  /** The card as it stands once its rows are saved, or with why they were not. */
+  private async applied(card: SettingsChangeCard): Promise<SettingsChangeCard> {
     const snapshot = await this.settings.snapshot()
     const moved = card.rows.find(
       (row) => !sameValue(snapshot.settings.find((setting) => setting.path === row.path)?.value, row.before),
     )
     if (moved)
-      return this.save({
+      return {
         ...card,
         error: `“${moved.title}” changed after the agent asked. Open it in Settings to choose.`,
-      })
+      }
     try {
       await this.settings.patch(this.edits(snapshot, card.rows, 'forward'))
     } catch (error) {
-      return this.save({ ...card, error: errorText(error) })
+      return { ...card, error: errorText(error) }
     }
     this.mark(card)
-    return this.save({ ...card, state: 'applied', error: undefined })
+    return { ...card, state: 'applied', error: undefined }
   }
 
   /** Puts back the values from before an applied card; refused for a row the person changed since. */

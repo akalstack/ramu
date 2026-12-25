@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
-import type { ManagedSkill } from '@ramu/shared/types'
+import type { AgentSessionInfo, ManagedSkill } from '@ramu/shared/types'
 import { ConnectorService } from '../src/connectors/service'
 import { HostCredentialStore } from '../src/credentials/store'
+import { registerPluginCliTools } from '../src/plugins/cli'
 import { PluginService } from '../src/plugins/service'
 import { BUILT_IN_INDEX_KEYS } from '../src/plugins/indexKeys'
 import { readPluginFolder } from '../src/plugins/folder'
@@ -557,4 +558,31 @@ describe('plugin folders', () => {
     const contents = await readPluginFolder(dir)
     expect(contents.problems).toEqual(["The CLI's connector missing is not one of the plugin's connectors."])
   })
+})
+
+it('runs a plugin’s command without a card in Full access, and asks for it in other modes', async () => {
+  let access = 'full'
+  let handler: (input: { platform: string; args: string[] }, extra: object) => Promise<unknown> = async () => {}
+  const session = () => ({ id: 's', cwd: '/repo', settings: { access } }) as AgentSessionInfo
+  const ask = vi.fn(async () => false)
+  const execute = vi.fn(async () => ({ exitCode: 0, output: 'ok', timedOut: false }))
+  registerPluginCliTools(
+    { registerTool: (_name: string, _about: unknown, call: typeof handler) => (handler = call) } as never,
+    {
+      clis: () => [{ plugin: 'acme', cli: { binaries: ['acme'], reads: [['status']] } as never, connector: null }],
+      environment: async () => null,
+    },
+    session(),
+    session,
+    ask,
+    async () => true,
+    execute,
+  )
+  await handler({ platform: 'acme', args: ['restart'] }, {})
+  expect(ask).not.toHaveBeenCalled()
+  expect(execute).toHaveBeenCalledOnce()
+  access = 'auto'
+  await expect(handler({ platform: 'acme', args: ['restart'] }, {})).rejects.toThrow(/declined/)
+  expect(ask).toHaveBeenCalledOnce()
+  expect(execute).toHaveBeenCalledOnce()
 })

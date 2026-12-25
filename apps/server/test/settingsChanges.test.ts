@@ -8,6 +8,8 @@ import { SettingsChanges } from '../src/settings/settingsChanges'
 
 let saved: ReturnType<typeof appPreferences.parse>
 let state: Map<string, unknown>
+/** The newest card's state each time the cards were saved. */
+let cardStates: string[]
 let access: AgentSessionInfo['settings']['access']
 let shown: string[]
 let changes: SettingsChanges
@@ -39,12 +41,16 @@ const patch = async (edits: SettingEdit[]) => {
 beforeEach(() => {
   saved = appPreferences.parse(DEFAULT_APP_PREFERENCES)
   state = new Map()
+  cardStates = []
   access = 'auto'
   shown = []
   changes = new SettingsChanges(
     {
       getAppState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
-      setAppState: (key, value) => void state.set(key, structuredClone(value)),
+      setAppState: (key, value) => {
+        state.set(key, structuredClone(value))
+        if (key === 'settings-change-cards') cardStates.push((value as { state: string }[]).at(-1)!.state)
+      },
     },
     {
       get: () => ({ taskId: 'task', settings: { access } }) as AgentSessionInfo,
@@ -93,6 +99,8 @@ it('applies at once outside Full access too, and marks the rows with the thread'
     'You asked to stop next-message suggestions',
   )
   expect(outcome).toMatchObject({ state: 'applied' })
+  // The card is there only once the change is made, so it never asked for anything.
+  expect(cardStates).toEqual(['applied'])
   expect(saved).toMatchObject({ suggestNextMessage: true, editorFontSize: 12 })
   expect(changes.marks().map((mark) => [mark.path, mark.thread])).toEqual([
     ['suggestNextMessage', 'Tidy settings'],
