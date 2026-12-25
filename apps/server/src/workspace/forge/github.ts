@@ -725,10 +725,15 @@ async function hasRemote(cwd: string): Promise<boolean> {
   return !!(await git(cwd, ['remote']).catch(() => '')).trim()
 }
 
-/** The branch name on the remote: the upstream's when it tracks one (local names may differ), else the local name. */
+/**
+ * The branch name on the remote: the upstream's when it tracks one (local names may differ), else the local name. A
+ * branch that tracks the default branch was started from it and publishes under its own name.
+ */
 async function remoteBranchName(cwd: string, branch: string): Promise<string> {
   const merge = (await git(cwd, ['config', '--get', `branch.${branch}.merge`]).catch(() => '')).trim()
-  return merge.startsWith('refs/heads/') ? merge.slice('refs/heads/'.length) : branch
+  if (!merge.startsWith('refs/heads/')) return branch
+  const tracked = merge.slice('refs/heads/'.length)
+  return tracked === (await commitBranchInfo(cwd)).defaultBranch ? branch : tracked
 }
 
 /** Whether GitHub calls can work for this checkout at all: a remote, and a signed-in `gh` or a usable saved token. */
