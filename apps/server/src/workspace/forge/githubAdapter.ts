@@ -36,6 +36,7 @@ registerForgeAdapter({
   withdrawReview: pulls.withdrawReview,
   updatePullRequest: pulls.updatePullRequest,
   rerunChecks: pulls.rerunChecks,
+  noVerdictChecks: pulls.noVerdictChecks,
   mergeQueueRemoval: pulls.mergeQueueRemoval,
   commitsBetween: pulls.commitsBetween,
   setFileViewed: pulls.setFileViewed,

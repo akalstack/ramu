@@ -7,6 +7,10 @@ import type { MergeWaitNote } from './types'
 export const MERGE_WAIT = {
   checks: 'Waiting for the checks to finish.',
   starting: 'Waiting for the checks to start.',
+  cancelledCheck: 'Merge queued · {0} cancelled {1}. Run it again, and the merge goes ahead once every check passes.',
+  noRunner:
+    'Merge queued · {0} had no machine for {1}. Run it again, and the merge goes ahead once every check passes.',
+  noResult: 'Merge queued · still no new result for {1}, which {0} never finished. Run it again, or cancel the merge.',
   review: 'Waiting for what the branch’s rules require, such as a review.',
   unreadable: 'Waiting until the checks can be read.',
   service: 'Waiting until the service says it can merge.',

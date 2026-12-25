@@ -2,6 +2,8 @@ import { mapBounded } from '@ramu/shared/mapBounded'
 // GitHub pull request lists, actions, review threads and replies. Reads and writes go through `githubGraphql` and
 // `githubRest`, so the signed-in `gh` and a saved token behave the same.
 import type {
+  CheckNoVerdict,
+  ForgeCheck,
   ForgeFeature,
   ForgeProblem,
   MergeRules,
@@ -1782,6 +1784,63 @@ export async function searchPeople(cwd: string, url: string | null, query: strin
 }
 
 const FAILED_RUN = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure'])
+
+const ACTIONS_JOB = /^\/([^/]+)\/([^/]+)\/actions\/runs\/\d+\/job\/(\d+)$/
+/** A read that may answer next time, unlike one the account is not allowed to make. */
+const PASSING_TROUBLE = /rate limit|timed? ?out|network|fetch failed|ECONN|ENOTFOUND|\b50[234]\b/i
+/** A finished job never changes, and a held merge asks about it every round. */
+const jobVerdicts = new Map<string, CheckNoVerdict | null>()
+
+/**
+ * GitHub calls a job that never got a machine cancelled, and a job over its time limit too, so the job's own steps and
+ * notes decide. Anything they do not clearly show as cancelled or never run is a failure.
+ */
+function jobVerdict(
+  job: { status?: string; conclusion?: string | null; steps?: { conclusion?: string | null }[] },
+  notes: string[],
+): CheckNoVerdict | null {
+  if (job.status !== 'completed' || (job.conclusion !== 'cancelled' && job.conclusion !== 'failure')) return null
+  const steps = job.steps ?? []
+  if (steps.some((step) => step.conclusion === 'failure' || step.conclusion === 'timed_out')) return null
+  if (notes.some((note) => /exceeded the maximum execution time|exit code/i.test(note))) return null
+  if (!steps.length && notes.some((note) => /not acquired by Runner/i.test(note))) return 'no-runner'
+  return job.conclusion === 'cancelled' ? 'cancelled' : null
+}
+
+async function readJobVerdict(cwd: string, url: string): Promise<CheckNoVerdict | null> {
+  const found = ACTIONS_JOB.exec(URL.canParse(url) ? new URL(url).pathname : '')
+  if (!found) return null
+  const known = jobVerdicts.get(url)
+  if (known !== undefined) return known
+  const [, owner, repo, id] = found
+  const base = `/repos/${owner}/${repo}`
+  try {
+    const [job, notes] = await Promise.all([
+      githubRest<Parameters<typeof jobVerdict>[0]>(cwd, 'GET', `${base}/actions/jobs/${id}`),
+      githubRest<{ message?: string }[] | null>(cwd, 'GET', `${base}/check-runs/${id}/annotations`),
+    ])
+    const verdict = jobVerdict(
+      job,
+      (notes ?? []).map((note) => note.message ?? ''),
+    )
+    if (job.status === 'completed') jobVerdicts.set(url, verdict)
+    if (jobVerdicts.size > 500) jobVerdicts.delete(jobVerdicts.keys().next().value!)
+    return verdict
+  } catch (error) {
+    if (PASSING_TROUBLE.test(error instanceof Error ? error.message : String(error))) throw error
+    return null
+  }
+}
+
+/** The failed GitHub Actions jobs that never gave a verdict. Other services' checks say only that they failed. */
+export async function noVerdictChecks(cwd: string, checks: ForgeCheck[]) {
+  const failed = checks.filter((check) => check.state === 'failure' && check.url)
+  const verdicts = await mapBounded(failed, 4, (check) => readJobVerdict(cwd, check.url!))
+  return failed.flatMap((check, index) => {
+    const why = verdicts[index]
+    return why ? [{ check, why }] : []
+  })
+}
 
 interface RawWorkflowRun {
   id: number

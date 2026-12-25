@@ -925,7 +925,7 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_merge',
-    'Needs method. Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges once the checks pass: the service does it where it can, else Ramu waits and merges, so never wait or poll for checks yourself. Waits for the person outside Full access.',
+    'Needs method. Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges once the checks pass: the service does it where it can, else Ramu waits and merges, so never wait or poll for checks yourself. A check the service cancelled or never ran keeps the merge queued: re-run it with pull_request_rerun_checks and do not ask for the merge again. Waits for the person outside Full access.',
     {
       // Optional in the schema so a call without it reaches the handler, which names the missing field in a line an
       // agent can act on, instead of the protocol's validation dump.
