@@ -433,7 +433,7 @@ export function SearchPanel({ taskId, readOnly = false }: { taskId: string; read
         )}
         <Button
           variant="ghost"
-          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
+          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent hover:[&_svg]:text-foreground"
           aria-expanded={replaceOpen}
           disabled={readOnly}
           onClick={() => setReplaceOpen((open) => !open)}
@@ -528,7 +528,7 @@ export function SearchPanel({ taskId, readOnly = false }: { taskId: string; read
         )}
         <Button
           variant="ghost"
-          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent group/filters search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
+          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent group/filters search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent hover:[&_svg]:text-foreground"
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((open) => !open)}
         >

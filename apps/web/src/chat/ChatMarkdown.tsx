@@ -40,7 +40,7 @@ function CopyableTable({ children }: { children: ReactNode }) {
       <Button
         variant="secondary"
         size="icon-xs"
-        className="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover/table:opacity-100 focus-visible:opacity-100"
+        className="absolute top-1.5 right-1.5 opacity-0 group-hover/table:opacity-100 focus-visible:opacity-100"
         aria-label={t('Copy table')}
         onClick={copy}
       >

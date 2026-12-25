@@ -168,7 +168,7 @@ export function TrayRow({
   const has = (node: ReactNode) => node !== undefined && node !== null && node !== false
   return (
     <li
-      className="composer-tray-row group/tray-row flex min-h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5 hover:bg-(--row-hover) focus-within:bg-(--row-hover)"
+      className="composer-tray-row group/tray-row flex min-h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5 hover:bg-(--row-hover) has-focus-visible:bg-(--row-hover)"
       onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
     >
@@ -183,7 +183,7 @@ export function TrayRow({
         {...(onClick ? { onClick, onAuxClick, disabled, 'aria-label': label ? `${label}: ${title}` : undefined } : {})}
       />
       {has(actions) && (
-        <span className="flex flex-none items-center gap-0.5 opacity-0 [transition:opacity_0.12s_var(--ease)] group-focus-within/tray-row:opacity-100 group-hover/tray-row:opacity-100 [@media(hover:none)]:opacity-100">
+        <span className="flex flex-none items-center gap-0.5 opacity-0 group-has-focus-visible/tray-row:opacity-100 group-hover/tray-row:opacity-100 [@media(hover:none)]:opacity-100">
           {actions}
         </span>
       )}

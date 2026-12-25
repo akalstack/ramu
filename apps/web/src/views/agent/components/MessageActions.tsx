@@ -10,7 +10,7 @@ export function MessageActions({
   return (
     <MessageFooter
       className={cn(
-        'h-6 gap-1 px-0 opacity-0 transition-opacity duration-100 focus-within:opacity-100 group-hover/message:opacity-100',
+        'h-6 gap-1 px-0 opacity-0 focus-within:opacity-100 group-hover/message:opacity-100',
         latest && 'opacity-100',
         className,
       )}

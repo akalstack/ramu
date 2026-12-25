@@ -221,7 +221,7 @@ export function ChecksChip({
     <span
       data-pr-checks={chip.state}
       className={cn(
-        'inline-flex h-4 flex-none items-center gap-1 rounded-full px-1.5 text-[10.5px] leading-none font-medium whitespace-nowrap tabular-nums transition-colors duration-150',
+        'inline-flex h-4 flex-none items-center gap-1 rounded-full px-1.5 text-[10.5px] leading-none font-medium whitespace-nowrap tabular-nums',
         TONE_WASH[APP_TONE[chip.tone]],
         className,
       )}

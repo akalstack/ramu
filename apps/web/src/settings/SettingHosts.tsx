@@ -116,7 +116,7 @@ export function SettingHosts({
               size="icon-xs"
               aria-label={t('This setting on each host')}
               title={t('This setting on each host')}
-              className={`${inline ? '' : '-ml-1'} size-5 min-h-0 p-0 text-muted-foreground transition-opacity ${
+              className={`${inline ? '' : '-ml-1'} size-5 min-h-0 p-0 text-muted-foreground ${
                 status ? 'opacity-100' : 'opacity-0 [.settings-row:hover_&]:opacity-100 focus-visible:opacity-100'
               } ${unknown.length ? 'text-need' : differing.length ? 'text-brand' : ''}`}
             />
@@ -221,11 +221,7 @@ export function SettingHosts({
         })}
       {overridable.length > 0 && choices.length > 0 && shared && (
         <span
-          className={
-            differing.length
-              ? ''
-              : 'opacity-0 transition-opacity [.settings-row:hover_&]:opacity-100 focus-within:opacity-100'
-          }
+          className={differing.length ? '' : 'opacity-0 [.settings-row:hover_&]:opacity-100 focus-within:opacity-100'}
         >
           <Menu
             label={t('Override on a host')}

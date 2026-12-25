@@ -9,4 +9,4 @@ export const CHAT_THREAD_PADDING = 36
 
 /** Shared look of the hover-revealed action group at the end of a row. */
 export const ROW_ACTIONS_CLASS =
-  "row-actions [&:has([aria-expanded='true'])]:opacity-100 flex items-center gap-0.5 opacity-0 [transition:opacity_0.1s] flex-none"
+  "row-actions [&:has([aria-expanded='true'])]:opacity-100 flex items-center gap-0.5 opacity-0 flex-none"
