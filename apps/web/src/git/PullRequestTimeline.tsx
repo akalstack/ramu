@@ -22,6 +22,7 @@ import {
   TIMELINE_SAID as SAID,
   TIMELINE_VERDICT as VERDICT,
   timelineEntries as entries,
+  timelineShown,
   type TimelineEntry as Entry,
 } from '@ramu/shared/pullRequestTimeline'
 import { cn } from 'cn'
@@ -168,7 +169,7 @@ export function PullRequestTimeline({ taskId, repoId, url }: { taskId: string; r
     <section className="flex flex-col gap-2">
       <h3 className="m-0 flex h-6 items-center gap-1.5 text-caption font-semibold text-(--text-3)">
         {t('Timeline')}
-        <span className="font-normal tabular-nums">{formatCount(timeline.data.length)}</span>
+        <span className="font-normal tabular-nums">{formatCount(timelineShown(timeline.data).length)}</span>
       </h3>
       <ol className="m-0 flex list-none flex-col p-0">
         {hidden > 0 && (

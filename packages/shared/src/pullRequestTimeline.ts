@@ -27,10 +27,26 @@ export type TimelineEntry =
   | { kind: 'event'; event: PullRequestTimelineEvent }
   | { kind: 'commits'; actor: PullRequestTimelineEvent['actor']; events: PullRequestTimelineEvent[] }
 
+/**
+ * GitHub records a merge as both merged and closed, so the close beside a merge is left out: a merge is one row. The
+ * two need not share a time or an order. A real earlier close has a reopen between it and the merge. Applied where
+ * the timeline is shown, so one already saved on a device reads right too.
+ */
+export function timelineShown(events: PullRequestTimelineEvent[]): PullRequestTimelineEvent[] {
+  const states = events.filter(({ kind }) => kind === 'merged' || kind === 'closed' || kind === 'reopened')
+  const merges = new Set(
+    states.filter(
+      (event, index) =>
+        event.kind === 'closed' && [states[index - 1], states[index + 1]].some((e) => e?.kind === 'merged'),
+    ),
+  )
+  return events.filter((event) => !merges.has(event))
+}
+
 /** Consecutive commits by one person read as one push, as the services show them. */
 export function timelineEntries(events: PullRequestTimelineEvent[]): TimelineEntry[] {
   const result: TimelineEntry[] = []
-  for (const event of events) {
+  for (const event of timelineShown(events)) {
     const last = result.at(-1)
     if (event.kind === 'commit' && last?.kind === 'commits' && last.actor === event.actor) last.events.push(event)
     else if (event.kind === 'commit') result.push({ kind: 'commits', actor: event.actor, events: [event] })
