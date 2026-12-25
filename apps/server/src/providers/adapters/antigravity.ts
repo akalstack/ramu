@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -34,25 +34,41 @@ export function managedAntigravityAt(home: string): ManagedAntigravity | null {
 }
 
 const cliVersions = new Map<string, { stamp: string; version: string | null }>()
-/** The version an `agy` on this computer reports, read once per file change: it takes a third of a second. */
-export function antigravityCliVersion(binary: string): string | null {
-  let stamp: string
+const VERSION_READ = { timeout: 5000, encoding: 'utf8', windowsHide: true } as const
+/** Tells one build of a program from the next; null when it is not there. */
+function fileStamp(binary: string): string | null {
   try {
     const info = statSync(binary)
-    stamp = `${info.size}:${info.mtimeMs}`
+    return `${info.size}:${info.mtimeMs}`
   } catch {
     return null
   }
+}
+/** The version an `agy` on this computer reports, read once per file change: it takes a third of a second. */
+export function antigravityCliVersion(binary: string): string | null {
+  const stamp = fileStamp(binary)
+  if (!stamp) return null
   const known = cliVersions.get(binary)
   if (known?.stamp === stamp) return known.version
   let version: string | null = null
   try {
-    version = parseProviderVersion(
-      execFileSync(binary, ['--version'], { timeout: 5000, encoding: 'utf8', windowsHide: true, stdio: 'pipe' }),
-    )
+    version = parseProviderVersion(execFileSync(binary, ['--version'], { ...VERSION_READ, stdio: 'pipe' }))
   } catch {}
   cliVersions.set(binary, { stamp, version })
   return version
+}
+/**
+ * Reads the version `antigravityCliVersion` then answers from memory, without holding the service: the first start of
+ * the program after a restart can take a second.
+ */
+export async function learnAntigravityCliVersion(binary: string): Promise<void> {
+  const stamp = fileStamp(binary)
+  if (!stamp || cliVersions.get(binary)?.stamp === stamp) return
+  // A program that cannot be started at all throws here on Windows, and reports no version either way.
+  const version = await new Promise<string>((resolve, reject) =>
+    execFile(binary, ['--version'], VERSION_READ, (error, stdout) => (error ? reject(error) : resolve(stdout))),
+  ).then(parseProviderVersion, () => null)
+  cliVersions.set(binary, { stamp, version })
 }
 /** An `agy` new enough to serve ACP. */
 export const servesAcp = (binary: string) => {

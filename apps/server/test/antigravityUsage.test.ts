@@ -161,6 +161,19 @@ describe.skipIf(process.platform === 'win32')('Antigravity quota read', () => {
     ])
   })
 
+  it('goes on with everything else while the program says its version, and asks it once', async () => {
+    const asked = join(root, 'asked')
+    setup('exit 7')
+    writeFileSync(join(root, 'agy'), `#!/bin/sh\necho "$1" >> "${asked}"\nsleep 0.4\necho "agy 1.5.25"\n`)
+    let ticks = 0
+    const timer = setInterval(() => ticks++, 10)
+    await antigravityUsage('work')
+    await antigravityUsage('work')
+    clearInterval(timer)
+    expect(ticks).toBeGreaterThan(5)
+    expect(readFileSync(asked, 'utf8')).toBe('--version\n')
+  })
+
   it('reads nothing for a login without a Google sign-in, and removes an old copy of one', async () => {
     const appData = setup('exit 7')
     const copy = join(appData, 'usage-home', '.gemini', 'antigravity-cli', 'antigravity-oauth-token')

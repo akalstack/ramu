@@ -370,25 +370,52 @@ export async function ensureToolsOnPath(readShellPath: () => Promise<string[]> =
   if (node && !found.includes(dirname(node))) process.env.PATH = [...found, dirname(node)].join(delimiter)
 }
 
-export function providerBinary(provider: AgentProvider, overrides = configuration): string {
+/** The program chosen for a provider: by the person, the environment, or Ramu's own copy; null when it is looked for. */
+function chosenBinary(provider: AgentProvider, overrides: ProviderConfiguration): string | null {
   const custom = overrides[provider]?.binary?.trim()
   if (custom) return expand(custom)
   const adapter = providerAdapter(provider)
   const env = process.env[adapter.binaryEnvVar]
   if (env) return expand(env)
-  const managed = adapter.managedBinary?.(providerRuntimeHome(provider))
-  if (managed) return managed
+  return adapter.managedBinary?.(providerRuntimeHome(provider)) || null
+}
+
+/** Every copy of a provider's program found by name, in the order they are preferred. */
+function* foundBinaries(provider: AgentProvider): Generator<string> {
+  const adapter = providerAdapter(provider)
   const names = adapter.executableNames()
-  const usable = (path: string | null): path is string => !!path && (adapter.usable?.(path) ?? true)
-  return (
-    adapter
-      .searchDirs(homedir())
-      .flatMap((dir) => names.flatMap((name) => executableFiles(dir, name)))
-      .find((path) => existsSync(path) && usable(path)) ??
-    names.map(findExecutable).find(usable) ??
-    names[0] ??
-    ''
-  )
+  for (const dir of adapter.searchDirs(homedir()))
+    for (const name of names) for (const path of executableFiles(dir, name)) if (existsSync(path)) yield path
+  for (const name of names) {
+    const path = findExecutable(name)
+    if (path) yield path
+  }
+}
+
+export function providerBinary(provider: AgentProvider, overrides = configuration): string {
+  const chosen = chosenBinary(provider, overrides)
+  if (chosen) return chosen
+  const adapter = providerAdapter(provider)
+  for (const path of foundBinaries(provider)) if (adapter.usable?.(path) ?? true) return path
+  return adapter.executableNames()[0] ?? ''
+}
+
+/**
+ * `providerBinary` for a provider whose programs are asked what they can do: `learn` asks each one first, so choosing
+ * between them starts nothing that the service has to wait for.
+ */
+export async function learnedBinary(provider: AgentProvider, learn: (path: string) => Promise<void>): Promise<string> {
+  const chosen = chosenBinary(provider, configuration)
+  if (chosen) {
+    await learn(chosen)
+    return chosen
+  }
+  const adapter = providerAdapter(provider)
+  for (const path of foundBinaries(provider)) {
+    await learn(path)
+    if (adapter.usable?.(path) ?? true) return path
+  }
+  return adapter.executableNames()[0] ?? ''
 }
 
 /** Records that a Grok Build login signs in with the `grok` command, or (false) through the SDK again. */
