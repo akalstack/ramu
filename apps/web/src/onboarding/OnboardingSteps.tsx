@@ -20,6 +20,8 @@ import { errorText } from '../lib/errors'
 import { timeAgo } from '../Menu'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
+import { ownHostId } from '../hosts'
+import { OptionalSetup } from './OptionalSetup'
 import { Choice, Group, Row, SetupSwitch } from './parts'
 import { AntigravitySignIn } from '../settings/AntigravitySignIn'
 import { GrokBuildSignIn } from '../settings/GrokBuildSignIn'
@@ -505,8 +507,8 @@ export function StepList({
 }
 
 /**
- * The end of setup: how long it took, and the two things worth doing before leaving the computer: keep threads going
- * while away, and pair a phone.
+ * The end of setup: how long it took, and what is worth doing before leaving the computer: keep threads going while
+ * away, pair a phone, and set up notifications, computer use and test devices. All of it is optional.
  */
 export function FinishStep({
   view,
@@ -529,15 +531,6 @@ export function FinishStep({
             : t('Set up in {0}.', { 0: clockText(total) })}
         </p>
       )}
-      <Group>
-        {view.steps.map(({ step, state, ms }) => (
-          <Row key={step} title={stepName(step)}>
-            <span className="text-caption text-(--text-3)">
-              {state === 'skipped' ? t('Skipped') : state === 'done' && ms !== null ? clockText(ms) : '–'}
-            </span>
-          </Row>
-        ))}
-      </Group>
       <Group>
         <Row
           title={
@@ -570,9 +563,12 @@ export function FinishStep({
             {t('Pair your phone')}
           </Button>
         </Row>
+        <OptionalSetup hostId={ownHostId()} />
       </Group>
       <p className="m-0 text-caption text-(--text-3)">
-        {t('Step times stay on this computer. Open these steps again from Help › Getting started.')}
+        {t(
+          'All of this is also in Settings, and these steps are in Help › Getting started. Step times stay on this computer.',
+        )}
       </p>
     </div>
   )

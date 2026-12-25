@@ -34,6 +34,19 @@ export function previousStep(step: OnboardingStep): OnboardingStep | null {
   return ONBOARDING_STEPS[ONBOARDING_STEPS.indexOf(step) - 1] ?? null
 }
 
+/**
+ * What the notifications step shows. `on` needs both the system's permission and Ramu's own alerts turned on;
+ * `blocked` is a refusal only the phone's settings can undo.
+ */
+export function notifyState(
+  permission: { granted: boolean; canAskAgain: boolean } | null,
+  alertsOn: boolean,
+): 'unasked' | 'on' | 'blocked' {
+  if (!permission) return 'unasked'
+  if (permission.granted) return alertsOn ? 'on' : 'unasked'
+  return permission.canAskAgain ? 'unasked' : 'blocked'
+}
+
 /** How the phone reaches the host now, for "Connected through …". */
 export function connectedRoute(address: string): 'link' | 'LAN' | 'VPN' | 'Internet' | null {
   try {
