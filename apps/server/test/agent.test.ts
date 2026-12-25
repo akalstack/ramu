@@ -4868,7 +4868,8 @@ it('runs commands that only read in the workspace without a card on any provider
       },
     }
   }
-  const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
+  const seen: AgentEvent[] = []
+  const svc = new AgentService(db, (_id, event) => void seen.push(event), fakeQuery([]), factory)
   try {
     const session = svc.start('t', scopeOf(cwd), 'Look around', {
       ...DEFAULT_AGENT_SETTINGS,
@@ -4879,10 +4880,17 @@ it('runs commands that only read in the workspace without a card on any provider
     expect(svc.events(session.id)).toContainEqual(
       expect.objectContaining({ kind: 'request-resolved', requestId: 'read-1', outcome: 'allowed-auto' }),
     )
+    // No client is ever told it waits: its answer comes right behind it, and the thread keeps running.
+    const asked = seen.findIndex((event) => event.kind === 'permission-request')
+    expect(seen[asked + 1]).toMatchObject({ kind: 'request-resolved', requestId: 'read-1' })
+    expect(seen).not.toContainEqual({ kind: 'state', state: 'needs-input' })
     // Reading outside the workspace, or changing anything, still asks.
     command = 'rm -rf build'
     await svc.send(session.id, 'Clean')
     await until(() => svc.get(session.id).state === 'needs-input')
+    expect(seen).toContainEqual({ kind: 'state', state: 'needs-input' })
+    expect(seen).toContainEqual(expect.objectContaining({ kind: 'permission-request', requestId: 'read-2' }))
+    expect(seen).not.toContainEqual(expect.objectContaining({ kind: 'request-resolved', requestId: 'read-2' }))
     svc.replyPermission(session.id, 'read-2', false)
     await until(() => svc.get(session.id).state === 'idle')
     // A rule the person saved as Always ask wins.
@@ -4893,6 +4901,45 @@ it('runs commands that only read in the workspace without a card on any provider
     })
     await svc.send(session.id, 'Last commit')
     await until(() => svc.get(session.id).state === 'needs-input')
+  } finally {
+    svc.stopAll()
+  }
+})
+
+it('still waits for the person when another request in the same moment is already allowed', async () => {
+  const request = (id: string, command: string) => ({
+    kind: 'permission-request' as const,
+    requestId: id,
+    toolName: 'Bash',
+    title: 'Run command?',
+    detail: command,
+    approvalCommand: command,
+    approvalKey: `key:${command}`,
+  })
+  const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => ({
+    start: async () => {
+      emit(request('allowed', 'rg -n todo src'))
+      emit(request('waits', 'rm -rf build'))
+      emit({ kind: 'state', state: 'needs-input' })
+    },
+    send: async () => {},
+    steer: async () => {},
+    interrupt: async () => {},
+    stop: async () => {},
+    replyQuestion: () => {},
+    replyPermission: (id, allow) =>
+      emit({ kind: 'request-resolved', requestId: id, outcome: allow ? 'allowed' : 'denied' }),
+  })
+  const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
+  try {
+    const session = svc.start('t', scopeOf(cwd), 'Clean up', {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'codex',
+      access: 'edits',
+    })
+    await until(() => svc.events(session.id).some((event) => event.kind === 'request-resolved'))
+    await until(() => svc.get(session.id).state === 'needs-input')
+    expect(svc.hasBlockingQuestions(session.id)).toBe(true)
   } finally {
     svc.stopAll()
   }

@@ -1015,7 +1015,9 @@ export class RoutineService {
   runs(id?: string): RoutineRun[] {
     return (
       this.db
-        .prepare(`${RUNS_WITH_STEPS} ${id ? 'WHERE routine_id = ?' : ''} ORDER BY created_at DESC LIMIT 200`)
+        .prepare(
+          `${RUNS_WITH_STEPS} ${id ? 'WHERE routine_id = ?' : ''} ORDER BY created_at DESC, due_at DESC LIMIT 200`,
+        )
         .all(...(id ? [id] : [])) as unknown as RunRow[]
     ).map(withStep)
   }
