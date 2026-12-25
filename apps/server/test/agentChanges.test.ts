@@ -318,6 +318,14 @@ describe('agent.changes', () => {
     expect(result.events).toHaveLength(1)
   })
 
+  it('stops reaching for a repository taken out of its thread’s worktree, and keeps the rest', () => {
+    db.exec(`INSERT INTO agent_sessions (id, task_id, provider, cwd, additional_dirs, covers, state, created_at)
+      VALUES ('s', 't', 'codex', '/w', '["/x/api","/x/web"]', '["/x/api","/x/web"]', 'idle', 0);`)
+    const svc = new AgentService(db, () => {}, fakeQuery)
+    svc.uncoverRepository('t', '/x/api')
+    expect(svc.get('s')).toMatchObject({ cwd: '/w', additionalDirs: ['/x/web'], covers: ['/x/web'] })
+  })
+
   it('answers queue and latest-kind questions from the index, and lists every task at once', async () => {
     const { svc, id, record } = await start()
     const store = (svc as unknown as { parts: { store: import('../src/agent/sessionStore').SessionStore } }).parts.store

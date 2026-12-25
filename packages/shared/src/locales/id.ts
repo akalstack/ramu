@@ -12750,4 +12750,28 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Untuk masuk lewat peramban, gunakan Ramu di komputer.',
   'Paste a link only while the address bar shows exactly {0}.':
     'Tempel tautan hanya jika bilah alamat menampilkan tepat {0}.',
+  'These threads have their own copy of it:':
+    'Thread ini punya salinannya sendiri:',
+  'Working now. Stop it or let it finish.':
+    'Sedang bekerja. Hentikan atau tunggu sampai selesai.',
+  'Has uncommitted changes in this repository. Commit or discard them.':
+    'Ada perubahan yang belum di-commit di repositori ini. Commit atau buang perubahannya.',
+  'Has commits on no branch. Create a branch for them.':
+    'Ada commit yang tidak berada di branch mana pun. Buat branch untuknya.',
+  'Git could not read its copy.':
+    'Git tidak bisa membaca salinannya.',
+  'Branch {0} stays':
+    'Branch {0} tetap ada',
+  'Ready to disconnect':
+    'Siap diputuskan',
+  'Nothing is removed until every thread here is ready.':
+    'Tidak ada yang dihapus sampai semua thread di sini siap.',
+  'Only their copies of this repository are removed. Its folder and branches stay on the host, and the threads keep their other repositories.':
+    'Hanya salinan repositori ini milik mereka yang dihapus. Folder dan branch-nya tetap ada di host, dan thread tetap memiliki repositori lainnya.',
+  'Disconnect “{0}” from this project?':
+    'Putuskan “{0}” dari proyek ini?',
+  'The threads that use this repository changed. Review them again.':
+    'Thread yang memakai repositori ini berubah. Tinjau lagi.',
+  'A thread that uses this repository is working or has unsaved work. Review the threads again.':
+    'Ada thread yang memakai repositori ini sedang bekerja atau punya pekerjaan yang belum disimpan. Tinjau lagi thread-nya.',
 }

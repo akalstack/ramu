@@ -47,6 +47,7 @@ import type {
 } from '@ramu/shared/continuation'
 import { agentSettings, attachmentIds, id, workModel } from '../schemas'
 import type { RegisterHandlers } from '../types'
+import { repositoryRemoval } from '../repositoryRemoval'
 import { threadOps } from '../threadOps'
 import { WRITING_STATES } from '../../agent/constants'
 import { connectCheckout, findCheckouts } from '../../workspace/checkouts'
@@ -152,6 +153,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     servers,
   } = ctx
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
+  const repositories = repositoryRemoval(ctx)
   const continuations = () => {
     if (!threads) throw new Error('Continuing threads is unavailable on this host.')
     return threads
@@ -807,11 +809,12 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         watchers.projectConfigs.retain(workspace.listProjects().map((project) => project.id))
       },
     },
+    'repos.removalReview': { args: z.tuple([id]), run: (r: string) => repositories.review(r) },
     'repos.remove': {
-      args: z.tuple([id]),
-      run: (r: string) => {
+      args: z.tuple([id, z.object({ detach: z.array(id).max(5000) }).optional()]),
+      run: async (r: string, options?: { detach: string[] }) => {
         const { root } = workspace.getRepository(r)
-        workspace.removeRepository(r)
+        await repositories.remove(r, options?.detach)
         ruleFiles?.sync([root])
       },
     },
