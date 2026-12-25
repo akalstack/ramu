@@ -344,23 +344,37 @@ it('links printed addresses at once and paths only once the host finds them, and
   expect(open).toHaveBeenCalledTimes(1)
 })
 
-it('starts the GPU after the terminal is open, and not for one closed before that', async () => {
+it('starts the GPU after the terminal is on screen, and not for one closed before that', async () => {
+  const frames = new Map<number, () => void>()
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.set(frames.size + 1, run).size)
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id))
+  const paint = async () => {
+    for (const run of frames.values()) run()
+    frames.clear()
+    expect(control.addons).toHaveLength(attached)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  let attached = 0
   control.active = true
   control.invoke.mockImplementation(async (method: string) => {
     if (method === 'term.list') return []
     if (method === 'term.snapshot') return { output: '', cursor: 0, exited: true }
     throw new Error(`Unexpected ${method}`)
   })
-  const opened = mount()
+  await mount()
   expect(control.addons).toEqual([])
-  await opened
+  await paint()
   expect(control.addons).toEqual(['webgl'])
 
-  for (const cleanup of control.cleanups.splice(0).reverse()) cleanup()
-  control.refs = []
-  control.effects = []
-  const closed = mount()
-  for (const cleanup of control.cleanups.splice(0).reverse()) cleanup()
-  await closed
+  attached = 1
+  const close = () => {
+    for (const cleanup of control.cleanups.splice(0).reverse()) cleanup()
+    control.refs = []
+    control.effects = []
+  }
+  close()
+  await mount()
+  close()
+  await paint()
   expect(control.addons).toEqual(['webgl'])
 })
