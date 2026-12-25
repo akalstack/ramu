@@ -185,7 +185,7 @@ import { NoticeRouter } from './background/noticeRouter'
 import { NoticeClaims } from './background/noticeClaims'
 import { providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
-import { DEFAULT_NOTIFICATION_PREFERENCES, notifyFinished } from '@ramu/shared/chat/noticeRouting'
+import { DEFAULT_NOTIFICATION_PREFERENCES, noticeSwitches } from '@ramu/shared/chat/noticeRouting'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -884,7 +884,7 @@ const mobilePush = new MobilePush(
 const noticeRouter = new NoticeRouter({
   preferences: () => {
     const saved = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).notifications ?? {}
-    return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...saved, notifyFinished: notifyFinished(saved) }
+    return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...saved, ...noticeSwitches(saved) }
   },
   push: (notices) => mobilePush.push(notices),
   // Channels and linked hosts are set up further down; nothing is routed before start-up ends.

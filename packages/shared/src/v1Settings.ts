@@ -44,7 +44,7 @@ export function preferencesFromV1(saved: Record<string, unknown>): Record<string
       if (!(to in next)) next[to] = next[from]
       delete next[from]
     }
-  // **Tell me when an agent finishes** turned off is **Also notify me when threads finish** turned off.
+  // **Tell me when an agent finishes** turned off is **Finished work** turned off.
   if (next.notifyAgentDone === false) {
     const notifications = isObject(next.notifications) ? next.notifications : {}
     next.notifications = { ...notifications, notifyFinished: false }

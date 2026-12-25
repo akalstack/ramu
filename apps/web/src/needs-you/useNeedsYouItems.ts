@@ -9,6 +9,7 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { useLearningReviews } from '../learning/learningQueries'
 import { useContinuable } from '../work/continueFromCheckpoint'
 import { useComputers } from '../workspace/computers'
+import { shareRead } from '../lib/shareValues'
 import { onHostEvent } from '../workspace/workspace'
 import { useNeedsYouModel } from './useNeedsYou'
 
@@ -27,6 +28,7 @@ export function useNeedsYouItems() {
       queryKey: ipcQueryKeyOn(host, 'threads.held'),
       queryFn: () => queryInvokerFor(host)('threads.held'),
       refetchInterval: 60_000,
+      structuralSharing: shareRead,
     })),
   })
   const noticeReads = useQueries({
@@ -34,6 +36,7 @@ export function useNeedsYouItems() {
       queryKey: ipcQueryKeyOn(host, 'notices.list'),
       queryFn: () => queryInvokerFor(host)('notices.list'),
       refetchInterval: 60_000,
+      structuralSharing: shareRead,
     })),
   })
   const queries = useQueryClient()

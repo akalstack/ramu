@@ -6,7 +6,7 @@
 //   pnpm build && pnpm perf:check                        short run; fails above a budget times its headroom
 //   node scripts/perf/perf.mjs --baseline --visible       full-length run with the window on screen
 //   node scripts/perf/perf.mjs --baseline --out output/perf --label before
-//   node scripts/perf/perf.mjs --long                    days of use in about three minutes, against its own limits
+//   node scripts/perf/perf.mjs --long                    days of use in about four minutes, against its own limits
 //   node scripts/perf/perf.mjs --startup 10              only starts the app, ten times, and reads how long each took
 //
 // It starts the app on a profile it creates and removes, never the installed one. Run it alone: other work on the
@@ -530,6 +530,7 @@ const long = result.long
 const measured = flag('long')
   ? {
       longHeapGrowthMb: long && round(long.steps.switched.heapMb - long.steps.settled.heapMb),
+      longHeapLateGrowthMb: long && round(long.steps.switched.heapMb - long.steps.halfway.heapMb),
       longNodes: long?.steps.panels.nodes,
       longListeners: long?.steps.panels.listeners,
       longBlockMs: long?.longestBlockMs,

@@ -473,22 +473,24 @@ test('the phone offers what the desktop does for provider updates', () => {
   assert.ok(updates.every((row) => row.kind === 'toggle' && row.path.startsWith('providerBinaries.')))
 })
 
-test('Notifications has the desktop’s rows: reach me on, quiet hours and whether finished threads notify', () => {
+const NOTICE_PATHS = ['Approvals', 'Questions', 'Finished', 'Failures', 'Routines', 'Reviews', 'Artifacts'].map(
+  (name) => `notifications.notify${name}`,
+)
+
+test('Notifications has the desktop’s rows: reach me on, one switch per event, and quiet hours', () => {
   const settings = [
     setting('notifications.reachMeOn', 'phone'),
     setting('notifications.quietHours.enabled', false),
     setting('notifications.quietHours.start', '22:00'),
     setting('notifications.quietHours.end', '07:00'),
-    setting('notifications.notifyFinished', false),
+    ...NOTICE_PATHS.map((path) => setting(path, true)),
   ]
   const rows = (list) => visibleGroups('notifications', list).flatMap((group) => group.rows)
   const paths = (list) => rows(list).map((row) => row.path)
   // Quiet hours are one row: its switch with the range it turns on.
-  assert.deepEqual(paths(settings), [
-    'notifications.reachMeOn',
-    'notifications.quietHours.enabled',
-    'notifications.notifyFinished',
-  ])
+  assert.deepEqual(paths(settings), ['notifications.reachMeOn', ...NOTICE_PATHS, 'notifications.quietHours.enabled'])
+  // An older host has no switch but the one for finished work.
+  assert.deepEqual(paths([setting('notifications.notifyFinished', false)]), ['notifications.notifyFinished'])
   const quiet = rows(settings).find((row) => row.path === 'notifications.quietHours.enabled')
   assert.equal(quiet.kind, 'range')
   assert.equal(quiet.startPath, 'notifications.quietHours.start')
@@ -503,7 +505,7 @@ test('Notifications has the desktop’s rows: reach me on, quiet hours and wheth
     'notifications.quietHours.end',
   ])
   // Each is found by search, on the Notifications page.
-  for (const query of ['quiet hours', 'reach me on', 'also notify me when threads finish'])
+  for (const query of ['quiet hours', 'reach me on', 'finished work', 'approvals'])
     assert.ok(
       searchSettings(query, settings).some((hit) => hit.section === 'notifications'),
       query,

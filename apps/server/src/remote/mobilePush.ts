@@ -6,6 +6,8 @@ import {
   kindDestination,
   mergedDestination,
   mergedNoticeText,
+  requestedBy,
+  type NoticeEvent,
   type NoticeKind,
   type NoticeOrigin,
   type PushDestination,
@@ -66,6 +68,8 @@ export class MobilePush {
   private viewers = new Map<string, { sessions: Set<string>; present: boolean; at: number }>()
   private states = new Map<string, string>()
   private questions = new Set<string>()
+  /** What each thread last asked for, which says what its `needs-input` state is about. */
+  private asked = new Map<string, 'approvals' | 'questions'>()
   private finished = createFinishedGate()
   private receipts = new Map<string, Registration>()
   private sent = new Map<string, Sent>()
@@ -171,6 +175,12 @@ export class MobilePush {
       this.settle((key) => key === answered)
     }
     if (event.kind === 'user' && !automaticMessage(event)) this.finished.wrote(session.id)
+    const asks = requestedBy(event)
+    if (asks) {
+      this.asked.delete(session.id)
+      this.asked.set(session.id, asks)
+      if (this.asked.size > 5000) this.asked.delete(this.asked.keys().next().value!)
+    }
     if (event.kind === 'state') {
       // The thread moved on, so what was said about it is over; a question it did not wait on is not. Work the agent
       // picks up by itself after it finished is the same piece of work: what was said stays, and its end adds nothing.
@@ -212,6 +222,7 @@ export class MobilePush {
         at: event.at,
         // A thread that stopped to wait for an answer; a question it can work without does not block it.
         blocker: event.kind === 'state' && event.state === 'needs-input',
+        ...(event.kind === 'state' && kind === 'input' ? { about: this.asked.get(session.id) } : {}),
       }).catch(() => {})
   }
   private headers() {
@@ -283,7 +294,7 @@ export class MobilePush {
     session: AgentSessionInfo,
     kind: 'done' | 'input' | 'failed',
     key = threadKey(session.id),
-    event: { at?: number; blocker?: boolean } = {},
+    event: { at?: number; blocker?: boolean; about?: NoticeEvent } = {},
   ) {
     await this.route({
       // A question is one event by its own id; a thread's outcome is one per turn that ended so.
@@ -300,6 +311,7 @@ export class MobilePush {
       data: { taskId: session.taskId, sessionId: session.id, kind },
       present: this.watched(session.id),
       ...(event.blocker ? { blocker: true } : {}),
+      ...(event.about ? { event: event.about } : {}),
       ...withOrigin(this.originOf(session.id)),
     })
   }
@@ -320,6 +332,7 @@ export class MobilePush {
     await this.route({
       id: `routine-run:${runId}`,
       kind: 'failed',
+      event: 'routines',
       body: 'A routine run could not start.',
       data: { kind: 'failed', target: 'routines' satisfies PushTarget },
       // Routines list the failed run, but nothing in the app announces it.
@@ -362,6 +375,7 @@ export class MobilePush {
     await this.route({
       id,
       kind: 'input',
+      event: 'device',
       key: id,
       body,
       data: { kind: 'input', target: 'devices' satisfies PushTarget },

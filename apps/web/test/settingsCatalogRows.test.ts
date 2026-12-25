@@ -15,8 +15,8 @@ const code = sources(SRC)
   .map((file) => readFileSync(file, 'utf8'))
   .join('\n')
 const SHARED = join(import.meta.dirname, '../../../packages/shared/src')
-// Rows whose titles come from shared labels: the grants, the task sizes and the usage limit choice.
-const shared = ['grants.ts', 'startedThreads.ts', 'chat/limitPolicy.ts']
+// Rows whose titles come from shared labels: the grants, the task sizes, the usage limit choice and notification events.
+const shared = ['grants.ts', 'startedThreads.ts', 'chat/limitPolicy.ts', 'chat/noticeRouting.ts']
   .map((file) => readFileSync(join(SHARED, file), 'utf8'))
   .join('\n')
 

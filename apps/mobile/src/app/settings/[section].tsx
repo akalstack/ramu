@@ -14,7 +14,7 @@ import { showError, showToast } from '../../runtime/toast'
 import { DeviceIcon } from '../../components/DeviceIcon'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
 import { newerVersion } from '@ramu/shared/version'
-import { Alert, Platform, View } from 'react-native'
+import { Alert, Linking, Platform, View } from 'react-native'
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import { appRelease } from '../../runtime/appRelease'
 import { Archive, Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
@@ -22,6 +22,8 @@ import { font, space, useTheme, type Appearance, type TextSize } from '../../the
 import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, settingsHref, settingsRouteFor, type SettingsSection } from '../../runtime/settingsModel'
 import { useHostSettings } from '../../runtime/useHostSettings'
+import { notifyState } from '../../runtime/onboardingModel'
+import { usePushPermission } from '../../runtime/usePushPermission'
 import { sectionScope, usePageHost } from '../../runtime/settingsPageHost'
 import { formatWhen } from '../../runtime/routineModel'
 import { translate } from '@ramu/shared/i18n'
@@ -258,7 +260,7 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
   )
 }
 
-/** The host's notification settings in the desktop's order, then whether alerts reach this phone. */
+/** Whether notifications reach this phone, then the host's switches under the desktop's names and in its order. */
 function Notifications({
   host,
   name,
@@ -270,17 +272,23 @@ function Notifications({
 }) {
   const say = useSay()
   const { drafts, setDraft, enablePush, disablePush } = useStore()
+  const { permission } = usePushPermission()
   const pushOn = drafts['push-enabled'] === 'yes'
+  const blocked = notifyState(permission, pushOn) === 'blocked'
   return (
     <>
-      <HostGroups section="notifications" host={host} name={name} locked={locked} withPanels />
-      <SectionLabel>{say('This device')}</SectionLabel>
+      <SectionLabel>{say('This phone')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <ToggleRow
-          title={say('Background alerts')}
-          help={say('Get alerts from your paired hosts when a task needs your attention.')}
-          value={pushOn}
+          title={say('Notifications on this phone')}
+          help={say(
+            blocked
+              ? 'Your phone is not letting Ramu notify you. Turn this on to open its settings.'
+              : 'From every host paired with this phone, while you are not using Ramu.',
+          )}
+          value={pushOn && !blocked}
           onChange={(on) => {
+            if (on && blocked) return void Linking.openSettings()
             void (on ? enablePush() : disablePush()).catch((error) =>
               showError(error instanceof Error ? error.message : String(error)),
             )
@@ -298,7 +306,8 @@ function Notifications({
           </>
         ) : null}
       </Card>
-      <Hint>{say('Alerts only reach you if “Background alerts” is on and this computer is paired.')}</Hint>
+      <HostGroups section="notifications" host={host} name={name} locked={locked} withPanels />
+      <Hint>{say('A device asking to pair always notifies you, and so does a new one that was added.')}</Hint>
     </>
   )
 }

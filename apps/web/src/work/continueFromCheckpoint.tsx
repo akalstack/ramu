@@ -5,6 +5,7 @@ import type { Computer } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
+import { shareRead } from '../lib/shareValues'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { invokeOn } from '../ipc'
@@ -25,6 +26,7 @@ export function useContinuable(options: { taskId?: string; stuck?: boolean } = {
       queryKey: ipcQueryKeyOn(host, 'threads.checkpoints'),
       queryFn: () => queryInvokerFor(host)('threads.checkpoints'),
       refetchInterval: 60_000,
+      structuralSharing: shareRead,
     })),
   })
   const held = hosts.map((host, index) => ({ host, copies: lists[index]?.data ?? [] }))

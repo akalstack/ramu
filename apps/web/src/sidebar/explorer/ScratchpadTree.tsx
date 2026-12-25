@@ -21,6 +21,7 @@ import { errorText } from '../../lib/errors'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { useHost } from '../../workspace/HostProvider'
 import { usePaneLive } from '../../lib/paneLive'
+import { shareRead } from '../../lib/shareValues'
 import { useWorkspace } from '../../workspace/workspace'
 import { isWorkspaceCtx } from '../../workspace/workspaceModel'
 import { ipcQueryKeyOn } from '../../dataQueries'
@@ -53,6 +54,7 @@ export function useScratchpad(taskId: string) {
     enabled: has,
     retry: false,
     refetchInterval: live ? REFRESH_MS : false,
+    structuralSharing: shareRead,
   })
   const refresh = () => {
     if (has) void query.refetch()
