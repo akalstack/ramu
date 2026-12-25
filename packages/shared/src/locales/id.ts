@@ -9920,6 +9920,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restoring a thread': 'Memulihkan thread',
   'Marked “{0}” done.': '“{0}” ditandai selesai.',
   'Delivered, so “{0}” moved to Done.': '“{0}” sudah terkirim, jadi dipindah ke Selesai.',
+  'Its pull request merged or closed, so “{0}” moved to Done.':
+    'Pull request-nya sudah di-merge atau ditutup, jadi “{0}” dipindah ke Selesai.',
+  'Nobody wrote for a day after its result, so “{0}” moved to Done.':
+    'Tidak ada pesan selama sehari setelah hasilnya, jadi “{0}” dipindah ke Selesai.',
+  'The thread that started it is done, so “{0}” moved to Done.':
+    'Thread yang memulainya sudah selesai, jadi “{0}” dipindah ke Selesai.',
+  'It finished and reported, so “{0}” moved to Done.': '“{0}” sudah rampung dan melapor, jadi dipindah ke Selesai.',
   'Marks “{0}” done when this turn ends.': '“{0}” ditandai selesai saat giliran ini selesai.',
   'Marked a thread done': 'Menandai thread selesai',
   'Marking a thread done': 'Menandai thread selesai',

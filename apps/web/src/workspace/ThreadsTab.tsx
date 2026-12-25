@@ -105,9 +105,11 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
   })
   const chat = store.task(chatId)
   const { viewOnly } = useHostWriteAccess()
-  // Nothing is left to pause once every thread is done; a host that cannot pause says nothing about it.
+  // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
-    !viewOnly && chat?.paused !== undefined && (chat.paused || sections.some((section) => section.group !== 'done'))
+    !viewOnly &&
+    chat?.paused !== undefined &&
+    (chat.paused || sections.some(({ group }) => group !== 'done' && group !== 'finished'))
   return (
     <div role="group" aria-label={t('Threads')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <VirtualList

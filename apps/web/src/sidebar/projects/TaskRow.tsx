@@ -387,7 +387,8 @@ export function TaskRow({
 
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu)
-  const status = threadStatus(task, unread, task.goalState)
+  // Done says all there is to say of it, as its check mark does.
+  const status = done ? null : threadStatus(task, unread, task.goalState)
   const actionButtons = (
     <>
       <Button
@@ -503,7 +504,7 @@ export function TaskRow({
     </>
   )
   // While its agent waits on threads it says which or how many.
-  const waits = wide && !line ? rowWaits(task) : null
+  const waits = wide && !line && !done ? rowWaits(task) : null
   const state = wide ? wideState(task, status, request, line, waits) : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({

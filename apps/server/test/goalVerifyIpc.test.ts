@@ -18,3 +18,31 @@ describe('the goal check calls released apps still make', () => {
     expect(agents.getGoal).toHaveBeenCalledWith(session)
   })
 })
+
+describe('clearing a goal', () => {
+  const control = async (action: 'clear' | 'pause' | 'resume', doneAt: number | null) => {
+    const agents = { get: () => ({ taskId: 'task' }), controlGoal: vi.fn(() => null) }
+    const workspace = { getTask: () => ({ doneAt }), setDone: vi.fn() }
+    const threads = { keepOpen: vi.fn() }
+    const handler = registerAgentHandlers({ agents, workspace, threads } as unknown as HandlerContext)[
+      'agent.goal.control'
+    ]!
+    await (handler.run as (...args: unknown[]) => unknown)(session, action)
+    expect(agents.controlGoal).toHaveBeenCalledWith(session, action)
+    return { setDone: workspace.setDone, keepOpen: threads.keepOpen }
+  }
+
+  it('leaves the thread as it is and keeps an open one open', async () => {
+    const open = await control('clear', null)
+    expect(open.setDone).not.toHaveBeenCalled()
+    expect(open.keepOpen).toHaveBeenCalledWith('task')
+    const done = await control('clear', 5)
+    expect(done.setDone).not.toHaveBeenCalled()
+    expect(done.keepOpen).not.toHaveBeenCalled()
+  })
+
+  it('is the only control that does: a pause changes nothing and a resume reopens', async () => {
+    expect((await control('pause', null)).keepOpen).not.toHaveBeenCalled()
+    expect((await control('resume', 5)).setDone).toHaveBeenCalledWith('task', false)
+  })
+})
