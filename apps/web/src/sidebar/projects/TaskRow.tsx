@@ -317,7 +317,9 @@ export function TaskRow({
   const { togglePin, markDone, reopen, unarchive, archive } = menu.actions
   const naming = menu.naming
 
-  const group = selected && picked.size > 1 && bulk ? bulk.pick(picked) : null
+  // Only a row picked with others follows every thread: its menu says what fits all of them.
+  const everyThread = useRowSelect((ws) => (selected && picked.size > 1 ? ws?.tasks : undefined))
+  const group = everyThread?.filter((entry) => picked.has(entry.id)) ?? null
   const groupItems: MenuEntry[] = group
     ? [
         { key: 'count', heading: t('{0} selected', { 0: group.length }) },
@@ -387,7 +389,8 @@ export function TaskRow({
 
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu)
-  const status = threadStatus(task, unread, task.goalState)
+  // Done says all there is to say of it, as its check mark does.
+  const status = done ? null : threadStatus(task, unread, task.goalState)
   const actionButtons = (
     <>
       <Button
@@ -503,7 +506,7 @@ export function TaskRow({
     </>
   )
   // While its agent waits on threads it says which or how many.
-  const waits = wide && !line ? rowWaits(task) : null
+  const waits = wide && !line && !done ? rowWaits(task) : null
   const state = wide ? wideState(task, status, request, line, waits) : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({

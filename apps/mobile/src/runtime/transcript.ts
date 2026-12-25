@@ -24,6 +24,7 @@ import {
   type MatchedApproval,
 } from '@ramu/shared/chat/resolvedApprovals'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
+import { DONE_REASON_LINES } from '@ramu/shared/threadCleanup'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
 import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
@@ -280,9 +281,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         thread: e,
         ...(e.afterTurn
           ? noteTitle('Marks “{0}” done when this turn ends.', { 0: e.title })
-          : e.reason === 'delivered'
-            ? noteTitle('Delivered, so “{0}” moved to Done.', { 0: e.title })
-            : noteTitle('Marked “{0}” done.', { 0: e.title })),
+          : noteTitle((e.reason && DONE_REASON_LINES[e.reason]) ?? 'Marked “{0}” done.', { 0: e.title })),
       })
     else if (e.kind === 'thread-room-started')
       items.push({ kind: 'note', id, thread: e, ...noteTitle('“{0}” started.', { 0: e.title }) })

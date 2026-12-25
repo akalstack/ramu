@@ -81,13 +81,20 @@ export interface SummaryPart {
 export interface ThreadSummary<T = unknown> {
   /** Whether any of them asks the person, which marks the summary's button. */
   needsYou: boolean
-  /** Counts in the order that matters, then open pull requests, then done: English catalog keys with their numbers. */
+  /** Counts in the order that matters, then open pull requests, then finished and done: English catalog keys with their numbers. */
   parts: SummaryPart[]
-  /** All of them: those asking the person first, then at work, waiting, stopped and done. */
+  /** All of them: those asking the person first, then at work, waiting, stopped, finished and done. */
   threads: { task: T; group: StartedGroup }[]
 }
 
-const SUMMARY_ORDER: Record<StartedGroup, number> = { 'needs-you': 0, working: 1, waiting: 2, idle: 3, done: 4 }
+const SUMMARY_ORDER: Record<StartedGroup, number> = {
+  'needs-you': 0,
+  working: 1,
+  waiting: 2,
+  idle: 3,
+  finished: 4,
+  done: 5,
+}
 
 export function threadSummary<T extends SummaryTask>(
   taskId: string,
@@ -95,16 +102,16 @@ export function threadSummary<T extends SummaryTask>(
   goalOf: (task: T) => LifecycleGoal | null | undefined = () => undefined,
 ): ThreadSummary<T> {
   const led = threadsOf(taskId, tasks).map((task) => ({ task, group: startedGroup(task, goalOf(task)) }))
-  const unfinished = led.flatMap(({ group }) =>
-    group === 'done' ? [] : [{ group: group as Exclude<StartedGroup, 'done'> }],
-  )
-  const done = led.length - unfinished.length
+  const open = led.flatMap(({ group }) => (group === 'done' ? [] : [{ group: group as Exclude<StartedGroup, 'done'> }]))
+  const done = led.length - open.length
+  const finished = open.filter(({ group }) => group === 'finished').length
   const pulls = led.filter(({ task }) => task.pullRequest?.state === 'open').map(({ task }) => task.pullRequest!.number)
   return {
     needsYou: led.some(({ group }) => group === 'needs-you'),
     parts: [
-      ...startedSplit(startedCounts(unfinished)),
+      ...startedSplit(startedCounts(open)),
       ...pulls.map((number): SummaryPart => ({ text: '#{0} open', values: { '0': number } })),
+      ...(finished ? [{ text: '{0} finished', values: { '0': finished } }] : []),
       ...(done ? [{ text: '{0} done', values: { '0': done } }] : []),
     ],
     threads: led.sort((a, b) => SUMMARY_ORDER[a.group] - SUMMARY_ORDER[b.group]),

@@ -234,7 +234,16 @@ type WorkspaceActions = Pick<
   WorkspaceApi,
   'task' | 'refresh' | 'showTask' | 'openTask' | 'openView' | 'newTask' | 'consumeSourceNavigation' | 'changeThread'
 >
+/**
+ * The store the shell stands under, which is a new one on every change to the host. React runs whatever reads a changed
+ * context again, also below a nearer provider that kept its value, so a kept pane reads its held store from another
+ * context (`Ctx`) and never reaches this one.
+ */
+const ShellCtx = stableContext<WorkspaceApi | null>('ShellWorkspace', null)
+/** A store given to one part of the window: a pane's, a borrowed checkout's, another host's. It wins over the shell's. */
 const Ctx = stableContext<WorkspaceApi | null>('Workspace', null)
+/** Reads the nearest store as a hook does; the shell's is followed only where nothing nearer gives one. */
+const useNearestStore = (): WorkspaceApi | null => use(Ctx) ?? use(ShellCtx)
 const ActionsCtx = stableContext<WorkspaceActions | null>('WorkspaceActions', null)
 const RuntimeCtx = stableContext<HostRuntime | null>('HostRuntime', null)
 
@@ -247,9 +256,18 @@ export function useWorkspaceActions(): WorkspaceActions {
 
 /** The store of the host on screen (or, below a host's own store, that host's). */
 export function useWorkspace(): WorkspaceApi {
-  const ws = useContext(Ctx)
+  const ws = useNearestStore()
   if (!ws) throw new Error('WorkspaceProvider missing')
   return ws
+}
+
+/** Gives `useWorkspace()` below a store that changes all the time, above the panes that hold theirs. */
+export function ShellStore({ store, children }: { store: WorkspaceApi; children: ReactNode }) {
+  return (
+    <Ctx.Provider value={null}>
+      <ShellCtx.Provider value={store}>{children}</ShellCtx.Provider>
+    </Ctx.Provider>
+  )
 }
 
 /** Gives everything below `store`, a version of the store above it, to `useWorkspace()`. */
@@ -274,7 +292,7 @@ export function HeldWorkspaceStore({ live, children }: { live: boolean; children
 
 /** The store on screen, or null where none is (a live view window), for content shown in both. */
 export function useOptionalWorkspace(): WorkspaceApi | null {
-  return useContext(Ctx)
+  return useNearestStore()
 }
 
 /** The per-host parts of the store above: terminals, terminal activity, host events, storage. */
@@ -368,29 +386,16 @@ interface HostShell {
 }
 const shells = createPublishedStores<HostShell>('shells')
 
-const ScopeCtx = stableContext<{ store: WorkspaceApi | null } | null>('WorkspaceScope', null)
-/** The host of the nearest `HostScope`, which stays put while its store changes, for rows that read only some of it. */
+/** The host of the nearest `HostScope`. Its store is read by host where it is needed, so rows are left alone by it. */
 const ScopeHostCtx = stableContext<string | null>('WorkspaceScopeHost', null)
 /**
  * Rows of one host, shown inside another host's shell (the sidebar's host groups): below it `useHost()` is that host
  * and `useRowStore()` that host's store, or null while it has not loaded (rows then show the last known overview).
- * `store` is the host's loaded store as `useWorkspaceOf` gives it, which `useRowSelect` reads below.
  */
-export function HostScope({
-  host,
-  store,
-  children,
-}: {
-  host: string
-  store: WorkspaceApi | null
-  children: ReactNode
-}) {
-  const scope = useMemo(() => ({ store }), [store])
+export function HostScope({ host, children }: { host: string; children: ReactNode }) {
   return (
     <HostProvider hostId={host}>
-      <ScopeHostCtx.Provider value={host}>
-        <ScopeCtx.Provider value={scope}>{children}</ScopeCtx.Provider>
-      </ScopeHostCtx.Provider>
+      <ScopeHostCtx.Provider value={host}>{children}</ScopeHostCtx.Provider>
     </HostProvider>
   )
 }
@@ -507,9 +512,9 @@ export function PaneStore({
     <HostProvider hostId={host}>
       <RuntimeCtx.Provider value={shell.runtime}>
         <ActionsCtx.Provider value={shell.actions}>
-          <Ctx.Provider value={scoped}>
+          <ShellStore store={scoped}>
             <HeldWorkspaceStore live={live}>{children}</HeldWorkspaceStore>
-          </Ctx.Provider>
+          </ShellStore>
         </ActionsCtx.Provider>
       </RuntimeCtx.Provider>
     </HostProvider>
@@ -517,11 +522,7 @@ export function PaneStore({
 }
 
 /** The store a row belongs to: the nearest `HostScope`'s (maybe not loaded yet), else the store on screen. */
-export function useRowStore(): WorkspaceApi | null {
-  const active = useContext(Ctx)
-  const scope = useContext(ScopeCtx)
-  return scope ? scope.store : active
-}
+export const useRowStore = (): WorkspaceApi | null => useRowSelect((store) => store)
 
 /**
  * What `select` reads from the store a row belongs to (as `useRowStore` finds it), drawn again only when that changes:
@@ -531,7 +532,7 @@ export function useRowStore(): WorkspaceApi | null {
 export function useRowSelect<T>(select: (store: WorkspaceApi | null) => T): T {
   const host = useContext(ScopeHostCtx)
   // Outside a host's scope the row reads the store on screen, and is drawn again as that changes.
-  const active = host === null ? use(Ctx) : null
+  const active = host === null ? (use(Ctx) ?? use(ShellCtx)) : null
   return useSyncExternalStore(subscribePublished, () => select(host === null ? active : published.get(host)))
 }
 
@@ -539,7 +540,7 @@ export function useRowSelect<T>(select: (store: WorkspaceApi | null) => T): T {
 export function useRowStoreReader(): () => WorkspaceApi | null {
   const host = useContext(ScopeHostCtx)
   const active = useRef<WorkspaceApi | null>(null)
-  active.current = host === null ? use(Ctx) : null
+  active.current = host === null ? (use(Ctx) ?? use(ShellCtx)) : null
   return useCallback(() => (host === null ? active.current : published.get(host)), [host])
 }
 
@@ -597,7 +598,7 @@ function ShownHost({ host, children }: { host: string; children: (loaded: boolea
     <HostProvider hostId={host}>
       <RuntimeCtx.Provider value={shell.runtime}>
         <ActionsCtx.Provider value={shell.actions}>
-          <Ctx.Provider value={shell.api}>{children(shell.loaded)}</Ctx.Provider>
+          <ShellStore store={shell.api}>{children(shell.loaded)}</ShellStore>
         </ActionsCtx.Provider>
       </RuntimeCtx.Provider>
     </HostProvider>

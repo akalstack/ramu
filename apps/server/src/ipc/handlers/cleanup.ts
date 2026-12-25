@@ -59,7 +59,11 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     results: () => workspace.lastResults(),
     commandsLive: (taskId) => removalCommands(terminals.listBackground(taskId)).length > 0,
     unsaved,
-    markDone: (taskId) => void setDone(taskId, true),
+    staysOpen: async (taskId) => !!(await ctx.threads?.staysOpen(taskId)),
+    markDone: (taskId, reason) => {
+      setDone(taskId, true)
+      ctx.threads?.sayDone(taskId, reason)
+    },
     archive: (taskId, archived) => void setArchived(taskId, archived, { kind: 'ramu' }),
     remove: async (taskId, discardChanges) => {
       await deleteThread(

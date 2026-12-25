@@ -36,6 +36,8 @@ export interface CleanupThread {
   kept: boolean
   /** Cleanup marked it done once already, so a person who reopened it is not overruled. */
   autoDone: boolean
+  /** Not finished, or wanted open: a goal, waiting messages or work after its pull request. Never done by itself. */
+  staysOpen?: boolean
 }
 
 /** Running, pinned, waiting on the person, or kept: cleanup never touches these. */
@@ -57,8 +59,20 @@ export type PullRequestRead = TaskPullRequest['state'] | 'unreadable' | 'none'
 export const pullRequestHolds = (read: PullRequestRead, sinceMs: number): boolean =>
   read === 'open' || (read === 'unreadable' && sinceMs < PULL_REQUEST_UNREADABLE_MS)
 
-/** Why a thread was marked done without the person: `delivered` is set by the host when the thread's report arrives. */
-export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered'
+/**
+ * Why a thread was marked done without the person. The host sets `delivered` and `reported` when the thread's report
+ * arrives, with its work pushed or with nothing to push.
+ */
+export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered' | 'reported'
+
+/** What the thread's own line says for each, English catalog keys with its title. */
+export const DONE_REASON_LINES: Record<DoneReason, string> = {
+  'pull-request': 'Its pull request merged or closed, so “{0}” moved to Done.',
+  result: 'Nobody wrote for a day after its result, so “{0}” moved to Done.',
+  parent: 'The thread that started it is done, so “{0}” moved to Done.',
+  delivered: 'Delivered, so “{0}” moved to Done.',
+  reported: 'It finished and reported, so “{0}” moved to Done.',
+}
 
 /**
  * Threads that are done by themselves: their pull requests all merged or closed, a routine run that delivered
@@ -68,7 +82,9 @@ export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered'
 export function doneByItself(threads: CleanupThread[], now: number): { id: string; reason: DoneReason }[] {
   const byId = new Map(threads.map((thread) => [thread.id, thread]))
   const done = new Set(threads.filter((thread) => thread.doneAt !== null).map((thread) => thread.id))
-  const open = threads.filter((thread) => !thread.archived && thread.doneAt === null && !thread.autoDone)
+  const open = threads.filter(
+    (thread) => !thread.archived && thread.doneAt === null && !thread.autoDone && !thread.staysOpen,
+  )
   const marked: { id: string; reason: DoneReason }[] = []
   const mark = (thread: CleanupThread, reason: DoneReason) => {
     marked.push({ id: thread.id, reason })

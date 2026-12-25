@@ -23,8 +23,9 @@ The threads a project started or follows, and those they started, list beside th
 - **Ready for review:** its pull request is open.
 - **Working:** it is running, or waits in line, on another thread or for a usage limit to end; its row says which.
 - **Merging:** its pull request merges by itself once its checks pass.
+- **Finished:** it ended by itself and is not marked done.
 - **Idle:** you stopped or paused it, or it has not started.
-- **Done:** folded until you open it.
+- **Done:** marked done; folded until you open it.
 
 Click a thread to open it in the same place, with the conversation still beside it. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there. **Back to threads** returns to the list, and **Open full size** gives the thread the whole window; **Open beside its project** in its title's menu, or Esc, puts it back. Links, search results and notifications open a project's thread beside its project too. On the phone a thread opens as its own screen, and Back returns to the list, then to the project.
 
@@ -32,7 +33,7 @@ What came of the project and its threads is in the same panel, each part once th
 
 Ramu remembers for each project whether the panel is open and which thread it shows. While it is closed, its button has an amber dot when a thread needs you. In a narrow window it covers the conversation, and Esc closes it.
 
-A thread moves to **Done** when you, an agent or Ramu marks it done once its work is delivered (see **Done by itself** in [Working with agents](working-with-agents.md)), and leaves the list when it is archived (by default after 7 days unopened, **Settings → Projects & threads → Cleanup**). A thread the project started marks itself done as soon as its report arrives, unless it runs on another host, has work only that host's branch holds, a question or a thread of its own still open, or you wrote in it, pinned it or kept it.
+A thread moves to **Done** when you, an agent or Ramu marks it done once its work is delivered (see **Done by itself** in [Working with agents](working-with-agents.md)), and leaves the list when it is archived (by default after 7 days unopened, **Settings → Projects & threads → Cleanup**). A thread the project started marks itself done as soon as its report arrives, unless it runs on another host, has work only that host's branch holds, a question, a goal or a thread of its own still open, messages waiting, or you wrote in it, reopened it, pinned it or kept it.
 
 Skills and MCP servers kept to chat apps (**Where it works**) can include **Projects in Ramu**.
 
