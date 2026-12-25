@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { UsageReading } from '@ramu/shared/types'
 import { newerVersion } from '@ramu/shared/version'
-import { ANTIGRAVITY_APP_DATA, antigravityCliVersion } from './adapters/antigravity'
-import { providerBinary, providerEnvironment } from './providerBinaries'
+import { ANTIGRAVITY_APP_DATA, antigravityCliVersion, learnAntigravityCliVersion } from './adapters/antigravity'
+import { learnedBinary, providerEnvironment } from './providerBinaries'
 import { runnable } from './windowsCommand'
 
 /** The first `agy` with the `usage` command. */
@@ -139,7 +139,7 @@ function run(file: string, args: string[], env: NodeJS.ProcessEnv, cwd: string):
  * notice printed earlier gives way to it.
  */
 export async function antigravityUsage(accountId?: string): Promise<UsageReading[] | null> {
-  const binary = providerBinary('antigravity')
+  const binary = await learnedBinary('antigravity', learnAntigravityCliVersion)
   const version = antigravityCliVersion(binary)
   if (version && newerVersion(ANTIGRAVITY_USAGE_MIN, version)) return null
   const env = providerEnvironment('antigravity', undefined, accountId)
