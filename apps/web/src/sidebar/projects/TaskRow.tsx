@@ -45,11 +45,10 @@ import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/typ
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
-import { errorText } from '../../workspace/TaskPane'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
-import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
+import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
@@ -195,7 +194,6 @@ export function TaskRow({
   const picked = useThreadSelection()
   const selectable = !!bulk && onScreen && !unavailable
   const selected = selectable && picked.has(task.id)
-  const refresh = () => store()?.refresh() ?? Promise.resolve()
   const open = () => {
     if (chat && openable) chat.open()
     else if (chat) return
@@ -222,7 +220,6 @@ export function TaskRow({
   const sharedWorktree = useRowSelect(
     (ws) => !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId),
   )
-  const [error, setError] = useState<string | null>(null)
   const shownActive = useRowSelect((ws) => onScreen && ws?.ui.activeTaskId === task.id && !ws.composing)
   // Marked as chosen from the click on, while the thread itself is still being drawn (lib/selection.ts).
   const rowKey = `thread:${host.id}:${task.id}`
@@ -309,26 +306,10 @@ export function TaskRow({
   )
   const { viewOnly, canWrite } = useHostWriteAccess()
 
-  const run = async (fn: () => Promise<unknown>): Promise<boolean> => {
-    if (!canWrite()) return false
-    setError(null)
-    try {
-      await animateThreadListChange(async () => {
-        if (!canWrite()) return
-        await fn()
-        await refresh()
-      })
-      return true
-    } catch (e) {
-      setError(errorText(e))
-      return false
-    }
-  }
   /** A quick action: the row changes at once and the host confirms after; a refusal puts it back with a toast. */
   const change = (patch: ThreadPatch, call: () => Promise<unknown>, kind: string): Promise<boolean> => {
     const ws = store()
     if (!canWrite() || !ws) return Promise.resolve(false)
-    setError(null)
     return animateThreadListChange(() => runThreadAction(ws, task.id, patch, call, `${task.id}:${kind}`))
   }
   const menu = useThreadMenu({
@@ -816,7 +797,6 @@ export function TaskRow({
         />
       </HoverCard>
       {contextMenu.menu}
-      {error && <div className={ROW_ERROR_CLASS}>{error}</div>}
       {menu.dialogs}
     </>
   )

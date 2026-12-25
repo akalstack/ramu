@@ -6,7 +6,6 @@ export const ICON_BUTTON_CLASS =
 export const CHAT_THREAD_PADDING = 36
 
 /** Shared look of the inline error line under a row. */
-export const ROW_ERROR_CLASS = 'error text-bad small text-caption row-error p-[1px_10px_2px_26px]'
 
 /** Shared look of the hover-revealed action group at the end of a row. */
 export const ROW_ACTIONS_CLASS =

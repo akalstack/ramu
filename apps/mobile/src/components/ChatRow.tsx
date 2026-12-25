@@ -1,6 +1,6 @@
 import { knownProvider } from '../runtime/chatSettings'
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Pressable, View, useWindowDimensions } from 'react-native'
+import { View, useWindowDimensions } from 'react-native'
 import {
   Archive,
   ArchiveRestore,
