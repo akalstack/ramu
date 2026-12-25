@@ -776,7 +776,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     <Button
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
-                    className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
+                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
                       aria-label={chatAway ? t('Show thread') : t('Maximize workspace')}
                       aria-pressed={chatAway}
                       title={`${chatAway ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
