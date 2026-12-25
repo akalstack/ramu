@@ -10174,6 +10174,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} was declined': '{0} ditolak',
   '{0} did not run': '{0} tidak dijalankan',
   '{0} did not start': '{0} tidak dimulai',
+  'A message to {0} was not delivered': 'Pesan untuk {0} tidak terkirim',
   '“{0}” was marked done before it finished': '“{0}” ditandai selesai sebelum rampung',
   'Stopped before it started · “{0}” was marked done before it finished':
     'Dihentikan sebelum mulai · “{0}” ditandai selesai sebelum rampung',

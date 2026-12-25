@@ -1193,20 +1193,38 @@ export class ThreadService {
   }
 
   /** Says in the thread that asked that something will not go ahead; a done or archived thread is left alone. */
-  private tellNotStarted(taskId: string, title: string, text: string): void {
+  private tellNotStarted(taskId: string, title: string, text: string, heading = '{0} did not start'): void {
     try {
       const task = this.workspace.getTask(taskId)
       const target = this.latestSession(taskId)
       if (target && !task.doneAt && task.status !== 'archived')
         this.agents.deliverUpdate(target.id, text, {
           kind: 'ramu',
-          title: '{0} did not start',
+          title: heading,
           values: { '0': title },
           detail: text,
         })
     } catch {
       // The thread that asked is gone.
     }
+  }
+
+  /**
+   * A message Ramu accepted for later could not be handed over: the thread that sent it is told, with its words, and the
+   * person reads it in the thread it was for.
+   */
+  private notDelivered(target: AgentSessionInfo, text: string, from: MessageOrigin | undefined, error: unknown): void {
+    const reason = messageOf(error)
+    console.error(`A waiting message did not reach its thread: ${reason}`)
+    this.agents.reportProblem(target.id, `A message that waited for this thread was not delivered (${reason}): ${text}`)
+    if (from?.kind !== 'thread-message' || !from.taskId) return
+    const title = this.lookupTitle(target.taskId) ?? ''
+    this.tellNotStarted(
+      from.taskId,
+      title,
+      `Your message to "${title}" (threadId ${target.taskId}) was accepted while it waited, but could not be delivered: ${reason} Send it again if it still matters. It said: ${text}`,
+      'A message to {0} was not delivered',
+    )
   }
 
   /** Lets starts held for an unfinished done thread wait for it again once it is open and not yet delivered. */
@@ -1392,7 +1410,7 @@ export class ThreadService {
           : `\n\n"${title}" is delivered; Ramu moved your branch up to it.`
       await this.agents
         .submit(target.id, `${message.text}${note}`, message.mode, [], undefined, false, message.origin)
-        .catch((error: unknown) => console.error(`A held message did not reach its thread: ${messageOf(error)}`))
+        .catch((error: unknown) => this.notDelivered(target, message.text, message.origin, error))
     }
     this.changed()
   }
@@ -1583,12 +1601,17 @@ export class ThreadService {
   ): Promise<AgentSessionInfo> {
     if (after) await this.catchUp(taskId, this.deliveredRef(after.taskId) ?? after.ref)
     // The first message opens the thread as its sender's; each message that waited with it follows as its own, from
-    // whoever sent it, so the person's words never show under an agent's name or the other way round.
+    // whoever sent it, so the person's words never show under an agent's name or the other way round. They join the
+    // turn just started: behind it, a long first turn or a goal would go on for hours without them. An agent that has to
+    // be stopped to take a message keeps its first turn and reads them after it.
     const session = (await this.invoke('agent.start', args)) as AgentSessionInfo
+    const mode = messages?.length && this.agents.takesMessages(session.id) ? 'steer' : 'queue'
     for (const message of messages ?? []) {
       const from = parkedOrigin(message)
       const files = this.parkedFiles(message.attachments)
-      await this.agents.submit(session.id, parkedText(message), 'queue', files, undefined, !from, from).catch(() => {})
+      await this.agents
+        .submit(session.id, parkedText(message), mode, files, undefined, !from, from)
+        .catch((error: unknown) => this.notDelivered(session, message.text, from, error))
     }
     this.db.prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?').run(session.id, taskId)
     for (const follower of followers ?? []) {
@@ -2914,7 +2937,12 @@ With continue (the default), a thread with no repository moves into this reposit
             // A start still waiting (for room, or for the thread it starts after) takes the message with its brief.
             const key = `${ROOM_START}${threadId}`
             const waiting = this.workspace.getAppState<RoomStart | null>(key, null)
-            if (!waiting) throw new Error('That thread has no agent yet. Open it to start one.')
+            if (!waiting)
+              throw new Error(
+                this.opening.has(threadId)
+                  ? 'Not sent: that thread is starting right now. Send it again in a moment.'
+                  : 'That thread has no agent yet. Open it to start one.',
+              )
             const settings = waiting.args[2] as AgentSettings
             if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
               throw new Error('That thread has more access than this one, so only the person can message it.')

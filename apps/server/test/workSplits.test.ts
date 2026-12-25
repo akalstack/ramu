@@ -213,6 +213,7 @@ beforeEach(async () => {
     interrupt: vi.fn(async (id: string) => {
       interrupted.push(id)
     }),
+    takesMessages: () => true,
     submit: vi.fn(async (id: string, text: string, ...rest: unknown[]) => {
       const from = rest[4]
       modes.push(rest[0] as string)
