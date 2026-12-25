@@ -531,6 +531,16 @@ export class Workspace {
     return root || this.agentScope(ctx).cwd
   }
 
+  /**
+   * Where a context works, for reading alone: a thread with no repository that has no folder yet gets none made, and is
+   * read as the Ramu folder.
+   */
+  readScope(ctx: string): AgentScope {
+    if (this.projectIdOf(ctx) !== NO_PROJECT || this.noProjectFolder(ctx, false)) return this.agentScope(ctx)
+    const cwd = ramuFolder()
+    return { cwd, additionalDirs: [], covers: [cwd] }
+  }
+
   /** The folder a project stands for: the one it was added from, else its first repository's. */
   projectFolder(project: Pick<Project, 'id' | 'root'>): string | null {
     return project.root ?? this.listRepositories(project.id)[0]?.root ?? null
@@ -880,6 +890,8 @@ export class Workspace {
 
   /** Told after a thread's title changes, by the person (`manual`) or by naming (`generated`). Set by the host. */
   titled?: (taskId: string, kind: 'manual' | 'generated') => void
+  /** A thread with no repository got its folder on disk, so views that found none read it again. */
+  folderMade?: (taskId: string) => void
 
   /** Apply only to the captured revision; deliberate edits and newer requests always win. */
   setGeneratedTitle(
@@ -1716,7 +1728,7 @@ export class Workspace {
     return [...this.worktreeRoots(), join(this.worktreesRoot, '..', 'chats'), this.scratchpads.root]
   }
 
-  /** Explorer must never allocate a project-free folder just by opening a read surface. */
+  /** What a view that only looks reads: it never makes a project-free thread's folder, so one without has none. */
   explorerBindings(ctx: string): RepositoryBinding[] {
     if (this.projectIdOf(ctx) === NO_PROJECT && !this.noProjectFolder(ctx, false)) return []
     return this.fileBindings(ctx)
@@ -1730,8 +1742,11 @@ export class Workspace {
    */
   private noProjectFolder(ctx: string, allocate: boolean): string | null {
     const existing = (folder: string) => {
-      if (allocate) mkdirSync(folder, { recursive: true })
-      return allocate || existsSync(folder) ? folder : null
+      if (existsSync(folder)) return folder
+      if (!allocate) return null
+      mkdirSync(folder, { recursive: true })
+      if (!isProjectCtx(ctx)) this.folderMade?.(ctx)
+      return folder
     }
     if (isProjectCtx(ctx)) return existing(ramuFolder())
     const task = this.getTask(ctx)
@@ -1754,6 +1769,7 @@ export class Workspace {
       ...folderIdentity(folder),
       provisional: isInAppChat(this.db, task.id) && this.titleSource(task.id) === 'prompt',
     } satisfies FolderNaming)
+    this.folderMade?.(task.id)
     return folder
   }
 

@@ -17,6 +17,7 @@ beforeEach(() => {
       return { cwd, repoName: 'Project' }
     },
     agentScope: () => ({ cwd, additionalDirs: [], covers: [cwd] }),
+    readScope: () => ({ cwd, additionalDirs: [], covers: [cwd] }),
     getRepository: (repo: string) => {
       if (repo !== 'other') throw new Error(`Unknown repository ${repo}`)
       return { id: 'other', projectId: 'p2', name: 'API', root: '/elsewhere/api' }

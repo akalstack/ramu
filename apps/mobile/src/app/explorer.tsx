@@ -42,6 +42,8 @@ import {
   parentFolder,
   sortEntries,
 } from '@ramu/shared/workspace/explorer'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { folderName } from '@ramu/shared/workspace/terminalPlaces'
 import { GIT_STATE_LETTER, gitMarkOf, gitMarks, type GitMark, type GitMarks } from '@ramu/shared/workspace/gitMarks'
 import { scoped, useStore } from '../runtime/store'
 import { projectSettingsHref } from '../runtime/projectSettingsModel'
@@ -424,8 +426,13 @@ export default function Explorer() {
     void store
       .invoke(scope.host, 'files.explorerBindings', scope.context)
       .then(
-        async (next) => {
+        async (received) => {
           if (version !== epoch.current) return
+          const owner = store.chats.find((chat) => chat.computerId === scope.host && chat.taskId === scope.context)
+          const next = received.map((binding) => {
+            const named = folderName(binding, !!owner && isConversation(owner))
+            return named.own ? { ...binding, repoName: say(named.name) } : binding
+          })
           setBindings(next)
           bindingsRef.current = next
           // Each repository's changes mark its rows, as Source Control lists them; a plain folder or a viewer has none.

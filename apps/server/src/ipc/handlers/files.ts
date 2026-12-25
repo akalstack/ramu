@@ -242,7 +242,7 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
         z.object({ folders: z.boolean().optional() }).strict().optional(),
       ]),
       run: async (taskId: string, hrefs: string[], options?: { folders?: boolean }) => {
-        const names = new Map(workspace.fileBindings(taskId).map((binding) => [binding.repoId, binding.repoName]))
+        const names = new Map(workspace.explorerBindings(taskId).map((binding) => [binding.repoId, binding.repoName]))
         const found = await resolveFileLinks(workspace, taskId, hrefs, options, [host.userData])
         return found.map((matches) =>
           matches.map((match) => {
@@ -257,7 +257,7 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string) => {
         // Quick open and file mentions include plain chat folders as well as repositories.
         const out: { repoId: string; path: string }[] = []
-        for (const b of workspace.fileBindings(taskId)) {
+        for (const b of workspace.explorerBindings(taskId)) {
           if (b.setupState !== 'ready') continue
           for (const path of await (b.folderOnly ? files.listFolderFiles(b.cwd) : git.listFiles(b.cwd))) {
             out.push({ repoId: b.repoId, path })

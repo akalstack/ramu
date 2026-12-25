@@ -1,3 +1,4 @@
+import { NO_PROJECT } from '@ramu/shared/types'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { t, useLanguage } from './../i18n'
@@ -42,6 +43,8 @@ export function ExplorerPanel({
   // A folder outside them shown in Files, such as one on another host that Finder cannot show, stays in view too.
   const outsideFolder = shown?.repoId === HOST_FILES_REPO ? shown.path : null
   const outside = outsideFile !== null || outsideFolder !== null
+  // A thread with no repository has its own folder only once something needed it.
+  const ownFolderMissing = !!ws.bindings[taskId] && !bindings.length && ws.task(taskId)?.projectId === NO_PROJECT
   return (
     <WorkspaceAccessBoundary>
       <div className="panel [&_>_.hint]:m-[8px_0_12px] [&_>_.hint]:p-[4px_8px] [&_>_.hint]:leading-[1.55] [&_>_.hint]:[overflow-wrap:anywhere] [&_:is(.scm-empty,_.empty-tasks)]:m-[8px_0] [&_:is(.scm-empty,_.empty-tasks)]:p-2 [&_:is(.scm-empty,_.empty-tasks)]:leading-[1.5] [&_:is(.scm-empty,_.empty-tasks)]:[overflow-wrap:anywhere] explorer-panel [&_>_.explorer-context]:flex-none [&_.tree-root-children::before]:hidden [&_.tree-row]:h-7 [&_.tree-row]:min-h-7 [&_.tree-row]:whitespace-nowrap [&_.tree-row]:overflow-hidden [&_.tree-root]:h-7 [&_.tree-root]:min-h-7 [&_.tree-root]:sticky [&_.tree-root]:top-0 [&_.tree-root]:z-40 [&_.tree-root]:mb-0 [&_.tree-root]:whitespace-nowrap [&_.tree-root]:overflow-hidden [&_.tree-folder-sticky]:sticky [&_.tree-folder-sticky]:top-[var(--tree-sticky-top)] [&_.tree-folder-sticky]:z-[var(--tree-sticky-layer)] [&_.tree-name]:flex-initial [&_.tree-name]:min-w-0 [&_.tree-name]:overflow-hidden [&_.tree-name]:text-ellipsis [&_.tree-name]:whitespace-nowrap flex flex-col w-full h-full min-h-0 pb-0">
@@ -72,6 +75,11 @@ export function ExplorerPanel({
                 })}
               </div>
             ),
+          )}
+          {ownFolderMissing && !outside && (
+            <p className="m-0 px-2 py-3 text-control leading-normal text-muted-foreground">
+              {t('No files yet. This folder is made when a file or terminal needs it.')}
+            </p>
           )}
           {outside && (
             <HostFolderTree

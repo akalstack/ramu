@@ -1315,6 +1315,7 @@ const chatFolders = new ChatFolderNames(db, workspace, {
     send('term:changed', { taskId })
   },
 })
+workspace.folderMade = () => send('workspace:changed', {})
 workspace.titled = (taskId, kind) => {
   if (chatFolders.titled(taskId, kind)) threadWork.wake()
 }
@@ -3144,7 +3145,7 @@ threads.skillNamed = (taskId, name) => {
     target,
   )
   if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
-  const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
+  const found = discoverSkills(workspace.readScope(taskId)).find((skill) => skill.name === name)
   return found ? folderHelperSkill(found.path, found.name) : null
 }
 threads.lifecycleFacts = lifecycleFacts
