@@ -54,7 +54,8 @@ import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
 import { reviewsByTurn } from '@ramu/shared/review/reviewGroups'
 import { useReviews } from '../git/reviews'
-import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
+import { useChatDrop } from '../composer/useChatDrop'
+import { takeParkedDraft } from '../composer/parkedDraft'
 import { ChatFind } from '../chat/ChatFind'
 import { FindingText } from '../chat/unfold'
 import { EventSequences, useSteadySequences } from './agent/lib/openRows'
@@ -301,6 +302,15 @@ export const AgentView = memo(function AgentView({
     ),
   )
   const drawnDraft = useRef<DrawnDraft>(null)
+  // What was left unsent while the thread waited to start belongs to its conversation now.
+  const startedTask = session && !session.parentId ? session.taskId : null
+  useEffect(() => {
+    if (!startedTask) return
+    const left = takeParkedDraft(startedTask, host.id)
+    if (left.files.length)
+      setAttachments((current) => [...current, ...left.files.filter((file) => !current.some((f) => f.id === file.id))])
+    if (left.text && !draft.get().trim()) draft.set(left.text)
+  }, [startedTask, host.id, draft, setAttachments])
   /** What Send takes: the text as last drawn in the box, and what clears exactly that text from storage. */
   const takeDraft = () => drawnDraft.current!
   const events = useDeferredRequests(sourceEvents, draft.subscribe)
@@ -340,7 +350,7 @@ export const AgentView = memo(function AgentView({
   useEffect(() => {
     if (opening && landed && visible) onOpeningLanded?.()
   }, [opening, landed, visible, onOpeningLanded])
-  const [dropping, setDropping] = useState(false)
+  const drop = useChatDrop()
   const root = useRef<HTMLDivElement>(null)
   const savedPosition = savedChat(view.sessionId, host.id)
   const chatKey = `${host.id}:${view.sessionId}`
@@ -1585,31 +1595,11 @@ export const AgentView = memo(function AgentView({
         <RunCommandProvider taskId={session?.taskId}>
           <div
             ref={root}
-            className={`agent-view flex flex-col flex-1 min-h-0 min-w-0 relative${dropping ? ' dropping' : ''}`}
+            className={`agent-view flex flex-col flex-1 min-h-0 min-w-0 relative${drop.dropping ? ' dropping' : ''}`}
             data-state={session?.state}
             data-chat-visible={visible || undefined}
             data-settling={settling || undefined}
-            onDragOver={(event) => {
-              if (event.dataTransfer.types.includes(FILE_DRAG_TYPE) || event.dataTransfer.types.includes('Files')) {
-                event.preventDefault()
-                setDropping(true)
-              }
-            }}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
-            }}
-            onDrop={(event) => {
-              setDropping(false)
-              // A drop on the message box is already handled by the box itself.
-              if ((event.target as Element).closest?.('.composer')) return
-              const dragged = event.dataTransfer.getData(FILE_DRAG_TYPE),
-                files = [...event.dataTransfer.files]
-              if (!dragged && !files.length) return
-              event.preventDefault()
-              window.dispatchEvent(
-                new CustomEvent('ramu:chat-drop', { detail: { root: event.currentTarget, dragged, files } }),
-              )
-            }}
+            {...drop.area}
           >
             <DraftPersistence
               draft={draft}
@@ -1617,7 +1607,7 @@ export const AgentView = memo(function AgentView({
               host={host.id}
               drawn={drawnDraft}
             />
-            {dropping && <DropOverlay label={translate('Drop to add to the message')} />}
+            {drop.dropping && <DropOverlay label={translate('Drop to add to the message')} />}
             {session?.parentId && <HelperBreadcrumb parentId={session.parentId} />}
             <AgentHeader
               summary={visible}

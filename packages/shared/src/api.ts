@@ -2126,13 +2126,18 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.stopChildren'(threadId: string): { stopped: number }
   /** A thread whose agent has not started yet, waiting for room or for the thread it starts after; null otherwise. */
   'threads.parked'(threadId: string): import('./types').ParkedThread | null
-  /** Changes a parked thread's brief, or the model, effort and access its agent starts with. */
+  /** Changes a parked thread's brief and its files, or the model, effort and access its agent starts with. */
   'threads.editParked'(
     threadId: string,
-    edit: { prompt?: string; settings?: AgentSettings },
+    edit: { prompt?: string; settings?: AgentSettings; attachments?: string[] },
   ): import('./types').ParkedThread
   /** A message for a parked thread: it waits with the thread, and its agent reads it after the brief. */
-  'threads.queueParked'(threadId: string, text: string): import('./types').ParkedThread
+  'threads.queueParked'(
+    threadId: string,
+    text: string,
+    attachments?: string[],
+    context?: import('./types').FileContext[],
+  ): import('./types').ParkedThread
   /** Takes back a message waiting with a parked thread, by its place among them. */
   'threads.unqueueParked'(threadId: string, index: number): import('./types').ParkedThread
   /** Move up or Move to front in the line for room; false when it does not wait or is already first. */

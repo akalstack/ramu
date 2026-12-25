@@ -62,6 +62,7 @@ import {
   type ThreadReportOutcome,
   type PausedMessages,
   type ReportDelivery,
+  Attachment,
 } from '@ramu/shared/types'
 import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
@@ -793,6 +794,8 @@ function onUsableLogin(taskId: string, start: RoomStart): RoomStart {
 interface ParkedMessage {
   text: string
   at: number
+  /** The files sent with it, by id in the host's attachment store. */
+  attachments?: string[]
   /** The title of the thread whose agent sent it; absent for the person's own and for Ramu's notes. */
   from?: string
   /** Sent by Ramu's main chat, which earlier hosts had; kept so a start saved then still reads. */
@@ -802,6 +805,13 @@ interface ParkedMessage {
   /** Sent by the thread that started this one, so it reads as part of the brief. */
   brief?: true
 }
+
+/** A message the person leaves with a parked thread. */
+const parkedMessage = (text: string, attachments?: string[]): ParkedMessage => ({
+  text,
+  at: Date.now(),
+  ...(attachments?.length ? { attachments } : {}),
+})
 
 /** Who sent a message that waited with a parked thread; none is the person's own. */
 function parkedOrigin(message: ParkedMessage): MessageOrigin | undefined {
@@ -1547,7 +1557,8 @@ export class ThreadService {
     const session = (await this.invoke('agent.start', args)) as AgentSessionInfo
     for (const message of messages ?? []) {
       const from = parkedOrigin(message)
-      await this.agents.submit(session.id, parkedText(message), 'queue', [], undefined, !from, from).catch(() => {})
+      const files = this.parkedFiles(message.attachments)
+      await this.agents.submit(session.id, parkedText(message), 'queue', files, undefined, !from, from).catch(() => {})
     }
     this.db.prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?').run(session.id, taskId)
     for (const follower of followers ?? []) {
@@ -1569,13 +1580,18 @@ export class ThreadService {
     const start = this.parkedStart(taskId)
     if (!start || !this.wantsRoom(taskId)) return null
     const position = this.admission?.waitOf(taskId)?.position
+    const attachments = this.parkedFiles(start.args[3] as string[] | undefined)
     return {
       prompt: String(start.args[1]),
+      ...(attachments.length ? { attachments } : {}),
+      takesFiles: true,
       ...(start.args[5] ? { from: start.args[5] as MessageOrigin } : {}),
       settings: start.args[2] as AgentSettings,
       messages: (start.messages ?? []).map((message) => {
         const origin = parkedOrigin(message)
+        const files = this.parkedFiles(message.attachments)
         return {
+          ...(files.length ? { attachments: files } : {}),
           text: message.text,
           at: message.at,
           ...(message.from ? { from: message.from } : {}),
@@ -1594,6 +1610,20 @@ export class ThreadService {
           ? { kind: 'thread', taskId: start.after.taskId, title: this.lookupTitle(start.after.taskId) }
           : { kind: 'room', ...(position ? { position } : {}) },
     }
+  }
+
+  /** Supplied by the host: the stored files these ids name; throws for one that is gone. */
+  resolveAttachments?: (ids: string[]) => Attachment[]
+
+  /** The files waiting with a message. One no longer on the host is left out, so the rest of the message still shows. */
+  private parkedFiles(ids: string[] = []): Attachment[] {
+    return ids.flatMap((id) => {
+      try {
+        return this.resolveAttachments?.([id]) ?? []
+      } catch {
+        return []
+      }
+    })
   }
 
   /** Threads being set up and started here, from their creation until their agent runs or their start fails or waits. */
@@ -1703,20 +1733,33 @@ export class ThreadService {
   /** The names of the routines whose runs go into a thread, by the host's own list. */
   routinesInto: (taskId: string) => string[] = () => []
 
-  /** The person changes a parked thread's brief, or the model, effort and access its agent starts with. */
-  editParked(taskId: string, edit: { prompt?: string; settings?: AgentSettings }, byPerson = false): ParkedThread {
-    return this.updateParked(taskId, (start) => ({
-      ...start,
-      ...(byPerson && edit.settings ? { chosen: true } : {}),
-      args: [start.args[0], edit.prompt ?? start.args[1], edit.settings ?? start.args[2], ...start.args.slice(3)],
-    }))
+  /** The person changes a parked thread's brief and files, or the model, effort and access its agent starts with. */
+  editParked(
+    taskId: string,
+    edit: { prompt?: string; settings?: AgentSettings; attachments?: string[] },
+    byPerson = false,
+  ): ParkedThread {
+    // Refuses a file that is not on this host before anything changes.
+    if (edit.attachments) this.resolveAttachments?.(edit.attachments)
+    return this.updateParked(taskId, (start) => {
+      const prompt = edit.prompt ?? String(start.args[1])
+      const files = edit.attachments ?? (start.args[3] as string[] | undefined)
+      if (!prompt && !files?.length) throw new Error('A message needs text or a file.')
+      const args = [...start.args]
+      args[1] = prompt
+      args[2] = edit.settings ?? start.args[2]
+      if (edit.attachments) args[3] = edit.attachments
+      return { ...start, ...(byPerson && edit.settings ? { chosen: true } : {}), args }
+    })
   }
 
   /** A message the person sends a parked thread waits with it; its agent reads it after the brief. */
-  queueParked(taskId: string, text: string): ParkedThread {
+  queueParked(taskId: string, text: string, attachments?: string[]): ParkedThread {
+    if (!text && !attachments?.length) throw new Error('A message needs text or a file.')
+    if (attachments?.length) this.resolveAttachments?.(attachments)
     return this.updateParked(taskId, (start) => ({
       ...start,
-      messages: [...(start.messages ?? []), { text, at: Date.now() }],
+      messages: [...(start.messages ?? []), parkedMessage(text, attachments)],
     }))
   }
 
@@ -1771,7 +1814,7 @@ export class ThreadService {
    * with its brief, the messages sent meanwhile and the person's message after them, instead of losing the brief.
    * Null when the thread is not parked.
    */
-  startParked(taskId: string, text: string): Promise<AgentSessionInfo> | null {
+  startParked(taskId: string, text: string, attachments?: string[]): Promise<AgentSessionInfo> | null {
     const start = this.parkedStart(taskId)
     if (!start) return null
     // Writing to a done thread reopens it, so it keeps the brief it waited with.
@@ -1779,7 +1822,10 @@ export class ThreadService {
     if (!this.wantsRoom(taskId)) return null
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ROOM_START}${taskId}`)
     this.admission?.leave(taskId)
-    const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages
+    const messages =
+      text.trim() || attachments?.length
+        ? [...(start.messages ?? []), parkedMessage(text, attachments)]
+        : start.messages
     const asked = { ...start, ...(messages ? { messages } : {}) }
     return this.launch(taskId, onUsableLogin(taskId, asked))
       .catch((error: unknown) => {

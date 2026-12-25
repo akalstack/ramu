@@ -121,11 +121,21 @@ export interface ParkedThread {
   /** Who wrote that first message: absent when the person did, so it shows as theirs. Older hosts leave it out. */
   from?: import('./agent').MessageOrigin
   settings: AgentSettings
+  /** The files that go with the first message. */
+  attachments?: import('./agent').Attachment[]
+  /** Its host keeps files with a waiting message. Older hosts leave it out, so a device does not offer to attach. */
+  takesFiles?: boolean
   /**
    * Messages it reads after the first, oldest first. `from` names the thread whose agent sent one; `origin` says who
    * sent it on hosts that keep it. The person's have neither.
    */
-  messages: { text: string; at: number; from?: string; origin?: import('./agent').MessageOrigin }[]
+  messages: {
+    text: string
+    at: number
+    from?: string
+    origin?: import('./agent').MessageOrigin
+    attachments?: import('./agent').Attachment[]
+  }[]
   /**
    * Room on its host, with its place in line while it is in line, or the thread it starts after; `stopped` when a Stop
    * took it out of the line, or it could not start (`reason`, absent on older hosts), and only Start now puts it back.

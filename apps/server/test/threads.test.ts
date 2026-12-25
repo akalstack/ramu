@@ -74,7 +74,14 @@ let locationsAsked: { name: string; parent: string }[]
 let pickedParent: string | null
 let projectsFolder: string
 let createdIn: string[]
-let submitted: { id: string; text: string; mode: string; from?: MessageOrigin; brief?: string }[]
+let submitted: {
+  id: string
+  text: string
+  mode: string
+  from?: MessageOrigin
+  brief?: string
+  attachments?: unknown
+}[]
 let recorded: { id: string; threads: unknown[] }[]
 let archiveCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
 let doneCards: { id: string; taskId: string; title: string; afterTurn?: boolean }[]
@@ -292,12 +299,12 @@ beforeEach(async () => {
         id: string,
         text: string,
         mode: string,
-        _attachments?: unknown,
+        attachments?: unknown,
         _reviewId?: string,
         _fromUser?: boolean,
         from?: MessageOrigin,
       ) => {
-        submitted.push({ id, text, mode, from })
+        submitted.push({ id, text, mode, from, attachments })
         // As the dispatcher answers: an idle thread starts a turn, a running one takes a steer or queues it.
         return sessions.get(id)?.state !== 'running' ? 'started' : mode === 'steer' ? 'steered' : 'queued'
       },
@@ -818,6 +825,52 @@ describe('waiting for room', () => {
     expect(() => service.queueParked(third, 'Too late')).toThrow(/has started/)
     admission.stop()
     restarted.stop()
+  })
+
+  it('keeps the files of waiting messages over a restart, drops removed ones and sends the rest when it starts', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    const stored = (id: string) => ({ id, name: `${id}.txt`, size: 1, mimeType: 'text/plain', path: `/store/${id}` })
+    const resolve = (ids: string[]) =>
+      ids.map((id) => {
+        if (id === 'gone') throw new Error('This attachment is unavailable or changed.')
+        return stored(id)
+      })
+    service.admission = admission
+    service.resolveAttachments = resolve
+    await callerIn(api)
+    const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
+      .threadId as string
+    expect(() => service.queueParked(id, '')).toThrow(/text or a file/)
+    expect(() => service.queueParked(id, 'See this', ['gone'])).toThrow(/unavailable/)
+    service.editParked(id, { attachments: ['brief', 'extra'] })
+    service.editParked(id, { attachments: ['brief'] })
+    service.queueParked(id, '', ['photo'])
+    service.queueParked(id, 'Never mind.', ['dropped'])
+    service.unqueueParked(id, 1)
+
+    service = restartService()
+    service.admission = admission
+    service.resolveAttachments = resolve
+    expect(service.parked(id)).toMatchObject({
+      takesFiles: true,
+      attachments: [{ id: 'brief' }],
+      messages: [{ text: '', attachments: [{ id: 'photo' }] }],
+    })
+    // A message that is its files alone can lose its words, never both.
+    expect(() => service.editParked(id, { prompt: '', attachments: [] })).toThrow(/text or a file/)
+
+    const session = await service.startParked(id, '', ['late'])
+    expect(startedWith![0]).toEqual(['brief'])
+    await vi.waitFor(() => expect(submitted.filter((entry) => entry.id === session!.id)).toHaveLength(2))
+    expect(submitted.filter((entry) => entry.id === session!.id).map((entry) => entry.attachments)).toEqual([
+      [stored('photo')],
+      [stored('late')],
+    ])
+    admission.stop()
   })
 
   it('starts a parked thread with its brief when an older app sends it a message, instead of losing the brief', async () => {

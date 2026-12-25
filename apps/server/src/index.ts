@@ -3112,6 +3112,7 @@ agents.continueNativeTask = (sessionId, work, settings) => threads.continueNativ
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
 agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
 threads.admission = admission
+threads.resolveAttachments = (ids) => attachmentStore.resolve(ids)
 threads.subagents = subagentGate
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
