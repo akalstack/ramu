@@ -174,7 +174,7 @@ Teach `packages/shared/src/deployActions.ts` the platform CLI's preview and prod
 
 ## Testing
 
-- `pnpm check` runs Prettier, ESLint (`eslint.config.mjs`), [knip](https://knip.dev) (`knip.json`, unused files, exports and dependencies), typechecks, unit tests, release-script tests and the build. CI runs it on macOS and Linux. While working, run the scoped checks for the package you touched (`pnpm --filter @ramu/web test`, `typecheck`).
+- `pnpm check` runs Prettier, ESLint (`eslint.config.mjs`), [knip](https://knip.dev) (`knip.json`, unused files, exports and dependencies), typechecks, unit tests, release-script tests and the build. CI runs it on macOS and Linux for pull requests and for `main`; a branch without a pull request is checked only when you run the workflow by hand. While working, run the scoped checks for the package you touched (`pnpm --filter @ramu/web test`, `typecheck`).
 - `pnpm test:desktop-smoke`: the one desktop startup check, with simulated providers and an isolated profile. Run it after `pnpm build` (under `xvfb-run` on Linux). CI also runs it against packaged builds ([Packaging](packaging.md#test-a-packaged-build)).
 - `pnpm perf:check`: the one performance check, after `pnpm build` on macOS. See [Performance budgets](#performance-budgets).
 - Server tests are in `apps/server/test`, mirroring `src` by file name.
