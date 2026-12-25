@@ -75,18 +75,8 @@ export function PageTabs<V extends string>({
   )
 }
 
-/** The same tabs over panels, inside a `Tabs` root (a pull request's Overview / Files changed); `value` is the root's. */
-export function PageTabsList({
-  label,
-  value,
-  tabs,
-  className,
-}: {
-  label?: string
-  value: string
-  tabs: PageTab[]
-  className?: string
-}) {
+/** The same tabs over panels, inside a `Tabs` root (a pull request's Overview / Files changed). */
+export function PageTabsList({ label, tabs, className }: { label?: string; tabs: PageTab[]; className?: string }) {
   useLanguage()
   return (
     <TabsList aria-label={label} className={cn(SEGMENT_TRACK_CLASS, 'h-auto! justify-start', className)}>

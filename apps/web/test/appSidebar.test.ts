@@ -76,7 +76,9 @@ it('counts what waits on the person on its rows, and marks the place on screen',
 it('stays as it is in Customize: the same rows and threads, with Customize selected', () => {
   const html = render('customize')
   expect(html).toMatch(/aria-current="true"[^>]*data-place="customize"|data-place="customize"[^>]*aria-current="true"/)
-  // Only the chosen row is filled.
+  // Only the chosen row is filled, and it keeps that fill under the pointer.
+  const chosen = html.match(/<button[^>]*data-place="customize"[^>]*>/)![0]
+  expect(chosen.match(/(?<![\w:-])hover:bg-[^\s"]+/g)).toEqual(['hover:bg-(--row-selected)'])
   expect(html.match(/(?<![\w:-])bg-\(--row-selected\)/g)).toHaveLength(1)
   const unmarked = (markup: string) => markup.replace(/ (class|aria-current)="[^"]*"/g, '')
   expect(unmarked(html)).toBe(unmarked(render('threads')))

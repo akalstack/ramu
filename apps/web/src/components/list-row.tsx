@@ -171,8 +171,9 @@ export function Row({
           ? 'h-7 min-h-7'
           : 'h-(--row-content) min-h-(--row-content)',
     'text-[length:var(--font-control)]',
-    selected && (choice?.className ?? 'bg-(--selected) hover:bg-(--selected)'),
     className,
+    // After the caller's own, so its hover fill does not replace the chosen one.
+    selected && (choice?.className ?? 'bg-(--selected) hover:bg-(--selected)'),
   )
   if (!onClick)
     return (
