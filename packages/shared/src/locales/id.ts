@@ -9795,11 +9795,20 @@ export const indonesian: Readonly<Record<string, string>> = {
     'WhatsApp tidak bisa mengirim tanpa suara, jadi Ramu hanya mengirim lebih sedikit pesan dan tanpa reaksi. Bisukan chat di WhatsApp agar senyap.',
   'Stopped.': 'Dihentikan.',
   'Nothing from here is running.': 'Tidak ada yang berjalan dari sini.',
-  'Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.':
-    'Sudah dibersihkan. Kita mulai dari awal di sini; percakapan sebelumnya disimpan di Ramu pada Diarsipkan.',
+  'Cleared. The earlier conversation is deleted, and we start over here.':
+    'Sudah dibersihkan. Percakapan sebelumnya dihapus, dan kita mulai dari awal di sini.',
+  'Delete this conversation and start over': 'Hapus percakapan ini dan mulai dari awal',
+  'Stop what is running here': 'Hentikan yang sedang berjalan di sini',
+  'Show the commands': 'Tampilkan perintah',
+  'Pick one, or write your answer here.': 'Pilih salah satu, atau tulis jawaban Anda di sini.',
+  'Write your answer here.': 'Tulis jawaban Anda di sini.',
+  'Ramu could not take this message: {0} Send it again in a moment.':
+    'Ramu tidak bisa menerima pesan ini: {0} Kirim lagi sebentar lagi.',
   'Nothing to clear here yet.': 'Belum ada yang perlu dibersihkan di sini.',
-  'Write to me as you would in Ramu. Commands:\n/clear — start this conversation over; the earlier one is kept in Ramu under Archived\nstop — stop what is running here\n/help — this list':
-    'Tulis kepada saya seperti di Ramu. Perintah:\n/clear — mulai ulang percakapan ini; yang sebelumnya disimpan di Ramu pada Diarsipkan\nberhenti — hentikan yang sedang berjalan di sini\n/help — daftar ini',
+  'Write to me as you would in Ramu. Commands:\n/clear — delete this conversation and start over\nstop — stop what is running here\n/help — this list':
+    'Tulis kepada saya seperti di Ramu. Perintah:\n/clear — hapus percakapan ini dan mulai dari awal\nberhenti — hentikan yang sedang berjalan di sini\n/help — daftar ini',
+  'Write to me as you would in Ramu. Commands:\nclear — delete this conversation and start over\nstop — stop what is running here\nhelp — this list':
+    'Tulis kepada saya seperti di Ramu. Perintah:\nclear — hapus percakapan ini dan mulai dari awal\nberhenti — hentikan yang sedang berjalan di sini\nhelp — daftar ini',
   'A reaction does not answer this one. Reply in words, or decide in the app.':
     'Reaksi tidak menjawab yang ini. Balas dengan kata-kata, atau putuskan di aplikasi.',
   'A reply did not reach {0}': 'Balasan tidak sampai ke {0}',

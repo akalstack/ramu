@@ -100,6 +100,8 @@ Ramu links a **separate** WhatsApp number as a linked device, through [Baileys](
 2. On the separate number's phone, open **Settings → Linked devices → Link a device** and scan the QR code.
 3. Send the six-digit code to that number from your own WhatsApp. Your number becomes the **Owner**.
 
+Messages sent while the host was off or offline are answered once it is back, if they are less than a day old.
+
 WhatsApp has no buttons for linked devices, so choices arrive as numbered lines; reply with the number. **Unlink** signs the device out and deletes its keys; if the host was offline, also remove it under **Linked devices** on the phone.
 
 ## Who may talk
@@ -166,14 +168,16 @@ Owner commands, sent on their own:
 | Command                         | What it does                                                            |
 | ------------------------------- | ----------------------------------------------------------------------- |
 | `/clear` (or `/new`, `/reset`)  | Deletes the conversation so far and starts fresh                        |
-| **Stop**                        | Stops what Ramu is doing for the conversation; its answers aren't sent  |
+| **Stop**                        | Stops what Ramu is doing for the conversation, whatever started it; its answers aren't sent  |
 | `/help`                         | Lists these commands                                                    |
+
+On Slack, which keeps messages starting with `/` for itself, write `clear` and `help`. In a Slack thread or Telegram forum topic, a command applies to that thread or topic only. Telegram lists the commands in the menu beside the message box.
 
 A conversation's thread can start other threads; their results arrive as later replies.
 
 ## Replies, edits and deletions
 
-A reply to an earlier message reads the reply chain (up to 12 messages), so "this one" means the message you replied to. Editing a message before Ramu answers updates the request. Deleting it before work starts cancels it. Telegram doesn't tell bots about deletions.
+A reply to an earlier message reads the reply chain (up to 12 messages), so "this one" means the message you replied to. Editing a message before Ramu answers updates the request. Deleting it before work starts cancels it. If Ramu cannot take a message, it says why, so you can send it again. Telegram doesn't tell bots about deletions.
 
 ## Notifications
 
@@ -216,10 +220,10 @@ In Slack, the owner's reactions can start routines with the **Slack message reac
 
 ## Answers and waiting
 
-The answer is sent when the thread's turn ends. When a thread needs your approval, the channel says so and the answer follows once you approve in the app. When it needs you to do something, such as approving a login, the channel sends the steps with **Done** and **I can't**. Cards the agent shows arrive as messages with up to five buttons; only the owner's first tap counts.
+The answer is sent when the thread's turn ends. When a thread needs your approval, the channel says so and the answer follows once you approve in the app. When it asks you a question, the question comes to the conversation with its answers as buttons (numbered lines on WhatsApp); tap one or write your own answer. A form of several questions is answered in the app. When it needs you to do something, such as approving a login, the channel sends the steps with **Done** and **I can't**. Cards the agent shows arrive as messages with up to five buttons; only the owner's first tap counts.
 
 An answer replaces the phone push for that work.
 
 ## Notices in your direct messages
 
-Once you are a channel's **Owner**, choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (the events switched on there, such as a thread that failed or needs you) then come to your direct messages, never to a group. Failing checks come with **Fix it**. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).
+Once you are a channel's **Owner**, choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (the events switched on there, such as a thread that failed or needs you) then come to your direct messages, never to a group. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).
