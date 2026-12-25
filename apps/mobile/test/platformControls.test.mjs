@@ -8955,13 +8955,39 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const newer = async (_host, method) =>
     method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
   const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
-    const store = { drafts: {}, projects: [], isOnline: () => true, subscribe: () => () => {}, invoke }
+    const store = {
+      drafts: {},
+      projects: [],
+      isOnline: () => true,
+      subscribe: () => () => {},
+      invoke: async (host, method, ...args) => {
+        const answer = await invoke(host, method, ...args)
+        if (Array.isArray(answer) || answer.added) return answer
+        return { 'routines.list': [], 'agent.files': { added: [], sessions: {} } }[method] ?? answer
+      },
+    }
     const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
       '../runtime/threadChanges': { useThreadChanges: () => changes },
       './StartedCounts': { SummaryLine: 'SummaryLine', useLedThreads: () => led },
       '../runtime/types': { STANDALONE: 'no-project' },
+      ...summaryModules,
+    })
+    const { WorkContentsGroups } = load('components/WorkContentsGroups.tsx', 'ios', {
+      './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
+      './Transcript': { AttachmentTile: 'AttachmentTile' },
+      './PullRequestParts': { StateBadge: 'StateBadge' },
+      'expo-router': { useRouter: () => ({ push() {} }) },
+      '../runtime/store': {
+        useLatestStore: () => () => store,
+        useStoreFields: (select) => select({ ...store, chats: [chat, ...(chat.threads ?? [])], language: 'en' }),
+      },
+      '../runtime/chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      '../runtime/openPullRequest': { openPullRequestLink() {} },
+      '../runtime/routineModel': { nextRunText: () => 'Tomorrow' },
+      '@ramu/shared/chat/workContents': sharedModule('chat/workContents'),
+      '@ramu/shared/chat/conversations': { isConversation: (thread) => !!thread.channel },
       ...summaryModules,
     })
     const each = []
@@ -8971,7 +8997,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       project: 'desk',
       branch: 'labels',
       threads: { type: StartedThreadsGroup, props: { chat } },
-      onArtifact() {},
+      results: { type: WorkContentsGroups, props: { chat, onArtifact() {}, leave: (go) => go() } },
     })
     for (const { props } of groups) {
       if (!props.children) continue
@@ -8985,7 +9011,9 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       run()
       await settle()
       const tree = run()
-      if (tree) shown.push(tree)
+      // What came of the work is several groups in one fragment.
+      if (element.type === WorkContentsGroups) shown.push(...tree.props.children.filter(Boolean))
+      else if (tree) shown.push(tree)
       hooks.dispose()
     }
     return shown
@@ -9044,6 +9072,36 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   ])
   const { trailing } = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
   assert.equal(trailing.props.state.key, 'checks-failed')
+
+  // A chat lists what came of it and of its threads: pull requests, artifacts, the files added and routines.
+  const chat = {
+    ...bare,
+    channel: 'app',
+    threads: [{ ...full, id: 'a:u', taskId: 'u', title: 'Labels', items: [] }],
+  }
+  const answers = {
+    'artifacts.list': [page('1'), page('2', 'its'), page('3', 'other')],
+    'agent.files': { added: [{ id: 'f', name: 'a.png', taskId: 't', at: 1 }], sessions: { s: 't', its: 'u' } },
+    'routines.list': [
+      { id: 'r', name: 'Nightly', state: 'active', sourceTaskId: 'u' },
+      { id: 'q', name: 'Elsewhere', state: 'active', sourceTaskId: 'z' },
+    ],
+  }
+  const asked = []
+  const contents = await draw(chat, async (_host, method, ...args) => {
+    asked.push([method, ...args])
+    return answers[method] ?? { connectors: [], skills: [] }
+  })
+  assert.deepEqual(
+    contents.map((group) => group.props.title).filter((title) => title && title !== 'Changes'),
+    ['Pull requests', 'Artifacts', 'Added by you', 'Routines'],
+  )
+  assert.equal(asked.find(([method]) => method === 'agent.files')[1].join(), 't,u')
+  const names = contents
+    .flatMap(nodes)
+    .filter((node) => node.type === 'SheetOption')
+    .map((node) => node.props.title)
+  assert.deepEqual(names, ['#241 Tidy', 'Page 2', 'Page 1', 'Nightly'])
 })
 
 test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {

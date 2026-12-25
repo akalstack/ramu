@@ -85,6 +85,13 @@ export type ViewDescriptor =
    * the active one.
    */
   | { kind: 'start'; id: string }
+  /**
+   * What came of the thread, or of a chat and the threads it started: its pull requests, its artifacts and the files the
+   * person added, its routines. One of each per workspace, showing the thread whose conversation is open.
+   */
+  | { kind: 'pulls'; id: string }
+  | { kind: 'outputs'; id: string }
+  | { kind: 'routines'; id: string }
   /** A kept artifact opened beside the thread, with the toolbar its kind has. */
   | { kind: 'artifact'; id: string; artifactId: string; title: string }
   /** An integrated-browser tab of this computer's desktop app. The page itself lives in the shell; `url` is where a restored tab reopens. */

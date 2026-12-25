@@ -12808,4 +12808,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Resumed': 'Dilanjutkan',
   'Only a chat can be paused this way.': 'Hanya obrolan yang bisa dijeda dengan cara ini.',
   'Update this host to pause chats.': 'Perbarui host ini untuk menjeda obrolan.',
+  'Added by you': 'Ditambahkan oleh kamu',
+  'Attachments & artifacts': 'Lampiran & artefak',
+  'Files you add and artifacts made here show in this list.': 'File yang kamu tambahkan dan artefak yang dibuat di sini tampil di daftar ini.',
+  'No pull requests yet': 'Belum ada pull request',
+  'No routines here yet': 'Belum ada rutinitas di sini',
 }

@@ -20,7 +20,6 @@ import { STANDALONE, type Chat } from '../runtime/types'
 import { control, font, space, useTheme } from '../theme'
 import { LifecycleChip } from './LifecycleChip'
 import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
-import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import { planProgress } from '@ramu/shared/chat/planSteps'
 import { SUMMARY_GROUPS, SUMMARY_SHOWN, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
@@ -124,23 +123,24 @@ export function ThreadSummaryGroups({
   project,
   branch,
   threads,
+  results,
   onReview,
-  onArtifact,
   onInstructions,
 }: {
   chat: Chat
   project?: string
   branch?: string
   threads: ReactNode
+  /** What it made and was given (`WorkContentsGroups`). */
+  results: ReactNode
   onReview?: () => void
-  onArtifact?: (id: string) => void
   onInstructions?: (() => void) | undefined
 }) {
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
     // Its pull request is what came of the changes, so both are one group.
     changes: <ChangesGroup chat={chat} place={[project, branch].filter(Boolean).join(' · ')} onReview={onReview} />,
-    results: <ArtifactsGroup chat={chat} onArtifact={onArtifact} />,
+    results,
     instructions:
       chat.instructions && onInstructions ? (
         <InstructionsGroup kind={chat.instructions} onPress={onInstructions} />
@@ -237,28 +237,6 @@ function ChangesGroup({ chat, place, onReview }: { chat: Chat; place: string; on
   )
 }
 
-/** The artifacts the thread made, latest first, the rest of a long list behind View all. */
-function ArtifactsGroup({ chat, onArtifact }: { chat: Chat; onArtifact?: (id: string) => void }) {
-  const say = useSay()
-  const [all, setAll] = useState(false)
-  const made = useThreadArtifacts(chat)
-  if (!made.length) return null
-  const shown = all ? made : made.slice(0, SUMMARY_SHOWN)
-  return (
-    <FoldingGroup foldKey="info-artifacts" title={say('Artifacts')}>
-      {shown.map((page) => (
-        <SheetOption
-          key={page.id}
-          leading={<T size={font.body}>{page.icon}</T>}
-          title={page.title}
-          onPress={onArtifact && (() => onArtifact(page.id))}
-        />
-      ))}
-      {made.length > shown.length ? <ViewAll key="all" onPress={() => setAll(true)} /> : null}
-    </FoldingGroup>
-  )
-}
-
 /** The connectors and skills the thread drew on. */
 function SourcesGroup({ chat }: { chat: Chat }) {
   const say = useSay()
@@ -274,37 +252,6 @@ function SourcesGroup({ chat }: { chat: Chat }) {
       ))}
     </FoldingGroup>
   )
-}
-
-/** The artifacts this thread published, read when the sheet opens; none until read and on an older host. */
-function useThreadArtifacts(chat: Chat): ArtifactInfo[] {
-  const latest = useLatestStore()
-  const [pages, setPages] = useState<ArtifactInfo[]>([])
-  const online = useStoreValue((store) => store.isOnline(chat.computerId))
-  const { computerId, sessionId } = chat
-  useEffect(() => {
-    if (!online || !sessionId) return
-    let current = true
-    const read = () =>
-      void latest()
-        .invoke(computerId, 'artifacts.list')
-        .then(
-          (list) =>
-            current &&
-            setPages(list.filter((page) => page.sessionId === sessionId).sort((a, b) => b.changedAt - a.changedAt)),
-          () => undefined,
-        )
-    read()
-    // One deleted or renamed while the panel is open leaves or changes here too.
-    const off = latest().subscribe(computerId, (...[channel, payload]) => {
-      if (channel === 'artifacts:changed' && !(payload as { run?: unknown }).run) read()
-    })
-    return () => {
-      current = false
-      off()
-    }
-  }, [online, computerId, sessionId, latest])
-  return pages
 }
 
 /** The connectors and skills a thread's agents used, read when the sheet opens; null until read and on an older host. */

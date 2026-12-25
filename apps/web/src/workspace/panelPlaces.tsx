@@ -1,11 +1,15 @@
 import { useMemo, type ReactNode } from 'react'
 import {
+  Bot,
+  CalendarClock,
   FileDiff,
   Files,
+  GitPullRequest,
   Globe,
   MessageCircleDashed,
   MessagesSquare,
   Monitor,
+  Paperclip,
   Plug,
   Smartphone,
   SquareTerminal,
@@ -16,13 +20,17 @@ import { t, useLanguage } from '../i18n'
 import { formatKeys, useShortcutOverrides } from '../shortcutOverrides'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
-import { panelPlaces, type PanelPlace } from './workspaceModel'
+import { panelPlaces, type ContentView, type PanelPlace } from './workspaceModel'
 
 /** Each place's name, icon and the command whose shortcut opens it, with that command's default keys. */
 export const PLACE_META: Record<PanelPlace, { label: string; icon: ReactNode; command?: string; keys?: string }> = {
   threads: { label: 'Threads', icon: <MessagesSquare size={14} /> },
+  pulls: { label: 'Pull requests', icon: <GitPullRequest size={14} /> },
   changes: { label: 'Changes', icon: <FileDiff size={14} />, command: 'view.scm', keys: 'ctrl+shift+g' },
   files: { label: 'Files', icon: <Files size={14} />, command: 'view.explorer', keys: 'mod+shift+e' },
+  outputs: { label: 'Attachments & artifacts', icon: <Paperclip size={14} /> },
+  agents: { label: 'Agents', icon: <Bot size={14} />, command: 'chat.agents', keys: 'mod+alt+a' },
+  routines: { label: 'Routines', icon: <CalendarClock size={14} /> },
   terminal: { label: 'Terminal', icon: <SquareTerminal size={14} />, command: 'term.toggle', keys: 'ctrl+`' },
   browser: { label: 'Browser', icon: <Globe size={14} />, command: 'browser.new', keys: 'mod+shift+l' },
   aside: { label: 'Aside', icon: <MessageCircleDashed size={14} />, command: 'chat.aside', keys: 'mod+shift+a' },
@@ -46,6 +54,7 @@ export function usePlaces({
   sessionId,
   threads,
   chat,
+  has,
 }: {
   taskId: string
   /** The conversation beside the panel; none before the first message. */
@@ -53,6 +62,7 @@ export function usePlaces({
   /** Whether this is a chat that has started threads. */
   threads: boolean
   chat: boolean
+  has: ReadonlySet<ContentView | 'agents'>
 }): PlaceEntry[] {
   useLanguage()
   const { id: host } = useHost()
@@ -65,8 +75,8 @@ export function usePlaces({
   const git = chat || !bindings?.length || bindings.some((binding) => !binding.folderOnly)
   const session = !!sessionId
   const places = useMemo(
-    () => panelPlaces({ threads, files: !viewOnly, git, browser, session }),
-    [threads, viewOnly, git, browser, session],
+    () => panelPlaces({ threads, files: !viewOnly, git, browser, session, has }),
+    [threads, viewOnly, git, browser, session, has],
   )
   return places.map((place) => {
     const { label, icon, command, keys: usual } = PLACE_META[place]

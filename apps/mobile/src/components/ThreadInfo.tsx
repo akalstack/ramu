@@ -50,6 +50,7 @@ import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
 import { useCurrency } from '../runtime/useCurrency'
 import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { afterDismissals } from '../runtime/presentation'
+import { WorkContentsGroups } from './WorkContentsGroups'
 import { ChatThreadsRow, StartedThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
 
 /**
@@ -204,7 +205,13 @@ export function ThreadInfoSheet({
           threads={started}
           onReview={then(onReview)}
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
-          onArtifact={onArtifact && ((id) => then(() => onArtifact(id))!())}
+          results={
+            <WorkContentsGroups
+              chat={chat}
+              onArtifact={onArtifact && ((id) => then(() => onArtifact(id))!())}
+              leave={(go) => then(go)!()}
+            />
+          }
         />
         <SheetGroup>
           {row(Server, `${host.name} · ${host.status}`, say('Host'))}

@@ -19,6 +19,8 @@ const viewerMethods = new Set([
   'threads.card',
   // A split card names only threads, projects and pull requests a viewer can already list.
   'threads.split',
+  // Files a viewer can already see in the messages they were added to.
+  'agent.files',
   'agent.get',
   'agent.events',
   'agent.tail',
