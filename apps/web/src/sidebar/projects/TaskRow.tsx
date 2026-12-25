@@ -1,4 +1,3 @@
-import { SelectionGlide } from '@/components/selection-glide'
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
@@ -688,7 +687,7 @@ export function TaskRow({
           aria-selected={selectable ? selected : undefined}
           aria-expanded={subthreads?.open}
           onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
-          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:opacity-100 [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active:hover]:bg-transparent [&.active]:[box-shadow:none] isolate [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
+          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:opacity-100 [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.agent-stack]:hidden flex items-center gap-2 text-muted-foreground cursor-default ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
@@ -715,7 +714,6 @@ export function TaskRow({
             if (openable && e.key === 'Enter' && !renaming) open()
           }}
         >
-          {active && <SelectionGlide group="sidebar" className="bg-(--row-selected)" />}
           {/* A chat's mark, which no thread has, is how the two are told apart at a glance, as on the phone. */}
           {inChats && (
             <span

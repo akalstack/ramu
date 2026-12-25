@@ -201,7 +201,7 @@ export function NextWaitingPill({ taskId }: { taskId: string }) {
         event.currentTarget.blur()
         go()
       }}
-      className="pointer-events-auto absolute inset-e-0 bottom-2 h-[30px] max-w-[min(100%,360px)] [[data-scroll-to-latest-slot]:has([data-active='true'])_&]:max-w-[calc(50%-23px)] gap-1.5 rounded-full border border-(--line-2) px-2.5 text-caption font-medium [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] text-foreground [&:hover:not(:disabled)]:[background:linear-gradient(var(--hover),var(--hover)),var(--float-bg)] hover:text-foreground active:translate-y-0 transition-[background-color,opacity,translate,scale] duration-(--spring-duration) ease-(--spring) starting:translate-y-2 starting:scale-95 starting:opacity-0"
+      className="pointer-events-auto absolute inset-e-0 bottom-2 h-[30px] max-w-[min(100%,360px)] [[data-scroll-to-latest-slot]:has([data-active='true'])_&]:max-w-[calc(50%-23px)] gap-1.5 rounded-full border border-(--line-2) px-2.5 text-caption font-medium [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] text-foreground [&:hover:not(:disabled)]:[background:linear-gradient(var(--hover),var(--hover)),var(--float-bg)] hover:text-foreground active:translate-y-0 transition-[opacity,translate,scale] duration-(--spring-duration) ease-(--spring) starting:translate-y-2 starting:scale-95 starting:opacity-0"
     >
       <span className="size-1.5 flex-none rounded-full bg-need" aria-hidden="true" />
       {what && <span className="hidden min-w-0 truncate @min-[560px]/next:inline">{what}</span>}

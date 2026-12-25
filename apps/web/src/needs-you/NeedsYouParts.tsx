@@ -195,7 +195,7 @@ export function NeedsYouRow({
     onClick: () => !disabled && onOpen?.(),
   }
   return (
-    <article className="group/row flex flex-col transition-colors hover:bg-hover" data-thread-motion-row="">
+    <article className="group/row flex flex-col hover:bg-hover" data-thread-motion-row="">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {!onOpen ? (
           // A row about nothing to open (a rule in Learned) is plain text beside its actions.

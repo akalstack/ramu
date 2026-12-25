@@ -850,7 +850,7 @@ function ScreenThumbnail({
       aria-label={label}
       onClick={onOpen}
       // A picture's small corner; this design's `rounded-md` is a pill.
-      className={`${portrait ? 'h-20 w-[37px]' : 'h-16 w-28'} flex-none justify-center overflow-hidden rounded-(--radius-s) bg-muted p-0 ring-1 ring-border transition hover:ring-primary`}
+      className={`${portrait ? 'h-20 w-[37px]' : 'h-16 w-28'} flex-none justify-center overflow-hidden rounded-(--radius-s) bg-muted p-0 ring-1 ring-border hover:ring-primary`}
     >
       {image ? (
         <img alt="" src={image} className="h-full w-full object-cover" />

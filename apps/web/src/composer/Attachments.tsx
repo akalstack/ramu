@@ -363,7 +363,7 @@ function FileChip({
     <AttachmentCard
       size="xs"
       className={cn(
-        'h-6 max-w-[min(240px,100%)] min-w-0 flex-nowrap gap-1.5 rounded-(--radius-s) border-0 bg-hover px-2 text-caption transition-none focus-within:ring-0 has-[>a,>button]:hover:bg-fill-hover',
+        'h-6 max-w-[min(240px,100%)] min-w-0 flex-nowrap gap-1.5 rounded-(--radius-s) border-0 bg-hover px-2 text-caption focus-within:ring-0 has-[>a,>button]:hover:bg-fill-hover',
         className,
       )}
       {...props}

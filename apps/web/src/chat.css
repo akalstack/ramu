@@ -100,9 +100,6 @@
   font-size: var(--font-caption);
   font-weight: 400;
   color: var(--text-2);
-  transition:
-    background-color 140ms var(--ease),
-    color 140ms var(--ease);
 }
 .composer-tray-chip-trigger:hover:not(:disabled),
 .composer-tray-chip-trigger[data-panel-open],
@@ -156,13 +153,11 @@
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .composer-tray-card,
-  .composer-tray-chip-trigger {
+  .composer-tray-card {
     transition: none;
   }
 }
-:root[data-reduce-motion] .composer-tray-card,
-:root[data-reduce-motion] .composer-tray-chip-trigger {
+:root[data-reduce-motion] .composer-tray-card {
   transition: none;
 }
 .composer-tray-section {

@@ -83,7 +83,7 @@ export function SplitRow({
   return (
     <div
       className={cn(
-        'group/split flex w-full items-center rounded-(--radius-control) transition-colors hover:bg-fill has-[[aria-expanded=true]]:bg-fill',
+        'group/split flex w-full items-center rounded-(--radius-control) hover:bg-fill has-[[aria-expanded=true]]:bg-fill',
         busy && 'bg-fill',
       )}
     >
@@ -100,7 +100,7 @@ export function SplitRow({
         <>
           <span
             aria-hidden="true"
-            className="h-4 w-px flex-none transition-colors group-hover/split:bg-(--line-2) group-has-[[aria-expanded=true]]/split:bg-(--line-2)"
+            className="h-4 w-px flex-none group-hover/split:bg-(--line-2) group-has-[[aria-expanded=true]]/split:bg-(--line-2)"
           />
           <Menu
             variant="ghost"

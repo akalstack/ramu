@@ -141,7 +141,7 @@ export function AgentTaskRow({
           {time && (
             <span
               className={cn(
-                'col-start-1 row-start-1 self-center text-caption text-(--text-3) tabular-nums [transition:opacity_0.12s_var(--ease)]',
+                'col-start-1 row-start-1 self-center text-caption text-(--text-3) tabular-nums',
                 stoppable && 'group-focus-within/agent:opacity-0 group-hover/agent:opacity-0',
               )}
             >
@@ -154,7 +154,7 @@ export function AgentTaskRow({
               size="icon-xs"
               className={cn(
                 ICON_BUTTON_CLASS,
-                'col-start-1 row-start-1 text-muted-foreground [transition:opacity_0.12s_var(--ease)]',
+                'col-start-1 row-start-1 text-muted-foreground',
                 time && 'opacity-0 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100',
               )}
               aria-label={translate('Stop agent {0}', { '0': task.name })}
