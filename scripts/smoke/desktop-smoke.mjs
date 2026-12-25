@@ -1,4 +1,4 @@
-/* global document, window, parent, getComputedStyle, Node */
+/* global document, window, parent, getComputedStyle, innerWidth */
 // One startup check for the built desktop app; no UI workflow suite.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
