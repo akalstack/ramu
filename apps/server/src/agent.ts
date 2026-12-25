@@ -1123,6 +1123,10 @@ export class AgentService {
   coverRepository(taskId: string, root: string): void {
     this.parts.store.cover(taskId, root)
   }
+  /** A thread's copy of a repository was removed: its sessions stop reaching for it. */
+  uncoverRepository(taskId: string, root: string): void {
+    this.parts.store.uncover(taskId, root)
+  }
 
   searchMessages(...args: Parameters<SessionStore['searchMessages']>) {
     return this.parts.store.searchMessages(...args)

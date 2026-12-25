@@ -42,6 +42,7 @@ import { ProjectIconSheet } from './ProjectIconSheet'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useBulkThreadActions } from './BulkThreadActions'
+import { confirmDisconnect, readRepositoryUses } from './confirmDisconnect'
 import { archivableChats, confirmRemoveProject } from './projectActionRuns'
 import { Sheet, T } from './ui'
 import { SheetSlot } from './SheetSlot'
@@ -144,6 +145,32 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
     })
   }
 
+  const disconnect = async (repo: Repository) => {
+    if (latest.current.block) return
+    const invoke = latest.current.store.invoke
+    try {
+      const detach = await confirmDisconnect(
+        () => readRepositoryUses(invoke, project.computerId, repo.id),
+        say,
+        repo.name,
+        (taskId) =>
+          router.push({
+            pathname: '/chat/[id]',
+            params: { id: latest.current.store.resolveChat(project.computerId, taskId) },
+          }),
+      )
+      if (!detach) return
+      const done = await write('Repositories', () =>
+        detach.length
+          ? invoke(project.computerId, 'repos.remove', repo.id, { detach })
+          : invoke(project.computerId, 'repos.remove', repo.id),
+      )
+      if (done) readRepos()
+    } catch (error) {
+      failure('Repositories')(error)
+    }
+  }
+
   const rows: Record<PhoneProjectSettingId, ReactNode> = {
     'finished-work': hasRepos ? (
       <FinishedWorkRows
@@ -224,11 +251,7 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
             help={repo.root}
             disabled={block !== null || (repos?.length ?? 0) < 2}
             trailing={(repos?.length ?? 0) > 1 ? <T tone="text2">{say('Disconnect')}</T> : null}
-            onPress={() =>
-              void write('Repositories', () => store.invoke(project.computerId, 'repos.remove', repo.id)).then(
-                (done) => done && readRepos(),
-              )
-            }
+            onPress={() => void disconnect(repo)}
           />
         ))}
         <SheetOption icon={Link2} title={say('Connect a repository…')} disabled={block !== null} onPress={connect} />

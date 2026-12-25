@@ -240,6 +240,29 @@ function projectOf(row: ProjectRow): Project {
   return { ...project, ...(aliases.length ? { aliases } : {}), ...(description ? { description } : {}) }
 }
 
+/** A repository's worktree in one isolated workspace, with the threads that work there. */
+export interface RepositoryCopy {
+  workspaceId: string
+  name: string
+  cwd: string
+  /** Its worktree is not made yet. */
+  pending: boolean
+  /** The workspace holds no other repository. */
+  only: boolean
+  threads: { id: string; title: string }[]
+}
+
+/** Whether a worktree is still there: a folder Git no longer has as a checkout is only leftovers. */
+export const copyOnDisk = (cwd: string) => existsSync(join(cwd, '.git'))
+
+/** Names what still uses a repository, for a client that disconnects it without showing the threads first. */
+export function repositoryInUse(repoName: string, uses: { name: string; threads: { title: string }[] }[]): string {
+  const names = uses.flatMap((use) => (use.threads.length ? use.threads.map((thread) => thread.title) : [use.name]))
+  const more = names.length > 5 ? ` and ${names.length - 5} more` : ''
+  const listed = names.slice(0, 5).map((name) => `“${name}”`)
+  return `Threads still have their own copy of ${repoName}: ${listed.join(', ')}${more}. Disconnect it from an up-to-date Ramu app, which can remove those copies and keep their branches.`
+}
+
 /** Why a chat is never given a project; older apps show it as the error of the action they tried. */
 export const CHAT_PROJECT_REFUSAL =
   'A chat stays a chat and cannot be given a project. Start a thread in the project instead.'
@@ -631,8 +654,14 @@ export class Workspace {
         `Not removed: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} uncommitted changes in the worktree. Commit or discard them first.`,
       )
     for (const binding of owned) await this.removeCheckout(this.getRepository(binding.repoId).root, binding.cwd)
+    this.forgetWorkspace(id)
+  }
+
+  /** Drops an isolated workspace's record; a thread still in it reads the project's checkout from then on. */
+  private forgetWorkspace(id: string): void {
     this.db.exec('BEGIN')
     try {
+      this.db.prepare("UPDATE tasks SET workspace_id = NULL, mode = 'current' WHERE workspace_id = ?").run(id)
       this.db.prepare('DELETE FROM bindings WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
       this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`ui:worktree:${id}`)
@@ -671,17 +700,7 @@ export class Workspace {
     const owned = await onDisk(this.listBindings(taskId).filter((binding) => binding.mode === 'worktree'))
     if (!force) for (const binding of owned) if ((await gitCli.status(binding.cwd)).entries.length) return false
     for (const binding of owned) await remove(this.getRepository(binding.repoId).root, binding.cwd, binding.taskBranch)
-    this.db.exec('BEGIN')
-    try {
-      this.db.prepare("UPDATE tasks SET workspace_id = NULL, mode = 'current' WHERE id = ?").run(taskId)
-      this.db.prepare('DELETE FROM bindings WHERE task_id = ?').run(workspaceId)
-      this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(workspaceId)
-      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`ui:worktree:${workspaceId}`)
-      this.db.exec('COMMIT')
-    } catch (err) {
-      this.db.exec('ROLLBACK')
-      throw err
-    }
+    this.forgetWorkspace(workspaceId)
     return true
   }
 
@@ -1126,12 +1145,45 @@ export class Workspace {
     }
   }
 
-  /** Disconnects a repository from the project; refused while a worktree task has a copy of it. */
+  /** Every isolated workspace recorded with a copy of this repository, whether or not the copy is still on disk. */
+  repositoryCopies(repoId: string): RepositoryCopy[] {
+    const copies = this.db
+      .prepare(
+        `SELECT b.task_id AS workspaceId, COALESCE(w.name, '') AS name, b.cwd, b.setup_state = 'pending' AS pending,
+           (SELECT COUNT(*) FROM bindings o WHERE o.task_id = b.task_id) = 1 AS only
+         FROM bindings b LEFT JOIN workspaces w ON w.id = b.task_id
+         WHERE b.repo_id = ? AND b.mode = 'worktree' ORDER BY w.created_at DESC`,
+      )
+      .all(repoId) as { workspaceId: string; name: string; cwd: string; pending: number; only: number }[]
+    const threads = this.db.prepare('SELECT id, title FROM tasks WHERE workspace_id = ? ORDER BY created_at')
+    return copies.map((copy) => ({
+      ...copy,
+      pending: !!copy.pending,
+      only: !!copy.only,
+      threads: threads.all(copy.workspaceId) as { id: string; title: string }[],
+    }))
+  }
+
+  /**
+   * Takes one repository out of an isolated workspace: its worktree goes, refused while that holds unsaved work, and
+   * its branch and the workspace's other repositories stay. A workspace left with none is forgotten, so its threads
+   * read the project's checkout. A copy whose folder or repository is gone from disk only loses its record.
+   */
+  detachRepository(workspaceId: string, repoId: string): Promise<void> {
+    return this.allocation.run(`setup:${workspaceId}`, async () => {
+      const copy = this.repositoryCopies(repoId).find((entry) => entry.workspaceId === workspaceId)
+      if (!copy) return
+      const { root } = this.getRepository(repoId)
+      if (copyOnDisk(copy.cwd) && existsSync(root)) await this.removeCheckout(root, copy.cwd)
+      if (copy.only) this.forgetWorkspace(workspaceId)
+      else this.db.prepare('DELETE FROM bindings WHERE task_id = ? AND repo_id = ?').run(workspaceId, repoId)
+    })
+  }
+
+  /** Disconnects a repository from the project; refused while an isolated workspace is recorded with a copy of it. */
   removeRepository(id: string): void {
-    const used = this.db
-      .prepare("SELECT COUNT(*) AS n FROM bindings WHERE repo_id = ? AND mode = 'worktree'")
-      .get(id) as { n: number }
-    if (used.n) throw new Error('An isolated workspace still uses this repository. Remove its worktrees first.')
+    const copies = this.repositoryCopies(id)
+    if (copies.length) throw new Error(repositoryInUse(this.getRepository(id).name, copies))
     this.db.prepare("DELETE FROM bindings WHERE repo_id = ? AND mode = 'current'").run(id)
     this.db.prepare('DELETE FROM repositories WHERE id = ?').run(id)
   }
