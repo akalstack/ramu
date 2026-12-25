@@ -281,9 +281,13 @@ export function TranscriptRow({
           >
             <span className="flex min-w-0 items-center">
               {parts.map((part, index) => (
-                <span key={index} className={cn('truncate', index ? 'min-w-0' : 'flex-none')}>
-                  {index > 0 && <span aria-hidden="true">&nbsp;·&nbsp;</span>}
-                  {part}
+                <span key={index} className={cn('flex items-center', index ? 'min-w-0' : 'flex-none')}>
+                  {index > 0 && (
+                    <span className="flex-none" aria-hidden="true">
+                      &nbsp;·&nbsp;
+                    </span>
+                  )}
+                  <span className="min-w-0 truncate">{part}</span>
                 </span>
               ))}
             </span>
