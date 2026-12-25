@@ -8281,7 +8281,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(!says('feat/a-very-long-branch-name'))
     // A thread outside any project leaves the project out and keeps its branch alone.
     tree = ChatRow({ chat: { ...placed, projectId: 'no-project' } })
-    assert.ok(says('main') && !says('No project'))
+    assert.ok(says('main') && !says('No repository'))
     // With several hosts each row names its own after the project, as the desktop's rows do, and says when it cannot be
     // reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
@@ -8308,7 +8308,7 @@ for (const os of ['ios', 'android']) {
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
       assert.ok(find(tree, 'MessagesSquare'))
-      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Chat, Build, mac-mini')
+      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Project, Build, mac-mini')
     }
     // Only a chat leads with the mark, so it and a thread read apart.
     assert.ok(!find(ChatRow({ chat: placed }), 'MessagesSquare'))
