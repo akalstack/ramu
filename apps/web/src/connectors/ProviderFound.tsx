@@ -95,7 +95,7 @@ function ShareRow({
         {!!item.exceptions && (
           <>
             {' · '}
-            {t(item.exceptions === 1 ? 'Different in 1 project' : 'Different in {count} projects', {
+            {t(item.exceptions === 1 ? 'Different in 1 repository' : 'Different in {count} repositories', {
               count: item.exceptions,
             })}
           </>
@@ -103,7 +103,7 @@ function ShareRow({
       </span>
       {onReset && item.shareScope === 'project' && (
         <InlineAction disabled={disabled} onClick={onReset}>
-          {t('Use the all-projects setting')}
+          {t('Use the setting for all repositories')}
         </InlineAction>
       )}
       <ProviderStrip providers={providers} />
@@ -245,7 +245,7 @@ export function ProviderFound(_: { kind: 'skills' }) {
       <SettingsSectionHead
         title={t('In your agents’ folders')}
         help={t(
-          'Skills in each agent’s own folders and in your projects. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.',
+          'Skills in each agent’s own folders and in your repositories. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.',
         )}
       />
       {projects.data && projects.data.length > 0 && (
@@ -255,14 +255,14 @@ export function ProviderFound(_: { kind: 'skills' }) {
             help={
               projectId
                 ? t('A switch here makes an exception for {project} only.', { project: projectName ?? '' })
-                : t('Every project. Choose one to see its own skills, or to make an exception.')
+                : t('Every repository. Choose one to see its own skills, or to make an exception.')
             }
           />
           <Dropdown
             label={t('Applies to')}
             value={projectId ?? ''}
             options={[
-              { value: '', label: t('All projects') },
+              { value: '', label: t('All repositories') },
               ...projects.data.map((project) => ({ value: project.id, label: project.name })),
             ]}
             onChange={setPicked}
@@ -302,14 +302,14 @@ export function ProviderFound(_: { kind: 'skills' }) {
         </p>
       )}
       {skillsIn('user').length > 0 && (
-        <Group title={t('Your settings')} help={t('From your own provider folders, so every project has them.')}>
+        <Group title={t('Your settings')} help={t('From your own provider folders, so every repository has them.')}>
           {skillList('user')}
         </Group>
       )}
       {skillsIn('project').length > 0 && (
         <Group
-          title={projectName ? t('{project} only', { project: projectName }) : t('This project')}
-          help={t('From the project’s repositories.')}
+          title={projectName ? t('{project} only', { project: projectName }) : t('This repository')}
+          help={t('From this repository’s files.')}
         >
           {skillList('project')}
         </Group>

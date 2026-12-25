@@ -230,7 +230,7 @@ export function Palette({
     ? snapshot.pending
       ? t('Searching…')
       : parsed.mode === 'content' && !taskId
-        ? t('Open a project to search inside its files')
+        ? t('Open a repository to search inside its files')
         : parsed.mode === 'content' && parsed.text.length < 2
           ? t('Type at least {0} characters to search inside files', { '0': 2 })
           : parsed.text || parsed.mode === 'commands'
@@ -375,7 +375,7 @@ export function Palette({
                 aria-activedescendant={selectedIndex >= 0 ? `palette-option-${selectedIndex}` : undefined}
                 value={query}
                 placeholder={
-                  taskId ? t('Search files, threads, or projects. Type > for commands') : t('Type > for commands')
+                  taskId ? t('Search files, threads, or repositories. Type > for commands') : t('Type > for commands')
                 }
                 onValueChange={type}
                 onKeyDown={onKeyDown}

@@ -64,7 +64,7 @@ export const SEARCH_CASES: SearchCase[] = [
   q('hotkeys', 'Keyboard shortcuts'),
   q('uninstall old data', 'Data from an earlier Ramu beta'),
   q('price in rupiah', 'Currency'),
-  q('hide tool output', 'Show tool calls in chats', 'Show tool calls in threads'),
+  q('hide tool output', 'Show tool calls in projects', 'Show tool calls in threads'),
   q('transfer settings to new computer', 'Copy settings'),
   q('remember things', 'Shared memory', 'Recall past conversations'),
   q('light theme', 'Theme'),
@@ -93,7 +93,7 @@ export const SEARCH_CASES: SearchCase[] = [
   q('notifikasi', ...NOTICES, ...QUIET),
   q('ukuran huruf', ...FONT_SIZES),
   q('suara', 'Voice input'),
-  q('hapus thread', 'Delete archived threads after', 'Archived chats and threads'),
+  q('hapus thread', 'Delete archived threads after', 'Archived projects and threads'),
   q('mata uang', 'Currency'),
   q('nama panggilan', 'Preferred nickname'),
   // The app in Indonesian

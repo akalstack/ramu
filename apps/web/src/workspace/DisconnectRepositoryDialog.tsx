@@ -51,7 +51,7 @@ export function DisconnectRepositoryDialog({
     })
   return (
     <Dialog
-      title={t('Disconnect “{0}” from this project?', { 0: repo.name })}
+      title={t('Disconnect “{0}” from this repository?', { 0: repo.name })}
       confirmLabel={review.held ? t('Check again') : t('Disconnect')}
       confirmDisabled={viewOnly || host.status !== 'connected'}
       danger={!review.held}

@@ -99,7 +99,7 @@ export function PullRequestStackStrip({
     const watch = setInterval(() => void read.refetch(), 1_000)
     try {
       const projectId = ws.projectOf(taskId)?.id
-      if (!projectId) throw new Error(t('This checkout is not part of a project.'))
+      if (!projectId) throw new Error(t('This checkout is not part of a repository in Ramu.'))
       const outcome = await host.invoke('thread.beginStackRebase', taskId, repoId, url, projectId, settings)
       const [text, values] = stackRebaseText(outcome)
       setNotice({ text: t(text, values), warn: outcome.kind !== 'rebased' })

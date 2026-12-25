@@ -93,7 +93,9 @@ export function PluginRemoveDialog({
         {!!claudeCode?.projects.length && (
           <section className="flex flex-col gap-1">
             <p className="m-0 text-control text-foreground">
-              {t('It stays in Claude Code for these projects. To remove it from one, run its command in that folder.')}
+              {t(
+                'It stays in Claude Code for these repositories. To remove it from one, run its command in that folder.',
+              )}
             </p>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
               {claudeCode.projects.map((project) => (

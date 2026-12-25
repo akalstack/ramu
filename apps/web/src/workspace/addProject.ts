@@ -45,7 +45,7 @@ export const pickHostFolder = (host: string, options: FolderPickOptions = {}) =>
   })
 
 /**
- * Every "Add project" entry point: the native folder browser (or an in-app browser for a remote host), then the new
+ * Every 'Add repository' entry point: the native folder browser (or an in-app browser for a remote host), then the new
  * project opens on its files. `host` defaults to the store's host (`useHost()`); the sidebar passes each host group's,
  * so a project can be added to another host without switching to it first. With `stay`, as in Settings → Projects, the
  * added project joins the list and nothing opens. With `onAdded`, the caller (a project picker) gets the new project's
@@ -82,7 +82,7 @@ export function useAddProject(
         }
         last = (await call('projects.addFolder', dir, repos)).project.id
       } catch (e) {
-        notifyError(errorText(e), 'Add project')
+        notifyError(errorText(e), 'Add repository')
       }
     }
     if (!last) return
@@ -105,7 +105,7 @@ export function useAddProject(
     try {
       await run()
     } catch (e) {
-      notifyError(errorText(e), 'Add project')
+      notifyError(errorText(e), 'Add repository')
     } finally {
       setBusy(false)
     }

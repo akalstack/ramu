@@ -29,7 +29,7 @@ export function DestinationField({
         ? null
         : task.channel!.name
       : task.projectId === NO_PROJECT
-        ? t('No project')
+        ? t('No repository')
         : project?.name
     return {
       value: task.id,
@@ -46,24 +46,24 @@ export function DestinationField({
     }
   }
   const options = [
-    ...chats.map((task) => option(task, t('Chats'))),
+    ...chats.map((task) => option(task, t('Projects'))),
     ...threads.map((task) => option(task, t('Threads'))),
   ]
   const current = ws.tasks.find((task) => task.id === value)
   const destination = value ? routineDestination({ ...routine, targetTaskId: value }, current) : null
   // The chosen one stays named after it left the list, such as an archived or deleted chat.
   if (destination && !options.some((entry) => entry.value === value))
-    options.unshift({ value, label: destination.title ?? t('Deleted chat or thread') } as ComboboxOption)
+    options.unshift({ value, label: destination.title ?? t('Deleted project or thread') } as ComboboxOption)
   const note = destinationNote(destination)
   return (
     <div className="flex min-w-0 flex-col gap-[7px]">
       <Combobox
-        label={t('Chat or thread')}
+        label={t('Project or thread')}
         className="w-full"
         value={value}
         options={options}
-        placeholder={options.length ? t('Choose a chat or thread') : t('No chats or threads yet')}
-        searchPlaceholder={t('Search chats and threads…')}
+        placeholder={options.length ? t('Choose a project or thread') : t('No projects or threads yet')}
+        searchPlaceholder={t('Search projects and threads…')}
         onChange={(id) => {
           const task = ws.tasks.find((entry) => entry.id === id)
           if (task) onPick(task)

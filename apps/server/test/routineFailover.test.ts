@@ -334,7 +334,7 @@ describe('move', () => {
     addHost('mini', ['server'])
     server.db.exec("INSERT INTO projects (id, name, created_at) VALUES ('shop', 'Shop', 0)")
     const saved = server.routines.save(routine({ projectId: 'shop' }), undefined, clock)
-    await expect(server.failover.move(saved.id, 'link-mini')).rejects.toThrow(/No project here is named "Shop"/)
+    await expect(server.failover.move(saved.id, 'link-mini')).rejects.toThrow(/No repository here is named "Shop"/)
     expect(server.routines.get(saved.id).name).toBe('CI watch')
   })
 

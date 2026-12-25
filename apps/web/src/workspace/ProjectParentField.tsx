@@ -47,7 +47,7 @@ export function ProjectParentField({
         size="sm"
         className="px-1.5"
         disabled={disabled}
-        aria-label={t('Change where the project goes')}
+        aria-label={t('Change where the repository goes')}
         onClick={() => void location.change()}
       >
         {t('Change…')}

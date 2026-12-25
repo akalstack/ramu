@@ -107,10 +107,10 @@ export function SidebarChats({
   const attention = chatsAttention(listed, (task) => workGroup(task, task.goalState))
   const parts = chatsParts(layout.groups, sort)
   return (
-    <div className="flex flex-col pb-1" aria-label={t('Chats')} role="group">
+    <div className="flex flex-col pb-1" aria-label={t('Projects')} role="group">
       {layout.heading && (
         <SectionHead
-          title={t('Chats')}
+          title={t('Projects')}
           open={!folded}
           current={current}
           onToggle={() => setFolded(!folded)}
@@ -120,14 +120,14 @@ export function SidebarChats({
             <StatusGlyph
               status={attention}
               size={12}
-              label={attention === 'needs-you' ? t('A chat needs you') : t('A chat is working')}
+              label={attention === 'needs-you' ? t('A conversation needs you') : t('A conversation is working')}
             />
           )}
           <Button
             variant="ghost"
             size="icon-xs"
             className={ICON_BUTTON_CLASS}
-            aria-label={t('New chat')}
+            aria-label={t('New project')}
             onClick={onNewChat}
           >
             <Plus size={14} />
@@ -142,7 +142,7 @@ export function SidebarChats({
             <Row
               height="nav"
               lead={<Plus size={14} aria-hidden />}
-              title={t('Start a chat')}
+              title={t('Start a project')}
               className="hover:bg-(--row-hover) [&_.row-title]:text-muted-foreground"
               onClick={onNewChat}
             />
@@ -153,7 +153,7 @@ export function SidebarChats({
             </AppGroup>
           ))}
           {quiet && layout.heading && layout.groups.length === 0 && (
-            <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('No chats match these filters')}</p>
+            <p className="m-0 px-2 py-1 text-caption text-muted-foreground">{t('No projects match these filters')}</p>
           )}
         </div>
       )}
@@ -219,7 +219,7 @@ function AppGroup({
           <StatusGlyph
             status={attention}
             size={12}
-            label={attention === 'needs-you' ? t('A chat needs you') : t('A chat is working')}
+            label={attention === 'needs-you' ? t('A conversation needs you') : t('A conversation is working')}
           />
         )}
       </div>

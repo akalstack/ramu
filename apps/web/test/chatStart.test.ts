@@ -38,7 +38,7 @@ const { ChatStart } = await import('../src/chat/ChatStart')
 
 it('draws a new chat as its greeting and message box, with no shortcut buttons', () => {
   const html = renderToStaticMarkup(createElement(ChatStart))
-  expect(html).toContain('Ask a question, start work in a project')
+  expect(html).toContain('Ask a question, start work in a repository')
   expect(html).toContain('message box')
   // The mark is the one button left: it only plays its animation.
   const buttons = html.match(/<button[^>]*>/g) ?? []

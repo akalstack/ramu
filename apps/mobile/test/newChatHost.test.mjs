@@ -22,8 +22,8 @@ test('a removed or revoked host never falls back to another paired host', () => 
   assert.throws(() => resolve('c'), /Pair a host/)
 })
 test('a project belonging to another host cannot be submitted', () => {
-  assert.throws(() => resolve('b', 'a:p'), /project on this host/)
-  assert.throws(() => resolve('b', 'deleted'), /project on this host/)
+  assert.throws(() => resolve('b', 'a:p'), /repository on this host/)
+  assert.throws(() => resolve('b', 'deleted'), /repository on this host/)
 })
 
 test('New thread opens on the host its project is on, whichever host was last looked at', () => {

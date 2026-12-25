@@ -106,7 +106,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'automatic',
     label: 'Dev servers, tests and builds',
     detail:
-      'The project’s own dev, test and build commands in the thread’s own checkout, in Auto and Full access. Any other command, and a production deploy, asks.',
+      'The repository’s own dev, test and build commands in the thread’s own checkout, in Auto and Full access. Any other command, and a production deploy, asks.',
     tools: [
       'background_terminal_launch',
       'background_terminal_list',
@@ -243,7 +243,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'automatic',
     label: 'Lookups',
     detail:
-      'Reads Ramu’s own records: projects, models, settings, skills, tools, pull requests, disk use and the problem log.',
+      'Reads Ramu’s own records: repositories, models, settings, skills, tools, pull requests, disk use and the problem log.',
     tools: [
       'skill_find',
       'tool_suggest',
@@ -293,8 +293,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
   {
     id: 'projects',
     tier: 'undo',
-    label: 'New projects',
-    detail: 'A new folder with the framework’s own generator, or an existing folder added as a project.',
+    label: 'New repositories',
+    detail: 'A new folder with the framework’s own generator, or an existing folder added to Ramu.',
     tools: ['project_create', 'project_add'],
   },
   {
@@ -302,7 +302,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'undo',
     label: 'Open pull requests',
     detail:
-      'Only when the person asked for or approved a pull request, or the project’s finished work setting opens one.',
+      'Only when the person asked for or approved a pull request, or the repository’s finished work setting opens one.',
     tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert', 'pull_request_stack_rebase'],
   },
   {

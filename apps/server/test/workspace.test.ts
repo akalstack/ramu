@@ -678,7 +678,7 @@ describe('task lifecycle', () => {
     const project = ws.createProject('Shop')
     const repo = await ws.addRepository(project.id, web)
     await ws.createTask({ projectId: project.id, title: 'Keep', mode: 'current' })
-    expect(() => ws.removeProject(project.id)).toThrow(/Delete this project's 1 thread first/)
+    expect(() => ws.removeProject(project.id)).toThrow(/Delete this repository's 1 thread first/)
     // Current-checkout tasks follow the project, so they don't pin a repository; worktree tasks do.
     const iso = await ws.createTask({ projectId: project.id, title: 'Iso', mode: 'worktree' })
     await ws.setupTask(iso.id)
@@ -755,7 +755,7 @@ describe('multiple independent conversations in an isolated workspace', () => {
     await ws.addRepository(other.id, api)
     await expect(
       ws.createTask({ projectId: other.id, title: 'Wrong project', mode: 'worktree', workspaceId: first.workspaceId! }),
-    ).rejects.toThrow(/not in this project/)
+    ).rejects.toThrow(/not in this repository/)
   })
 })
 

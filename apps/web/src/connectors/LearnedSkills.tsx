@@ -97,8 +97,8 @@ export function LearnedSkillDetail({
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline" title={t('Where agents can load it')}>
             {skill.projectId
-              ? (projects.find((project) => project.id === skill.projectId)?.name ?? t('One project'))
-              : t('All projects')}
+              ? (projects.find((project) => project.id === skill.projectId)?.name ?? t('One repository'))
+              : t('All repositories')}
           </Badge>
           {skill.providers?.length ? (
             <Badge variant="outline">{skill.providers.map((provider) => providerName(provider)).join(', ')}</Badge>

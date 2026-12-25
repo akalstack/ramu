@@ -344,7 +344,7 @@ export const WEBHOOK_PRESETS: WebhookPreset[] = [
     ],
     coalesceKey: '{{body.data.issue.id}}',
     prompt:
-      'Sentry reported a new error. Find where it comes from in this project, explain the cause, and fix it if the fix is clear. Do not push; leave the change for me to review.',
+      'Sentry reported a new error. Find where it comes from in this repository, explain the cause, and fix it if the fix is clear. Do not push; leave the change for me to review.',
   },
   {
     id: 'pagerduty-incident',
@@ -363,7 +363,7 @@ export const WEBHOOK_PRESETS: WebhookPreset[] = [
     signature: { kind: 'hmac', header: 'x-pagerduty-signature', encoding: 'hex', prefix: 'v1=' },
     replayKey: '{{body.event.id}}',
     prompt:
-      'PagerDuty opened an incident. Find what in this project could cause it from the incident, recent changes and logs you can read, and tell me the likely cause and the safest fix. Do not deploy or change production.',
+      'PagerDuty opened an incident. Find what in this repository could cause it from the incident, recent changes and logs you can read, and tell me the likely cause and the safest fix. Do not deploy or change production.',
   },
   {
     id: 'generic',

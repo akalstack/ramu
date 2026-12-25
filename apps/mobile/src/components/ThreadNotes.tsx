@@ -15,7 +15,7 @@ import { RowAction, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
 import { T } from './ui'
 
 /** The threads on this chat's host, opening one, and taking back what was done to one. */
-function useNotedThreads(chat: Chat) {
+export function useNotedThreads(chat: Chat) {
   const store = useStore()
   const latestStore = useLatestStore()
   const router = useRouter()
@@ -46,7 +46,7 @@ function useNoteProject(thread: Chat | undefined, title: string, chat: Chat) {
   return place.project ? <ThreadPlaceLine place={place} project={project} /> : undefined
 }
 
-function UndoNote({
+export function UndoNote({
   title,
   disabled,
   undo,

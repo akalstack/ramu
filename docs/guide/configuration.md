@@ -13,8 +13,8 @@ Settings has five groups, the same on the desktop and the phone (the phone leave
 | Group | Sections |
 | --- | --- |
 | **You** | Ramu account, Providers (each provider's logins and CLI), Identities, Memory and learning, Notifications |
-| **Agents** | Models, Usage and limits, Chats & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests |
-| **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Projects |
+| **Agents** | Models, Usage and limits, Projects & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests |
+| **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Repositories |
 | **Hosts and devices** | Hosts and phones, Running in background, Chat apps (linking chat apps on the desktop only) |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
@@ -66,7 +66,7 @@ Agents never change what widens what agents may do or who can reach the host: **
 
 ## Repository settings
 
-An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team defaults. Ramu reads it without running anything, and ignores credentials, paths and permissions in it. Creating a project doesn't add the file. An agent may offer it, and adds it only when you ask or say yes; one that exists, it may update when the work calls for it, such as after renaming a test command.
+An optional `ramu.json` at a repository's root (or `.ramu/config.json`) shares team defaults. Ramu reads it without running anything, and ignores credentials, paths and permissions in it. Creating a repository doesn't add the file. An agent may offer it, and adds it only when you ask or say yes; one that exists, it may update when the work calls for it, such as after renaming a test command.
 
 ```json
 {
@@ -92,11 +92,11 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 - **Two addresses.** `https://getramu.dev/schema/ramu.json` always follows the latest format; `https://getramu.dev/schema/v1/ramu.json` stays on format v1, the current one. A v2 comes only with a breaking change, and Ramu then migrates older files itself.
 - **Unknown keys.** Your editor flags keys the schema doesn't know, so typos show. Ramu ignores them, so a file written for a newer release still loads, and says once in its log which keys it ignored.
 
-- **Actions** appear in the project menu and run only when you choose them. **Manage actions** reorders and hides them for this host. `heavy: true` makes agents wait for room before running one, as they do for installs and test suites.
+- **Actions** appear in the repository menu and run only when you choose them. **Manage actions** reorders and hides them for this host. `heavy: true` makes agents wait for room before running one, as they do for installs and test suites.
 - **Heavy commands** (`heavyCommands`) names more commands and scripts agents wait for room to run, up to 50. A command counts when it starts the same way, whatever arguments, redirections or wrappers come with it, and `*` stands for any text within a word. Most need no entry: see [Heavy commands](background-work.md#heavy-commands).
 - **Agent** (`preferredProvider`, `preferredModel`) applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.
-- **Workspace** (`defaultCheckoutMode`, `branchPrefix`, `branchNaming`, `branchInstructions`) and **commit** (`commitStyle`, `commitInstructions`) fields override the host's defaults for this project. `defaultCheckoutMode` is `current` (new threads work in the project's own checkout) or `worktree` (each gets its own branch and files); without it, the host's setting applies, which is `current` unless you changed it.
-- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; any other framework has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. `"quickCheck"` is a cheap check, such as a type check, that Ramu runs after each goal turn that changed files; `"test"` and `"build"` check goals the same way. All three are read only from the default branch. `"database": true` says the project stores data in Postgres.
+- **Workspace** (`defaultCheckoutMode`, `branchPrefix`, `branchNaming`, `branchInstructions`) and **commit** (`commitStyle`, `commitInstructions`) fields override the host's defaults for this repository. `defaultCheckoutMode` is `current` (new threads work in the repository's own checkout) or `worktree` (each gets its own branch and files); without it, the host's setting applies, which is `current` unless you changed it.
+- **Stack** says how to run, build and test the repository. `id` names one of Ramu's stacks; any other framework has a `name` instead. New threads in the repository read it, so the agent uses these commands without being told. `"quickCheck"` is a cheap check, such as a type check, that Ramu runs after each goal turn that changed files; `"test"` and `"build"` check goals the same way. All three are read only from the default branch. `"database": true` says the repository stores data in Postgres.
 
 ## About
 

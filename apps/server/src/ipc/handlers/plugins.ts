@@ -187,7 +187,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
           throw new Error(
             removal.managed
               ? 'Your organisation added this plugin, so it cannot be removed here.'
-              : 'This plugin is installed for a project. Remove it there.',
+              : 'This plugin is installed for a repository. Remove it there.',
           )
         try {
           if (removal?.command) {
@@ -484,7 +484,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
       run: (pluginId: string, projectId: string, enabled: boolean) => {
         const plugins = admin()
         if (!ctx.workspace.listProjects().some((project) => project.id === projectId))
-          throw new Error('That project is not on this host.')
+          throw new Error('That repository is not on this host.')
         return after(plugins.setProjectEnabled(pluginId, projectId, enabled))
       },
     },
@@ -509,7 +509,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.string().min(1).max(100)]),
       run: async (projectId: string) => {
         if (!ctx.workspace.listProjects().some((project) => project.id === projectId))
-          throw new Error('That project is not on this host.')
+          throw new Error('That repository is not on this host.')
         return (await service().suggestFor(projectId, await rootFiles(projectId))).map((entry) => ({
           ...entry.listing,
           file: entry.file,

@@ -17,15 +17,15 @@ export function confirmClearChat(
   if (!ready()) return
   const say = (text: string) => translate(store().language, text)
   Alert.alert(
-    say('Clear this chat?'),
+    say('Clear this conversation?'),
     [
-      say('Its messages so far are deleted. The chat stays where it is and starts fresh.'),
+      say('Its messages so far are deleted. The project stays where it is and starts fresh.'),
       ...(chat.instructions === 'set' ? [say('Its instructions are kept.')] : []),
     ].join(' '),
     [
       { text: say('Cancel'), style: 'cancel' },
       {
-        text: say('Clear chat'),
+        text: say('Clear conversation'),
         style: 'destructive',
         onPress: () => {
           if (!ready()) return
@@ -34,7 +34,11 @@ export function confirmClearChat(
               await store().invoke(chat.computerId, 'chats.clear', chat.taskId)
               await store().refresh(chat.computerId)
             },
-            { cleared: say('Chat cleared'), undo: say('Undo'), failed: say('Could not clear the chat') },
+            {
+              cleared: say('Conversation cleared'),
+              undo: say('Undo'),
+              failed: say('Could not clear the conversation'),
+            },
           )
         },
       },

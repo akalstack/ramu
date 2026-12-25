@@ -31,7 +31,7 @@ export function ForgeTriggerFields({
             ? t('Ramu looks at {0} every minute or two. Items opened before you save never start a run.', {
                 0: repos.join(', '),
               })
-            : t('This project has no repository on GitHub, so nothing can start this routine.')}
+            : t('This repository is not on GitHub, so nothing can start this routine.')}
         </p>
       )}
       <label className="routine-wide col-span-full">

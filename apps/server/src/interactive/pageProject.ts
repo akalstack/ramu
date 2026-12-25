@@ -26,7 +26,7 @@ const free = (path: string) =>
 async function freeFolder(root: string, base: string) {
   for (let n = 1; n < 1000; n++) {
     const path = normalize(join(root, n === 1 ? base : `${base}-${n}`))
-    if (!inside(root, path)) throw new Error('Choose a folder inside the project.')
+    if (!inside(root, path)) throw new Error('Choose a folder inside the repository.')
     if (await free(path)) return path
   }
   throw new Error('Every folder with that name is taken. Choose another name.')
@@ -38,7 +38,7 @@ async function refuseLinkOut(root: string, folder: string) {
   while (existing !== root) {
     const found = await realpath(existing).catch(() => null)
     if (found) {
-      if (!inside(root, found)) throw new Error('Choose a folder inside the project.')
+      if (!inside(root, found)) throw new Error('Choose a folder inside the repository.')
       return
     }
     existing = dirname(existing)
@@ -102,7 +102,7 @@ function brief({ page, react }: Awaited<ReturnType<typeof artifactFiles>>, at: s
   const here = at ? `${at}/` : ''
   return [
     at
-      ? `${here} holds the sources of my Ramu artifact "${page.title}". Bring it into this project with the same behavior, using the project's existing stack and conventions where they fit.`
+      ? `${here} holds the sources of my Ramu artifact "${page.title}". Bring it into this repository with the same behavior, using the repository's existing stack and conventions where they fit.`
       : `This folder holds the sources of my Ramu artifact "${page.title}". Turn it into a project that builds and runs with the same behavior.`,
     at
       ? ''
@@ -157,11 +157,11 @@ export async function makePageProject(
   const title = ctx.pages.get(artifactId).title
   if (destination.kind === 'project') {
     const project = ctx.workspace.listProjects().find((entry) => entry.id === destination.projectId)
-    if (!project) throw new Error('That project is not on this host.')
+    if (!project) throw new Error('That repository is not on this host.')
     const root = project.root ?? ctx.workspace.listRepositories(project.id)[0]?.root
-    if (!root) throw new Error('This project has no folder to put the artifact in.')
+    if (!root) throw new Error('This repository has no folder to put the artifact in.')
     const actual = await realpath(root).catch(() => {
-      throw new Error('The project folder is missing on this host.')
+      throw new Error('The repository folder is missing on this host.')
     })
     const folder = await freeFolder(actual, destination.folder ?? titleFolderName(title))
     await refuseLinkOut(actual, folder)

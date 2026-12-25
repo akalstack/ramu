@@ -649,7 +649,7 @@ describe('moving a thread into another folder', () => {
     const sent = await say(svc, s.id, 'DELTA build it here')
     expect(sent.resume).toBeNull()
     expect(sent.prompt).toContain('ALPHA plan the work')
-    expect(sent.prompt).toContain('moved into a new project folder')
+    expect(sent.prompt).toContain('moved into a new repository folder')
   })
 })
 

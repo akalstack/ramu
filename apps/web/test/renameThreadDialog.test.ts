@@ -54,7 +54,7 @@ it('calls a chat a chat while it is renamed', () => {
     online: false,
     onSuggest: async () => 'Named',
   })
-  expect(markup).toContain('Naming chat')
-  expect(markup).toContain('Connect to this host to rename the chat.')
+  expect(markup).toContain('Naming project')
+  expect(markup).toContain('Connect to this host to rename the project.')
   expect(markup).not.toMatch(/thread/i)
 })

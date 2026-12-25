@@ -111,7 +111,7 @@ export default function SettingsMenu() {
                       <>
                         {say(
                           'view' in hit
-                            ? 'Chats & threads'
+                            ? 'Projects & threads'
                             : hit.page
                               ? groupOf(hit.section)
                               : sectionLabel(hit.section),

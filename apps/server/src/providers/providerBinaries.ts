@@ -97,7 +97,7 @@ export function taskAccountId(provider: AgentProvider, taskId: string, accountId
   // Logins the identity may not use are already turned off in `restricted`.
   if (chosen) return chosen
   throw new Error(
-    `No ${provider} login is turned on for this project's identity. Turn one on in Settings → Providers, or put one in this identity.`,
+    `No ${provider} login is turned on for this repository's identity. Turn one on in Settings → Providers, or put one in this identity.`,
   )
 }
 /**

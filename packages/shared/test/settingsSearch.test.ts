@@ -14,10 +14,10 @@ it('opens the page that owns each moved setting in one step', () => {
 })
 
 it('finds archived threads as the sidebar view, not a settings page', () => {
-  expect(first('archived')).toMatchObject({ kind: 'view', view: 'archived', title: 'Archived chats and threads' })
-  for (const query of ['chat', 'archived thread', 'archived threads'])
+  expect(first('archived')).toMatchObject({ kind: 'view', view: 'archived', title: 'Archived projects and threads' })
+  for (const query of ['archived chats', 'archived thread', 'archived threads'])
     expect(searchSettings(query, (text) => text, label).map((result) => result.title)).toContain(
-      'Archived chats and threads',
+      'Archived projects and threads',
     )
 })
 
@@ -48,7 +48,7 @@ it('finds connectors and skills by search, named for the Customize place that ho
     searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
   expect(find('jira', 'Services')).toMatchObject({ kind: 'page', section: 'connectors', label: 'Customize' })
   expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
-  expect(find('chat apps', 'Chat in Ramu')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
+  expect(find('chat apps', 'Projects in Ramu')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
   expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'connectors', label: 'Customize' })
   expect(find('skills', 'Skills')).toMatchObject({ section: 'skills', label: 'Skills' })
   expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Permissions' })

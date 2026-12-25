@@ -79,7 +79,7 @@ export function ChangesTab({
             )
           }
         >
-          {t('This chat has no repository. Pick a project or worktree above the file list.')}
+          {t('This project has no files of its own. Pick a repository or worktree above the file list.')}
         </QuietNote>
       )
     if (binding)

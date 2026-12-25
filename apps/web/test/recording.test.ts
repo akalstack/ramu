@@ -37,13 +37,16 @@ const done: ThreadRecording = {
 }
 const card = (recording: ThreadRecording) => renderToStaticMarkup(createElement(RecordingCard, { recording }))
 
+const facts = (html: string) =>
+  (/data-row-meta="">(.*?)<\/div>/.exec(html)?.[1] ?? '').replace(/<[^>]+>/g, '').replaceAll('\u00a0', ' ')
+
 it('shows a finished recording with its video and what it really measured', () => {
   const html = card(done)
   expect(html).toContain('Recording of iPhone 17')
   expect(html).toContain('iPhone 17.mp4')
-  expect(html).toContain('4.2s · 61 frames · up to 60 frames a second')
+  expect(facts(html)).toBe('Recording · 4.2s · 61 frames · up to 60 frames a second')
   expect(html).not.toContain('You stopped it')
-  expect(card({ ...done, endedBy: 'person' })).toContain('up to 60 frames a second · You stopped it')
+  expect(facts(card({ ...done, endedBy: 'person' }))).toMatch(/up to 60 frames a second · You stopped it$/)
 })
 
 it('says why a recording has no video instead of claiming frames it does not have', () => {

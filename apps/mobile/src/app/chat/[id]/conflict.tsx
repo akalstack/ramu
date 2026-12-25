@@ -173,7 +173,7 @@ export default function ConflictScreen() {
     )
   const withAi = () =>
     run(async () => {
-      if (!chat?.projectId) throw new Error(say('This checkout is not part of a project.'))
+      if (!chat?.projectId) throw new Error(say('This checkout is not part of a repository in Ramu.'))
       const started = await startConflictThread(store.invoke, {
         computerId,
         projectId: rawId(chat.projectId),

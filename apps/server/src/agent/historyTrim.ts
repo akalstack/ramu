@@ -47,6 +47,8 @@ export interface HistoryTrimHost {
   removeAttachment(id: string): void
   /** Called before a chat's old messages are deleted, to keep what only they record. */
   removingMessages(sessionId: string): void
+  /** A chat's messages up to `seq` were deleted, and the note that says so has that number now. */
+  messagesRemoved(sessionId: string, seq: number): void
   /** Rows of a session were deleted or cut down, so readers and devices read it again. */
   rewound(sessionId: string): void
   getState<T>(key: string, fallback: T): T
@@ -120,12 +122,13 @@ export class HistoryTrim {
     const kept: Record<string, number> = {}
     for (const { id, task_id: taskId } of sessions) {
       const limit = this.limit(id)
-      if (done[id] !== undefined) kept[id] = done[id]
+      // A cleared or rewound conversation numbers its events from lower again, so what was looked at is not these rows.
+      if (done[id] !== undefined && done[id] <= this.last(id)) kept[id] = done[id]
       if (limit <= 1) continue
       let changed = false
       if (limits.toolDetailsDays) {
         const before = Math.min(limit, this.olderThan(id, now - limits.toolDetailsDays * DAY))
-        const from = done[id] ?? 0
+        const from = kept[id] ?? 0
         if (before > from) {
           const count = await this.slimDetails(id, from, before, limits.toolDetailsDays)
           total.slimmed += count
@@ -143,6 +146,11 @@ export class HistoryTrim {
     }
     this.host.setState(STATE_KEY, kept)
     return total
+  }
+
+  private last(sessionId: string): number {
+    const row = this.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(sessionId)
+    return (row as { seq: number | null }).seq ?? 0
   }
 
   /**
@@ -303,6 +311,7 @@ export class HistoryTrim {
         'INSERT OR REPLACE INTO agent_events (session_id, seq, rev, event) VALUES (?, ?, (SELECT COALESCE(MAX(rev), 0) + 1 FROM agent_events WHERE session_id = ?), ?)',
       ).run(sessionId, marker.seq, sessionId, JSON.stringify(note))
     })
+    this.host.messagesRemoved(sessionId, marker.seq)
     for (const id of attachments) {
       if (unusedAttachments(this.prepare, [id]).length) this.host.removeAttachment(id)
       await pause()

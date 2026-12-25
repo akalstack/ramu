@@ -95,7 +95,7 @@ export default function NewChatScreen() {
 
   return (
     <Screen>
-      <Header align="center" title={say('New chat')} />
+      <Header align="center" title={say('New project')} />
       <KeyboardPadding style={{ flex: 1 }}>
         {sent ? (
           // Laid out as the thread draws its first message, so the chat that opens in this screen's place shows it there.
@@ -148,7 +148,7 @@ export default function NewChatScreen() {
                     <T size={font.caption} tone="text2" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
                       {missing === 'offline'
                         ? say('{0} is offline', { 0: wanted.name })
-                        : say('Chats are off on {0}', { 0: wanted.name })}
+                        : say('Projects are off on {0}', { 0: wanted.name })}
                     </T>
                   ) : null}
                 </>
@@ -168,7 +168,7 @@ export default function NewChatScreen() {
               } catch (error) {
                 setSent(null)
                 throw new Error(
-                  `${say('Could not start a chat')}: ${error instanceof Error ? error.message : String(error)}`,
+                  `${say('Could not start a project')}: ${error instanceof Error ? error.message : String(error)}`,
                   { cause: error },
                 )
               }
@@ -185,7 +185,7 @@ export default function NewChatScreen() {
                 key={entry.id}
                 icon={Monitor}
                 title={entry.name}
-                help={block === 'chats-off' ? say('Chats off') : t[entry.status]}
+                help={block === 'chats-off' ? say('Projects off') : t[entry.status]}
                 selected={entry.id === host}
                 disabled={!!block}
                 onPress={() => runOn(entry.id)}

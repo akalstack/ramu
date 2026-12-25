@@ -52,7 +52,7 @@ export async function openPullRequestThread(
   }
   if (!handoff.checkout) throw new Error(t('This pull request comes from a fork that cannot be checked out here.'))
   const projectId = input.projectId ?? ws.projectOf(input.taskId)?.id
-  if (!projectId) throw new Error(t('This checkout is not part of a project.'))
+  if (!projectId) throw new Error(t('This checkout is not part of a repository in Ramu.'))
   return beginThread(
     ws,
     invoke,

@@ -80,11 +80,11 @@ export function DeleteThreadDialog({
       confirmLabel={
         live
           ? unknown
-            ? byNoun(noun, t('Stop known commands and delete chat'), t('Stop known commands and delete thread'))
-            : byNoun(noun, t('Stop commands and delete chat'), t('Stop commands and delete thread'))
+            ? byNoun(noun, t('Stop known commands and delete project'), t('Stop known commands and delete thread'))
+            : byNoun(noun, t('Stop commands and delete project'), t('Stop commands and delete thread'))
           : unknown
-            ? byNoun(noun, t('Delete chat and forget records'), t('Delete thread and forget records'))
-            : byNoun(noun, t('Delete chat'), t('Delete thread'))
+            ? byNoun(noun, t('Delete project and forget records'), t('Delete thread and forget records'))
+            : byNoun(noun, t('Delete project'), t('Delete thread'))
       }
       confirmDisabled={viewOnly || reading.scope !== scope || reading.status !== 'ready' || host.status !== 'connected'}
       danger
@@ -118,7 +118,7 @@ export function DeleteThreadDialog({
       <p>
         {byNoun(
           noun,
-          t('This removes the chat and its agent transcripts. Its running agents are stopped.'),
+          t('This removes the project and its agent transcripts. Its running agents are stopped.'),
           t('This removes the thread and its agent transcripts. Its running agents are stopped.'),
         )}
       </p>
@@ -128,7 +128,7 @@ export function DeleteThreadDialog({
         <p role="status">
           {byNoun(
             noun,
-            t('Reconnect to this host before deleting the chat.'),
+            t('Reconnect to this host before deleting the project.'),
             t('Reconnect to this host before deleting the thread.'),
           )}
         </p>
@@ -164,7 +164,7 @@ export function DeleteThreadDialog({
               {byNoun(
                 noun,
                 t(
-                  'Background commands must stop before the chat is deleted. If one keeps running, the chat stays so you can inspect or force stop it.',
+                  'Background commands must stop before the project is deleted. If one keeps running, the project stays so you can inspect or force stop it.',
                 ),
                 t(
                   'Background commands must stop before the thread is deleted. If one keeps running, the thread stays so you can inspect or force stop it.',
@@ -203,7 +203,7 @@ export function DeleteThreadDialog({
         <p className="text-muted-foreground">
           {byNoun(
             noun,
-            t('Shared files, terminals, and other chats and threads stay open.'),
+            t('Shared files, terminals, and other projects and threads stay open.'),
             t('Shared files, terminals, worktrees, and other threads stay open.'),
           )}
         </p>

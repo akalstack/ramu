@@ -168,7 +168,7 @@ it('tells a managing thread how to start, follow and hand off threads, with repo
   for (const text of ['reportBack false', 'thread_message', '@opus']) expect(THREADS_GUIDE).toContain(text)
   expect(RESOURCES_TOOL_GUIDE).toContain('storage_free')
   expect(sessionGuidance(base)).not.toContain('topic "threads"')
-  expect(sessionGuidance({ ...base, chores: true })).toContain('This thread has no project')
+  expect(sessionGuidance({ ...base, chores: true })).toContain('This thread has no repository')
 })
 
 it('asks every agent to describe its shell commands, so activity names the step rather than the command', () => {

@@ -38,3 +38,14 @@ test('a report that arrives after the person wrote again stays where it arrived'
   assert.equal(places.left.has('r'), false)
   assert.equal(places.rows.size, 0)
 })
+
+test('a thread marked done says so on its card, and once the person wrote again on a small line further down', () => {
+  const done = { kind: 'note', id: 'd', title: 'Done', thread: { kind: 'thread-done', taskId: 't', title: 'Fix it' } }
+  const near = reportPlacesOf([started, done])
+  assert.equal(near.rows.get('start').get(':t').note, 'd')
+  assert.ok(near.asked.has('d'))
+  const person = { kind: 'user', id: 'me', text: 'And now?', at: 4 }
+  const far = reportPlacesOf([started, person, report('r'), done])
+  assert.deepEqual([...far.later.get('r')], [':t'])
+  assert.equal(far.rows.get('r').get(':t').note, 'd')
+})

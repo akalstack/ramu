@@ -246,7 +246,11 @@ export function mergedNoticeText(notices: readonly { kind: NoticeKind; chat?: bo
     if (!verb) return [`${count} ${PHRASES[kind as keyof typeof PHRASES][many]}`]
     const chats = about.filter((notice) => notice.chat).length
     const noun =
-      chats === 0 ? ['thread', 'threads'][many] : chats === count ? ['chat', 'chats'][many] : 'chats and threads'
+      chats === 0
+        ? ['thread', 'threads'][many]
+        : chats === count
+          ? ['project', 'projects'][many]
+          : 'projects and threads'
     return [`${count} ${noun} ${verb[many]}`]
   }).join(', ')
 }

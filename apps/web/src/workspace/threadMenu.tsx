@@ -346,12 +346,12 @@ export function useThreadMenu(input: ThreadMenuInput): {
   const titles: Partial<Record<ThreadMenuAction, string>> = {
     select: byNoun(
       noun,
-      t('Select several chats to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
+      t('Select several projects to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
       t('Select several threads to act on at once. Cmd/Ctrl-click or Shift-click also works.'),
     ),
     close: byNoun(
       noun,
-      t('Closes the tab. The chat stays and nothing is deleted.'),
+      t('Closes the tab. The project stays and nothing is deleted.'),
       t('Closes the tab. Threads keep running and nothing is deleted.'),
     ),
   }
@@ -419,8 +419,8 @@ export function useThreadMenu(input: ThreadMenuInput): {
       )}
       {clearing && (
         <Dialog
-          title={t('Clear this chat?')}
-          confirmLabel={t('Clear chat')}
+          title={t('Clear this conversation?')}
+          confirmLabel={t('Clear conversation')}
           danger
           onConfirm={() => {
             setClearing(false)
@@ -428,7 +428,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
           }}
           onCancel={() => setClearing(false)}
         >
-          <p>{t('Its messages so far are deleted. The chat stays where it is and starts fresh.')}</p>
+          <p>{t('Its messages so far are deleted. The project stays where it is and starts fresh.')}</p>
           {task.instructions === 'set' && <p>{t('Its instructions are kept.')}</p>}
         </Dialog>
       )}

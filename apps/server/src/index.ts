@@ -2401,8 +2401,8 @@ function autonomyHooks(source: AgentSessionInfo): ToolCallHooks {
       if (stricterThanDefault(name, args, overrides())) {
         const allowed = await agents.requestPermission(
           source.id,
-          'Ask first in this project',
-          `This project asks before ${name}. Run it now?`,
+          'Ask first in this repository',
+          `This repository asks before ${name}. Run it now?`,
           signal,
         )
         if (!allowed) throw new Error('The person declined this call. Do not retry it without a new request.')
@@ -2464,6 +2464,7 @@ agents.sessionCheckpoint = (id) => learning.checkpoint(id)
 agents.onRewound = (sessionId, seq) => {
   reviews.conversationCut(sessionId)
   learning.conversationCut(sessionId)
+  threads.conversationCut(sessionId)
   send('agent:rewound', { sessionId, seq })
 }
 agents.learningInstructions = () => learning.instructions()
@@ -3134,6 +3135,7 @@ const historyTrim = new HistoryTrim(db, {
   learningOff: () => learning.preferences().learning === 'off',
   removeAttachment: (id) => attachmentStore.remove(id),
   removingMessages: (sessionId) => agents.keepLoginRecord(sessionId),
+  messagesRemoved: (sessionId, seq) => reviews.messagesCleared(sessionId, seq),
   rewound: (sessionId) => agents.historyTrimmed(sessionId),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
@@ -4126,7 +4128,7 @@ const mcpHttp = createServer(async (req, res) => {
     projectNamed: (name) => {
       const wanted = name.trim().toLowerCase()
       const project = workspace.listProjects().find((entry) => entry.id === name || entry.name.toLowerCase() === wanted)
-      if (!project) throw new Error(`There is no project named ${name}. Check the name with project_list.`)
+      if (!project) throw new Error(`There is no repository named ${name}. Check the name with project_list.`)
       return project.id
     },
     folder: () => agents.get(source.id).cwd,
@@ -4344,7 +4346,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a chat (this conversation has no project), a routine with a prompt sends into this chat, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's repository: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a project (this conversation has no repository), a routine with a prompt sends into this conversation, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on its GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on their default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs stays unless you set inThisThread or another projectId), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -4490,15 +4492,15 @@ const mcpHttp = createServer(async (req, res) => {
     'routine_list',
     {
       description:
-        "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's project and settings, and the projects, workspaces and chats a routine can use.",
+        "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's repository and settings, and the repositories, workspaces and chat app chats a routine can use.",
       inputSchema: {
         query: z.string().trim().min(1).max(200).optional().describe('Words in the name, prompt or message.'),
-        project: z.string().min(1).max(200).optional().describe('A project id or name.'),
+        project: z.string().min(1).max(200).optional().describe('A repository id or name.'),
         enabled: z.boolean().optional().describe('true for active routines only, false for paused or finished ones.'),
         context: z
           .boolean()
           .optional()
-          .describe('false leaves out the projects, workspaces and settings: only routines, time and timezone.'),
+          .describe('false leaves out the repositories, workspaces and settings: only routines, time and timezone.'),
       },
     },
     async ({ query, project, enabled, context }) => {
@@ -5349,7 +5351,7 @@ function registerTestDeviceTools(
         fresh: z
           .boolean()
           .optional()
-          .describe("A new device even when the project has a starting point, such as to test the app's first run."),
+          .describe("A new device even when the repository has a starting point, such as to test the app's first run."),
         reason: z.string().max(1000).optional(),
       },
     },
@@ -5365,7 +5367,7 @@ function registerTestDeviceTools(
           !(await agents.requestPermission(
             source.id,
             'Test device',
-            `Allow this thread to start and control ${what} as a test device?${fresh ? '' : " It opens as a copy of this project's starting point if one is saved, with any accounts signed in there."}${reason ? `\n\n${reason}` : ''}`,
+            `Allow this thread to start and control ${what} as a test device?${fresh ? '' : " It opens as a copy of this repository's starting point if one is saved, with any accounts signed in there."}${reason ? `\n\n${reason}` : ''}`,
           ))
         )
           throw new Error('Test device access was denied for this run. Respect that decision.')

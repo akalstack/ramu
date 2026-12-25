@@ -257,14 +257,14 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Lampiran memerlukan host. Hapus lampiran, atau kirim setelah host kembali.',
   default: 'bawaan',
   'Bring a second model into this thread': 'Bawa model kedua ke thread ini',
-  'New project': 'Proyek baru',
-  'Empty project': 'Proyek kosong',
-  'Empty project…': 'Proyek kosong…',
+  'New repository': 'Repositori baru',
+  'Empty repository': 'Repositori kosong',
+  'Empty repository…': 'Repositori kosong…',
   'A new folder with its own Git repository. Start a thread in it when you want something built.': 'Folder baru dengan repositori Git sendiri. Mulai thread di sana saat ingin membuat sesuatu.',
-  'No projects on this host yet. Add a folder with a repository in it, or make an empty one.': 'Belum ada proyek di host ini. Tambahkan folder yang berisi repositori, atau buat proyek kosong.',
-  'Starting with no project; the agent makes one if the work needs it': 'Mulai tanpa proyek; agent membuatnya jika pekerjaannya memerlukan',
-  'Ramu picks one or more projects from your first message': 'Ramu memilih satu atau beberapa proyek dari pesan pertama Anda',
-  'Ask in a chat': 'Tanya di chat',
+  'No repositories on this host yet. Add a folder, or make an empty repository.': 'Belum ada repositori di host ini. Tambahkan folder, atau buat repositori kosong.',
+  'Starting with no repository; the agent makes one if the work needs it': 'Mulai tanpa repositori; agent membuatnya jika pekerjaannya memerlukan',
+  'Ramu picks one or more repositories from your first message': 'Ramu memilih satu atau beberapa repositori dari pesan pertama Anda',
+  'Ask in a project': 'Tanya di proyek',
   'Talk it through with Ramu first; it can start the threads': 'Bahas dulu dengan Ramu; Ramu bisa memulai thread-nya',
   Stack: 'Stack',
   'Use a folder name of letters, digits, dots, dashes or underscores.':
@@ -299,8 +299,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That thread has no agent.': 'Thread itu belum punya agent.',
   'That thread is still working.': 'Thread itu masih bekerja.',
   'That thread has no reply yet.': 'Thread itu belum punya balasan.',
-  'This project has no Git remote, so another host has nothing to start from. Add a remote and push first.':
-    'Proyek ini tidak punya remote Git, jadi host lain tidak punya titik mulai. Tambahkan remote dan push dulu.',
+  'This repository has no Git remote, so another host has nothing to start from. Add a remote and push first.':
+    'Repositori ini tidak punya remote Git, jadi host lain tidak punya titik mulai. Tambahkan remote dan push dulu.',
   'A multi-repository workspace must already exist on that host. This one has no match there yet.':
     'Workspace multi-repositori harus sudah ada di host itu. Yang ini belum ada padanannya di sana.',
   'This thread has no conversation to continue yet.': 'Thread ini belum punya percakapan untuk dilanjutkan.',
@@ -314,34 +314,33 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Left behind: {0} changed files and {1} unpushed commits. Commit and push first to bring them.':
     'Tertinggal: {0} file berubah dan {1} commit belum di-push. Commit dan push dulu untuk membawanya.',
   '{0} queued messages stay here': '{0} pesan antrean tetap di sini',
-  'Project: {0}': 'Proyek: {0}',
   '{0} has the same name but a different remote.': '{0} bernama sama tetapi remote-nya berbeda.',
   'Use {0}': 'Pakai {0}',
   'Set up on {0}: clones {1} into {2}': 'Siapkan di {0}: clone {1} ke {2}',
   'Runs {0} with {1}': 'Menjalankan {0} dengan {1}',
-  'The conversation travels with secrets removed and goes on there as a chat. This chat stays here, and that host may use a different provider account.':
-    'Percakapan ikut dikirim tanpa rahasia dan berlanjut di sana sebagai chat. Chat ini tetap di sini, dan host itu mungkin memakai akun provider lain.',
-  'This chat has no conversation to continue yet.': 'Chat ini belum punya percakapan untuk dilanjutkan.',
-  'This host runs an older Ramu that cannot continue a chat elsewhere. Update Ramu on it first.':
-    'Host ini menjalankan Ramu versi lama yang tidak bisa melanjutkan chat di tempat lain. Perbarui Ramu di host ini dulu.',
-  'Stop this chat first. A running agent cannot move.':
-    'Hentikan chat ini dulu. Agent yang sedang berjalan tidak bisa dipindah.',
-  'Unavailable: chats are turned off on {0}. Turn on Chat in Ramu there, under Settings → Chat apps, first.':
-    'Tidak tersedia: chat dimatikan di {0}. Nyalakan dulu Obrolan di Ramu di sana, di Pengaturan → Aplikasi chat.',
-  'Unavailable: {0} runs an older Ramu that cannot take a chat. Update Ramu there first.':
-    'Tidak tersedia: {0} menjalankan Ramu versi lama yang tidak bisa menerima chat. Perbarui Ramu di sana dulu.',
-  '1 thread it started is still running. It keeps running here and reports to this chat.':
-    '1 thread yang dimulainya masih berjalan. Thread itu tetap berjalan di sini dan melapor ke chat ini.',
-  '{0} threads it started are still running. They keep running here and report to this chat.':
-    '{0} thread yang dimulainya masih berjalan. Semuanya tetap berjalan di sini dan melapor ke chat ini.',
-  'Files in this chat’s own folder stay here. Attach any the chat needs there.':
-    'File di folder chat ini tetap di sini. Lampirkan yang dibutuhkan chat di sana.',
-  'Routines that report to this chat stay here: {0}': 'Rutinitas yang melapor ke chat ini tetap di sini: {0}',
-  'Messages from {0} keep coming to this chat. There it goes on as a chat in Ramu.':
-    'Pesan dari {0} tetap masuk ke chat ini. Di sana percakapan berlanjut sebagai chat di Ramu.',
-  'That chat has no agent.': 'Chat itu belum punya agent.',
-  'That chat is still working.': 'Chat itu masih bekerja.',
-  'That chat has no reply yet.': 'Chat itu belum punya balasan.',
+  'The conversation travels with secrets removed and goes on there as a project. This project stays here, and that host may use a different provider account.':
+    'Percakapan ikut dikirim tanpa rahasia dan berlanjut di sana sebagai proyek. Proyek ini tetap di sini, dan host itu mungkin memakai akun provider lain.',
+  'This project has no conversation to continue yet.': 'Proyek ini belum punya percakapan untuk dilanjutkan.',
+  'This host runs an older Ramu that cannot continue a project elsewhere. Update Ramu on it first.':
+    'Host ini menjalankan Ramu versi lama yang tidak bisa melanjutkan proyek di tempat lain. Perbarui Ramu di host ini dulu.',
+  'Stop this project first. A running agent cannot move.':
+    'Hentikan proyek ini dulu. Agent yang sedang berjalan tidak bisa dipindah.',
+  'Unavailable: projects are turned off on {0}. Turn on Projects in Ramu there, under Settings → Chat apps, first.':
+    'Tidak tersedia: proyek dimatikan di {0}. Nyalakan dulu Proyek di Ramu di sana, di Setelan → Aplikasi chat.',
+  'Unavailable: {0} runs an older Ramu that cannot take a project. Update Ramu there first.':
+    'Tidak tersedia: {0} menjalankan Ramu versi lama yang tidak bisa menerima proyek. Perbarui Ramu di sana dulu.',
+  '1 thread it started is still running. It keeps running here and reports to this project.':
+    '1 thread yang dimulainya masih berjalan. Thread itu tetap berjalan di sini dan melapor ke proyek ini.',
+  '{0} threads it started are still running. They keep running here and report to this project.':
+    '{0} thread yang dimulainya masih berjalan. Semuanya tetap berjalan di sini dan melapor ke proyek ini.',
+  'Files in this project’s own folder stay here. Attach any the project needs there.':
+    'File di folder proyek ini tetap di sini. Lampirkan yang dibutuhkan proyek di sana.',
+  'Routines that report to this project stay here: {0}': 'Rutinitas yang melapor ke proyek ini tetap di sini: {0}',
+  'Messages from {0} keep coming to this project. There it goes on as a project in Ramu.':
+    'Pesan dari {0} tetap masuk ke proyek ini. Di sana percakapan berlanjut sebagai proyek di Ramu.',
+  'That project has no agent.': 'Proyek itu belum punya agent.',
+  'That project is still working.': 'Proyek itu masih bekerja.',
+  'That project has no reply yet.': 'Proyek itu belum punya balasan.',
   'with {0}': 'dengan {0}',
   'Add a note': 'Tambahkan catatan',
   'Add a message': 'Tambahkan pesan',
@@ -426,21 +425,21 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Compatibility details': 'Detail kompatibilitas',
   Evidence: 'Bukti',
   'Starting in': 'Dimulai di',
-  'More than one project could fit. Choose where to start.': 'Lebih dari satu proyek yang cocok. Pilih tempat memulai.',
-  'No project matched. Choose where to start.': 'Tidak ada proyek yang cocok. Pilih tempat memulai.',
-  'Could not choose a project automatically. Choose one to continue.':
-    'Proyek tidak bisa dipilih otomatis. Pilih satu untuk melanjutkan.',
-  'Add a project first.': 'Tambahkan proyek dulu.',
-  'That project is no longer available. Choose a project.': 'Proyek itu tidak tersedia lagi. Pilih proyek.',
+  'More than one repository could fit. Choose where to start.': 'Lebih dari satu repositori yang cocok. Pilih tempat memulai.',
+  'No repository matched. Choose where to start.': 'Tidak ada repositori yang cocok. Pilih tempat memulai.',
+  'Could not choose a repository automatically. Choose one to continue.':
+    'Repositori tidak bisa dipilih otomatis. Pilih satu untuk melanjutkan.',
+  'Add a repository first.': 'Tambahkan repositori dulu.',
+  'That repository is no longer available. Choose a repository.': 'Repositori itu tidak tersedia lagi. Pilih repositori.',
   "{name}'s model default can't be used. Choose a model, then send again.":
     'Model bawaan {name} tidak dapat dipakai. Pilih model, lalu kirim lagi.',
-  'The message changed while choosing a project. Send again.': 'Pesan berubah saat memilih proyek. Kirim lagi.',
+  'The message changed while choosing a repository. Send again.': 'Pesan berubah saat memilih repositori. Kirim lagi.',
   'Help Ramu find {0}': 'Bantu Ramu menemukan {0}',
   'Choose for me matches these names in your first message. The description is shared with the model that chooses.':
     'Pilihkan untukku mencocokkan nama ini di pesan pertamamu. Deskripsi dibagikan ke model yang memilih.',
   'Other names, separated by commas': 'Nama lain, dipisahkan koma',
-  'What this project is': 'Proyek ini tentang apa',
-  'Update this host to name projects for Auto.': 'Perbarui host ini untuk memberi nama proyek bagi Otomatis.',
+  'What this repository is': 'Repositori ini tentang apa',
+  'Update this host to name repositories for Auto.': 'Perbarui host ini untuk memberi nama repositori bagi Otomatis.',
   'This device is view-only, so it cannot change this. Ask the host owner to pair it with full access.':
     'Perangkat ini hanya bisa melihat, jadi tidak bisa mengubahnya. Minta pemilik host memasangkannya dengan akses penuh.',
   'This device can view threads, but cannot access files or Git. Ask the host owner to pair it with full access.':
@@ -490,7 +489,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update this host to manage rules.': 'Perbarui host ini untuk mengelola aturan.',
   'Search rules': 'Cari aturan',
   'No rules found': 'Tidak ada aturan',
-  'Project scope': 'Cakupan proyek',
+  'Repository scope': 'Cakupan repositori',
   'Choose where this rule applies before saving.': 'Pilih tempat berlakunya aturan ini sebelum menyimpan.',
   'Use this revision': 'Gunakan revisi ini',
   'Review the restored text, then Save as a new revision.':
@@ -511,7 +510,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Provider: 'Provider',
   Enabled: 'Aktif',
   'What should agents do?': 'Apa yang harus dilakukan agent?',
-  'Every project': 'Semua proyek',
+  'Every repository': 'Semua repositori',
   'Every provider': 'Semua provider',
   'Always, at the start of a thread': 'Selalu, di awal thread',
   'Manual: kept here, not sent on its own': 'Manual: disimpan di sini, tidak dikirim otomatis',
@@ -523,8 +522,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   "Claude Code's copy": 'Salinan Claude Code',
   'Not written: {0}': 'Tidak ditulis: {0}',
   'Claude Code rules file not written to {0}: {1}': 'File aturan Claude Code tidak ditulis ke {0}: {1}',
-  "Claude Code's copy is written to .claude/rules in each of this project's repositories, where it can be committed and shared.":
-    'Salinan Claude Code ditulis ke .claude/rules di setiap repositori proyek ini, tempat salinan itu bisa di-commit dan dibagikan.',
+  "Claude Code's copy is written to .claude/rules in each repository, where it can be committed and shared.":
+    'Salinan Claude Code ditulis ke .claude/rules di tiap repositori, sehingga bisa di-commit dan dibagikan.',
   "Claude Code's copy is written to the rules folder in your Claude config home.":
     'Salinan Claude Code ditulis ke folder rules di folder konfigurasi Claude-mu.',
   'Add at least one file pattern, such as src/api/**.': 'Tambahkan setidaknya satu pola file, misalnya src/api/**.',
@@ -549,7 +548,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Context cost per scope': 'Biaya konteks per cakupan',
   'Each new thread receives its enabled Always rules. Estimated context cost:':
     'Setiap thread baru menerima aturan Selalu yang aktif. Perkiraan biaya konteks:',
-  'Projects without their own rules': 'Proyek tanpa aturan sendiri',
+  'Repositories without their own rules': 'Repositori tanpa aturan sendiri',
   Always: 'Selalu',
   'Share MCP approvals between logins': 'Bagikan persetujuan MCP antar login',
   'Share MCP approvals between {0} logins': 'Bagikan persetujuan MCP antar login {0}',
@@ -603,7 +602,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review access': 'Tinjau akses',
   Included: 'Disertakan',
   'Not found': 'Tidak ditemukan',
-  'Outside the project, not read': 'Di luar proyek, tidak dibaca',
+  'Outside the repository, not read': 'Di luar repositori, tidak dibaca',
   'Repeats an earlier include': 'Mengulang include sebelumnya',
   'Nested too deeply, not read': 'Terlalu dalam, tidak dibaca',
   'Too large, not read': 'Terlalu besar, tidak dibaca',
@@ -624,8 +623,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Shortened here. The provider reads the whole file.': 'Dipersingkat di sini. Provider membaca seluruh file.',
   'No instruction files found.': 'Tidak ada file instruksi.',
   'The file disappeared before it could be read.': 'File hilang sebelum sempat dibaca.',
-  'This link leads outside the project, so Ramu does not read it.':
-    'Tautan ini mengarah ke luar proyek, jadi Ramu tidak membacanya.',
+  'This link leads outside the repository, so Ramu does not read it.':
+    'Tautan ini mengarah ke luar repositori, jadi Ramu tidak membacanya.',
   'The file is larger than 256 KiB, so Ramu does not read it.':
     'File lebih besar dari 256 KiB, jadi Ramu tidak membacanya.',
   'This is not a regular file.': 'Ini bukan file biasa.',
@@ -746,12 +745,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Preview Markdown without editing': 'Lihat Markdown tanpa mengedit',
 
   'Choose a model or use the host default before starting.': 'Pilih model atau gunakan bawaan host sebelum memulai.',
-  'Project model default': 'Model bawaan proyek',
+  'Repository model default': 'Model bawaan repositori',
   'This host uses host model defaults. Update it for repository preferences.':
     'Host ini memakai model bawaan host. Perbarui host untuk memakai preferensi repositori.',
   'The draft changed. Review the model before sending.': 'Draf berubah. Tinjau model sebelum mengirim.',
-  'Project model defaults changed. Review the model before sending.':
-    'Model bawaan proyek berubah. Tinjau model sebelum mengirim.',
+  'Repository model defaults changed. Review the model before sending.':
+    'Model bawaan repositori berubah. Tinjau model sebelum mengirim.',
 
   'Hidden actions': 'Aksi tersembunyi',
   'Hidden actions do not appear in menus or shortcuts.': 'Aksi tersembunyi tidak muncul di menu atau pintasan.',
@@ -785,7 +784,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pilihan workspace tetap dipakai untuk sesi ini, tetapi tidak dapat disimpan.',
   'Repository configuration can override these defaults. Each draft can override repository settings.':
     'Konfigurasi repositori dapat mengganti default ini. Setiap draf dapat mengganti pengaturan repositori.',
-  'Project configuration is invalid or unavailable.': 'Konfigurasi proyek tidak valid atau tidak tersedia.',
+  'Repository configuration is invalid or unavailable.': 'Konfigurasi repositori tidak valid atau tidak tersedia.',
   'Open this content in the desktop or mobile app to interact.':
     'Buka konten ini di aplikasi desktop atau seluler untuk berinteraksi.',
   '· Loading…': '· Memuat…',
@@ -821,7 +820,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose where to start browsing': 'Pilih lokasi awal penelusuran',
   'Add this folder': 'Tambah folder ini',
   'Parent folder': 'Folder induk',
-  'Outside the project': 'Di luar proyek',
+  'Outside the repository': 'Di luar repositori',
   'Showing the first {0} items.': 'Menampilkan {0} item pertama.',
   'No folders here': 'Tidak ada folder di sini',
   'Filter hosts': 'Filter host',
@@ -832,7 +831,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Last known activity': 'Aktivitas terakhir yang diketahui',
   'Some host activity could not be loaded.': 'Sebagian aktivitas host tidak dapat dimuat.',
   'Showing last known activity': 'Menampilkan aktivitas terakhir yang diketahui',
-  'Open project': 'Buka proyek',
+  'Open repository': 'Buka repositori',
   'Recall past conversations': 'Ingat percakapan sebelumnya',
   'No agents yet': 'Belum ada agent',
   'Start a thread to see its progress here.': 'Mulai thread untuk melihat perkembangannya di sini.',
@@ -843,7 +842,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} parent-thread changed files': '{0} file berubah di thread induk',
   'Welcome to Ramu': 'Selamat datang di Ramu',
   'Start working': 'Mulai bekerja',
-  'Choose a project': 'Pilih proyek',
+  'Choose a repository': 'Pilih repositori',
   'Default provider': 'Provider utama',
   'Sign in': 'Masuk',
   'Setup instructions': 'Petunjuk pengaturan',
@@ -851,14 +850,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose repository': 'Pilih repositori',
   'Set up later': 'Atur nanti',
   'Connect a provider': 'Hubungkan provider',
-  'Add projects': 'Tambahkan proyek',
-  'Start your first chat': 'Mulai chat pertama Anda',
-  'A chat is where you talk and plan; a thread does work in one project and reports back to the chat.':
-    'Chat adalah tempat Anda ngobrol dan merencanakan; thread mengerjakan satu proyek lalu melapor kembali ke chat.',
-  'What’s broken in my project?': 'Apa yang rusak di proyek saya?',
+  'Add repositories': 'Tambahkan repositori',
+  'Start your first project': 'Mulai proyek pertamamu',
+  'A project is one long conversation where you talk and plan; a thread does work in one repository and reports back to the project.':
+    'Proyek adalah satu percakapan panjang untuk berdiskusi dan merencanakan; thread mengerjakan sesuatu di satu repositori dan melapor kembali ke proyek.',
+  'What’s broken in my repository?': 'Apa yang rusak di repositori saya?',
   'Plan a feature': 'Rencanakan sebuah fitur',
-  'or start a thread in this project': 'atau mulai thread di proyek ini',
-  'or start a chat instead': 'atau mulai chat saja',
+  'or start a thread in this repository': 'atau mulai thread di repositori ini',
+  'or start a project instead': 'atau mulai proyek saja',
   'The suggested task only reads the code, so it is safe to try.':
     'Tugas yang disarankan hanya membaca kode, jadi aman dicoba.',
   'Ramu runs the agents you already use, with your own accounts. Agents signed in on this computer are connected already.':
@@ -909,7 +908,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Agent bisa memeriksa aplikasimu di simulator atau emulator miliknya sendiri.',
   'Get the tools for either one, then come back.': 'Pasang alat untuk salah satunya, lalu kembali ke sini.',
   'Get this, then come back.': 'Pasang ini, lalu kembali ke sini.',
-  'Your projects': 'Proyek Anda',
+  'Your repositories': 'Repositori Anda',
   'You’re set up': 'Semua sudah siap',
   '{0} of {1} steps done': '{0} dari {1} langkah selesai',
   'Sign in to an agent': 'Masuk ke sebuah agent',
@@ -1676,8 +1675,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Follow system': 'Ikuti sistem',
   'Choose the language Ramu uses.': 'Pilih bahasa yang dipakai Ramu.',
   'Preferred nickname': 'Nama panggilan',
-  'What Ramu calls you in chats and replies. Leave empty to use your full name.':
-    'Nama yang dipakai Ramu saat memanggil Anda di chat dan balasan. Kosongkan untuk memakai nama lengkap.',
+  'What Ramu calls you in projects and replies. Leave empty to use your full name.':
+    'Nama yang dipakai Ramu saat memanggil Anda di proyek dan balasan. Kosongkan untuk memakai nama lengkap.',
   'For example: Andi': 'Contoh: Andi',
   Appearance: 'Tampilan',
   'Turn limit': 'Batas giliran',
@@ -1880,26 +1879,25 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rename…': 'Ganti nama…',
   Search: 'Cari',
   'Search options': 'Opsi pencarian',
-  'Search projects': 'Cari proyek',
-  'Search projects…': 'Cari proyek…',
+  'Search repositories…': 'Cari repositori…',
   'Search models': 'Cari model',
   'Search models…': 'Cari model…',
   'Search threads': 'Cari thread',
   'Search threads…': 'Cari thread…',
-  'Search threads or projects…': 'Cari thread atau proyek…',
-  'Search threads across projects': 'Cari thread di semua proyek',
+  'Search threads or repositories…': 'Cari thread atau repositori…',
+  'Search threads across repositories': 'Cari thread di semua repositori',
   'Search repositories': 'Cari repositori',
   'Offline · last known': 'Offline · terakhir diketahui',
   'Ramu on {0}': 'Ramu di {0}',
-  Chats: 'Obrolan',
+  Projects: 'Proyek',
   'All states': 'Semua status',
   '{0} pull requests': '{0} pull request',
   'Settings → Git': 'Pengaturan → Git',
   'Long press for more actions': 'Tekan lama untuk tindakan lain',
   'Search files and commands': 'Cari file dan perintah',
-  'Search project files': 'Cari file proyek',
+  'Search repository files': 'Cari file repositori',
   'Search files in this workspace.': 'Cari file di workspace ini.',
-  'Search files, threads, or projects. Type > for commands': 'Cari file, thread, atau proyek. Ketik > untuk perintah',
+  'Search files, threads, or repositories. Type > for commands': 'Cari file, thread, atau repositori. Ketik > untuk perintah',
   'Type > for commands': 'Ketik > untuk perintah',
   'Still reading {0}': 'Masih membaca {0}',
   'Still reading {0} and {1} more': 'Masih membaca {0} dan {1} lainnya',
@@ -1914,7 +1912,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No results': 'Tidak ada hasil',
   'No matching threads': 'Tidak ada thread yang cocok',
   'No matching models': 'Tidak ada model yang cocok',
-  'No matching projects': 'Tidak ada proyek yang cocok',
+  'No matching repositories': 'Tidak ada repositori yang cocok',
   'No matching commands, skills, or files.': 'Tidak ada perintah, skill, atau file yang cocok.',
   'No settings match “': 'Tidak ada pengaturan yang cocok dengan “',
   'No threads match “': 'Tidak ada thread yang cocok dengan “',
@@ -1939,29 +1937,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reset pane sizes': 'Atur ulang ukuran panel',
   'Reset sizes': 'Atur ulang ukuran',
   'Sizes reset': 'Ukuran sudah diatur ulang',
-  'Project workspace': 'Workspace proyek',
+  'Repository workspace': 'Workspace repositori',
   'Preview of your primary accent': 'Pratinjau warna utama kamu',
-  'Archived chats and threads': 'Obrolan dan thread yang diarsipkan',
-  'Chats and threads you archived': 'Obrolan dan thread yang kamu arsipkan',
-  'Chats and threads you archived. Open, unarchive or delete them here.':
-    'Obrolan dan thread yang kamu arsipkan. Buka, keluarkan dari arsip, atau hapus di sini.',
-  'Loading archived chats and threads': 'Memuat obrolan dan thread yang diarsipkan',
-  'Loading archived chats and threads…': 'Memuat obrolan dan thread yang diarsipkan…',
-  'Archived chats and threads show once a host is connected.':
-    'Obrolan dan thread yang diarsipkan muncul setelah host terhubung.',
-  'Archived chats and threads could not be read.': 'Obrolan dan thread yang diarsipkan tidak bisa dibaca.',
-  'Nothing archived. Archiving a chat or thread takes it out of every list; it waits here.':
-    'Tidak ada yang diarsipkan. Mengarsipkan obrolan atau thread mengeluarkannya dari semua daftar; ia menunggu di sini.',
+  'Archived projects and threads': 'Proyek dan thread yang diarsipkan',
+  'Projects and threads you archived': 'Proyek dan thread yang kamu arsipkan',
+  'Projects and threads you archived. Open, unarchive or delete them here.':
+    'Proyek dan thread yang kamu arsipkan. Buka, keluarkan dari arsip, atau hapus di sini.',
+  'Loading archived projects and threads': 'Memuat proyek dan thread yang diarsipkan',
+  'Loading archived projects and threads…': 'Memuat proyek dan thread yang diarsipkan…',
+  'Archived projects and threads show once a host is connected.':
+    'Proyek dan thread yang diarsipkan muncul setelah host terhubung.',
+  'Archived projects and threads could not be read.': 'Proyek dan thread yang diarsipkan tidak bisa dibaca.',
+  'Nothing archived. Archiving a project or thread takes it out of every list; it waits here.':
+    'Tidak ada yang diarsipkan. Mengarsipkan proyek atau thread mengeluarkannya dari semua daftar; ia menunggu di sini.',
   'Connect to a host to see what is archived on it.': 'Hubungkan ke host untuk melihat yang diarsipkan di sana.',
-  'Couldn’t read archived chats and threads. This host may need an update.':
-    'Tidak bisa membaca obrolan dan thread yang diarsipkan. Host ini mungkin perlu diperbarui.',
+  'Couldn’t read archived projects and threads. This host may need an update.':
+    'Tidak bisa membaca proyek dan thread yang diarsipkan. Host ini mungkin perlu diperbarui.',
   'Reset {0} to defaults?': 'Kembalikan {0} ke bawaan?',
   'Restore defaults': 'Kembalikan ke bawaan',
   'Starting Ramu': 'Memulai Ramu',
   'Animate Ramu logo': 'Animasikan logo Ramu',
   'Threads home': 'Beranda thread',
   'New thread': 'Thread baru',
-  'New thread in this project': 'Thread baru di proyek ini',
+  'New thread in this repository': 'Thread baru di repositori ini',
   'Start a new thread': 'Mulai thread baru',
   'Start a thread. The agent works on the whole workspace.': 'Mulai thread. Agent bekerja di seluruh workspace.',
   'Ask anything. Type / for commands and skills, @ for files.':
@@ -1974,10 +1972,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Thread actions': 'Aksi thread',
   'Naming thread': 'Menamai thread',
   'New tab': 'Tab baru',
-  Project: 'Proyek',
-  Projects: 'Proyek',
-  'No project': 'Tanpa proyek',
-  'Started without a project': 'Dimulai tanpa proyek',
+  'Started without a repository': 'Dimulai tanpa repositori',
   'No threads yet': 'Belum ada thread',
   'No open threads here': 'Tidak ada thread terbuka di sini',
   'Turn off': 'Matikan',
@@ -1999,11 +1994,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Folder path': 'Lokasi folder',
   'No commits': 'Belum ada commit',
   'No commits yet.': 'Belum ada commit.',
-  'Add project': 'Tambah proyek',
-  'Add project…': 'Tambah proyek…',
-  'Remove project': 'Hapus proyek',
-  'Choose project': 'Pilih proyek',
-  'Switch project': 'Ganti proyek',
+  'Add repository': 'Tambah repositori',
+  'Add repository…': 'Tambah repositori…',
+  'Remove repository': 'Hapus repositori',
   'Switch thread': 'Ganti thread',
   'Switch checkout': 'Ganti checkout',
   'Switch repository': 'Ganti repositori',
@@ -2016,8 +2009,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} files': '{0} file',
   'Split needs a wider pane': 'Mode bagi butuh panel yang lebih lebar',
   'Open originating thread': 'Buka thread asal',
-  'Unavailable project': 'Proyek tidak tersedia',
-  'a project': 'proyek',
+  'Unavailable repository': 'Repositori tidak tersedia',
+  'a repository': 'repositori',
   'another thread': 'thread lain',
   Repository: 'Repositori',
   Repositories: 'Repositori',
@@ -2029,13 +2022,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Hide completed': 'Sembunyikan yang selesai',
   'Add a repository, or a folder that holds several of them.':
     'Tambahkan repositori atau folder berisi beberapa repositori.',
-  'Add a repository to this project first': 'Tambahkan repositori ke proyek ini dulu',
+  'This folder has no repository yet. Add one first.': 'Folder ini belum punya repositori. Tambahkan dulu.',
   'Choose a repository or a folder containing repositories.':
     'Pilih repositori atau folder berisi beberapa repositori.',
   'Connect a repository…': 'Hubungkan repositori…',
   'No repository available.': 'Belum ada repositori.',
   "This repository isn't ready yet.": 'Repositori ini belum siap.',
-  'Open a project or thread to see its files here.': 'Buka proyek atau thread untuk lihat filenya di sini.',
+  'Open a repository or thread to see its files here.': 'Buka repositori atau thread untuk lihat filenya di sini.',
   Pin: 'Sematkan',
   Unpin: 'Lepas sematan',
   'Pin thread': 'Sematkan thread',
@@ -2095,7 +2088,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Hide right panel': 'Sembunyikan panel kanan',
   'Show threads': 'Tampilkan thread',
   'Show explorer': 'Tampilkan Explorer',
-  'Search in project': 'Cari di proyek',
+  'Search in repository': 'Cari di repositori',
   'Show source control': 'Tampilkan Source Control',
   'Open app settings': 'Buka pengaturan aplikasi',
   'Open settings': 'Buka pengaturan',
@@ -2380,14 +2373,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Moving a file': 'Memindahkan file',
   'Reading a web page': 'Membaca halaman web',
   Transcript: 'Transkrip',
-  'Show tool calls in chats': 'Tampilkan pemanggilan alat di obrolan',
-  'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.':
-    'Mati secara bawaan: obrolan hanya menampilkan percakapannya. Nyalakan untuk melihat langkah agent juga. Disimpan di perangkat ini saja.',
+  'Show tool calls in projects': 'Tampilkan pemanggilan alat di proyek',
+  'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.':
+    'Mati secara bawaan: proyek hanya menampilkan percakapannya. Nyalakan untuk melihat langkah agent juga. Disimpan di perangkat ini saja.',
   'Show tool calls in threads': 'Tampilkan pemanggilan alat di thread',
   'Turn off to read only the conversation in threads: your messages, the agent’s replies and what needs you. Saved on this device only.':
     'Matikan untuk membaca percakapannya saja di thread: pesanmu, balasan agent, dan yang butuh kamu. Disimpan di perangkat ini saja.',
   'Where you left off': 'Tempat terakhirmu',
-  'Ramu’s chat': 'Chat Ramu',
+  'A project in Ramu': 'Proyek di Ramu',
   'Send through the main agent': 'Kirim lewat agent utama',
   "This provider can't steer a running turn": 'Provider ini tidak bisa mengarahkan giliran yang sedang berjalan',
   'Waits for sub-agents and commands': 'Menunggu sub-agen dan perintah',
@@ -2604,7 +2597,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Opens the file': 'Membuka berkas',
   'Opens the thread': 'Membuka thread',
   'Drop to add to the message': 'Lepas untuk menambahkan ke pesan',
-  'Drop to add as a project': 'Lepas untuk menambahkan sebagai proyek',
+  'Drop to add this folder': 'Lepas untuk menambahkan folder ini',
   '{0} build daemons': '{0} daemon build',
   'Build daemons': 'Daemon build',
   'Stop build daemons': 'Hentikan daemon build',
@@ -2622,9 +2615,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Limit reached': 'Batas tercapai',
   'Usage, {0} plan limit reached': 'Penggunaan, batas paket {0} tercapai',
   'Usage, {0}% of {1} plan': 'Penggunaan, {0}% dari paket {1}',
-  'Different in 1 project': 'Berbeda di 1 proyek',
-  'Different in {count} projects': 'Berbeda di {count} proyek',
-  'Use the all-projects setting': 'Pakai pengaturan semua proyek',
+  'Different in 1 repository': 'Berbeda di 1 repositori',
+  'Different in {count} repositories': 'Berbeda di {count} repositori',
+  'Use the setting for all repositories': 'Pakai pengaturan semua repositori',
   'A switch here makes an exception for {project} only.':
     'Sakelar di sini membuat pengecualian khusus untuk {project}.',
   'Change sharing in Customize on the host.': 'Ubah pembagian di Kustomisasi di host.',
@@ -2885,7 +2878,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Aktif, dengan komponen layar kunci dari versi {0}. Untuk memperbaruinya ke {1}, buka kunci Mac ini lalu matikan dan nyalakan lagi opsi ini. macOS meminta kata sandi administrator, dan mungkin meminta izinnya lagi.',
   Online: 'Online',
   'Open Changes': 'Buka Changes',
-  'Open a project to search inside its files': 'Buka proyek untuk mencari di file-nya',
+  'Open a repository to search inside its files': 'Buka repositori untuk mencari di file-nya',
   'Open file in editor': 'Buka file di editor',
   'Open link': 'Buka tautan',
   'Pending requests': 'Permintaan tertunda',
@@ -3123,8 +3116,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started {0} threads': 'Memulai {0} thread',
   'Let threads start threads': 'Izinkan thread memulai thread',
   'Keep a helper ready': 'Siapkan satu helper',
-  "Threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.":
-    'Thread bisa memulai thread di proyek mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',
+  "Threads can start threads in any repository, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.":
+    'Thread bisa memulai thread di repositori mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
   'Threads this host’s agents start here never get more access, whatever they ask for.':
     'Thread yang dimulai agent host ini di sini tidak pernah mendapat akses lebih, apa pun permintaannya.',
@@ -3667,7 +3660,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Files: 'File',
   Send: 'Kirim',
   'Start thread': 'Mulai thread',
-  'Start chat': 'Mulai chat',
+  'Start project': 'Mulai proyek',
   'Create worktrees and start': 'Buat worktree dan mulai',
   'Work on your existing branches and files. Nothing is changed.':
     'Kerjakan di branch dan file yang sudah ada. Tidak ada yang diubah.',
@@ -3700,12 +3693,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   Calls: 'Panggilan',
   Failed: 'Gagal',
   'Allow once': 'Izinkan sekali',
-  'Allow for this project': 'Izinkan untuk proyek ini',
+  'Allow for this repository': 'Izinkan untuk repositori ini',
   'Allow for this user': 'Izinkan untuk pengguna ini',
   'Allowed once': 'Diizinkan sekali',
-  'Allowed for this project': 'Diizinkan untuk proyek ini',
+  'Allowed for this repository': 'Diizinkan untuk repositori ini',
   'Allowed for this user': 'Diizinkan untuk pengguna ini',
-  'Allowed · project approval forgotten': 'Diizinkan · izin proyek dilupakan',
+  'Allowed · repository approval forgotten': 'Diizinkan · izin repositori dilupakan',
   'Allowed · user approval forgotten': 'Diizinkan · izin pengguna dilupakan',
   'Runs without asking, even past your OpenCode rules.': 'Berjalan tanpa bertanya, melewati aturan OpenCode-mu.',
   'Approves permission requests automatically. OpenCode deny rules still apply.':
@@ -3724,18 +3717,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This exact request': 'Permintaan yang sama persis',
   'Saved approvals apply to the selected rule. Allow once applies only to this request.':
     'Izin tersimpan mengikuti aturan yang dipilih. Izinkan sekali hanya berlaku untuk permintaan ini.',
-  'Rules apply to the selected provider on this host. User rules cover all projects. Project rules cover one project.':
-    'Aturan berlaku untuk provider yang dipilih di host ini. Aturan pengguna mencakup semua proyek. Aturan proyek mencakup satu proyek.',
+  'Rules apply to the selected provider on this host. User rules cover all repositories. Repository rules cover one repository.':
+    'Aturan berlaku untuk provider yang dipilih di host ini. Aturan pengguna mencakup semua repositori. Aturan repositori mencakup satu repositori.',
   'Approval scope': 'Cakupan izin',
   'All approvals': 'Semua izin',
   'User approvals': 'Izin pengguna',
-  'All project approvals': 'Semua izin proyek',
+  'All repository approvals': 'Semua izin repositori',
   'Remove displayed approvals': 'Hapus izin yang ditampilkan',
   'No saved approvals in this scope.': 'Belum ada izin tersimpan dalam cakupan ini.',
-  'User — all projects': 'Pengguna — semua proyek',
+  'User — all repositories': 'Pengguna — semua repositori',
   'Forget approval': 'Lupakan izin',
-  'Project and user approvals remember this exact request.':
-    'Izin proyek dan pengguna mengingat permintaan yang sama persis ini.',
+  'Repository and user approvals remember this exact request.':
+    'Izin repositori dan pengguna mengingat permintaan yang sama persis ini.',
   'Applies to this request only.': 'Hanya berlaku untuk permintaan ini.',
   'Full access still asks before this.': 'Akses penuh tetap meminta izin untuk ini.',
   Allowed: 'Diizinkan',
@@ -3825,9 +3818,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Select all': 'Pilih semua',
   Find: 'Cari',
   'Clear scrollback': 'Bersihkan riwayat terminal',
-  'Add to chat': 'Tambahkan ke obrolan',
-  'Add selection to chat': 'Tambahkan pilihan ke obrolan',
-  'Add screen to chat': 'Tambahkan isi layar ke obrolan',
+  'Add selection to message': 'Tambahkan pilihan ke pesan',
+  'Add screen to message': 'Tambahkan layar ke pesan',
   'Terminal output, {0}': 'Output terminal, {0}',
   'Connect a repository': 'Hubungkan repository',
   Connect: 'Hubungkan',
@@ -4013,7 +4005,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Klik kolomnya lalu tekan tombol. Backspace untuk menghapus.',
   'Move {0} up': 'Naikkan {0}',
   'Move {0} down': 'Turunkan {0}',
-  'Project actions': 'Aksi project',
+  'Repository actions': 'Aksi repositori',
   Shortcut: 'Pintasan',
   Clear: 'Hapus',
   "Runs in a new terminal at the thread's workspace.": 'Berjalan di terminal baru di workspace thread ini.',
@@ -4029,11 +4021,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   Created: 'Dibuat',
   'Thread details': 'Detail thread',
   'Thread ID': 'ID thread',
-  'Chat details': 'Detail obrolan',
-  'Chat ID': 'ID obrolan',
+  'Project details': 'Detail proyek',
+  'Project ID': 'ID proyek',
   'Continue on another host…': 'Lanjutkan di host lain…',
   'Branch, in its own worktree': 'Branch, di worktree sendiri',
-  'Project {0} on {1}': 'Proyek {0} di {1}',
+  'Repository {0} on {1}': 'Repositori {0} di {1}',
   'Started from': 'Dimulai dari',
   'Search results': 'Hasil pencarian',
   Messages: 'Pesan',
@@ -4052,12 +4044,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Merge duplicate notes and archive outdated memory daily. Uses model tokens. Changes can be restored.':
     'Menggabungkan catatan duplikat dan mengarsipkan memori usang setiap hari. Memakai token model. Perubahan bisa dipulihkan.',
   'Archive unused memories after': 'Arsipkan memori yang tidak dipakai setelah',
-  'Archive unused project notes after this period. Your notes and essential memories are kept.':
-    'Mengarsipkan catatan project yang tidak dipakai setelah periode ini. Catatanmu dan memori esensial tetap disimpan.',
+  'Archive unused repository notes after this period. Your notes and essential memories are kept.':
+    'Mengarsipkan catatan repositori yang tidak dipakai setelah periode ini. Catatanmu dan memori esensial tetap disimpan.',
   '{0} days': '{0} hari',
   'Search memories': 'Cari memori',
   Everything: 'Semua',
-  'All projects': 'Semua project',
   'Where it works': 'Tempat dipakai',
   'Where should this work?': 'Di mana ini dipakai?',
   Everywhere: 'Di mana saja',
@@ -4082,7 +4073,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add a tool to {0}': 'Tambahkan alat ke {0}',
   'Add…': 'Tambah…',
   'No MCP servers or skills yet. Add them in Customize.': 'Belum ada server MCP atau skill. Tambahkan di Kustomisasi.',
-  'Change projects on the desktop.': 'Ubah project di desktop.',
+  'Change repositories on the desktop.': 'Ubah repositori di desktop.',
   'Use in {0}': 'Pakai di {0}',
   'People who can ask in {0}': 'Orang yang boleh bertanya di {0}',
   'Others in {0} can use it': 'Orang lain di {0} bisa memakainya',
@@ -4097,7 +4088,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'About you': 'Tentang kamu',
   Feedback: 'Masukan',
   Reference: 'Referensi',
-  'Removed project': 'Project dihapus',
+  'Removed repository': 'Repositori dihapus',
   Essential: 'Esensial',
   Important: 'Penting',
   Minor: 'Minor',
@@ -4221,12 +4212,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Describe how commit messages and pull requests should be written':
     'Jelaskan cara menulis pesan commit dan pull request',
   'Writing the title and description from your commits…': 'Menulis judul dan deskripsi dari commit-mu…',
-  'Choosing a project…': 'Memilih project…',
+  'Choosing a repository…': 'Memilih repositori…',
   'Starting the agent…': 'Memulai agent…',
   'The agent did not start': 'Agent tidak dimulai',
   'Starting in {0}…': 'Memulai di {0}…',
   'Choose for me': 'Pilihkan untukku',
-  'Starting with no project, since it needs none': 'Memulai tanpa proyek, karena tidak perlu',
+  'Starting with no repository, since it needs none': 'Memulai tanpa repositori, karena tidak perlu',
   'Started a thread in each of {0}': 'Memulai thread di masing-masing {0}',
   '{0}, {1}, last seen {2}': '{0}, {1}, terakhir terlihat {2}',
   'last seen {0}': 'terakhir terlihat {0}',
@@ -4464,8 +4455,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Missing required input': 'Input wajib belum diisi',
   'This thread has no goal': 'Utas ini tidak punya tujuan',
   'Goal is already complete': 'Tujuan sudah selesai',
-  'Chats take no goal; the work goes to a thread': 'Obrolan tidak punya tujuan; pekerjaannya masuk ke utas',
-  'A chat has no work of its own to finish': 'Obrolan tidak punya pekerjaan sendiri untuk diselesaikan',
+  'Projects take no goal; the work goes to a thread': 'Proyek tidak punya tujuan; pekerjaannya masuk ke utas',
+  'A project has no work of its own to finish': 'Proyek tidak punya pekerjaan sendiri untuk diselesaikan',
   'Add a host': 'Tambah host',
   Address: 'Alamat',
   'All networks': 'Semua jaringan',
@@ -4525,17 +4516,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starting points': 'Titik awal',
   'Cannot be used now: {0}. Threads get a new device instead.':
     'Tidak bisa dipakai sekarang: {0}. Thread mendapat perangkat baru.',
-  'Saved {0}. New devices in this project open as a copy.':
-    'Disimpan {0}. Perangkat baru di project ini dibuka sebagai salinannya.',
+  'Saved {0}. New devices in this repository open as a copy.':
+    'Disimpan {0}. Perangkat baru di repositori ini dibuka sebagai salinannya.',
   'Remove the starting point of {0}': 'Hapus titik awal {0}',
-  'New devices in this project will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this project can use those accounts. It replaces this project’s earlier starting point on this platform.':
-    'Perangkat baru di project ini akan dibuka sebagai salinan {0}, dengan aplikasi, data, dan akun yang sudah masuk. Agent mana pun yang bekerja di project ini bisa memakai akun itu. Ini menggantikan titik awal project ini sebelumnya di platform ini.',
+  'New devices in this repository will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this repository can use those accounts. It replaces this repository’s earlier starting point on this platform.':
+    'Perangkat baru di repositori ini akan dibuka sebagai salinan {0}, dengan aplikasi, data, dan akun yang sudah masuk. Agent mana pun yang bekerja di repositori ini bisa memakai akun itu. Ini menggantikan titik awal repositori ini sebelumnya di platform ini.',
   'Saving takes the device from its thread, even if it fails. The thread can then open another one.':
     'Menyimpan mengambil perangkat dari thread-nya, walaupun gagal. Setelah itu thread bisa membuka perangkat lain.',
   'Remove this starting point?': 'Hapus titik awal ini?',
-  'Its apps, data and signed-in accounts are deleted. New devices in this project start clean.':
-    'Aplikasi, data, dan akun yang sudah masuk di dalamnya dihapus. Perangkat baru di project ini mulai dari awal.',
-  'New devices in these projects open as a copy.': 'Perangkat baru di project ini dibuka sebagai salinannya.',
+  'Its apps, data and signed-in accounts are deleted. New devices in this repository start clean.':
+    'Aplikasi, data, dan akun yang sudah masuk di dalamnya dihapus. Perangkat baru di repositori ini mulai dari awal.',
+  'New devices in these repositories open as a copy.': 'Perangkat baru di repositori ini dibuka sebagai salinannya.',
   General: 'Umum',
   "The host's setting once it is back": 'Pengaturan host saat sudah kembali',
   'Review memories': 'Tinjau memori',
@@ -4659,8 +4650,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Perangkat di jaringan yang sama melihat host ini sebagai {0} dan bisa meminta untuk dipasangkan. Itu tidak memberi akses. Mati secara default.',
   'No network address found. Connect this host to a network or VPN.':
     'Alamat jaringan tidak ditemukan. Sambungkan host ini ke jaringan atau VPN.',
-  'Open Remote access on that host, choose Pair a device, then enter what it shows. Projects live on that host, so add them there.':
-    'Buka Akses jarak jauh di host itu, pilih Pasangkan perangkat, lalu masukkan yang tampil. Project ada di host itu, jadi tambahkan di sana.',
+  'Open Remote access on that host, choose Pair a device, then enter what it shows. Repositories live on that host, so add them there.':
+    'Buka Akses jarak jauh di host itu, pilih Pasangkan perangkat, lalu masukkan yang tampil. Repositori ada di host itu, jadi tambahkan di sana.',
   Pair: 'Pasangkan',
   'Paired devices': 'Perangkat terpasang',
   'Paired {0} · last seen {1}': 'Dipasangkan {0} · terakhir terlihat {1}',
@@ -4709,8 +4700,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Local: 'Lokal',
   'Connection settings': 'Pengaturan koneksi',
   '{0} connected · {1} saved': '{0} tersambung · {1} tersimpan',
-  'Saved on this device. The other host’s projects and settings stay as they are.':
-    'Disimpan di perangkat ini. Project dan pengaturan host lain tidak berubah.',
+  'Saved on this device. The other host’s repositories and settings stay as they are.':
+    'Disimpan di perangkat ini. Repositori dan pengaturan host lain tidak berubah.',
   'Host name': 'Nama host',
   'HTTPS connection': 'Koneksi HTTPS',
   'HTTP · use a VPN or trusted network': 'HTTP · pakai VPN atau jaringan tepercaya',
@@ -4940,7 +4931,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Drafted review': 'Draf review',
   'Fixed in {0}': 'Diperbaiki di {0}',
   'From a fork': 'Dari fork',
-  'From outside the project': 'Dari luar proyek',
+  'From outside the repository': 'Dari luar repositori',
   'In {0}': 'Di {0}',
   'It can be reopened later. Its branch and threads stay.': 'Bisa dibuka lagi nanti. Branch dan thread-nya tetap ada.',
   'Mark its thread done': 'Tandai thread-nya selesai',
@@ -5098,13 +5089,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Membawa commit-nya ke branch saat ini. Jika konflik, merge tetap terbuka untuk diselesaikan di sini.',
   'New threads & worktrees': 'Thread baru & worktree',
   'Default workspace for new threads': 'Workspace default untuk thread baru',
-  'Current checkout: threads work in the project’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.':
-    'Checkout saat ini: thread bekerja di folder proyek itu sendiri dan berbagi dengan thread lain di sana. Worktree terpisah: tiap thread punya branch dan file sendiri, jadi thread yang jalan bersamaan tidak saling mencampur perubahan. Tiap draf bisa mengganti default ini.',
+  'Current checkout: threads work in the repository’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.':
+    'Checkout saat ini: thread bekerja di folder repositori itu sendiri dan berbagi dengan thread lain di sana. Worktree terpisah: tiap thread punya branch dan file sendiri, jadi thread yang jalan bersamaan tidak saling mencampur perubahan. Tiap draf bisa mengganti default ini.',
   'Branch prefix': 'Awalan branch',
   'Invalid Git branch prefix': 'Awalan branch Git tidak valid',
   'Use default': 'Gunakan default',
   'Separate worktree': 'Worktree terpisah',
-  'Could not load where this project works.': 'Tidak dapat memuat tempat kerja proyek ini.',
+  'Could not load where this repository works.': 'Tidak dapat memuat tempat kerja repositori ini.',
   'Using current checkout': 'Menggunakan checkout saat ini',
   'Another thread is working in this checkout.': 'Thread lain sedang bekerja di checkout ini.',
   '{0} threads are working in this checkout.': '{0} thread sedang bekerja di checkout ini.',
@@ -5317,12 +5308,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Edit MCP server': 'Ubah server MCP',
   'Add server': 'Tambah server',
   'Server URL': 'URL server',
-  'Project access': 'Akses proyek',
-  'All projects and no-project threads on this host': 'Semua proyek dan thread tanpa proyek di host ini',
+  'Repository access': 'Akses repositori',
+  'All repositories and threads without one on this host': 'Semua repositori dan thread tanpa repositori di host ini',
   'Saving does not connect or run commands. Provider login and external service sign-in are separate.':
     'Menyimpan tidak menghubungkan atau menjalankan perintah. Login provider dan layanan eksternal dilakukan terpisah.',
-  'Connect an external service once on this host and choose which projects and providers may use it.':
-    'Hubungkan layanan eksternal sekali di host ini dan pilih proyek serta provider yang boleh menggunakannya.',
+  'Connect an external service once on this host and choose which repositories and providers may use it.':
+    'Hubungkan layanan eksternal sekali di host ini dan pilih repositori serta provider yang boleh menggunakannya.',
   'Manage MCP connections and credentials on the host running Ramu':
     'Kelola koneksi dan kredensial MCP di host yang menjalankan Ramu',
   'Search MCP servers': 'Cari server MCP',
@@ -5400,7 +5391,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add keys': 'Isi kunci',
   'Add key': 'Isi kunci',
   'Shared before': 'Dibagikan sebelumnya',
-  'Every project. Choose one to see its own skills, or to make an exception.': 'Semua proyek. Pilih satu untuk melihat skill-nya sendiri, atau untuk membuat pengecualian.',
+  'Every repository. Choose one to see its own skills, or to make an exception.': 'Semua repositori. Pilih satu untuk melihat skill-nya sendiri, atau untuk membuat pengecualian.',
   'Logins you add later are included': 'Login yang ditambahkan nanti ikut termasuk',
   'All logins': 'Semua login',
   'At least one login uses it': 'Minimal satu login memakainya',
@@ -5423,10 +5414,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Off because the logins it was for were removed. Choose who uses it to turn it on again.': 'Mati karena login yang memakainya sudah dihapus. Pilih siapa yang memakainya untuk menyalakannya lagi.',
   '{0} ({1} of {2} logins)': '{0} ({1} dari {2} login)',
   'Shared before with every agent and login': 'Sebelumnya dibagikan ke semua agent dan login',
-  'Shared before with every agent in 1 project': 'Sebelumnya dibagikan ke semua agent di 1 proyek',
-  'Shared before with every agent in {count} projects': 'Sebelumnya dibagikan ke semua agent di {count} proyek',
+  'Shared before with every agent in 1 repository': 'Sebelumnya dibagikan ke semua agent di 1 repositori',
+  'Shared before with every agent in {count} repositories': 'Sebelumnya dibagikan ke semua agent di {count} repositori',
   'Also in the settings of {0}, and loaded from there whatever you choose here. Ramu does not add a second copy.': 'Juga ada di pengaturan {0}, dan dimuat dari sana apa pun pilihanmu di sini. Ramu tidak menambahkan salinan kedua.',
-  '{0} projects': '{0} proyek',
   'Importing does not connect or run anything. Review its tools when you connect.':
     'Impor tidak menghubungkan atau menjalankan apa pun. Tinjau alatnya saat kamu menghubungkan.',
   'Its source file changed after this thread started. New threads use the current version, and this one keeps what it was given.':
@@ -5477,18 +5467,17 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Isinya token masuk Claude. Hapus di Pengaturan → Izin → Variabel lingkungan (kunci yang disimpan untuk satu login ada di Pengaturan → Provider), lalu masuk ke Claude di sana atau gunakan kunci API.',
   'This name is used twice': 'Nama ini dipakai dua kali',
   'Values cannot contain null characters': 'Nilai tidak boleh memuat karakter null',
-  'Choose a project to see what its agents get.': 'Pilih proyek untuk melihat apa yang didapat agent-nya.',
+  'Choose a repository to see what its agents get.': 'Pilih repositori untuk melihat apa yang didapat agent-nya.',
   'Your settings': 'Pengaturanmu',
   '{project} only': 'Hanya {project}',
-  'This project': 'Proyek ini',
   'No skills match your search.': 'Tidak ada skill yang cocok dengan pencarian.',
   'No installed skills yet.': 'Belum ada skill terpasang.',
-  'From your own provider folders, so every project has them.':
-    'Dari folder provider milikmu, jadi semua proyek memilikinya.',
-  'From the project’s repositories.': 'Dari repositori proyek.',
+  'From your own provider folders, so every repository has them.':
+    'Dari folder provider milikmu, jadi semua repositori memilikinya.',
+  'From this repository’s files.': 'Dari file repositori ini.',
   'Shared with every provider and account': 'Dibagikan ke semua provider dan akun',
-  'Shared with every provider and account in this project': 'Dibagikan ke semua provider dan akun di proyek ini',
-  'Share with every project': 'Bagikan ke semua proyek',
+  'Shared with every provider and account in this repository': 'Dibagikan ke semua provider dan akun di repositori ini',
+  'Share with every repository': 'Bagikan ke semua repositori',
   'Only in {providers}': 'Hanya di {providers}',
   'Its name must be lowercase words joined by hyphens.':
     'Namanya harus berupa kata huruf kecil yang dihubungkan tanda hubung.',
@@ -5729,8 +5718,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Masuk dengan GitHub CLI atau simpan token GitHub di Pengaturan untuk membuat pull request dan memantau check-nya di sini.',
   'Add {0} of {1}': 'Tambah {0} dari {1}',
   'Select a repository': 'Pilih repositori',
-  "This folder contains several repositories. Untick any you don't want in the project.":
-    'Folder ini berisi beberapa repositori. Hapus centang yang tidak ingin kamu masukkan ke proyek.',
+  "This folder contains several repositories. Untick any you don't want.":
+    'Folder ini berisi beberapa repositori. Hapus centang yang tidak kamu inginkan.',
   'Back to folders': 'Kembali ke folder',
   'Clone into {0}': 'Clone ke {0}',
   'Search GitHub repositories': 'Cari repositori GitHub',
@@ -5940,13 +5929,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Browse files': 'Jelajahi file',
   'Open terminal': 'Buka terminal',
   'Copy folder path': 'Salin jalur folder',
-  'Remove project…': 'Hapus proyek…',
-  'Remove project?': 'Hapus proyek?',
+  'Remove repository…': 'Hapus repositori…',
+  'Remove repository?': 'Hapus repositori?',
   'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Folders, worktrees and branches on the host stay.':
     'Thread-nya, termasuk yang diarsipkan, dihapus beserta transkrip agent-nya, dan agent serta perintah yang berjalan dihentikan. Folder, worktree, dan branch di host tetap ada.',
-  'Rename project': 'Ganti nama proyek',
-  'Project name': 'Nama proyek',
-  'Could not update project': 'Tidak dapat memperbarui proyek',
+  'Rename repository': 'Ganti nama repositori',
+  'Could not update repository': 'Tidak dapat memperbarui repositori',
   'Fit screen': 'Paskan layar',
   'Applies while you control the page.': 'Berlaku selama Anda mengendalikan halaman.',
   'Hide keyboard': 'Sembunyikan keyboard',
@@ -5972,9 +5960,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Host files': 'File host',
   'Could not load host choices': 'Tidak dapat memuat pilihan host',
   'Show {count} more': 'Tampilkan {count} lagi',
-  'Unknown project': 'Proyek tidak dikenal',
+  'Unknown repository': 'Repositori tidak dikenal',
   '{count} repos': '{count} repo',
-  'Long press for project actions': 'Tekan lama untuk tindakan proyek',
+  'Long press for repository actions': 'Tekan lama untuk tindakan repositori',
   'New thread in {project}': 'Thread baru di {project}',
   'Side questions': 'Pertanyaan sampingan',
   'Host unavailable': 'Host tidak tersedia',
@@ -5983,8 +5971,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New side question': 'Pertanyaan sampingan baru',
   'Delete side question': 'Hapus pertanyaan sampingan',
   '+{count} more': '+{count} lainnya',
-  'Clear side chat?': 'Hapus obrolan sampingan?',
-  'Clear side chat': 'Hapus obrolan sampingan',
+  'Clear side conversation?': 'Bersihkan percakapan sampingan?',
+  'Clear side conversation': 'Bersihkan percakapan sampingan',
   'The thread itself is not affected.': 'Thread-nya sendiri tidak terpengaruh.',
   'Could not ask': 'Tidak dapat bertanya',
   'Remove quote': 'Hapus kutipan',
@@ -5995,11 +5983,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Filter {count} files': 'Saring {count} file',
   '{count} files': '{count} file',
   'Add comment': 'Tambah komentar',
-  'Add this folder as a project': 'Tambahkan folder ini sebagai proyek',
   Attach: 'Lampirkan',
   'Cancel editing': 'Batalkan pengeditan',
   'Cancel the model change': 'Batalkan perubahan model',
-  'Choose another project': 'Pilih proyek lain',
   'Clear cache': 'Hapus cache',
   'Clears saved page files only. Sign-ins and cookies stay.':
     'Hanya menghapus file halaman tersimpan. Login dan cookie tetap ada.',
@@ -6263,7 +6249,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The commit branch dialog is unavailable.': 'Dialog branch commit tidak tersedia.',
   'The commit dialog is unavailable.': 'Dialog commit tidak tersedia.',
   'The sync confirmation dialog is unavailable.': 'Dialog konfirmasi sinkronisasi tidak tersedia.',
-  'This checkout is not part of a project.': 'Checkout ini bukan bagian dari proyek.',
+  'This checkout is not part of a repository in Ramu.': 'Checkout ini bukan bagian dari repositori di Ramu.',
   'Update the host to save model defaults safely.': 'Perbarui host agar default model tersimpan dengan aman.',
   'Update the host to save model preferences safely.': 'Perbarui host agar preferensi model tersimpan dengan aman.',
   'Could not load changes': 'Tidak dapat memuat perubahan',
@@ -6338,7 +6324,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add servers, sign in and approve their tools on the host. It keeps the credentials.':
     'Tambah server, login, dan setujui tool-nya di host. Kredensialnya disimpan di sana.',
   'No skills found': 'Tidak ada skill',
-  'Skills in a project or your provider folders show here.': 'Skill di proyek atau folder provider-mu tampil di sini.',
+  'Skills in a repository or your provider folders show here.': 'Skill di repositori atau folder provider-mu tampil di sini.',
   Memories: 'Memori',
   'Nothing archived': 'Tidak ada yang diarsipkan',
   'No memories yet': 'Belum ada memori',
@@ -6434,10 +6420,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On GitHub': 'Di GitHub',
   'Ramu looks at {0} every minute or two. Items opened before you save never start a run.':
     'Ramu memeriksa {0} setiap satu atau dua menit. Item yang dibuka sebelum kamu menyimpan tidak pernah memulai run.',
-  'This project has no repository on GitHub, so nothing can start this routine.':
-    'Proyek ini tidak punya repositori di GitHub, jadi tidak ada yang bisa memulai rutinitas ini.',
-  'Choose a project with a repository on GitHub to start from its new issues or pull requests.':
-    'Pilih proyek dengan repositori di GitHub untuk memulai dari issue atau pull request barunya.',
+  'This repository is not on GitHub, so nothing can start this routine.':
+    'Repositori ini tidak ada di GitHub, jadi tidak ada yang bisa memulai rutinitas ini.',
+  'Choose a repository on GitHub to start from its new issues or pull requests.':
+    'Pilih repositori di GitHub untuk memulai dari issue atau pull request barunya.',
   'Only with one of these labels': 'Hanya dengan salah satu label ini',
   'Any label': 'Label apa saja',
   'Separate labels with commas. A label added after the item was opened does not count.':
@@ -6487,8 +6473,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Set up the trigger, address and secret on a computer, where you can copy them into the sender.':
     'Atur pemicu, alamat, dan secret di komputer, tempat kamu bisa menyalinnya ke pengirim.',
   'Set up on GitHub for {0}': 'Sudah diatur di GitHub untuk {0}',
-  'Add the address and secret to the repository’s webhooks on GitHub, or add a GitHub repository to this project.':
-    'Tambahkan alamat dan secret ke webhook repositori di GitHub, atau tambahkan repositori GitHub ke proyek ini.',
+  'Add the address and secret to the repository’s webhooks on GitHub, or choose a repository on GitHub.':
+    'Tambahkan alamat dan rahasia ke webhook repositori di GitHub, atau pilih repositori di GitHub.',
   'Ramu can create the webhook on GitHub for you.': 'Ramu bisa membuatkan webhook di GitHub untukmu.',
   'Create again': 'Buat ulang',
   'Create on {0}': 'Buat di {0}',
@@ -6496,8 +6482,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Declined by the host: {0}': 'Ditolak oleh host: {0}',
   'Forget…': 'Lupakan…',
   'Hosts you use': 'Host yang kamu pakai',
-  'Its projects, agents and terminals stay on that host. This computer opens and controls them.':
-    'Proyek, agent, dan terminalnya tetap di host itu. Komputer ini membuka dan mengendalikannya.',
+  'Its repositories, agents and terminals stay on that host. This computer opens and controls them.':
+    'Repositori, agent, dan terminalnya tetap di host itu. Komputer ini membuka dan mengendalikannya.',
   'Link, address or SSH': 'Tautan, alamat, atau SSH',
   'Link, address or SSH host': 'Tautan, alamat, atau host SSH',
   'Local network or VPN': 'Jaringan lokal atau VPN',
@@ -6569,7 +6555,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} threads': '{0} thread',
   'Used by {0} threads. Delete them to remove it.': 'Dipakai {0} thread. Hapus thread itu untuk menghapusnya.',
   'Delete its thread and remove the worktree…': 'Hapus thread-nya dan worktree ini…',
-  'This project has no worktrees.': 'Proyek ini tidak punya worktree.',
+  'This repository has no worktrees.': 'Repositori ini tidak punya worktree.',
   'This isolated workspace is used by threads. Delete those threads to remove it.':
     'Workspace terisolasi ini dipakai thread. Hapus thread itu untuk menghapusnya.',
   'Add a folder on {0}…': 'Tambah folder di {0}…',
@@ -6585,8 +6571,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search worktrees…': 'Cari worktree…',
   'No matching worktrees': 'Tidak ada worktree yang cocok',
   'Worktrees · {0}': 'Worktree · {0}',
-  'No projects yet': 'Belum ada proyek',
-  'Add project on {0}…': 'Tambah proyek di {0}…',
+  'No repositories yet': 'Belum ada repositori',
+  'Add repository on {0}…': 'Tambah repositori di {0}…',
   '{0} connected · {1} hosts': '{0} tersambung · {1} host',
   'Turn off to pause this connection without forgetting it.': 'Matikan untuk menjeda koneksi ini tanpa melupakannya.',
   'Copy table': 'Salin tabel',
@@ -6637,8 +6623,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'v{version} · replaced by v{latest}': 'v{version} · diganti oleh v{latest}',
   'A new thread starts with this artifact attached. It works with its usual access and approvals.':
     'Thread baru dimulai dengan artefak ini terlampir. Thread itu bekerja dengan akses dan persetujuan seperti biasa.',
-  'A project can have a backend, more files, sign-in and its own domain.':
-    'Proyek bisa punya backend, lebih banyak file, login, dan domain sendiri.',
+  'A repository can have a backend, more files, sign-in and its own domain.':
+    'Repositori bisa punya backend, lebih banyak file, login, dan domain sendiri.',
   'Ask about this artifact': 'Tanya tentang artefak ini',
   'Ask this artifact': 'Tanya artefak ini',
   'Ask this artifact, such as “how much on food in March?”':
@@ -6666,9 +6652,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep them': 'Biarkan',
   'Keeps records on this host: {list}': 'Menyimpan catatan di host ini: {list}',
   'Link that can add records': 'Tautan yang bisa menambah catatan',
-  'Make it a project': 'Jadikan proyek',
-  'Make it a project?': 'Jadikan proyek?',
-  'Make it a project…': 'Jadikan proyek…',
+  'Make it a repository': 'Jadikan repositori',
+  'Make it a repository?': 'Jadikan repositori?',
+  'Make it a repository…': 'Jadikan repositori…',
   'No answer.': 'Tidak ada jawaban.',
   'Artifact actions': 'Aksi artefak',
   'Artifact settings': 'Pengaturan artefak',
@@ -6677,13 +6663,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tunjuk sesuatu di artefak dan katakan apa yang perlu diubah',
   'Publish to the web': 'Terbitkan ke web',
   'Publish to the web…': 'Terbitkan ke web…',
-  'Ramu writes the artifact’s sources and records to a new folder, adds it to your projects and starts a thread there to turn it into an app.':
-    'Ramu menulis sumber dan catatan artefak ke folder baru, menambahkannya ke proyekmu, dan memulai thread di sana untuk menjadikannya aplikasi.',
-  'Ramu writes the artifact’s sources and records to this folder in the project. A folder that already holds files is kept, and a numbered one is used instead.':
-    'Ramu menulis sumber dan catatan artefak ke folder ini di dalam proyek. Folder yang sudah berisi file dibiarkan, dan folder bernomor dipakai sebagai gantinya.',
-  'Start a thread there to build it into the project': 'Mulai thread di sana untuk membangunnya ke dalam proyek',
-  'Folder in the project': 'Folder di dalam proyek',
-  'Into a project': 'Ke proyek',
+  'Ramu writes the artifact’s sources and records to a new folder, adds it to your repositories and starts a thread there to turn it into an app.':
+    'Ramu menulis sumber dan catatan artefak ke folder baru, menambahkannya ke repositorimu, dan memulai thread di sana untuk menjadikannya aplikasi.',
+  'Ramu writes the artifact’s sources and records to this folder in the repository. A folder that already holds files is kept, and a numbered one is used instead.':
+    'Ramu menulis sumber dan catatan artefak ke folder ini di dalam repositori. Folder yang sudah berisi file dibiarkan, dan folder bernomor dipakai sebagai gantinya.',
+  'Start a thread there to build it into the repository': 'Mulai thread di sana untuk membangunnya ke dalam repositori',
+  'Folder in the repository': 'Folder di dalam repositori',
+  'Into a repository': 'Ke repositori',
   'Where it goes': 'Tempatnya',
   'Exported to {0}': 'Diekspor ke {0}',
   Export: 'Ekspor',
@@ -6713,10 +6699,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'of {0} cores': 'dari {0} core',
   '{0} CPU': 'CPU {0}',
   'Left running': 'Masih berjalan',
-  'Project terminal': 'Terminal proyek',
+  'Repository terminal': 'Terminal repositori',
   'Untitled thread': 'Thread tanpa judul',
   'Running in threads': 'Berjalan di thread',
-  'Clone as project': 'Clone sebagai proyek',
   'Offline · reconnect to act on it': 'Offline · sambungkan ulang untuk menindaklanjutinya',
   '{0} is offline': '{0} sedang offline',
   'Offline hosts': 'Host offline',
@@ -6756,13 +6741,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Clone {0}': 'Clone {0}',
   'Clones into {0}': 'Di-clone ke {0}',
   'Loading folders…': 'Memuat folder…',
-  'Already cloned here. Add it as a project.': 'Sudah di-clone di sini. Tambahkan sebagai proyek.',
+  'Already cloned here. Add it.': 'Sudah diklon di sini. Tambahkan.',
   'Choose the folder to clone it into.': 'Pilih folder tujuan clone.',
   'In the usual folder': 'Di folder biasanya',
-  'Change where the project goes': 'Ubah tempat proyek',
+  'Change where the repository goes': 'Ubah tempat repositori',
   'Change…': 'Ubah…',
   'Read-only link': 'Tautan hanya baca',
-  'Reads one project folder: {path}': 'Membaca satu folder proyek: {path}',
+  'Reads one repository folder: {path}': 'Membaca satu folder repositori: {path}',
   Records: 'Catatan',
   Renew: 'Perpanjang',
   'Requests a day': 'Permintaan per hari',
@@ -6779,8 +6764,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The artifact never sees your keys or other artifacts. Change this later in Artifact settings.':
     'Artefak tidak pernah melihat kunci atau artefak lainmu. Ubah nanti di Pengaturan artefak.',
   'This artifact hit an error: {message}': 'Artefak ini error: {message}',
-  'This artifact keeps records or uses a model on this host, so it cannot go on the web as is. A project can have its own database and server.':
-    'Artefak ini menyimpan catatan atau memakai model di host ini, jadi tidak bisa diterbitkan ke web apa adanya. Proyek bisa punya database dan server sendiri.',
+  'This artifact keeps records or uses a model on this host, so it cannot go on the web as is. A repository can have its own database and server.':
+    'Artefak ini menyimpan catatan atau memakai model di host ini, jadi tidak bisa diterbitkan ke web apa adanya. Repositori bisa punya database dan server sendiri.',
   'This artifact uses nothing beyond its own frame.': 'Artefak ini tidak memakai apa pun di luar bingkainya sendiri.',
   'Today: {ai} model requests, {notify} notifications': 'Hari ini: {ai} permintaan model, {notify} notifikasi',
   Undone: 'Dibatalkan',
@@ -6859,10 +6844,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu hit a problem': 'Ramu mengalami masalah',
   'Your drafts and threads are safe. Try again, and if it keeps happening, copy the details for a bug report.':
     'Draf dan thread kamu aman. Coba lagi, dan kalau masih terjadi, salin detailnya untuk laporan bug.',
-  'Something new that needs no project yet': 'Sesuatu yang baru dan belum perlu proyek',
+  'Something new that needs no repository yet': 'Sesuatu yang baru dan belum perlu repositori',
   'Open a folder…': 'Buka folder…',
   'This looks like something new. Choose where to start.': 'Sepertinya ini hal baru. Pilih tempat mulai.',
-  'Suggested · something new that needs no project yet': 'Disarankan · sesuatu yang baru dan belum perlu proyek',
+  'Suggested · something new that needs no repository yet': 'Disarankan · sesuatu yang baru dan belum perlu repositori',
   Standalone: 'Mandiri',
   Artifacts: 'Artefak',
   Artifact: 'Artefak',
@@ -6946,7 +6931,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Scope: the team your projects are in, not Full Account': 'Cakupan: tim tempat proyekmu berada, bukan Full Account',
   'Netlify tokens reach every team you belong to, so choose an expiry':
     'Token Netlify menjangkau semua tim yang kamu ikuti, jadi pilih masa berlaku',
-  '{0} is recommended for this project’s stack.': '{0} disarankan untuk stack proyek ini.',
+  '{0} is recommended for this repository’s stack.': '{0} disarankan untuk stack repositori ini.',
   'Not connected. Deploys and Publish to the web need an account.':
     'Belum terhubung. Deploy dan Terbitkan ke web butuh akun.',
   'signed in through its CLI': 'masuk lewat CLI-nya',
@@ -6969,16 +6954,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Link repository': 'Tautkan repositori',
   'Deploy now': 'Deploy sekarang',
   'Deploy to production': 'Deploy ke produksi',
-  '{0} is recommended for this project’s stack. Ramu links it to the repository, so every pull request gets a preview and the default branch deploys to production.':
-    '{0} disarankan untuk stack proyek ini. Ramu menautkannya ke repositori, jadi setiap pull request dapat pratinjau dan branch default di-deploy ke produksi.',
+  '{0} is recommended for this repository’s stack. Ramu links it, so every pull request gets a preview and the default branch deploys to production.':
+    '{0} disarankan untuk stack repositori ini. Ramu menautkannya ke repositori, jadi setiap pull request dapat pratinjau dan branch default di-deploy ke produksi.',
   'Ramu links the platform to the repository, so every pull request gets a preview and the default branch deploys to production.':
     'Ramu menautkan platform ke repositori, jadi setiap pull request dapat pratinjau dan branch default di-deploy ke produksi.',
   Platform: 'Platform',
   'Connected as {0}': 'Terhubung sebagai {0}',
   'Or link Vercel or Netlify, which watch the repository: every pull request gets a preview and the default branch deploys to production.':
     'Atau tautkan Vercel atau Netlify, yang memantau repositori: setiap pull request mendapat preview dan branch default di-deploy ke produksi.',
-  'Connect a repository to this project and publish it to GitHub first.':
-    'Hubungkan repositori ke proyek ini dan terbitkan ke GitHub dulu.',
+  'Publish this repository to GitHub first.':
+    'Terbitkan dulu repositori ini ke GitHub.',
   'This builds {0} and replaces what visitors see at {1}.':
     'Ini mem-build {0} dan mengganti yang dilihat pengunjung di {1}.',
   'Latest deployments': 'Deployment terbaru',
@@ -7010,8 +6995,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} already has {1}.': '{0} sudah punya {1}.',
   'Adds {0} in a pull request. On every pull request and push to {1} it installs with {2}, then runs {3}.':
     'Menambahkan {0} lewat pull request. Pada setiap pull request dan push ke {1}, CI memasang dependensi dengan {2}, lalu menjalankan {3}.',
-  'Adds {0} in a pull request. On every pull request and push to {1} it installs with {2}; the project has no lint, test or build script yet.':
-    'Menambahkan {0} lewat pull request. Pada setiap pull request dan push ke {1}, CI memasang dependensi dengan {2}; proyek ini belum punya skrip lint, test, atau build.',
+  'Adds {0} in a pull request. On every pull request and push to {1} it installs with {2}; the repository has no lint, test or build script yet.':
+    'Menambahkan {0} lewat pull request. Pada setiap pull request dan push ke {1}, CI memasang dependensi dengan {2}; repositori ini belum punya skrip lint, test, atau build.',
   test: 'test',
   build: 'build',
   'Review drafted': 'Review sudah didraf',
@@ -7048,8 +7033,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu creates these records in {0} DNS, which changes where {1} points.':
     'Ramu membuat record ini di DNS {0}, yang mengubah tujuan {1}.',
   'Create records': 'Buat record',
-  'DNS changes can take up to a day to spread. Ramu checks every minute and tells the project’s thread when it is live.':
-    'Perubahan DNS bisa butuh hingga sehari untuk menyebar. Ramu memeriksa setiap menit dan memberi tahu thread proyek saat domain aktif.',
+  'DNS changes can take up to a day to spread. Ramu checks every minute and tells the repository’s thread when it is live.':
+    'Perubahan DNS bisa butuh hingga sehari untuk menyebar. Ramu memeriksa setiap menit dan memberi tahu thread repositori saat domain aktif.',
   'Domain name': 'Nama domain',
   'Add domain': 'Tambah domain',
   'Checked domains': 'Memeriksa domain',
@@ -7060,7 +7045,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Creating DNS records': 'Membuat record DNS',
   'Create a personal API key. Neon keys reach your whole account and do not expire, so revoke it on Neon when Ramu no longer needs it':
     'Buat API key pribadi. Key Neon menjangkau seluruh akunmu dan tidak kedaluwarsa, jadi cabut di Neon saat Ramu tidak membutuhkannya lagi',
-  'Not connected. Databases for your projects need an account.': 'Belum terhubung. Database untuk proyekmu butuh akun.',
+  'Not connected. Databases for your repositories need an account.': 'Belum terhubung. Database untuk repositorimu butuh akun.',
   Database: 'Database',
   'Production has its own database. Previews, this host and CI use a separate preview copy (a Neon branch), so they never change production data. Sync below sets {0}.':
     'Produksi punya database sendiri. Preview, host ini, dan CI memakai salinan preview terpisah (branch Neon), sehingga tidak pernah mengubah data produksi. Sinkronisasi di bawah mengatur {0}.',
@@ -7112,8 +7097,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'iOS and Android': 'iOS dan Android',
   iOS: 'iOS',
   Android: 'Android',
-  'This builds the default branch on EAS and uploads it for testers. Nothing is submitted for review. The project’s latest thread hears how each build and upload went.':
-    'Ini mem-build branch default di EAS dan mengunggahnya untuk penguji. Tidak ada yang diajukan untuk review. Thread terbaru proyek diberi tahu hasil tiap build dan unggahan.',
+  'This builds the default branch on EAS and uploads it for testers. Nothing is submitted for review. The repository’s latest thread hears how each build and upload went.':
+    'Ini mem-build branch default di EAS dan mengunggahnya untuk penguji. Tidak ada yang diajukan untuk review. Thread terbaru repositori diberi tahu hasil tiap build dan unggahan.',
   'Release now': 'Rilis sekarang',
   Release: 'Rilis',
   'Latest store builds': 'Build toko terbaru',
@@ -7196,16 +7181,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Edit as formatted text': 'Sunting sebagai teks berformat',
   'Block {number}': 'Blok {number}',
   'Read it by running expo config': 'Baca dengan menjalankan expo config',
-  'Runs the project’s own app.config code on this computer to read the configuration it computes':
-    'Menjalankan kode app.config proyek di komputer ini untuk membaca konfigurasi yang dihitungnya',
+  'Runs the repository’s own app.config code on this computer to read the configuration it computes':
+    'Menjalankan kode app.config repositori di komputer ini untuk membaca konfigurasi yang dihitungnya',
   'Create a fine-grained token on GitHub': 'Buat token fine-grained di GitHub',
   'Cloudflare token with DNS edit, used once': 'Token Cloudflare dengan DNS edit, dipakai sekali',
   'DNS at Cloudflare? Create them there…': 'DNS di Cloudflare? Buat di sana…',
-  'Next: push {0}, or merge a pull request into it, and the platform builds the first deployment. The project’s latest thread hears how it went.':
-    'Berikutnya: push {0}, atau gabungkan pull request ke sana, dan platform membangun deployment pertama. Thread terbaru proyek diberi tahu hasilnya.',
+  'Next: push {0}, or merge a pull request into it, and the platform builds the first deployment. The repository’s latest thread hears how it went.':
+    'Berikutnya: push {0}, atau gabungkan pull request ke sana, dan platform membangun deployment pertama. Thread terbaru repositori diberi tahu hasilnya.',
   'The first deployment is building…': 'Deployment pertama sedang dibangun…',
-  'The first deployment failed. Logs shows why; the project’s latest thread was told.':
-    'Deployment pertama gagal. Lihat sebabnya di Log; thread terbaru proyek sudah diberi tahu.',
+  'The first deployment failed. Logs shows why; the repository’s latest thread was told.':
+    'Deployment pertama gagal. Lihat sebabnya di Log; thread terbaru repositori sudah diberi tahu.',
   'Run the migrations before each production build goes live: the platform holds every finished build, Ramu runs the migrate command from ramu.json against production at that commit, and only then makes it live. A failed migration leaves the previous build live. This computer must be awake for production deploys.':
     'Jalankan migrasi sebelum setiap build produksi tayang: platform menahan setiap build yang selesai, Ramu menjalankan perintah migrate dari ramu.json terhadap produksi pada commit itu, lalu baru menayangkannya. Migrasi yang gagal membuat build sebelumnya tetap tayang. Komputer ini harus menyala untuk deploy produksi.',
   Subscription: 'Langganan',
@@ -7252,8 +7237,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No repositories with a hosting service': 'Belum ada repository dengan layanan hosting',
   'No pull requests match': 'Tidak ada pull request yang cocok',
   'No pull requests here': 'Tidak ada pull request di sini',
-  'Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.':
-    'Publikasikan project ke GitHub, GitLab, Bitbucket, atau Azure DevOps untuk melihat pull request-nya di sini.',
+  'Publish a repository to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.':
+    'Publikasikan repositori ke GitHub, GitLab, Bitbucket, atau Azure DevOps untuk melihat pull request-nya di sini.',
   'Try another tab or repository.': 'Coba tab atau repository lain.',
   'Choose a pull request': 'Pilih pull request',
   'It opens here with its checks, review threads and merge.':
@@ -7443,13 +7428,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   into: 'ke',
   'Mark it ready for review before merging': 'Tandai siap untuk review sebelum menggabungkan',
   'That did not go through': 'Itu tidak berhasil',
-  'Not in a project on this host': 'Tidak ada di proyek di host ini',
+  'Not in a repository on this host': 'Tidak ada di repositori di host ini',
   'Review threads could not be loaded': 'Thread review tidak bisa dimuat',
   '{0} is waiting for you': '{0} menunggumu',
   '{0} was interrupted': '{0} terhenti',
   '{0} stopped mid-work': '{0} berhenti di tengah pekerjaan',
   '{0} was stopped': '{0} dihentikan',
-  'From Ramu’s chat': 'Dari chat Ramu',
+  'From a project in Ramu': 'Dari proyek di Ramu',
   'Hide parts': 'Sembunyikan bagian',
   'Show parts': 'Tampilkan bagian',
   'A running thread may already do this: {0}': 'Thread yang sedang berjalan mungkin sudah mengerjakan ini: {0}',
@@ -7481,9 +7466,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier it failed': 'Sebelumnya gagal',
   'Earlier it asked: {0}': 'Sebelumnya bertanya: {0}',
   'Earlier it failed: {0}': 'Sebelumnya gagal: {0}',
-  'Follow in chat…': 'Ikuti di obrolan…',
-  'Follow in chat': 'Ikuti di obrolan',
-  'Send its reports to a chat or another thread': 'Kirim laporannya ke obrolan atau thread lain',
+  'Follow in project…': 'Ikuti di proyek…',
+  'Follow in project': 'Ikuti di proyek',
+  'Send its reports to a project or another thread': 'Kirim laporannya ke proyek atau thread lain',
   'Another thread…': 'Thread lain…',
   'Follow in another thread': 'Ikuti di thread lain',
   'Following…': 'Mengikuti…',
@@ -7511,8 +7496,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Model set step': 'Langkah set model',
   'Reasoning effort level': 'Level effort penalaran',
   'Deploys to {0} through its plugin.': 'Deploy ke {0} lewat konektor-nya.',
-  'Ask the project’s agent to deploy, and Ramu asks before each command that changes anything.':
-    'Minta agent proyek untuk men-deploy, dan Ramu bertanya sebelum setiap perintah yang mengubah sesuatu.',
+  'Ask the repository’s agent to deploy, and Ramu asks before each command that changes anything.':
+    'Minta agent repositori untuk men-deploy, dan Ramu bertanya sebelum setiap perintah yang mengubah sesuatu.',
   'Paste tokens on the machine running this host. Vercel, Netlify and Expo can also be signed in from here: their sign-in runs on the host and keeps the token there.':
     'Tempel token di mesin yang menjalankan host ini. Vercel, Netlify, dan Expo juga bisa login dari sini: proses loginnya berjalan di host dan tokennya tetap di sana.',
   'A Git address (GitHub, GitLab, or anywhere git can clone) or a folder on this computer.':
@@ -7536,7 +7521,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Belum ada konektor. Jelajahi indeks di bawah, atau pasang dari alamat Git atau folder.',
   'One install adds a service’s skills, MCP servers, credential and safe commands for every provider. Plugins in the Claude Code and Codex layout work here too.':
     'Sekali pasang menambahkan skill, server MCP, kredensial, dan perintah aman sebuah layanan untuk semua provider. Konektor dengan susunan Claude Code dan Codex juga bisa dipakai di sini.',
-  'One project': 'Satu proyek',
+  'One repository': 'Satu repositori',
   'Paste {label}. It stays in this computer’s credential store.':
     'Tempel {label}. Disimpan di penyimpanan kredensial komputer ini.',
   'Paste {label}. It stays in that computer’s credential store.':
@@ -7565,8 +7550,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update: {changes}': 'Pembaruan: {changes}',
   '{count} plugins': '{count} konektor',
   Accounts: 'Akun',
-  'Accounts that belong together, such as work and personal. Each project acts as one, picked from its folder or remote: its threads, commits, pull requests and deploys use that identity’s accounts.':
-    'Akun yang saling terkait, misalnya kerja dan pribadi. Setiap proyek bertindak sebagai salah satunya, dipilih dari folder atau remote-nya: thread, commit, pull request, dan deploy-nya memakai akun identitas itu.',
+  'Accounts that belong together, such as work and personal. Each repository acts as one, picked from its folder or remote: its threads, commits, pull requests and deploys use that identity’s accounts.':
+    'Akun yang saling terkait, misalnya kerja dan pribadi. Setiap repositori bertindak sebagai salah satunya, dipilih dari folder atau remote-nya: thread, commit, pull request, dan deploy-nya memakai akun identitas itu.',
   'Add a rule': 'Tambah aturan',
   'Add identity': 'Tambah identitas',
   'Add rule': 'Tambah aturan',
@@ -7593,20 +7578,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   Identity: 'Identitas',
   'Import settings': 'Impor pengaturan',
   'Make default': 'Jadikan bawaan',
-  'Move its projects to': 'Pindahkan proyeknya ke',
-  'No project uses it yet.': 'Belum ada proyek yang memakainya.',
+  'Move its repositories to': 'Pindahkan repositorinya ke',
+  'No repository uses it yet.': 'Belum ada repositori yang memakainya.',
   'Nothing would change.': 'Tidak ada yang berubah.',
   Personal: 'Pribadi',
   'Picked by a rule': 'Dipilih oleh aturan',
-  'Pin a project to another identity; it follows its rules otherwise.':
-    'Sematkan proyek ke identitas lain; jika tidak, proyek mengikuti aturannya.',
+  'Pin a repository to another identity; it follows its rules otherwise.':
+    'Sematkan repositori ke identitas lain; jika tidak, repositori mengikuti aturannya.',
   'Pinned to {name}': 'Disematkan ke {name}',
-  'Projects from {remote} use…': 'Proyek dari {remote} memakai…',
-  'Projects: {names}': 'Proyek: {names}',
-  'Rules pick this identity for a project from its folder or remote.':
-    'Aturan memilih identitas ini untuk proyek dari folder atau remote-nya.',
+  'Repositories from {remote} use…': 'Repositori dari {remote} memakai…',
+  'Repositories: {names}': 'Repositori: {names}',
+  'Rules pick this identity for a repository from its folder or remote.':
+    'Aturan memilih identitas ini untuk repositori dari folder atau remote-nya.',
   'Show only {name}': 'Tampilkan hanya {name}',
-  'Show projects': 'Tampilkan proyek',
+  'Show repositories': 'Tampilkan repositori',
   'Showing only {name}: {hidden} more hidden': 'Hanya menampilkan {name}: {hidden} lainnya disembunyikan',
   'Suggested by {project}': 'Disarankan oleh {project}',
   'That file is not a Ramu settings export.': 'File itu bukan ekspor pengaturan Ramu.',
@@ -7623,8 +7608,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You have more than one account of a kind. Add an identity for each, such as Work and Personal.':
     'Kamu punya lebih dari satu akun sejenis. Tambahkan identitas untuk masing-masing, misalnya Kerja dan Pribadi.',
   new: 'baru',
-  '{action} would use an account of {actual} ({actualEmail}), but this project is {expected} ({expectedEmail}).':
-    '{action} akan memakai akun {actual} ({actualEmail}), padahal proyek ini {expected} ({expectedEmail}).',
+  '{action} would use an account of {actual} ({actualEmail}), but this repository is {expected} ({expectedEmail}).':
+    '{action} akan memakai akun {actual} ({actualEmail}), padahal repositori ini {expected} ({expectedEmail}).',
   '{name}, picked by a rule': '{name}, dipilih oleh aturan',
   '{name}, the default identity': '{name}, identitas bawaan',
   Pushing: 'Push',
@@ -7644,7 +7629,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Name it and set its Git author; then put accounts in it.':
     'Beri nama dan atur penulis Git-nya; lalu masukkan akun ke dalamnya.',
   'Your name': 'Nama kamu',
-  'Use {name} for this project': 'Pakai {name} untuk proyek ini',
+  'Use {name} for this repository': 'Pakai {name} untuk repositori ini',
   'By identity': 'Per identitas',
   'Only {name}': 'Hanya {name}',
   'To use {name}, put its account in it under Settings → Identities.':
@@ -7774,8 +7759,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New threads start at this effort. The model bar changes it for one thread.':
     'Thread baru dimulai dengan effort ini. Bilah model mengubahnya untuk satu thread.',
   'Choose who you commit as': 'Pilih identitas untuk commit',
-  'Each project acts as an identity, picked from its folder or remote: its commits and accounts follow it.':
-    'Setiap proyek bertindak sebagai satu identitas, dipilih dari folder atau remote-nya: commit dan akunnya mengikuti identitas itu.',
+  'Each repository acts as an identity, picked from its folder or remote: its commits and accounts follow it.':
+    'Setiap repositori bertindak sebagai satu identitas, dipilih dari folder atau remote-nya: commit dan akunnya mengikuti identitas itu.',
   'Give each identity its own name.': 'Beri setiap identitas nama sendiri.',
   'Add the name your commits show.': 'Tambahkan nama yang tampil di commit kamu.',
   'Use an email address for the Git author.': 'Gunakan alamat email untuk penulis Git.',
@@ -7785,13 +7770,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Host ini sudah punya identitas. Ubah di Pengaturan › Identitas.',
   'Your Git config has no user yet. Fill these in, or leave them empty to skip identities.':
     'Konfigurasi Git kamu belum punya pengguna. Isi kolom ini, atau biarkan kosong untuk melewati identitas.',
-  'From your Git config. Projects no rule picks use it.':
-    'Dari konfigurasi Git kamu. Proyek yang tidak dipilih aturan mana pun memakainya.',
-  'Projects in this folder or from this remote commit as Work, with its own accounts.':
-    'Proyek di folder ini atau dari remote ini melakukan commit sebagai Kerja, dengan akunnya sendiri.',
+  'From your Git config. Repositories no rule picks use it.':
+    'Dari konfigurasi Git kamu. Repositori yang tidak dipilih aturan mana pun memakainya.',
+  'Repositories in this folder or from this remote commit as Work, with its own accounts.':
+    'Repositori di folder ini atau dari remote ini melakukan commit sebagai Kerja, dengan akunnya sendiri.',
   'Add a work identity': 'Tambah identitas kerja',
-  'Each project commits as the identity its folder or remote picks. Add more in Settings › Identities.':
-    'Setiap proyek melakukan commit sebagai identitas yang dipilih folder atau remote-nya. Tambah lagi di Pengaturan › Identitas.',
+  'Each repository commits as the identity its folder or remote picks. Add more in Settings › Identities.':
+    'Setiap repositori melakukan commit sebagai identitas yang dipilih folder atau remote-nya. Tambah lagi di Pengaturan › Identitas.',
   '{0} effort levels': '{0} tingkat effort',
   'No models yet. Sign in to an agent, then check again, or choose later in Settings › Models.':
     'Belum ada model. Masuk ke agen, lalu periksa lagi, atau pilih nanti di Pengaturan › Model.',
@@ -7800,8 +7785,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Setup steps': 'Langkah penyiapan',
   'Step {0} of {1}: {2}': 'Langkah {0} dari {1}: {2}',
   'Keep this step as it is and move on': 'Biarkan langkah ini apa adanya dan lanjutkan',
-  'Add rules after it is created, such as the folder or remote of its projects.':
-    'Tambahkan aturan setelah dibuat, seperti folder atau remote proyeknya.',
+  'Add rules after it is created, such as the folder or remote of its repositories.':
+    'Tambahkan aturan setelah dibuat, seperti folder atau remote repositorinya.',
   'Available · {count}': 'Tersedia · {count}',
   'Commit author': 'Penulis commit',
   'Commit email': 'Email commit',
@@ -7818,23 +7803,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No listed plugin matches “{query}”.': 'Tidak ada konektor terdaftar yang cocok dengan “{query}”.',
   'Nothing installed yet. Pick a plugin below; each one shows what it adds first.':
     'Belum ada yang terpasang. Pilih konektor di bawah; masing-masing menunjukkan apa yang ditambahkannya lebih dulu.',
-  'Projects in folders matching {0}': 'Proyek di folder yang cocok dengan {0}',
-  'Projects no rule picks use the default identity. Rules pick it from a folder or remote.':
-    'Proyek yang tidak dipilih aturan mana pun memakai identitas default. Aturan memilihnya dari folder atau remote.',
-  'Projects with a remote on {0}': 'Proyek dengan remote di {0}',
-  'Projects with a remote on {0} owned by {1}': 'Proyek dengan remote di {0} milik {1}',
+  'Repositories in folders matching {0}': 'Repositori di folder yang cocok dengan {0}',
+  'Repositories no rule picks use the default identity. Rules pick it from a folder or remote.':
+    'Repositori yang tidak dipilih aturan mana pun memakai identitas default. Aturan memilihnya dari folder atau remote.',
+  'Repositories with a remote on {0}': 'Repositori dengan remote di {0}',
+  'Repositories with a remote on {0} owned by {1}': 'Repositori dengan remote di {0} milik {1}',
   'Suggested:': 'Saran:',
   'The indexes list no plugins yet.': 'Indeks belum mendaftar konektor apa pun.',
   'Used by {names}': 'Dipakai oleh {names}',
   '{name} could not be read: {error}': '{name} tidak bisa dibaca: {error}',
   'Commits use your Git config as they do today. Add identities later in Settings.':
     'Commit memakai konfigurasi Git kamu seperti sekarang. Tambahkan identitas nanti di Pengaturan.',
-  'One identity for every project, with the author you choose.':
-    'Satu identitas untuk semua proyek, dengan penulis yang kamu pilih.',
+  'One identity for every repository, with the author you choose.':
+    'Satu identitas untuk semua repositori, dengan penulis yang kamu pilih.',
   'Personal and Work': 'Pribadi dan Kerja',
   'Personal only': 'Hanya Pribadi',
-  'Work projects, picked by folder or remote, commit with your work email and accounts.':
-    'Proyek kerja, dipilih menurut folder atau remote, melakukan commit dengan email dan akun kerja kamu.',
+  'Work repositories, picked by folder or remote, commit with your work email and accounts.':
+    'Repositori kerja, dipilih menurut folder atau remote, melakukan commit dengan email dan akun kerja kamu.',
   'Your Git config has no user yet. Fill in the name and email your commits should show.':
     'Konfigurasi Git kamu belum punya pengguna. Isi nama dan email yang harus tampil di commit kamu.',
   'Always this host’s own Chromium, so tabs and sign-ins are the same from the desktop, a phone or a remote thread.':
@@ -7852,15 +7837,15 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Berjalan sendiri saat tab dibuka; diunduh sekali saat pertama dipakai. Login situs tetap di host ini.',
   'The provider was signed out. Sign in under Settings › Providers, then retry.':
     'Penyedia keluar dari akun. Masuk di Pengaturan › Penyedia, lalu coba lagi.',
-  'Clone {0} as a project': 'Clone {0} sebagai proyek',
-  'Clone it into a folder on the host and add it as a project': 'Clone ke folder di host dan tambahkan sebagai proyek',
-  '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.':
-    '{0} tidak ada di proyek mana pun di host ini. Tinjau, beri komentar, dan gabungkan di sini; clone sebagai proyek, atau gunakan klona yang sudah ada, untuk mengerjakannya di thread atau meminta agen meninjaunya.',
+  'Clone {0} to this host': 'Klon {0} ke host ini',
+  'Clone it into a folder on the host and add it to Ramu': 'Klon ke folder di host dan tambahkan ke Ramu',
+  '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.':
+    '{0} tidak ada di host ini. Tinjau, komentari, dan gabungkan di sini; klon, atau pakai klon yang sudah ada, untuk mengerjakannya di thread atau meminta agent meninjaunya.',
   'Add a {0} account': 'Tambah akun {0}',
   'Identity for {0}': 'Identitas untuk {0}',
   'New {0} login for': 'Login {0} baru untuk',
-  'Projects of this identity use it; every other project keeps using {0}.':
-    'Proyek dengan identitas ini memakainya; proyek lain tetap memakai {0}.',
+  'Repositories of this identity use it; every other repository keeps using {0}.':
+    'Repositori dengan identitas ini memakainya; repositori lain tetap memakai {0}.',
   'Which identity uses it': 'Identitas yang memakainya',
   'Browser and computer': 'Browser dan komputer',
   'Suggested change': 'Perubahan yang disarankan',
@@ -7877,7 +7862,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'iOS Simulator': 'Simulator iOS',
   'A private address: {host} reaches it on your network.': 'Alamat privat: {host} menjangkaunya di jaringan kamu.',
   'Agents that can use it': 'Agen yang dapat memakainya',
-  'Chosen projects': 'Proyek terpilih',
+  'Chosen repositories': 'Repositori terpilih',
   'Its name resolves to a private address on this host’s network':
     'Namanya mengarah ke alamat privat di jaringan host ini',
   'Name it': 'Beri nama',
@@ -8193,7 +8178,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ramu menyusun pesannya dengan AI, meng-commit semua perubahan, lalu push ke origin.',
   'Commit & push': 'Commit & push',
   'Could not undo': 'Tidak bisa membatalkan',
-  'No project folder': 'Tanpa folder proyek',
+  'No folder of its own': 'Tanpa folder sendiri',
   'A light tap when you switch tabs, pick an option or copy text.':
     'Getaran ringan saat kamu pindah tab, memilih opsi, atau menyalin teks.',
   'Track ongoing work on your Lock Screen and Dynamic Island.':
@@ -8358,9 +8343,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Pushed: {0}': 'Di-push: {0}',
   'Pushed {0}': '{0} di-push',
   'Show earlier turns': 'Tampilkan giliran sebelumnya',
-  'Project {0}': 'Proyek {0}',
-  'Project {0}, branch {1}': 'Proyek {0}, branch {1}',
-  'Project {0}, shared checkout': 'Proyek {0}, checkout bersama',
+  'Repository {0}': 'Repositori {0}',
+  'Repository {0}, branch {1}': 'Repositori {0}, branch {1}',
+  'Repository {0}, shared checkout': 'Repositori {0}, checkout bersama',
   'the host': 'host',
   'Stop this agent?': 'Hentikan agent ini?',
   'The main thread keeps going.': 'Thread utama tetap berjalan.',
@@ -8474,7 +8459,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Long press to add it to the key rail.': 'Tekan lama untuk menambahkannya ke rel tombol.',
   'Workspace · {0} repos': 'Workspace · {0} repo',
   'Current checkout': 'Checkout saat ini',
-  'Thread without a project': 'Thread tanpa proyek',
+  'Thread without a repository': 'Thread tanpa repositori',
   'Hold, then drag to move the cursor, or lift to select text. Drag farther to repeat faster. Pinch to change the text size.':
     'Tahan, lalu seret untuk memindahkan kursor, atau angkat untuk memilih teks. Seret lebih jauh untuk mengulang lebih cepat. Cubit untuk mengubah ukuran teks.',
   'Start of selection': 'Awal pilihan',
@@ -8541,11 +8526,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   Restored: 'Dipulihkan',
   'Work directly in the folders on disk.': 'Bekerja langsung di folder pada disk.',
   'A new branch and worktree per repository.': 'Branch dan worktree baru untuk tiap repositori.',
-  'Back to projects': 'Kembali ke proyek',
+  'Back to repositories': 'Kembali ke repositori',
   'What should the agent do? Sends when {0} is back': 'Agent perlu mengerjakan apa? Terkirim saat {0} online lagi',
   'What should the agent do? Sends when the host is back':
     'Agent perlu mengerjakan apa? Terkirim saat host online lagi',
-  'Choose a project first.': 'Pilih proyek dulu.',
+  'Choose a repository first.': 'Pilih repositori dulu.',
   'Worktree unavailable': 'Worktree tidak tersedia',
   'That host is no longer online.': 'Host itu sudah tidak online.',
   'Open Ramu on the execution host to use its integrated browser.':
@@ -8582,8 +8567,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tinjau masing-masing untuk memasangnya di sini. Kunci dan login ditambahkan di host ini.',
   'Runs in {0}': 'Berjalan di {0}',
   'Sent to {0} for review there.': 'Dikirim ke {0} untuk ditinjau di sana.',
-  'Stays on this host: its project here has no Git remote, or it is for several projects.':
-    'Tetap di host ini: proyeknya di sini tidak punya remote Git, atau dipakai beberapa proyek.',
+  'Stays on this host: its repository here has no Git remote, or it is for several repositories.':
+    'Tetap di host ini: repositorinya di sini tidak punya remote Git, atau dipakai beberapa repositori.',
   'Stays on this host: it runs from a folder here. Publish it to Git to use it on other hosts.':
     'Tetap di host ini: berjalan dari folder di sini. Terbitkan ke Git untuk memakainya di host lain.',
   'Turned on with the same tools as there: {0}': 'Dinyalakan dengan alat yang sama seperti di sana: {0}',
@@ -8634,7 +8619,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tinjau file sebelum memasang. Skripnya ikut terpasang; Ramu tidak pernah menjalankannya sendiri.',
   'Safety check': 'Pemeriksaan keamanan',
   'Too long to read in full; not checked: {0}': 'Terlalu panjang untuk dibaca seluruhnya; tidak diperiksa: {0}',
-  'Used in {0} projects. Change them with Edit.': 'Dipakai di {0} proyek. Ubah lewat Edit.',
+  'Used in {0} repositories. Change them with Edit.': 'Dipakai di {0} repositori. Ubah lewat Edit.',
   'Used where the {0} connector is.': 'Dipakai di tempat konektor {0} dipakai.',
   'What it found': 'Yang ditemukan',
   'Who uses it': 'Siapa yang memakainya',
@@ -8780,9 +8765,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Suggest next message': 'Sarankan pesan berikutnya',
   'After a turn, show a likely next message in the empty message box: Enter sends it, Tab edits it. Each one is a small extra request on your plan, made only for a thread you have open.':
     'Setelah satu giliran, tampilkan pesan berikutnya yang mungkin di kotak pesan yang kosong: Enter mengirimnya, Tab menyuntingnya. Tiap saran adalah satu permintaan kecil tambahan pada paketmu, dan hanya dibuat untuk thread yang sedang kamu buka.',
-  'Create project': 'Buat proyek',
-  'Your next project goes in the same place unless you change it.':
-    'Proyek berikutnya ditaruh di tempat yang sama kecuali kamu mengubahnya.',
+  'Create repository': 'Buat repositori',
+  'Your next repository goes in the same place unless you change it.':
+    'Repositori berikutnya ditaruh di tempat yang sama kecuali kamu mengubahnya.',
   'Choose your {0} model': 'Pilih model {0}',
   'Choose how hard {0} thinks': 'Pilih seberapa keras {0} berpikir',
   'Kept with your models, so any thread can switch to it. Change it later in Settings.':
@@ -8921,7 +8906,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'queued until {0}': 'antre sampai {0}',
   'Use an existing clone': 'Gunakan klona yang sudah ada',
   'Use existing clone in {0}': 'Gunakan klona yang ada di {0}',
-  '{0} · in project {1}': '{0} · di proyek {1}',
+  '{0} · in {1}': '{0} · di {1}',
   'Another clone': 'Klona lain',
   'Already cloned?': 'Sudah diklona?',
   'Choose its folder…': 'Pilih foldernya…',
@@ -8934,10 +8919,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review {0} with an agent?': 'Tinjau {0} dengan agen?',
   'Add and review': 'Tambahkan dan tinjau',
   'Clone and review': 'Klona dan tinjau',
-  'Uses the clone in {0}, in project {1}.': 'Menggunakan klona di {0}, di proyek {1}.',
-  'Adds the clone in {0} as a project.': 'Menambahkan klona di {0} sebagai proyek.',
-  'Clones it into {0}, in a folder named {1}, and adds it as a project.':
-    'Mengklonanya ke {0}, di folder bernama {1}, lalu menambahkannya sebagai proyek.',
+  'Uses the clone in {0}, in {1}.': 'Memakai klon di {0}, di {1}.',
+  'Adds the clone in {0}.': 'Menambahkan klon di {0}.',
+  'Clones it into {0}, in a folder named {1}, and adds it.':
+    'Mengklonnya ke {0}, di folder bernama {1}, lalu menambahkannya.',
   'The agent reviews it in its own worktree with Allow edits, so it asks before running commands where the provider supports it. Nothing is posted until you send the review.':
     'Agen meninjaunya di worktree sendiri dengan Izinkan edit, jadi ia bertanya sebelum menjalankan perintah jika penyedianya mendukung. Tidak ada yang diposting sampai kamu mengirim tinjauannya.',
   'Image. Scroll or drag to move, pinch or hold Command or Control and scroll to zoom, 0 to fit, 1 for actual size.':
@@ -9023,8 +9008,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Type a path': 'Ketik lokasi',
   'Folder path on the host, like ~/code or /Volumes/Drive':
     'Lokasi folder di host, misalnya ~/code atau /Volumes/Drive',
-  'This is a system folder. Open a folder inside it to add as a project.':
-    'Ini folder sistem. Buka folder di dalamnya untuk ditambahkan sebagai proyek.',
+  'This is a system folder. Open a folder inside it to add.':
+    'Ini folder sistem. Buka folder di dalamnya untuk ditambahkan.',
   'Copy command and output': 'Salin perintah dan output-nya',
   'Copy from terminal': 'Salin dari terminal',
   'Select text': 'Pilih teks',
@@ -9055,13 +9040,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tampilkan kartu di thread saat agen atau link yang kamu bagikan menunjuk ke alat yang belum aktif. Menyalakannya tetap keputusanmu.',
   'This thread links to {0}.': 'Thread ini menautkan ke {0}.',
   'Suggested tool': 'Alat yang disarankan',
-  'Hidden for this project': 'Disembunyikan untuk proyek ini',
+  'Hidden for this repository': 'Disembunyikan untuk repositori ini',
   'Sign in to {0} to finish turning it on.': 'Masuk ke {0} untuk selesai menyalakannya.',
   'Turn it on from Ramu on the desktop.': 'Nyalakan dari Ramu di desktop.',
   'Turn it on in Settings → Connectors and skills on the computer running Ramu.':
     'Nyalakan di Pengaturan → Konektor dan skill pada komputer yang menjalankan Ramu.',
   'Turn on everywhere': 'Nyalakan di mana saja',
-  'Turn on for this project': 'Nyalakan untuk proyek ini',
+  'Turn on for this repository': 'Nyalakan untuk repositori ini',
   'Sign in to an agent first, then turn this on again.': 'Masuk ke agen dulu, lalu nyalakan ini lagi.',
   'Ramu no longer lists this server.': 'Ramu tidak lagi menampilkan server ini.',
   'That MCP server is no longer here.': 'Server MCP itu sudah tidak ada di sini.',
@@ -9228,7 +9213,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The agent is currently using this browser tab. Closing it may interrupt what it is doing.':
     'Agen sedang memakai tab browser ini. Menutupnya dapat mengganggu pekerjaan yang sedang berjalan.',
   'Saves on {0}': 'Disimpan di {0}',
-  '{0} has no project named {1}. Add it there first.': '{0} tidak punya proyek bernama {1}. Tambahkan dulu di sana.',
+  '{0} has no repository named {1}. Add it there first.': '{0} tidak punya repositori bernama {1}. Tambahkan dulu di sana.',
   'Copied “{0}” to {1}': '“{0}” disalin ke {1}',
   'Kept the same on every host': 'Dijaga sama di setiap host',
   'Every host': 'Setiap host',
@@ -9308,8 +9293,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'expires in {0} days': 'berakhir dalam {0} hari',
   'expires {0}': 'berakhir {0}',
   'Remove all…': 'Hapus semua…',
-  'Skills in each agent’s own folders and in your projects. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.':
-    'Skill di folder milik setiap agent dan di proyekmu. Membagikannya menyalinnya ke setiap provider dan akun yang belum punya; file aslinya tidak berubah.',
+  'Skills in each agent’s own folders and in your repositories. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.':
+    'Skill di folder milik setiap agent dan di repositorimu. Membagikannya menyalinnya ke setiap provider dan akun yang belum punya; file aslinya tidak berubah.',
   'In your agents’ folders': 'Di folder agent-mu',
   'None of your agents has skills of its own.': 'Belum ada agent-mu yang punya skill sendiri.',
   'Previous image': 'Gambar sebelumnya',
@@ -9430,8 +9415,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search folders, or type a path like ~/code': 'Cari folder, atau ketik path seperti ~/code',
   'Searching the host…': 'Mencari di host…',
   'No folders match': 'Tidak ada folder yang cocok',
-  'Rename, files, terminals and the rest of the project’s actions on this host':
-    'Ganti nama, file, terminal, dan tindakan proyek lainnya di host ini',
+  'Rename, files, terminals and the rest of the repository’s actions on this host':
+    'Ganti nama, file, terminal, dan tindakan repositori lainnya di host ini',
   'Upkeep model': 'Model perawatan',
   'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.':
     'Merapikan memori, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model kamu beserta login-nya.',
@@ -9475,7 +9460,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Tool reviews': 'Tinjauan alat',
   'Theme drafts': 'Draf tema',
   'Page AI': 'AI halaman',
-  'Project and model choices': 'Pilihan proyek dan model',
+  'Repository and model choices': 'Pilihan repositori dan model',
   Other: 'Lainnya',
   'Choose what agents may do in this thread without asking.':
     'Pilih apa yang boleh dilakukan agen di thread ini tanpa bertanya.',
@@ -9644,8 +9629,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All issues': 'Semua issue',
   'No issues': 'Tidak ada issue',
   'No closed issues': 'Tidak ada issue yang ditutup',
-  'Issues assigned to you, mentioning you or in your projects are listed here.':
-    'Issue yang ditugaskan kepadamu, menyebutmu, atau ada di proyekmu tampil di sini.',
+  'Issues assigned to you, mentioning you or in your repositories are listed here.':
+    'Issue yang ditugaskan kepadamu, menyebutmu, atau ada di repositorimu tampil di sini.',
   'Issues need a newer Ramu': 'Issue butuh Ramu yang lebih baru',
   'Update Ramu on the host to list its issues here.': 'Perbarui Ramu di host agar issue-nya tampil di sini.',
   'No issue tracker connected': 'Belum ada pelacak issue yang terhubung',
@@ -9718,7 +9703,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connected, but this host cannot watch it yet': 'Terhubung, tetapi host ini belum bisa memantaunya',
   'Connected, but this host cannot watch it yet. Nothing runs until it can.':
     'Terhubung, tetapi host ini belum bisa memantaunya. Tidak ada yang berjalan sampai bisa.',
-  "Each project's own": 'Milik tiap proyek',
+  "Each repository's own": 'Milik tiap repositori',
   Emoji: 'Emoji',
   'Every 30 minutes until I mark it done (24 hours at most)':
     'Setiap 30 menit sampai saya tandai selesai (paling lama 24 jam)',
@@ -9742,8 +9727,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   "Monthly limit (% of the plan's weekly limit)": 'Batas bulanan (% dari batas mingguan paket)',
   'Monthly limit (US$)': 'Batas bulanan (US$)',
   'New thread every run': 'Thread baru setiap kali jalan',
-  'No reminders. Say "remind me…" in a chat, or give a routine a message for you.':
-    'Tidak ada pengingat. Ucapkan "ingatkan saya…" di chat, atau beri rutinitas pesan untuk kamu.',
+  'No reminders. Say "remind me…" in a project, or give a routine a message for you.':
+    'Tidak ada pengingat. Ucapkan "ingatkan saya…" di proyek, atau beri rutinitas pesan untuk kamu.',
   'Read only': 'Hanya baca',
   'Custom timing': 'Waktu khusus',
   'Issue assigned to me': 'Issue yang ditugaskan ke saya',
@@ -9794,7 +9779,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Pushed, checks passed': 'Sudah di-push, cek lolos',
   'Finished, not pushed with passing checks': 'Selesai, belum di-push dengan cek yang lolos',
   'Sent to the running thread': 'Dikirim ke thread yang sedang berjalan',
-  'Requests across projects': 'Permintaan lintas proyek',
+  'Requests across repositories': 'Permintaan lintas repositori',
   'After {0}': 'Setelah {0}',
   'Start anyway': 'Tetap mulai',
   '{0} and {1} conflict in {2}: {3}': '{0} dan {1} bentrok di {2}: {3}',
@@ -9873,7 +9858,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Enter to send · Tab to edit': 'Enter untuk mengirim · Tab untuk menyunting',
   'Send suggested message': 'Kirim pesan yang disarankan',
   'Edit suggested message': 'Sunting pesan yang disarankan',
-  'Choose its project next': 'Pilih proyeknya berikutnya',
+  'Choose its repository next': 'Pilih repositorinya berikutnya',
   'Puts it in the message box to change before sending.': 'Memasukkannya ke kotak pesan untuk diubah sebelum dikirim.',
   // Archiving, finishing and reopening threads
   'Archive this topic; its threads keep running and the main chat gets a summary.':
@@ -9895,7 +9880,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reopening a thread': 'Membuka kembali thread',
   'Main chat': 'Chat utama',
   'New topic': 'Topik baru',
-  Chat: 'Obrolan',
+  Project: 'Proyek',
   'Rename topic': 'Ganti nama topik',
   'Start a topic on this': 'Mulai topik tentang ini',
   Topic: 'Topik',
@@ -10044,14 +10029,14 @@ export const indonesian: Readonly<Record<string, string>> = {
 
   'Move to a topic': 'Pindahkan ke topik',
   'All threads': 'Semua thread',
-  'Filter by project and host, see done and archived': 'Saring per proyek dan host, lihat yang selesai dan diarsipkan',
+  'Filter by repository and host, see done and archived': 'Saring per repositori dan host, lihat yang selesai dan diarsipkan',
   'All {0} in Threads': 'Semua {0} di Thread',
   Topics: 'Topik',
   'A topic is its own chat with Ramu, with its own threads, beside the main chat.':
     'Topik adalah obrolan tersendiri dengan Ramu, dengan thread-nya sendiri, di samping chat utama.',
   'Topic name': 'Nama topik',
   'Same as the main chat': 'Sama seperti chat utama',
-  'No projects on this host yet': 'Belum ada proyek di host ini',
+  'No repositories on this host yet': 'Belum ada repositori di host ini',
   'Show Customize': 'Tampilkan Kustomisasi',
   'Show skills': 'Tampilkan skill',
   'Services built into Ramu': 'Layanan bawaan Ramu',
@@ -10099,15 +10084,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That was already answered.': 'Itu sudah dijawab.',
   'Asked you to do something': 'Memintamu melakukan sesuatu',
   'Asking you to do something': 'Sedang memintamu melakukan sesuatu',
-  'Every project on every linked host: its folder, repositories and threads, and the actions of its menu.':
-    'Setiap proyek di setiap host yang tertaut: foldernya, repositorinya, thread-nya, dan aksi di menunya.',
-  'Each project is a folder on one host. Agents see its name, other names and description when they choose where to work. Removing a project never deletes its files.':
-    'Setiap proyek adalah folder di satu host. Agen melihat nama, nama lain, dan deskripsinya saat memilih tempat bekerja. Menghapus proyek tidak pernah menghapus file-nya.',
-  'Its projects as last seen, read only until it connects.':
-    'Proyeknya seperti terakhir terlihat, hanya bisa dibaca sampai host ini tersambung.',
-  'Loading projects…': 'Memuat proyek…',
-  'No projects seen on this host yet. They show here once it connects.':
-    'Belum ada proyek yang terlihat di host ini. Proyeknya muncul di sini setelah host tersambung.',
+  'Every repository on every linked host: its folder and threads, and the actions of its menu.':
+    'Setiap repositori di setiap host tertaut: folder dan threadnya, serta tindakan di menunya.',
+  'Each repository is a folder on one host. Agents see its name, other names and description when they choose where to work. Removing a repository never deletes its files.':
+    'Setiap repositori adalah folder di satu host. Agen melihat nama, nama lain, dan deskripsinya saat memilih tempat bekerja. Menghapus repositori tidak pernah menghapus file-nya.',
+  'Its repositories as last seen, read only until it connects.':
+    'Repositorinya seperti terakhir terlihat, hanya bisa dibaca sampai host ini tersambung.',
+  'Loading repositories…': 'Memuat repositori…',
+  'No repositories seen on this host yet. They show here once it connects.':
+    'Belum ada repositori yang terlihat di host ini. Repositorinya muncul di sini setelah host tersambung.',
   'Folder missing': 'Folder hilang',
   'No folder': 'Tanpa folder',
   '1 repository': '1 repositori',
@@ -10117,23 +10102,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Also called {0}': 'Disebut juga {0}',
   'Actions for {0}': 'Aksi untuk {0}',
   'Show its threads': 'Tampilkan thread-nya',
-  'Manage projects': 'Kelola proyek',
-  'Shared by every project': 'Berlaku untuk setiap proyek',
+  'Manage repositories': 'Kelola repositori',
+  'Shared by every repository': 'Berlaku untuk setiap repositori',
   'Checkout and branches': 'Checkout dan branch',
-  'New threads use the defaults in Git. A project’s ramu.json can set its own checkout, branch names and commit style, and its test and build commands.':
-    'Thread baru memakai default di Git. ramu.json milik proyek bisa menetapkan checkout, nama branch, gaya commit, serta perintah test dan build-nya sendiri.',
+  'New threads use the defaults in Git. A repository’s ramu.json can set its own checkout, branch names and commit style, and its test and build commands.':
+    'Thread baru memakai default di Git. ramu.json milik repositori bisa menetapkan checkout, nama branch, gaya commit, serta perintah test dan build-nya sendiri.',
   'Open Git': 'Buka Git',
-  'Project rules': 'Aturan proyek',
-  'Rules that apply to one project, and environment variables, are in Permissions.':
-    'Aturan yang berlaku untuk satu proyek, juga variabel lingkungan, ada di Izin.',
+  'Repository rules': 'Aturan repositori',
+  'Rules that apply to one repository, and environment variables, are in Permissions.':
+    'Aturan yang berlaku untuk satu repositori, juga variabel lingkungan, ada di Izin.',
   'Open rules': 'Buka aturan',
   'Ramu makes the folder with the stack’s starter files, a ramu.json and a first commit.':
     'Ramu membuat foldernya dengan file awal dari stack, ramu.json, dan commit pertama.',
   'Remove “{0}” from Ramu?': 'Hapus “{0}” dari Ramu?',
-  'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Its project rules are deleted too.':
-    'Thread-nya, termasuk yang diarsipkan, dihapus beserta transkrip agennya, dan agen serta perintah yang sedang berjalan dihentikan. Aturan proyeknya juga dihapus.',
-  'Its folder, worktrees and branches stay on the host. Adding the folder again brings the project back without its threads.':
-    'Folder, worktree, dan branch-nya tetap ada di host. Menambahkan foldernya lagi mengembalikan proyek ini tanpa thread-nya.',
+  'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Its repository rules are deleted too.':
+    'Thread-nya, termasuk yang diarsipkan, dihapus beserta transkrip agennya, dan agen serta perintah yang sedang berjalan dihentikan. Aturan repositorinya juga dihapus.',
+  'Its folder, worktrees and branches stay on the host. Adding the folder again brings the repository back without its threads.':
+    'Folder, worktree, dan branch-nya tetap ada di host. Menambahkan foldernya lagi mengembalikan repositori ini tanpa thread-nya.',
   'Another app may be using this port; you can choose another port in Reachable from.':
     'Mungkin ada aplikasi lain yang memakai port ini; kamu bisa memilih port lain di Lanjutan.',
   'Port {0} is used by {1} (process {2}). Quit it, or choose another port in Reachable from.':
@@ -10304,7 +10289,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Lookups: 'Pencarian',
   'Create and change routines': 'Membuat dan mengubah rutinitas',
   'Catalog skills': 'Skill dari katalog',
-  'New projects': 'Proyek baru',
+  'New repositories': 'Repositori baru',
   'Messages and comments to people': 'Pesan dan komentar untuk orang lain',
   'Public publishing': 'Publikasi publik',
   'Deleting remote or lasting data': 'Menghapus data jarak jauh atau permanen',
@@ -10312,8 +10297,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Hanya menampilkan pertanyaan kepada orang itu atau melacak tujuan thread itu sendiri.',
   'Threads the person owns, in the line for room, with Stop and Undo on the start card. Never more access than the thread that starts them.':
     'Thread milik orang itu, dalam antrean ruang, dengan Hentikan dan Undo di kartu mulai. Aksesnya tidak pernah melebihi thread yang memulainya.',
-  'The project’s own dev, test and build commands in the thread’s own checkout, in Auto and Full access. Any other command, and a production deploy, asks.':
-    'Perintah dev, tes, dan build milik proyek di checkout thread itu sendiri, dalam akses Otomatis dan Penuh. Perintah lain, dan deploy produksi, tetap bertanya.',
+  'The repository’s own dev, test and build commands in the thread’s own checkout, in Auto and Full access. Any other command, and a production deploy, asks.':
+    'Perintah dev, tes, dan build milik repositori di checkout thread itu sendiri, dalam akses Otomatis dan Penuh. Perintah lain, dan deploy produksi, tetap bertanya.',
   'A simulator or emulator only this thread uses.': 'Simulator atau emulator yang hanya dipakai thread ini.',
   'Ramu’s browser asks itself before sign-ins, downloads and sites the person has not allowed.':
     'Browser Ramu bertanya sendiri sebelum login, unduhan, dan situs yang belum diizinkan orang itu.',
@@ -10324,15 +10309,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space; anything with unsaved work asks you.':
     'Memindahkan file ke tempat sampah Ramu atau mencadangkannya; Undo memulihkannya. Mengosongkan ruang disk yang aman; apa pun yang berisi pekerjaan belum tersimpan akan menanyakan kamu dulu.',
   'Runs one of the person’s routines once, as it is.': 'Menjalankan salah satu rutinitas orang itu sekali, apa adanya.',
-  'Reads Ramu’s own records: projects, models, settings, skills, tools, pull requests, disk use and the problem log.':
-    'Membaca catatan Ramu sendiri: proyek, model, pengaturan, skill, alat, pull request, pemakaian disk, dan log masalah.',
+  'Reads Ramu’s own records: repositories, models, settings, skills, tools, pull requests, disk use and the problem log.':
+    'Membaca catatan Ramu sendiri: repositori, model, pengaturan, skill, alat, pull request, pemakaian disk, dan log masalah.',
   'A new routine starts paused unless the person asked for it to run.':
     'Rutinitas baru dimulai dalam keadaan dijeda kecuali orang itu memintanya berjalan.',
   'Applies at once with Undo on its card. Access, security and accounts only the person changes.':
     'Langsung diterapkan dengan Undo di kartunya. Akses, keamanan, dan akun hanya diubah oleh orang itu.',
   'Installs from Ramu’s catalog; anything else asks.': 'Memasang dari katalog Ramu; selain itu tetap bertanya.',
-  'A new folder with the framework’s own generator, or an existing folder added as a project.':
-    'Folder baru dengan generator framework itu sendiri, atau folder yang sudah ada ditambahkan sebagai proyek.',
+  'A new folder with the framework’s own generator, or an existing folder added to Ramu.':
+    'Folder baru dengan generator milik framework, atau folder yang sudah ada ditambahkan ke Ramu.',
   'Reaches someone other than the person: replies, reviews and comments on others’ pull requests, and deleting a comment.':
     'Menjangkau orang lain selain kamu: balasan, review, dan komentar di pull request milik orang lain, serta menghapus komentar.',
   'Anything anyone with the link can see.': 'Apa pun yang bisa dilihat siapa saja yang punya tautannya.',
@@ -10341,8 +10326,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Aplikasi milik orang itu sendiri; setiap aplikasi diizinkan orang itu di kartunya sendiri.',
   'What agents do by themselves': 'Yang dikerjakan agent sendiri',
   Autonomy: 'Otonomi',
-  'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A project can ask more.':
-    'Agent mengerjakan pekerjaan thread itu sendiri, menampilkan Undo untuk perubahan yang bertahan, dan selalu bertanya sebelum menjangkau orang lain, mengeluarkan uang, memublikasikan, atau menghapus yang tidak bisa kembali. Sebuah proyek bisa meminta lebih sering bertanya.',
+  'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A repository can ask more.':
+    'Agent mengerjakan pekerjaan thread itu sendiri, menampilkan Undo untuk perubahan yang bertahan, dan selalu bertanya sebelum menjangkau orang lain, mengeluarkan uang, memublikasikan, atau menghapus yang tidak bisa kembali. Sebuah repositori bisa meminta lebih sering bertanya.',
   'By itself': 'Sendiri',
   'By itself, with Undo': 'Sendiri, dengan Undo',
   'Ask me': 'Tanya saya',
@@ -10408,8 +10393,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open the conversation': 'Buka percakapan',
   'Open the review': 'Buka review',
   'Open thread to reply instead': 'Buka thread untuk membalas saja',
-  'Open chat to reply instead': 'Buka obrolan untuk membalas saja',
-  '{0} chats': '{0} obrolan',
+  'Open project to reply instead': 'Buka proyek untuk membalas saja',
+  '{0} projects': '{0} proyek',
   'Show only this host': 'Tampilkan host ini saja',
   'Full access still asks for this.': 'Akses penuh tetap menanyakan ini.',
   Biggest: 'Terbesar',
@@ -10496,7 +10481,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'View: list': 'Tampilan: daftar',
   'View: board': 'Tampilan: papan',
   'Filter threads': 'Saring thread',
-  'Filter chats and threads': 'Saring obrolan dan thread',
+  'Filter projects and threads': 'Saring proyek dan thread',
   'Stop idle agents': 'Hentikan agent yang diam',
   '{0} free · Free up': '{0} kosong · Kosongkan',
   '{0} of {1} memory': '{0} dari {1} memori',
@@ -10540,12 +10525,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Merge once checks pass': 'Merge setelah check lolos',
   'Merge when ready': 'Merge saat siap',
   'Reply drafted by Ramu · check and send': 'Balasan disusun oleh Ramu · periksa lalu kirim',
-  'Assigned to you, mentioning you or in your projects': 'Ditugaskan ke kamu, menyebutmu, atau di proyekmu',
-  'Choose the project': 'Pilih proyek',
+  'Assigned to you, mentioning you or in your repositories': 'Ditugaskan ke kamu, menyebutmu, atau di repositorimu',
+  'Choose the repository': 'Pilih repositori',
   'Starts it in {0}': 'Memulainya di {0}',
-  'This host has no project to start it in': 'Host ini tidak punya proyek untuk memulainya',
-  "Start a thread opens a new thread in its project with the issue's brief already written.":
-    'Mulai thread membuka thread baru di proyeknya dengan ringkasan issue yang sudah ditulis.',
+  'This host has no repository to start it in': 'Host ini tidak punya repositori untuk memulainya',
+  "Start a thread opens a new thread in its repository with the issue's brief already written.":
+    'Mulai thread membuka thread baru di repositorinya dengan ringkasan issue yang sudah ditulis.',
   '{0} closed': '{0} ditutup',
   '{0} issues': '{0} issue',
   search: 'cari',
@@ -10558,7 +10543,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   // Phone polish (simpler lists, goal chip, composer).
   // Issues grouped like pull requests.
   'Assigned to you': 'Ditugaskan ke kamu',
-  'Mentioning you or in your projects': 'Menyebut kamu atau di proyekmu',
+  'Mentioning you or in your repositories': 'Menyebut kamu atau di repositorimu',
   // Host switcher: what waits on other hosts.
   '{0} on {1} hosts': '{0} di {1} host',
   'Restart service…': 'Mulai ulang layanan…',
@@ -10580,16 +10565,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose an image…': 'Pilih gambar…',
   'Use detected icon': 'Pakai ikon yang terdeteksi',
   'Use initials': 'Pakai inisial',
-  'Found in the project': 'Ditemukan di proyek',
+  'Found in the repository': 'Ditemukan di repositori',
   'The image could not be read.': 'Gambar tidak bisa dibaca.',
   'This image is too large for an icon.': 'Gambar ini terlalu besar untuk ikon.',
   'Choose a PNG, JPEG, WebP, GIF or SVG image.': 'Pilih gambar PNG, JPEG, WebP, GIF, atau SVG.',
   'Using an image you chose.': 'Memakai gambar yang kamu pilih.',
-  'Using {0} from the project.': 'Memakai {0} dari proyek.',
-  'Using the project’s initials.': 'Memakai inisial proyek.',
-  'No icon found in the project, so its initials show.': 'Tidak ada ikon di proyek, jadi inisialnya yang tampil.',
+  'Using {0} from the repository.': 'Memakai {0} dari repositori.',
+  'Using the repository’s initials.': 'Memakai inisial repositori.',
+  'No icon found in the repository, so its initials show.': 'Tidak ada ikon di repositori, jadi inisialnya yang tampil.',
   'Could not change the icon': 'Tidak bisa mengganti ikon',
-  'Choose an image inside the project, at most 512 KB.': 'Pilih gambar di dalam proyek, paling besar 512 KB.',
+  'Choose an image inside the repository, at most 512 KB.': 'Pilih gambar di dalam repositori, paling besar 512 KB.',
   'Nothing committed': 'Belum ada commit',
   'In a pull request': 'Di pull request',
   check: 'pemeriksaan',
@@ -10697,7 +10682,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Used {0} tools': '{0} alat dipakai',
   'Catching up on messages…': 'Memuat pesan terbaru…',
   'Catching up on threads…': 'Memuat thread terbaru…',
-  'Catching up on chats and threads…': 'Memuat chat dan thread terbaru…',
+  'Catching up on projects and threads…': 'Memuat proyek dan thread terbaru…',
   'On main': 'Di main',
   'Not yet': 'Belum',
   'Approve with suggestions': 'Setujui dengan saran',
@@ -10876,10 +10861,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   Arguments: 'Argumen',
   'Could not reach skills.sh': 'Tidak dapat menjangkau skills.sh',
   Environment: 'Environment',
-  'Every agent gets it in every project. Change that on the host.':
-    'Setiap agen mendapatkannya di setiap proyek. Ubah itu di host.',
-  'Every agent gets it in every project. Learning never changes it.':
-    'Setiap agen mendapatkannya di setiap proyek. Pembelajaran tidak pernah mengubahnya.',
+  'Every agent gets it in every repository. Change that on the host.':
+    'Setiap agen mendapatkannya di setiap repositori. Ubah itu di host.',
+  'Every agent gets it in every repository. Learning never changes it.':
+    'Setiap agen mendapatkannya di setiap repositori. Pembelajaran tidak pernah mengubahnya.',
   'Fills the form from a config you copied': 'Mengisi formulir dari konfigurasi yang kamu salin',
   Headers: 'Header',
   'Install shows what a skill tells agents and the files it brings before anything is added.':
@@ -11106,8 +11091,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Bring back the last committed version': 'Kembalikan versi commit terakhir',
   'Open the next thread that needs you. {0} in the message box sends, then moves on.':
     'Buka thread berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
-  'Open the next chat that needs you. {0} in the message box sends, then moves on.':
-    'Buka obrolan berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
+  'Open the next project that needs you. {0} in the message box sends, then moves on.':
+    'Buka proyek berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
   'Send and open the next waiting thread': 'Kirim dan buka thread berikutnya yang menunggu',
   '1 needs you · Next': '1 perlu tindakanmu · Lanjut',
   '{0} need you · Next': '{0} perlu tindakanmu · Lanjut',
@@ -11116,29 +11101,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Send and go to next thread that needs you': 'Kirim dan buka thread berikutnya yang perlu tindakanmu',
   'Next: {0}': 'Berikutnya: {0}',
   'Next: {0} ({1})': 'Berikutnya: {0} ({1})',
-  'New chat': 'Obrolan baru',
-  'New chat or thread': 'Obrolan atau thread baru',
-  'Start a chat': 'Mulai obrolan',
-  'Chat in Ramu': 'Obrolan di Ramu',
-  'Turn off chat in Ramu': 'Matikan obrolan di Ramu',
-  'Chat with Ramu inside the app to get work done across your projects: it picks projects, starts threads and tells you how they went. Your chats are listed first under Chats. Turning it off archives them.':
-    'Mengobrol dengan Ramu di dalam aplikasi untuk menyelesaikan pekerjaan di semua proyekmu: Ramu memilih proyek, memulai thread, dan memberi tahu hasilnya. Obrolanmu tampil paling atas di bawah Obrolan. Mematikannya mengarsipkan obrolan itu.',
-  'Chats actions': 'Tindakan obrolan',
-  'A chat needs you': 'Ada obrolan yang membutuhkanmu',
-  'A chat is working': 'Ada obrolan yang sedang berjalan',
-  'Could not start a chat': 'Tidak bisa memulai obrolan',
+  'New project': 'Proyek baru',
+  'New project or thread': 'Proyek atau thread baru',
+  'Start a project': 'Mulai proyek',
+  'Projects in Ramu': 'Proyek di Ramu',
+  'Turn off projects in Ramu': 'Matikan proyek di Ramu',
+  'Talk to Ramu inside the app to get work done across your repositories: it picks repositories, starts threads and tells you how they went. Your projects are listed first under Projects. Turning it off archives them.':
+    'Bicara dengan Ramu di dalam aplikasi untuk menyelesaikan pekerjaan di semua repositorimu: Ramu memilih repositori, memulai thread, dan memberi tahu hasilnya. Proyekmu tampil paling atas di Proyek. Jika dimatikan, semuanya diarsipkan.',
+  'Projects actions': 'Tindakan proyek',
+  'A conversation needs you': 'Ada percakapan yang membutuhkanmu',
+  'A conversation is working': 'Ada percakapan yang sedang berjalan',
+  'Could not start a project': 'Tidak bisa memulai proyek',
   'Link Telegram, Discord, Slack or WhatsApp in Settings on the host.':
     'Tautkan Telegram, Discord, Slack, atau WhatsApp di Pengaturan pada host.',
-  'Clear chat': 'Bersihkan obrolan',
-  'Clear chat…': 'Bersihkan obrolan…',
-  'Clear this chat?': 'Bersihkan obrolan ini?',
-  'Its messages so far are deleted. The chat stays where it is and starts fresh.':
-    'Pesan-pesannya sejauh ini dihapus. Obrolan tetap di tempatnya dan mulai dari awal.',
+  'Clear conversation': 'Bersihkan percakapan',
+  'Clear conversation…': 'Bersihkan percakapan…',
+  'Clear this conversation?': 'Bersihkan percakapan ini?',
+  'Its messages so far are deleted. The project stays where it is and starts fresh.':
+    'Pesan-pesannya sejauh ini dihapus. Proyek tetap di tempatnya dan mulai dari awal.',
   'Suggest a name': 'Sarankan nama',
   'Connect to this host to rename the thread.': 'Hubungkan ke host ini untuk mengganti nama thread.',
-  'Chat cleared': 'Obrolan dibersihkan',
-  'Could not clear the chat': 'Tidak bisa membersihkan obrolan',
-  'Keep chat history for': 'Simpan riwayat obrolan selama',
+  'Conversation cleared': 'Percakapan dibersihkan',
+  'Could not clear the conversation': 'Tidak bisa membersihkan percakapan',
+  'Keep conversation history for': 'Simpan riwayat percakapan selama',
   'Clear tool details after': 'Hapus detail alat setelah',
   Forever: 'Selamanya',
   'Following a thread': 'Mengikuti satu thread',
@@ -11242,25 +11227,25 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Paused · low on memory': 'Dijeda · memori hampir habis',
   'Paused · processor busy': 'Dijeda · prosesor sibuk',
   'Start a thread from this': 'Mulai thread dari ini',
-  'Fork chat': 'Cabangkan chat',
-  'The thread works on this reply in the project you pick, and reports back to this chat.':
-    'Thread mengerjakan balasan ini di proyek yang Anda pilih, lalu melapor ke chat ini.',
-  'Add a project first: a thread works in one.': 'Tambahkan proyek dulu: thread bekerja di dalam proyek.',
+  'Fork project': 'Cabangkan proyek',
+  'The thread works on this reply in the repository you pick, and reports back to this project.':
+    'Thread mengerjakan balasan ini di repositori yang Anda pilih, lalu melapor ke proyek ini.',
+  'Add a repository first: a thread works in one.': 'Tambahkan repositori dulu: thread bekerja di dalam repositori.',
   'Thread started': 'Thread dimulai',
   'Next: 1 thread needs you': 'Berikutnya: 1 thread perlu tindakanmu',
   'Next: {0} threads need you': 'Berikutnya: {0} thread perlu tindakanmu',
-  'Next: 1 chat needs you': 'Berikutnya: 1 obrolan perlu tindakanmu',
-  'Next: {0} chats need you': 'Berikutnya: {0} obrolan perlu tindakanmu',
-  'Next: {0} chats and threads need you': 'Berikutnya: {0} obrolan dan thread perlu tindakanmu',
+  'Next: 1 project needs you': 'Berikutnya: 1 proyek perlu tindakanmu',
+  'Next: {0} projects need you': 'Berikutnya: {0} proyek perlu tindakanmu',
+  'Next: {0} projects and threads need you': 'Berikutnya: {0} proyek dan thread perlu tindakanmu',
   'Started {0}': '{0} dimulai',
   'Good morning': 'Selamat pagi',
   'Good afternoon': 'Selamat siang',
   'Good evening': 'Selamat malam',
-  'Ask a question, start work in a project, review pull requests or check on your threads.':
-    'Tanyakan sesuatu, mulai kerja di proyek, tinjau pull request, atau cek thread-mu.',
+  'Ask a question, start work in a repository, review pull requests or check on your threads.':
+    'Tanyakan sesuatu, mulai kerja di repositori, tinjau pull request, atau cek thread-mu.',
   'Ask Ramu anything': 'Tanya Ramu apa saja',
   'A thread is working': 'Ada thread yang sedang berjalan',
-  'No chats match these filters': 'Tidak ada obrolan yang cocok dengan filter ini',
+  'No projects match these filters': 'Tidak ada proyek yang cocok dengan filter ini',
   'Waiting on author': 'Menunggu penulis',
   'Waiting on stack': 'Menunggu tumpukan',
   'No conflicts': 'Tidak ada konflik',
@@ -11277,7 +11262,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Runs beside this one and may change the same files: {0}':
     'Berjalan di samping thread ini dan bisa mengubah file yang sama: {0}',
   'Ramu started this thread': 'Ramu memulai thread ini',
-  'Moved into the new project {0}': 'Dipindahkan ke proyek baru {0}',
+  'Moved into the new repository {0}': 'Dipindahkan ke repositori baru {0}',
   'Review the pull request {0}': 'Tinjau pull request {0}',
   'Work on the pull request {0}': 'Kerjakan pull request {0}',
   'Finish the revert {0}': 'Selesaikan revert {0}',
@@ -11451,7 +11436,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop picking': 'Berhenti memilih',
   'Sent to the agent.': 'Dikirim ke agen.',
   'Added to the message box.': 'Ditambahkan ke kotak pesan.',
-  "Open this thread's chat, then pick the element again.": 'Buka chat thread ini, lalu pilih elemennya lagi.',
+  "Open this thread's conversation, then pick the element again.": 'Buka percakapan thread ini, lalu pilih elemennya lagi.',
   'The agent asks you to pick: {0}': 'Agen meminta Anda memilih: {0}',
   'Point at an element to see its box, then click it. Esc cancels.':
     'Arahkan ke elemen untuk melihat kotaknya, lalu klik. Esc untuk membatalkan.',
@@ -11471,14 +11456,14 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Host Git meminta Ramu memperlambat; Ramu memeriksa lebih jarang untuk sementara.',
   'The Git host did not answer; Ramu tries again later.': 'Host Git tidak menjawab; Ramu mencoba lagi nanti.',
   'Waiting while this computer is under heavy load.': 'Menunggu selagi komputer ini sedang berat bebannya.',
-  'This project has no repository on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.':
-    'Proyek ini tidak punya repositori di GitHub, GitLab, Bitbucket, atau Azure DevOps, jadi tidak ada yang bisa memulai rutinitas ini.',
+  'This repository is not on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.':
+    'Repositori ini tidak ada di GitHub, GitLab, Bitbucket, atau Azure DevOps, jadi tidak ada yang bisa memulai rutinitas ini.',
   'Fix failed checks': 'Perbaiki pemeriksaan yang gagal',
   'Looks at CI within a few minutes.': 'Memeriksa CI dalam beberapa menit.',
-  'Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.':
-    'Pilih proyek yang repositorinya ada di GitHub, GitLab, Bitbucket, atau Azure DevOps.',
+  'Choose a repository on GitHub, GitLab, Bitbucket or Azure DevOps.':
+    'Pilih repositori di GitHub, GitLab, Bitbucket, atau Azure DevOps.',
   'Branches to watch': 'Branch yang dipantau',
-  'Couldn’t read this project’s repositories.': 'Tidak bisa membaca repositori proyek ini.',
+  'Couldn’t read this folder’s repositories.': 'Tidak bisa membaca repositori di folder ini.',
   '{repo} · default branch ({branch}) on {host}': '{repo} · branch default ({branch}) di {host}',
   unknown: 'tidak diketahui',
   'Stop watching {0}': 'Berhenti memantau {0}',
@@ -11672,9 +11657,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ditandatangani pembuatnya dan ditinjau sebelum didaftarkan.',
   'Spends money: plugin CLIs that may bill an account, and paid overage.':
     'Mengeluarkan uang: CLI plugin yang bisa menagih akun, dan kelebihan pemakaian berbayar.',
-  'Suggested for your projects': 'Disarankan untuk proyek Anda',
+  'Suggested for your repositories': 'Disarankan untuk repositori Anda',
   Templates: 'Template',
-  'This project has {0}.': 'Proyek ini punya {0}.',
+  'This repository has {0}.': 'Repositori ini punya {0}.',
   'This update lets it do more': 'Pembaruan ini mengizinkannya melakukan lebih banyak',
   'Actions for {name}': 'Tindakan untuk {name}',
   '{name} cannot be removed here': '{name} tidak dapat dihapus di sini',
@@ -11683,11 +11668,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The keys and sign-ins saved for it are deleted.': 'Kunci dan login yang disimpan untuknya dihapus.',
   'Your organisation added it to Claude Code, so it stays there.':
     'Organisasi Anda menambahkannya ke Claude Code, jadi plugin ini tetap ada di sana.',
-  'It stays in Claude Code for these projects. To remove it from one, run its command in that folder.':
-    'Plugin ini tetap ada di Claude Code untuk proyek berikut. Untuk menghapusnya dari salah satunya, jalankan perintahnya di folder itu.',
+  'It stays in Claude Code for these repositories. To remove it from one, run its command in that folder.':
+    'Plugin ini tetap ada di Claude Code untuk repositori berikut. Untuk menghapusnya dari salah satunya, jalankan perintahnya di folder itu.',
   'Running threads lose it at their next turn.': 'Thread yang berjalan kehilangan plugin ini pada giliran berikutnya.',
   'Update by itself': 'Perbarui sendiri',
-  'Use in projects': 'Gunakan di proyek',
+  'Use in repositories': 'Gunakan di repositori',
   'Version {0} is ready': 'Versi {0} sudah siap',
   'What changes': 'Apa yang berubah',
   'What it adds': 'Apa yang ditambahkan',
@@ -11749,65 +11734,65 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{1} diubah di {0} saat offline; perubahan Anda menggantikannya.',
   '{1} settings were changed on {0} while it was offline; your changes replaced them.':
     '{1} pengaturan diubah di {0} saat offline; perubahan Anda menggantikannya.',
-  'Chats & threads': 'Obrolan & thread',
-  'Continue in new chat': 'Lanjutkan di obrolan baru',
-  'Continue in a new chat?': 'Lanjutkan di obrolan baru?',
-  'Continue in a new chat': 'Lanjutkan di obrolan baru',
-  'Start a new chat with a summary of this one, so you can carry on with a fresh conversation.':
-    'Mulai obrolan baru dengan ringkasan obrolan ini, supaya kamu bisa lanjut dengan percakapan yang segar.',
-  'Continue in a new chat. The aside stays here, and nothing is sent until you send it.':
-    'Lanjutkan di obrolan baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
-  'Agents, {0} in this chat': 'Agent, {0} di obrolan ini',
-  'Side questions about this chat': 'Pertanyaan sampingan soal obrolan ini',
-  'All agents in this chat': 'Semua agent di obrolan ini',
-  'This chat is archived.': 'Obrolan ini diarsipkan.',
-  'Quote in new chat': 'Kutip di obrolan baru',
-  'Start a new chat with this quoted': 'Mulai obrolan baru dengan kutipan ini',
-  'Ask a side question without interrupting the chat ({0})':
-    'Ajukan pertanyaan sampingan tanpa mengganggu obrolan ({0})',
-  'Ask a side question without interrupting the chat': 'Ajukan pertanyaan sampingan tanpa mengganggu obrolan',
-  'Same as /aside: ask without interrupting the chat': 'Sama seperti /aside: bertanya tanpa mengganggu obrolan',
-  'Ask without interrupting the chat. Replies stay in this aside.':
-    'Bertanya tanpa mengganggu obrolan. Balasan tetap di pertanyaan sampingan ini.',
-  'Adds this question and answer to your message in the chat. Nothing is sent.':
-    'Menambahkan pertanyaan dan jawaban ini ke pesanmu di obrolan. Tidak ada yang dikirim.',
-  'From the chat': 'Dari obrolan',
-  'Start a new chat': 'Mulai obrolan baru',
-  'Start this chat over; the earlier conversation is kept under Archived':
-    'Mulai ulang obrolan ini; percakapan sebelumnya disimpan di Arsip',
-  'Link this chat': 'Tautkan obrolan ini',
-  'Chat actions': 'Tindakan obrolan',
-  'Chat title': 'Judul obrolan',
-  'Naming chat': 'Menamai obrolan',
-  'Open chat': 'Buka obrolan',
-  'Connect to this host to rename the chat.': 'Hubungkan ke host ini untuk mengganti nama obrolan.',
-  'Closes the tab. The chat stays and nothing is deleted.':
-    'Menutup tab. Obrolan tetap ada dan tidak ada yang dihapus.',
-  'Select several chats to act on at once. Cmd/Ctrl-click or Shift-click also works.':
-    'Pilih beberapa obrolan untuk ditindaklanjuti sekaligus. Cmd/Ctrl-klik atau Shift-klik juga bisa.',
-  'Delete chat': 'Hapus obrolan',
-  'Delete chat?': 'Hapus obrolan?',
-  'Delete chat and forget records': 'Hapus obrolan dan catatan perintah',
-  'Stop commands and delete chat': 'Hentikan perintah dan hapus obrolan',
-  'Stop known commands and delete chat': 'Hentikan perintah yang diketahui dan hapus obrolan',
-  'This removes the chat and its agent transcripts. Its running agents are stopped.':
-    'Ini menghapus obrolan dan transkrip agent-nya. Agent yang sedang berjalan dihentikan.',
-  'This removes the chat from the host.': 'Ini menghapus obrolan dari host.',
-  'Reconnect to this host before deleting the chat.': 'Hubungkan ulang ke host ini sebelum menghapus obrolan.',
-  'Background commands must stop before the chat is deleted. If one keeps running, the chat stays so you can inspect or force stop it.':
-    'Perintah latar belakang harus berhenti sebelum obrolan dihapus. Jika ada yang terus berjalan, obrolan tetap ada supaya kamu bisa memeriksa atau memaksanya berhenti.',
-  'Shared files, terminals, and other chats and threads stay open.':
-    'File bersama, terminal, serta obrolan dan thread lain tetap terbuka.',
-  'Could not update chat': 'Tidak bisa memperbarui obrolan',
-  'Search chats and threads': 'Cari obrolan dan thread',
-  'Search chats, threads and messages…': 'Cari obrolan, thread, dan pesan…',
-  'Chats and threads': 'Obrolan dan thread',
-  'Recent chats and threads': 'Obrolan dan thread terbaru',
-  'No chats, threads or messages match.': 'Tidak ada obrolan, thread, atau pesan yang cocok.',
-  'No chats or threads yet': 'Belum ada obrolan atau thread',
-  'Chats off': 'Obrolan mati',
-  'Chats are off on {0}': 'Obrolan mati di {0}',
-  'Chat runs on': 'Obrolan berjalan di',
+  'Projects & threads': 'Proyek & thread',
+  'Continue in new project': 'Lanjutkan di proyek baru',
+  'Continue in a new project?': 'Lanjutkan di proyek baru?',
+  'Continue in a new project': 'Lanjutkan di proyek baru',
+  'Start a new project with a summary of this one, so you can carry on with a fresh conversation.':
+    'Mulai proyek baru dengan ringkasan proyek ini, supaya kamu bisa lanjut dengan percakapan yang segar.',
+  'Continue in a new project. The aside stays here, and nothing is sent until you send it.':
+    'Lanjutkan di proyek baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
+  'Agents, {0} in this conversation': 'Agen, {0} di percakapan ini',
+  'Side questions about this conversation': 'Pertanyaan sampingan soal percakapan ini',
+  'All agents in this conversation': 'Semua agent di percakapan ini',
+  'This project is archived.': 'Proyek ini diarsipkan.',
+  'Quote in new project': 'Kutip di proyek baru',
+  'Start a new project with this quoted': 'Mulai proyek baru dengan kutipan ini',
+  'Ask a side question without interrupting the conversation ({0})':
+    'Ajukan pertanyaan sampingan tanpa mengganggu percakapan ({0})',
+  'Ask a side question without interrupting the conversation': 'Ajukan pertanyaan sampingan tanpa mengganggu percakapan',
+  'Same as /aside: ask without interrupting the conversation': 'Sama dengan /aside: bertanya tanpa mengganggu percakapan',
+  'Ask without interrupting the conversation. Replies stay in this aside.':
+    'Bertanya tanpa mengganggu percakapan. Balasan tetap di sisipan ini.',
+  'Adds this question and answer to your message in the conversation. Nothing is sent.':
+    'Menambahkan pertanyaan dan jawaban ini ke pesanmu di percakapan. Tidak ada yang dikirim.',
+  'From the conversation': 'Dari percakapan',
+  'Start a new project': 'Mulai proyek baru',
+  'Start this project over; the earlier conversation is kept under Archived':
+    'Mulai ulang proyek ini; percakapan sebelumnya disimpan di Arsip',
+  'Link this project': 'Tautkan proyek ini',
+  'Project actions': 'Tindakan proyek',
+  'Project title': 'Judul proyek',
+  'Naming project': 'Menamai proyek',
+  'Open project': 'Buka proyek',
+  'Connect to this host to rename the project.': 'Hubungkan ke host ini untuk mengganti nama proyek.',
+  'Closes the tab. The project stays and nothing is deleted.':
+    'Menutup tab. Proyek tetap ada dan tidak ada yang dihapus.',
+  'Select several projects to act on at once. Cmd/Ctrl-click or Shift-click also works.':
+    'Pilih beberapa proyek untuk ditindaklanjuti sekaligus. Cmd/Ctrl-klik atau Shift-klik juga bisa.',
+  'Delete project': 'Hapus proyek',
+  'Delete project?': 'Hapus proyek?',
+  'Delete project and forget records': 'Hapus proyek dan catatan perintah',
+  'Stop commands and delete project': 'Hentikan perintah dan hapus proyek',
+  'Stop known commands and delete project': 'Hentikan perintah yang diketahui dan hapus proyek',
+  'This removes the project and its agent transcripts. Its running agents are stopped.':
+    'Ini menghapus proyek dan transkrip agent-nya. Agent yang sedang berjalan dihentikan.',
+  'This removes the project from the host.': 'Ini menghapus proyek dari host.',
+  'Reconnect to this host before deleting the project.': 'Hubungkan ulang ke host ini sebelum menghapus proyek.',
+  'Background commands must stop before the project is deleted. If one keeps running, the project stays so you can inspect or force stop it.':
+    'Perintah latar belakang harus berhenti sebelum proyek dihapus. Jika ada yang terus berjalan, proyek tetap ada supaya kamu bisa memeriksa atau memaksanya berhenti.',
+  'Shared files, terminals, and other projects and threads stay open.':
+    'File bersama, terminal, serta proyek dan thread lain tetap terbuka.',
+  'Could not update project': 'Tidak bisa memperbarui proyek',
+  'Search projects and threads': 'Cari proyek dan thread',
+  'Search projects, threads and messages…': 'Cari proyek, thread, dan pesan…',
+  'Projects and threads': 'Proyek dan thread',
+  'Recent projects and threads': 'Proyek dan thread terbaru',
+  'No projects, threads or messages match.': 'Tidak ada proyek, thread, atau pesan yang cocok.',
+  'No projects or threads yet': 'Belum ada proyek atau thread',
+  'Projects off': 'Proyek mati',
+  'Projects are off on {0}': 'Proyek mati di {0}',
+  'Project runs on': 'Proyek berjalan di',
   'Start from a template': 'Mulai dari template',
   Template: 'Template',
   Blank: 'Kosong',
@@ -11835,8 +11820,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rerun checks and reviews': 'Jalankan ulang check dan review',
   'Runs a pull request’s failed checks again, or a read-only review of a branch before its pull request.':
     'Menjalankan ulang check pull request yang gagal, atau review read-only sebuah branch sebelum pull request-nya dibuat.',
-  'Only when the person asked for or approved a pull request, or the project’s finished work setting opens one.':
-    'Hanya jika Anda meminta atau menyetujui pull request, atau pengaturan pekerjaan selesai proyek membukanya.',
+  'Only when the person asked for or approved a pull request, or the repository’s finished work setting opens one.':
+    'Hanya jika Anda meminta atau menyetujui pull request, atau pengaturan pekerjaan selesai repositori membukanya.',
   Merges: 'Merge',
   'Merging a pull request.': 'Me-merge pull request.',
   Reviewing: 'Meninjau',
@@ -11868,13 +11853,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menghapus node_modules dan folder build; build berikutnya membuatnya lagi.',
   'Deletes Ramu’s local branches already merged into the default branch.':
     'Menghapus branch lokal Ramu yang sudah digabung ke branch default.',
-  'Deletes older chat messages. Can’t be undone.': 'Menghapus pesan obrolan lama. Permanen.',
+  'Deletes older messages. Can’t be undone.': 'Menghapus pesan lama. Tidak bisa diurungkan.',
   'Deletes media in done and archived threads. Can’t be undone.':
     'Menghapus media di thread selesai dan arsip. Permanen.',
   'Deletes old updates, runtimes and logs. Can’t be undone.': 'Menghapus pembaruan, runtime, dan log lama. Permanen.',
   'Removes files in Ramu’s trash for good. Can’t be undone.': 'Menghapus file di sampah Ramu secara permanen.',
-  'Archives never-used project notes; you can restore them.':
-    'Mengarsipkan catatan proyek yang tak pernah dipakai; bisa dipulihkan.',
+  'Archives never-used repository notes; you can restore them.':
+    'Mengarsipkan catatan repositori yang tak pernah dipakai; bisa dipulihkan.',
   'Archives unused skills Ramu created.': 'Mengarsipkan skill buatan Ramu yang tidak dipakai.',
   'Shows what is safe to remove and the space freed, then asks first.':
     'Menampilkan yang aman dihapus dan ruang yang bebas, lalu bertanya dulu.',
@@ -11951,35 +11936,35 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Your phone and other computers find your hosts, and each pairs once you allow it':
     'Ponsel dan komputer lain menemukan host kamu, dan masing-masing dipasangkan setelah kamu izinkan',
   'Don’t allow': 'Jangan izinkan',
-  'Deleted chat or thread': 'Chat atau utas yang sudah dihapus',
-  'Chat or thread': 'Chat atau utas',
-  'Choose a chat or thread': 'Pilih chat atau utas',
-  'Search chats and threads…': 'Cari chat dan utas…',
+  'Deleted project or thread': 'Proyek atau utas yang sudah dihapus',
+  'Project or thread': 'Proyek atau utas',
+  'Choose a project or thread': 'Pilih proyek atau utas',
+  'Search projects and threads…': 'Cari proyek dan utas…',
   'Each run sends the message there, with its agent and settings.':
     'Setiap jalan mengirim pesannya ke sana, dengan agen dan pengaturannya.',
-  'Open originating chat': 'Buka chat asal',
+  'Open originating project': 'Buka proyek asal',
   'Where it runs': 'Jalan di mana',
-  'Existing chat or thread': 'Chat atau utas yang ada',
-  'In chat {0}': 'Di chat {0}',
+  'Existing project or thread': 'Proyek atau utas yang ada',
+  'In project {0}': 'Di proyek {0}',
   'In thread {0}': 'Di utas {0}',
-  'Runs in chat {0}': 'Jalan di chat {0}',
+  'Runs in project {0}': 'Jalan di proyek {0}',
   'Runs in thread {0}': 'Jalan di utas {0}',
-  'Choose the chat or thread it runs in.': 'Pilih chat atau utas tempat rutin ini jalan.',
-  'Open chat {0}': 'Buka chat {0}',
+  'Choose the project or thread it runs in.': 'Pilih proyek atau utas tempat rutin ini jalan.',
+  'Open project {0}': 'Buka proyek {0}',
   'This thread is done. The next run reopens it.': 'Utas ini sudah selesai. Jalan berikutnya membukanya lagi.',
-  'The chat or thread it ran in was deleted. Edit the routine to choose where it runs.':
-    'Chat atau utas tempatnya jalan sudah dihapus. Edit rutin untuk memilih tempat jalannya.',
-  'Chat or thread deleted': 'Chat atau utas dihapus',
+  'The project or thread it ran in was deleted. Edit the routine to choose where it runs.':
+    'Proyek atau utas tempatnya jalan sudah dihapus. Edit rutin untuk memilih tempat jalannya.',
+  'Project or thread deleted': 'Proyek atau utas dihapus',
   'No thread: it posts to {0}.': 'Tanpa utas: pesannya dikirim ke {0}.',
   'No thread: the message comes to you.': 'Tanpa utas: pesannya sampai ke Anda.',
-  'Its own thread, with no project: the agent works in an empty folder, not in your code.':
-    'Utas sendiri, tanpa proyek: agen bekerja di folder kosong, bukan di kode Anda.',
+  'Its own thread, with no repository: the agent works in an empty folder, not in your code.':
+    'Utas sendiri, tanpa repositori: agen bekerja di folder kosong, bukan di kode Anda.',
   'Its own thread in {0}': 'Utas sendiri di {0}',
-  'This chat is archived, so the routine stops at its next run. Unarchive it or choose another place.':
-    'Chat ini diarsipkan, jadi rutin berhenti pada jalan berikutnya. Keluarkan dari arsip atau pilih tempat lain.',
+  'This project is archived, so the routine stops at its next run. Unarchive it or choose another place.':
+    'Proyek ini diarsipkan, jadi rutin berhenti pada jalan berikutnya. Keluarkan dari arsip atau pilih tempat lain.',
   'This thread is archived, so the routine stops at its next run. Unarchive it or choose another place.':
     'Utas ini diarsipkan, jadi rutin berhenti pada jalan berikutnya. Keluarkan dari arsip atau pilih tempat lain.',
-  'Chat archived': 'Chat diarsipkan',
+  'Project archived': 'Proyek diarsipkan',
   'Thread archived': 'Utas diarsipkan',
   'Send a message': 'Kirim pesan',
   'Sent exactly as written. No AI, free.': 'Dikirim persis seperti tertulis. Tanpa AI, gratis.',
@@ -12017,13 +12002,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update Ramu on that computer to sort by dragging.':
     'Perbarui Ramu di komputer itu untuk mengurutkan dengan menyeret.',
   'Move {0}': 'Pindahkan {0}',
-  'Pin chat': 'Sematkan chat',
-  'Unpin chat': 'Lepas sematan chat',
-  'Archive chat': 'Arsipkan chat',
+  'Pin project': 'Sematkan proyek',
+  'Unpin project': 'Lepas sematan proyek',
+  'Archive project': 'Arsipkan proyek',
   Arrange: 'Susun',
   'Arrange…': 'Susun…',
-  'Drag to set your order. New chats and threads appear at the top.':
-    'Seret untuk mengatur urutanmu. Chat dan thread baru muncul di atas.',
+  'Drag to set your order. New projects and threads appear at the top.':
+    'Seret untuk mengatur urutanmu. Proyek dan thread baru muncul di atas.',
   'Dragged order is the same on every device that sorts by dragging.':
     'Urutan hasil seret sama di setiap perangkat yang mengurutkan dengan menyeret.',
   'Search issues': 'Cari issue',
@@ -12060,17 +12045,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   Scratchpad: 'Scratchpad',
   Scratchpads: 'Scratchpad',
   'Scratchpad actions': 'Tindakan scratchpad',
-  'Scripts, logs and drafts the agent keeps outside the project':
-    'Skrip, log, dan draf yang disimpan agen di luar proyek',
-  'Move to project…': 'Pindahkan ke proyek…',
-  'Move to project': 'Pindahkan ke proyek',
+  'Scripts, logs and drafts the agent keeps outside the repository':
+    'Skrip, log, dan draf yang disimpan agen di luar repositori',
+  'Move to repository…': 'Pindahkan ke repositori…',
+  'Move to repository': 'Pindahkan ke repositori',
   'Delete file': 'Hapus file',
   'Clear scratchpad': 'Kosongkan scratchpad',
   'Clear scratchpad?': 'Kosongkan scratchpad?',
   'The scratchpad is full ({0}). Its agent is told to clear room; delete files here to make some.':
     'Scratchpad penuh ({0}). Agennya diminta mengosongkan ruang; hapus file di sini agar ada ruang.',
-  'Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the project.':
-    'Kosong. Agen menaruh skrip bantu, log, unduhan, dan draf di sini, bukan di proyek.',
+  'Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the repository.':
+    'Kosong. Agen menaruh skrip bantu, log, unduhan, dan draf di sini, bukan di repositori.',
   'Showing the newest {0} of {1} files.': 'Menampilkan {0} file terbaru dari {1}.',
   'All {0} files in the scratchpad will be deleted permanently. Its folder stays for the agent.':
     'Semua {0} file di scratchpad akan dihapus permanen. Foldernya tetap ada untuk agen.',
@@ -12084,7 +12069,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Scratchpad of a deleted thread': 'Scratchpad thread yang sudah dihapus',
   'Read the scratchpad': 'Membaca scratchpad',
   'Reading the scratchpad': 'Membaca scratchpad',
-  'Moved to the project': 'Dipindahkan ke proyek',
+  'Moved to the repository': 'Dipindahkan ke repositori',
   'Scratchpad · {0}': 'Scratchpad · {0}',
   '100 MB': '100 MB',
   '500 MB': '500 MB',
@@ -12095,14 +12080,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Could not save the name: {0}': 'Tidak bisa menyimpan nama: {0}',
   'The name is only saved when you tap Save.': 'Nama baru disimpan hanya saat kamu mengetuk Simpan.',
   'Could not rename the theme': 'Tidak bisa mengganti nama tema',
-  'Change model for this chat and its threads…': 'Ganti model untuk chat ini dan thread di bawahnya…',
-  'Change model for this chat and its threads': 'Ganti model untuk chat ini dan thread di bawahnya',
+  'Change model for this project and its threads…': 'Ganti model untuk proyek ini dan thread di bawahnya…',
+  'Change model for this project and its threads': 'Ganti model untuk proyek ini dan thread di bawahnya',
   'Change model for {0} selected items': 'Ganti model untuk {0} item yang dipilih',
   'Change model for selected…': 'Ganti model untuk yang dipilih…',
   'Change model…': 'Ganti model…',
   'Change model ({0})': 'Ganti model ({0})',
-  'This chat and its threads': 'Chat ini dan thread di bawahnya',
-  'This chat only': 'Chat ini saja',
+  'This project and its threads': 'Proyek ini dan thread di bawahnya',
+  'This project only': 'Proyek ini saja',
   'Affected items': 'Item yang terpengaruh',
   'Loading items…': 'Memuat item…',
   'Checking items…': 'Memeriksa item…',
@@ -12271,7 +12256,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Only the start of this result is shown.': 'Hanya awal hasil ini yang ditampilkan.',
   'No matching files': 'Tidak ada file yang cocok',
   'No repository': 'Tidak ada repositori',
-  'Open the project’s own checkout': 'Buka checkout utama proyek',
+  'Open the repository’s own checkout': 'Buka checkout utama repositori',
   'Pin places from the list to show them here.': 'Sematkan tempat dari daftar agar muncul di sini.',
   'Pin to New tab': 'Sematkan ke Tab baru',
   'Reset to default': 'Kembalikan ke bawaan',
@@ -12308,12 +12293,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Running a Ramu tool': 'Menjalankan alat Ramu',
   'Reviewed changes': 'Perubahan ditinjau',
   'Reviewing changes': 'Meninjau perubahan',
-  'Added a project': 'Proyek ditambahkan',
-  'Adding a project': 'Menambahkan proyek',
-  'Created a project': 'Proyek dibuat',
-  'Creating a project': 'Membuat proyek',
-  'Listed projects': 'Proyek didaftar',
-  'Listing projects': 'Mendaftar proyek',
+  'Added a repository': 'Repositori ditambahkan',
+  'Adding a repository': 'Menambahkan repositori',
+  'Created a repository': 'Repositori dibuat',
+  'Creating a repository': 'Membuat repositori',
+  'Listed repositories': 'Repositori didaftar',
+  'Listing repositories': 'Mendaftar repositori',
   'Proposed a theme': 'Tema diusulkan',
   'Proposing a theme': 'Mengusulkan tema',
   'Looked at a recording': 'Rekaman dilihat',
@@ -12386,32 +12371,32 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starts it in {0} on {1}': 'Memulainya di {0} pada {1}',
   'Start with plan first': 'Mulai dengan rencana dulu',
   'Copy prompt': 'Salin prompt',
-  'Other projects': 'Proyek lain',
+  'Other repositories': 'Repositori lain',
   'Started in {0}': 'Dimulai di {0}',
-  'This chat': 'Chat ini',
-  'This chat has no repository. Pick a project or worktree above the file list.':
-    'Chat ini tidak punya repositori. Pilih proyek atau worktree di atas daftar file.',
+  'This project': 'Proyek ini',
+  'This project has no files of its own. Pick a repository or worktree above the file list.':
+    'Proyek ini tidak punya file sendiri. Pilih repositori atau worktree di atas daftar file.',
   'More ways to start': 'Cara lain untuk memulai',
   'Start another thread': 'Mulai thread lain',
   'edited': 'diubah',
   'This is what the new thread starts with. Nothing is sent until you send it there.': 'Ini yang menjadi awal thread baru. Tidak ada yang terkirim sampai Anda mengirimnya di sana.',
   'PR #{0}': 'PR #{0}',
-  'Project settings': 'Pengaturan proyek',
+  'Repository settings': 'Pengaturan repositori',
   'Danger zone': 'Zona berbahaya',
   'Couldn’t read this setting from {0}.': 'Tidak bisa membaca pengaturan ini dari {0}.',
   'On the host only: {0}.': 'Hanya di host: {0}.',
   'Saved on {0}, so every device shows it.': 'Tersimpan di {0}, jadi semua perangkat menampilkannya.',
   'Shared ones are kept in the repository’s ramu.json; the rest stay on {0}.':
     'Yang dibagikan disimpan di ramu.json repositori; sisanya tetap di {0}.',
-  'This project is not on a connected host.': 'Proyek ini tidak ada di host yang terhubung.',
+  'This repository is not on a connected host.': 'Repositori ini tidak ada di host yang terhubung.',
   'Background tasks': 'Tugas latar belakang',
   'Close background tasks': 'Tutup tugas latar belakang',
   'Login: {0}': 'Login: {0}',
   '1 waiting thread is still on another login.': '1 thread yang menunggu masih memakai login lain.',
   '{0} waiting threads are still on another login.': '{0} thread yang menunggu masih memakai login lain.',
   'Change login…': 'Ganti login…',
-  'The chat’s login, else the first in Providers. At a limit only an API key takes over, never another subscription.':
-    'Login chat itu, atau yang pertama di Penyedia. Saat batas tercapai hanya kunci API yang menggantikan, tidak pernah langganan lain.',
+  'The project’s login, else the first in Providers. At a limit only an API key takes over, never another subscription.':
+    'Login proyek itu, atau yang pertama di Penyedia. Saat batas tercapai hanya kunci API yang menggantikan, tidak pernah langganan lain.',
   'At its limit': 'Mencapai batas',
   'Signed out': 'Sudah keluar',
   'Removed login': 'Login yang dihapus',
@@ -12425,24 +12410,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Skipped. Ramu keeps its own order.': 'Dilewati. Ramu memakai urutannya sendiri.',
   'You can change this later in Settings › Models.': 'Anda bisa mengubahnya nanti di Pengaturan › Model.',
   'Who gets it': 'Siapa yang mendapatkannya',
-  'All providers, all logins, all projects': 'Semua provider, semua login, semua proyek',
-  'All includes logins and projects added later.': 'Semua mencakup login dan proyek yang ditambahkan nanti.',
+  'All providers, all logins, all repositories': 'Semua provider, semua login, semua repositori',
+  'All includes logins and repositories added later.': 'Semua mencakup login dan repositori yang ditambahkan nanti.',
   'All logins (including future ones)': 'Semua login (termasuk yang nanti ditambahkan)',
   'No logins chosen': 'Belum ada login dipilih',
   'No providers chosen': 'Belum ada provider dipilih',
   'All providers, all logins': 'Semua provider, semua login',
-  'all projects': 'semua proyek',
-  'all projects except 1': 'semua proyek kecuali 1',
-  'all projects except {count}': 'semua proyek kecuali {count}',
-  'no projects': 'tidak ada proyek',
-  '1 project': '1 proyek',
-  '{count} projects': '{count} proyek',
+  'all repositories': 'semua repositori',
+  'all repositories except 1': 'semua repositori kecuali 1',
+  'all repositories except {count}': 'semua repositori kecuali {count}',
+  'no repositories': 'tidak ada repositori',
   '{0} of {1} logins': '{0} dari {1} login',
   'All ({count})': 'Semua ({count})',
-  'Filter projects': 'Saring proyek',
-  'No projects match.': 'Tidak ada proyek yang cocok.',
+  'Filter repositories': 'Saring repositori',
+  'No repositories match.': 'Tidak ada repositori yang cocok.',
   'Choose at least one provider and login.': 'Pilih setidaknya satu provider dan login.',
-  'Choose at least one project.': 'Pilih setidaknya satu proyek.',
+  'Choose at least one repository.': 'Pilih setidaknya satu repositori.',
   'Install for all providers': 'Pasang untuk semua provider',
   'Install for {provider}': 'Pasang untuk {provider}',
   'Install for {count} providers': 'Pasang untuk {count} provider',
@@ -12455,16 +12438,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Other providers': 'Provider lain',
   '{parts} work only in Claude': '{parts} hanya berjalan di Claude',
   'Nothing to add': 'Tidak ada yang ditambahkan',
-  'Projects apply to other providers. Claude Code loads its own copy on the chosen Claude logins.':
-    'Proyek berlaku untuk provider lain. Claude Code memuat salinannya sendiri di login Claude yang dipilih.',
+  'Repositories apply to other providers. Claude Code loads its own copy on the chosen Claude logins.':
+    'Repositori berlaku untuk provider lain. Claude Code memuat salinannya sendiri di login Claude yang dipilih.',
   'Removes this plugin everywhere it was installed: its connectors, skills, MCP servers, routine templates and saved keys.':
     'Menghapus plugin ini di semua tempat pemasangannya: konektor, skill, server MCP, templat rutinitas, dan kunci yang disimpan.',
   'Removes this plugin everywhere it was installed: every Claude login that has it and every other provider it was added to.':
     'Menghapus plugin ini di semua tempat pemasangannya: setiap login Claude yang memilikinya dan setiap provider lain yang mendapatkannya.',
   'Nobody has reviewed {name}. It comes from a Claude Code marketplace and Ramu has not checked what it does. Install it only if you trust {author}.':
     'Belum ada yang meninjau {name}. Plugin ini berasal dari marketplace Claude Code dan Ramu belum memeriksa cara kerjanya. Pasang hanya jika Anda memercayai {author}.',
-  'Plugins from Claude Code marketplaces. Choose which Claude logins, other providers and projects get each one.':
-    'Plugin dari marketplace Claude Code. Pilih login Claude, provider lain, dan proyek mana yang mendapatkan masing-masing.',
+  'Plugins from Claude Code marketplaces. Choose which Claude logins, other providers and repositories get each one.':
+    'Plugin dari marketplace Claude Code. Pilih login Claude, provider lain, dan repositori mana yang mendapatkan masing-masing.',
   'Open this thread to view its agents.': 'Buka thread ini untuk melihat agennya.',
   'Open this thread to view command output.': 'Buka thread ini untuk melihat keluaran perintah.',
   'This agent is no longer in this thread.': 'Agen ini sudah tidak ada di thread ini.',
@@ -12552,8 +12535,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Excel workbook': 'Buku kerja Excel',
   'View table': 'Lihat tabel',
   'Open this file in an app on your phone.': 'Buka file ini di aplikasi di ponsel Anda.',
-  'Delete 1 archived chat or thread?': 'Hapus 1 obrolan atau thread yang diarsipkan?',
-  'Delete {0} archived chats and threads?': 'Hapus {0} obrolan dan thread yang diarsipkan?',
+  'Delete 1 archived project or thread?': 'Hapus 1 proyek atau thread yang diarsipkan?',
+  'Delete {0} archived projects and threads?': 'Hapus {0} proyek dan thread yang diarsipkan?',
   'Their transcripts are removed for good. This cannot be undone.': 'Transkripnya dihapus permanen. Ini tidak bisa dibatalkan.',
   'Threads with uncommitted or unpushed work, and those you chose to keep, stay.': 'Thread yang pekerjaannya belum di-commit atau di-push, dan yang Anda pilih untuk disimpan, tetap ada.',
   'Nothing can be deleted right now.': 'Belum ada yang bisa dihapus saat ini.',
@@ -12681,8 +12664,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tidak ada yang dihapus sampai semua thread di sini siap.',
   'Only their copies of this repository are removed. Its folder and branches stay on the host, and the threads keep their other repositories.':
     'Hanya salinan repositori ini milik mereka yang dihapus. Folder dan branch-nya tetap ada di host, dan thread tetap memiliki repositori lainnya.',
-  'Disconnect “{0}” from this project?':
-    'Putuskan “{0}” dari proyek ini?',
+  'Disconnect “{0}” from this repository?':
+    'Putuskan “{0}” dari repositori ini?',
   'The threads that use this repository changed. Review them again.':
     'Thread yang memakai repositori ini berubah. Tinjau lagi.',
   'A thread that uses this repository is working or has unsaved work. Review the threads again.':
@@ -12693,33 +12676,31 @@ export const indonesian: Readonly<Record<string, string>> = {
   Merging: 'Sedang di-merge',
   '{0} to review': '{0} perlu ditinjau',
   'Back to threads': 'Kembali ke daftar thread',
-  'Open beside its chat': 'Buka di samping chat-nya',
+  'Open beside its project': 'Buka di samping proyek-nya',
   'Open full size': 'Buka ukuran penuh',
   "Show the thread's files and changes": 'Tampilkan file dan perubahan thread',
   'Instructions…': 'Instruksi…',
-  'Chat instructions': 'Instruksi chat',
+  'Project instructions': 'Instruksi proyek',
   'Add instructions': 'Tambahkan instruksi',
-  'Applies from the chat’s next turn and to threads it starts from now on.': 'Berlaku mulai giliran chat berikutnya dan untuk thread yang dimulai sejak sekarang.',
-  'This thread started with these from the chat “{0}”.': 'Thread ini dimulai dengan instruksi ini dari chat “{0}”.',
-  'This thread started with these from the chat “{0}” on {1}.': 'Thread ini dimulai dengan instruksi ini dari chat “{0}” di {1}.',
-  'How this chat and its threads should work': 'Cara chat ini dan thread-nya bekerja',
+  'Applies from the project’s next turn and to threads it starts from now on.': 'Berlaku mulai giliran proyek berikutnya dan untuk thread yang dimulai sejak sekarang.',
+  'This thread started with these from the project “{0}”.': 'Thread ini dimulai dengan instruksi ini dari proyek “{0}”.',
+  'This thread started with these from the project “{0}” on {1}.': 'Thread ini dimulai dengan instruksi ini dari proyek “{0}” di {1}.',
+  'How this project and its threads should work': 'Cara proyek ini dan thread-nya bekerja',
   'Changed by Ramu · {0}': 'Diubah oleh Ramu · {0}',
   'Changed by you · {0}': 'Diubah oleh Anda · {0}',
   'Its instructions are kept.': 'Instruksinya tetap disimpan.',
-  'Changed this chat’s instructions': 'Mengubah instruksi chat ini',
-  'Changing this chat’s instructions': 'Sedang mengubah instruksi chat ini',
-  'Update Ramu on {0} to take this chat’s instructions there. It continues without them.': 'Perbarui Ramu di {0} agar instruksi chat ini ikut. Chat dilanjutkan tanpa instruksi tersebut.',
-  'Pause chat': 'Jeda obrolan',
-  'Resume chat': 'Lanjutkan obrolan',
+  'Changed this project’s instructions': 'Mengubah instruksi proyek ini',
+  'Changing this project’s instructions': 'Sedang mengubah instruksi proyek ini',
+  'Update Ramu on {0} to take this project’s instructions there. It continues without them.': 'Perbarui Ramu di {0} agar instruksi proyek ini ikut. Proyek dilanjutkan tanpa instruksi tersebut.',
+  'Pause project': 'Jeda proyek',
+  'Resume project': 'Lanjutkan proyek',
   'Messages and reports wait until you resume': 'Pesan dan laporan menunggu sampai Anda melanjutkan',
   'Writing here still runs this thread': 'Menulis di sini tetap menjalankan utas ini',
   'Still running: {0}': 'Masih berjalan: {0}',
   'Development servers and other commands left running keep running.': 'Server pengembangan dan perintah lain yang dibiarkan berjalan tetap berjalan.',
-  'Resume the chat to continue.': 'Lanjutkan obrolan untuk meneruskan.',
+  'Resume the project to continue.': 'Lanjutkan proyek untuk meneruskan.',
   'Waiting for Resume': 'Menunggu dilanjutkan',
   'Resumed': 'Dilanjutkan',
-  'Only a chat can be paused this way.': 'Hanya obrolan yang bisa dijeda dengan cara ini.',
-  'Update this host to pause chats.': 'Perbarui host ini untuk menjeda obrolan.',
   'It runs by itself when there is room, or choose Start now.': 'Berjalan sendiri saat ada tempat, atau pilih Mulai sekarang.',
   'Next turn waits for room · {2} in line': 'Giliran berikutnya menunggu tempat · antrean ke-{2}',
   'Next turn waits: low on memory · {2} in line': 'Giliran berikutnya menunggu: memori menipis · antrean ke-{2}',
@@ -12753,4 +12734,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{5} heavy commands wait: processor busy · the first is {2} in line': '{5} perintah berat menunggu: prosesor sibuk · yang pertama antrean ke-{2}',
   '{5} heavy commands wait: the disk is almost full · the first is {2} in line': '{5} perintah berat menunggu: disk hampir penuh · yang pertama antrean ke-{2}',
   '{5} heavy commands wait: {3} is almost full · the first is {2} in line': '{5} perintah berat menunggu: {3} hampir penuh · yang pertama antrean ke-{2}',
+  'Only a project can be paused this way.': 'Hanya proyek yang bisa dijeda dengan cara ini.',
+  'Update this host to pause projects.': 'Perbarui host ini untuk menjeda proyek.',
+  'Added by you': 'Ditambahkan oleh kamu',
+  'Attachments & artifacts': 'Lampiran & artefak',
+  'Files you add and artifacts made here show in this list.': 'File yang kamu tambahkan dan artefak yang dibuat di sini tampil di daftar ini.',
+  'No pull requests yet': 'Belum ada pull request',
+  'No routines here yet': 'Belum ada rutinitas di sini',
+  'Details of {0}': 'Detail {0}',
+  'Dismiss {0}': 'Tutup {0}',
+  'Do it here': 'Kerjakan di sini',
+  'Recording · {0}': 'Rekaman · {0}',
+  'Sends it to this conversation as your message': 'Mengirimnya ke percakapan ini sebagai pesanmu',
+  'With Undo': 'Bisa diurungkan',
+  '{0} updates': '{0} pembaruan',
+  'Suggested work': 'Menyarankan pekerjaan',
+  'Suggesting work': 'Sedang menyarankan pekerjaan',
+  'Chats are now called Projects, and your code folders are called Repositories.':
+    'Obrolan kini disebut Proyek, dan folder kodemu disebut Repositori.',
 }

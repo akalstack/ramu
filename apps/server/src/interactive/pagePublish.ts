@@ -29,7 +29,7 @@ export class PagePublisher {
     const page = this.pages.get(artifactId)
     if (page.capabilities.records || page.capabilities.ai)
       throw new Error(
-        'This artifact keeps records or uses a model on this host, so it cannot go on the web as it is. Make it a project instead.',
+        'This artifact keeps records or uses a model on this host, so it cannot go on the web as it is. Make it a repository instead.',
       )
     // Its saved values could hold what it read, and the web has no host to read from.
     if (page.capabilities.mail || page.capabilities.calendar)

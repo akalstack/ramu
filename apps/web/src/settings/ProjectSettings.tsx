@@ -48,7 +48,7 @@ export function ProjectSettings({
     <div className={SETTINGS_FORM_CLASS}>
       <p className="muted text-muted-foreground">
         {t(
-          'Each project is a folder on one host. Agents see its name, other names and description when they choose where to work. Removing a project never deletes its files.',
+          'Each repository is a folder on one host. Agents see its name, other names and description when they choose where to work. Removing a repository never deletes its files.',
         )}
       </p>
       {hosts.map((host) =>
@@ -61,7 +61,7 @@ export function ProjectSettings({
             fallback={
               <>
                 <HostHead host={host} />
-                <LoadingLine label={t('Loading projects…')} />
+                <LoadingLine label={t('Loading repositories…')} />
               </>
             }
           >
@@ -69,12 +69,12 @@ export function ProjectSettings({
           </HostContent>
         ),
       )}
-      <SettingsSectionHead title={t('Shared by every project')} />
+      <SettingsSectionHead title={t('Shared by every repository')} />
       <SettingsRow>
         <SettingsLabel
           title={t('Checkout and branches')}
           help={t(
-            'New threads use the defaults in Git. A project’s ramu.json can set its own checkout, branch names and commit style, and its test and build commands.',
+            'New threads use the defaults in Git. A repository’s ramu.json can set its own checkout, branch names and commit style, and its test and build commands.',
           )}
         />
         <Button variant="secondary" size="sm" onClick={() => onOpen('git', 'Default workspace for new threads')}>
@@ -83,8 +83,8 @@ export function ProjectSettings({
       </SettingsRow>
       <SettingsRow>
         <SettingsLabel
-          title={t('Project rules')}
-          help={t('Rules that apply to one project, and environment variables, are in Permissions.')}
+          title={t('Repository rules')}
+          help={t('Rules that apply to one repository, and environment variables, are in Permissions.')}
         />
         <Button variant="secondary" size="sm" onClick={() => onOpen('agent-setup', 'Rules')}>
           {t('Open rules')}
@@ -107,7 +107,7 @@ function HostHead({ host, action }: { host: ProjectHost; action?: ReactNode }) {
           {host.readOnly && <Badge variant="outline">{statusText(host.status)}</Badge>}
         </span>
       }
-      help={host.readOnly ? t('Its projects as last seen, read only until it connects.') : undefined}
+      help={host.readOnly ? t('Its repositories as last seen, read only until it connects.') : undefined}
       action={action}
     />
   )
@@ -131,11 +131,11 @@ function HostProjects({ host, onLeave }: { host: ProjectHost; onLeave?: () => vo
             <span className="flex flex-none items-center gap-1.5">
               <Button variant="secondary" size="sm" disabled={addProject.busy} onClick={() => void addProject.add()}>
                 <FolderPlus size={13} />
-                {t('Add project…')}
+                {t('Add repository…')}
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>
                 <Plus size={13} />
-                {t('Empty project…')}
+                {t('Empty repository…')}
               </Button>
             </span>
           )
@@ -150,7 +150,7 @@ function HostProjects({ host, onLeave }: { host: ProjectHost; onLeave?: () => vo
         </SettingsCardList>
       ) : (
         <SettingsEmpty>
-          {t('No projects on this host yet. Add a folder with a repository in it, or make an empty one.')}
+          {t('No repositories on this host yet. Add a folder, or make an empty repository.')}
         </SettingsEmpty>
       )}
       {more}
@@ -174,7 +174,7 @@ function OfflineHostProjects({ host }: { host: ProjectHost }) {
           ))}
         </SettingsCardList>
       ) : (
-        <SettingsEmpty>{t('No projects seen on this host yet. They show here once it connects.')}</SettingsEmpty>
+        <SettingsEmpty>{t('No repositories seen on this host yet. They show here once it connects.')}</SettingsEmpty>
       )}
     </>
   )
@@ -283,8 +283,8 @@ function EmptyProjectDialog({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog
-      title={t('Empty project')}
-      confirmLabel={t('Create project')}
+      title={t('Empty repository')}
+      confirmLabel={t('Create repository')}
       confirmDisabled={viewOnly || !valid}
       busy={busy}
       error={error}
@@ -298,8 +298,8 @@ function EmptyProjectDialog({ onClose }: { onClose: () => void }) {
           maxLength={100}
           spellCheck={false}
           autoCapitalize="off"
-          aria-label={t('Project name')}
-          placeholder={t('Project name')}
+          aria-label={t('Repository name')}
+          placeholder={t('Repository name')}
           aria-invalid={!!name.trim() && !valid}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {

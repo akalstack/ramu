@@ -98,14 +98,14 @@ export function CheckRuleFields({
       ) : load.state === 'error' ? (
         <View style={{ gap: space.xs }}>
           <T tone="text2" accessibilityRole="alert">
-            {say('Couldn’t read this project’s repositories.')}
+            {say('Couldn’t read this folder’s repositories.')}
           </T>
           <Button kind="link" title={say('Try again')} onPress={read} style={{ alignSelf: 'flex-start' }} />
         </View>
       ) : list && !list.length ? (
         <T size={font.control} tone="need" accessibilityRole="alert">
           {say(
-            'This project has no repository on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.',
+            'This repository is not on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.',
           )}
         </T>
       ) : null}

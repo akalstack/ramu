@@ -329,7 +329,9 @@ export function PluginReviewBody({
           }
           claudeNote={
             isClaudePlugin
-              ? say('Projects apply to other providers. Claude Code loads its own copy on the chosen Claude logins.')
+              ? say(
+                  'Repositories apply to other providers. Claude Code loads its own copy on the chosen Claude logins.',
+                )
               : undefined
           }
         />
@@ -719,7 +721,7 @@ export function PluginDetailBody({
           ) : null}
         </>
       ) : projects.length ? (
-        <SheetGroup title={say('Use in projects')}>
+        <SheetGroup title={say('Use in repositories')}>
           {projects.map((project) => (
             <SheetOption
               key={project.id}

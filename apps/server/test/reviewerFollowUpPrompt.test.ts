@@ -38,5 +38,5 @@ it('a review settles the threads already posted in place and never raises the sa
 it('a review reads the issue it is for and the other side of an interface it changes', () => {
   const prompt = reviewRequestPrompt({ number: 9, url: pr.url, title: 'Fix', author: 'ana', body: '' })
   expect(prompt).toContain('parent story or epic')
-  expect(prompt).toContain('read the other side too when its project is on this host')
+  expect(prompt).toContain('read the other side too when its repository is on this host')
 })

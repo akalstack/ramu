@@ -196,7 +196,7 @@ describe('feedback prompts', () => {
       ],
       new Set(['c2']),
     )
-    expect(prompt).toContain('### src/a.ts:12 (outdated, includes comments from outside the project)')
+    expect(prompt).toContain('### src/a.ts:12 (outdated, includes comments from outside the repository)')
     expect(prompt).toContain('Thread id: T1')
     expect(prompt).toContain('- stranger [new]: Comment from stranger')
     expect(prompt).not.toContain('- ana [new]')

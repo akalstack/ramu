@@ -28,7 +28,7 @@ export function ProjectsSettings({ hostId, locked }: { hostId: string; locked: b
     <View style={{ gap: space.m }}>
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
         {say(
-          'Each project is a folder on one host. Agents see its name, other names and description when they choose where to work. Removing a project never deletes its files.',
+          'Each repository is a folder on one host. Agents see its name, other names and description when they choose where to work. Removing a repository never deletes its files.',
         )}
       </T>
       {mine.length ? (
@@ -59,17 +59,17 @@ export function ProjectsSettings({ hostId, locked }: { hostId: string; locked: b
         </InsetGroup>
       ) : (
         <T tone="text2" style={{ paddingHorizontal: space.l }}>
-          {say('No projects on this host yet. Add a folder with a repository in it, or make an empty one.')}
+          {say('No repositories on this host yet. Add a folder, or make an empty repository.')}
         </T>
       )}
       <InsetGroup>
         <GroupRow
           icon={FolderPlus}
-          title={say('Add project…')}
+          title={say('Add repository…')}
           disabled={locked}
           onPress={() => router.push({ pathname: '/folders', params: { computer: hostId } })}
         />
-        <GroupRow icon={Plus} title={say('Empty project…')} disabled={locked} onPress={() => setCreating(true)} />
+        <GroupRow icon={Plus} title={say('Empty repository…')} disabled={locked} onPress={() => setCreating(true)} />
       </InsetGroup>
       <EmptyProjectSheet open={creating} onClose={() => setCreating(false)} computerId={hostId} />
     </View>

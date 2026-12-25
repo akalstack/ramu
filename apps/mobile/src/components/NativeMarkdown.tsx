@@ -283,7 +283,7 @@ export function NativeMarkdown({
             // Copy first, as every iOS selection menu starts; the system's own Copy follows the custom items.
             { text: say('Copy'), onPress: ({ text }) => void copyText(text) },
             { text: say('Quote'), onPress: ({ text }) => menu.quote(text) },
-            { text: say(menu.inChat ? 'New chat' : 'New thread'), onPress: ({ text }) => menu.quoteNew(text) },
+            { text: say(menu.inChat ? 'New project' : 'New thread'), onPress: ({ text }) => menu.quoteNew(text) },
             ...(menu.aside
               ? [{ text: say('Ask aside'), onPress: ({ text }: { text: string }) => menu.aside!(text) }]
               : []),

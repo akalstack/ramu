@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { messagePreview } from '../src/chat/eventMarks'
-import { foldEventRuns, type EventFamily } from '../src/chat/eventRuns'
+import { foldEventRuns, foldUpdates, type EventFamily } from '../src/chat/eventRuns'
 import { goalRunNote } from '../src/chat/goalHistory'
 import type { ThreadNoteEvent } from '../src/chat/threadCard'
 import { threadNotesView, undoneNotesText, undoThreadNotes } from '../src/chat/threadNotes'
@@ -146,5 +146,27 @@ it('a goal’s changes read as one, saying when it stopped along the way', () =>
   expect(goalRunNote([{ type: 'blocked' }, { type: 'resumed' }])).toMatchObject({
     text: '{0} goal changes, stopped along the way',
     troubled: true,
+  })
+})
+
+describe('small lines of different kinds', () => {
+  const fold = (rows: string[]) =>
+    foldUpdates(
+      rows,
+      (row) => row.startsWith('line'),
+      (row) => row === 'hidden',
+    ).map((row) => (typeof row === 'string' ? row : row.items))
+
+  it('are one line from three on, whatever draws nothing between them', () => {
+    expect(fold(['text', 'line1', 'hidden', 'line2', 'line3', 'card'])).toEqual([
+      'text',
+      ['line1', 'line2', 'line3'],
+      'hidden',
+      'card',
+    ])
+  })
+
+  it('stay as they are when there are two, or something else stands between', () => {
+    expect(fold(['line1', 'line2', 'card', 'line3'])).toEqual(['line1', 'line2', 'card', 'line3'])
   })
 })

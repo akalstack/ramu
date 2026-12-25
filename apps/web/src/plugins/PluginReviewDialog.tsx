@@ -290,7 +290,9 @@ export function PluginReviewDialog({
             }
             claudeNote={
               isClaudePlugin
-                ? t('Projects apply to other providers. Claude Code loads its own copy on the chosen Claude logins.')
+                ? t(
+                    'Repositories apply to other providers. Claude Code loads its own copy on the chosen Claude logins.',
+                  )
                 : undefined
             }
           />

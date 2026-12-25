@@ -41,6 +41,7 @@ let submitted: { id: string; text: string; from?: unknown }[]
 /** How each submitted message was to reach its thread, in order. */
 let modes: string[]
 let shown: { id: string; splitId: string }[]
+let startedCards: { id: string; taskIds: string[] }[]
 let interrupted: string[]
 let analyzed: number
 let starts: number
@@ -165,6 +166,7 @@ beforeEach(async () => {
   submitted = []
   modes = []
   shown = []
+  startedCards = []
   interrupted = []
   analyzed = 0
   starts = 0
@@ -205,7 +207,8 @@ beforeEach(async () => {
     catalog: async () => (models.length ? [{ provider: models[0]!.provider, models }] : []),
     goalPreferences: () => ({ mode: 'auto' }),
     setGoal: (id: string, goal: string) => goals.push({ id, goal }),
-    threadsStarted: () => {},
+    threadsStarted: (id: string, threads: { taskId: string }[]) =>
+      startedCards.push({ id, taskIds: threads.map((thread) => thread.taskId) }),
     workSplitShown: (id: string, splitId: string) => shown.push({ id, splitId }),
     interrupt: vi.fn(async (id: string) => {
       interrupted.push(id)
@@ -446,6 +449,71 @@ describe('requests across projects', () => {
     )
   })
 
+  it('suggests work without starting it: each starts in its own thread, is done here, or is dismissed', async () => {
+    const chat = (await ramuChat()).id
+    const call = tools('chat')
+    const out = await call('thread_start', {
+      suggest: true,
+      threads: [
+        {
+          title: 'Add request ids',
+          why: 'Errors cannot be traced.',
+          prompt: 'Add an id to each request.',
+          project: 'api',
+        },
+        { title: 'Plan the launch', why: 'It is next week.', prompt: 'Write a launch plan.' },
+        { title: 'Tidy the docs', why: 'They name old paths.', prompt: 'Fix the paths.', project: 'web' },
+      ],
+    })
+    expect(out.suggested).toEqual([
+      { title: 'Add request ids', project: 'api' },
+      { title: 'Plan the launch', project: null },
+      { title: 'Tidy the docs', project: 'web' },
+    ])
+    expect(starts).toBe(0)
+    const id = shown.at(-1)!.splitId
+    const card = splits.read(id)
+    expect(card).toMatchObject({ suggested: true, state: 'proposed' })
+    expect(card.parts[0]).toMatchObject({ state: 'proposed', why: 'Errors cannot be traced.' })
+
+    const afterStart = await splits.act(id, { kind: 'start-part', partId: 'suggestion-1' })
+    expect(afterStart.state).toBe('proposed')
+    const started = afterStart.parts[0]!.taskId!
+    expect(ws.getTask(started).startedFrom).toMatchObject({ taskId: chat })
+    expect(startedCards).toEqual([{ id: 'chat', taskIds: [started] }])
+    await expect(splits.act(id, { kind: 'start-part', partId: 'suggestion-1' })).rejects.toThrow('already started')
+
+    await splits.act(id, { kind: 'do-here', partId: 'suggestion-2' })
+    expect(submitted.at(-1)).toMatchObject({ id: 'chat', text: 'Plan the launch\n\nWrite a launch plan.' })
+    expect(submitted.at(-1)!.from).toBeUndefined()
+    await expect(splits.act(id, { kind: 'do-here', partId: 'suggestion-2' })).rejects.toThrow('no longer on the card')
+
+    const over = await splits.act(id, { kind: 'dismiss', partId: 'suggestion-3' })
+    expect(over.state).toBe('stopped')
+    expect(over.parts.map((part) => part.id)).toEqual(['suggestion-1'])
+  })
+
+  it('starts every suggestion left with Start all, and asks for a title and a reason', async () => {
+    await ramuChat()
+    const call = tools('chat')
+    await expect(call('thread_start', { suggest: true, threads: [{ prompt: 'Do it.' }] })).rejects.toThrow(
+      'a title and why',
+    )
+    await call('thread_start', {
+      suggest: true,
+      threads: ['api', 'web'].map((name) => ({
+        title: `Check ${name}`,
+        why: 'It is old.',
+        prompt: 'Check it.',
+        project: name,
+      })),
+    })
+    const id = shown.at(-1)!.splitId
+    const card = await splits.act(id, { kind: 'start' })
+    expect(card.parts.every((part) => part.taskId)).toBe(true)
+    expect(startedCards).toHaveLength(2)
+  })
+
   it('withdraws a pending card with card_cancel: it says why, and nothing on it starts', async () => {
     await ramuChat()
     const { splitId } = await tools('chat')('thread_start', etaRequest)
@@ -574,7 +642,7 @@ describe('requests across projects', () => {
     expect(Object.values(board.columns).flat()).toEqual([
       expect.objectContaining({ threadId: header, title: 'Header', project: 'web', scope: ['src/header/**'] }),
     ])
-    await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No project named/)
+    await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No repository named/)
   })
 
   it('lets threads of one project message each other, labelled with the sender, and keeps a started thread to those', async () => {
@@ -698,7 +766,7 @@ describe('requests across projects', () => {
       tools('chat')('thread_start', {
         threads: [{ prompt: 'Show the header ETA in the API docs.', project: 'api', after: header }],
       }),
-    ).rejects.toThrow(/same project/)
+    ).rejects.toThrow(/same repository/)
   })
 
   it('combines stopped threads’ branches in order in one new thread that does not push unless asked', async () => {
@@ -728,7 +796,7 @@ describe('requests across projects', () => {
     const brief = (events.get('started-3')![0] as { text: string }).text
     expect(brief.indexOf(branch(footer))).toBeLessThan(brief.indexOf(branch(header)))
     expect(brief).toContain('Do not push and do not open a pull request')
-    await expect(tools('chat')('branches_combine', { threadIds: [header, chat.id] })).rejects.toThrow(/one project/)
+    await expect(tools('chat')('branches_combine', { threadIds: [header, chat.id] })).rejects.toThrow(/one repository/)
   })
 
   it('gives each part its goal when its thread starts, by Start all or later by itself, and shows it on its row', async () => {
@@ -924,7 +992,7 @@ describe('requests across projects', () => {
           { title: 'Second', prompt: 'Do the second thing.' },
         ],
       }),
-    ).rejects.toThrow(/Name the project for the part "second"/)
+    ).rejects.toThrow(/Name the repository for the part "second"/)
   })
 
   it('refuses parts that need each other in a circle or an unknown part', async () => {
@@ -1422,7 +1490,7 @@ describe('requests across projects', () => {
           { id: 'b', prompt: 'B', project: 'desktop', host: 'phone-host', needs: ['a'] },
         ],
       }),
-    ).rejects.toThrow(/phone-host has no project named "desktop"/)
+    ).rejects.toThrow(/phone-host has no repository named "desktop"/)
     const own = await wsB.createTask({ projectId: mobileB.id, title: 'Mine', mode: 'current' })
     await expect(splitsB.reportForHost(laptop.id, own.id, 'x', [])).rejects.toThrow(/not started by this host/)
     await expect(splitsB.commentForHost(laptop.id, own.id, 'hi')).rejects.toThrow(/not started by this host/)

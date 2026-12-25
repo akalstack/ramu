@@ -367,7 +367,7 @@ export function PullRequestView({
     run('revert', async () => {
       setNotice(null)
       const projectId = ws.projectOf(taskId)?.id
-      if (!projectId) throw new Error(t('This checkout is not part of a project.'))
+      if (!projectId) throw new Error(t('This checkout is not part of a repository in Ramu.'))
       const outcome = await invoke('thread.beginRevert', taskId, view.repoId, view.url, projectId, initialSettings)
       const [text, values] = revertOutcomeText(outcome)
       setNotice({ text: t(text, values), warn: outcome.kind !== 'opened' })
@@ -694,11 +694,11 @@ export function PullRequestView({
             <Button
               variant="secondary"
               disabled={addProject.busy}
-              title={t('Clone it into a folder on the host and add it as a project')}
+              title={t('Clone it into a folder on the host and add it to Ramu')}
               onClick={() => void addProject.cloneProject(outside, elsewhere ? outsideCloneUrl(elsewhere) : undefined)}
             >
               <FolderDown size={13} />
-              {t('Clone {0} as a project', { '0': outside })}
+              {t('Clone {0} to this host', { '0': outside })}
             </Button>
           </div>
         )}
@@ -728,9 +728,9 @@ export function PullRequestView({
             {outside && open && (
               <PullRequestNotice
                 icon={<Info size={14} />}
-                title={t('Not in a project on this host')}
+                title={t('Not in a repository on this host')}
                 detail={t(
-                  '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.',
+                  '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
                   { '0': outside },
                 )}
                 wrap

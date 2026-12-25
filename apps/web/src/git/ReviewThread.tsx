@@ -34,7 +34,7 @@ function CommentHead({ comment, actions }: { comment: PullRequestComment; action
       </span>
       {comment.bot && <Pill>{t('bot')}</Pill>}
       <CommentSourceTag comment={comment} />
-      {!comment.trusted && <span className="flex-none text-caption text-need">{t('From outside the project')}</span>}
+      {!comment.trusted && <span className="flex-none text-caption text-need">{t('From outside the repository')}</span>}
       {comment.createdAt > 0 && (
         <time
           className="flex-none text-caption text-(--text-3)"

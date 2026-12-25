@@ -278,7 +278,7 @@ export function repositoryInUse(repoName: string, uses: { name: string; threads:
 
 /** Why a chat is never given a project; older apps show it as the error of the action they tried. */
 export const CHAT_PROJECT_REFUSAL =
-  'A chat stays a chat and cannot be given a project. Start a thread in the project instead.'
+  'A project is not moved into a repository. Start a thread in the repository instead.'
 
 export class Workspace {
   settingsStore?: SettingsStore
@@ -378,7 +378,7 @@ export class Workspace {
 
   createProject(name: string, root: string | null = null): Project {
     const project: Project = { id: randomUUID(), name: cleanLabel(name), root, createdAt: Date.now() }
-    if (!project.name) throw new Error('Project name is required')
+    if (!project.name) throw new Error('Repository name is required')
     this.db
       .prepare('INSERT INTO projects (id, name, root, created_at) VALUES (?, ?, ?, ?)')
       .run(project.id, project.name, project.root, project.createdAt)
@@ -428,9 +428,9 @@ export class Workspace {
   moveTaskToProject(taskId: string, projectId: string): Task {
     const task = this.getTask(taskId)
     if (isConversationThread(this.db, taskId)) throw new Error(CHAT_PROJECT_REFUSAL)
-    if (task.projectId !== NO_PROJECT) throw new Error('Only a thread with no project can move into a project.')
+    if (task.projectId !== NO_PROJECT) throw new Error('Only a thread with no repository can move into a repository.')
     this.getProject(projectId)
-    if (!this.listRepositories(projectId).length) throw new Error('This project has no repositories')
+    if (!this.listRepositories(projectId).length) throw new Error('This repository has no folder')
     this.db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run(projectId, taskId)
     return this.getTask(taskId)
   }
@@ -441,10 +441,11 @@ export class Workspace {
    */
   returnTaskToChat(taskId: string): Task {
     const task = this.getTask(taskId)
-    if (!isConversationThread(this.db, taskId)) throw new Error('Only a chat can be made a chat again.')
-    if (task.projectId === NO_PROJECT) throw new Error('This is already a chat.')
+    if (!isConversationThread(this.db, taskId))
+      throw new Error('Only a project’s conversation can be made a project again.')
+    if (task.projectId === NO_PROJECT) throw new Error('This is already a project.')
     if (this.listBindings(taskId).some((binding) => binding.mode === 'worktree'))
-      throw new Error('This thread has a worktree, so it cannot become a chat again.')
+      throw new Error('This thread has a worktree, so it cannot become a project again.')
     this.db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run(NO_PROJECT, taskId)
     return this.getTask(taskId)
   }
@@ -476,7 +477,7 @@ export class Workspace {
     const found = await this.inspectFolder(dir)
     // An agent given a filesystem root or a system folder as its project would work across the whole computer.
     if (isSystemFolder(found.root, process.platform))
-      throw new Error(`${found.root} is a system folder. Choose a project folder inside it instead.`)
+      throw new Error(`${found.root} is a system folder. Choose a folder inside it instead.`)
     const chosen = found.kind === 'workspace' && repos ? found.repos.filter((repo) => repos.includes(repo)) : null
     if (chosen && !chosen.length) throw new Error('Choose at least one repository.')
     const existing = this.listProjects().find((p) => p.root === found.root)
@@ -504,7 +505,7 @@ export class Workspace {
       return { cwd, additionalDirs: [], covers: [cwd] }
     }
     const bindings = this.listBindings(ctx)
-    if (!bindings.length) throw new Error('This project has no repositories')
+    if (!bindings.length) throw new Error('This repository has no folder')
     const notReady = bindings.find((b) => b.setupState !== 'ready')
     if (notReady) throw new Error(`${notReady.repoName} worktree is not ready (${notReady.setupState})`)
     const covers = bindings.map((b) => b.cwd)
@@ -616,7 +617,7 @@ export class Workspace {
     const p = this.db
       .prepare('SELECT id, name, root, created_at AS createdAt, aliases, description FROM projects WHERE id = ?')
       .get(id) as unknown as ProjectRow | undefined
-    if (!p) throw new Error(`Unknown project ${id}`)
+    if (!p) throw new Error(`Unknown repository ${id}`)
     return projectOf(p)
   }
 
@@ -1135,7 +1136,7 @@ export class Workspace {
 
   renameProject(id: string, name: string): Project {
     const n = cleanLabel(name)
-    if (!n) throw new Error('Project name is required')
+    if (!n) throw new Error('Repository name is required')
     this.getProject(id)
     this.db.prepare('UPDATE projects SET name = ? WHERE id = ?').run(n, id)
     return this.getProject(id)
@@ -1156,7 +1157,7 @@ export class Workspace {
     this.getProject(id)
     const tasks = this.listTasks(id)
     if (tasks.length)
-      throw new Error(`Delete this project's ${tasks.length} thread${tasks.length > 1 ? 's' : ''} first.`)
+      throw new Error(`Delete this repository's ${tasks.length} thread${tasks.length > 1 ? 's' : ''} first.`)
     this.db.exec('BEGIN')
     try {
       this.db.prepare('DELETE FROM bindings WHERE task_id IN (SELECT id FROM workspaces WHERE project_id = ?)').run(id)
@@ -1217,7 +1218,7 @@ export class Workspace {
   async worktreeUnavailable(projectId: string): Promise<string | null> {
     this.getProject(projectId)
     const repos = this.listRepositories(projectId)
-    if (!repos.length) return 'This project has no repositories'
+    if (!repos.length) return 'This repository has no folder'
     for (const repo of repos) {
       if (!(await pathExists(join(repo.root, '.git')))) return `${repo.name} is not a Git repository`
       if (!(await gitCli.headOid(repo.root))) return `${repo.name} has no commits to branch from`
@@ -1251,7 +1252,7 @@ export class Workspace {
     const existing = new Map<string, string[]>()
     await eachLimited(repoIds, REPOSITORY_SETUPS, async (repoId, index) => {
       const repo = this.getRepository(repoId)
-      if (repo.projectId !== projectId) throw new Error(`Repository ${repo.name} is not in this project`)
+      if (repo.projectId !== projectId) throw new Error(`Repository ${repo.name} is not part of this repository`)
       if (!(await pathExists(join(repo.root, '.git'))))
         throw new Error(`${repo.name} is not a Git repository. Initialize it in Changes to use isolated worktrees.`)
       if (checkout?.repoId === repoId) {
@@ -1451,14 +1452,14 @@ export class Workspace {
     if (!title) throw new Error('Thread title is required')
     // Repositories belong to the project: a task always covers all of them.
     const repos = this.listRepositories(input.projectId)
-    if (!repos.length && input.projectId !== NO_PROJECT) throw new Error('This project has no repositories')
+    if (!repos.length && input.projectId !== NO_PROJECT) throw new Error('This repository has no folder')
     if (input.projectId === NO_PROJECT && (input.mode !== 'current' || input.workspaceId))
-      throw new Error('Project-free threads cannot use worktrees')
+      throw new Error('Threads without a repository cannot use worktrees')
 
     if (input.workspaceId) {
       const existing = this.getWorktreeWorkspace(input.workspaceId)
       if (input.mode !== 'worktree' || existing.projectId !== input.projectId)
-        throw new Error('Isolated workspace is not in this project')
+        throw new Error('Isolated workspace is not in this repository')
       const bindings = this.listBindings(`worktree:${existing.id}`)
       if (
         !bindings.length ||
@@ -1825,7 +1826,7 @@ export class Workspace {
       return scratchpad
     }
     const binding = this.fileBindings(ctx).find((b) => b.repoId === repoId)
-    if (!binding) throw new Error('Repository is not part of this project')
+    if (!binding) throw new Error('That folder is not part of this repository')
     if (binding.setupState !== 'ready')
       throw new Error(`${binding.repoName} worktree is not ready (${binding.setupState})`)
     return binding

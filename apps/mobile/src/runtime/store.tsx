@@ -1100,7 +1100,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       Alert.alert(
         say('This would act as {name}', { name: payload.actual.name }),
         say(
-          '{action} would use an account of {actual} ({actualEmail}), but this project is {expected} ({expectedEmail}).',
+          '{action} would use an account of {actual} ({actualEmail}), but this repository is {expected} ({expectedEmail}).',
           {
             action: say(payload.action),
             actual: payload.actual.name,

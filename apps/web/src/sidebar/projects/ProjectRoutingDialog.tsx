@@ -83,7 +83,7 @@ export function ProjectRoutingDialog({
           />
         </label>
         <label>
-          {t('What this project is')}
+          {t('What this repository is')}
           <Input
             value={description}
             maxLength={280}

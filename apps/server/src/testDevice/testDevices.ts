@@ -73,7 +73,7 @@ const ANDROID_LANDSCAPE_NATIVE: Record<TestDeviceOrientation, TestDeviceOrientat
 }
 
 /** The thread's tools for test devices, which work beside its computer and browser. */
-export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap or long-press one with test_device_tap and its element ref (x and y are optional when ref is given, or used as fallback), type or fill/clear a field with test_device_type (pass ref to replace text), use test_device_scroll and test_device_drag, and test_device_key for keys and shortcuts (arrows, Backspace, Tab, letters with modifiers) and the device actions Back, Home, DismissKeyboard and AppSwitcher. Every action uses the latest observationId (pass it explicitly or omit it after observing), consumes it, and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iOS Simulator or Android emulator. If the device restarts, Ramu tells you; launch the app again. When the project has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
+export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the repository's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap or long-press one with test_device_tap and its element ref (x and y are optional when ref is given, or used as fallback), type or fill/clear a field with test_device_type (pass ref to replace text), use test_device_scroll and test_device_drag, and test_device_key for keys and shortcuts (arrows, Backspace, Tab, letters with modifiers) and the device actions Back, Home, DismissKeyboard and AppSwitcher. Every action uses the latest observationId (pass it explicitly or omit it after observing), consumes it, and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iOS Simulator or Android emulator. If the device restarts, Ramu tells you; launch the app again. When the repository has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
 
 /** One thread's device: its agent-device session, the Simlock lease that session holds, and how to reach the device. */
 interface Held {
@@ -677,7 +677,7 @@ export class TestDevices {
   async saveStartingPoint(taskId: string): Promise<void> {
     const device = this.heldBy(taskId)
     const project = this.options.projectOf?.(taskId)
-    if (!project) throw new Error('A starting point belongs to a project. This thread is in none.')
+    if (!project) throw new Error('A starting point belongs to a repository. This thread is in none.')
     const tell = (text: string) => this.options.notify?.(taskId, 'lost', `From Ramu, not the person: ${text}`)
     this.saving.add(taskId)
     try {
@@ -689,7 +689,7 @@ export class TestDevices {
         device.name,
       )
       tell(
-        "the person saved the test device as this project's starting point, which gave it back. Open a copy of it with test_device_open if you still need one.",
+        "the person saved the test device as this repository's starting point, which gave it back. Open a copy of it with test_device_open if you still need one.",
       )
     } catch (error) {
       tell(

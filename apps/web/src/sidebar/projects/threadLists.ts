@@ -13,7 +13,7 @@ export function sidebarThreads(tasks: Task[]) {
 
 /** The project a row names in a list across projects; a thread outside any project says so rather than naming none. */
 export const threadProjectName = (projects: Project[], projectId: string) =>
-  projectId === NO_PROJECT ? t('No project') : projects.find((project) => project.id === projectId)?.name
+  projectId === NO_PROJECT ? t('No repository') : projects.find((project) => project.id === projectId)?.name
 
 /** The project whose icon a row shows before its name; none for a thread outside any project or an unknown one. */
 export const threadProjectIcon = (projects: Project[], projectId: string) => {

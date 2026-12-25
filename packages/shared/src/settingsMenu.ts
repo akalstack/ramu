@@ -25,7 +25,7 @@ export const SETTINGS_MENU = [
   { id: 'models', label: 'Models', group: 'Agents', phone: true },
   { id: 'usage', label: 'Usage and limits', group: 'Agents', phone: true },
   // Sending messages, starting threads and the archive of chats and threads, under its old id.
-  { id: 'threads', label: 'Chats & threads', group: 'Agents', phone: true },
+  { id: 'threads', label: 'Projects & threads', group: 'Agents', phone: true },
   // Default access, autonomy, permission rules and the environment agents run with.
   { id: 'agent-setup', label: 'Permissions', group: 'Agents', phone: true },
   { id: 'goals', label: 'Goals and advisor', group: 'Agents', phone: true },
@@ -41,7 +41,7 @@ export const SETTINGS_MENU = [
   { id: 'skills', label: 'Skills', group: 'Tools', phone: false },
   // Every host's projects with their menus' actions (`projectSettings.ts`). The phone lists the selected host's projects,
   // each opening its own Project settings page, which its project menu and Explorer open as well.
-  { id: 'projects', label: 'Projects', group: 'Tools', phone: true },
+  { id: 'projects', label: 'Repositories', group: 'Tools', phone: true },
   { id: 'remote', label: 'Hosts and phones', group: 'Hosts and devices', phone: true },
   { id: 'system', label: 'Running in background', group: 'Hosts and devices', phone: true },
   // Chat in Ramu, then the linked chat apps. Linking one pastes a token and copies an app manifest, work for the host's

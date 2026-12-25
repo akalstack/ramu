@@ -211,7 +211,7 @@ export function AvailableOn({ toolKey, status }: { toolKey: string; status: Tool
       <p className="m-0 text-caption text-muted-foreground">
         {skipped.reason === 'folder'
           ? t('Stays on this host: it runs from a folder here. Publish it to Git to use it on other hosts.')
-          : t('Stays on this host: its project here has no Git remote, or it is for several projects.')}
+          : t('Stays on this host: its repository here has no Git remote, or it is for several repositories.')}
       </p>
     ) : null
   }

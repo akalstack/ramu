@@ -69,7 +69,7 @@ function InstructionsDialog({ target, onClose }: { target: InstructionsTarget; o
 
   return (
     <Dialog
-      title={t('Chat instructions')}
+      title={t('Project instructions')}
       confirmLabel={readOnly ? t('Close') : t('Save')}
       cancellable={!readOnly}
       confirmDisabled={!readOnly && (!view || text.trim() === view.text)}
@@ -81,15 +81,15 @@ function InstructionsDialog({ target, onClose }: { target: InstructionsTarget; o
       <p id={note} className="m-0">
         {readOnly && view?.from
           ? view.from.host
-            ? t('This thread started with these from the chat “{0}” on {1}.', {
+            ? t('This thread started with these from the project “{0}” on {1}.', {
                 0: view.from.chat,
                 1: view.from.host,
               })
-            : t('This thread started with these from the chat “{0}”.', { 0: view.from.chat })
-          : t('Applies from the chat’s next turn and to threads it starts from now on.')}
+            : t('This thread started with these from the project “{0}”.', { 0: view.from.chat })
+          : t('Applies from the project’s next turn and to threads it starts from now on.')}
       </p>
       <Textarea
-        aria-label={t('Chat instructions')}
+        aria-label={t('Project instructions')}
         aria-describedby={note}
         className="h-64 w-full resize-y leading-normal"
         value={text}
@@ -97,7 +97,7 @@ function InstructionsDialog({ target, onClose }: { target: InstructionsTarget; o
         disabled={!view}
         autoFocus
         maxLength={CHAT_INSTRUCTIONS_MAX}
-        placeholder={view && !readOnly ? t('How this chat and its threads should work') : undefined}
+        placeholder={view && !readOnly ? t('How this project and its threads should work') : undefined}
         onChange={(event) => {
           setText(event.target.value)
           drafts.set(draftKey, event.target.value)

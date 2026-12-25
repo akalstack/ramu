@@ -8,9 +8,9 @@ Ramu installs plugins only from Ramu's plugin index, [akalstack/ramu-plugins](ht
 
 **Browse** is the first section of **Customize**. It is one catalogue of plugins, connectors, MCP servers and skills, with:
 
-- One search across all of them, the kinds as chips with their counts, and a category menu (Deploy and hosting, Issues and projects, Monitoring, Design, Data, Productivity, Development, Media, Other).
+- One search across all of them, the kinds as chips with their counts, and a category menu (Deploy and hosting, Issues and repositories, Monitoring, Design, Data, Productivity, Development, Media, Other).
 - **Installed** on everything already here. Opening an installed connector, server or skill goes to its own section. Opening a plugin shows its details.
-- **Suggested for your projects**: plugins that files in your projects point to, such as `fly.toml` for Fly, `project.godot` for Godot, `wrangler.toml` for Cloudflare, `vercel.json` for Vercel or `sentry.properties` for Sentry. Each one is offered once per project. **Review** opens its permission screen, and **✕** dismisses it for good. A thread in that project shows the same offer once as a suggestion card.
+- **Suggested for your repositories**: plugins that files in your repositories point to, such as `fly.toml` for Fly, `project.godot` for Godot, `wrangler.toml` for Cloudflare, `vercel.json` for Vercel or `sentry.properties` for Sentry. Each one is offered once per repository. **Review** opens its permission screen, and **✕** dismisses it for good. A thread in that repository shows the same offer once as a suggestion card.
 - **Installed plugins**, each with its trust level and an **Update** mark when a newer version is waiting.
 
 The refresh button reads the index again and checks for updates.
@@ -48,11 +48,11 @@ Ramu checks signatures before it reads anything. The index's newest commit must 
 Ramu uses one screen for installing both Ramu plugins and Claude Code plugins, on one page rather than a wizard. The screen opens at once with what the index says about the plugin, and its permissions fill in as the host fetches the plugin and checks its signature. **Install** stays off until the permissions of that exact commit are shown. If the read fails, the screen says why and offers **Try again**. On the desktop, resting the pointer or focus on a plugin reads its permissions ahead; on the phone, touching it does.
 
 - **What it is:** icon, name, trust level, version, author and a one-line description. The source, commit and signature sit in a folded **Source** line.
-- **Who gets it:** providers (each with its icon and logins underneath) and projects. Everything is chosen by default, summed up as **All providers, all logins, all projects**. **Select all** and **Clear** work for providers, logins and projects, with a mixed state when only some are chosen. **All** includes logins and projects added later, and says so. Projects have a search field, project icons, chosen ones first and a count, staying fast with hundreds.
+- **Who gets it:** providers (each with its icon and logins underneath) and repositories. Everything is chosen by default, summed up as **All providers, all logins, all repositories**. **Select all** and **Clear** work for providers, logins and repositories, with a mixed state when only some are chosen. **All** includes logins and repositories added later, and says so. Repositories have a search field, repository icons, chosen ones first and a count, staying fast with hundreds.
 - **What it adds and may do:** a compact list with counts that open to details. Commands that run without asking, scripts its skills bring and secrets it stores are never folded away.
-- **Install button:** names what will happen, such as **Install for all providers** or **Install for 3 providers**, and is disabled with a reason when nobody or no project is chosen. Focus starts on **Install** rather than **Cancel**, except for community plugins where focus starts on **Cancel**.
+- **Install button:** names what will happen, such as **Install for all providers** or **Install for 3 providers**, and is disabled with a reason when nobody or no repository is chosen. Focus starts on **Install** rather than **Cancel**, except for community plugins where focus starts on **Cancel**.
 
-The tools a plugin adds still ask before they run, like any connector or server's, until you let them. Adding a login or project later never carries tool approvals over.
+The tools a plugin adds still ask before they run, like any connector or server's, until you let them. Adding a login or repository later never carries tool approvals over.
 
 ## Claude Code plugins across providers
 
@@ -74,7 +74,7 @@ Claude Code keeps using its own copy on the Claude logins where it is installed,
 
 The **On** switch in a plugin's details turns it off or on across Claude Code logins and every other provider it was added to. When Claude Code updates the plugin, **Review update** shows what changes. **Stop using on other providers** removes the skills and servers from the other providers and leaves Claude Code's plugin alone. A plugin added this way is managed from this group, not from the Ramu list.
 
-**Remove** in a plugin's details or in its row's menu uninstalls it from Claude Code for that login and takes its skills and servers out of the other providers. The confirmation names each part and shows the exact command, `claude plugin uninstall <plugin>@<marketplace>`. A project that installed the plugin for itself keeps it, because that choice is in the project's own `.claude` settings; the confirmation gives the command to run in that folder. A plugin your organisation's settings add stays in Claude Code too, and only its parts on the other providers can be removed.
+**Remove** in a plugin's details or in its row's menu uninstalls it from Claude Code for that login and takes its skills and servers out of the other providers. The confirmation names each part and shows the exact command, `claude plugin uninstall <plugin>@<marketplace>`. A repository that installed the plugin for itself keeps it, because that choice is in the repository's own `.claude` settings; the confirmation gives the command to run in that folder. A plugin your organisation's settings add stays in Claude Code too, and only its parts on the other providers can be removed.
 
 ## Updates
 
@@ -84,9 +84,9 @@ Ramu checks the index once a day, and whenever you press refresh in Browse. A ne
 
 ## Where a plugin applies
 
-Installed rows sum up who has each plugin (such as **All providers, all logins, all projects**). Opening a plugin's details shows the same **Who gets it** control used at install time. Removing a provider, login or project takes the plugin's parts away there and nothing else. The host enforces the choice for skills, MCP servers, connectors, commands and CLIs across threads, started threads, routines and helpers. If removing a login leaves a plugin with nobody to use it, it turns itself off instead of silently widening to every login.
+Installed rows sum up who has each plugin (such as **All providers, all logins, all repositories**). Opening a plugin's details shows the same **Who gets it** control used at install time. Removing a provider, login or repository takes the plugin's parts away there and nothing else. The host enforces the choice for skills, MCP servers, connectors, commands and CLIs across threads, started threads, routines and helpers. If removing a login leaves a plugin with nobody to use it, it turns itself off instead of silently widening to every login.
 
-A plugin's details have an **On** switch and one switch per project under **Use in projects**. A plugin turned off in a project hides its connectors, skills, MCP servers and commands from that project's threads, and nothing is removed.
+A plugin's details have an **On** switch and one switch per repository under **Use in repositories**. A plugin turned off in a repository hides its connectors, skills, MCP servers and commands from that repository's threads, and nothing is removed.
 
 ## Removing a plugin
 
@@ -94,7 +94,7 @@ A plugin's details have an **On** switch and one switch per project under **Use 
 
 If a part cannot be removed, for example because the host's credential store is locked, the dialog says so, and **Try again** removes the rest. Running threads lose the plugin at their next turn. The plugin's row in Browse offers **Install** again at once.
 
-When a plugin has been installed for some logins or projects only, **Remove** here takes it away from all of them, and names any Claude login where that failed; to remove it from only some, edit who gets it in its details.
+When a plugin has been installed for some logins or repositories only, **Remove** here takes it away from all of them, and names any Claude login where that failed; to remove it from only some, edit who gets it in its details.
 
 ## Routine templates
 
@@ -158,7 +158,7 @@ The Claude Code fields are `name` (lowercase words joined by dashes), `version`,
 | --- | --- |
 | `category` | One of `deploy`, `issues`, `monitoring`, `design`, `data`, `productivity`, `development`, `media`, `other`. |
 | `network` | Every domain its servers, CLI and sign-ins reach. Listed on the permission screen. |
-| `signals` | File names or globs (`*.tf`) whose presence in a project's root suggests the plugin there, once. |
+| `signals` | File names or globs (`*.tf`) whose presence in a repository's root suggests the plugin there, once. |
 | `connectors` | Up to 4 connectors, in the same shape Ramu's built-in connectors use (below). |
 | `cli` | The plugin's CLI: `binaries` to look for, an optional `npx` package to run instead, `reads` (argument prefixes that only read and run without asking), and the `connector` whose key signs it in. Agents run it with `platform_cli`, and anything not in `reads` asks first. |
 | `routines` | Up to 10 routine templates: `id`, `name`, `description`, `prompt`, `schedule` (`{ "kind": "daily", "time": "09:00" }` or `{ "kind": "weekly", "time": "17:30", "weekdays": [1, 2, 3, 4, 5] }`), `readOnly`, and the `connectors` its runs need. |
@@ -214,4 +214,4 @@ A plugin in another repository is pinned to a signed commit, with its author's k
 }
 ```
 
-`{ "source": "url" | "git", "url": "…", "sha": "…" }` works for other Git hosts. Under `extensions["dev.getramu"]`, `signingKey` is the author's SSH public key line or armoured GPG key, `trust: "community"` lists an entry before it is reviewed, `signals` adds project files that suggest it, and `adds` summarises what it adds (`connectors`, `skills` as a count, `mcpServers`, `cli`, `routines`), so Browse can show it before anything is fetched. Every commit on the index must be signed with Akalstack's key.
+`{ "source": "url" | "git", "url": "…", "sha": "…" }` works for other Git hosts. Under `extensions["dev.getramu"]`, `signingKey` is the author's SSH public key line or armoured GPG key, `trust: "community"` lists an entry before it is reviewed, `signals` adds repository files that suggest it, and `adds` summarises what it adds (`connectors`, `skills` as a count, `mcpServers`, `cli`, `routines`), so Browse can show it before anything is fetched. Every commit on the index must be signed with Akalstack's key.

@@ -73,7 +73,7 @@ export default function ArrangeScreen() {
           contentContainerStyle={{ paddingBottom: space.xl * 2 }}
         >
           <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-            {say('Drag to set your order. New chats and threads appear at the top.')}
+            {say('Drag to set your order. New projects and threads appear at the top.')}
           </T>
           {sections.map((section) => (
             <View key={section.key}>

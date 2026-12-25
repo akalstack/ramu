@@ -211,12 +211,12 @@ function RuleEditor({
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <FieldLabel className="flex-col items-stretch">
-              {t('Project')}
+              {t('Repository')}
               <Dropdown
-                label={t('Project')}
+                label={t('Repository')}
                 value={projectId}
                 options={[
-                  { value: ALL, label: t('Every project') },
+                  { value: ALL, label: t('Every repository') },
                   ...projects.map((p) => ({ value: p.id, label: p.name })),
                 ]}
                 onChange={setProjectId}
@@ -343,7 +343,7 @@ export function RulesSettings() {
   useEffect(() => setEditing(null), [hostKey])
   const projectName = useCallback(
     (id: string | null) =>
-      id ? (projects.data?.find((p) => p.id === id)?.name ?? t('Unavailable project')) : t('Every project'),
+      id ? (projects.data?.find((p) => p.id === id)?.name ?? t('Unavailable repository')) : t('Every repository'),
     [projects.data],
   )
   const list = useMemo(() => rules.data ?? [], [rules.data])
@@ -398,7 +398,7 @@ export function RulesSettings() {
               <li key={cost.projectId ?? ''}>
                 {scopeCostLine(
                   cost,
-                  cost.projectId === null ? t('Projects without their own rules') : projectName(cost.projectId),
+                  cost.projectId === null ? t('Repositories without their own rules') : projectName(cost.projectId),
                 )}
               </li>
             ))}

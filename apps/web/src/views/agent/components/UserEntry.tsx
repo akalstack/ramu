@@ -2,7 +2,7 @@ import { messageSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import type { ThreadReportOrigin } from '@ramu/shared/types'
 import { RamuEventRow } from './RamuEventRow'
-import { ThreadMessageCard } from './StartedThreads'
+import { ThreadMessageCard, type ThreadNews } from './StartedThreads'
 import { UserMessage } from './UserMessage'
 import { CopyButton } from './CopyButton'
 import { MessageActions } from './MessageActions'
@@ -10,13 +10,16 @@ import { MessageActions } from './MessageActions'
 type Props = React.ComponentProps<typeof UserMessage> & {
   /** The reports of this message still to draw here, when a started thread's own row shows the others. */
   reports?: readonly ThreadReportOrigin[]
+  /** What has come since for the threads it reports, and which of them have their card further up. */
+  news?: ThreadNews
+  later?: ReadonlySet<string>
 }
 
 /**
  * A message the thread received, from whoever sent it. Waiting and delivered messages are both drawn here, so one takes
  * its final layout as it appears, and only the row under it (`actions`) changes when the agent takes it.
  */
-export function UserEntry({ reports, ...props }: Props) {
+export function UserEntry({ reports, news, later, ...props }: Props) {
   const { event: e, actions } = props
   const sender = messageSender(e.from)
   // Written for the agent, or nothing but Ramu's own words: nothing is drawn, so nothing goes under it either.
@@ -36,7 +39,15 @@ export function UserEntry({ reports, ...props }: Props) {
       e.from.kind === 'ramu' ? (
         <RamuEventRow from={e.from} at={e.at} status={row} />
       ) : (
-        <ThreadMessageCard from={e.from} at={e.at} reports={reports} here={props.taskId} status={row} />
+        <ThreadMessageCard
+          from={e.from}
+          at={e.at}
+          reports={reports}
+          news={news}
+          later={later}
+          here={props.taskId}
+          status={row}
+        />
       )
     return row ? <div className="group/message min-w-0">{card}</div> : card
   }

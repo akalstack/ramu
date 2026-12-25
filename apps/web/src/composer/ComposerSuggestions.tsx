@@ -41,10 +41,10 @@ type Choice = {
   // A command's label is built by `slashCommand`, so every command offered is one the draft shows as a chip.
 } & (
   | { kind: 'Command'; label: CommandLabel }
-  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Chat' | 'Pull request'; label: string }
+  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Project' | 'Pull request'; label: string }
 )
 /** A chat or a thread `@` links to. */
-const linksTask = (choice: Choice) => choice.kind === 'Thread' || choice.kind === 'Chat'
+const linksTask = (choice: Choice) => choice.kind === 'Thread' || choice.kind === 'Project'
 /** What the thread's provider supports beyond the common commands. */
 export interface ComposerHelpers {
   /** The thread's provider summarizes its own context when sent `/compact`. */
@@ -166,7 +166,7 @@ export function useComposerSuggestions(
       {
         id: 'new',
         label: slashCommand('new'),
-        description: byNoun(noun, t('Start a new chat'), t('Start a new thread')),
+        description: byNoun(noun, t('Start a new project'), t('Start a new thread')),
         kind: 'Command',
         action: () => (noun === 'chat' ? window.dispatchEvent(new Event(NEW_CHAT_EVENT)) : ws.newTask()),
       },
@@ -301,7 +301,7 @@ export function useComposerSuggestions(
               label: slashCommand('clear'),
               description: byNoun(
                 noun,
-                t('Start this chat over; the earlier conversation is kept under Archived'),
+                t('Start this project over; the earlier conversation is kept under Archived'),
                 t('Start this thread over; the earlier conversation is kept under Archived'),
               ),
               kind: 'Command' as const,
@@ -330,7 +330,7 @@ export function useComposerSuggestions(
               label: slashCommand('aside'),
               description: byNoun(
                 noun,
-                t('Ask a side question without interrupting the chat'),
+                t('Ask a side question without interrupting the conversation'),
                 t('Ask a side question without interrupting the thread'),
               ),
               kind: 'Command' as const,
@@ -341,7 +341,7 @@ export function useComposerSuggestions(
               label: slashCommand('btw'),
               description: byNoun(
                 noun,
-                t('Same as /aside: ask without interrupting the chat'),
+                t('Same as /aside: ask without interrupting the conversation'),
                 t('Same as /aside: ask without interrupting the thread'),
               ),
               kind: 'Command' as const,
@@ -374,7 +374,7 @@ export function useComposerSuggestions(
                 id: `thread:${task.id}`,
                 label: task.title,
                 ...(threadNoun(task) === 'chat'
-                  ? { description: t('Link this chat'), kind: 'Chat' as const }
+                  ? { description: t('Link this project'), kind: 'Project' as const }
                   : { description: t('Link this thread'), kind: 'Thread' as const }),
                 insertion: `${threadChipSource(task.title, task.id)} `,
               })),

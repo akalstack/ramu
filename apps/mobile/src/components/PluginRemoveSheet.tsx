@@ -89,7 +89,9 @@ export function PluginRemoveBody({
         {claudeCode?.managed ? <T>{say('Your organisation added it to Claude Code, so it stays there.')}</T> : null}
         {claudeCode?.projects.length ? (
           <T>
-            {say('It stays in Claude Code for these projects. To remove it from one, run its command in that folder.')}
+            {say(
+              'It stays in Claude Code for these repositories. To remove it from one, run its command in that folder.',
+            )}
           </T>
         ) : null}
         {claudeCode?.projects.map((project) => (

@@ -11,6 +11,9 @@ import { withUsableLogin } from '../../providers/providerBinaries'
 const PART = z.string().min(1).max(40)
 const splitAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('start') }).strict(),
+  z.object({ kind: z.literal('start-part'), partId: PART }).strict(),
+  z.object({ kind: z.literal('do-here'), partId: PART }).strict(),
+  z.object({ kind: z.literal('dismiss'), partId: PART }).strict(),
   z
     .object({
       kind: z.literal('edit'),
@@ -58,7 +61,7 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
     return threads
   }
   const splits = () => {
-    if (!ctx.workSplits) throw new Error('Update this host to split requests across projects.')
+    if (!ctx.workSplits) throw new Error('Update this host to split requests across repositories.')
     return ctx.workSplits
   }
   return {

@@ -112,7 +112,7 @@ export class ToolSuggestions {
     const name = described.title
     if (this.installed(tool)) throw new Error(`${name} is already set up here. Use it, or tell the person it is off.`)
     if (this.dismissed()[session.projectId]?.includes(toolKey(tool)))
-      throw new Error(`The person chose Not now for ${name} in this project. Do not suggest it again.`)
+      throw new Error(`The person chose Not now for ${name} in this repository. Do not suggest it again.`)
     const cards = this.cards().filter((card) => card.taskId === session.taskId)
     if (cards.some((card) => toolKey(card.tool) === toolKey(tool)))
       throw new Error(`${name} was already suggested in this thread.`)
@@ -315,7 +315,7 @@ export function registerSuggestTool(server: McpServer, suggestions: ToolSuggesti
     'tool_suggest',
     {
       description:
-        'Suggest a skill, MCP server or plugin that would clearly help this thread, when the person has not asked for one. Name a skill as skill_find returned it, a plugin as plugin_search returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
+        'Suggest a skill, MCP server or plugin that would clearly help this thread, when the person has not asked for one. Name a skill as skill_find returned it, a plugin as plugin_search returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the repository or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
       inputSchema: {
         tool: agentSuggestion,
         reason: z
@@ -326,7 +326,7 @@ export function registerSuggestTool(server: McpServer, suggestions: ToolSuggesti
           .describe('One sentence for the person: what it would do in this thread.'),
         scope: z
           .enum(['project', 'everywhere'])
-          .describe('"project" when it helps this project only, "everywhere" when it helps most work.'),
+          .describe('"project" when it helps this repository only, "everywhere" when it helps most work.'),
       },
     },
     async ({ tool, reason, scope }: { tool: AgentSuggestion; reason: string; scope: 'project' | 'everywhere' }) => {

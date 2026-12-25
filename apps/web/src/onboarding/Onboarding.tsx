@@ -264,7 +264,7 @@ export function Onboarding() {
         : shown === 'thread'
           ? thread
             ? { label: t('Start thread'), disabled: !projectId || !threadPrompt.trim(), run: startThread }
-            : { label: t('Start chat'), disabled: !chatPrompt.trim(), run: startChat }
+            : { label: t('Start project'), disabled: !chatPrompt.trim(), run: startChat }
           : { label: t('Done'), disabled: false, run: () => finish(true) }
   return (
     <Dialog

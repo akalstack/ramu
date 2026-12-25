@@ -6,7 +6,7 @@ description: Pair the Ramu iPhone or Android app with your computer to follow th
 
 # Phone
 
-The phone app connects to the computer that runs your agents. Follow chats and threads, answer questions, approve, review changes and use terminals from anywhere.
+The phone app connects to the computer that runs your agents. Follow projects and threads, answer questions, approve, review changes and use terminals from anywhere.
 
 ## Get the app
 
@@ -23,7 +23,7 @@ The computer must stay awake and reachable. Drafts and messages you send offline
 
 ## What's on the phone
 
-The tabs are **Work** (chats and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**). Inside a thread you also have its terminals, files and Git, and the phone notifies you when an agent needs you.
+The tabs are **Work** (projects and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**). Inside a thread you also have its terminals, files and Git, and the phone notifies you when an agent needs you.
 
 Connections between the phone and your computer are encrypted to the computer's own key, even through a tunnel or Ramu Link.
 

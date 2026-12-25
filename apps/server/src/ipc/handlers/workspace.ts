@@ -192,7 +192,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     },
   )
   const knownProject = (projectId: string) => {
-    if (!workspace.listProjects().some((project) => project.id === projectId)) throw new Error('Unknown project')
+    if (!workspace.listProjects().some((project) => project.id === projectId)) throw new Error('Unknown repository')
     return projectId
   }
   const projectRepositories = new ProjectRepositories((projectId) => workspace.listRepositories(projectId))
@@ -720,7 +720,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         // Only folders Ramu already knows about can be revealed.
         const project = workspace.listProjects().find((p) => p.id === projectId)
         const target = project && workspace.projectFolder(project)
-        if (!target) throw new Error('This project has no folder')
+        if (!target) throw new Error('This repository has no folder')
         return host.native('reveal', target)
       },
     },

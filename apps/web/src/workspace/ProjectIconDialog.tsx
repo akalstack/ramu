@@ -98,10 +98,10 @@ export function ProjectIconDialog({
     info?.source === 'custom'
       ? t('Using an image you chose.')
       : info?.source === 'detected'
-        ? t('Using {0} from the project.', { 0: info.path ?? '' })
+        ? t('Using {0} from the repository.', { 0: info.path ?? '' })
         : info?.source === 'initials'
-          ? t('Using the project’s initials.')
-          : t('No icon found in the project, so its initials show.')
+          ? t('Using the repository’s initials.')
+          : t('No icon found in the repository, so its initials show.')
 
   return (
     <Dialog
@@ -122,7 +122,7 @@ export function ProjectIconDialog({
       </div>
       {!!candidates.data?.length && (
         <>
-          <div className="pb-1.5 text-caption font-medium">{t('Found in the project')}</div>
+          <div className="pb-1.5 text-caption font-medium">{t('Found in the repository')}</div>
           <div role="list" className="flex flex-wrap gap-1.5 pb-3">
             {candidates.data.map((candidate) => (
               <Button

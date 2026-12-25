@@ -38,7 +38,7 @@ it('confirms every archived thread with Cancel focused, then says what was kept'
   state.archived = ['one', 'two', 'dirty']
   render(createElement(ArchivedThreadsDialog, { onClose: () => {} }))
   fireEvent.click(await screen.findByRole('button', { name: 'Delete all' }))
-  await screen.findByText('Delete 3 archived chats and threads?')
+  await screen.findByText('Delete 3 archived projects and threads?')
   const cancel = screen.getByRole('button', { name: 'Cancel' })
   await waitFor(() => expect(document.activeElement).toBe(cancel))
   expect(state.calls.some(([method]) => method === 'tasks.deleteArchived')).toBe(false)

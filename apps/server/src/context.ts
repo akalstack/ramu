@@ -166,13 +166,17 @@ export async function withContext(
     // A file opened from a link outside the thread's repositories is named by its absolute path for the agent to read
     // itself; its contents are never read here, so context cannot reach past the thread's folders.
     if (file.repoId === HOST_FILES_REPO) {
-      files.push({ path: `/${file.path.replace(/^\/+/, '')}`, source: 'file outside the project', referenceOnly: true })
+      files.push({
+        path: `/${file.path.replace(/^\/+/, '')}`,
+        source: 'file outside the repository',
+        referenceOnly: true,
+      })
       continue
     }
     // A tab from another project, or a link inside this one that points out of it, is named by its path for the agent
     // to read itself, like a file opened outside any project; Ramu reads no contents past the thread's own folders.
     const outside = (path: string) => {
-      files.push({ path, source: 'file outside this thread’s project', referenceOnly: true })
+      files.push({ path, source: 'file outside this thread’s repository', referenceOnly: true })
     }
     let binding: ReturnType<Workspace['getBinding']>
     try {
@@ -286,7 +290,7 @@ export async function withContext(
   })()
   const layout =
     repos.length && scope && (repos.length > 1 || repos[0]!.cwd !== scope.cwd)
-      ? `This project's repositories are exactly: ${repos.map((b) => `${b.repoName} (${b.cwd})`).join('; ')}. Treat only these as the project; other folders in the working directory (for example worktree copies) are not part of it unless the user names them.`
+      ? `The repositories of this thread are exactly: ${repos.map((b) => `${b.repoName} (${b.cwd})`).join('; ')}. Treat only these as its code; other folders in the working directory (for example worktree copies) are not part of it unless the user names them.`
       : ''
   const all = [layout, extra, memoryHint].filter(Boolean).join('\n')
   return all ? `${prompt}\n\n<ramu-context>\n${all}\n</ramu-context>` : prompt

@@ -7,7 +7,7 @@ For people using Ramu.
 ### Start here
 
 1. [Install and update](guide/install.md): macOS, Windows, Linux, phone and server.
-2. [Getting started](guide/getting-started.md): connect an agent, add a project and start your first chat.
+2. [Getting started](guide/getting-started.md): connect an agent, add a repository and start your first project.
 3. [Phone](../apps/mobile/README.md): install the app and pair it with your computer.
 
 ### Work with agents
@@ -37,7 +37,7 @@ For people using Ramu.
 
 - [Configuration](guide/configuration.md): `settings.json`, and `ramu.json` for a repository.
 - [Appearance and themes](guide/themes.md): light and dark, fonts and themes.
-- [Identities and moving settings](guide/identities.md): work and personal accounts per project.
+- [Identities and moving settings](guide/identities.md): work and personal accounts per repository.
 - [Ramu account and settings backup](guide/account.md): the optional sign-in and encrypted backups.
 - [Diagnostics](guide/diagnostics.md): crash reports, kept on your computer.
 
