@@ -21,7 +21,7 @@ const pr = (extra: Partial<TaskPullRequest> = {}) =>
     url: 'https://example.com/pull/7',
     state: 'open',
     draft: false,
-    stage: 'checks-running',
+    stage: 'checks-pending',
     ...extra,
   }) as TaskPullRequest
 const goal = (extra: Partial<ChatGoal> = {}) =>
@@ -84,7 +84,7 @@ it('places a pull request by what it waits on', () => {
   expect(tier({ stage: 'ready', merging: 'refused' })).toBe('failed')
   expect(tier({ stage: 'ready' })).toBe('ready')
   expect(tier({ stage: 'ready', merging: 'auto' })).toBe('progress')
-  expect(tier({ stage: 'checks-running' })).toBe('progress')
+  expect(tier({ stage: 'checks-pending' })).toBe('progress')
   expect(tier({ state: 'merged' })).toBe('finished')
 })
 
