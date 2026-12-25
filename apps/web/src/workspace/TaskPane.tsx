@@ -1,6 +1,7 @@
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
-import { HostNotes } from '../chat/HostNotes'
+import { ComposerStack } from '../composer/ComposerStack'
+import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
 import { UnstartedThread } from '../chat/UnstartedThread'
@@ -1034,19 +1035,21 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
           )
         )}
         {/* Work that waits for room without a brief of its own (a routine's run) still says so here. */}
-        <HostNotes task={task} readOnly={false} />
-        <Composer
-          attachments={attachments}
-          onAttachmentsChange={setAttachments}
-          autoFocus
-          controls={<AgentControls settings={settings} onChange={setSettings} disabled={busy} />}
-          value={prompt}
-          onChange={setPrompt}
-          onSubmit={start}
-          disabled={busy || !ready}
-          placeholder={chat ? t('Ask Ramu anything') : t('What should the agent do?')}
-          submitLabel="Start session"
-        />
+        <ComposerStack>
+          {task && <UnstartedThreadStrip task={task} />}
+          <Composer
+            attachments={attachments}
+            onAttachmentsChange={setAttachments}
+            autoFocus
+            controls={<AgentControls settings={settings} onChange={setSettings} disabled={busy} />}
+            value={prompt}
+            onChange={setPrompt}
+            onSubmit={start}
+            disabled={busy || !ready}
+            placeholder={chat ? t('Ask Ramu anything') : t('What should the agent do?')}
+            submitLabel="Start session"
+          />
+        </ComposerStack>
         {error && <div className="error text-bad">{error}</div>}
       </div>
     </div>

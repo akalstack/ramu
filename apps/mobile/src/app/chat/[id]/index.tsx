@@ -108,7 +108,8 @@ import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTimi
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { ThreadChips } from '../../../components/ThreadChips'
-import { NeedsYouLine } from '../../../components/NeedsYouLine'
+import type { LimitFollow } from '../../../components/LimitTray'
+import { ThreadStateStrip } from '../../../components/ThreadStateStrip'
 import { isOpenRequest } from '../../../runtime/threadActivity'
 import { SyncLine, WorkingLine } from '../../../components/WorkingLine'
 import { holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
@@ -134,13 +135,7 @@ import {
   type JumpStage,
 } from '@ramu/shared/chat/messageJump'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
-import {
-  ParkedConversation,
-  parkedChoice,
-  parkedSettings,
-  useParkedThread,
-  WaitingChip,
-} from '../../../components/ParkedThread'
+import { ParkedConversation, parkedChoice, parkedSettings, useParkedThread } from '../../../components/ParkedThread'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
@@ -172,9 +167,7 @@ import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
 import { StatusGlyph } from '../../../components/StatusGlyph'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { nextAction, pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { chatLifecycle } from '../../../runtime/threadLifecycle'
-import { PullRequestOpen, PullRequestReady } from '../../../components/PullRequestReady'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { startedChip } from '@ramu/shared/chat/startedThreads'
 import { StartedChip, useStartedCounts } from '../../../components/StartedCounts'
@@ -361,12 +354,7 @@ function ChatView({
   const { lookup, again: lookUpAgain } = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
   const archivedBy = chat?.status === 'archived' ? archivedByText(chat.archivedBy, tr) : null
   const hostIdentities = useHostIdentities(chat?.computerId)
-  const { seeFailure, failureSeen } = useBackgroundWork()
-  // The failure this thread was opened with. Seeing it takes it off the count, so the line above the message box keeps
-  // saying it here until the person retries, sends something, closes it or leaves.
-  const [openedFailure, setOpenedFailure] = useState<number | null>(null)
-  const latestSeen = useRef(failureSeen)
-  latestSeen.current = failureSeen
+  const { seeFailure } = useBackgroundWork()
   const [continueHost, setContinueHost] = useState<string | null>(null)
   // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
   const [startFrom, setStartFrom] = useState<string | null>(null)
@@ -376,13 +364,22 @@ function ChatView({
   const [infoFocus, setInfoFocus] = useState<'threads' | undefined>()
   const startedCounts = useStartedCounts(chat ?? undefined, !!chat && isConversation(chat))
   const [goalOpen, setGoalOpen] = useState(false)
+  // What the strip above the message box is told: a message went out, or a model was picked, which at a limit takes
+  // along the held threads ticked there.
+  const moveOn = useRef<(() => void) | null>(null)
+  const setMoveOn = useCallback((seen: (() => void) | null) => {
+    moveOn.current = seen
+  }, [])
+  const followLimitMove = useRef<Parameters<LimitFollow>[0]>(null)
+  const setFollowLimitMove = useCallback<LimitFollow>((take) => {
+    followLimitMove.current = take
+  }, [])
   const [mcpOpen, setMcpOpen] = useState(false)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
   useFocusEffect(
     useCallback(() => {
       if (failedAt === null) return
-      if (!latestSeen.current({ id, lastActiveAt: failedAt })) setOpenedFailure(failedAt)
       seeFailure({ id, lastActiveAt: failedAt })
     }, [failedAt, id, seeFailure]),
   )
@@ -562,6 +559,7 @@ function ChatView({
    * included) is seen at once even by a reader who had scrolled up; the list then follows the reply.
    */
   const followSend = () => {
+    moveOn.current?.()
     pillEvent({ type: 'send' })
     sendScroll.toEnd()
   }
@@ -1492,6 +1490,7 @@ function ChatView({
           : chat,
       )
   const changeModel = (m: import('../../../components/Composer').ModelChoice) => {
+    followLimitMove.current?.(m)
     if (parked.data) return void parked.edit({ settings: parkedSettings(parked.data, m) })
     // As on the desktop: while the agent works, or is held at a usage limit (a change made to get unblocked, which the
     // next try or automatic resume must use), the change applies now; otherwise it waits for the next message.
@@ -1538,10 +1537,6 @@ function ChatView({
     newest?.kind === 'user' &&
     (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
   const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly, !!heldBehind(shown.outbox, item)))
-  // As on the desktop, gone in the frame a message goes out.
-  const resting = !chat.pending && !pending.length ? chatLifecycle(chat) : null
-  const readyRepo = resting && !viewOnly ? pullRequestRepo(resting) : null
-  const openRequest = !!resting && nextAction(resting, false) === 'open-pr'
   // A message sent while the agent works, to send now or when done, belongs in the queue tray from the moment it is sent,
   // as the host's copy will be, rather than at the end of the transcript and then jumping into the tray.
   const queueing = running
@@ -2539,13 +2534,6 @@ function ChatView({
                                 // The running turn's status at its end, as on the desktop: a shimmering label that keeps its height, so
                                 // the chat does not move as the agent turns from a step to a reply and back.
                                 <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                                  <PullRequestReady
-                                    chat={chat}
-                                    repoId={readyRepo}
-                                    linked={openRequest}
-                                    viewOnly={viewOnly}
-                                  />
-                                  {openRequest ? <PullRequestOpen chat={chat} /> : null}
                                   <WorkingLine
                                     inline
                                     clock={{
@@ -2643,46 +2631,54 @@ function ChatView({
                                     {startSwitch}
                                   </T>
                                 ) : null}
-                                {!chat.pending && !offline ? (
-                                  <NeedsYouLine
-                                    chat={chat}
-                                    asked={body.state === 'loading' || chat.items.some(isOpenRequest)}
-                                    opened={
-                                      openedFailure !== null && chat.status === 'failed' && !chat.doneAt ? chat : null
-                                    }
-                                    onCloseFailure={() => setOpenedFailure(null)}
-                                    onContinue={followSend}
-                                  />
-                                ) : null}
-                                <ThreadChips
-                                  key={`${chat.computerId}:${chat.taskId}`}
-                                  inlineStatus
-                                  onShowRequest={showRequest}
-                                  openRequests={asks}
-                                  // The goal chip opens the goal's own sheet.
-                                  onShowGoal={() => {
-                                    setGoalOpen(true)
-                                    return true
-                                  }}
-                                  // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
-                                  // it; it shows again when the thread is reopened.
-                                  chat={chat.doneAt ? { ...chat, goal: null } : chat}
-                                  onEditQueued={offline ? undefined : editQueued}
-                                  browserTabs={browserTabs.tabs}
-                                  terminal={toolActivity.terminal}
-                                  runningOpen={runningFor === chat.id}
-                                  onRunning={(open) =>
-                                    setRunningFor((current) => (open ? chat.id : current === chat.id ? null : current))
-                                  }
-                                  onTool={setTool}
-                                  onAside={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
-                                  onTerminal={openTerminal}
-                                  onOpenPage={(url) => {
-                                    setPageToOpen(url)
-                                    // iOS presents the browser only once the sheet has gone.
-                                    setTimeout(() => setTool('browser'), 300)
-                                  }}
-                                />
+                                <ThreadStateStrip
+                                  key={`${chat.id}:states`}
+                                  chat={chat}
+                                  asked={body.state === 'loading' || chat.items.some(isOpenRequest)}
+                                  sending={going.length > 0}
+                                  viewer={viewer}
+                                  parked={parked.data}
+                                  follow={setFollowLimitMove}
+                                  onMoveOn={setMoveOn}
+                                  onContinue={followSend}
+                                  onShowGoal={() => setGoalOpen(true)}
+                                >
+                                  {(goalSaid) => (
+                                    <ThreadChips
+                                      key={`${chat.computerId}:${chat.taskId}`}
+                                      inlineStatus
+                                      onShowRequest={showRequest}
+                                      openRequests={asks}
+                                      // The goal chip opens the goal's own sheet.
+                                      onShowGoal={() => {
+                                        setGoalOpen(true)
+                                        return true
+                                      }}
+                                      // The goal is a chip in this row, which opens its sheet. A done thread's goal is paused with
+                                      // it, and one the strip already speaks of opens from there.
+                                      chat={chat.doneAt || goalSaid ? { ...chat, goal: null } : chat}
+                                      onEditQueued={offline ? undefined : editQueued}
+                                      browserTabs={browserTabs.tabs}
+                                      terminal={toolActivity.terminal}
+                                      runningOpen={runningFor === chat.id}
+                                      onRunning={(open) =>
+                                        setRunningFor((current) =>
+                                          open ? chat.id : current === chat.id ? null : current,
+                                        )
+                                      }
+                                      onTool={setTool}
+                                      onAside={() =>
+                                        router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
+                                      }
+                                      onTerminal={openTerminal}
+                                      onOpenPage={(url) => {
+                                        setPageToOpen(url)
+                                        // iOS presents the browser only once the sheet has gone.
+                                        setTimeout(() => setTool('browser'), 300)
+                                      }}
+                                    />
+                                  )}
+                                </ThreadStateStrip>
                               </>
                             }
                             running={running}
@@ -2768,11 +2764,9 @@ function ChatView({
                               (attachedComments.length > 0 && !editing && !queuedEdit.edit)
                             }
                             header={
-                              chat.hold ||
                               attachedComments.length ||
                               readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
                                 <>
-                                  <WaitingChip chat={chat} parked={parked.data} readOnly={viewer} />
                                   {!editing && !queuedEdit.edit ? (
                                     <PendingReviewComments
                                       groups={attachedComments}

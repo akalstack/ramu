@@ -8,6 +8,7 @@ import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
+import { StateLine } from '../needs-you/StateLine'
 import { useHost } from '../workspace/HostProvider'
 import { notifyError } from './Notifications'
 import { Menu, type MenuEntry } from '../Menu'
@@ -16,9 +17,6 @@ import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const anyHost = invokeOn as unknown as Invoke
 
-const LINE_CLASS =
-  'mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground'
-
 /**
  * **Start now** for a start waiting for room, or **Continue now** for a thread's next turn waiting for it: it goes ahead
  * at once, whatever the host's pressure. The host ignores it once the thread is already at work.
@@ -26,10 +24,12 @@ const LINE_CLASS =
 export function StartNowButton({
   taskId,
   action = 'start',
+  size = 'sm',
   disabled,
 }: {
   taskId: string
   action?: RoomAction
+  size?: 'xs' | 'sm'
   disabled?: boolean
 }) {
   useLanguage()
@@ -38,7 +38,7 @@ export function StartNowButton({
   const label = t(roomActionLabel(action))
   return (
     <Button
-      size="sm"
+      size={size}
       variant="ghost"
       disabled={disabled || busy}
       title={
@@ -59,11 +59,11 @@ export function StartNowButton({
 }
 
 /**
- * A thread waiting for room on its host, to start, for its next turn or to run its heavy commands: one line above the
- * message box with its place in line, Start now or Continue now, and a menu. A thread's own start or next turn can move
+ * A thread waiting for room on its host, to start, for its next turn or to run its heavy commands: one line for the
+ * strip above the message box with its place in line, Start now or Continue now, and a menu. A thread's own start or next turn can move
  * up the line, and a start can be cancelled (it is marked done, with Undo). Never while its agent waits on the person.
  */
-export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly: boolean }) {
+export function RoomLine({ task, readOnly }: { task: Task | undefined; readOnly: boolean }) {
   useLanguage()
   const { id: hostId, invoke, status } = useHost()
   const action = roomAction(task)
@@ -152,18 +152,22 @@ export function HostNotes({ task, readOnly }: { task: Task | undefined; readOnly
       : []),
   ]
   return (
-    <div className={LINE_CLASS} role="status">
-      <Clock size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate" title={`${wait.line} ${t(waiting.next!)}`}>
-        {wait.line} <span className="text-muted-foreground">{t(waiting.next!)}</span>
-      </span>
-      {!readOnly && <StartNowButton taskId={task.id} action={action} />}
-      <Menu
-        label={t('Waiting options')}
-        icon={<Ellipsis size={14} />}
-        align="end"
-        items={readOnly ? items.filter((item) => item.key === 'settings') : items}
-      />
-    </div>
+    <StateLine
+      icon={<Clock size={14} />}
+      title={wait.line}
+      detail={t(waiting.next!)}
+      tooltip={`${wait.line} ${t(waiting.next!)}`}
+      actions={
+        <>
+          {!readOnly && <StartNowButton taskId={task.id} action={action} size="xs" />}
+          <Menu
+            label={t('Waiting options')}
+            icon={<Ellipsis size={14} />}
+            align="end"
+            items={readOnly ? items.filter((item) => item.key === 'settings') : items}
+          />
+        </>
+      }
+    />
   )
 }

@@ -310,6 +310,28 @@ export function saveFailuresSeen(seen: Record<string, number>) {
   }
 }
 
+const statesKey = 'ramu.mobile.states-seen'
+/** The finished states (a merged pull request, a thread marked done) this phone has shown or closed. */
+export function readStatesSeen(): string[] {
+  try {
+    const value =
+      Platform.OS === 'web' ? localStorage.getItem(statesKey) : new File(Paths.document, statesKey).textSync()
+    const seen: unknown = value ? JSON.parse(value) : []
+    return Array.isArray(seen) ? seen.filter((entry): entry is string => typeof entry === 'string') : []
+  } catch {
+    return []
+  }
+}
+export function saveStatesSeen(seen: readonly string[]) {
+  try {
+    const text = JSON.stringify(seen)
+    if (Platform.OS === 'web') localStorage.setItem(statesKey, text)
+    else new File(Paths.document, statesKey).writeSync(text)
+  } catch {
+    // Losing the marks only means a finished state is said once more.
+  }
+}
+
 const accountNamesKey = 'ramu.mobile.account-names'
 /**
  * Whether account names show: `''` for the global setting, else a place with an eye toggle of its own. Undefined when

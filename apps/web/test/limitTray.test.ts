@@ -1,4 +1,4 @@
-import { createElement, type ComponentProps } from 'react'
+import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderWaitState } from '@ramu/shared/chat/providerWait'
@@ -22,6 +22,12 @@ vi.mock('@/components/desktop-button', () => ({
     createElement('button', { 'data-variant': variant, ...props }),
 }))
 
+// What the words open is drawn in place, so a row can be read whole.
+vi.mock('@/components/ui/popover', () => ({
+  Popover: ({ children }: { children: ReactNode }) => children,
+  PopoverTrigger: ({ children }: { children: ReactNode }) => children,
+  PopoverContent: ({ children }: { children: ReactNode }) => createElement('div', { 'data-details': '' }, children),
+}))
 const { LimitTrayRow } = await import('../src/models/ProviderWait')
 const { limitPlaceholder, limitResume, limitTrayCopy, resumeTime } = await import('../src/models/limitCopy')
 const { autoResumeControl, autoResumeEntries, autoResumeSection } = await import('../src/models/autoResumeMenu')
@@ -192,8 +198,30 @@ it('says why no fallback takes over, until the limit has reset', () => {
         onTry: () => {},
       }),
     )
-  expect(draw(known)).toContain(`>Resumes around ${resumeTime(AT)}<`)
-  expect(draw(known)).toContain('>No fallback model has room.<')
+  expect(draw(known)).toContain(`Resumes around ${resumeTime(AT)}`)
+  expect(draw(known)).toContain('No fallback model has room.')
   expect(draw(known, true)).toContain('No fallback model has room.')
   expect(draw(passed)).not.toContain('No fallback model')
+})
+
+it('puts the move to a place with room on the line, and trying the limit again behind its words', () => {
+  const parts = (wait: ProviderWaitState, readOnly = false) =>
+    renderToStaticMarkup(
+      createElement(LimitTrayRow, {
+        wait,
+        now: NOW,
+        readOnly,
+        autoResume: autoResumeControl({}, undefined, () => {}),
+        onTry: () => {},
+        move: createElement('button', { 'data-move': '' }, 'Switch to Codex'),
+        choices: createElement('i', { 'data-choices': '' }),
+      }),
+    ).split('data-details')
+  const [details, line] = [parts(known)[1]!, parts(known)[1]!.split('</div></div>').at(-1)!]
+  expect(line).toContain('Switch to Codex')
+  expect(details).toContain('Try anyway')
+  expect(details).toContain('data-choices')
+  // Once the limit may be over, trying again is the one press.
+  expect(parts(passed)[1]).not.toContain('data-move')
+  expect(parts(known, true)[1]).not.toContain('data-choices')
 })

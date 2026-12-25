@@ -12774,4 +12774,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread yang memakai repositori ini berubah. Tinjau lagi.',
   'A thread that uses this repository is working or has unsaved work. Review the threads again.':
     'Ada thread yang memakai repositori ini sedang bekerja atau punya pekerjaan yang belum disimpan. Tinjau lagi thread-nya.',
+  'Thread status': 'Status thread',
+  'Threads waiting at a usage limit': 'Thread menunggu batas pemakaian',
+  '1 queued message held': '1 pesan antrean ditahan',
 }

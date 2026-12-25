@@ -1,11 +1,9 @@
 import { archivedByText } from '../work/archivedThreads'
 import { useViewOnly } from '../composer/useViewOnly'
-import { PullRequestReady } from './agent/components/PullRequestReady'
 import { creationFor } from '@ramu/shared/pullRequestCreation'
-import { PullRequestCreationRow } from '../git/PullRequestCreationRow'
 import { usePullRequestCreations } from '../git/pullRequestCreations'
 import { useAsideMark } from './agent/hooks/useAsideMark'
-import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { finishedStateKeys, threadStates } from '@ramu/shared/chat/threadStates'
 import { nextMessagePoint } from '@ramu/shared/chat/nextMessage'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { McpStatusDialog } from './agent/components/McpStatusDialog'
@@ -30,9 +28,8 @@ import { jumpLoadingText } from '@ramu/shared/chat/messageJump'
 import { linkedMarkdown, ShowQuote } from '../chat/ChatReferences'
 import { MarkdownLinks } from '../chat/MarkdownText'
 import { ThreadAgents } from './agent/lib/threadAgents'
-import { Archive, CheckCircle2, RotateCcw } from '@/icons'
-import { timeAgo } from '../Menu'
-import { formatLocale, t as translate, useLanguage } from '../i18n'
+import { Archive } from '@/icons'
+import { t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
@@ -80,15 +77,13 @@ import { RunCommandProvider } from '../chat/runCommand'
 import { outbox, useOutbox, type OutboxItem } from '../composer/outbox'
 import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
-import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
-import { LimitMoveRow } from '../models/LimitMove'
+import { HostWaitNote } from '../models/ProviderWait'
 import { useLimitRoute } from '../models/useLimitRoute'
-import { useHasWaitingThreads, WaitingThreadsRow } from './agent/components/WaitingThreads'
+import { useHasWaitingThreads } from './agent/components/WaitingThreads'
 import { ComposerTray } from '../composer/ComposerTray'
 import { ComposerStack } from '../composer/ComposerStack'
 import { TrayStack } from '../composer/TrayStack'
-import { limitHolder, limitTrayView } from '@ramu/shared/chat/providerWait'
-import { useAccountLabel } from '../settings/accountNames'
+import { limitTrayView } from '@ramu/shared/chat/providerWait'
 import { useAutoResume } from '../models/useAutoResume'
 import { useLimitRetry } from '../models/useLimitRetry'
 
@@ -175,8 +170,7 @@ import type { StatusLineState } from '@ramu/shared/chat/turnHeadline'
 import { TurnStatus } from './agent/components/TurnStatus'
 import { createTurnClock } from './agent/lib/turnClock'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
-import { HostNotes } from '../chat/HostNotes'
-import { holdStatus, holdWaitText, latestMovableCall } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, latestMovableCall } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ConversationState } from '../chat/ConversationState'
@@ -188,8 +182,8 @@ import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/componen
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
 import { NextWaitingPill, sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
-import { dropFailureLine } from '../needs-you/failureSeen'
-import { NeedsYouLine } from '../needs-you/NeedsYouLine'
+import { markStatesSeen, useStateSeen } from '../needs-you/seenStates'
+import { ThreadStateStrip, ThreadStateWatch, type LimitActions } from '../needs-you/ThreadStateStrip'
 import { useLineReasons, type OpenCard } from '../needs-you/useLineReasons'
 import {
   placeSubmissions,
@@ -423,7 +417,6 @@ export const AgentView = memo(function AgentView({
   const eventsWait = model.providerWait
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
-  const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
   // The summary's goal row: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
@@ -524,7 +517,7 @@ export const AgentView = memo(function AgentView({
     hostId: host.id,
     taskId: session && !session.parentId ? session.taskId : null,
     failed:
-      session && thread?.status === 'failed' && !threadDoneAt
+      session && thread?.status === 'failed' && !threadDoneAt && !shownSubmissions.length
         ? { sessionId: session.id, ...(thread.failure ? { error: thread.failure } : {}) }
         : null,
     root,
@@ -586,12 +579,11 @@ export const AgentView = memo(function AgentView({
   const activityLabel = reportedActivity ?? heldActivity
   // Until the thread reports more than starting, the line keeps saying what the start is doing (setup, the agent).
   // Waiting its turn on the screen or an app says why the turn is not moving, in place of "Working".
-  const turnHold = thread?.hold && thread.hold.kind !== 'room' ? holdStatus(thread.hold) : null
-  // Heavy commands waiting for room show what holds the lane and how long it has waited.
+  // Waiting for room, for the turn or for its heavy commands, is said above the message box.
+  const turnHold =
+    thread?.hold && thread.hold.kind !== 'room' && thread.hold.kind !== 'command' ? holdStatus(thread.hold) : null
   const statusLabel = turnHold
-    ? thread?.hold?.kind === 'command'
-      ? holdWaitText(thread.hold, translate).compact
-      : translate(turnHold.full, turnHold.values)
+    ? translate(turnHold.full, turnHold.values)
     : openingShown && (!session || session.state === 'starting')
       ? openingShown.status
       : activityLabel && translate(activityLabel)
@@ -658,22 +650,6 @@ export const AgentView = memo(function AgentView({
   const turnDates = useMemo(() => turnDatesOf(turns), [turns])
 
   const busyAgent = working || session?.state === 'needs-input'
-  const loginLabel = useAccountLabel('mention')
-  // Gone in the frame a sent message appears, not when the host answers, which dropped the view and raised it again.
-  const readyRepo =
-    thread && !viewOnly && !session?.parentId && !busyAgent && !shownSubmissions.length
-      ? pullRequestRepo(threadLifecycle(thread, thread.goalState, thread.lifecycle))
-      : null
-  // The same place while one is being created, when it failed, and once it exists, until the thread moves on.
-  const asked = creationFor(usePullRequestCreations(), thread?.id ?? '')
-  const creation =
-    asked &&
-    !viewOnly &&
-    !session?.parentId &&
-    (asked.state !== 'done' ||
-      (!busyAgent && !shownSubmissions.length && (thread?.lastActiveAt ?? 0) <= asked.startedAt))
-      ? asked
-      : null
   // At a usage limit the thread is idle but not stopped: the composer queues messages and offers Try again.
   const limitView =
     providerWait && !busyAgent
@@ -786,6 +762,37 @@ export const AgentView = memo(function AgentView({
   // Threads held with the chat go along with its own move, offered on its line.
   const movedWith = atLimit && !viewOnly ? session.settings : undefined
   const waiting = useHasWaitingThreads(host.id, session && !session.parentId ? session.taskId : '', movedWith)
+  const asked = creationFor(usePullRequestCreations(), thread?.id ?? '')
+  const stateSeen = useStateSeen(host.id, thread?.id ?? '')
+  // What the strip above the message box says of the thread. Gone in the frame a sent message appears, not when the
+  // host answers, which dropped it and raised it again.
+  const states = thread
+    ? threadStates(
+        {
+          task: thread,
+          goal: liveGoal,
+          reasons: lineReasons,
+          creation: asked,
+          atLimit: !!providerWait,
+          threadsAtLimit: waiting,
+          pausedQueue: queuePaused ? { count: queueTray.rows.length, stopped: queueStopped } : null,
+          queued: queued.length,
+          busy: busyAgent || shownSubmissions.length > 0,
+          goalWaitsOnThreads,
+          helper: !!session?.parentId,
+          readOnly: viewOnly,
+        },
+        stateSeen,
+      )
+    : []
+  const failureSaid = states.some((state) => state.kind === 'reason' && state.reason.kind === 'failure')
+  const limitActions: LimitActions = {
+    retry: limitRetry,
+    autoResume,
+    route: limitRoute,
+    settings: atLimit ? session.settings : null,
+    follow: followLimitMove,
+  }
   const context = useContextUsage(view.sessionId)
   const plan = useMemo(
     () =>
@@ -1182,7 +1189,7 @@ export const AgentView = memo(function AgentView({
         },
       }
       // Kept before the draft is cleared, so there is always a copy.
-      if (session) dropFailureLine(host.id, session.taskId)
+      if (session) markStatesSeen(host.id, session.taskId, finishedStateKeys(states))
       submissionsRef.current = [...submissionsRef.current, item]
       saveUnsentSubmissions(draftStore(host.id), view.sessionId, submissionsRef.current)
       const consumed = consume()
@@ -1401,8 +1408,8 @@ export const AgentView = memo(function AgentView({
     onStopTask,
     onOpenQuestion,
     onReviewAccess,
-    // While a usage limit holds the thread, the tray above the composer owns trying again; a second button here would race it.
-    onRetry: viewOnly || providerWait || hostOffline ? undefined : onRetry,
+    // While the strip above the message box offers trying again, a second button here would race it.
+    onRetry: viewOnly || providerWait || failureSaid || hostOffline ? undefined : onRetry,
     onContinue: viewOnly || hostOffline || !session || session.parentId ? undefined : onContinue,
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : onEditMessage,
@@ -1573,11 +1580,6 @@ export const AgentView = memo(function AgentView({
           key: `${SENT_ROW}${row.key}`,
           render: () => <div className="turn flex flex-col gap-3.5 min-w-0">{row.node}</div>,
         }))),
-    ...(creation
-      ? [{ key: 'pull-request-ready:', render: () => <PullRequestCreationRow creation={creation} /> }]
-      : readyRepo && thread
-        ? [{ key: 'pull-request-ready:', render: () => <PullRequestReady task={thread} repoId={readyRepo} /> }]
-        : []),
   ]
   // While the history is still on its way the loading shape stands: the status line alone would be drawn before it.
   const transcriptRows = withStatusRow(turnRows, hydrating && !turnRows.length ? null : turnStatus, () => (
@@ -1837,7 +1839,6 @@ export const AgentView = memo(function AgentView({
                         setStopping(null)
                       }}
                     />
-                    {!doneNote && <HostNotes task={thread} readOnly={viewOnly} />}
                     {/* A pane that already says why the conversation did not load is not repeated here. */}
                     {!session && sessionError && loadState !== 'error' && (
                       <div
@@ -1854,46 +1855,7 @@ export const AgentView = memo(function AgentView({
                         </Button>
                       </div>
                     )}
-                    {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
-                    {doneNote && (
-                      // A done thread holds automatic turns; sending a message or Reopen continues it.
-                      <div className="mx-auto mb-2 w-full max-w-(--chat-column-width) px-1">
-                        <div
-                          role="status"
-                          className="flex min-h-9 items-center gap-2 rounded-lg border border-border bg-muted/40 py-1 pr-1 pl-3 text-control text-muted-foreground"
-                        >
-                          <CheckCircle2 size={14} className="flex-none" />
-                          <span
-                            className="min-w-0 flex-1 truncate"
-                            title={new Date(threadDoneAt).toLocaleString(formatLocale())}
-                          >
-                            {translate('Done · {time}', { time: timeAgo(threadDoneAt) })}
-                            {queued.length > 0 && (
-                              <>
-                                {' · '}
-                                {translate('{count} queued messages held', { count: queued.length })}
-                              </>
-                            )}
-                          </span>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              void act(() =>
-                                ws.changeThread(
-                                  session!.taskId,
-                                  { doneAt: null },
-                                  () => invoke('tasks.done', session!.taskId, false),
-                                  `${session!.taskId}:done`,
-                                ),
-                              )
-                            }
-                          >
-                            <RotateCcw size={14} /> {translate('Reopen')}
-                          </Button>
-                        </div>
-                      </div>
-                    )}
+                    {thread && <ThreadStateWatch taskId={thread.id} states={states} visible={visible} />}
                     {/* An approval waits above the message box, where Enter, A and Esc answer it and typing redirects. */}
                     {pendingApprovals.length > 0 && (
                       <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) flex-col gap-2 px-4">
@@ -1915,13 +1877,10 @@ export const AgentView = memo(function AgentView({
                     browserActivity.tabs.length > 0 ||
                     !!computerActivity.session ||
                     !!computerActivity.device ||
-                    providerWait ||
-                    waiting ||
-                    liveGoal ||
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
                     agentsChip ||
-                    lineReasons.length > 0 ||
+                    states.length > 0 ||
                     dockQuestions.length > 0 ? (
                       <ComposerTray className="chat-tray">
                         {dockQuestions.length > 0 && (
@@ -1939,43 +1898,20 @@ export const AgentView = memo(function AgentView({
                         {recording && session && (
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
                         )}
-                        {providerWait && (
-                          <ProviderWaitNote
-                            retry={limitRetry}
-                            holder={limitHolder(
-                              providerWait,
-                              providerWait.provider ? loginLabel(providerWait.provider, providerWait.accountId) : null,
-                            )}
-                            autoResume={autoResume}
+                        {thread && states.length > 0 && (
+                          <ThreadStateStrip
+                            task={thread}
+                            states={states}
                             readOnly={viewOnly}
-                            noFallback={limitRoute?.noFallback}
-                          />
-                        )}
-                        {providerWait && !providerWait.network && session && !session.parentId && (
-                          <LimitMoveRow
-                            taskId={session.taskId}
-                            settings={session.settings}
-                            route={limitRoute}
-                            readOnly={viewOnly}
-                            follow={followLimitMove}
-                          />
-                        )}
-                        {waiting && session && (
-                          <WaitingThreadsRow taskId={session.taskId} movedWith={movedWith} readOnly={viewOnly} />
-                        )}
-                        {session && lineReasons.length > 0 && (
-                          <NeedsYouLine
-                            hostId={host.id}
-                            taskId={session.taskId}
-                            reasons={lineReasons}
-                            readOnly={viewOnly}
+                            sessionId={view.sessionId}
+                            limit={limitActions}
                             onContinue={() => {
                               stick.current = true
                               scrollToEnd.current?.()
                             }}
                           />
                         )}
-                        {/* One row of chips; what needs the person stays a full row above. */}
+                        {/* One row of chips under the thread's own state. */}
                         <TrayStack>
                           {agentsChip && (
                             <AgentsSection
@@ -2012,8 +1948,6 @@ export const AgentView = memo(function AgentView({
                               }}
                               readOnly={viewOnly}
                               pending={trayPending}
-                              paused={queuePaused}
-                              stopped={queueStopped}
                               hostName={hostName}
                               hostOffline={hostOffline}
                               busyAgent={busyAgent}

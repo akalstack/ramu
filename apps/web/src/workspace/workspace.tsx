@@ -75,7 +75,7 @@ import {
   mountedHosts,
   type HostRuntime,
 } from './hostRuntime'
-import { dropFailureLine, markFailureSeen } from '../needs-you/failureSeen'
+import { markFailureSeen } from '../needs-you/failureSeen'
 import { commitUnread, needsYouUnread, loadUnread, statusUnread } from './unread'
 import { createUiPersistence } from './uiPersistence'
 import { keepsOfflineCopy, readOfflineCopy, saveOfflineCopy } from './offlineCopy'
@@ -922,12 +922,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     const task = tasks.find((entry) => entry.id === ui.activeTaskId)
     if (task?.status === 'failed') markFailureSeen(hostId, task.id, task.lastActiveAt)
   }, [tasks, ui, composing, active, hostId])
-  // Leaving the thread is moving on from its failure; it says why it stopped only while it stays open.
-  const openedTask = active ? ui.activeTaskId : null
-  useEffect(() => {
-    if (!openedTask) return
-    return () => dropFailureLine(hostId, openedTask)
-  }, [openedTask, hostId])
 
   // Unread follows the computer's Needs you too: a chat that finished while this window was closed is marked, and opening it
   // on a paired phone clears the mark here.

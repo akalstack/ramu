@@ -6,7 +6,7 @@ import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import type { AgentSettings, Attachment, FileContext, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
-import { ArrowUp, ChevronsUp, CircleSlash, Clock, Hourglass, Pencil, Play, X } from '../icons'
+import { ArrowUp, ChevronsUp, CircleSlash, Clock, Pencil, Play, X } from '../icons'
 import { useSay } from '../i18n'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -19,7 +19,7 @@ import { useNearLimit } from './PlanUsage'
 import { AttachmentTile, IncomingRow, UserBubble } from './Transcript'
 import { messageSender } from '@ramu/shared/chat/messageSender'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, IconButton, Sheet, T, TextField } from './ui'
+import { Button, IconButton, T, TextField } from './ui'
 
 /**
  * A thread's parked start, as on the desktop: read while it has no agent and again whenever the host says it changed,
@@ -342,26 +342,9 @@ function MessageStatus({ own, text, children }: { own: boolean; text: string; ch
 
 const NO_CHOICE: ModelChoice = { provider: 'claude-code', model: '', effort: '' }
 
-/**
- * One quiet line over the message box, only while this thread's turn is held: "Waiting for room · 2nd in line · low on
- * memory", the host's own reason. No chip about the host being busy otherwise. A tap opens
- * why it waits and what happens next, with Start now, Move up, Move to front and Cancel start. A start whose model is at
- * a usage limit also says there what that limit does once there is room, so the two chips tell one story.
- */
-export function WaitingChip({
-  chat,
-  parked,
-  readOnly,
-}: {
-  chat: Chat
-  parked: ParkedThread | null
-  readOnly: boolean
-}) {
+/** How long a hold has lasted, kept current while it lasts. */
+export function useHoldWait(chat: Chat) {
   const say = useSay()
-  const { c } = useTheme()
-  const store = useStore()
-  const latest = useLatestStore()
-  const [open, setOpen] = useState(false)
   const since = chat.hold?.kind === 'room' || chat.hold?.kind === 'command' ? chat.hold.since : undefined
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -370,12 +353,34 @@ export function WaitingChip({
     const timer = setInterval(() => setNow(Date.now()), 5000)
     return () => clearInterval(timer)
   }, [since])
-  // Only a start not yet made is read: a thread already running shows its limit in the message box's own tray.
+  return chat.hold ? holdWaitText(chat.hold, say, now) : null
+}
+
+/**
+ * What the line of a thread waiting for room opens: why it waits and what happens next, with Start now, Move up, Move
+ * to front and Cancel start. A start whose model is at a usage limit also says there what that limit does once there is
+ * room, so the two tell one story.
+ */
+export function WaitingDetails({
+  chat,
+  parked,
+  readOnly,
+  onDone,
+}: {
+  chat: Chat
+  parked: ParkedThread | null
+  readOnly: boolean
+  onDone: () => void
+}) {
+  const say = useSay()
+  const store = useStore()
+  const latest = useLatestStore()
+  const wait = useHoldWait(chat)
+  // Only a start not yet made is read: a thread already running says its limit on a line of its own.
   const reading = useNearLimit(chat.computerId, parked ? parkedChoice(parked) : NO_CHOICE, !!parked)
   const hold = chat.hold
-  if (!hold) return null
+  if (!hold || !wait) return null
   const status = holdStatus(hold)
-  const wait = holdWaitText(hold, say, now)
   const limited = parked && reading?.status === 'limited' ? reading : null
   const noFallback = chat.startLimit?.noFallback
   const action = readOnly ? null : roomAction(chat)
@@ -383,88 +388,64 @@ export function WaitingChip({
   const movable = !readOnly && !!room && (room.position ?? 1) > 1
   const cancellable = !readOnly && !chat.sessionId && !!room && !room.next
   const run = (work: () => Promise<unknown>) => {
-    setOpen(false)
+    onDone()
     void work().catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
   }
   const move = (to: 'up' | 'front') => run(() => store.invoke(chat.computerId, 'threads.moveParked', chat.taskId, to))
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={wait.line}
-        accessibilityHint={say('Waiting options')}
-        hitSlop={{ top: 8, bottom: 8 }}
-        onPress={() => setOpen(true)}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          flex: 1,
-          minWidth: 0,
-          minHeight: 28,
-          paddingHorizontal: space.xs,
-          opacity: pressed ? 0.6 : 1,
-        })}
-      >
-        <Hourglass size={12} color={limited ? c.need : c.text3} />
-        <T size={font.caption} tone={limited ? 'need' : 'text2'} numberOfLines={1} style={{ flexShrink: 1 }}>
-          {wait.compact}
+      <View style={{ paddingHorizontal: space.l + 4, gap: space.s }}>
+        <T tone="text2">
+          {wait.line}
+          {status.next ? `. ${say(status.next)}` : ''}
         </T>
-      </Pressable>
-      <Sheet open={open} onClose={() => setOpen(false)} title={say(status.short, status.values)}>
-        <View style={{ paddingHorizontal: space.l + 4, gap: space.s }}>
-          <T tone="text2">
-            {wait.line}
-            {status.next ? `. ${say(status.next)}` : ''}
+        {limited ? (
+          <T tone="need" accessibilityRole="alert">
+            {limitLine(limited, parked!.settings.autoFallback, say, store.language, noFallback)}
           </T>
-          {limited ? (
-            <T tone="need" accessibilityRole="alert">
-              {limitLine(limited, parked!.settings.autoFallback, say, store.language, noFallback)}
-            </T>
-          ) : null}
-          <LimitMoves
-            computerId={chat.computerId}
-            moves={limitMoves(
-              [chat],
-              store.chats.filter((entry) => entry.computerId === chat.computerId),
-              (entry) => entry.taskId,
-            )}
-          />
-          {chat.startLimit ? <ChooseAnother computerId={chat.computerId} chats={[chat]} /> : null}
-          {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
-        </View>
-        {action || movable || cancellable ? (
-          <SheetGroup>
-            {action ? (
-              <SheetOption
-                icon={Play}
-                title={say(roomActionLabel(action))}
-                onPress={() => run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId))}
-              />
-            ) : null}
-            {movable ? (
-              <>
-                <SheetOption icon={ArrowUp} title={say('Move up')} onPress={() => move('up')} />
-                <SheetOption icon={ChevronsUp} title={say('Move to front')} onPress={() => move('front')} />
-              </>
-            ) : null}
-            {cancellable ? (
-              <SheetOption
-                icon={CircleSlash}
-                danger
-                title={say('Cancel start')}
-                help={say('Marks it done; Undo puts it back in its place.')}
-                onPress={() =>
-                  run(async () => {
-                    await store.invoke(chat.computerId, 'tasks.done', chat.taskId, true)
-                    offerThreadUndo(latest(), chat, 'done')
-                  })
-                }
-              />
-            ) : null}
-          </SheetGroup>
         ) : null}
-      </Sheet>
+        <LimitMoves
+          computerId={chat.computerId}
+          moves={limitMoves(
+            [chat],
+            store.chats.filter((entry) => entry.computerId === chat.computerId),
+            (entry) => entry.taskId,
+          )}
+        />
+        {chat.startLimit ? <ChooseAnother computerId={chat.computerId} chats={[chat]} /> : null}
+        {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
+      </View>
+      {action || movable || cancellable ? (
+        <SheetGroup>
+          {action ? (
+            <SheetOption
+              icon={Play}
+              title={say(roomActionLabel(action))}
+              onPress={() => run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId))}
+            />
+          ) : null}
+          {movable ? (
+            <>
+              <SheetOption icon={ArrowUp} title={say('Move up')} onPress={() => move('up')} />
+              <SheetOption icon={ChevronsUp} title={say('Move to front')} onPress={() => move('front')} />
+            </>
+          ) : null}
+          {cancellable ? (
+            <SheetOption
+              icon={CircleSlash}
+              danger
+              title={say('Cancel start')}
+              help={say('Marks it done; Undo puts it back in its place.')}
+              onPress={() =>
+                run(async () => {
+                  await store.invoke(chat.computerId, 'tasks.done', chat.taskId, true)
+                  offerThreadUndo(latest(), chat, 'done')
+                })
+              }
+            />
+          ) : null}
+        </SheetGroup>
+      ) : null}
     </>
   )
 }

@@ -313,6 +313,26 @@ describe('pull requests on thread rows', () => {
     expect(index.forTask(tasks[0]!)?.others).toBeUndefined()
   })
 
+  it('says on the thread’s row how a merge that was asked for stands, whoever holds it', async () => {
+    await at(0)
+    const url = 'https://github.com/o/r/pull/9'
+    const link = (extra: object = {}) =>
+      index.link('worktree', 'repo', { url, number: 9, title: 'Later', checks: 'pending', ...extra })
+    link()
+    const merging = () =>
+      [index.forTask(tasks[0]!)!, ...index.forTask(tasks[0]!)!.others!].find((row) => row.url === url)?.merging
+    expect(merging()).toBeUndefined()
+    // Held by Ramu itself, on a service with no merge queue of its own.
+    index.heldMerge = (asked) => (asked === url ? 'waiting' : null)
+    expect(merging()).toBe('auto')
+    index.heldMerge = () => 'failed'
+    expect(merging()).toBe('refused')
+    link({ merging: 'queued' })
+    expect(merging()).toBe('queued')
+    link({ state: 'merged' })
+    expect(merging()).toBeUndefined()
+  })
+
   it('gives a thread’s merged pull requests with the head each had, in one repository', async () => {
     await at(0)
     const url = 'https://github.com/o/r/pull/9'
