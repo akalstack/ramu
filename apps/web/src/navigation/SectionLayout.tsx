@@ -42,7 +42,7 @@ export function SectionMount({
         // `contents` lets the start screen take the task area's own flex row as a thread pane does.
         <div className={active ? 'contents' : 'hidden'}>{children}</div>
       ) : (
-        <div className="min-h-0 min-w-0 flex-1" style={keptView(active)}>
+        <div className="min-h-0 min-w-0 flex-1" {...keptView(active)}>
           {children}
         </div>
       )}

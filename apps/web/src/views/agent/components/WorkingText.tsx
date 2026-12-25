@@ -13,9 +13,9 @@ export function WorkingText({ children }: { children: React.ReactNode }) {
   const [phase] = useState(() => -pulsePhase(Date.now(), WORKING_PULSE.periodMs) * WORKING_PULSE.periodMs)
   // Never wider than its row: a long command's label is cut with an ellipsis here.
   const line = 'block max-w-full overflow-hidden text-ellipsis whitespace-nowrap'
-  const timing = `${WORKING_PULSE.periodMs}ms ease-in-out ${phase}ms infinite`
+  const timing = `${WORKING_PULSE.periodMs}ms var(--working-ease) ${phase}ms infinite`
   return (
-    <span className="relative inline-block max-w-full align-bottom">
+    <span className="working-text relative inline-block max-w-full align-bottom">
       <span className={`${line} motion-reduce:!animate-none`} style={{ animation: `working-fade ${timing}` }}>
         {children}
       </span>
