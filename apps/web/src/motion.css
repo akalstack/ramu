@@ -14,7 +14,7 @@
 
 /* A slow start: the startup mark's dot breathes after it has woken, as the first-frame mark in index.html does. */
 .startup-waiting {
-  animation: pulse var(--pulse-period) ease-in-out infinite;
+  animation: pulse var(--pulse-period) var(--pulse-ease) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .startup-waiting {
@@ -31,7 +31,7 @@
 }
 .status-glyph[data-status='running'] {
   will-change: opacity;
-  animation: pulse var(--pulse-period) ease-in-out infinite;
+  animation: pulse var(--pulse-period) var(--pulse-ease) infinite;
 }
 .status-glyph-halo {
   width: calc(100% * 12 / 14);

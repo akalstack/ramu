@@ -54,6 +54,6 @@ it('gives the highlight back when what was picked never opens', () => {
 it('swaps whole views without moving them', () => {
   for (const view of [keptView(true), keptView(false)])
     for (const property of ['transform', 'translate', 'opacity', 'transition', 'animation'])
-      expect(view).not.toHaveProperty(property)
-  expect(keptView(false)).toMatchObject({ contentVisibility: 'hidden' })
+      expect(view.style).not.toHaveProperty(property)
+  expect(keptView(false).style).toMatchObject({ contentVisibility: 'hidden' })
 })

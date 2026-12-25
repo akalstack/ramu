@@ -99,9 +99,11 @@ import { ColumnRail, FileColumn } from './WorkspaceTools'
 import { useAppear } from '../lib/appear'
 import { keptView } from '../lib/keptView'
 import { keepChats, type ChatTab } from './keptChats'
-import { columnFor, panelTabs, workspaceToolOf } from './workspaceModel'
+import { columnFor, panelTabs, workspaceToolOf, type PanelPlace } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelPlusMenu } from './PanelPlusMenu'
+import { usePlaces } from './panelPlaces'
+import { StartList } from './StartList'
 import {
   fileTabContextLabel,
   isDifferentTabSource,
@@ -115,6 +117,7 @@ import { ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
 import { BesideHeader, type BesideActions } from './ThreadTitle'
 import { onEscapeCover, takeOpenedBeside } from './besideThreads'
 import { useHandler } from '../lib/steadyProps'
+import { useChatWork } from '../work/useChatWork'
 import { openScreen } from '../chat/screenTabs'
 import { AsideTab } from './AsideTab'
 import { openAside } from '../chat/asideTabs'
@@ -162,7 +165,11 @@ export const TaskPane = memo(function TaskPane({
   const state = ws.taskUi[taskId] ?? { views: [], activeViewId: null }
   const bindings = ws.bindings[taskId] ?? []
   const tabs = tabOrder(state.views)
-  const panelTabList = panelTabs(state)
+  // A chat that has started no thread yet has nothing under Threads: its panel starts on the list of what can open.
+  const chatWork = useChatWork()
+  const isChat = state.views.some((view) => view.kind === 'threads')
+  const hasThreads = isChat && chatWork.of(host, taskId).length > 0
+  const panelTabList = panelTabs(state).filter((view) => view.kind !== 'threads' || hasThreads)
   const agentViews = tabs.filter((v): v is ChatTab => v.kind === 'agent')
   // A file or terminal of a project or thread this chat inspected, restored with the window, needs its folders to open.
   const borrowed = [
@@ -358,7 +365,8 @@ export const TaskPane = memo(function TaskPane({
   const panelDue = useDeferredValue(true, false) || editorOpen
   // A project opened on its Files has no conversation, so they take the whole pane; New thread puts its message box
   // beside them.
-  const projectAlone = isWorkspaceCtx(taskId) && !composing && editorOpen
+  const atStart = editorView?.kind === 'start' || (editorView?.kind === 'threads' && !hasThreads)
+  const projectAlone = isWorkspaceCtx(taskId) && !composing && editorOpen && !atStart
   // The panel keeps drawing its last view until it has slid away (see WorkspaceSplit).
   const [lastViewId, setLastViewId] = useState(editorView?.id ?? null)
   if (editorView && editorView.id !== lastViewId) setLastViewId(editorView.id)
@@ -492,6 +500,28 @@ export const TaskPane = memo(function TaskPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [visible, taskId, chatView?.id, showLauncherMain, composing] by design; the values it reads beyond these are current as of that run
   }, [visible, taskId, chatView?.id, showLauncherMain, composing, isBeside])
 
+  const places = usePlaces({
+    taskId: targetContextId,
+    sessionId: focusedChat?.sessionId,
+    threads: hasThreads,
+    chat: isChat,
+  })
+  const openPlace = (place: PanelPlace, alreadyOpen = false) => {
+    if (place === 'threads') ws.openView(taskId, { kind: 'threads' })
+    else if (place === 'files') ws.setSidebar('explorer')
+    else if (place === 'changes') openSourceControl(ws, taskId)
+    else if (place === 'sources') openSources(ws, taskId)
+    else if (place === 'aside') {
+      if (focusedChat) openAside(ws, taskId, focusedChat.sessionId)
+    } else if (place === 'terminal') showTerminal()
+    else if (place === 'browser') openBrowser(ws, taskId, alreadyOpen ? undefined : NEW_TAB)
+    else if (place === 'computer') {
+      if (alreadyOpen) openScreen(ws, taskId, 'computer')
+      else void openComputer(invoke as never, ws, taskId)
+    } else openScreen(ws, taskId, 'device')
+  }
+  const startList = <StartList places={places} onOpen={openPlace} />
+
   const repoName = (repoId?: string) => (repoId ? (ws.binding(taskId, repoId)?.repoName ?? '?') : 'workspace')
   const openSession = (s: AgentSessionInfo) => {
     ws.openView(taskId, { kind: 'agent', sessionId: s.id })
@@ -514,7 +544,7 @@ export const TaskPane = memo(function TaskPane({
     <section
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
-      style={keptView(visible)}
+      {...keptView(visible)}
     >
       {ws.task(taskId)?.branchNamingFallback && (
         <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
@@ -628,7 +658,7 @@ export const TaskPane = memo(function TaskPane({
               const own = chatTaskId === taskId
               const shown = chatView?.id === v.id
               return (
-                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" style={keptView(shown)}>
+                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" {...keptView(shown)}>
                   <ErrorBoundary resetKey={v.id}>
                     <ThreadProvider.Provider
                       value={
@@ -691,88 +721,79 @@ export const TaskPane = memo(function TaskPane({
                   className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-(--pane-bar-h,40px) gap-1 px-2 py-[calc((var(--pane-bar-h,40px)_-_27px)_/_2)]"
                   style={{ display: drawn ? 'flex' : 'none' }}
                 >
-                  <OverlayScrollArea
-                    horizontal
-                    className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
-                    viewportRef={tabScroll}
-                    // Scrolling sideways would otherwise let the strip scroll a pixel or two up and down too, so focusing
-                    // a tab with a taller label nudged the whole row; it only ever scrolls sideways.
-                    viewportClassName="view-tabs overflow-y-hidden! h-full"
-                    contentClassName="flex items-center gap-1 w-max! min-w-full! h-full"
-                    viewportProps={{
-                      role: 'tablist',
-                      'aria-label': t('Workspace tabs'),
-                      onKeyDown: (event) => {
-                        if (
-                          !(event.target instanceof HTMLElement) ||
-                          event.target.getAttribute('role') !== 'tab' ||
-                          event.ctrlKey ||
-                          event.metaKey
-                        )
-                          return
-                        const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'))
-                        const index = entries.indexOf(event.target)
-                        if (event.altKey) {
-                          // Alt+Arrow moves the focused tab one place, matching drag reorder.
-                          const forward = event.key === 'ArrowRight'
-                          if (!forward && event.key !== 'ArrowLeft') return
-                          event.preventDefault()
-                          const id = event.target.dataset.viewId,
-                            other = entries[index + (forward ? 1 : -1)]?.dataset.viewId
-                          if (!id || !other) return
-                          ws.moveView(taskId, id, other, forward)
-                          requestAnimationFrame(() =>
-                            document
-                              .querySelector<HTMLElement>(`[role="tab"][data-view-id="${CSS.escape(id)}"]`)
-                              ?.focus({ preventScroll: false }),
+                  {panelTabList.length > 0 && (
+                    <OverlayScrollArea
+                      horizontal
+                      className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
+                      viewportRef={tabScroll}
+                      // Scrolling sideways would otherwise let the strip scroll a pixel or two up and down too, so focusing
+                      // a tab with a taller label nudged the whole row; it only ever scrolls sideways.
+                      viewportClassName="view-tabs overflow-y-hidden! h-full"
+                      contentClassName="flex items-center gap-1 w-max! min-w-full! h-full"
+                      viewportProps={{
+                        role: 'tablist',
+                        'aria-label': t('Workspace tabs'),
+                        onKeyDown: (event) => {
+                          if (
+                            !(event.target instanceof HTMLElement) ||
+                            event.target.getAttribute('role') !== 'tab' ||
+                            event.ctrlKey ||
+                            event.metaKey
                           )
-                          return
-                        }
-                        const next =
-                          event.key === 'ArrowRight'
-                            ? (index + 1) % entries.length
-                            : event.key === 'ArrowLeft'
-                              ? (index - 1 + entries.length) % entries.length
-                              : event.key === 'Home'
-                                ? 0
-                                : event.key === 'End'
-                                  ? entries.length - 1
-                                  : -1
-                        if (next < 0) return
-                        event.preventDefault()
-                        entries[next]?.focus({ preventScroll: true })
-                        entries[next]?.click()
-                      },
-                    }}
-                  >
-                    {panelTabList.map((view) => (
-                      <FileTab
-                        key={view.id}
-                        taskId={taskId}
-                        view={view}
-                        tabs={panelTabList}
-                        active={shownTab?.id === view.id}
-                        repoName={repoName}
-                      />
-                    ))}
-                  </OverlayScrollArea>
+                            return
+                          const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'))
+                          const index = entries.indexOf(event.target)
+                          if (event.altKey) {
+                            // Alt+Arrow moves the focused tab one place, matching drag reorder.
+                            const forward = event.key === 'ArrowRight'
+                            if (!forward && event.key !== 'ArrowLeft') return
+                            event.preventDefault()
+                            const id = event.target.dataset.viewId,
+                              other = entries[index + (forward ? 1 : -1)]?.dataset.viewId
+                            if (!id || !other) return
+                            ws.moveView(taskId, id, other, forward)
+                            requestAnimationFrame(() =>
+                              document
+                                .querySelector<HTMLElement>(`[role="tab"][data-view-id="${CSS.escape(id)}"]`)
+                                ?.focus({ preventScroll: false }),
+                            )
+                            return
+                          }
+                          const next =
+                            event.key === 'ArrowRight'
+                              ? (index + 1) % entries.length
+                              : event.key === 'ArrowLeft'
+                                ? (index - 1 + entries.length) % entries.length
+                                : event.key === 'Home'
+                                  ? 0
+                                  : event.key === 'End'
+                                    ? entries.length - 1
+                                    : -1
+                          if (next < 0) return
+                          event.preventDefault()
+                          entries[next]?.focus({ preventScroll: true })
+                          entries[next]?.click()
+                        },
+                      }}
+                    >
+                      {panelTabList.map((view) => (
+                        <FileTab
+                          key={view.id}
+                          taskId={taskId}
+                          view={view}
+                          tabs={panelTabList}
+                          active={shownTab?.id === view.id}
+                          repoName={repoName}
+                        />
+                      ))}
+                    </OverlayScrollArea>
+                  )}
                   <PanelPlusMenu
                     taskId={taskId}
                     filesTaskId={targetContextId}
                     sessionId={focusedChat?.sessionId}
-                    onOpenPlace={(place, alreadyOpen) => {
-                      if (place === 'files') ws.setSidebar('explorer')
-                      else if (place === 'changes') openSourceControl(ws, taskId)
-                      else if (place === 'sources') openSources(ws, taskId)
-                      else if (place === 'aside') {
-                        if (focusedChat) openAside(ws, taskId, focusedChat.sessionId)
-                      } else if (place === 'terminal') showTerminal()
-                      else if (place === 'browser') openBrowser(ws, taskId, alreadyOpen ? undefined : NEW_TAB)
-                      else if (place === 'computer') {
-                        if (alreadyOpen) openScreen(ws, taskId, 'computer')
-                        else void openComputer(invoke as never, ws, taskId)
-                      } else openScreen(ws, taskId, 'device')
-                    }}
+                    places={places}
+                    onOpenPlace={openPlace}
                     onOpenUrl={(url) => ws.openView(taskId, { kind: 'browser', url })}
                     onOpenFile={(file) =>
                       ws.openView(taskId, {
@@ -801,7 +822,7 @@ export const TaskPane = memo(function TaskPane({
                       <ListTree data-icon="inline-start" />
                     </Button>
                   )}
-                  {editorOpen && !projectAlone && (
+                  {editorOpen && !projectAlone && (!atStart || chatAway) && (
                     <Button
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
@@ -832,7 +853,7 @@ export const TaskPane = memo(function TaskPane({
                   <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
                     <div
                       className="terminal-area flex-1 min-h-0 min-w-0 flex"
-                      style={keptView(drawn?.kind === 'terminal')}
+                      {...keptView(drawn?.kind === 'terminal')}
                     >
                       <TerminalPanel
                         taskId={workspaceId}
@@ -845,7 +866,7 @@ export const TaskPane = memo(function TaskPane({
                     </div>
                     <div
                       className="editor-area relative isolate flex-1 min-h-0 min-w-0 flex flex-col"
-                      style={keptView(!!drawn && drawn.kind !== 'terminal')}
+                      {...keptView(!!drawn && drawn.kind !== 'terminal')}
                     >
                       {tabs
                         .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
@@ -863,6 +884,7 @@ export const TaskPane = memo(function TaskPane({
                             v.kind === 'screen' ||
                             v.kind === 'explorer' ||
                             v.kind === 'threads' ||
+                            v.kind === 'start' ||
                             v.kind === 'scm' ||
                             v.kind === 'sources' ||
                             v.kind === 'aside' ||
@@ -874,7 +896,7 @@ export const TaskPane = memo(function TaskPane({
                               key={v.id}
                               className="view flex-1 min-w-0 min-h-0 flex-col"
                               data-shown={drawn?.id === v.id || undefined}
-                              style={keptView(drawn?.id === v.id)}
+                              {...keptView(drawn?.id === v.id)}
                             >
                               {!ready ? (
                                 <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
@@ -898,7 +920,9 @@ export const TaskPane = memo(function TaskPane({
                                       {v.kind === 'scm' && (
                                         <ChangesTab taskId={taskId} visible={shown} column={beside} />
                                       )}
-                                      {v.kind === 'threads' && <ThreadsTab taskId={taskId} visible={shown} />}
+                                      {v.kind === 'threads' &&
+                                        (hasThreads ? <ThreadsTab taskId={taskId} visible={shown} /> : startList)}
+                                      {v.kind === 'start' && startList}
                                       {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                       {v.kind === 'aside' && <AsideTab view={v} />}
                                       {v.kind === 'agents' && <AgentsTab view={v} />}
@@ -950,7 +974,7 @@ export const TaskPane = memo(function TaskPane({
                   >
                     <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
                       {columns.map((entry) => (
-                        <div key={entry.key} className="min-h-0 flex-1 flex-col" style={keptView(entry.shown)}>
+                        <div key={entry.key} className="min-h-0 flex-1 flex-col" {...keptView(entry.shown)}>
                           <VisitedView visible={visible && entry.shown && columnDrawn}>
                             <FileColumn
                               taskId={taskId}
@@ -1489,6 +1513,8 @@ function ViewLabel({
         <span className="tab-repo text-muted-foreground text-caption">{repoName(v.repoId)}</span>
       </>
     )
+  // The start list is never on the strip.
+  if (v.kind === 'start') return null
   const name = basename(v.path)
   const workspaceId = ws.workspaceOf(taskId)
   const clash = all.some(

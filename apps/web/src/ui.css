@@ -20,7 +20,7 @@
 }
 @theme inline {
   /* Tailwind's pulse, on the shared period and curve (styles.css). */
-  --animate-pulse: pulse var(--pulse-period) ease-in-out infinite;
+  --animate-pulse: pulse var(--pulse-period) var(--pulse-ease) infinite;
   --color-window: var(--window);
   --color-surface: var(--surface);
   --color-raised: var(--raised);

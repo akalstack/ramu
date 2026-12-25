@@ -11,6 +11,34 @@ const PULSES = new Map<string, number>([
 const OWN_START = '.startup-waiting'
 /** How far the wall clock may move against the window's own before the pulses are set again: sleep, a corrected clock. */
 const DRIFT_MS = 20
+/** How often a pulse changes. Slow enough fades look the same at this rate as at a display's own 60 or 120. */
+const CHANGES_PER_SECOND = 30
+
+/** `ease-in-out`, cubic-bezier(0.42, 0, 0.58, 1), at `x`. */
+function easeInOut(x: number): number {
+  let low = 0
+  let high = 1
+  for (let i = 0; i < 30; i++) {
+    const t = (low + high) / 2
+    if (3 * 0.42 * t * (1 - t) ** 2 + 3 * 0.58 * t * t * (1 - t) + t ** 3 < x) low = t
+    else high = t
+  }
+  return 3 * low * low * (1 - low) + low ** 3
+}
+
+/**
+ * `ease-in-out` for one half of a pulse, held between changes. A smooth curve gives every frame a new opacity, so one
+ * running mark made a 120 Hz display redraw the window 120 times a second for as long as an agent worked.
+ */
+export function pulseCurve(periodMs: number): string {
+  const count = Math.round((periodMs / 2000) * CHANGES_PER_SECOND)
+  const at = (step: number) => `${+((step / count) * 100).toFixed(3)}%`
+  const stairs = Array.from(
+    { length: count },
+    (_, step) => `${easeInOut((step + 0.5) / count).toFixed(4)} ${at(step)} ${at(step + 1)}`,
+  )
+  return `linear(${stairs.join(', ')})`
+}
 
 /**
  * Keeps every pulse in the window on the wall clock's phase. CSS starts an animation when its element appears, which
@@ -20,7 +48,11 @@ const DRIFT_MS = 20
 export function installPulseClock(
   doc: Pick<Document, 'addEventListener' | 'getAnimations' | 'visibilityState'> = document,
   win: Pick<Window, 'addEventListener'> = window,
+  root: Pick<CSSStyleDeclaration, 'setProperty'> = document.documentElement.style,
 ): void {
+  root.setProperty('--pulse-ease', pulseCurve(PULSE.periodMs))
+  root.setProperty('--working-ease', pulseCurve(WORKING_PULSE.periodMs))
+
   // Wall time at the zero of the timeline animations run on. Held until it drifts, so all of them share one exact value.
   let origin = NaN
 

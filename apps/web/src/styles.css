@@ -409,6 +409,9 @@ kbd,
 :root {
   --pulse-period: 2s;
   --pulse-min: 0.45;
+  /* lib/pulseClock.ts holds both curves to a fixed number of redraws a second. */
+  --pulse-ease: ease-in-out;
+  --working-ease: ease-in-out;
 }
 @keyframes pulse {
   50% {
@@ -1873,6 +1876,12 @@ html[data-workspace-hidden] body {
 }
 html[data-workspace-hidden] * {
   animation-play-state: paused !important;
+}
+/* A loop in a view kept off screen (lib/keptView.ts) still makes the window produce a frame on every refresh of the
+   display. Its loops stop there and start again, on the shared clock, when it is shown; what plays once is left alone,
+   as it would play again. */
+[data-view-kept] :is(.status-glyph, .animate-pulse, .animate-spin, .spin, .loading-dots > i, .working-text > span) {
+  animation: none !important;
 }
 
 /* A full-screen card inside the transcript covers the window only while what holds it lets go (escapeContainers). */
