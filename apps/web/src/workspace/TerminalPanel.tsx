@@ -235,8 +235,11 @@ export function TerminalPanel({
         />
       </header>
       <div
-        className={`terminal-panes [&.layout-vertical]:flex-col [&:not(:has(.terminal-pane:not([style*='none'])_~_.terminal-pane:not([style*='none'])))_.terminal-view_>_.view-header]:hidden flex flex-1 min-w-0 min-h-0 overflow-auto layout-${activeGroup?.layout ?? 'horizontal'}`}
+        className={`terminal-panes [&.layout-vertical]:flex-col [&:not([data-split])_.terminal-view_>_.view-header]:hidden flex flex-1 min-w-0 min-h-0 overflow-auto layout-${activeGroup?.layout ?? 'horizontal'}`}
         aria-label={t('Active terminal group')}
+        // Told, not read with `:has()` from the panes' styles: xterm styles each row it draws, and every one of them made
+        // the page look for the panes again.
+        data-split={terminals.filter((view) => activeGroup?.terminalIds.includes(view.id)).length > 1 || undefined}
       >
         {terminals.map((view) => {
           const inGroup = !!activeGroup?.terminalIds.includes(view.id)
