@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { PULSE, WORKING_PULSE } from '@ramu/shared/tokens'
 import { pulsePhase } from '@ramu/shared/pulse'
-import { installPulseClock } from '../src/lib/pulseClock'
+import { installPulseClock, pulseCurve } from '../src/lib/pulseClock'
 
 /** A window whose clock reads `now` where the wall clock reads `wall`, and the animations CSS would start in it. */
 function open(wall: number, now: number) {
@@ -14,7 +14,7 @@ function open(wall: number, now: number) {
   const win = new EventTarget()
   vi.spyOn(Date, 'now').mockImplementation(() => time.wall)
   vi.spyOn(performance, 'now').mockImplementation(() => time.now)
-  installPulseClock(doc, win as unknown as Window)
+  installPulseClock(doc, win as unknown as Window, { setProperty: () => {} })
   return {
     doc,
     win,
@@ -79,4 +79,22 @@ it('a clock that has not drifted moves nothing; after sleep every pulse is set a
   window.pass(0, 3_600_700)
   window.doc.dispatchEvent(new Event('visibilitychange'))
   expect(window.phase(mark)).toBeCloseTo(pulsePhase(WALL + 60_000 + 3 + 3_600_700), 6)
+})
+
+it('a pulse changes 30 times a second on one shared beat, and still eases in and out', () => {
+  for (const { periodMs } of [PULSE, WORKING_PULSE]) {
+    const stairs = [...pulseCurve(periodMs).matchAll(/([\d.]+) ([\d.]+)% ([\d.]+)%/g)].map((s) =>
+      s.slice(1).map(Number),
+    )
+    // Both cycles start at the wall clock's zero, so equal steps fall on the same frames.
+    expect(periodMs / 2 / stairs.length).toBeCloseTo(1000 / 30, 6)
+    expect([stairs[0]![1], stairs.at(-1)![2]]).toEqual([0, 100])
+    stairs.slice(1).forEach(([value, from], i) => {
+      expect(from).toBe(stairs[i]![2])
+      // No step is big enough to see.
+      expect(value! - stairs[i]![0]!).toBeGreaterThan(0)
+      expect((value! - stairs[i]![0]!) * (1 - PULSE.minOpacity)).toBeLessThan(0.035)
+      expect(value! + stairs.at(-2 - i)![0]!).toBeCloseTo(1, 3)
+    })
+  }
 })
