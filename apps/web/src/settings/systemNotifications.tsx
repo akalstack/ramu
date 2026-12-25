@@ -61,19 +61,18 @@ export function useSystemNotifications() {
 type SystemNotifications = ReturnType<typeof useSystemNotifications>
 
 /** One line, as copy to translate: what comes, or what to do about the state it is in. */
-export function systemNotificationHelp({
-  status,
-  busy,
-  tested,
-  error,
-}: Pick<SystemNotifications, 'status' | 'busy' | 'tested' | 'error'>): string {
+export function systemNotificationHelp(
+  { status, busy, tested, error }: Pick<SystemNotifications, 'status' | 'busy' | 'tested' | 'error'>,
+  /** What it says while there is nothing to do about the state. */
+  usual = 'Questions, approvals and failures, while you are in another app.',
+): string {
   if (error) return error
   if (busy && status?.state === 'unasked') return 'Choose Allow when your computer asks.'
   if (status?.state === 'blocked')
     return 'This computer is not letting Ramu notify you. Allow Ramu in its notification settings, then come back.'
   if (tested && status?.state === 'allowed')
     return 'Test sent. If you did not see it, check Focus and your notification settings.'
-  return 'Questions, approvals and failures, while you are in another app.'
+  return usual
 }
 
 /** Turn on, open the system's settings, or send a test: whichever fits the state. */

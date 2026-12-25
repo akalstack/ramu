@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
+import { DEFAULT_COMPUTER_NOTICES } from '@ramu/shared/chat/computerNotices'
 
 const shown: { title: string; click: () => void }[] = []
 vi.mock('electron', () => ({
@@ -16,6 +17,8 @@ vi.mock('electron', () => ({
     close() {}
   },
 }))
+const { createBanners } = await import('../src/main/banner')
+const banner = createBanners(() => DEFAULT_COMPUTER_NOTICES)
 const { createPairingNotifier } = await import('../src/main/pairingNotifier')
 
 afterEach(() => {
@@ -35,7 +38,7 @@ function setup(launchedForRequest: boolean, focused = false) {
     focus: () => (state.focused = true),
   } as unknown as BrowserWindow
   const quit = vi.fn()
-  return { notifier: createPairingNotifier({ window, launchedForRequest, quit }), quit, state }
+  return { notifier: createPairingNotifier({ window, banner, launchedForRequest, quit }), quit, state }
 }
 const request = (id: string, expiresAt = Date.now() + 60_000) => ({ id, name: 'Phone', code: '123456', expiresAt })
 

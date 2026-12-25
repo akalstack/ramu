@@ -99,7 +99,10 @@ import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
 import { mediaResponse, type ReadPart } from '@ramu/client-runtime/hostFiles'
 import { MEDIA_SCHEME, parseMediaUrl } from './hostFiles'
 import { terminalMenu } from './terminalMenu'
+import { COMPUTER_NOTICES_KEY } from '@ramu/shared/chat/computerNotices'
 import { createAgentNotifier } from './agentNotifier'
+import { createBanners } from './banner'
+import { ComputerNoticeSettings } from './computerNoticeSettings'
 import { createPairingNotifier } from './pairingNotifier'
 import { createPermissionNotifier } from './permissionNotifier'
 import { SystemNotifications } from './systemNotifications'
@@ -1082,8 +1085,24 @@ async function main() {
   win.on('leave-full-screen', chromeChanged)
 
   const notifiers = new Map<string, ReturnType<typeof createAgentNotifier>>()
-  const pairing = createPairingNotifier({ window: win, launchedForRequest: launchedForPairing, quit: () => app.quit() })
-  const permissions = createPermissionNotifier({ window: win, reveal: () => pairing.reveal() })
+  const computerNotices = new ComputerNoticeSettings({
+    saved: () => deviceState.snapshot()[COMPUTER_NOTICES_KEY],
+    save: (value) => {
+      deviceState.set(COMPUTER_NOTICES_KEY, value)
+      send('device-state:changed', { key: COMPUTER_NOTICES_KEY, value })
+    },
+    hostNotifications: async () => (await runtimeInvoke(runtime, 'settings.app.get')).notifications,
+  })
+  // Taken now, before the host's switches change for the phone alone.
+  void computerNotices.read()
+  const banner = createBanners(() => computerNotices.current())
+  const pairing = createPairingNotifier({
+    window: win,
+    banner,
+    launchedForRequest: launchedForPairing,
+    quit: () => app.quit(),
+  })
+  const permissions = createPermissionNotifier({ window: win, banner, reveal: () => pairing.reveal() })
   // macOS also activates an app as it launches; only a later activation (Dock, Finder) is the person opening it.
   const pairingLaunchAt = Date.now()
   app.on('activate', () => {
@@ -1106,6 +1125,7 @@ async function main() {
     saved: () => deviceState.snapshot()['ramu.systemNotifications'],
     save: (outcome) => void deviceState.set('ramu.systemNotifications', outcome),
     openExternal: (url) => shell.openExternal(url),
+    banner,
   })
   const notifierFor = (id: string) => {
     let notifier = notifiers.get(id)
@@ -1117,6 +1137,22 @@ async function main() {
           sendTo(LOCAL, channel, channel === 'notify:inapp' ? { ...(payload as object), hostId: id } : payload),
         invoke: (method, args) => runtimeInvoke(computers.endpoint(id), method, args),
         preferences: () => runtimeInvoke(runtime, 'settings.app.get'),
+        notices: () => computerNotices.read(),
+        banner,
+        openPlace: (place) => {
+          if (place.kind === 'artifact') return openArtifactWindow?.(id, place.artifactId)
+          try {
+            openComputer(
+              id,
+              place.kind === 'thread'
+                ? { kind: 'alert', taskId: place.taskId }
+                : { kind: place.kind === 'needs-you' ? 'needs-you' : 'host' },
+            )
+          } catch {
+            return
+          }
+          if (place.kind === 'pull-request') win.webContents.send('pull-request:open-link', { url: place.url })
+        },
         visible: () => true,
         watch: (notification) => systemNotifications.watch(notification),
         onScreen: (taskId) => !win.isMinimized() && win.isVisible() && onScreen.has(`${id}\n${taskId}`),
@@ -1719,7 +1755,11 @@ async function main() {
     if (method.startsWith('app.notifications.')) {
       // This computer's own notifications: another device has its own.
       if (remote) throw new Error('These notifications belong to this computer.')
-      if (method === 'app.notifications.status') return systemNotifications.status()
+      if (method === 'app.notifications.status') {
+        // Settings asks this as it opens; a host that was not up at start has the computer's choices to give now.
+        void computerNotices.read()
+        return systemNotifications.status()
+      }
       if (method === 'app.notifications.test') return systemNotifications.test()
       if (method === 'app.notifications.openSettings') return systemNotifications.openSettings()
     }

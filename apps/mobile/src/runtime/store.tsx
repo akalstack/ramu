@@ -95,7 +95,7 @@ import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
-import { notifyFinished } from '@ramu/shared/chat/noticeRouting'
+import { NOTICE_SWITCH, noticeSwitches, requestedBy } from '@ramu/shared/chat/noticeRouting'
 import type { LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import type {
   AgentEvent,
@@ -616,6 +616,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Each thread being read by itself (`readThread`), with what arrives for it meanwhile.
   const threadsReading = useRef(new Map<string, { live: PushEvents['agent:event'][]; done: Promise<void> }>())
   const listeners = useRef(new Map<string, Set<(...args: PushArgs) => void>>())
+  /** What each session last asked for, which says what its `needs-input` state is about. */
+  const askedFor = useRef(new Map<string, 'approvals' | 'questions'>())
   const refreshing = useRef(new Map<string, Promise<void>>())
   const buffers = useRef(new Map<string, PushEvents['agent:event'][]>())
   const flushing = useRef(new Set<string>())
@@ -883,8 +885,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }
   /**
-   * Registers this phone's push token with a host for every kind of alert: which kinds reach it is the host's Muted
-   * notifications, as on the desktop. Registering again clears the categories an older build of the app switched off.
+   * Registers this phone's push token with a host for every kind of alert: which kinds reach it is the host's switches
+   * under Settings → Notifications. Registering again clears the categories an older build of the app switched off.
    */
   const registerPushOn = (id: string) => invoke(id, 'notifications.register', pushToken.current!, id)
   const rebuilds = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; due: number }>())
@@ -1024,13 +1026,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === payload.sessionId)
       const e = payload.event as AgentEvent
-      // A finish is only the thread's unread dot unless the person asked to be told (Also notify me when threads finish).
-      const finishes = notifyFinished(appPreferencesRef.current[id]?.notifications ?? {})
-      const notify =
-        chat &&
-        ((e.kind === 'state' && ['failed', 'needs-input', ...(finishes ? ['idle'] : [])].includes(e.state)) ||
-          e.kind === 'question' ||
-          (e.kind === 'goal' && e.goal?.status === 'turn-limit'))
+      const asks = requestedBy(e)
+      if (asks) askedFor.current.set(key, asks)
+      // What the host's switches turned off is only in Needs you and on the thread's row.
+      const about =
+        e.kind === 'state'
+          ? e.state === 'failed'
+            ? 'failures'
+            : e.state === 'needs-input'
+              ? (askedFor.current.get(key) ?? 'questions')
+              : e.state === 'idle'
+                ? 'finished'
+                : null
+          : e.kind === 'question' || (e.kind === 'goal' && e.goal?.status === 'turn-limit')
+            ? 'questions'
+            : null
+      const notify = chat && about && noticeSwitches(appPreferencesRef.current[id]?.notifications)[NOTICE_SWITCH[about]]
       if (notify)
         setNotifications((n) =>
           [

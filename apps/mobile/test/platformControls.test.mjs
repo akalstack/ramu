@@ -1208,7 +1208,6 @@ test('What Ramu can do on the phone turns a grant on in one step, through the ho
   const shared = (file, given = {}) => load(`../../../packages/shared/src/${file}`, 'ios', given)
   const grants = shared('grants.ts', {
     './accessLabels': shared('accessLabels.ts'),
-    './chat/noticeRouting': shared('chat/noticeRouting.ts'),
   })
   const saved = []
   const { GrantSettings } = load('components/GrantSettings.tsx', 'ios', {
@@ -1220,7 +1219,6 @@ test('What Ramu can do on the phone turns a grant on in one step, through the ho
         threadsStartThreads: true,
         keepAwake: false,
         defaultAccess: 'full',
-        notifications: { notifyFinished: false },
       },
     },
   })

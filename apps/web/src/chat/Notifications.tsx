@@ -11,15 +11,13 @@ import { useHost } from '../workspace/HostProvider'
 import { useShownBeside } from '../workspace/besideThreads'
 import { TOAST_MS, useStatusPanelReach } from './notificationCenter'
 import { shownNotices, type NeedsYouNotice } from '@ramu/shared/chat/notices'
-import { routineReminder } from '@ramu/shared/reminders'
+import { REMINDER_NEWS_MS, reminderNotice, routineReminder } from '@ramu/shared/reminders'
 import { finishReminder, snoozeReminder } from '../needs-you/reminderActions'
 import { showsThread } from '@ramu/shared/sections'
 import { openAlert, type Alert } from './openAlert'
+import { showsToast } from './computerNotices'
 
 type Notification = { id: string; message: string; source: string }
-
-/** A reminder that fired this recently toasts when it reaches the app; older ones wait in Needs you. */
-const REMINDER_TOAST_WINDOW_MS = 10 * 60_000
 
 const pending: Omit<Notification, 'id'>[] = []
 let listening = false
@@ -92,8 +90,9 @@ export function Notifications() {
     for (const entry of list) {
       if (first || known.has(entry.id)) continue
       const reminder = routineReminder(entry) ? entry : null
+      const news = Date.now() - entry.at < REMINDER_NEWS_MS && showsToast('routines')
       // A routine's reminder comes up as it fires, with its own Done and Snooze; one already listed stays quiet.
-      if (reminder && Date.now() - entry.at < REMINDER_TOAST_WINDOW_MS)
+      if (reminder && news)
         notify.add<AppToastData>({
           id: entry.id,
           title: entry.title,
@@ -111,8 +110,28 @@ export function Notifications() {
           },
           actionProps: { children: t('Done'), onClick: () => settleReminder(() => finishReminder(hostId, reminder)) },
         })
+      // A wait that ended has nothing to finish or put off: it only opens the thread that asked.
+      else if (!reminder && reminderNotice(entry) && news) {
+        const open = () => {
+          notify.close(entry.id)
+          openFromAlert({ host: hostId, taskId: entry.taskId, noticeId: entry.id })
+        }
+        notify.add<AppToastData>({
+          id: entry.id,
+          title: entry.title,
+          description: entry.body,
+          type: 'info',
+          timeout: TOAST_MS.input,
+          priority: 'high',
+          data: {
+            icon: <BellRing size={16} />,
+            onDismiss: () => dismissHost(entry.id),
+            ...(entry.taskId ? { open } : {}),
+          },
+        })
+      }
       // The host saw a review request for itself, so no thread event raised a banner for it: the app shows its own, once.
-      else if (entry.kind === 'review' && entry.url) {
+      else if (entry.kind === 'review' && entry.url && showsToast('reviews')) {
         const url = entry.url
         const open = () => {
           // The Pull requests page loads the editor, which the notification layer does not need until then.

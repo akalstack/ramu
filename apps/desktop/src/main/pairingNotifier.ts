@@ -1,4 +1,5 @@
 import { Notification, type BrowserWindow } from 'electron'
+import type { CreateBanner } from './banner'
 import { t } from './localization'
 
 type PairingRequest = { id: string; name: string; code: string; expiresAt: number; kind?: 'host' }
@@ -10,6 +11,7 @@ type PairingRequest = { id: string; name: string; code: string; expiresAt: numbe
  */
 export function createPairingNotifier(options: {
   window: BrowserWindow
+  banner: CreateBanner
   /** The service opened the app just to show a request; nobody has asked for the window yet. */
   launchedForRequest: boolean
   quit: () => void
@@ -44,13 +46,15 @@ export function createPairingNotifier(options: {
         if (shown.has(request.id)) continue
         shown.add(request.id)
         if (inFront() || !Notification.isSupported()) continue
-        const notification = new Notification({
-          title: t(request.kind === 'host' ? '{0} wants its agents to work here' : '{0} wants to pair', {
-            0: request.name || t('A device'),
-          }),
-          body: t('Code {0}. Open Ramu to allow or deny it.', { 0: request.code }),
-          silent: false,
-        })
+        const notification = options.banner(
+          {
+            title: t(request.kind === 'host' ? '{0} wants its agents to work here' : '{0} wants to pair', {
+              0: request.name || t('A device'),
+            }),
+            body: t('Code {0}. Open Ramu to allow or deny it.', { 0: request.code }),
+          },
+          true,
+        )
         notification.on('click', () => {
           live.delete(request.id)
           reveal()

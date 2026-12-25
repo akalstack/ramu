@@ -49,9 +49,33 @@ it('reads an earlier settings.json without error, keeps its other choices and ca
     reachMeOn: 'phone',
     quietHours: old.quietHours,
     notifyFinished: false,
+    notifyQuestions: true,
   })
   store.set({ ...store.preferences(), notifications: { ...store.preferences().notifications, notifyFinished: true } })
   const written = JSON.parse(readFileSync(join(directory, 'settings.json'), 'utf8'))
-  expect(written.notifications).toEqual({ reachMeOn: 'phone', quietHours: old.quietHours, notifyFinished: true })
+  expect(written.notifications).toEqual({
+    ...DEFAULT_APP_PREFERENCES.notifications,
+    quietHours: old.quietHours,
+    notifyFinished: true,
+  })
   expect(new SettingsStore(directory).preferences().notifications.notifyFinished).toBe(true)
+})
+
+it('keeps every kind turned off before the switches off, through the write that drops the old list', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ramu-notify-muted-'))
+  writeFileSync(
+    join(directory, 'settings.json'),
+    JSON.stringify({ notifications: { muted: ['input', 'review', 'artifacts'] } }),
+  )
+  const store = new SettingsStore(directory)
+  store.set({ ...store.preferences(), nickname: 'Sam' })
+  expect(new SettingsStore(directory).preferences().notifications).toMatchObject({
+    notifyApprovals: false,
+    notifyQuestions: false,
+    notifyReviews: false,
+    notifyArtifacts: false,
+    notifyFinished: true,
+    notifyFailures: true,
+    notifyRoutines: true,
+  })
 })

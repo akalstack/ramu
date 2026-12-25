@@ -12,6 +12,7 @@ const q = (query: string, ...expect: string[]): SearchCase => ({ query, expect }
 const id = (query: string, ...expect: string[]): SearchCase => ({ query, expect, id: true })
 
 const QUIET = ['Quiet hours', 'Quiet hours start', 'Quiet hours end']
+const NOTICES = ['Notifications on this computer', 'Notifications on this phone', 'Notification sound', 'Reach me on']
 const FONT_SIZES = ['Interface font size', 'Editor font size', 'Terminal font size']
 
 export const SEARCH_CASES: SearchCase[] = [
@@ -22,7 +23,7 @@ export const SEARCH_CASES: SearchCase[] = [
   q('quiet hours', 'Quiet hours'),
   q('autonomy', 'Autonomy'),
   q('lang', 'Language'),
-  q('notif', 'Provider update notifications', 'Also notify me when threads finish', ...QUIET, 'Reach me on'),
+  q('notif', 'Provider update notifications', ...NOTICES, ...QUIET),
   q('workt', 'Default workspace for new threads', 'Remove finished worktrees after'),
   q('auto up', 'Auto-update Ramu', 'Automatic updates'),
   q('autoupdate', 'Auto-update Ramu'),
@@ -69,9 +70,13 @@ export const SEARCH_CASES: SearchCase[] = [
   q('light theme', 'Theme'),
   q('search engine', 'Search engine'),
   q('address bar google', 'Search engine'),
+  q('dock icon', 'Bounce the Dock icon when Ramu needs you'),
+  q('mute sound', 'Notification sound'),
+  q('finished notification', 'Finished work'),
+  q('approval notification', 'Approvals'),
   // Typos
   q('lanugage', 'Language'),
-  q('notifcations', 'Also notify me when threads finish', ...QUIET, 'Reach me on'),
+  q('notifcations', ...NOTICES, ...QUIET),
   q('quite hours', 'Quiet hours'),
   q('advisr', 'Advisor', 'Advisor model'),
   q('terminl font', 'Terminal font size'),
@@ -85,7 +90,7 @@ export const SEARCH_CASES: SearchCase[] = [
   q('bahasa', 'Language'),
   q('warna', 'Primary color'),
   q('tema', 'Theme', 'Primary color'),
-  q('notifikasi', 'Also notify me when threads finish', ...QUIET, 'Reach me on'),
+  q('notifikasi', ...NOTICES, ...QUIET),
   q('ukuran huruf', ...FONT_SIZES),
   q('suara', 'Voice input'),
   q('hapus thread', 'Delete archived threads after', 'Archived chats and threads'),
@@ -99,10 +104,10 @@ export const SEARCH_CASES: SearchCase[] = [
   id('akses bawaan', 'Default access'),
   id('pintasan', 'Keyboard shortcuts'),
   id('mata uang', 'Currency'),
-  id('notifikasi', 'Also notify me when threads finish', ...QUIET, 'Reach me on'),
+  id('notifikasi', ...NOTICES, ...QUIET),
   id('panggilan', 'Preferred nickname'),
   // Page names
-  q('notifications', 'Also notify me when threads finish', ...QUIET, 'Reach me on'),
+  q('notifications', ...NOTICES, ...QUIET),
   q('appearance', 'Language', 'Primary color', 'Theme', 'Interface font', 'Preferred nickname'),
   q('test devices', 'Let threads use test devices'),
   q('permissions', 'Default access', 'Autonomy'),

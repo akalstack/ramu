@@ -51,7 +51,7 @@ On the phone, **Add to Home Screen or share** shares a `ramu://artifact/…` lin
 
 Pin a page you want at hand (a dashboard, a budget, your inbox and day) with **Pin to top** in its menu, up to six per host. Pinned pages list first in **Artifacts** on the desktop, and show as small cards in a **Pinned** row at the top of the phone's **Work**. Each card shows the page's own summary: the stat tiles it names in its `summary` declaration, or its first three, as the page last showed them on any device, with when that was. Tap a card to open the page full screen. **Move earlier in Pinned** and **Move later in Pinned** in a pinned page's menu set the row's order. **Unpin** in the menu takes it off.
 
-Pinned pages don't go into **Needs you**. A pinned page that uses **Notifications** (a budget passed, say) sends one notification linking to the page; a newer one replaces it. It needs the page's grant and has no switch of its own.
+Pinned pages don't go into **Needs you**. A pinned page that uses **Notifications** (a budget passed, say) sends one notification linking to the page; a newer one replaces it. It needs the page's grant, and **Artifacts** in **Settings → Notifications** turns all of them off.
 
 ## Live data
 
@@ -68,7 +68,7 @@ A page declares what it uses and asks once in plain words the first time it open
   - **Hand off to a thread:** for work that needs code or a new version of the artifact. You confirm the request first.
 - **Ask this artifact:** a page with records gets a question box ("how much on food in March?") answered from its records by a read-only artifact agent, with a small chart when there's a breakdown. **Keep as a panel** asks a thread to add that answer to the page.
 - **Photos:** a photo you choose is resized on the device and kept with the artifact, with location data removed.
-- **Notifications:** a few a day, on the desktop and as a phone push (its text goes through the push service), opening the artifact. They need the artifact's own grant, and there is no separate switch.
+- **Notifications:** a few a day, on the desktop and as a phone push (its text goes through the push service), opening the artifact. They need the artifact's own grant, and **Artifacts** in **Settings → Notifications** turns them off for every artifact.
 - **A project folder:** a page in a project can read one folder of it, never write.
 - **Ramu data:** read-only figures you already see in Ramu, each source allowed on its own: token use by day and provider (the last 30 days), thread titles and states, and pull requests on threads. Threads and pull requests are the artifact's project's when it has one. Never transcripts, files, credentials or settings.
 - **Mail and calendar:** read-only, from the Google and Microsoft accounts signed in under **Customize → Connectors**. The page asks once, naming what it's for, and you choose which accounts it may read; **Artifact settings** changes or takes back each one. Mail gives the page senders, subjects, dates and short snippets of a search (by words, label or folder and dates, at most 50 at a time), and a message's text only when the page opens that one. Calendar gives the events in a date range. A page never sends, drafts, moves or deletes anything: a reply goes through a thread, whose send asks you on its approval card. Mail and events aren't kept in the artifact. A page that reads them can't be published to the web or opened to anyone, and a share link's viewers can't read them. Its preview shows sample mail and events.

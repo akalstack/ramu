@@ -3,6 +3,7 @@ import { notify, type AppToastData } from '@/components/app-toaster'
 import { t } from '../i18n'
 import { useHostRuntime } from '../workspace/workspace'
 import { TOAST_MS } from '../chat/notificationCenter'
+import { showsToast } from '../chat/computerNotices'
 import { openPage } from './openPage'
 
 /** A page's notification on this desktop: a toast that opens the page. Phones get the same one as a push. */
@@ -12,7 +13,7 @@ export function PageNotices() {
     () =>
       on('artifacts:changed', (payload) => {
         const notice = payload.notice
-        if (!notice) return
+        if (!notice || !showsToast('artifacts')) return
         const id = `page:${payload.artifactId}:${Date.now()}`
         notify.add<AppToastData>({
           id,
