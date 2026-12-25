@@ -991,9 +991,12 @@ export function Composer({
   onFindQuote,
   nextMessages,
   textOnly,
+  attachBlocked,
 }: {
   /** Messages go out as words only (to a sub-agent, through the thread's agent): no files and no model to pick. */
   textOnly?: boolean
+  /** Why files cannot go with this message, already translated; adding one says so instead. */
+  attachBlocked?: string
   /** The predicted next message for an empty box: its placeholder, which Send sends as it is. */
   nextMessages?: string[]
   /** Leads a quote back to the message it came from in this thread. */
@@ -1373,6 +1376,7 @@ export function Composer({
     }
   }
   const upload = async (...sources: (AttachmentSource | PastedFile)[]) => {
+    if (attachBlocked) return Alert.alert(say('Attachments'), attachBlocked)
     if (attachments.length >= 10) return Alert.alert(say('Attachments'), say('Attach up to ten files per message.'))
     const owner = draftOwner
     const savedKey = draftKey

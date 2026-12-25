@@ -660,7 +660,7 @@ function ImageBlock({ uri: source, alt, size }: { uri: string; alt?: string; siz
 }
 
 /** A file you attached: images show as thumbnails (fetched from the computer), other files as a chip. */
-function AttachmentTile({ file, computerId }: { file: Attachment; computerId: string }) {
+export function AttachmentTile({ file, computerId }: { file: Attachment; computerId: string }) {
   const { c } = useTheme()
   const say = useSay()
   const [reading, setReading] = useState(false)
