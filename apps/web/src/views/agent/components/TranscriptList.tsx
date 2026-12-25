@@ -1,8 +1,11 @@
 import {
+  createContext,
+  use,
   useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -93,7 +96,15 @@ const rowKeyOf = (node: Node | null) =>
   (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-transcript-row]')?.dataset
     .transcriptRow
 const keyOf = (row: TranscriptRow) => row.key
+/** The list keeps measured rows, and through them the page elements they drew, for as long as this function lives. */
+const ownKeyOf = () => (row: TranscriptRow) => row.key
 const typeOf = (row: TranscriptRow) => rowType(row.key)
+
+const LatestRows = createContext<ReadonlyMap<string, TranscriptRow>>(new Map())
+/** A row as the chat view last described it. */
+function LatestRow({ row }: { row: TranscriptRow }) {
+  return (use(LatestRows).get(row.key) ?? row).render()
+}
 
 /**
  * The thread's transcript, drawn as a virtualized list: only the rows near the view are in the page. It opens at the
@@ -154,6 +165,14 @@ export function TranscriptList({
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
   const endSpace = useRef<HTMLDivElement>(null)
+  const [keyExtractor] = useState(ownKeyOf)
+  // The chat view describes its rows anew each time it is drawn. The list places every row again and reads the page's
+  // layout for new data, so it gets new data only when a row came or went; the rows drawn read their latest content.
+  const [listed, setListed] = useState(rows)
+  const sameKeys = listed.length === rows.length && listed.every((row, index) => row.key === rows[index]?.key)
+  if (!sameKeys) setListed(rows)
+  const data = sameKeys ? listed : rows
+  const latest = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows])
   const [opening] = useState(() => transcriptOpening(rows, initial))
   const intent = useRef({ ...newFollowIntent(), released: !opening.end })
   const [following, setFollowing] = useState(opening.end)
@@ -512,48 +531,55 @@ export function TranscriptList({
     ...(spanned.length ? rows.slice(Math.min(...spanned), Math.max(...spanned) + 1).map(keyOf) : []),
   ]
 
+  const renderItem = useCallback(
+    ({ item, index }: { item: TranscriptRow; index: number }) => (
+      <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
+        <LatestRow row={item} />
+      </div>
+    ),
+    [observeRow, place.gap],
+  )
+
   return (
     <OpenRows.Provider value={openRows}>
       <TranscriptReader.Provider value={reader}>
-        <LegendList<TranscriptRow>
-          ref={attach}
-          data={rows}
-          keyExtractor={keyOf}
-          getItemType={typeOf}
-          // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
-          // leaves one more below the last row.
-          renderItem={({ item, index }) => (
-            <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
-              {item.render()}
-            </div>
-          )}
-          estimatedItemSize={ESTIMATED_ROW_PX}
-          initialScrollAtEnd={opening.end}
-          {...(opening.end ? {} : { initialScrollIndex: { index: opening.index, viewOffset: opening.viewOffset } })}
-          alwaysRender={everything ? { top: rows.length } : { keys: keep }}
-          maintainScrollAtEnd={following ? FOLLOW_END : false}
-          maintainScrollAtEndThreshold={1}
-          maintainVisibleContentPosition={KEEP_IN_VIEW}
-          onReady={() => {
-            landed.current = true
-            setReady(true)
-          }}
-          onStartReached={
-            onEarlier &&
-            (() => {
-              if (landed.current && intent.current.released) onEarlier()
-            })
-          }
-          onStartReachedThreshold={EARLIER_WITHIN}
-          ListHeaderComponent={<div className={place.head}>{header}</div>}
-          ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
-          contentContainerClassName={place.column}
-          role="region"
-          tabIndex={0}
-          aria-label={translate('Conversation')}
-          // Hidden until it has landed where it opens, so the jump there is never seen; then there at once.
-          className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} ${revealed ? '' : 'invisible opacity-0'}`}
-        />
+        <LatestRows.Provider value={latest}>
+          <LegendList<TranscriptRow>
+            ref={attach}
+            data={data}
+            keyExtractor={keyExtractor}
+            getItemType={typeOf}
+            // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
+            // leaves one more below the last row.
+            renderItem={renderItem}
+            estimatedItemSize={ESTIMATED_ROW_PX}
+            initialScrollAtEnd={opening.end}
+            {...(opening.end ? {} : { initialScrollIndex: { index: opening.index, viewOffset: opening.viewOffset } })}
+            alwaysRender={everything ? { top: rows.length } : { keys: keep }}
+            maintainScrollAtEnd={following ? FOLLOW_END : false}
+            maintainScrollAtEndThreshold={1}
+            maintainVisibleContentPosition={KEEP_IN_VIEW}
+            onReady={() => {
+              landed.current = true
+              setReady(true)
+            }}
+            onStartReached={
+              onEarlier &&
+              (() => {
+                if (landed.current && intent.current.released) onEarlier()
+              })
+            }
+            onStartReachedThreshold={EARLIER_WITHIN}
+            ListHeaderComponent={<div className={place.head}>{header}</div>}
+            ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
+            contentContainerClassName={place.column}
+            role="region"
+            tabIndex={0}
+            aria-label={translate('Conversation')}
+            // Hidden until it has landed where it opens, so the jump there is never seen; then there at once.
+            className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} ${revealed ? '' : 'invisible opacity-0'}`}
+          />
+        </LatestRows.Provider>
         {jumpSlot === undefined ? (
           <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
         ) : jumpSlot ? (
