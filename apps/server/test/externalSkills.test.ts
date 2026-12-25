@@ -353,7 +353,9 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   expect(learning.skills().find((s) => s.id === copy.id)!.content).toBe('Mine.')
   expect(learning.skills().find((s) => s.id === installed.id)!.content).not.toBe('Mine.')
 
-  expect(await call('skill_update', { id: installed.id, scope: 'project' })).toEqual({ error: 'Open a repository first.' })
+  expect(await call('skill_update', { id: installed.id, scope: 'project' })).toEqual({
+    error: 'Open a repository first.',
+  })
   expect(await call('skill_update', { id: copy.id, scope: 'user' })).toEqual({ error: 'Unknown installed skill.' })
 
   // Turning a skill off keeps its text; removing takes it away.

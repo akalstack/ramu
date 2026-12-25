@@ -127,7 +127,9 @@ describe('defaultPluginUse and summaries', () => {
     expect(pluginAppliesTo(legacy, { projectId: 'p1', provider: 'codex' })).toBe(true)
     expect(pluginAppliesTo(legacy, { projectId: 'p2', provider: 'codex' })).toBe(false)
     expect(pluginAppliesTo(legacy, { projectId: null, provider: 'codex' })).toBe(true)
-    expect(pluginUseSummary(derived, config, projects, say)).toBe('All providers, all logins · all repositories except 1')
+    expect(pluginUseSummary(derived, config, projects, say)).toBe(
+      'All providers, all logins · all repositories except 1',
+    )
   })
 
   it('filters projects by words in any order and puts chosen ones first', () => {
