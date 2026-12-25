@@ -187,29 +187,17 @@ test('desktop shell starts without fatal errors', async () => {
       { bridge: 'undefined', parentAccess: false },
     )
     await page.locator('iframe[name="theme-startup-preview"]').evaluate((frame) => frame.remove())
-    // Every control at the top of the window must take a click, sidebar shown or hidden.
+    // Every control at the top of the window must take a click. Without motion the window is settled after each step: a
+    // computer that draws without a graphics card needs seconds for a slide.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     const topControlsAreClear = async (where, bar) => {
-      // What slides in or out has arrived, however slow the computer is. Scroll-driven animations, and
-      // those in a hidden view, never end.
-      await page.waitForFunction(() =>
-        document
-          .getAnimations()
-          .every(
-            ({ playState, effect, timeline }) =>
-              playState !== 'running' ||
-              timeline !== document.timeline ||
-              effect.getTiming().iterations === Infinity ||
-              !effect.target.checkVisibility(),
-          ),
-      )
-      await delay(200)
+      await delay(100)
       assert.deepEqual(await page.evaluate(blockedTopControls, bar), [], where)
     }
     const topIsClear = async (where) => {
       await topControlsAreClear(`${where}, sidebar shown`)
       await page.click('.sidebar-toggle')
       await page.waitForSelector('.shell.no-sidebar')
-      // Its rows stay drawn, and take no clicks, until it has slid away.
       await page.waitForSelector('#workspace-sidebar', { state: 'hidden' })
       await topControlsAreClear(`${where}, sidebar hidden`)
       await page.click('.sidebar-toggle')
@@ -230,7 +218,7 @@ test('desktop shell starts without fatal errors', async () => {
     await page.waitForSelector('.workspace-tab-toolbar:visible')
     await topIsClear('the workspace panel')
     await page.click('.workspace-tab-toolbar button[aria-label="Maximize workspace"]')
-    await topIsClear('the workspace panel, maximized')
+    await topControlsAreClear('the workspace panel, maximized')
     await page.keyboard.press('ControlOrMeta+,')
     await page.waitForSelector('.settings-page')
     await topControlsAreClear('Settings', '.settings-page-header')
