@@ -70,5 +70,5 @@ it('shows user-level files and refuses a symlinked instruction file that leaves 
   symlinkSync(join(outside, 'x.md'), join(repo, 'AGENTS.md'))
   const { files } = inspectNativeInstructions('p', [{ label: 'repo', path: repo }], home)
   expect(files.find((file) => file.scope === 'user')).toMatchObject({ kind: 'CLAUDE.md', text: 'Personal' })
-  expect(files.find((file) => file.scope === 'project')?.problem).toMatch(/outside the project/)
+  expect(files.find((file) => file.scope === 'project')?.problem).toMatch(/outside the repository/)
 })

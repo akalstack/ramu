@@ -9,7 +9,7 @@ import { useRecording } from '../runtime/useRecording'
 import { radius, slopFor, space, useTheme } from '../theme'
 import type { RowChip } from './ActivityPill'
 import AttachmentMedia from './AttachmentMedia'
-import { RowText, TranscriptRow } from './TranscriptRow'
+import { TranscriptRow } from './TranscriptRow'
 
 /** Says the agent is recording and what, with its Stop beside it, until it ends. */
 export function useRecordingChip(chat: Chat): RowChip | null {
@@ -76,23 +76,21 @@ export function RecordingCard({ recording, chat }: { recording: ThreadRecording;
   const ended = RECORDING_ENDED[recording.endedBy]
   const facts = recording.frames
     ? [
-        say('{0}s', { 0: recording.seconds }),
+        say('Recording · {0}', { 0: say('{0}s', { 0: recording.seconds }) }),
         say(recording.frames === 1 ? '1 frame' : '{0} frames', { 0: recording.frames }),
         say('up to {0} frames a second', { 0: recording.peakFps }),
       ]
-    : []
+    : [say('Recording')]
   const title = say('Recording of {0}', { 0: recording.name })
   return (
     <TranscriptRow
       label={title}
       icon={<Clapperboard size={14} color={c.text2} />}
       title={title}
-      note={[ended && say(ended), facts[0]].filter(Boolean).join(' · ')}
-      memoryKey={`recording:${recording.id}`}
+      card
+      meta={[...facts, ended && say(ended)]}
       line={recording.error ? { text: say(recording.error), tone: 'bad' } : undefined}
       below={recording.video ? <AttachmentMedia file={recording.video} computerId={chat.computerId} /> : undefined}
-    >
-      {facts.length ? <RowText>{facts.join(' · ')}</RowText> : null}
-    </TranscriptRow>
+    />
   )
 }

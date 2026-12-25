@@ -150,7 +150,7 @@ function describe(
   if ('problem' in read) {
     const reasons: Partial<Record<typeof read.problem, string>> = {
       missing: 'The file disappeared before it could be read.',
-      'outside-allowed-folders': 'This link leads outside the project, so Ramu does not read it.',
+      'outside-allowed-folders': 'This link leads outside the repository, so Ramu does not read it.',
       'too-large': 'The file is larger than 256 KiB, so Ramu does not read it.',
       'not-a-file': 'This is not a regular file.',
     }

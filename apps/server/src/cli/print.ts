@@ -168,7 +168,8 @@ export async function print(
         (await host.call<string | null>('terminalThreads.latest', [
           options.project ? { project: options.project } : { directories },
         ])) ?? undefined
-      if (!threadId) throw new Error('No thread started from a terminal in this project yet, so nothing to continue.')
+      if (!threadId)
+        throw new Error('No thread started from a terminal in this repository yet, so nothing to continue.')
     }
     const request: TurnRequest = threadId
       ? // A thread with Full access is continued only when the call says so.
@@ -250,8 +251,8 @@ export const printCommand = leaf('-p', {
     description: 'Run one turn and print the answer. Text piped in is added to the prompt.',
   },
   args: {
-    project: { type: 'string', valueHint: 'name', description: 'The project (default: the one --cwd is in)' },
-    cwd: { type: 'string', valueHint: 'dir', description: 'Find the project by this folder (default: here)' },
+    project: { type: 'string', valueHint: 'name', description: 'The repository (default: the one --cwd is in)' },
+    cwd: { type: 'string', valueHint: 'dir', description: 'Find the repository by this folder (default: here)' },
     ...CHOICE_ARGS,
     access: {
       type: 'enum',
@@ -261,7 +262,7 @@ export const printCommand = leaf('-p', {
     checkout: {
       type: 'enum',
       options: ['current', 'worktree'] as ['current', 'worktree'],
-      description: "Work in the project's folder (the default) or in a new worktree",
+      description: "Work in the repository's folder (the default) or in a new worktree",
     },
     continue: { type: 'boolean', alias: 'c', description: 'Continue the last thread a terminal started here' },
     resume: { type: 'string', alias: 'r', valueHint: 'id', description: 'Continue this thread' },

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  capSources,
   groupSourceCalls,
   keyFields,
   readableServerName,
@@ -82,14 +81,6 @@ describe('groupSourceCalls', () => {
 
   it('lists nothing for a thread that used none', () => {
     expect(groupSourceCalls([])).toEqual([])
-  })
-})
-
-describe('capSources', () => {
-  it('shows the first three and counts the rest', () => {
-    expect(capSources([1, 2, 3, 4, 5])).toEqual({ shown: [1, 2, 3], hidden: 2 })
-    expect(capSources([1, 2, 3])).toEqual({ shown: [1, 2, 3], hidden: 0 })
-    expect(capSources([])).toEqual({ shown: [], hidden: 0 })
   })
 })
 

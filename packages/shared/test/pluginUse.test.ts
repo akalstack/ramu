@@ -46,7 +46,7 @@ describe('defaultPluginUse and summaries', () => {
     expect(providersCheckState(use)).toBe('all')
     expect(projectsCheckState(use, projects)).toBe('all')
     expect(canInstallFor(use)).toEqual({ ok: true })
-    expect(pluginUseSummary(use, config, projects, say)).toBe('All providers, all logins, all projects')
+    expect(pluginUseSummary(use, config, projects, say)).toBe('All providers, all logins, all repositories')
     expect(installButtonLabel(use, 'install', say)).toBe('Install for all providers')
     expect(
       pluginAppliesTo(
@@ -62,7 +62,7 @@ describe('defaultPluginUse and summaries', () => {
     expect(installButtonLabel(noProviders, 'install', say)).toBe('Install')
 
     const noProjects = setAllProjects(defaultPluginUse(), false)
-    expect(canInstallFor(noProjects)).toEqual({ ok: false, reason: 'Choose at least one project.' })
+    expect(canInstallFor(noProjects)).toEqual({ ok: false, reason: 'Choose at least one repository.' })
     expect(installButtonLabel(noProjects, 'install', say)).toBe('Install')
   })
 
@@ -127,7 +127,9 @@ describe('defaultPluginUse and summaries', () => {
     expect(pluginAppliesTo(legacy, { projectId: 'p1', provider: 'codex' })).toBe(true)
     expect(pluginAppliesTo(legacy, { projectId: 'p2', provider: 'codex' })).toBe(false)
     expect(pluginAppliesTo(legacy, { projectId: null, provider: 'codex' })).toBe(true)
-    expect(pluginUseSummary(derived, config, projects, say)).toBe('All providers, all logins · all projects except 1')
+    expect(pluginUseSummary(derived, config, projects, say)).toBe(
+      'All providers, all logins · all repositories except 1',
+    )
   })
 
   it('filters projects by words in any order and puts chosen ones first', () => {

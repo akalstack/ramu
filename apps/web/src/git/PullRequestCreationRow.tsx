@@ -58,23 +58,22 @@ export function PullRequestCreationRow({ creation }: { creation: PullRequestCrea
       glyph={running ? 'running' : failed ? 'failed' : 'done'}
       icon={<GitPullRequest />}
       title={t(words.title, words.values)}
-      note={words.note ? t(words.note) : undefined}
+      asks={failed}
+      card={!failed}
+      meta={[t('Pull request'), words.note && t(words.note)]}
+      onPress={creation.url ? () => open(creation.url!) : undefined}
       ongoing={running || failed}
       {...(reason ? { line: { text: reason.split('\n')[0]!, tone: failed ? 'bad' : 'muted', preview: true } } : {})}
       actions={
         failed ? (
           <>
-            <Button size="xs" variant="secondary" onClick={again}>
-              {t('Try again')}
-            </Button>
             <Button size="xs" variant="ghost" disabled={dismissing} onClick={dismiss}>
               {t('Dismiss')}
             </Button>
+            <Button size="xs" variant="default" onClick={again}>
+              {t('Try again')}
+            </Button>
           </>
-        ) : creation.url ? (
-          <Button size="xs" variant="secondary" onClick={() => open(creation.url!)}>
-            {t('Open pull request')}
-          </Button>
         ) : undefined
       }
       data-pull-request-creation={creation.state}

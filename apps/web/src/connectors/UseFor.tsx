@@ -47,7 +47,7 @@ export function useChatApps(invoke: (method: 'channels.list') => Promise<Channel
           setApps([
             ...linked.map((channel) => ({ id: channel.id, name: chatAppName(channel, linked) })),
             // The person's chats inside the app are a chat place too, so a server or skill can be kept to them.
-            ...(inAppChat ? [{ id: IN_APP_CHAT_ID, name: t('Chat in Ramu') }] : []),
+            ...(inAppChat ? [{ id: IN_APP_CHAT_ID, name: t('Projects in Ramu') }] : []),
           ])
       },
       () => {},
@@ -246,7 +246,7 @@ export function UseFor({
               />
             </div>
             {inChatApps ? (
-              <div role="group" aria-label={t('Chats')} className="flex flex-wrap gap-1.5">
+              <div role="group" aria-label={t('Projects')} className="flex flex-wrap gap-1.5">
                 {chatApps.map((app) => {
                   const on = value.channels.includes(app.id)
                   const last = on && value.channels.length === 1

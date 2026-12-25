@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import type { WorkSplit, WorkSplitPart } from '@ramu/shared/workCards'
-import { SplitCardView } from '../src/ramu/SplitCard'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
+import { SplitCardView, SuggestedCardView } from '../src/ramu/SplitCard'
+import { OpenRows } from '../src/views/agent/lib/openRows'
 
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn() }))
 vi.mock('../src/i18n', async () => {
@@ -68,6 +70,16 @@ const split = (extra: Partial<WorkSplit> = {}): WorkSplit => ({
 const render = (value: WorkSplit, readOnly = false) =>
   renderToStaticMarkup(createElement(SplitCardView, { split: value, busy: false, readOnly, onAct: async () => true }))
 
+/** The same with each part's details opened. */
+const opened = (value: WorkSplit) =>
+  renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: new OpenMemory(value.parts.map((each) => [`split:${value.id}:${each.id}`, true] as [string, boolean])) },
+      createElement(SplitCardView, { split: value, busy: false, readOnly: false, onAct: async () => true }),
+    ),
+  )
+
 const pull = (number: number, name: string): TaskPullRequest => ({
   repoId: name,
   number,
@@ -83,7 +95,12 @@ it('lists every part with its project and what it needs, with Start all and Edit
   expect(html).toContain('Show the delivery ETA on the order page, web and app, open PRs')
   expect(html).toContain('Add deliveryEta to orders')
   expect(html.match(/After Add deliveryEta to orders/g)).toHaveLength(2)
-  expect(html.match(/Not started/g)!.length).toBeGreaterThanOrEqual(3)
+  // The card says once that nothing has started, and names a project per part only where they differ.
+  expect(html.match(/Not started/g)).toHaveLength(1)
+  const shared = render(
+    split({ parts: split().parts.map((each) => ({ ...each, project: { id: 'r', name: 'ramu' } })) }),
+  )
+  expect(shared.match(/ramu/g)).toHaveLength(1)
   expect(html).toContain('Start all')
   expect(html.match(/>Edit</g)).toHaveLength(3)
   expect(html).not.toContain('disabled=""')
@@ -302,7 +319,7 @@ it('names the linked host a part runs on, opens no thread there from here, and s
 })
 
 it('shows a part’s goal, and its own model and access where it names them', () => {
-  const html = render(
+  const html = opened(
     split({
       parts: [
         part({
@@ -325,4 +342,51 @@ it('shows a part’s goal, and its own model and access where it names them', ()
   // A part with no goal or choice of its own shows neither.
   expect(html.match(/Goal: /g)).toHaveLength(1)
   expect(html.match(/Allow edits/g)).toHaveLength(1)
+})
+
+const suggest = (extra: Partial<WorkSplit> = {}, readOnly = false) =>
+  renderToStaticMarkup(
+    createElement(SuggestedCardView, {
+      split: split({
+        suggested: true,
+        taskId: 'chat',
+        parts: [part({ id: 'a', job: 'Speed up search', why: 'It reads the whole index each time' })],
+        ...extra,
+      }),
+      busy: false,
+      readOnly,
+      onAct: async () => true,
+    }),
+  )
+
+it('suggests one piece of work as one card with why, Start thread as its main button and a dismissal', () => {
+  const html = suggest()
+  expect(html.match(/data-asks/g)).toHaveLength(1)
+  expect(html).toContain('It reads the whole index each time')
+  expect(html).toContain('>Start thread<')
+  expect(html).toContain('aria-label="Dismiss Speed up search"')
+  expect(html).not.toContain('Start all')
+  // It runs in a project this conversation is not in, so it cannot be done here.
+  expect(html).not.toContain('Do it here')
+  expect(suggest({}, true)).not.toContain('<button class')
+})
+
+it('offers Do it here for work that needs no project, and Start all for several', () => {
+  const none = { id: 'no-project', name: 'No project' }
+  const html = suggest({
+    parts: [
+      part({ id: 'a', job: 'Compare plans', project: none }),
+      part({ id: 'b', job: 'Write the summary', project: none }),
+    ],
+  })
+  expect(html.match(/>Do it here</g)).toHaveLength(2)
+  expect(html).toContain('Start all')
+  expect(html.match(/data-asks/g)).toHaveLength(1)
+})
+
+it('leaves one small line for a suggestion that was started', () => {
+  const html = suggest({ parts: [part({ id: 'a', job: 'Speed up search', state: 'running', taskId: 't1' })] })
+  expect(html).toContain('data-suggestion-started')
+  expect(html).not.toContain('data-asks')
+  expect(html).not.toContain('>Start thread<')
 })

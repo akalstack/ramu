@@ -94,8 +94,8 @@ it('leads a chat row in Chats with the chat mark, and no thread row', async () =
   const { IN_APP_CHAT_ID } = await import('@ramu/shared/chat/conversations')
   const chat: Task = { ...task, projectId: 'no-project', channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } }
   const draw = (props: Parameters<typeof TaskRow>[0]) => renderToStaticMarkup(createElement(TaskRow, props))
-  expect(draw({ task: chat, wide: true, inChats: true })).toContain('aria-label="Chat"')
-  expect(draw({ task, wide: true })).not.toContain('aria-label="Chat"')
+  expect(draw({ task: chat, wide: true, inChats: true })).toContain('aria-label="Project"')
+  expect(draw({ task, wide: true })).not.toContain('aria-label="Project"')
 })
 
 it('names a thread with AI from the Rename dialog only, not from its own menu item', () => {

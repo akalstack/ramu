@@ -130,7 +130,7 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
         })}
         {!worktrees.length && (
           <li className="px-2 py-3 text-caption text-muted-foreground">
-            {t(wanted ? 'No matching worktrees' : 'This project has no worktrees.')}
+            {t(wanted ? 'No matching worktrees' : 'This repository has no worktrees.')}
           </li>
         )}
       </ul>

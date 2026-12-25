@@ -18,7 +18,7 @@ export const FORGE_STARTERS: Record<ForgeEvent, { name: string; prompt: string }
   'issue-opened': {
     name: 'Work on new issues',
     prompt:
-      'A new issue was opened. Read it, find the cause in this project, make the change on a new branch, and open a pull request that references the issue. Ask me if the issue is unclear.',
+      'A new issue was opened. Read it, find the cause in this repository, make the change on a new branch, and open a pull request that references the issue. Ask me if the issue is unclear.',
   },
   'pull-request-opened': {
     name: 'Review new pull requests',

@@ -117,7 +117,7 @@ it('opens at once on what the list knows, with Install off until the permissions
 
   await act(async () => host.reads[0]!.answer(review('r1', 'acme')))
   expect(dialog.textContent).toContain('vercel ls')
-  expect(dialog.textContent).toContain('All providers, all logins, all projects')
+  expect(dialog.textContent).toContain('All providers, all logins, all repositories')
   expect(dialog.textContent).toContain(commit.slice(0, 12))
   expect(dialog.textContent).not.toContain('You can continue once')
   const installBtn = dialogButton('Install for all providers')

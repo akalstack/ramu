@@ -199,7 +199,7 @@ export function routineCardLines(routine: Routine, lang: Lang, say: Say): { fact
       rule.kind === 'webhook' || rule.kind === 'forge' || rule.kind === 'checks' ? worded : `${worded} · ${timezone}`,
       say(KIND_TAGS[routineKind(routine)]),
       ...(destination?.title
-        ? [say(destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', { 0: destination.title })]
+        ? [say(destination.kind === 'chat' ? 'Runs in project {0}' : 'Runs in thread {0}', { 0: destination.title })]
         : []),
     ],
     next: isWait(routine)
@@ -315,11 +315,11 @@ export function validateInput(
   } else if (!input.prompt.trim()) return id ? 'Tulis apa yang harus dikerjakan agen.' : 'Say what the agent should do.'
   const { rule } = input
   if (rule.kind === 'forge' && input.projectId === NO_PROJECT)
-    return id ? 'Pilih proyek yang repositorinya ada di GitHub.' : 'Choose a project whose repository is on GitHub.'
+    return id ? 'Pilih repositori yang ada di GitHub.' : 'Choose a repository on GitHub.'
   if (rule.kind === 'checks' && input.projectId === NO_PROJECT)
     return id
-      ? 'Pilih proyek yang repositorinya ada di GitHub, GitLab, Bitbucket, atau Azure DevOps.'
-      : 'Choose a project whose repository is on GitHub, GitLab, Bitbucket or Azure DevOps.'
+      ? 'Pilih repositori yang ada di GitHub, GitLab, Bitbucket, atau Azure DevOps.'
+      : 'Choose a repository on GitHub, GitLab, Bitbucket or Azure DevOps.'
   if (
     rule.kind !== 'once' &&
     rule.kind !== 'interval' &&

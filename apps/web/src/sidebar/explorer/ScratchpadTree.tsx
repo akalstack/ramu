@@ -162,7 +162,7 @@ export function ScratchpadSection({
       label: (
         <>
           <FolderDown size={14} />
-          {t('Move to project…')}
+          {t('Move to repository…')}
         </>
       ),
       onSelect: () => askMove(file),
@@ -228,7 +228,7 @@ export function ScratchpadSection({
     <SectionFrame
       label={t('Scratchpad')}
       icon={<FilePenLine size={14} className="flex-none text-muted-foreground" />}
-      title={`${t('Scripts, logs and drafts the agent keeps outside the project')}\n${used}`}
+      title={`${t('Scripts, logs and drafts the agent keeps outside the repository')}\n${used}`}
       onContextMenu={(event) => {
         setTarget(null)
         context.onContextMenu(event)
@@ -273,7 +273,7 @@ export function ScratchpadSection({
             )}
             {listing.files.length === 0 ? (
               <p className="muted text-muted-foreground text-caption py-1 pl-5 pr-2 leading-[1.45]">
-                {t('Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the project.')}
+                {t('Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the repository.')}
               </p>
             ) : (
               listing.files.map((file) => (
@@ -321,7 +321,7 @@ export function ScratchpadSection({
         <Dialog
           title={
             pending.kind === 'move'
-              ? t('Move to project')
+              ? t('Move to repository')
               : pending.kind === 'clear'
                 ? t('Clear scratchpad?')
                 : t('Delete permanently?')

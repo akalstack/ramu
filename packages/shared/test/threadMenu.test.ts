@@ -24,12 +24,12 @@ describe('the one chat and thread menu', () => {
   it('gives a chat what a conversation needs, with Clear chat… and Delete… set apart', () => {
     expect(labels(threadMenuFacts(chat, owner))).toEqual([
       ['Rename…', 'Pin', 'Copy link', 'Copy conversation as text'],
-      ['Change model for this chat and its threads…', 'Schedule a message…'],
+      ['Change model for this project and its threads…', 'Schedule a message…'],
       ['Archive'],
-      ['Clear chat…', 'Delete…'],
+      ['Clear conversation…', 'Delete…'],
     ])
     expect(labels(threadMenuFacts(chat, { viewOnly: false, changeModel: false })).flat()).not.toContain(
-      'Change model for this chat and its threads…',
+      'Change model for this project and its threads…',
     )
     const destructive = threadMenu(threadMenuFacts(chat, owner))
       .flat()
@@ -74,7 +74,7 @@ describe('the one chat and thread menu', () => {
   it('gives a thread its work actions, Pull requests… only with a repository', () => {
     expect(labels(threadMenuFacts(task({}), owner))).toEqual([
       ['Rename…', 'Pin', 'Copy link', 'Copy conversation as text'],
-      ['Pull requests…', 'Schedule a message…', 'Follow in chat…', 'Report a problem…'],
+      ['Pull requests…', 'Schedule a message…', 'Follow in project…', 'Report a problem…'],
       ['Mark done', 'Archive'],
       ['Delete…'],
     ])
@@ -97,7 +97,7 @@ describe('the one chat and thread menu', () => {
     expect(labels(threadMenuFacts(task({}), { viewOnly: false, list: true, workspace: true, tabOpen: true }))).toEqual([
       ['Select'],
       ['Rename…', 'Rename workspace…', 'Pin', 'Copy link', 'Copy conversation as text'],
-      ['Pull requests…', 'Schedule a message…', 'Follow in chat…', 'Report a problem…'],
+      ['Pull requests…', 'Schedule a message…', 'Follow in project…', 'Report a problem…'],
       ['Mark done', 'Archive', 'Close workspace'],
       ['Delete…'],
     ])
@@ -115,8 +115,8 @@ describe('the one chat and thread menu', () => {
   it('keeps a chat app’s linked conversation: cleared, never archived or deleted', () => {
     expect(labels(threadMenuFacts(telegram, owner))).toEqual([
       ['Rename…', 'Pin', 'Copy link', 'Copy conversation as text'],
-      ['Change model for this chat and its threads…', 'Schedule a message…'],
-      ['Clear chat…'],
+      ['Change model for this project and its threads…', 'Schedule a message…'],
+      ['Clear conversation…'],
     ])
     // Once its app is unlinked it is an ordinary conversation that can go.
     const unlinked = { ...telegram, channel: { id: 'tg', name: 'Telegram' } }
@@ -185,7 +185,7 @@ describe('the one chat and thread menu', () => {
   it('keeps a thread’s menu about the thread and its workspace', () => {
     const flat = labels(threadMenuFacts(task({}), { viewOnly: false, workspace: true, tabOpen: true })).flat()
     expect(flat).toEqual(
-      expect.arrayContaining(['Rename workspace…', 'Close workspace', 'Mark done', 'Follow in chat…']),
+      expect.arrayContaining(['Rename workspace…', 'Close workspace', 'Mark done', 'Follow in project…']),
     )
   })
 })
@@ -231,8 +231,8 @@ describe('the chat or thread noun', () => {
     expect(threadNoun(task({}))).toBe('thread')
     // A thread with no project is still a thread: only a conversation is a chat.
     expect(threadNoun(task({ projectId: NO_PROJECT }))).toBe('thread')
-    expect(byNoun(threadNoun(chat), 'Delete chat', 'Delete thread')).toBe('Delete chat')
-    expect(byNoun(threadNoun(task({})), 'Delete chat', 'Delete thread')).toBe('Delete thread')
+    expect(byNoun(threadNoun(chat), 'Delete project', 'Delete thread')).toBe('Delete project')
+    expect(byNoun(threadNoun(task({})), 'Delete project', 'Delete thread')).toBe('Delete thread')
   })
 })
 
@@ -287,5 +287,5 @@ it('offers instructions to a chat whose host has them, and to a thread that star
     threadMenu(threadMenuFacts(task({ instructions: 'started' }), owner))
       .flat()
       .find((item) => item.action === 'instructions')?.label,
-  ).toBe('Chat instructions')
+  ).toBe('Project instructions')
 })

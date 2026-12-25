@@ -20,9 +20,9 @@ The watch is what notices failing checks, new review comments, conflicts and mer
 
 Each switch shows where it stands: watching, fixing, waiting for green checks, or gave up. With a switch off, the watch still follows the pull request and shows its state but wakes no thread for that event. Conflicts, merge queue removals and the merge are still told, and you still get the **Checks failed** alert on your own pull request.
 
-Comments and check logs are other people's text. Only comments from people with write access, requested reviewers, the author and bots wake the agent (others show as **From outside the project**; on Azure DevOps everyone who can comment counts as inside). Nothing in them counts as your approval or changes what the thread's access allows.
+Comments and check logs are other people's text. Only comments from people with write access, requested reviewers, the author and bots wake the agent (others show as **From outside the repository**; on Azure DevOps everyone who can comment counts as inside). Nothing in them counts as your approval or changes what the thread's access allows.
 
-The watch hears of a merge conflict with the base once per head commit (again after it clears) and of removal from a merge queue with the service's reason (GitHub merge queues and GitLab merge trains). When the pull request is merged the thread is told once and the watch ends. A pull request whose branch is not checked out, such as another layer of a stack, waits until it is. Feedback already in the thread's queue still goes out: in the thread's own worktree, once nothing is uncommitted and no turn is running there, the agent is asked to switch to that branch and back afterwards; in your project's folder it waits for the branch or for **Send now**. A row that cannot go out says why. Feedback Ramu queued by itself leaves the queue when its pull request merges or closes, its checks pass or its conflict is gone; what you sent or wrote stays. With more than 20 watched pull requests, they are read in turns.
+The watch hears of a merge conflict with the base once per head commit (again after it clears) and of removal from a merge queue with the service's reason (GitHub merge queues and GitLab merge trains). When the pull request is merged the thread is told once and the watch ends. A pull request whose branch is not checked out, such as another layer of a stack, waits until it is. Feedback already in the thread's queue still goes out: in the thread's own worktree, once nothing is uncommitted and no turn is running there, the agent is asked to switch to that branch and back afterwards; in your repository's folder it waits for the branch or for **Send now**. A row that cannot go out says why. Feedback Ramu queued by itself leaves the queue when its pull request merges or closes, its checks pass or its conflict is gone; what you sent or wrote stays. With more than 20 watched pull requests, they are read in turns.
 
 ### Keeping pull requests current
 
@@ -39,14 +39,14 @@ Settings lists each repository's source, or what is missing. Turning the setting
 
 ### The Pull requests page
 
-**Pull requests** (in the sidebar on the desktop, a tab on the phone) lists the pull requests of every project's repositories across your hosts. A pull request several hosts have is listed once. When the list spans several hosts, each row names its host.
+**Pull requests** (in the sidebar on the desktop, a tab on the phone) lists the pull requests of every repository across your hosts. A pull request several hosts have is listed once. When the list spans several hosts, each row names its host.
 
 - **Tabs:** **All open**, **Yours**, **To review** and **Closed**; on the phone, the choices of the filter chip.
 - **Groups:** each open pull request is in exactly one section, by whose it is: **Yours**, **To review** (someone asked for your review) or **Others**. It stays there while its checks and reviews change. In each section what needs you comes first and drafts last, in the sort you chose. **Customize** can also group by repository or not at all.
 - **Rows:** the title first, then the repository, number, author and age. A row shows its [status](#pull-request-status), plus its reviewers, open conversations, lines changed and the thread working on it where there is room.
-- **Search** matches number, title, author, branches, project, repository, labels and reviewers. **Sort** by **Recently updated** or **Closest to merging**.
+- **Search** matches number, title, author, branches, repository, repository, labels and reviewers. **Sort** by **Recently updated** or **Closest to merging**.
 - **Saved views:** **Views** in the page header (in the header menu on the phone) saves what the list shows now (filter, repository, search, sort, grouping and whether drafts show) under a name. Pick a saved view to switch to it; while the list matches one, its name shows and you can rename or delete it. Views are kept on the host, so the desktop and phone signed in to it share them; the phone uses the views of the first host that is online.
-- Pull requests that involve you in repositories no project holds are listed too, on every service you are signed in to: on GitHub and GitLab the ones you opened, are assigned or are asked to review; on Azure DevOps the ones you created or review in your organizations; on Bitbucket the ones you opened anywhere, and review requests in your 20 most recently changed repositories. You can review, comment and merge them; **Clone … as a project** or **Use existing clone in …** lets threads work on them. **Review with agent** does that in one step.
+- Pull requests that involve you in repositories no repository holds are listed too, on every service you are signed in to: on GitHub and GitLab the ones you opened, are assigned or are asked to review; on Azure DevOps the ones you created or review in your organizations; on Bitbucket the ones you opened anywhere, and review requests in your 20 most recently changed repositories. You can review, comment and merge them; **Clone …** or **Use existing clone in …** lets threads work on them. **Review with agent** does that in one step.
 - Repositories that need a sign-in are named at the top, with the fix.
 
 Opening a pull request shows its title, its [status](#pull-request-status), author and branches. On the desktop a details block follows, with **Reviewers**, **Assignees**, **Labels** and **Milestone** in one list, each added to or changed the same way; empty ones are hidden when you can't edit them. Below are three tabs, on the desktop and the phone:
@@ -162,7 +162,7 @@ Azure Repos remotes connect in **Settings → Git** with a personal access token
 
 **Details** on a service lists its saved accounts, each with **Replace credential**, **Disconnect** and an identity chip. A repository's calls use, in order:
 
-1. The account its project's [identity](identities.md) may use.
+1. The account its repository's [identity](identities.md) may use.
 2. The account chosen with **Use by default** for that server or organization. The first account saved there starts as the default.
 3. The only saved account.
 4. The CLI sign-in or the token in the host's environment.
@@ -185,6 +185,6 @@ The card at the top holds the next step (**Ask the agent to resolve**, **Stage r
 
 ## Branches and worktrees
 
-**Settings → Git → New threads & worktrees** sets whether new threads use the current checkout or a new worktree, and how branches are named. By default a new thread works in the project's current checkout, on the branch it has out, and shares it with the other threads there. Choose **Separate worktree** to give every thread its own branch and files, so threads never mix uncommitted changes, or pick it for one thread in its message box. Changing the default leaves existing threads where they are. A new worktree starts from the remote's freshly fetched default branch, or the checkout's branch when offline; `ramu.json` can change this ([Repository settings](configuration.md#repository-settings)). The status bar shows which checkout the thread on screen uses.
+**Settings → Git → New threads & worktrees** sets whether new threads use the current checkout or a new worktree, and how branches are named. By default a new thread works in the repository's current checkout, on the branch it has out, and shares it with the other threads there. Choose **Separate worktree** to give every thread its own branch and files, so threads never mix uncommitted changes, or pick it for one thread in its message box. Changing the default leaves existing threads where they are. A new worktree starts from the remote's freshly fetched default branch, or the checkout's branch when offline; `ramu.json` can change this ([Repository settings](configuration.md#repository-settings)). The status bar shows which checkout the thread on screen uses.
 
 **Switch branch…** in the **Git** menu of **Changes** switches branches. Branches checked out in another worktree are listed under **In other worktrees** and can't be chosen, since Git checks out a branch in one worktree at a time.

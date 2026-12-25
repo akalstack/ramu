@@ -54,7 +54,7 @@ const writes = (...items: PullRequestWriteItem[]) => {
 
 it('shows the exact words a waiting pull request comment posts, where and as whom, without opening it', () => {
   const html = writes(item('a'))
-  expect(rowText(html)).toBe('Waiting for you · Comment · #42 Show the estimate')
+  expect(rowText(html)).toBe('Comment · Waiting for you · #42 Show the estimate')
   expect(html).toContain('Words of a')
   expect(html).toContain('Posts on GitHub as sam')
   expect(html).toContain('>Post<')

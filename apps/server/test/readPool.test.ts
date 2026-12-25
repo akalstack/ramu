@@ -501,3 +501,39 @@ describe('earlier work', () => {
 /** A run of earlier work takes nothing written since, beyond newer versions of its own rows. */
 const withNewerIsLeft = (read: TranscriptRead) =>
   withNewer(read, [{ seq: 99, event: text('Newest') }]).events.length === read.events.length
+
+it('reads the files the person added to several threads, newest first and each once, off the host’s thread', async () => {
+  db.exec(
+    `INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('u', 'p', 'U', 'current', 'idle', 0);`,
+  )
+  db.prepare(
+    'INSERT INTO agent_sessions (id,task_id,provider,cwd,covers,state,created_at,settings) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('v', 'u', 'claude-code', dir, '[]', 'idle', 0, JSON.stringify(DEFAULT_AGENT_SETTINGS))
+  const file = (id: string) => ({ id, name: `${id}.png`, size: 1, mimeType: 'image/png', path: `/a/${id}` })
+  const insert = db.prepare(INSERT_EVENT_SQL)
+  const say = (session: string, at: number, files: string[], from?: object) =>
+    insert.run(
+      session,
+      session,
+      session,
+      JSON.stringify({ kind: 'user', text: 'x', at, attachments: files.map(file), ...(from ? { from } : {}) }),
+    )
+  say('s', 10, ['one'])
+  say('s', 30, ['one', 'three'])
+  say('v', 20, ['two'])
+  // Another thread's message brings its own files, which the person did not add.
+  say('v', 40, ['theirs'], { kind: 'thread', taskId: 't' })
+  insert.run('v', 'v', 'v', JSON.stringify({ kind: 'user', text: 'no file', at: 50 }))
+  const job: ReadJob = { kind: 'files', taskIds: ['t', 'u', 'gone'] }
+  const read = await pool().run(job)
+  expect(read).toEqual(runRead(db, job))
+  expect(read).toMatchObject({
+    added: [
+      { id: 'one', taskId: 't', at: 30 },
+      { id: 'three', taskId: 't', at: 30 },
+      { id: 'two', taskId: 'u', at: 20 },
+    ],
+    sessions: { s: 't', v: 'u' },
+  })
+  expect(runRead(db, { kind: 'files', taskIds: [] })).toEqual({ added: [], sessions: {} })
+})

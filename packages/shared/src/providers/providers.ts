@@ -572,7 +572,7 @@ export function resolveProviderLogin(
       )
     }
     if (options.restricted && !isLoginEnabled(options.restricted, provider, matchedId)) {
-      throw new Error(`Login "${raw}" for ${providerName(provider)} is not allowed for this project's identity.`)
+      throw new Error(`Login "${raw}" for ${providerName(provider)} is not allowed for this repository's identity.`)
     }
     const info = loginInfoFor(provider, matchedId, options.logins, options.apiKeyLogins)
     return { accountId: matchedId, name: accountName(config, provider, matchedId, info, englishLoginText) }

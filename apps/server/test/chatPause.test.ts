@@ -217,7 +217,7 @@ it('waits for room on Resume rather than starting everything at once', async () 
 })
 
 it('only pauses a chat', async () => {
-  await expect(pause.pauseChat('Other')).rejects.toThrow(/Only a chat/)
+  await expect(pause.pauseChat('Other')).rejects.toThrow(/Only a project/)
 })
 
 it('names the threads of a linked host that keep running, and resumes the ones it paused', async () => {

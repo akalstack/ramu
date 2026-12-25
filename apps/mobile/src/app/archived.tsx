@@ -296,7 +296,7 @@ export default function ArchivedThreadsScreen() {
       >
         <LargeTitle>{say('Archived')}</LargeTitle>
         <T tone="text2" style={{ paddingHorizontal: space.l }}>
-          {say('Chats and threads you archived')}
+          {say('Projects and threads you archived')}
         </T>
         {run ? (
           <T tone="text2" accessibilityLiveRegion="polite" style={{ paddingHorizontal: space.l }}>
@@ -305,7 +305,7 @@ export default function ArchivedThreadsScreen() {
         ) : null}
         {state === 'first-load' ? (
           slow ? (
-            <LoadingLine label={say('Loading archived chats and threads…')} />
+            <LoadingLine label={say('Loading archived projects and threads…')} />
           ) : null
         ) : state === 'offline' ? (
           <T tone="text2" style={{ paddingHorizontal: space.l }}>
@@ -313,7 +313,7 @@ export default function ArchivedThreadsScreen() {
           </T>
         ) : state === 'error' ? (
           <View style={{ paddingHorizontal: space.l, gap: space.m, alignItems: 'flex-start' }}>
-            <T tone="text2">{say('Couldn’t read archived chats and threads. This host may need an update.')}</T>
+            <T tone="text2">{say('Couldn’t read archived projects and threads. This host may need an update.')}</T>
             <Button kind="secondary" size="sm" title={say('Retry')} onPress={read} />
           </View>
         ) : !rows.length && !moreArchived(pages) ? (

@@ -45,7 +45,7 @@ export function useChatApps(hostId: string): ChatApp[] {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- store.invoke is stable; reloads per host and connection
   }, [hostId, online])
   // The person's chats inside the app are a chat place too, so a server or skill can be kept to them.
-  return inApp ? [...apps, { id: IN_APP_CHAT_ID, name: say('Chat in Ramu'), canAsk: false }] : apps
+  return inApp ? [...apps, { id: IN_APP_CHAT_ID, name: say('Projects in Ramu'), canAsk: false }] : apps
 }
 
 /**
@@ -94,7 +94,7 @@ export function WhereItWorks({
           onPress={() => !everywhere && onPlace('')}
         />
         {!everywhere && !inChatApps ? (
-          <SheetOption title={say('Chosen projects')} help={say('Change projects on the desktop.')} selected />
+          <SheetOption title={say('Chosen repositories')} help={say('Change repositories on the desktop.')} selected />
         ) : null}
         <SheetOption
           title={say('Only in chat apps')}
@@ -105,7 +105,7 @@ export function WhereItWorks({
       </SheetGroup>
       {/* A skill is kept to chat apps or not at all; a server can be in chat apps beside its projects. */}
       {inChatApps || others ? (
-        <SheetGroup title={say('Chats')}>
+        <SheetGroup title={say('Projects')}>
           {chatApps.flatMap((app) => {
             const listed = chosen.includes(app.id)
             const reached = everywhere || listed

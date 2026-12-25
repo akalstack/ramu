@@ -589,7 +589,7 @@ it('publishes a page without records or AI to the web and updates the same site 
   }) as typeof fetch
   const publisher = new PagePublisher(pages, () => forge as never, fetcher)
   expect(publisher.ready()).toBe(true)
-  await expect(publisher.publish(page.id)).rejects.toThrow('Make it a project')
+  await expect(publisher.publish(page.id)).rejects.toThrow('Make it a repository')
   const plain = interactive.publish('s', (await interactive.preview('s', { ...input, html: '<p>Trip</p>' })).id, 'p1')
   const trip = await pages.keep('s', plain.id, { title: 'Trip costs' })
   const live = await publisher.publish(trip.id)

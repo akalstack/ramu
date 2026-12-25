@@ -257,7 +257,7 @@ export const acpCommand = leaf('acp', {
       options: ACCESS_LEVELS,
       description: 'What its threads may do without asking: edits (default), auto or full',
     },
-    project: { type: 'string', valueHint: 'name', description: "The project (default: the editor's folder)" },
+    project: { type: 'string', valueHint: 'name', description: "The repository (default: the editor's folder)" },
     ...CHOICE_ARGS,
   },
   run: async ({ args }) => {

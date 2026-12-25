@@ -6,6 +6,8 @@ import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 import { readTranscript, type TranscriptJob, type TranscriptRead } from './transcriptQueries'
 import { storedActivity, storedCostRows, type StoredCostRow } from './costReport'
 import { transcriptOf } from './handoff'
+import { threadFiles } from './threadFiles'
+import type { ThreadFiles } from '@ramu/shared/chat/workContents'
 import { readTrace, type TraceEntry } from '../memory/trace'
 
 export type ReadJob =
@@ -16,6 +18,8 @@ export type ReadJob =
   | { kind: 'threadCostRows'; taskId: string }
   /** Learning's excerpts of events `start`..`end`. */
   | { kind: 'trace'; sessionId: string; start: number; end: number }
+  /** What the person added to these threads. */
+  | { kind: 'files'; taskIds: readonly string[] }
   /** The visible conversation as `transcriptOf` writes it. */
   | { kind: 'conversation'; sessionId: string }
 
@@ -26,6 +30,7 @@ interface ReadAnswers {
   activity: ActivityRow[]
   trace: TraceEntry[]
   conversation: string
+  files: ThreadFiles
 }
 
 export type ReadAnswer<J extends ReadJob> = ReadAnswers[J['kind']]
@@ -54,6 +59,8 @@ function answer(db: DatabaseSync, job: ReadJob): ReadAnswers[ReadJob['kind']] {
     }
     case 'trace':
       return readTrace(db, job.sessionId, job.start, job.end)
+    case 'files':
+      return threadFiles(db, job.taskIds)
     case 'conversation': {
       const rows = db
         .prepare('SELECT event FROM agent_events WHERE session_id = ? ORDER BY seq')

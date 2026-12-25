@@ -74,10 +74,10 @@ export function useFollowMenu(
       key: 'follow',
       label: (
         <>
-          <MessageSquareShare size={14} /> {t('Follow in chat…')}
+          <MessageSquareShare size={14} /> {t('Follow in project…')}
         </>
       ),
-      title: t('Send its reports to a chat or another thread'),
+      title: t('Send its reports to a project or another thread'),
       submenu: [
         ...targets.chats.map((chat) => ({
           key: `follow:${chat.id}`,
@@ -85,7 +85,7 @@ export function useFollowMenu(
           ...(chat.channel && !chat.channel.inApp ? { title: chat.channel.name } : {}),
           onSelect: () => {
             if (canWrite())
-              void follow(chat.id).catch((reason: unknown) => notifyError(errorText(reason), t('Follow in chat…')))
+              void follow(chat.id).catch((reason: unknown) => notifyError(errorText(reason), t('Follow in project…')))
           },
         })),
         ...(targets.chats.length ? [{ key: 'follow-other-sep', separator: true as const }] : []),

@@ -37,7 +37,7 @@ export function StartThreadDialog({
       extraActions={
         onFork && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={onFork}>
-            {translate('Fork chat')}
+            {translate('Fork project')}
           </Button>
         )
       }
@@ -49,7 +49,7 @@ export function StartThreadDialog({
       }}
     >
       <p className="text-muted-foreground">
-        {translate('The thread works on this reply in the project you pick, and reports back to this chat.')}
+        {translate('The thread works on this reply in the repository you pick, and reports back to this project.')}
       </p>
       {projects.length ? (
         <ul className="m-0 mt-2 flex max-h-64 list-none flex-col gap-0.5 overflow-y-auto p-0" role="listbox">
@@ -68,7 +68,7 @@ export function StartThreadDialog({
           ))}
         </ul>
       ) : (
-        <p className="mt-2">{translate('Add a project first: a thread works in one.')}</p>
+        <p className="mt-2">{translate('Add a repository first: a thread works in one.')}</p>
       )}
     </Dialog>
   )

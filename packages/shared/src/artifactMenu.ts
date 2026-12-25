@@ -81,7 +81,7 @@ function item(action: ArtifactAction, facts: ArtifactMenuFacts): ArtifactMenuIte
     case 'live':
       return { action, label: 'Open live site' }
     case 'project':
-      return { action, label: 'Make it a project…' }
+      return { action, label: 'Make it a repository…' }
     case 'window':
       return { action, label: 'Open in its own window' }
     case 'app':

@@ -37,6 +37,7 @@ import {
 } from '@ramu/shared/chat/threadFold'
 import { movedTo, placesByHost, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { useThreadSort } from './threadSort'
+import { RenamedWordsNote } from './RenamedWordsNote'
 import { RowGlide } from './RowGlide'
 import { useFoldChoice } from '../lib/folds'
 import { Arrived, useRevealOnArrival } from './folds'
@@ -123,11 +124,11 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           { key: 'projects-separator', separator: true as const },
           {
             key: 'projects',
-            label: onlyProject ?? t('All projects'),
+            label: onlyProject ?? t('All repositories'),
             submenu: [
               {
                 key: 'all-projects',
-                label: t('All projects'),
+                label: t('All repositories'),
                 selected: !onlyProject,
                 onSelect: () => setThreadFilters({ project: null }),
               },
@@ -206,7 +207,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
         <SearchField
           value={query}
           onChange={setQuery}
-          label={chatsOn ? t('Filter chats and threads') : t('Filter threads')}
+          label={chatsOn ? t('Filter projects and threads') : t('Filter threads')}
           size="sm"
           className="min-w-0 flex-1"
           // As tall and round as the rows around it.
@@ -225,6 +226,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           icon={<ListFilter size={15} />}
         />
       </div>
+      <RenamedWordsNote threads={sources.flatMap((source) => source.tasks)} />
       {load.state === 'first-load' && <LoadingLine label={t('Loading threads…')} />}
       <ThreadSelectionScope>
         <ThreadList

@@ -33,7 +33,7 @@ test('assistant reply in a chat uses chat wording and Start a thread from this',
     'Copy',
     'Quote in your message',
     'Ask aside about this message',
-    'Quote in new chat',
+    'Quote in new project',
     'Start a thread from this',
   ])
 })

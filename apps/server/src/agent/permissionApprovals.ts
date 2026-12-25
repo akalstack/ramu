@@ -54,7 +54,7 @@ export class PermissionApprovals {
     }
   }
   clear(removal: PermissionRemoval = { scope: 'all' }, { includeBuiltins = true } = {}): void {
-    if (removal.scope === 'project' && !removal.projectId) throw new Error('Choose a project.')
+    if (removal.scope === 'project' && !removal.projectId) throw new Error('Choose a repository.')
     for (const rule of this.list()) {
       if (!includeBuiltins && rule.builtin) continue
       if (
@@ -143,7 +143,7 @@ export class PermissionApprovals {
     scope: Exclude<PermissionScope, 'once' | 'thread'>,
     project?: string,
   ) {
-    if (scope === 'project' && !project) throw new Error('Choose a project to save a project approval.')
+    if (scope === 'project' && !project) throw new Error('Choose a repository to save a repository approval.')
     return `permission-approval:v1:${JSON.stringify([provider, action, scope, scope === 'project' ? project : null])}`
   }
   remember(

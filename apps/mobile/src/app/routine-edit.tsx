@@ -222,7 +222,7 @@ export default function RoutineEdit() {
     kind === 'message' || !existingThread
       ? null
       : !input.targetTaskId
-        ? say('Choose the chat or thread it runs in.')
+        ? say('Choose the project or thread it runs in.')
         : destinationLost(destination)
           ? say(destinationNote(destination)!)
           : null
@@ -473,7 +473,7 @@ export default function RoutineEdit() {
                 onChange={(next) => setWhere(next === 'existing')}
                 options={[
                   { key: 'new', label: say('New thread') },
-                  { key: 'existing', label: say('Existing chat or thread') },
+                  { key: 'existing', label: say('Existing project or thread') },
                 ]}
               />
               {existingThread ? (
@@ -492,7 +492,7 @@ export default function RoutineEdit() {
               ) : null}
             </Field>
             {existingThread ? null : (
-              <Field label={say('Project')}>
+              <Field label={say('Repository')}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
                   <Row
                     onPress={() => setProjectSheet(true)}
@@ -581,7 +581,7 @@ export default function RoutineEdit() {
                     ? say('Ramu looks at {0} every minute or two. Items opened before you save never start a run.', {
                         0: repoSlugs.join(', '),
                       })
-                    : say('Choose a project with a repository on GitHub to start from its new issues or pull requests.')
+                    : say('Choose a repository on GitHub to start from its new issues or pull requests.')
               }
             >
               {eventChoices(repoSlugs === null || repoSlugs.length > 0).map((choice) => (
@@ -683,7 +683,7 @@ export default function RoutineEdit() {
           ) : null}
 
           {kind === 'message' && whenKind(rule) === 'event' ? (
-            <Field label={say('Project')}>
+            <Field label={say('Repository')}>
               <Button
                 kind="link"
                 title={projectName}
@@ -906,7 +906,7 @@ export default function RoutineEdit() {
         </View>
       )}
       {busy ? <Spinner style={{ position: 'absolute', alignSelf: 'center', top: 120 }} /> : null}
-      <Sheet open={projectSheet} onClose={() => setProjectSheet(false)} title={say('Project')}>
+      <Sheet open={projectSheet} onClose={() => setProjectSheet(false)} title={say('Repository')}>
         <SheetGroup>
           {[
             { id: NO_PROJECT, name: t.noProject },

@@ -21,6 +21,7 @@ vi.mock('../src/workspace/workspaceLifetime', () => ({
   workspaceVisible: () => true,
 }))
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
+vi.mock('../src/views/agent/components/UpdatesRow', () => ({ UpdatesRow: () => null }))
 vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({
@@ -102,7 +103,7 @@ const render = ({
     stopped: false,
     helpersWorking: false,
     latestAssistant: answer,
-    reports: { rows: new Map(), left: new Map(), asked: new Set() },
+    reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
     hasSourceSeq: false,
     eventSequences: new Map(),
     onBackground: undefined,

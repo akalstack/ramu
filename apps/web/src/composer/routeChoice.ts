@@ -1,4 +1,4 @@
-// Auto's "Choose a project" list survives a restart with the draft it was asked for. It is stored per host next to the
+// Auto's 'Choose a repository' list survives a restart with the draft it was asked for. It is stored per host next to the
 // draft and only restored for the exact prompt and while its projects still exist; restoring never creates work, the
 // person still chooses and the destination is revalidated when they do.
 export interface RouteCandidate {

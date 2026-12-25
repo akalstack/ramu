@@ -1,5 +1,4 @@
 import { GitPullRequest } from '@/icons'
-import { Button } from '@/components/desktop-button'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
@@ -30,17 +29,10 @@ export function ReviewDraftCard({
       label={title}
       icon={<GitPullRequest />}
       title={title}
-      note={t('Open the pull request to check and send it')}
+      meta={[t('Pull request'), t('Open the pull request to check and send it')]}
+      card
       ongoing
-      actions={
-        <Button
-          variant="secondary"
-          size="xs"
-          onClick={() => (taskId ? openThreadPullRequestAt(ws, taskId, url) : showPullRequest(ws, url, false))}
-        >
-          {t('Open')}
-        </Button>
-      }
+      onPress={() => (taskId ? openThreadPullRequestAt(ws, taskId, url) : showPullRequest(ws, url, false))}
     />
   )
 }

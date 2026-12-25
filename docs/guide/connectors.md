@@ -7,7 +7,7 @@ A connector is a service Ramu signs in to, so threads and routines can use it: a
 
 When the desktop window shows another computer, **Customize** adds, removes and switches that computer's connectors, MCP servers and plugins, with its agent logins and credential store. It takes full access with **Change settings** on that computer, over an encrypted connection (the Ramu app, HTTPS, Ramu Link or Tailscale) or from a device on that computer's own network once it lets devices there connect without encryption. A browser on the computer itself, at its own network address, counts as that computer. When a change is not allowed, Customize says which of these is missing. A sign-in page opens on the computer you are using: if it fails to load, copy its address and paste it under the server. **Sign in with your own client** (Google, Microsoft) has no address to paste, so do that one on the computer itself.
 
-Skills are in **Skills**, next to Connectors ([Memory and learning](memory-and-learning.md)). Chat apps that reach Ramu (Telegram, Discord, Slack, WhatsApp) are [chats](channels.md), in **Settings → Hosts and devices → Chat apps**. Triggers that start routines are set on the routine ([Background work](background-work.md)).
+Skills are in **Skills**, next to Connectors ([Memory and learning](memory-and-learning.md)). Chat apps that reach Ramu (Telegram, Discord, Slack, WhatsApp) are [projects](channels.md), in **Settings → Hosts and devices → Chat apps**. Triggers that start routines are set on the routine ([Background work](background-work.md)).
 
 ## Services built into Ramu
 
@@ -43,7 +43,7 @@ Each part has its own switch on the card. Turning one off takes its tools away f
 
 **Make a Google client:**
 
-1. In the [Google Cloud console](https://console.cloud.google.com/), choose or create a project and turn on the Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets and Google Slides APIs (**APIs & Services → Library**).
+1. In the [Google Cloud console](https://console.cloud.google.com/), choose or create a repository and turn on the Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets and Google Slides APIs (**APIs & Services → Library**).
 2. Under **Google Auth Platform**, set up the consent screen. For your own account, choose **External**, add yourself as a test user, and publish the app when you're done testing: a test app's sign-in lasts only 7 days.
 3. Under **Clients**, create an OAuth client of type **Desktop app**, then paste its client id and secret into the Google card.
 
@@ -65,13 +65,13 @@ A switch moves at once and goes back with the reason if the host refuses. Changi
 
 ## MCP servers
 
-**Customize → MCP servers** is one list: the servers Ramu manages for your agents. **Add server** takes a new one. **Import** copies one your agents already have in their own settings (`~/.claude.json`, `~/.codex/config.toml`, a project's `.mcp.json` and the others). A quiet line under the list says how many are waiting to be imported, and opens the same dialog.
+**Customize → MCP servers** is one list: the servers Ramu manages for your agents. **Add server** takes a new one. **Import** copies one your agents already have in their own settings (`~/.claude.json`, `~/.codex/config.toml`, a repository's `.mcp.json` and the others). A quiet line under the list says how many are waiting to be imported, and opens the same dialog.
 
-**Importing.** The dialog lists each server found once, with its address or command, the files and projects it is in, and the agents that have it. Two servers with one name and different addresses stay two. Tick one or several, then choose who uses them. Ramu keeps its own copy and gives it to the agents you choose; the original files are not changed, and later edits to them don't reach Ramu's copy. A server from your own files starts out working everywhere, one from a project in that project. A server marked **Imported** is already in the list. One that can't be imported says why, such as an address with a key in it or a command this host doesn't have.
+**Importing.** The dialog lists each server found once, with its address or command, the files and repositories it is in, and the agents that have it. Two servers with one name and different addresses stay two. Tick one or several, then choose who uses them. Ramu keeps its own copy and gives it to the agents you choose; the original files are not changed, and later edits to them don't reach Ramu's copy. A server from your own files starts out working everywhere, one from a repository in that repository. A server marked **Imported** is already in the list. One that can't be imported says why, such as an address with a key in it or a command this host doesn't have.
 
 **Keys.** Ramu never reads a key out of those files for you. A server that needs one says **Needs** with the name of its header or variable, and asks for the value in its details; one that signs in through the browser shows **Sign in**. It counts as on only once agents really have it. **Not needed** drops a key the server works without.
 
-**Who uses it.** Every server, imported or added, has its agents, and under each agent with more than one login, **All logins** (which includes logins you add later) or the ones you tick. **Where it works** keeps it to projects or chat apps. The row sums it up, such as **Claude Code (2 of 4 logins), Codex**, and all of it can be changed later in the server's details.
+**Who uses it.** Every server, imported or added, has its agents, and under each agent with more than one login, **All logins** (which includes logins you add later) or the ones you tick. **Where it works** keeps it to repositories or chat apps. The row sums it up, such as **Claude Code (2 of 4 logins), Codex**, and all of it can be changed later in the server's details.
 
 - A thread, routine or helper on a login you left out does not see the server at all, and a thread that moves to such a login loses it.
 - A login you add to a server gets the tools the others have, each on **Ask**: what one login may run without asking is never carried to another. With **All logins**, a login added later waits for **Turn on** in the server's details.
@@ -84,15 +84,15 @@ An older host shows its servers without the login choice or **Import** until Ram
 
 ## Suggested while a thread runs
 
-When a skill or MCP server that isn't on would clearly help a thread, a card in the thread names it, says what it does and why, and offers **Turn on for this project**, **Turn on everywhere** and **Not now**.
+When a skill or MCP server that isn't on would clearly help a thread, a card in the thread names it, says what it does and why, and offers **Turn on for this repository**, **Turn on everywhere** and **Not now**.
 
 Most suggestions come from the thread's agent, which calls `tool_suggest` when it judges a tool would help and you haven't asked for one. It names the tool as `skill_find` or `plugin_search` returned it, or a recommended MCP server, never an address or a command, and gives one sentence the card shows as **Suggested by the agent: …**. Its recommended scope is the card's main button. The agent carries on without waiting, and uses `skill_install` only when you asked for the skill. Each thread takes at most three suggestions from its agent.
 
 A service's link in your message or a tool's input, such as a page the agent fetches, suggests its recommended MCP server without asking a model: Figma designs, Linear, Notion, Sentry, Jira and Confluence (`atlassian.net`), DeepWiki, the Stripe dashboard, the Supabase dashboard and a Vercel project.
 
-A thread shows one waiting card at a time and each tool once. A tool already added or installed, on or off, is never suggested, and neither is one you chose **Not now** for in that project. The card turns nothing on by itself. A server is added as in **Customize → MCP servers** and asks for its sign-in on the card. A skill opens its install review with this project or every project chosen. The card then says **On**, or shows what failed with its buttons to try again.
+A thread shows one waiting card at a time and each tool once. A tool already added or installed, on or off, is never suggested, and neither is one you chose **Not now** for in that repository. The card turns nothing on by itself. A server is added as in **Customize → MCP servers** and asks for its sign-in on the card. A skill opens its install review with this repository or every repository chosen. The card then says **On**, or shows what failed with its buttons to try again.
 
-Turning a tool on works on the computer running the host. Elsewhere, the phone included, the card says so and keeps **Not now**, which hides that tool's suggestions for the project and is kept on the host. Viewer devices see the card without buttons. **Settings → Chats & threads → Suggest tools while threads run** turns the cards off, and the agent's `tool_suggest` with them. Each tool's own switch stays in **Customize**.
+Turning a tool on works on the computer running the host. Elsewhere, the phone included, the card says so and keeps **Not now**, which hides that tool's suggestions for the repository and is kept on the host. Viewer devices see the card without buttons. **Settings → Projects & threads → Suggest tools while threads run** turns the cards off, and the agent's `tool_suggest` with them. Each tool's own switch stays in **Customize**.
 
 ## On your other hosts
 
@@ -102,7 +102,7 @@ Tools travel through a desktop app connected to both hosts, or without one: a ho
 
 What travels is the setup: an installed skill's source (or the text of one you wrote), a server's address or command, and which tools are on and which ask before they run. Keys, sign-ins, header and variable values, folders and the logins a server is for never travel.
 
-A skill or server for one project goes only to hosts with a project on the same Git remote and installs there for that project. A project's `stdio` server runs in that project's folder. One whose project has no remote, or a server for several projects, stays on its host.
+A skill or server for one repository goes only to hosts with a repository on the same Git remote and installs there for that repository. A repository's `stdio` server runs in that repository's folder. One whose repository has no remote, or a server for several repositories, stays on its host.
 
 On the receiving host the item waits under **From your other hosts** at the top of its page in **Customize**, with a notice. **Review** opens the usual install review. Once installed, a server's tools are turned on as on the other host. A server that needs a header or variable opens its editor first and gets the other host's tools when you turn it on. One whose command this host lacks is added turned off, marked with the command to install. A server of the same name already there moves to the new address, keeping the secrets it still needs. **Dismiss** drops an item until a newer version is sent.
 

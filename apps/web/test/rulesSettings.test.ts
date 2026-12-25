@@ -20,7 +20,7 @@ it("labels each activation and says where Claude Code's copy of a path rule is w
     'Manual',
     'When files match',
   ])
-  expect(claudeCopyNote('p')).toMatch(/\.claude\/rules in each of this project's repositories/)
+  expect(claudeCopyNote('p')).toMatch(/\.claude\/rules in each repository/)
   expect(claudeCopyNote(null)).toMatch(/your Claude config home/)
 })
 

@@ -21,5 +21,5 @@ it('stores bounded, de-duplicated aliases and a description, and leaves them off
 
 it('rejects routing hints for a project that does not exist', () => {
   const workspace = new Workspace(openDb(':memory:'), '/tmp/ramu-routing-worktrees')
-  expect(() => workspace.setProjectRouting('missing', ['a'], 'b')).toThrow('Unknown project')
+  expect(() => workspace.setProjectRouting('missing', ['a'], 'b')).toThrow('Unknown repository')
 })

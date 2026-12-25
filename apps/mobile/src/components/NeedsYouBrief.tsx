@@ -404,10 +404,10 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
           size="sm"
           title={
             request?.kind === 'approval'
-              ? say(conversation ? 'Open chat to reply instead' : 'Open thread to reply instead')
+              ? say(conversation ? 'Open project to reply instead' : 'Open thread to reply instead')
               : row.kind === 'pull-request'
                 ? say('Open the review')
-                : say(conversation ? 'Open chat' : 'Open thread')
+                : say(conversation ? 'Open project' : 'Open thread')
           }
           onPress={go}
           style={{ alignSelf: 'center' }}

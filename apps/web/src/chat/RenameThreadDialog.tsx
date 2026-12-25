@@ -76,14 +76,15 @@ export function RenameThreadDialog({
             disabled={!online || pending}
             onClick={() => void suggest()}
           >
-            <Sparkles size={14} /> {pending ? byNoun(noun, t('Naming chat'), t('Naming thread')) : t('Suggest a name')}
+            <Sparkles size={14} />{' '}
+            {pending ? byNoun(noun, t('Naming project'), t('Naming thread')) : t('Suggest a name')}
           </Button>
         )
       }
     >
       <Input
         autoFocus
-        aria-label={byNoun(noun, t('Chat title'), t('Thread title'))}
+        aria-label={byNoun(noun, t('Project title'), t('Thread title'))}
         value={title}
         maxLength={200}
         disabled={pending}
@@ -99,7 +100,11 @@ export function RenameThreadDialog({
       {note && <p className="text-caption text-muted-foreground">{t(note)}</p>}
       {!online && (
         <p role="status">
-          {byNoun(noun, t('Connect to this host to rename the chat.'), t('Connect to this host to rename the thread.'))}
+          {byNoun(
+            noun,
+            t('Connect to this host to rename the project.'),
+            t('Connect to this host to rename the thread.'),
+          )}
         </p>
       )}
     </Dialog>

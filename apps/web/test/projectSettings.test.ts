@@ -84,7 +84,7 @@ describe('removing a project', () => {
     const [goes, stays] = removeProjectNotice()
     expect(goes).toMatch(/threads, archived ones included, are deleted/)
     expect(goes).toMatch(/running agents and commands stop/)
-    expect(goes).toMatch(/project rules are deleted/)
+    expect(goes).toMatch(/repository rules are deleted/)
     expect(stays).toMatch(/folder, worktrees and branches stay on the host/)
   })
 

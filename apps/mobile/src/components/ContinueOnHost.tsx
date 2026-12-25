@@ -257,7 +257,7 @@ export function ContinueOnHostSheet({
           <T size={font.caption} tone="text2">
             {say(
               inChat
-                ? 'The conversation travels with secrets removed and goes on there as a chat. This chat stays here, and that host may use a different provider account.'
+                ? 'The conversation travels with secrets removed and goes on there as a project. This project stays here, and that host may use a different provider account.'
                 : 'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
             )}
           </T>
@@ -265,7 +265,7 @@ export function ContinueOnHostSheet({
           {pack?.problem === 'no-remote'
             ? line(
                 say(
-                  'This project has no Git remote, so another host has nothing to start from. Add a remote and push first.',
+                  'This repository has no Git remote, so another host has nothing to start from. Add a remote and push first.',
                 ),
                 'bad',
               )
@@ -278,7 +278,7 @@ export function ContinueOnHostSheet({
             : null}
           {pack?.problem === 'update-host'
             ? line(
-                say('This host runs an older Ramu that cannot continue a chat elsewhere. Update Ramu on it first.'),
+                say('This host runs an older Ramu that cannot continue a project elsewhere. Update Ramu on it first.'),
                 'bad',
               )
             : null}
@@ -286,7 +286,7 @@ export function ContinueOnHostSheet({
             ? line(
                 say(
                   inChat
-                    ? 'This chat has no conversation to continue yet.'
+                    ? 'This project has no conversation to continue yet.'
                     : 'This thread has no conversation to continue yet.',
                 ),
                 'bad',
@@ -296,7 +296,7 @@ export function ContinueOnHostSheet({
             ? line(
                 say(
                   inChat
-                    ? 'Stop this chat first. A running agent cannot move.'
+                    ? 'Stop this project first. A running agent cannot move.'
                     : 'Stop this thread first. A running agent cannot move.',
                 ),
                 'bad',
@@ -309,7 +309,7 @@ export function ContinueOnHostSheet({
                 targets.map((id) => ({ id, plan: plans[id] })),
               ).map(({ id }) =>
                 line(
-                  say('Update Ramu on {0} to take this chat’s instructions there. It continues without them.', {
+                  say('Update Ramu on {0} to take this project’s instructions there. It continues without them.', {
                     0: name(id),
                   }),
                   'need',
@@ -358,7 +358,7 @@ export function ContinueOnHostSheet({
                             />
                           </>
                         ) : plan.match ? (
-                          line(say('Project: {0}', { 0: plan.match.name }))
+                          line(say('Repository: {0}', { 0: plan.match.name }))
                         ) : (
                           <>
                             {line(
@@ -371,7 +371,7 @@ export function ContinueOnHostSheet({
                             <Button
                               kind="secondary"
                               title={say('Change…')}
-                              accessibilityLabel={say('Change where the project goes')}
+                              accessibilityLabel={say('Change where the repository goes')}
                               disabled={busy}
                               onPress={() => changeParent(id, plan)}
                             />
@@ -520,12 +520,12 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
     try {
       const sessions = (await invoke(target, 'agent.list', event.taskId)) as AgentSessionInfo[]
       const session = sessions.at(-1)
-      if (!session) throw new Error(say(inChat ? 'That chat has no agent.' : 'That thread has no agent.'))
+      if (!session) throw new Error(say(inChat ? 'That project has no agent.' : 'That thread has no agent.'))
       if (['starting', 'running', 'needs-input'].includes(session.state))
-        throw new Error(say(inChat ? 'That chat is still working.' : 'That thread is still working.'))
+        throw new Error(say(inChat ? 'That project is still working.' : 'That thread is still working.'))
       const tail = (await invoke(target, 'agent.tail', session.id)) as { events: { event: AgentEvent }[] }
       const reply = latestReply(tail.events)
-      if (!reply) throw new Error(say(inChat ? 'That chat has no reply yet.' : 'That thread has no reply yet.'))
+      if (!reply) throw new Error(say(inChat ? 'That project has no reply yet.' : 'That thread has no reply yet.'))
       await store.send(chat.id, broughtBack(event.host, reply, inChat), 'queue')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -546,15 +546,13 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
       label={words}
       icon={<ArrowUpRight size={14} color={c.text2} />}
       title={words}
+      card
+      meta={[say('Thread')]}
+      hint={say('Open thread')}
+      onPress={() => router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })}
       below={
         <>
           <RowActions>
-            <RowAction
-              label={say('Open')}
-              onPress={() =>
-                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })
-              }
-            />
             <RowAction label={say('Bring back result')} onPress={() => void bringBack()} />
             <RowAction label={say('Archive')} busy={viewOnly} onPress={archive} />
           </RowActions>

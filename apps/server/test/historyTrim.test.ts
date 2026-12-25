@@ -312,7 +312,7 @@ describe('chat history', () => {
   })
 })
 
-describe('Clear chat', () => {
+describe('Clear conversation', () => {
   it('deletes the whole conversation, keeps its costs in Usage and gives back the attachments only it used', () => {
     const id = thread('chat')
     add(id, {

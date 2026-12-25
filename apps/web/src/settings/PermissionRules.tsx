@@ -104,7 +104,7 @@ export function PermissionRules({ disabled }: { disabled: boolean }) {
       {viewOnly && <p role="status">{t(VIEW_ONLY_WRITE_NOTICE)}</p>}
       <p className="m-0 text-caption text-muted-foreground">
         {t(
-          'Rules apply to the selected provider on this host. User rules cover all projects. Project rules cover one project.',
+          'Rules apply to the selected provider on this host. User rules cover all repositories. Repository rules cover one repository.',
         )}
       </p>
       {!rules.length ? (
@@ -121,8 +121,8 @@ export function PermissionRules({ disabled }: { disabled: boolean }) {
               options={[
                 { value: 'all', label: t('All approvals') },
                 { value: 'user', label: t('User approvals') },
-                { value: 'projects', label: t('All project approvals') },
-                ...projects.map(([id, name]) => ({ value: `project:${id}`, label: `${t('Project')}: ${name}` })),
+                { value: 'projects', label: t('All repository approvals') },
+                ...projects.map(([id, name]) => ({ value: `project:${id}`, label: `${t('Repository')}: ${name}` })),
               ]}
             />
             <Button
@@ -151,7 +151,7 @@ export function PermissionRules({ disabled }: { disabled: boolean }) {
                   rule.destination
                     ? t('Destination — every provider')
                     : `${rule.provider} · ${
-                        rule.scope === 'user' ? t('User — all projects') : `${t('Project')}: ${rule.projectName}`
+                        rule.scope === 'user' ? t('User — all repositories') : `${t('Repository')}: ${rule.projectName}`
                       }`
                 }
                 actions={

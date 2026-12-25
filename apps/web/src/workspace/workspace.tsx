@@ -86,6 +86,7 @@ import {
   activeViewAfterClose,
   nextReturnViewId,
   columnFor,
+  isContentView,
   isPreviewable,
   placeView,
   activeAfterRefresh,
@@ -1315,7 +1316,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       titleOf(ctx) {
         if (isWorktreeCtx(ctx))
           return workspaces.find((w) => w.id === ctx.slice('worktree:'.length))?.name ?? t('Isolated worktree')
-        if (isProjectCtx(ctx)) return projects.find((p) => p.id === ctx.slice('project:'.length))?.name ?? t('Project')
+        if (isProjectCtx(ctx))
+          return projects.find((p) => p.id === ctx.slice('project:'.length))?.name ?? t('Repository')
         return shownTasks.find((t) => t.id === ctx)?.title ?? ''
       },
       refresh,
@@ -1644,6 +1646,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       },
       activateView(taskId, viewId) {
         const view = viewsOf(taskId).find((v) => v.id === viewId)
+        // A chat shows these on its strip before they are among its tabs.
+        if (!view && isContentView(viewId)) return api.openView(taskId, { kind: viewId })
         if (!view) return
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)

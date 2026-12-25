@@ -1,6 +1,7 @@
 import type { AgentEvent, StartedThread, ThreadReportOrigin } from '../types'
 import { messageSender } from './messageSender'
 import type { ThreadQuestionEvent } from './threadQuestions'
+import { threadNoteOf } from './threadNotes'
 import { collapseReports } from './threadReports'
 
 /** What a transcript entry means for the rows of started threads, named by the caller's own key for it. */
@@ -10,6 +11,8 @@ export type ReportEntry<K> =
   | { key: K; kind: 'question'; question: Pick<ThreadQuestionEvent, 'taskId' | 'open'> }
   /** A thread that waited for room has started. */
   | { key: K; kind: 'began'; taskId: string }
+  /** A thread was marked done or archived. */
+  | { key: K; kind: 'noted'; taskId: string }
   /** The person wrote: what comes after belongs to a later part of the conversation. */
   | { key: K; kind: 'person' }
 
@@ -20,34 +23,47 @@ export interface RowNews<K> {
   at?: number
   /** The entry of the question it asks now, or asked last. */
   question?: K
+  /** The entry that marked it done or archived it, which the row offers to undo. */
+  note?: K
 }
 
 export interface ReportPlaces<K> {
-  /** By the entry that started them, then by `threadKey`: what each started thread's own row shows. */
+  /** By the entry that started or first reported them, then by `threadKey`: what has come since for that row. */
   rows: ReadonlyMap<K, ReadonlyMap<string, RowNews<K>>>
   /**
    * The reports a report entry still draws where it arrived, for an entry that has any on a started row; none left
    * means the entry draws nothing. An entry not listed draws all of its reports.
    */
   left: ReadonlyMap<K, readonly ThreadReportOrigin[]>
-  /** The questions, and the starts after a wait, that a started row shows; they draw nothing where they arrived. */
+  /** The questions, late starts and notes that a thread's row shows; they draw nothing where they arrived. */
   asked: ReadonlySet<K>
+  /** By entry, the threads whose card is further up: here they are one small line about what came since. */
+  later: ReadonlyMap<K, ReadonlySet<string>>
 }
 
 /** A thread named on a card or a report: its id is the other host's when it runs there. */
 export const threadKey = (thread: { taskId: string; host?: string }) => `${thread.host ?? ''}:${thread.taskId}`
 
 /**
- * Where each report and question of a started thread is drawn. Until the person writes again, a thread is one row that
- * changes in place: its report and question go to the row that started it. Once the conversation has moved on, that
- * row is out of view, so they get a row where they arrive.
+ * Where each report, question and note of a thread is drawn. A thread has one card, at the entry that first showed it,
+ * and it never moves. Until the person writes again, everything that comes goes to that card, which changes in place.
+ * Once the conversation has moved on the card is out of view, so news also gets a small line where it arrives, and what
+ * follows in that part of the conversation goes to that line.
  */
 export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces<K> {
   const rows = new Map<K, Map<string, RowNews<K>>>()
   const left = new Map<K, ThreadReportOrigin[]>()
   const asked = new Set<K>()
-  /** The entry whose row each thread has now. */
-  let open = new Map<string, K>()
+  const later = new Map<K, Set<string>>()
+  /** The entry whose row each thread has now, with the report it was drawn for. */
+  let open = new Map<string, { entry: K; report?: ThreadReportOrigin }>()
+  const carded = new Set<string>()
+  /** Gives a thread its row here: its card, or a line when it has one further up. */
+  const place = (thread: string, entry: K, report?: ThreadReportOrigin) => {
+    open.set(thread, { entry, ...(report ? { report } : {}) })
+    if (!carded.has(thread)) carded.add(thread)
+    else later.set(entry, (later.get(entry) ?? new Set()).add(thread))
+  }
   const news = (start: K, thread: string) => {
     const row = rows.get(start) ?? new Map<string, RowNews<K>>()
     rows.set(start, row)
@@ -58,32 +74,39 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
   for (const entry of entries) {
     if (entry.kind === 'person') open = new Map()
     else if (entry.kind === 'started') {
-      for (const thread of entry.threads) if (thread.taskId) open.set(threadKey(thread), entry.key)
+      for (const thread of entry.threads) if (thread.taskId) place(threadKey(thread), entry.key)
     } else if (entry.kind === 'began') {
       if (open.has(threadKey(entry))) asked.add(entry.key)
+    } else if (entry.kind === 'noted') {
+      const row = open.get(threadKey(entry))
+      if (!row) continue
+      news(row.entry, threadKey(entry)).note = entry.key
+      asked.add(entry.key)
     } else if (entry.kind === 'question') {
       const thread = threadKey(entry.question)
-      const start = open.get(thread)
-      if (start === undefined) continue
-      news(start, thread).question = entry.key
+      const row = open.get(thread)
+      if (!row) continue
+      news(row.entry, thread).question = entry.key
       asked.add(entry.key)
     } else {
       const rest: ThreadReportOrigin[] = []
       for (const report of entry.reports) {
         const thread = threadKey(report)
-        const start = open.get(thread)
-        if (start === undefined) {
+        const row = open.get(thread)
+        if (!row) {
           rest.push(report)
+          place(thread, entry.key, report)
           continue
         }
-        const held = news(start, thread)
-        held.report = held.report ? collapseReports([held.report, report])[0]! : report
+        const held = news(row.entry, thread)
+        const before = held.report ?? row.report
+        held.report = before ? collapseReports([before, report])[0]! : report
         if (entry.at !== undefined) held.at = entry.at
       }
       if (rest.length < entry.reports.length) left.set(entry.key, rest)
     }
   }
-  return { rows, left, asked }
+  return { rows, left, asked, later }
 }
 
 /** What an event means for started rows, or null when it means nothing to them. */
@@ -91,6 +114,8 @@ export function reportEntry<K>(key: K, event: AgentEvent): ReportEntry<K> | null
   if (event.kind === 'threads-started') return { key, kind: 'started', threads: event.threads }
   if (event.kind === 'thread-question') return { key, kind: 'question', question: event }
   if (event.kind === 'thread-room-started') return { key, kind: 'began', taskId: event.taskId }
+  const note = threadNoteOf(event)
+  if (note) return { key, kind: 'noted', taskId: note.taskId }
   if (event.kind !== 'user') return null
   return messageEntry(key, event.from, event.at)
 }

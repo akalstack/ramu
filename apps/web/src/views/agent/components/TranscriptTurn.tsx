@@ -1,5 +1,6 @@
+import type { AgentEvent } from '@ramu/shared/types'
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
-import { foldEventRuns, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
+import { foldEventRuns, foldUpdates, quietLine, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { foldSteps, type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { foldedNotes } from '@ramu/shared/chat/hiddenTurnFold'
@@ -19,6 +20,7 @@ import { AgentTaskRow } from './AgentTaskRow'
 import { EventRow } from './EventRow'
 import { EarlierSteps } from './EarlierSteps'
 import { ThreadsStartedCard } from './StartedThreads'
+import { UpdatesRow } from './UpdatesRow'
 import { ThreadNotes } from './ThreadNotes'
 import { ToolGroup } from './ToolGroup'
 import { toolKind } from '@ramu/shared/chat/agentTools'
@@ -37,6 +39,14 @@ import { sameTurnProps } from '../lib/turnProps'
 import { Fragment, memo, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnMemory } from '../../../learning/TurnMemory'
+
+type ListItem = ReturnType<typeof groupToolThinking>[number]
+
+/** The events a list row holds. */
+const blockEvents = (item: unknown): AgentEvent[] => {
+  const row = item as { kind?: string; event?: AgentEvent; items?: unknown[] }
+  return row.kind === 'event' && row.event ? [row.event] : (row.items ?? []).flatMap(blockEvents)
+}
 
 type TurnReview = React.ComponentProps<typeof TurnChanges>['reviews'][number]
 
@@ -179,6 +189,7 @@ function TranscriptBlock({
             latest={latest || (b.event.kind === 'settings' && newestSettings(index, ctx.blocks))}
             news={ctx.reports.rows.get(b)}
             reports={ctx.reports.left.get(b)}
+            later={ctx.reports.later.get(b)}
             forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
             inChat={ctx.chat}
             onEdit={
@@ -335,6 +346,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           <ThreadsStartedCard
             threads={events.flatMap((event) => (event.kind === 'threads-started' ? event.threads : []))}
             news={new Map(items.flatMap((block) => [...(ctx.reports.rows.get(block) ?? [])]))}
+            later={new Set(items.flatMap((block) => [...(ctx.reports.later.get(block) ?? [])]))}
             here={ctx.taskId}
           />
         ) : (
@@ -350,12 +362,22 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   // Several sub-agents in a row read as one line with a summary, expanding to a line per agent. `answers` marks the
   // newest reply among them, for a list that holds the turn's answer. Small event rows of one
   // family fold the same way, without the lines a started thread's own row above already shows.
-  const renderList = (list: Block[], answers = false) =>
-    foldEventRuns(
+  const renderList = (list: Block[], answers = false) => {
+    const hidden = (item: ListItem) => !Array.isArray(item) && item.kind === 'event' && drawsNothing(item)
+    const runs = foldEventRuns<ListItem>(
       groupToolThinking(groupAgentRuns(list)),
       (item) => (!Array.isArray(item) && item.kind === 'event' ? familyOf(item) : null),
-      (item) => !Array.isArray(item) && item.kind === 'event' && drawsNothing(item),
-    ).map((item) =>
+      hidden,
+    )
+    type Row = (typeof runs)[number]
+    /** The events of a row that is a small line. */
+    const lineOf = (row: Row): AgentEvent[] | null => {
+      if (Array.isArray(row)) return null
+      const events = row.kind === 'event-run' ? row.items.flatMap(blockEvents) : row.kind === 'event' ? [row.event] : []
+      const goalOf = (event: AgentEvent) => ctx.goalNotes.get(event)?.type
+      return events.length && events.every((event) => quietLine(event, goalOf(event))) ? events : null
+    }
+    const renderRow = (item: Row) =>
       !Array.isArray(item) && item.kind === 'event-run' ? (
         renderRun(item as EventRun<Block>)
       ) : Array.isArray(item) ? (
@@ -384,8 +406,27 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         renderBlock(item.block, false, undefined, item.block, item)
       ) : (
         renderBlock(item, answers && item === ctx.latestAssistant)
-      ),
-    )
+      )
+    return foldUpdates<Row>(
+      runs,
+      (row) => !!lineOf(row),
+      (row) => !Array.isArray(row) && row.kind !== 'event-run' && hidden(row),
+    ).map((row) => {
+      if (Array.isArray(row) || row.kind !== 'updates') return renderRow(row as Row)
+      const lines = row.items as Row[]
+      const first = blockEvents(lines[0]!)[0]!
+      const events = lines.flatMap((line) => lineOf(line) ?? [])
+      return (
+        <UpdatesRow
+          key={`updates:${ctx.eventSequences.get(first) ?? ''}`}
+          events={events}
+          memoryKey={`updates:${ctx.eventSequences.get(first) ?? ''}`}
+        >
+          {lines.map(renderRow)}
+        </UpdatesRow>
+      )
+    })
+  }
   const outcome = turnOutcome({
     resultFailed: turn.ended && !!turn.failed,
     resultInterrupted: turn.ended && !!turn.interrupted,

@@ -75,7 +75,7 @@ export function ClaudeCodeGroup({
         title={t('Claude Code')}
         count={rows.installed.length}
         help={t(
-          'Plugins from Claude Code marketplaces. Choose which Claude logins, other providers and projects get each one.',
+          'Plugins from Claude Code marketplaces. Choose which Claude logins, other providers and repositories get each one.',
         )}
       />
       <ExtensionGrid label={t('Claude Code')}>

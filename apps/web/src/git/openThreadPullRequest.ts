@@ -37,6 +37,27 @@ export function openThreadPullRequest(
   ws.openView(taskId, { kind: 'pull-request', repoId, url, number, title })
 }
 
+/**
+ * Opens a pull request in the panel of the chat or thread that lists it, read through the checkout of the thread it came
+ * from. One of a thread on another host opens on the Pull requests page, which reads every host.
+ */
+export function openWorkPullRequest(
+  ws: Workspace,
+  hostId: string,
+  paneTaskId: string,
+  thread: { host: string; task: Pick<Task, 'id'> },
+  pr: TaskPullRequest,
+) {
+  if (thread.host !== hostId) return showPullRequest(ws, pr.url, pr.state !== 'open')
+  if (thread.task.id === paneTaskId) return openThreadPullRequest(ws, paneTaskId, pr)
+  const held = ws.bindings[thread.task.id]
+  // Not read yet, the panel reads them; known not to hold the repository, only the page can show it.
+  if (!pr.repoId || (held && !outsideRepository(pr.repoId) && !held.some((binding) => binding.repoId === pr.repoId)))
+    return showPullRequest(ws, pr.url, pr.state !== 'open')
+  const { repoId, url, number, title } = pr
+  ws.openView(paneTaskId, { kind: 'pull-request', taskId: thread.task.id, repoId, url, number, title })
+}
+
 /** The same for a thread that only names the address; one it isn't linked to opens on the Pull requests page. */
 export function openThreadPullRequestAt(ws: Workspace, taskId: string, url: string) {
   const pr = threadPullRequest(ws.task(taskId), url)

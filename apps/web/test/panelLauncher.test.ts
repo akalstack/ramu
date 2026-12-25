@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { NO_PROJECT, type Task, type TaskUiState, type WorkspaceUiState } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type TaskUiState, type ViewDescriptor, type WorkspaceUiState } from '@ramu/shared/types'
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
 import {
+  chatTabs,
   effectiveTaskUi,
+  type ContentView,
   panelPlaces,
   launcherUrl,
   openPlaceViews,
@@ -44,6 +46,10 @@ describe('the panel tab strip', () => {
 describe('the + menu', () => {
   const labels: Record<string, string> = {
     threads: 'Threads',
+    pulls: 'Pull requests',
+    outputs: 'Attachments & artifacts',
+    agents: 'Agents',
+    routines: 'Routines',
     changes: 'Changes',
     files: 'Files',
     terminal: 'Terminal',
@@ -126,19 +132,39 @@ describe('empty panel and legacy layouts', () => {
     expect(contexts([chat], {}).c!.views).toEqual([{ kind: 'threads', id: 'threads' }])
   })
 
+  it('shows a chat’s contents after Threads once they hold something, or while they are open', () => {
+    const kinds = (views: ViewDescriptor[], ...filled: ContentView[]) =>
+      chatTabs(views, new Set(filled)).map((view) => view.kind)
+    const threads = { id: 'threads', kind: 'threads' } as const
+    const files = { id: 'f', kind: 'explorer' } as const
+    expect(kinds([threads, files])).toEqual(['threads', 'explorer'])
+    expect(kinds([threads, files], 'routines', 'pulls')).toEqual(['threads', 'pulls', 'routines', 'explorer'])
+    // Opened, it keeps its place and its own tab.
+    const open = { id: 'x', kind: 'outputs' } as const
+    expect(chatTabs([threads, files, open], new Set(['outputs']))).toEqual([threads, open, files])
+    expect(kinds([threads, files, open])).toEqual(['threads', 'outputs', 'explorer'])
+  })
+
   it('stays on the start list when its layout is saved', () => {
     const saved = { views: [{ id: 'x', kind: 'hologram' }], activeViewId: 'start' } as unknown as TaskUiState
     expect(withoutUnknownViews(saved).activeViewId).toBe('start')
   })
 
   it('leaves out what cannot open here', () => {
-    const all = { threads: true, files: true, git: true, browser: true, session: true }
+    const nothing = new Set<never>()
+    const has = new Set(['pulls', 'outputs', 'agents', 'routines'] as const)
+    const all = { threads: true, files: true, git: true, browser: true, session: true, has }
     expect(panelPlaces(all)).toEqual(PANEL_PLACES)
     // Before the first message there is a checkout, but no conversation.
-    expect(panelPlaces({ ...all, threads: false, session: false })).toEqual(['changes', 'files', 'terminal', 'browser'])
+    expect(panelPlaces({ ...all, threads: false, session: false, has: nothing })).toEqual([
+      'changes',
+      'files',
+      'terminal',
+      'browser',
+    ])
     expect(panelPlaces({ ...all, git: false })).not.toContain('changes')
     // A device that may only look is refused the files and Git by the host.
-    expect(panelPlaces({ ...all, files: false })).toEqual([
+    expect(panelPlaces({ ...all, files: false, has: nothing })).toEqual([
       'threads',
       'browser',
       'aside',

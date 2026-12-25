@@ -383,7 +383,7 @@ fs.writeFileSync(file, JSON.stringify(state))
     expect(both.plugins.list()).toEqual([])
 
     const projectOnly = await setup(null)
-    await expect(projectOnly.remove()).rejects.toThrow('installed for a project')
+    await expect(projectOnly.remove()).rejects.toThrow('installed for a repository')
     expect(commands()).toHaveLength(1)
   })
 

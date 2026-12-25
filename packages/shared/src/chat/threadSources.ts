@@ -199,11 +199,6 @@ export function groupSourceCalls(calls: readonly SourceCall[]): SourceGroup[] {
   return sorted.sort(byUse)
 }
 
-/** The first `limit` of a list, and how many more there are. */
-export function capSources<T>(items: readonly T[], limit = 3): { shown: T[]; hidden: number } {
-  return { shown: items.slice(0, limit), hidden: Math.max(0, items.length - limit) }
-}
-
 /** The fields of a JSON result that say most about it, first: a title or name, a summary, a status and a link. */
 export function keyFields(value: unknown): { key: string; value: string }[] {
   const fields: { key: string; value: string }[] = []

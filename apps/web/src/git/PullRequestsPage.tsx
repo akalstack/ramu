@@ -686,7 +686,7 @@ export function PullRequestsPage() {
           </EmptyTitle>
           <EmptyDescription>
             {!reachable.length && !attention.length
-              ? t('Publish a project to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
+              ? t('Publish a repository to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
               : hasFilters || filter === 'open' || filter === 'closed'
                 ? t('Try another repository or search.')
                 : t('Try another tab or repository.')}

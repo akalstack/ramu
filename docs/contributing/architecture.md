@@ -9,6 +9,8 @@ apps/web (React UI) ──► apps/desktop (Electron main + preload) ──► @
 
 The UI never touches the filesystem, Git or providers directly. It calls named methods and the server runs them.
 
+Two words mean something else in code than in what a person reads. A **project** in the app is a long conversation with Ramu that starts threads; code calls it a chat (`isInAppChat`, `chats.*`). A **repository** in the app is a code folder on a host; code, stored data, API methods, `ramu.json`, link parameters (`project=`) and the agents' tools (`project_list`, `thread_start`'s `project`) call it a project. Those names stay, so older apps, hosts and scripts keep working. New copy uses the app's words.
+
 In product copy, a conversation and its work is a **thread**, whoever started it: a person, Ramu itself, a routine or another agent. In code a thread is a `Task` (`tasks.*` and `threads.*` methods) and the agent conversation in it is a session (`agent.*`, `sessionId`). The phone's thread routes say `chat` (`/chat/[id]`).
 
 ## Packages

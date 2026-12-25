@@ -289,7 +289,7 @@ export function RoutineScope({
               onChange(identityId ? { ...rest, identityId } : rest)
             }}
             options={[
-              { value: '', label: t("Each project's own") },
+              { value: '', label: t("Each repository's own") },
               ...identities.map((identity) => ({ value: identity.id, label: identity.name })),
             ]}
           />

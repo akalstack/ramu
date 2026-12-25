@@ -298,11 +298,11 @@ function TestDeviceSettings({
           {status.startingPoints.map((point) => (
             <SettingsRow key={`${point.platform}:${point.projectId}`}>
               <SettingsLabel
-                title={`${point.projectName ?? t('Removed project')} · ${point.name}`}
+                title={`${point.projectName ?? t('Removed repository')} · ${point.name}`}
                 help={
                   point.stale
                     ? t('Cannot be used now: {0}. Threads get a new device instead.', { 0: point.stale })
-                    : t('Saved {0}. New devices in this project open as a copy.', {
+                    : t('Saved {0}. New devices in this repository open as a copy.', {
                         0: new Date(point.savedAt).toLocaleDateString(formatLocale()),
                       })
                 }
@@ -311,7 +311,7 @@ function TestDeviceSettings({
                 variant="ghost"
                 size="xs"
                 disabled={readOnly}
-                aria-label={t('Remove the starting point of {0}', { 0: point.projectName ?? t('Removed project') })}
+                aria-label={t('Remove the starting point of {0}', { 0: point.projectName ?? t('Removed repository') })}
                 onClick={() => {
                   setFailed(null)
                   setRemoving(point)
@@ -336,7 +336,7 @@ function TestDeviceSettings({
         >
           <p>
             {t(
-              'New devices in this project will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this project can use those accounts. It replaces this project’s earlier starting point on this platform.',
+              'New devices in this repository will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this repository can use those accounts. It replaces this repository’s earlier starting point on this platform.',
               { 0: saving.name },
             )}
           </p>
@@ -357,7 +357,7 @@ function TestDeviceSettings({
             )
           }
         >
-          <p>{t('Its apps, data and signed-in accounts are deleted. New devices in this project start clean.')}</p>
+          <p>{t('Its apps, data and signed-in accounts are deleted. New devices in this repository start clean.')}</p>
         </Dialog>
       )}
       {status && platforms.length > 0 && (

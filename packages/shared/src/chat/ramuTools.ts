@@ -559,7 +559,7 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'thread_list':
       return reply('Listed threads', 'Listing threads', 'message', text(args.project))
     case 'chat_instructions':
-      return reply('Changed this chat’s instructions', 'Changing this chat’s instructions', 'message')
+      return reply('Changed this project’s instructions', 'Changing this project’s instructions', 'message')
     case 'thread_board':
       return reply('Read the board', 'Reading the board', 'message', text(args.project))
     case 'thread_unarchive':
@@ -731,6 +731,7 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       const subject = quote(
         text(args.request) ?? text(started[0]?.title) ?? text(asked[0]?.title) ?? text(asked[0]?.subject),
       )
+      if (args.suggest === true) return reply('Suggested work', 'Suggesting work', 'message', subject)
       if (data.declined === true)
         return reply(
           many ? 'Did not start threads' : 'Did not start a thread',
@@ -960,9 +961,9 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   status: ['Checked status', 'Checking status', 'search'],
   tool_invoke: ['Ran a Ramu tool', 'Running a Ramu tool', 'wrench'],
   review_before_pull_request: ['Reviewed changes', 'Reviewing changes', 'review'],
-  project_add: ['Added a project', 'Adding a project', 'wrench'],
-  project_create: ['Created a project', 'Creating a project', 'wrench'],
-  project_list: ['Listed projects', 'Listing projects', 'search'],
+  project_add: ['Added a repository', 'Adding a repository', 'wrench'],
+  project_create: ['Created a repository', 'Creating a repository', 'wrench'],
+  project_list: ['Listed repositories', 'Listing repositories', 'search'],
   propose_theme: ['Proposed a theme', 'Proposing a theme', 'sparkles'],
   recording_pictures: ['Looked at a recording', 'Looking at a recording', 'search'],
   recording_stop: ['Stopped recording', 'Stopping the recording', 'wrench'],

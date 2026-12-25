@@ -7,7 +7,7 @@ import { useAppLanguage } from '../runtime/store'
 import { useTheme } from '../theme'
 import { RowAction, RowActions, RowText, TranscriptRow } from './TranscriptRow'
 
-/** A routine the agent set up from this thread, as on the desktop: what it is, when it next runs, Open and Edit. */
+/** A routine the agent set up from this thread, as on the desktop: what it is, when it next runs, and Edit. A press opens it. */
 export function RoutineCard({ routine, computerId }: { routine: Routine; computerId: string }) {
   const say = useSay()
   const { c } = useTheme()
@@ -20,16 +20,12 @@ export function RoutineCard({ routine, computerId }: { routine: Routine; compute
       icon={<CalendarClock size={14} color={c.text2} />}
       state={routine.state === 'paused' ? { text: say('Paused'), tone: 'muted' } : undefined}
       title={routine.name}
-      note={next}
+      card
+      meta={[say('Routine'), next]}
+      hint={say('Open routine')}
+      onPress={() => router.push({ pathname: '/routines/[id]', params })}
       ongoing={routine.state !== 'paused'}
       memoryKey={`routine:${routine.id}`}
-      actions={
-        <RowAction
-          label={say('Open')}
-          spoken={say('Open routine')}
-          onPress={() => router.push({ pathname: '/routines/[id]', params })}
-        />
-      }
     >
       {facts.map((fact) => (
         <RowText key={fact}>{fact}</RowText>

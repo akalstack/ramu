@@ -75,7 +75,7 @@ export function ErrorNote({
             )}
             {action === 'continue' && onContinue && (
               <Button variant="secondary" size="xs" onClick={onContinue}>
-                {inChat ? t('Continue in new chat') : t('Continue in new thread')}
+                {inChat ? t('Continue in new project') : t('Continue in new thread')}
               </Button>
             )}
             {action === 'retry' && onRetry && (

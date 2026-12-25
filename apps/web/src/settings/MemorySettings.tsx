@@ -39,7 +39,7 @@ import { onHostChanges } from '../workspace/hostChanges'
 const KIND_LABELS: Record<MemoryKind, string> = {
   user: 'About you',
   feedback: 'Feedback',
-  project: 'Project',
+  project: 'Repository',
   reference: 'Reference',
 }
 const GLOBAL = 'global'
@@ -192,7 +192,7 @@ export function MemoryBrowser() {
     ).values(),
   ]
   const projectName = (hostId: string, id: string | null) =>
-    id ? (projectsOf(hostId).find((p) => p.id === id)?.name ?? t('Removed project')) : t('All projects')
+    id ? (projectsOf(hostId).find((p) => p.id === id)?.name ?? t('Removed repository')) : t('All repositories')
   // Where a new note is saved: the host the list is filtered to, otherwise the one Settings edits.
   const addHost = multi && hostFilter !== 'all' ? hostFilter : hostIds[0]!
   // Import lists notes against one host's projects, so with several hosts listed it waits for the Host filter to pick one.
@@ -212,7 +212,7 @@ export function MemoryBrowser() {
         const there = name ? (await invokeOn(target, 'projects.list')).find((p) => p.name === name) : undefined
         if (!there)
           throw new Error(
-            t('{0} has no project named {1}. Add it there first.', { 0: hostName(target), 1: name ?? projectId }),
+            t('{0} has no repository named {1}. Add it there first.', { 0: hostName(target), 1: name ?? projectId }),
           )
         projectId = there.id
       }
@@ -273,7 +273,7 @@ export function MemoryBrowser() {
             value: scopeFilter,
             options: [
               { value: 'all', label: t('Everything') },
-              { value: GLOBAL, label: t('All projects') },
+              { value: GLOBAL, label: t('All repositories') },
               ...projects.map((p) => ({ value: p.id, label: p.name })),
             ],
             onChange: setScope,
@@ -595,7 +595,7 @@ function MemoryEditor({
           label={t('Scope')}
           value={value.projectId ?? GLOBAL}
           options={[
-            { value: GLOBAL, label: t('All projects') },
+            { value: GLOBAL, label: t('All repositories') },
             ...projects.map((p) => ({ value: p.id, label: p.name })),
           ]}
           onChange={(scope) => onChange({ ...value, projectId: scope === GLOBAL ? null : scope })}

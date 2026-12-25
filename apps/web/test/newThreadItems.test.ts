@@ -28,7 +28,7 @@ it("lists each reachable host's projects under its name, then No project", () =>
     noProjectHost: 'mac',
     start,
   })
-  expect(summary(items)).toEqual(['# Mac', 'Ramu', '# Linux box', 'API', '---', 'No project'])
+  expect(summary(items)).toEqual(['# Mac', 'Ramu', '# Linux box', 'API', '---', 'No repository'])
   select(items, 'linux:api')
   expect(start).toHaveBeenLastCalledWith({ host: 'linux', projectId: 'api' })
   select(items, 'none')
@@ -47,10 +47,10 @@ it('names no host with one host, and offers only No project when it has no proje
         start,
       }),
     ),
-  ).toEqual(['Ramu', '---', 'No project'])
+  ).toEqual(['Ramu', '---', 'No repository'])
   expect(
     summary(
       newThreadItems({ sources: [{ host: 'mac', projects: [] }], computers: [one], noProjectHost: 'mac', start }),
     ),
-  ).toEqual(['No project'])
+  ).toEqual(['No repository'])
 })

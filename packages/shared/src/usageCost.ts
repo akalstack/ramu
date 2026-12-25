@@ -48,7 +48,7 @@ export const OWN_WORK_LABELS: Record<OwnWorkPurpose, string> = {
   'tool-review': 'Tool reviews',
   theme: 'Theme drafts',
   page: 'Page AI',
-  routing: 'Project and model choices',
+  routing: 'Repository and model choices',
   brief: 'Morning brief',
   other: 'Other',
 }

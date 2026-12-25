@@ -86,24 +86,24 @@ it('leads with Chats: the chats in the app, then each chat app, and keeps a busy
     { inAppChat: true },
   )
   expect(rest.map((task) => task.id)).toEqual(['work'])
-  expect(html).toContain('aria-label="Chats"')
-  expect(html).toContain('aria-label="New chat"')
+  expect(html).toContain('aria-label="Projects"')
+  expect(html).toContain('aria-label="New project"')
   expect(html.indexOf('row:plan:0')).toBeLessThan(html.indexOf('row:tg-dm:0'))
   expect(html).toContain('>Telegram</span>')
-  expect(html).not.toContain('Start a chat')
+  expect(html).not.toContain('Start a project')
 })
 
 it('offers Start a chat on a fresh host, where chats are on and none exists yet', () => {
   const { html } = render([thread('work')], { inAppChat: true })
-  expect(html).toContain('Start a chat')
-  expect(html).toContain('aria-label="New chat"')
-  expect(html).not.toContain('aria-label="Chats actions"')
+  expect(html).toContain('Start a project')
+  expect(html).toContain('aria-label="New project"')
+  expect(html).not.toContain('aria-label="Projects actions"')
 })
 
 it('drops the heading and the chats in the app while they are off, still showing linked chat apps', () => {
   const off = render([telegram('tg-dm')], { inAppChat: false })
-  expect(off.html).not.toContain('aria-label="New chat"')
-  expect(off.html).not.toContain('Start a chat')
+  expect(off.html).not.toContain('aria-label="New project"')
+  expect(off.html).not.toContain('Start a project')
   expect(off.html).toContain('row:tg-dm:0')
   // Off with no chat app conversation: nothing at all.
   expect(render([thread('work')], { inAppChat: false }).html).toBe('')
@@ -126,20 +126,20 @@ it('lists no row for a new chat until its first message, and "+" opens its scree
   const unsent = render([thread('work'), chat('fresh', { providers: [] })], { inAppChat: true })
   expect(unsent.html).not.toContain('row:fresh')
   expect(unsent.rest.map((task) => task.id)).toEqual(['work'])
-  expect(unsent.html).toContain('Start a chat')
+  expect(unsent.html).toContain('Start a project')
   // Once its first message is sent, it lists like any chat.
   expect(render([chat('fresh', { providers: ['claude-code'] })], { inAppChat: true }).html).toContain('row:fresh:0')
   // A list that cannot say who worked in a chat keeps it.
   expect(render([chat('older')], { inAppChat: true }).html).toContain('row:older:0')
 
-  state.buttons.find((button) => button['aria-label'] === 'New chat')!.onClick!({} as never)
+  state.buttons.find((button) => button['aria-label'] === 'New project')!.onClick!({} as never)
   expect(state.onNewChat).toHaveBeenCalledOnce()
   expect(state.invoked).not.toContain('chats.start')
 })
 
 it('says that no chat matches while the list is narrowed, instead of offering to start one', () => {
   const { html } = render([thread('work')], { inAppChat: true }, true)
-  expect(html).toContain('No chats match these filters')
-  expect(html).not.toContain('Start a chat')
-  expect(render([chat('plan')], { inAppChat: true }, true).html).not.toContain('No chats match these filters')
+  expect(html).toContain('No projects match these filters')
+  expect(html).not.toContain('Start a project')
+  expect(render([chat('plan')], { inAppChat: true }, true).html).not.toContain('No projects match these filters')
 })

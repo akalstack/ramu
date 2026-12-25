@@ -74,14 +74,12 @@ export function CheckTriggerFields({
             </Button>
           }
         >
-          {t('Couldn’t read this project’s repositories.')}
+          {t('Couldn’t read this folder’s repositories.')}
         </InlineNote>
       )}
       {load.state === 'ready' && !list.length && (
         <p className="m-0 small text-caption text-bad" role="alert">
-          {t(
-            'This project has no repository on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.',
-          )}
+          {t('This repository is not on GitHub, GitLab, Bitbucket or Azure DevOps, so nothing can start this routine.')}
         </p>
       )}
       {list.length > 0 && (

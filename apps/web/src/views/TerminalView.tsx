@@ -682,7 +682,7 @@ export function TerminalView({
             onClick={addToChat}
           >
             <MessageSquarePlus data-icon="inline-start" aria-hidden />
-            {t('Add to chat')}
+            {t('Add to message')}
           </Button>
         )}
       </div>

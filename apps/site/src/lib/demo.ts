@@ -74,7 +74,7 @@ export interface DemoThread {
 
 export const MESSAGE =
   'Customers forget their appointments, receipts cut off the last line, and pricing needs a yearly plan. Sort all three and open pull requests.'
-export const REPLY = 'Three threads are on it, each in its own project and on its own branch.'
+export const REPLY = 'Three threads are on it, each in its own repository and on its own branch.'
 
 export const THREADS: DemoThread[] = [
   {

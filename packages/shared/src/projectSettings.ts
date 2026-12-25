@@ -31,7 +31,7 @@ export const PROJECT_SETTINGS = [
     why: 'It opens the host’s own file manager, which a phone cannot see; Browse files shows the same folder.',
   },
   { id: 'archive', label: 'Archive threads', group: 'Danger zone', store: 'host', phone: true },
-  { id: 'remove', label: 'Remove project…', group: 'Danger zone', store: 'host', phone: true },
+  { id: 'remove', label: 'Remove repository…', group: 'Danger zone', store: 'host', phone: true },
 ] as const satisfies readonly (
   | { id: string; label: string; group: ProjectSettingGroup; store: ProjectSettingStore; phone: true }
   | { id: string; label: string; group: ProjectSettingGroup; store: ProjectSettingStore; phone: false; why: string }

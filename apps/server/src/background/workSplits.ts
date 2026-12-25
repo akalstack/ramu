@@ -72,6 +72,16 @@ export interface SplitPartRequest {
   namedLogin?: WorkSplitPart['namedLogin']
 }
 
+/** Work the agent suggests; without a project it is a chore that needs none. */
+export interface SuggestedPart {
+  title: string
+  why: string
+  prompt: string
+  project?: string
+  goal?: string
+  scope?: string[]
+}
+
 interface StoredPart {
   id: string
   job: string
@@ -105,6 +115,8 @@ interface StoredPart {
   settings?: AgentSettings
   /** The login the agent named for it, when the card's thread is not on that one. */
   namedLogin?: WorkSplitPart['namedLogin']
+  /** Why the agent suggests it. */
+  why?: string
 }
 
 /** Where a part's thread stands, as the host it runs on reads it. */
@@ -183,12 +195,20 @@ interface StoredSplit {
   linked?: true
   /** Why the agent that put the card up withdrew it before the person acted. */
   withdrawn?: string
+  /** Its parts are suggestions: each starts, is done in the conversation or is dismissed on its own. */
+  suggested?: true
 }
 
 /** What splits are read from and act on, on this host. */
 export interface WorkSplitHost {
-  workspace: Pick<Workspace, 'getTask' | 'listTasks' | 'listProjects' | 'listBindings' | 'getAppState' | 'setAppState'>
-  agents: Pick<AgentService, 'list' | 'checkTrail' | 'eventsOfKinds' | 'submit' | 'interrupt' | 'workSplitShown'>
+  workspace: Pick<
+    Workspace,
+    'getTask' | 'listTasks' | 'listProjects' | 'listBindings' | 'getAppState' | 'setAppState' | 'setDone'
+  >
+  agents: Pick<
+    AgentService,
+    'list' | 'checkTrail' | 'eventsOfKinds' | 'submit' | 'interrupt' | 'workSplitShown' | 'threadsStarted'
+  >
   threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo' | 'checkoutFiles' | 'checkAllowed'>
   /** Threads on other linked hosts, through the host pairing; absent where none can be linked. */
   remote?: Pick<RemoteThreads, 'start' | 'whereIs'> & {
@@ -262,6 +282,10 @@ function forgetHostModel(part: StoredPart): void {
 
 const titleOf = (prompt: string) => clipText(prompt.trim().split('\n')[0]!.trim() || 'New thread', 60)
 const live = (part: StoredPart) => !part.replied
+/** A card of suggestions is over once each one started, was sent on or was dismissed. */
+const settle = (split: StoredSplit) => {
+  if (split.parts.every((part) => part.taskId)) split.state = 'stopped'
+}
 const pairKey = (parts: readonly [string, string]) => parts.join(':')
 const NONE: PartReport = {
   branch: null,
@@ -365,7 +389,9 @@ export class WorkSplits {
         signal,
       )
       if (!planned || planned.projectId === NO_PROJECT)
-        throw new Error(`Name a project for the part "${part.id}"; work with no project starts with thread_start.`)
+        throw new Error(
+          `Name a repository for the part "${part.id}"; work with no repository starts with thread_start.`,
+        )
       // A model the agent named for the part obeys the person's rules for started threads in that project.
       if (part.model && part.settings) this.host.threads.checkAllowed(part.settings)
       const match = await this.matching(planned.projectId, part.scope ?? [])
@@ -379,6 +405,37 @@ export class WorkSplits {
       })
     }
     return this.save(chat, input.request, parts, settings)
+  }
+
+  /**
+   * Work an agent suggests instead of starting it, on one card: each part has its own Start thread, and nothing runs or
+   * is said to the agent until the person chooses.
+   */
+  async suggest(
+    chat: { taskId: string; sessionId: string | null },
+    entries: SuggestedPart[],
+    settings: AgentSettings,
+  ): Promise<WorkSplit> {
+    const parts: StoredPart[] = []
+    for (const [index, entry] of entries.entries()) {
+      const [planned] = entry.project
+        ? await this.host.threads.plan([{ prompt: entry.prompt, project: entry.project }], null, settings)
+        : []
+      parts.push({
+        id: `suggestion-${index + 1}`,
+        job: clipText(entry.title.trim(), 200),
+        why: clipText(entry.why.replace(/\s+/g, ' ').trim(), 300),
+        prompt: entry.prompt,
+        projectId: planned?.projectId ?? NO_PROJECT,
+        needs: [],
+        shares: [],
+        taskId: null,
+        match: null,
+        ...(entry.scope?.length ? { scope: normalizeScope(entry.scope) } : {}),
+        ...(entry.goal?.trim() ? { goal: entry.goal.trim() } : {}),
+      })
+    }
+    return this.save(chat, parts[0]!.job, parts, settings, { suggested: true })
   }
 
   /**
@@ -446,7 +503,7 @@ export class WorkSplits {
     for (const asked of change.parts ?? []) {
       if (split.parts.some((part) => part.id === asked.id)) continue
       if (!asked.prompt?.trim() || !asked.project)
-        throw new Error(`"${asked.id}" is not on the card; give it a prompt and a project to add it.`)
+        throw new Error(`"${asked.id}" is not on the card; give it a prompt and a repository to add it.`)
       const blank: StoredPart = {
         id: asked.id,
         job: '',
@@ -570,7 +627,7 @@ export class WorkSplits {
         null,
         split.settings,
       )
-      if (!planned || planned.projectId === NO_PROJECT) throw new Error(`Choose a project for "${asked.id}".`)
+      if (!planned || planned.projectId === NO_PROJECT) throw new Error(`Choose a repository for "${asked.id}".`)
       if (planned.projectId !== next.projectId) {
         next.projectId = planned.projectId
         if (next.host) forgetHostModel(next)
@@ -592,8 +649,10 @@ export class WorkSplits {
     request: string,
     parts: StoredPart[],
     settings: AgentSettings,
+    extra: Pick<StoredSplit, 'suggested'> = {},
   ): WorkSplit {
     const split: StoredSplit = {
+      ...extra,
       id: randomUUID(),
       chatTaskId: chat.taskId,
       chatSessionId: chat.sessionId,
@@ -722,6 +781,7 @@ export class WorkSplits {
         model: part.model ?? null,
         effort: part.effort ?? null,
         ...(part.namedLogin ? { namedLogin: part.namedLogin } : {}),
+        ...(part.why ? { why: part.why } : {}),
       }
     })
     const remaining = parts.filter((part) => part.state !== 'replied')
@@ -749,6 +809,93 @@ export class WorkSplits {
         ? mergeOrder(remaining.map((part) => ({ id: part.id, needs: part.needs.filter((need) => ids.has(need)) })))
         : null,
       withdrawn: split.withdrawn ?? null,
+      ...(split.suggested ? { suggested: true as const, taskId: split.chatTaskId } : {}),
+    }
+  }
+
+  private suggestion(split: StoredSplit, partId: string): StoredPart {
+    const part = split.suggested && split.parts.find((entry) => entry.id === partId)
+    if (!part) throw new Error('That suggestion is no longer on the card.')
+    if (part.taskId) throw new Error('That suggestion has already started.')
+    return part
+  }
+
+  /**
+   * Starts suggestions as threads of the conversation they were made in, each with its card there, as the person
+   * pressed Start thread. One that cannot start keeps its place and says why.
+   */
+  private async startSuggestions(id: string, partIds: readonly string[]): Promise<void> {
+    const split = this.get(id)
+    const session = this.latest(split.chatTaskId)
+    for (const partId of partIds) {
+      const part = this.suggestion(split, partId)
+      const key = `${id}:${partId}`
+      if (this.starting.has(key)) continue
+      this.starting.add(key)
+      let started: StartedThread | undefined
+      let error: string | undefined
+      try {
+        const planned = await this.host.threads.plan(
+          [
+            {
+              prompt: part.prompt,
+              title: part.job,
+              ...(part.projectId === NO_PROJECT ? { scratch: true } : { project: part.projectId }),
+              ...(part.goal ? { goal: part.goal } : {}),
+              ...(part.scope?.length ? { scope: part.scope } : {}),
+            },
+          ],
+          null,
+          split.settings,
+        )
+        ;[started] = await this.host.threads.start(planned, {
+          source: { taskId: split.chatTaskId, sessionId: session?.id ?? null },
+          settings: split.settings,
+          depth: 0,
+          groupId: key,
+        })
+        error = started?.error ?? (started?.taskId ? undefined : 'The thread did not start.')
+      } catch (reason) {
+        error = reason instanceof Error ? reason.message : String(reason)
+      } finally {
+        this.starting.delete(key)
+      }
+      this.update(id, (stored) => {
+        const entry = stored.parts.find((other) => other.id === partId)
+        if (!entry) return
+        if (error) entry.error = error
+        else {
+          delete entry.error
+          entry.taskId = started!.taskId
+        }
+        settle(stored)
+      })
+      if (!error && session) this.host.agents.threadsStarted(session.id, [started!])
+    }
+  }
+
+  /** Do it here: the suggestion goes to its own conversation as the person's message. */
+  private async doHere(id: string, partId: string): Promise<void> {
+    const split = this.get(id)
+    const part = this.suggestion(split, partId)
+    const session = this.latest(split.chatTaskId)
+    if (!session) throw new Error('This conversation has no agent to ask.')
+    // Taken off the card first, so a second press sends nothing.
+    this.update(id, (stored) => {
+      this.suggestion(stored, partId)
+      stored.parts = stored.parts.filter((entry) => entry.id !== partId)
+      settle(stored)
+    })
+    try {
+      this.host.workspace.setDone(split.chatTaskId, false)
+      await this.host.agents.submit(session.id, `${part.job}\n\n${part.prompt}`, 'queue')
+    } catch (error) {
+      this.update(id, (stored) => {
+        const at = split.parts.findIndex((entry) => entry.id === partId)
+        stored.parts.splice(at, 0, part)
+        stored.state = 'proposed'
+      })
+      throw error
     }
   }
 
@@ -768,6 +915,13 @@ export class WorkSplits {
     switch (action.kind) {
       case 'start': {
         const split = this.get(id)
+        if (split.suggested) {
+          await this.startSuggestions(
+            id,
+            split.parts.filter((entry) => !entry.taskId).map((entry) => entry.id),
+          )
+          break
+        }
         if (split.state !== 'proposed') throw new Error('These parts have already started.')
         const matched = split.parts.find((entry) => live(entry) && entry.match)
         if (matched)
@@ -780,6 +934,19 @@ export class WorkSplits {
         await this.advance(id, true)
         break
       }
+      case 'start-part':
+        await this.startSuggestions(id, [action.partId])
+        break
+      case 'do-here':
+        await this.doHere(id, action.partId)
+        break
+      case 'dismiss':
+        this.update(id, (stored) => {
+          const target = this.suggestion(stored, action.partId)
+          stored.parts = stored.parts.filter((entry) => entry !== target)
+          settle(stored)
+        })
+        break
       case 'edit': {
         const split = this.get(id)
         const target = unstarted(part(split))
@@ -791,7 +958,7 @@ export class WorkSplits {
             null,
             split.settings,
           )
-          if (!planned || planned.projectId === NO_PROJECT) throw new Error('Choose a project for this part.')
+          if (!planned || planned.projectId === NO_PROJECT) throw new Error('Choose a repository for this part.')
           projectId = planned.projectId
           moved = true
         }
@@ -987,7 +1154,7 @@ export class WorkSplits {
     byPerson: boolean,
   ): Promise<StartedThread> {
     const context = [
-      `This is the part "${part.job}" of one request across projects: ${JSON.stringify(split.request)}. ${PART_FINISH}`,
+      `This is the part "${part.job}" of one request across repositories: ${JSON.stringify(split.request)}. ${PART_FINISH}`,
       ...needs.map((need) => split.facts[need.id]?.handoff ?? ''),
     ]
       .filter(Boolean)
@@ -1295,7 +1462,7 @@ export class WorkSplits {
         false,
         ramuMessage('Two parts conflict in {0}', { '0': fresh[0]!.project }),
       )
-      .catch((error: unknown) => console.error('Request across projects:', error))
+      .catch((error: unknown) => console.error('Request across repositories:', error))
   }
 
   /** Once every part has its pull request, each gets a comment linking the others with the merge order. */
@@ -1308,7 +1475,7 @@ export class WorkSplits {
       .filter((part): part is WorkSplitPart => !!part?.pullRequest)
     for (const part of ordered) {
       const body = [
-        `This pull request is one part of a request across projects: ${JSON.stringify(split.request)}.`,
+        `This pull request is one part of a request across repositories: ${JSON.stringify(split.request)}.`,
         '',
         'Merge in this order:',
         ...ordered.map(
@@ -1367,7 +1534,7 @@ export class WorkSplits {
         if (done.state === 'done' && !after.linked && done.mergeOrder) await this.link(after, done)
       } catch (error) {
         // One split's parts that cannot be read never hold up the others.
-        console.error('Request across projects:', error)
+        console.error('Request across repositories:', error)
       }
     }
   }
@@ -1377,4 +1544,4 @@ export class WorkSplits {
  * What a part is told to do once its work is done: the person started the card, whose parts build on each other's
  * pushed branches and end in pull requests, so that start is their approval to push and open one.
  */
-const PART_FINISH = "Push your branch, run the project's checks and open a pull request when it is done."
+const PART_FINISH = "Push your branch, run the repository's checks and open a pull request when it is done."

@@ -361,7 +361,7 @@ export class ThreadCheckpoints {
         return { taskId: copy.continued.taskId, title: copy.title, projectName: copy.projectName } as StartedThread
       const project = await this.threads.projectWithRemote(copy.checkpoint.remoteUrl)
       const repo = project ? this.workspace.listRepositories(project.projectId) : []
-      if (!project || repo.length !== 1) throw new Error(`No project here has ${copy.checkpoint.repoName}.`)
+      if (!project || repo.length !== 1) throw new Error(`No repository here has ${copy.checkpoint.repoName}.`)
       const root = repo[0]!.root
       const remote = await this.remoteFor(root, copy.checkpoint.remoteUrl)
       const ref = checkpointRef(taskId)

@@ -116,7 +116,7 @@ it('lists every host’s own chats as one list by recency with no heading, then 
   ).text()
   expect(text).toContain('<new:0><b-chat:0><old:0><helper:1>Telegram· 2<tg-new:0><tg-old:0>')
   // Nothing names the hosts' own chats: no "Chat" and no "Chat on <host>" heading.
-  expect(text.slice(0, text.indexOf('<new:0>'))).toBe('Chats')
+  expect(text.slice(0, text.indexOf('<new:0>'))).toBe('Projects')
   expect(text).not.toContain('Chat on')
 })
 
@@ -134,22 +134,22 @@ it('names each host on its group only when two hosts link the same app', () => {
 it('remembers a folded group on this device, and marks it while a chat inside needs the person or works', () => {
   device.kept.set(FOLD, '1')
   const needs = mount([chat('mine', 1), telegram('tg', 2, { status: 'needs-input' })]).text()
-  expect(needs).toContain('<mine:0>Telegram· 1[A chat needs you]')
+  expect(needs).toContain('<mine:0>Telegram· 1[A conversation needs you]')
   expect(needs).not.toContain('<tg:0>')
   dom!.unmount()
-  expect(mount([telegram('tg', 2, { status: 'running' })]).text()).toContain('Telegram· 1[A chat is working]')
+  expect(mount([telegram('tg', 2, { status: 'running' })]).text()).toContain('Telegram· 1[A conversation is working]')
   dom!.unmount()
   // Open, the rows say it themselves; a filter shows its matches whatever the fold says.
   expect(mount([telegram('tg', 2)], { quiet: true }).text()).toContain('Telegram· 1<tg:0>')
   dom!.unmount()
   device.kept.clear()
-  expect(mount([telegram('tg', 2, { status: 'needs-input' })]).text()).toBe('ChatsStart a chatTelegram· 1<tg:0>')
+  expect(mount([telegram('tg', 2, { status: 'needs-input' })]).text()).toBe('ProjectsStart a projectTelegram· 1<tg:0>')
 })
 
 it('keeps a folded group folded when a chat inside starts needing the person, and marks it', () => {
   device.kept.set(FOLD, '1')
   const list = mount([telegram('tg', 2), telegram('tg-2', 1)])
   list.render(section([telegram('tg', 2, { status: 'needs-input' }), telegram('tg-2', 1)]))
-  expect(list.text()).toContain('Telegram· 2[A chat needs you]')
+  expect(list.text()).toContain('Telegram· 2[A conversation needs you]')
   expect(list.text()).not.toContain('<tg:0>')
 })

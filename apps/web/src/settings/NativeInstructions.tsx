@@ -20,7 +20,7 @@ const includeNote = (status: NativeInstructionInclude['status']) => {
     case 'missing':
       return t('Not found')
     case 'outside-allowed-folders':
-      return t('Outside the project, not read')
+      return t('Outside the repository, not read')
     case 'cycle':
       return t('Repeats an earlier include')
     case 'too-deep':
@@ -81,7 +81,7 @@ export function NativeInstructions({ projects }: { projects: { id: string; name:
           action={
             <Dropdown
               className="w-[190px]! flex-none"
-              label={t('Project')}
+              label={t('Repository')}
               value={projectId}
               options={[
                 { value: NONE, label: t('Your account only') },

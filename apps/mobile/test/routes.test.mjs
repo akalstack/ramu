@@ -26,7 +26,7 @@ test('the top level is five bottom tabs: Work first, then Needs you, Pull reques
 test('Ramu’s chat and topics have no tab, screen or tab mark of their own', () => {
   for (const gone of ['(tabs)/(ramu)', 'topic-draft.tsx']) assert.ok(!has(gone), gone)
   assert.ok(!existsSync(new URL('../assets/tabs', import.meta.url)), 'no Chat tab mark')
-  assert.ok(!source('(tabs)/_layout.tsx').includes("say('Chat')"))
+  assert.ok(!source('(tabs)/_layout.tsx').includes("say('Project')"))
 })
 
 test('the places 2.0 folds away and Ramu have no tabs or routes of their own', () => {

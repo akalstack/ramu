@@ -1,4 +1,4 @@
-import { foldEventRuns, type EventFamily } from '@ramu/shared/chat/eventRuns'
+import { foldEventRuns, foldUpdates, LOUD_GOALS, type EventFamily } from '@ramu/shared/chat/eventRuns'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { reportPlacesOf } from './reportPlaces'
 import type { TranscriptItem } from './types'
@@ -22,8 +22,15 @@ function familyOf(item: TranscriptItem): EventFamily | null {
   return item.thread ? 'threads' : item.goalNote ? 'goal' : null
 }
 
+/** Whether a row is a small line about something that happened, which may fold among others. */
+const quietRow = (item: TranscriptItem): boolean =>
+  item.kind === 'events'
+    ? item.items.every(quietRow)
+    : item.kind === 'note' && (!!item.thread || !!item.quiet || (!!item.goalNote && !LOUD_GOALS.has(item.goalNote)))
+
 /** A run keeps its object while its items do, so the list does not draw it again for news elsewhere. */
 const runs = new WeakMap<TranscriptItem, Extract<TranscriptItem, { kind: 'events' }>>()
+const updates = new WeakMap<TranscriptItem, Extract<TranscriptItem, { kind: 'updates' }>>()
 
 /**
  * The rows with small event rows of one family back to back as one, as on the desktop. A run is named by its first item,
@@ -37,7 +44,8 @@ export function withEventRuns(
   const places = reportPlacesOf(items)
   // A start its thread's own row already shows is left out whole; other empty rows keep their place for what points there.
   const told = rows.filter((item) => item.kind !== 'note' || !places.asked.has(item.id))
-  return foldEventRuns(told, familyOf, (item) => drawsNothing(item, places)).map((row) => {
+  const hidden = (item: TranscriptItem) => drawsNothing(item, places)
+  const folded = foldEventRuns(told, familyOf, hidden).map((row): TranscriptItem => {
     if (row.kind !== 'event-run') return row
     const [first] = row.items
     if (row.items.length === 1) return first
@@ -48,11 +56,25 @@ export function withEventRuns(
     runs.set(first, run)
     return run
   })
+  return foldUpdates(folded, quietRow, hidden).map((row) => {
+    if (!('items' in row) || row.kind !== 'updates' || 'id' in row) return row as TranscriptItem
+    const [first] = row.items
+    const known = updates.get(first)
+    if (known && known.items.length === row.items.length && known.items.every((item, at) => item === row.items[at]))
+      return known
+    const next = { kind: 'updates' as const, id: `updates:${first.id}`, items: row.items as TranscriptItem[] }
+    updates.set(first, next)
+    return next
+  })
 }
 
 /** Rows one line tall that bring their own room, being tall enough for a finger. */
 const compact = (item: TranscriptItem) =>
-  item.kind === 'note' || item.kind === 'events' || item.kind === 'threads' || item.kind === 'goal'
+  item.kind === 'note' ||
+  item.kind === 'events' ||
+  item.kind === 'updates' ||
+  item.kind === 'threads' ||
+  item.kind === 'goal'
 
 /**
  * The rows with no gap under them: an event row with another right after it, and whatever draws nothing, which would

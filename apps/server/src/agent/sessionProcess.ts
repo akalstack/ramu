@@ -232,7 +232,7 @@ export class SessionProcess {
     const told = this.finishedWorkTold.get(id)
     if (told === undefined || !text || told === text) return ''
     this.finishedWorkTold.set(id, text)
-    return `This project's finished work setting changed. Follow this from now on instead of the earlier one:\n\n${text}\n\n`
+    return `This repository's finished work setting changed. Follow this from now on instead of the earlier one:\n\n${text}\n\n`
   }
 
   /**

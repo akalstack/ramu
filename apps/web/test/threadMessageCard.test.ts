@@ -266,7 +266,7 @@ it('shows a message from Ramu’s chat as an incoming message, not a bubble the 
     detail: 'Fix the card.',
   })
   expect(short).toContain('data-message-from')
-  expect(short).toContain('From Ramu’s chat')
+  expect(short).toContain('From a project in Ramu')
   expect(short).toContain('Fix the card.')
   expect(short).not.toContain('aria-expanded')
 

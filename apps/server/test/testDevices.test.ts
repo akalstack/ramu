@@ -714,7 +714,7 @@ it('gives the device back and never says it was saved when saving fails', async 
 it('keeps a device whose thread is in no project, since it has nowhere to be saved', async () => {
   const testDevices = devices({ projectOf: () => null })
   await testDevices.open('a', { platform: 'ios' })
-  await expect(testDevices.saveStartingPoint('a')).rejects.toThrow('belongs to a project')
+  await expect(testDevices.saveStartingPoint('a')).rejects.toThrow('belongs to a repository')
   expect(host.saveBaseline).not.toHaveBeenCalled()
   const { inUse } = await testDevices.status()
   expect(inUse).toHaveLength(1)

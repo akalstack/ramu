@@ -195,8 +195,8 @@ export function WorkIssues() {
           ) : null}
           {projects.length ? (
             <Chip
-              label={project === ALL ? say('All projects') : project}
-              accessibilityLabel={say('Project')}
+              label={project === ALL ? say('All repositories') : project}
+              accessibilityLabel={say('Repository')}
               chevron
               onPress={() => setPicking('project')}
             />
@@ -317,7 +317,7 @@ export function WorkIssues() {
             title={
               state === 'open' ? say('No open issues') : state === 'closed' ? say('No closed issues') : say('No issues')
             }
-            detail={say('Issues assigned to you, mentioning you or in your projects are listed here.')}
+            detail={say('Issues assigned to you, mentioning you or in your repositories are listed here.')}
           />
         ) : null}
         {searching ? (
@@ -369,7 +369,7 @@ export function WorkIssues() {
             <SheetOption
               icon={SquarePen}
               title={say('New thread')}
-              help={menu.projectId ? undefined : say('Choose its project next')}
+              help={menu.projectId ? undefined : say('Choose its repository next')}
               onPress={() => newThread(menu, menu.projectId ?? undefined)}
             />
             {menu.issue.threads.map((thread) => (
@@ -428,7 +428,7 @@ export function WorkIssues() {
             ? [ALL, ...projects].map((entry) => (
                 <SheetOption
                   key={entry || 'all'}
-                  title={entry || say('All projects')}
+                  title={entry || say('All repositories')}
                   selected={project === entry}
                   onPress={() => {
                     setProject(entry)
@@ -444,7 +444,7 @@ export function WorkIssues() {
 }
 
 /** English copy keys for the two groups, translated where they are drawn. */
-const ISSUE_GROUP_LABEL = { yours: 'Assigned to you', others: 'Mentioning you or in your projects' } as const
+const ISSUE_GROUP_LABEL = { yours: 'Assigned to you', others: 'Mentioning you or in your repositories' } as const
 
 /** The tracker's own mark before an issue's key: GitHub, GitLab, Jira or Linear; another connector's is a plain issue dot. */
 function TrackerMark({ tracker }: { tracker: string }) {

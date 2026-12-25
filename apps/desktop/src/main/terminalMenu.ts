@@ -46,7 +46,7 @@ export function terminalMenu(
       { label: t('Select all'), click: () => resolve('selectAll') },
       { type: 'separator' },
       {
-        label: selection.trim() ? t('Add selection to chat') : t('Add screen to chat'),
+        label: selection.trim() ? t('Add selection to message') : t('Add screen to message'),
         click: () => resolve('addToChat'),
       },
       { type: 'separator' },

@@ -63,10 +63,10 @@ export class InAppChat {
   private async create(): Promise<string> {
     const task = await this.workspace.createTask({
       projectId: NO_PROJECT,
-      title: translate(this.language(), 'New chat'),
+      title: translate(this.language(), 'New project'),
       mode: 'current',
     })
-    markInAppChat(this.db, task.id, translate(this.language(), 'Chat'))
+    markInAppChat(this.db, task.id, translate(this.language(), 'Project'))
     this.changed()
     return task.id
   }

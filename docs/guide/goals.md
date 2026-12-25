@@ -1,6 +1,6 @@
 # Goals
 
-A goal keeps a thread working toward an objective across turns, even when the provider changes. Goals belong to threads: a [chat](channels.md) takes none. Ask a chat for a goal, or send it `/goal`, and it starts a thread with that goal, and the thread's report wakes the chat. A chat that already had a goal keeps it until it is completed or cleared.
+A goal keeps a thread working toward an objective across turns, even when the provider changes. Goals belong to threads: a [project](channels.md) takes none. Ask a project for a goal, or send it `/goal`, and it starts a thread with that goal, and the thread's report wakes the project. A project that already had a goal keeps it until it is completed or cleared.
 
 ```text
 /goal Implement login and test authentication
@@ -34,9 +34,9 @@ When you ask for work with a checkable end, such as "the billing tests pass", th
 
 ## Resuming a started thread's goal
 
-The thread or chat that started a thread can resume that thread's paused goal. Ask it, such as "start them again"; it can resume several at once. The goal's history and details then say **Goal resumed by** that thread.
+The thread or project that started a thread can resume that thread's paused goal. Ask it, such as "start them again"; it can resume several at once. The goal's history and details then say **Goal resumed by** that thread.
 
-- Only the direct starter resumes it (the thread it shows under), not a thread of the same project or one that only follows it after messaging it, and not across [linked hosts](working-with-agents.md#on-another-host): resume those where they run.
+- Only the direct starter resumes it (the thread it shows under), not a thread of the same repository or one that only follows it after messaging it, and not across [linked hosts](working-with-agents.md#on-another-host): resume those where they run.
 - A goal you paused or stopped is resumed only when you ask for it in that conversation, after you paused it. The agent never does it on its own or because another agent asked.
 - It never goes past a provider's usage limit, and a thread marked done is reopened first.
 

@@ -2225,7 +2225,7 @@ test('new thread switches projects and composer in one flow without losing the d
   })
   const render = () => hooks.render(() => NewChat())
   let tree = render()
-  assert.equal(find(tree, 'Header').props.title, 'Choose a project')
+  assert.equal(find(tree, 'Header').props.title, 'Choose a repository')
   const project = nodes(find(tree, 'PageScrollView')).find(
     (node) => node.type === 'Row' && nodes(node).some((child) => child.props?.children === 'ramu'),
   )
@@ -2237,12 +2237,12 @@ test('new thread switches projects and composer in one flow without losing the d
   store.drafts[draftKey] = 'Keep this task'
   assert.equal(composer.props.autoFocus, true)
   const back = find(tree, 'Header').props.left
-  assert.equal(back.props.label, 'Back to projects')
+  assert.equal(back.props.label, 'Back to repositories')
   assert.equal(back.props.systemIcon, 'chevron.left')
   assert.equal(find(tree, 'Header').props.right.props.label, 'Close')
   back.props.onPress()
   tree = render()
-  assert.equal(find(tree, 'Header').props.title, 'Choose a project')
+  assert.equal(find(tree, 'Header').props.title, 'Choose a repository')
   assert.equal(nodes(tree).filter((node) => node.type === 'Sheet' && node.props.open).length, 0)
   nodes(find(tree, 'PageScrollView'))
     .find((node) => node.type === 'Row' && nodes(node).some((child) => child.props?.children === 'ramu'))
@@ -3145,7 +3145,7 @@ for (const os of ['ios', 'android']) {
         'Copy conversation as text',
         'Pull requests…',
         'Schedule a message…',
-        'Follow in chat…',
+        'Follow in project…',
         'Report a problem…',
         'Mark done',
         'Archive',
@@ -6388,7 +6388,7 @@ const projectModelCopy = {
   projectModelChanged: 'Project model changed; review before sending',
   projectModelManual: 'Draft model',
   projectModelLoading: 'Loading project model',
-  projectModelDefault: 'Project model default',
+  projectModelDefault: 'Repository model default',
 }
 const modelBase = {
   provider: 'codex',
@@ -7285,7 +7285,7 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
     .filter((node) => node.type === 'T')
     .map((node) => [].concat(node.props.children).flat().filter(Boolean).join(''))
     .join(' | ')
-  assert.match(embeddedTexts, /Allowed for this project/)
+  assert.match(embeddedTexts, /Allowed for this repository/)
   assert.match(embeddedTexts, /Bash\(pnpm test:\*\)/)
   assert.match(embeddedTexts, /Runs workspace tests/)
   const forgetBtn = nodes(embeddedTree).find((node) => node.props?.title === 'Forget')
@@ -7463,8 +7463,8 @@ for (const os of ['ios', 'android']) {
     }
     await f.confirmChatDeletion(f.store, chat)
     const [title, message, buttons] = f.alerts[0]
-    assert.equal(title, 'Delete chat?')
-    assert.ok(buttons.some((button) => button.text === 'Stop commands and delete chat'))
+    assert.equal(title, 'Delete project?')
+    assert.ok(buttons.some((button) => button.text === 'Stop commands and delete project'))
     assert.doesNotMatch([title, message, ...buttons.map((button) => button.text)].join('\n'), /thread|worktree/i)
   })
   test(`${os} unknown ownership requires acknowledgement and never offers worktree removal`, async () => {
@@ -8150,7 +8150,7 @@ for (const os of ['ios', 'android']) {
     }
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
-    assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No project')
+    assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No repository')
     // The thread leads with a question mark named in full, in a column that is there for every thread; the detail line
     // says what the approval is for.
     assert.ok(
@@ -8281,7 +8281,7 @@ for (const os of ['ios', 'android']) {
     assert.ok(!says('feat/a-very-long-branch-name'))
     // A thread outside any project leaves the project out and keeps its branch alone.
     tree = ChatRow({ chat: { ...placed, projectId: 'no-project' } })
-    assert.ok(says('main') && !says('No project'))
+    assert.ok(says('main') && !says('No repository'))
     // With several hosts each row names its own after the project, as the desktop's rows do, and says when it cannot be
     // reached.
     hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
@@ -8308,7 +8308,7 @@ for (const os of ['ios', 'android']) {
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
       assert.ok(find(tree, 'MessagesSquare'))
-      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Chat, Build, mac-mini')
+      assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Project, Build, mac-mini')
     }
     // Only a chat leads with the mark, so it and a thread read apart.
     assert.ok(!find(ChatRow({ chat: placed }), 'MessagesSquare'))
@@ -8492,10 +8492,10 @@ test('native scroll-edge surfaces use the screen background and preserve list la
 
 test('the project picker uses the centered native title and menu actions preserve icons', () => {
   const screen = load('components/Screen.tsx', 'ios')
-  const centered = screen.Header({ title: 'Choose a project', align: 'center' })
+  const centered = screen.Header({ title: 'Choose a repository', align: 'center' })
   assert.equal(find(centered, 'StackScreen').props.options.headerTransparent, false)
   assert.ok(!nodes(centered).some((node) => node.type === 'ToolbarView'))
-  assert.ok(nodes(centered).some((node) => node.props?.children === 'Choose a project'))
+  assert.ok(nodes(centered).some((node) => node.props?.children === 'Choose a repository'))
   const menu = require('react/jsx-runtime').jsx(screen.HeaderMenu, {
     label: 'Actions',
     onPress() {},
@@ -8953,13 +8953,39 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const newer = async (_host, method) =>
     method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
   const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
-    const store = { drafts: {}, projects: [], isOnline: () => true, subscribe: () => () => {}, invoke }
+    const store = {
+      drafts: {},
+      projects: [],
+      isOnline: () => true,
+      subscribe: () => () => {},
+      invoke: async (host, method, ...args) => {
+        const answer = await invoke(host, method, ...args)
+        if (Array.isArray(answer) || answer.added) return answer
+        return { 'routines.list': [], 'agent.files': { added: [], sessions: {} } }[method] ?? answer
+      },
+    }
     const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
       '../runtime/threadChanges': { useThreadChanges: () => changes },
       './StartedCounts': { SummaryLine: 'SummaryLine', useLedThreads: () => led },
       '../runtime/types': { STANDALONE: 'no-project' },
+      ...summaryModules,
+    })
+    const { WorkContentsGroups } = load('components/WorkContentsGroups.tsx', 'ios', {
+      './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
+      './Transcript': { AttachmentTile: 'AttachmentTile' },
+      './PullRequestParts': { StateBadge: 'StateBadge' },
+      'expo-router': { useRouter: () => ({ push() {} }) },
+      '../runtime/store': {
+        useLatestStore: () => () => store,
+        useStoreFields: (select) => select({ ...store, chats: [chat, ...(chat.threads ?? [])], language: 'en' }),
+      },
+      '../runtime/chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      '../runtime/openPullRequest': { openPullRequestLink() {} },
+      '../runtime/routineModel': { nextRunText: () => 'Tomorrow' },
+      '@ramu/shared/chat/workContents': sharedModule('chat/workContents'),
+      '@ramu/shared/chat/conversations': { isConversation: (thread) => !!thread.channel },
       ...summaryModules,
     })
     const each = []
@@ -8969,7 +8995,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       project: 'desk',
       branch: 'labels',
       threads: { type: StartedThreadsGroup, props: { chat } },
-      onArtifact() {},
+      results: { type: WorkContentsGroups, props: { chat, onArtifact() {}, leave: (go) => go() } },
     })
     for (const { props } of groups) {
       if (!props.children) continue
@@ -8983,7 +9009,9 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       run()
       await settle()
       const tree = run()
-      if (tree) shown.push(tree)
+      // What came of the work is several groups in one fragment.
+      if (element.type === WorkContentsGroups) shown.push(...tree.props.children.filter(Boolean))
+      else if (tree) shown.push(tree)
       hooks.dispose()
     }
     return shown
@@ -9042,6 +9070,36 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   ])
   const { trailing } = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
   assert.equal(trailing.props.state.key, 'checks-failed')
+
+  // A chat lists what came of it and of its threads: pull requests, artifacts, the files added and routines.
+  const chat = {
+    ...bare,
+    channel: 'app',
+    threads: [{ ...full, id: 'a:u', taskId: 'u', title: 'Labels', items: [] }],
+  }
+  const answers = {
+    'artifacts.list': [page('1'), page('2', 'its'), page('3', 'other')],
+    'agent.files': { added: [{ id: 'f', name: 'a.png', taskId: 't', at: 1 }], sessions: { s: 't', its: 'u' } },
+    'routines.list': [
+      { id: 'r', name: 'Nightly', state: 'active', sourceTaskId: 'u' },
+      { id: 'q', name: 'Elsewhere', state: 'active', sourceTaskId: 'z' },
+    ],
+  }
+  const asked = []
+  const contents = await draw(chat, async (_host, method, ...args) => {
+    asked.push([method, ...args])
+    return answers[method] ?? { connectors: [], skills: [] }
+  })
+  assert.deepEqual(
+    contents.map((group) => group.props.title).filter((title) => title && title !== 'Changes'),
+    ['Pull requests', 'Artifacts', 'Added by you', 'Routines'],
+  )
+  assert.equal(asked.find(([method]) => method === 'agent.files')[1].join(), 't,u')
+  const names = contents
+    .flatMap(nodes)
+    .filter((node) => node.type === 'SheetOption')
+    .map((node) => node.props.title)
+  assert.deepEqual(names, ['#241 Tidy', 'Page 2', 'Page 1', 'Nightly'])
 })
 
 test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {
@@ -9295,7 +9353,9 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       ...real,
       react: hooks.react,
       '../runtime/startedThreads': startedThreads,
-      '../runtime/reportPlaces': { reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set() }) },
+      '../runtime/reportPlaces': {
+        reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set(), later: new Map() }),
+      },
       'react-native': {
         View: 'View',
         Platform: { OS: 'ios' },
@@ -9310,6 +9370,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       './CreatePullRequest': { CreatePullRequest: 'CreatePullRequest' },
       './ui': { T: 'T', tap() {} },
       './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({ place: {} }) },
+      './ThreadNotes': { UndoNote: 'UndoNote', useNotedThreads: () => ({ viewer: false, undo: async () => {} }) },
       './TranscriptRow': {
         cardTone: (tone) => tone,
         RowAction: 'RowAction',
@@ -9330,7 +9391,10 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
   const shown = (row) => nodes(row).flatMap((node) => (node.type === 'RowAction' ? [node.props.label] : []))
 
   const working = draw({})
-  assert.deepEqual(shown(working), ['Open'])
+  // A press on the card opens it, so it has no Open of its own.
+  assert.deepEqual(shown(working), [])
+  assert.equal(working.props.card, true)
+  assert.equal(typeof working.props.onPress, 'function')
   assert.equal(working.props.hold.label, "Don't report back")
   working.props.hold.run()
   assert.equal(calls.length, 0)
@@ -9342,7 +9406,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
   assert.deepEqual(calls, [['host', 'threads.stopReporting', 't1']])
 
   const followed = draw({ startedFrom: undefined, followedBy: [{ taskId: 'starter', title: 'Plan' }] })
-  assert.deepEqual(shown(followed), ['Open'])
+  assert.deepEqual(shown(followed), [])
   assert.equal(followed.props.hold.label, 'Unfollow')
 
   assert.equal(draw({ status: 'idle', executionState: 'idle' }).props.hold, undefined)
@@ -9886,10 +9950,10 @@ test('a recording shows as it happens and stops just itself, its card says how i
     chat,
     recording: { name: 'iPhone 17', endedBy: 'turned', seconds: 2, frames: 1, peakFps: 1, error: 'No video' },
   })
-  const texts = [card.props.title, card.props.note, card.props.line.text]
+  const texts = [card.props.title, card.props.meta.filter(Boolean).join(' · '), card.props.line.text]
   assert.ok(texts.includes('Recording of iPhone 17'))
   assert.ok(texts.includes('No video'))
-  assert.ok(texts.includes('Stopped when the screen turned · 2s'))
+  assert.ok(texts.includes('Recording · 2s · 1 frame · up to 1 frames a second · Stopped when the screen turned'))
 })
 
 test('a test device’s pill is named as the desktop’s chip, never as a computer, and stops it', async () => {
@@ -11270,7 +11334,7 @@ for (const os of ['ios', 'android']) {
     const rename = row(tree, 'Rename'),
       manage = row(tree, 'Manage actions')
     row(tree, 'Open terminal').props.onPress()
-    row(tree, 'Remove project…').props.onPress()
+    row(tree, 'Remove repository…').props.onPress()
     store = { ...store, computers: [{ id: 'a', access: 'viewer' }] }
     tree = render()
     for (const label of [
@@ -11279,7 +11343,7 @@ for (const os of ['ios', 'android']) {
       'Names for Auto…',
       'Browse files',
       'Open terminal',
-      'Remove project…',
+      'Remove repository…',
     ])
       assert.equal(row(tree, label), undefined)
     assert.ok(row(tree, 'Copy folder path'))
@@ -13667,10 +13731,16 @@ test('the shared Sheet routes every iOS dialog, including full workflows, throug
       react: { ...require('react'), ...hooks.react },
       './NativeSheet': { NativeSheet: 'NativeSheet' },
     })
-    const lazy = ui.Sheet({ open: true, title: 'Choose a project', children: 'Projects', onClose() {}, presentation })
+    const lazy = ui.Sheet({
+      open: true,
+      title: 'Choose a repository',
+      children: 'Projects',
+      onClose() {},
+      presentation,
+    })
     const tree = hooks.render(() => lazy.type(lazy.props))
     assert.equal(tree.type, 'NativeSheet')
-    assert.equal(tree.props.title, 'Choose a project')
+    assert.equal(tree.props.title, 'Choose a repository')
     assert.equal(tree.props.presentation, presentation)
   }
 })
@@ -13865,7 +13935,7 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   store.invoke = async (...call) => void asked.push(call)
   for (const paused of [false, true]) {
     store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused } : chat))
-    assert.equal(header().props.label, paused ? 'Resume chat' : 'Pause chat')
+    assert.equal(header().props.label, paused ? 'Resume project' : 'Pause project')
     header().props.onPress()
     await new Promise((done) => setTimeout(done))
   }
@@ -14113,7 +14183,7 @@ test('composer back and close actions are native toolbar buttons rather than emb
     left: jsx(screen.HeaderButton, {
       icon: 'Back',
       systemIcon: 'chevron.left',
-      label: 'Back to projects',
+      label: 'Back to repositories',
       actionId: 'new-thread-back',
     }),
     right: jsx(screen.HeaderButton, {
@@ -14634,7 +14704,7 @@ test('iOS header keeps both toolbar owners stable while actions load, clear and 
     children: [
       jsx(screen.HeaderButton, {
         icon: 'Trash2',
-        label: 'Clear side chat',
+        label: 'Clear side conversation',
         systemIcon: 'trash',
         actionId: 'clear-side-chat',
       }),
@@ -18058,7 +18128,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
     return [...list.data]
       .filter((row) =>
         nodes(list.renderItem({ item: row })).some(
-          (node) => node.props?.right?.props?.accessibilityLabel === 'Catching up on chats and threads…',
+          (node) => node.props?.right?.props?.accessibilityLabel === 'Catching up on projects and threads…',
         ),
       )
       .map((row) => row.key)
@@ -18104,7 +18174,7 @@ test('the Chats heading keeps its fold, mark and + around a note, which is what 
   })
   const [fold, note, add] = head.props.children
   assert.equal(note, 'note')
-  assert.equal(add.props.label, 'New chat')
+  assert.equal(add.props.label, 'New project')
   const style = fold.props.style({ pressed: false })
   assert.deepEqual([style.flexGrow, style.flex, style.flexShrink], [1, undefined, undefined])
   assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
@@ -18132,16 +18202,16 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
     }).useNewWork(hosts, 'a')
   const groups = (work) => work.sheet.props.children.props.children.filter(Boolean)
   const on = newWork(true)
-  assert.equal(on.label, 'New chat or thread')
+  assert.equal(on.label, 'New project or thread')
   assert.equal(on.chats, true)
   // One host: nothing to choose, so only the two kinds of work.
   assert.equal(groups(on).length, 1)
   const options = groups(on)[0].props.children.map((option) => option.props.title)
-  assert.equal(options.join(' | '), 'New chat | New thread')
+  assert.equal(options.join(' | '), 'New project | New thread')
   // Several hosts: the sheet says where the chat runs, the preferred host that keeps chats, as New thread names its host.
   const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
   const runsOn = groups(several)[1]
-  assert.equal(runsOn.props.title, 'Chat runs on')
+  assert.equal(runsOn.props.title, 'Project runs on')
   assert.equal(runsOn.props.children.props.title, 'Mac mini')
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
@@ -18214,7 +18284,7 @@ test('New chat’s host list greys out away hosts and those with chats turned of
   }))
   assert.deepEqual(hosts, [
     { title: 'Mac mini', help: 'Online', disabled: false },
-    { title: 'Server', help: 'Chats off', disabled: true },
+    { title: 'Server', help: 'Projects off', disabled: true },
     { title: 'Laptop', help: 'Offline', disabled: true },
   ])
 })

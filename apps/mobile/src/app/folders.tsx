@@ -299,7 +299,7 @@ export default function HostFolders() {
               ? say('Choose where to put it')
               : choosingCheckout
                 ? say('Choose the clone')
-                : say('Add project')
+                : say('Add repository')
         }
         subtitle={host?.name}
       />
@@ -394,7 +394,7 @@ export default function HostFolders() {
                     const firstProject = place.kind === 'project' && places[index - 1]?.kind !== 'project'
                     return (
                       <View key={place.path}>
-                        {firstProject ? <SectionLabel>{say('Projects')}</SectionLabel> : null}
+                        {firstProject ? <SectionLabel>{say('Repositories')}</SectionLabel> : null}
                         <Row onPress={() => open(place.path)} accessibilityState={{ busy: opening === place.path }}>
                           <Icon size={16} color={c.text2} />
                           <View style={{ flex: 1 }}>
@@ -535,9 +535,9 @@ export default function HostFolders() {
               style={{ textAlign: 'center' }}
             >
               {existing
-                ? say('Already cloned here. Add it as a project.')
+                ? say('Already cloned here. Add it.')
                 : refused
-                  ? say('This is a system folder. Open a folder inside it to add as a project.')
+                  ? say('This is a system folder. Open a folder inside it to add.')
                   : wanted
                     ? say('Clones into {0}', { 0: childPath(listing.path, cloneName) })
                     : listing.path}

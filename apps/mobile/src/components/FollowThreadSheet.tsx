@@ -43,14 +43,14 @@ export function FollowThreadSheet({ chat, open, onClose }: { chat: Chat; open: b
     <Sheet
       open={open}
       onClose={onClose}
-      title={say('Follow in chat')}
+      title={say('Follow in project')}
       search={{ value: query, onChangeText: setQuery, placeholder: say('Search threads…') }}
     >
       <T tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
         {say('Its reports go to the thread you pick, as well as any it reports to now.')}
       </T>
       {chats.length ? (
-        <SheetGroup title={say('Chats')}>
+        <SheetGroup title={say('Projects')}>
           {chats.map((entry) => (
             <SheetOption
               key={entry.id}

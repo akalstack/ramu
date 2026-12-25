@@ -184,10 +184,10 @@ it('names the project first, with its icon, and leaves the row out for a thread 
   const markup = card({ projectName: name, projectIcon: { id: 'project', name } })
   expect(markup).toMatch(
     new RegExp(
-      `<dl[^>]*><dt[^>]*>Project</dt><dd[^>]*><span[^>]*title="${name}"[^>]*><i[^>]*data-project-icon="project"[^>]*></i><span[^>]*truncate[^>]*>${name}</span></span></dd><dt[^>]*>Agents</dt>`,
+      `<dl[^>]*><dt[^>]*>Repository</dt><dd[^>]*><span[^>]*title="${name}"[^>]*><i[^>]*data-project-icon="project"[^>]*></i><span[^>]*truncate[^>]*>${name}</span></span></dd><dt[^>]*>Agents</dt>`,
     ),
   )
-  expect(card({})).not.toContain('>Project</dt>')
+  expect(card({})).not.toContain('>Repository</dt>')
 })
 
 it('stacks the pull request stage chip under the title and bounds worst-case fact values', () => {

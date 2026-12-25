@@ -1,4 +1,4 @@
-// What "Add to chat" takes from a terminal: the selection when there is one, otherwise the rows on screen.
+// What 'Add to message' takes from a terminal: the selection when there is one, otherwise the rows on screen.
 
 interface BufferLine {
   isWrapped: boolean

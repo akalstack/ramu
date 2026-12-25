@@ -99,7 +99,7 @@ export function SkillEditor({
           <Button size="lg" title={busy ? say('Saving…') : say('Save')} busy={busy} onPress={() => void save()} />
           {draft?.id ? null : (
             <T size={font.caption} tone="text2">
-              {say('Every agent gets it in every project. Learning never changes it.')}
+              {say('Every agent gets it in every repository. Learning never changes it.')}
             </T>
           )}
         </View>

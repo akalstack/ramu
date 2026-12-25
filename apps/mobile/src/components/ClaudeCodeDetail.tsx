@@ -305,7 +305,7 @@ export function ClaudeCodeDetailBody({
             disabled={frozen}
             providerNote={(provider) => claudeCodeProviderNote(counts, plugin.parts.claudeOnly, provider, say)}
             claudeNote={say(
-              'Projects apply to other providers. Claude Code loads its own copy on the chosen Claude logins.',
+              'Repositories apply to other providers. Claude Code loads its own copy on the chosen Claude logins.',
             )}
           />
           {canAdminister && useDirty ? (

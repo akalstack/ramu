@@ -219,8 +219,8 @@ it('waits for a chat its host has not listed yet, then opens the folded section 
   show([chat('first'), chat('second')])
   expect(text()).toContain('<first><second>')
   // Folded again, the section says where the chat is and stays so.
-  press('Chats')
+  press('Projects')
   show([chat('first'), chat('second'), chat('third')])
-  expect(text()).toContain('[Chats*]')
+  expect(text()).toContain('[Projects*]')
   expect(text()).not.toContain('<second>')
 })

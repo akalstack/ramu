@@ -52,7 +52,7 @@ export function newThreadItems({
     ...(projects.length ? [{ key: 'separator', separator: true as const }] : []),
     {
       key: 'none',
-      label: t('No project'),
+      label: t('No repository'),
       onSelect: () => start({ host: noProjectHost, projectId: NO_PROJECT }),
     },
   ]

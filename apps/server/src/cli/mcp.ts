@@ -49,7 +49,7 @@ export function ramuMcpServer(host: RunHost, options: McpOptions): McpServer {
     })
   }
 
-  tool('list_projects', 'The projects on this computer that a thread can work in.', {}, async () =>
+  tool('list_projects', 'The repositories on this computer that a thread can work in.', {}, async () =>
     (await host.call<Project[]>('projects.list')).map((project) => ({
       name: project.name,
       folder: project.root,
@@ -74,10 +74,10 @@ export function ramuMcpServer(host: RunHost, options: McpOptions): McpServer {
 
   tool(
     'start_thread',
-    'Start a Ramu thread: a coding agent that works on its own in a project. Returns at once with its threadId; read the answer with get_thread.',
+    'Start a Ramu thread: a coding agent that works on its own in a repository. Returns at once with its threadId; read the answer with get_thread.',
     {
       prompt: z.string().min(1).max(100_000).describe('The whole task: the new agent sees only this.'),
-      project: z.string().max(200).optional().describe('A name from list_projects; default: this folder’s project.'),
+      project: z.string().max(200).optional().describe('A name from list_projects; default: this folder’s repository.'),
       title: z.string().max(200).optional(),
       provider: z.enum(AGENT_PROVIDERS).optional(),
       model: z.string().max(200).optional().describe('A model from list_models.'),
@@ -164,7 +164,7 @@ const serve = leaf('mcp serve', {
       options: ACCESS_LEVELS,
       description: 'The most access its threads get: edits (default), auto or full',
     },
-    project: { type: 'string', valueHint: 'name', description: 'The default project (default: the one here)' },
+    project: { type: 'string', valueHint: 'name', description: 'The default repository (default: the one here)' },
     ...CHOICE_ARGS,
   },
   run: async ({ args }) => {

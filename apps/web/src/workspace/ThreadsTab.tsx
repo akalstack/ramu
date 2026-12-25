@@ -189,7 +189,7 @@ function GroupHead({
 function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
-  const label = t(paused ? 'Resume chat' : 'Pause chat')
+  const label = t(paused ? 'Resume project' : 'Pause project')
   const press = () => {
     setBusy(true)
     void invoke(paused ? 'chats.resume' : 'chats.pause', chatId)
