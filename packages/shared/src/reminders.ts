@@ -7,6 +7,13 @@ import type { NeedsYouNotice } from './chat/notices'
 export const routineReminder = (notice: NeedsYouNotice): notice is NeedsYouNotice & { routineId: string } =>
   notice.kind === 'reminder' && !!notice.routineId && notice.id.startsWith('reminder:')
 
+/** A reminder that reaches an app this long after it fired is no longer news: it waits in Needs you. */
+export const REMINDER_NEWS_MS = 10 * 60_000
+
+/** A routine's reminder, or a wait that ended: what is announced as it happens, unlike a routine that was paused. */
+export const reminderNotice = (notice: NeedsYouNotice): boolean =>
+  routineReminder(notice) || (notice.kind === 'reminder' && notice.id.startsWith('wait:'))
+
 export type SnoozeChoice = 'hour' | 'tomorrow' | 'next-week'
 
 /** The hour of the morning a snoozed reminder comes back, as a calendar's snooze does. */

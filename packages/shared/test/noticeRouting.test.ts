@@ -11,7 +11,11 @@ import {
   REACH_ME_ON,
   secondTryPlace,
   notifies,
-  notifyFinished,
+  noticeSwitches,
+  NOTICE_EVENTS,
+  NOTICE_SWITCH,
+  noticeEvent,
+  requestedBy,
   type QuietHours,
 } from '../src/chat/noticeRouting'
 
@@ -73,21 +77,61 @@ it('merges notices into one line, most urgent first', () => {
   )
 })
 
-it('reads whether finished threads notify from settings of any age', () => {
-  expect(notifyFinished({ notifyFinished: true })).toBe(true)
-  expect(notifyFinished({ notifyFinished: false, muted: [] })).toBe(false)
+it('reads the switches from settings of any age', () => {
+  const finished = (saved: object) => noticeSwitches(saved).notifyFinished
+  expect(finished({ notifyFinished: true })).toBe(true)
+  expect(finished({ notifyFinished: false, muted: [] })).toBe(false)
   // Saved before the switch: on unless the person had turned finished threads off, alone or with Quiet until needed.
-  expect(notifyFinished({ muted: [], secondTry: true } as never)).toBe(true)
-  expect(notifyFinished({ muted: ['review'] } as never)).toBe(true)
-  expect(notifyFinished({ muted: ['done', 'failed', 'input'] } as never)).toBe(false)
-  expect(notifyFinished({ muted: [], quietUntilNeeded: { onlyUrgent: true } } as never)).toBe(false)
+  expect(finished({ muted: [], secondTry: true })).toBe(true)
+  expect(finished({ muted: ['review'] })).toBe(true)
+  expect(finished({ muted: ['done', 'failed', 'input'] })).toBe(false)
+  expect(finished({ muted: [], quietUntilNeeded: { onlyUrgent: true } })).toBe(false)
+  // With only that switch, everything else was always sent.
+  expect(noticeSwitches({ notifyFinished: false })).toEqual({
+    notifyApprovals: true,
+    notifyQuestions: true,
+    notifyFinished: false,
+    notifyFailures: true,
+    notifyRoutines: true,
+    notifyReviews: true,
+    notifyArtifacts: true,
+  })
+  // A kind muted long ago stays off, for each event it covered, until its own switch says otherwise.
+  expect(noticeSwitches({ muted: ['input', 'review'] } as never)).toMatchObject({
+    notifyApprovals: false,
+    notifyQuestions: false,
+    notifyReviews: false,
+    notifyFailures: true,
+  })
+  expect(noticeSwitches({ muted: ['input'], notifyQuestions: true } as never)).toMatchObject({
+    notifyApprovals: false,
+    notifyQuestions: true,
+  })
 })
 
-it('sends a finish only when asked for it, and everything else always', () => {
-  expect(notifies({ notifyFinished: false }, 'done')).toBe(false)
-  expect(notifies({ notifyFinished: true }, 'done')).toBe(true)
-  for (const kind of NOTICE_KINDS.filter((entry) => entry !== 'done'))
-    expect(notifies({ notifyFinished: false }, kind)).toBe(true)
+it('stops exactly its own event with each switch', () => {
+  const all = Object.fromEntries(NOTICE_EVENTS.map((event) => [NOTICE_SWITCH[event], true])) as never
+  for (const off of NOTICE_EVENTS) {
+    const switches = { ...(all as object), [NOTICE_SWITCH[off]]: false } as never
+    expect(NOTICE_EVENTS.filter((event) => !notifies(switches, event))).toEqual([off])
+  }
+})
+
+it('knows the event of every kind, and what a thread that stopped asked for', () => {
+  expect(NOTICE_KINDS.map(noticeEvent)).toEqual([
+    'questions',
+    'failures',
+    'finished',
+    'routines',
+    'reviews',
+    'artifacts',
+  ])
+  expect(requestedBy({ kind: 'permission-request' })).toBe('approvals')
+  expect(requestedBy({ kind: 'question' })).toBe('questions')
+  expect(requestedBy({ kind: 'elicitation' })).toBe('questions')
+  expect(requestedBy({ kind: 'question-state', waiting: true })).toBe('questions')
+  expect(requestedBy({ kind: 'question-state', waiting: false })).toBeNull()
+  expect(requestedBy({ kind: 'text' })).toBeNull()
 })
 
 it('sends each kind of notice to the place that lists it, never to an empty Needs you', () => {

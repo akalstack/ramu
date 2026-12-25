@@ -76,10 +76,6 @@ export function grantPreferences(host: Host): GrantPreferences {
     threadsStartThreads: read('threadsStartThreads', defaults.threadsStartThreads),
     keepAwake: read('keepAwake', defaults.keepAwake),
     defaultAccess: read('defaultAccess', defaults.defaultAccess),
-    notifications: {
-      ...defaults.notifications,
-      notifyFinished: read('notifications.notifyFinished', defaults.notifications.notifyFinished),
-    },
   }
 }
 

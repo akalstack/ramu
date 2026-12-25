@@ -1,9 +1,14 @@
 import type { BrowserWindow } from 'electron'
 import { expect, it, vi } from 'vitest'
-import { DEFAULT_NOTIFICATION_PREFERENCES as DEFAULTS } from '@ramu/shared/chat/noticeRouting'
+import { DEFAULT_NOTIFICATION_PREFERENCES, NOTICE_EVENTS, type NoticeEvent } from '@ramu/shared/chat/noticeRouting'
+import { DEFAULT_COMPUTER_NOTICES, type ComputerNotice, type ComputerNotices } from '@ramu/shared/chat/computerNotices'
 
+const choices = (events: Partial<Record<NoticeEvent, ComputerNotice>>): ComputerNotices => ({
+  ...DEFAULT_COMPUTER_NOTICES,
+  events: { ...DEFAULT_COMPUTER_NOTICES.events, ...events },
+})
 // Most cases here are about a finished thread, so they ask to be told of it.
-const DEFAULT_NOTIFICATION_PREFERENCES = { ...DEFAULTS, notifyFinished: true }
+const NOTICES = choices({ finished: 'banner' })
 
 const system = vi.hoisted(() => ({
   supported: false,
@@ -34,6 +39,8 @@ vi.mock('electron', () => ({
   },
 }))
 const { createAgentNotifier } = await import('../src/main/agentNotifier')
+const { createBanners } = await import('../src/main/banner')
+const shows = (notices: ComputerNotices) => ({ notices: async () => notices, banner: createBanners(() => notices) })
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -44,6 +51,7 @@ function setup(
   elsewhere = false,
   notifications?: unknown,
   reportsTo?: string,
+  notices = NOTICES,
 ) {
   const send = vi.fn()
   const invoke = vi.fn(async (method: string) => {
@@ -60,13 +68,16 @@ function setup(
     isVisible: () => true,
     isMinimized: () => false,
   } as unknown as BrowserWindow
+  const openPlace = vi.fn()
   const notifier = createAgentNotifier({
+    ...shows(notices),
     window,
     send,
     invoke,
+    openPlace,
     preferences: async () => ({ notifications: notifications ?? DEFAULT_NOTIFICATION_PREFERENCES }) as never,
   })
-  return { notifier, send }
+  return { notifier, send, openPlace }
 }
 const wait = (extra: Record<string, unknown>) => ({
   sessionId: 's1',
@@ -215,32 +226,119 @@ it('keeps a question’s banner until that question is answered, and ends a thre
   }
 })
 
-it('tells of a finished thread only when asked to, and always of a failure', async () => {
-  const run = async (notifyFinished: boolean, state: 'idle' | 'failed') => {
-    const { notifier, send } = setup(null, [], true, false, { ...DEFAULTS, notifyFinished })
-    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
-    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state } })
-    await flush()
-    return send
+/** One event of each kind, as the host sends it. */
+const happens: Record<NoticeEvent, (observe: (channel: string, payload: unknown) => void) => void> = {
+  approvals: (observe) => threadEvents(observe, { kind: 'permission-request', requestId: 'p' }, 'needs-input'),
+  questions: (observe) => threadEvents(observe, { kind: 'question', requestId: 'q' }, 'needs-input'),
+  finished: (observe) => threadEvents(observe, null, 'idle'),
+  failures: (observe) => threadEvents(observe, null, 'failed'),
+  routines: (observe) => observe('notices:changed', [reminder]),
+  reviews: (observe) => observe('notices:changed', [review]),
+  artifacts: (observe) =>
+    observe('artifacts:changed', { artifactId: 'a1', notice: { title: 'Budget', body: 'Over budget' } }),
+}
+function threadEvents(observe: (channel: string, payload: unknown) => void, asks: object | null, state: string) {
+  observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+  if (asks) observe('agent:event', { sessionId: 's1', event: asks })
+  observe('agent:event', { sessionId: 's1', event: { kind: 'state', state } })
+}
+const listed = { sessionId: '', at: Date.now() }
+const reminder = {
+  ...listed,
+  id: 'reminder:r1',
+  taskId: '',
+  routineId: 'r1',
+  kind: 'reminder',
+  title: 'Standup',
+  body: 'Standup',
+}
+const review = {
+  ...listed,
+  id: 'review:u:1',
+  taskId: '',
+  kind: 'review',
+  title: '#1 Fix login',
+  body: '',
+  url: 'https://github.com/a/b/pull/1',
+}
+const withBanners = async (run: () => Promise<void>) => {
+  Object.assign(system, { supported: true })
+  system.shown.length = 0
+  created.length = 0
+  try {
+    await run()
+  } finally {
+    system.supported = false
   }
-  expect(await run(false, 'idle')).not.toHaveBeenCalled()
-  expect(await run(true, 'idle')).toHaveBeenCalledTimes(1)
-  expect(await run(false, 'failed')).toHaveBeenCalledTimes(1)
+}
+const every = (how: ComputerNotice) => Object.fromEntries(NOTICE_EVENTS.map((event) => [event, how]))
+
+it('shows a banner for each event set to Banner, and turning one off stops exactly that one', () =>
+  withBanners(async () => {
+    for (const off of NOTICE_EVENTS)
+      for (const how of ['off', 'app'] as const) {
+        const seen: NoticeEvent[] = []
+        for (const event of NOTICE_EVENTS) {
+          system.shown.length = 0
+          const { notifier } = setup(
+            null,
+            [],
+            false,
+            false,
+            undefined,
+            undefined,
+            choices({ ...every('banner'), [off]: how }),
+          )
+          happens[event](notifier.observe)
+          await flush()
+          if (system.shown.length) seen.push(event)
+        }
+        expect(seen).toEqual(NOTICE_EVENTS.filter((event) => event !== off))
+      }
+  }))
+
+it('shows a thread’s event in Ramu when set to Banner or Only in Ramu, and not when off', async () => {
+  for (const event of ['approvals', 'questions', 'finished', 'failures'] as const)
+    for (const how of ['banner', 'app', 'off'] as const) {
+      const { notifier, send } = setup(null, [], true, false, undefined, undefined, choices({ [event]: how }))
+      happens[event](notifier.observe)
+      await flush()
+      expect([event, how, send.mock.calls.length]).toEqual([event, how, how === 'off' ? 0 : 1])
+    }
 })
 
-it('reads a host from before the switch by what it had muted', async () => {
-  const { notifier, send } = setup(null, [], true, false, { quietHours: DEFAULTS.quietHours, muted: ['done'] })
-  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
-  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' } })
-  await flush()
-  expect(send).not.toHaveBeenCalled()
-})
+it('announces a listed notice once, never one from before, and a click opens what it is about', () =>
+  withBanners(async () => {
+    const { notifier, openPlace } = setup(null, [], false, false, undefined, undefined, choices(every('banner')))
+    const old = { ...review, id: 'review:u:0', at: Date.now() - 3_600_000 }
+    notifier.observe('notices:changed', [reminder, review, old])
+    await flush()
+    expect(created.map(({ title }) => title)).toEqual(['Standup'])
+    notifier.observe('notices:changed', [{ ...review, id: 'review:u:2' }, reminder, old])
+    await flush()
+    expect(created).toHaveLength(2)
+    expect(created[1]!.title).toContain('#1 Fix login')
+    system.shown[1]!.emit('click')
+    expect(openPlace).toHaveBeenLastCalledWith({ kind: 'pull-request', url: review.url })
+    // A paused routine is only listed.
+    notifier.observe('notices:changed', [{ ...reminder, id: 'routine-paused:r1' }])
+    await flush()
+    expect(created).toHaveLength(2)
+  }))
 
 it('raises no system notification in quiet hours, and none for a finish that was not asked for', async () => {
   system.supported = true
   system.shown.length = 0
-  const finish = async (notifications: unknown, focused: boolean) => {
-    const { notifier, send } = setup(null, [], focused, false, notifications)
+  const finish = async (quietHours: unknown, focused: boolean, notices = NOTICES) => {
+    const { notifier, send } = setup(
+      null,
+      [],
+      focused,
+      false,
+      { ...DEFAULT_NOTIFICATION_PREFERENCES, quietHours },
+      undefined,
+      notices,
+    )
     notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
     notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' } })
     await flush()
@@ -253,15 +351,15 @@ it('raises no system notification in quiet hours, and none for a finish that was
   }
   const quiet = { enabled: true, start: clock(-3_600_000), end: clock(3_600_000) }
   try {
-    await finish({ ...DEFAULTS, notifyFinished: false, quietHours: { ...quiet, enabled: false } }, false)
+    await finish({ ...quiet, enabled: false }, false, DEFAULT_COMPUTER_NOTICES)
     expect(system.shown).toHaveLength(0)
-    await finish({ ...DEFAULTS, notifyFinished: true, quietHours: { ...quiet, enabled: false } }, false)
+    await finish({ ...quiet, enabled: false }, false)
     expect(system.shown).toHaveLength(1)
     system.shown.length = 0
-    await finish({ ...DEFAULTS, notifyFinished: true, quietHours: quiet }, false)
+    await finish(quiet, false)
     expect(system.shown).toHaveLength(0)
     // The person is in front of the app: its own banner still shows.
-    expect(await finish({ ...DEFAULTS, notifyFinished: true, quietHours: quiet }, true)).toHaveBeenCalledTimes(1)
+    expect(await finish(quiet, true)).toHaveBeenCalledTimes(1)
   } finally {
     system.supported = false
   }
@@ -303,6 +401,7 @@ it("names a chat app's conversation thread like any thread, after its host, and 
     focus: vi.fn(),
   } as unknown as BrowserWindow
   const notifier = createAgentNotifier({
+    ...shows(NOTICES),
     window,
     send,
     invoke,
@@ -346,6 +445,7 @@ it('raises no system notification about a conversation the window shows, even wi
     isMinimized: () => false,
   } as unknown as BrowserWindow
   const notifier = createAgentNotifier({
+    ...shows(NOTICES),
     window,
     send: vi.fn(),
     invoke,

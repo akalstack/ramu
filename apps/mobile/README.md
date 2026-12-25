@@ -57,7 +57,7 @@ A viewer pairing can read and answer requests but change nothing. A device's acc
 
 ## Notifications
 
-Turn on **Background alerts** in **Settings → Notifications**. The same page holds each host's **Reach me on**, **Quiet hours** and **Also notify me when threads finish** ([how notices reach you](../../docs/guide/needs-you.md#how-notices-reach-you)). Pushes never carry prompts or transcript text. An artifact's notification carries the words that artifact sends, and only from an artifact you allowed to notify.
+Turn on **Notifications on this phone** in **Settings → Notifications**. The same page holds each host's **Reach me on**, a switch per kind of event and **Quiet hours** ([how notices reach you](../../docs/guide/needs-you.md#how-notices-reach-you)). Pushes never carry prompts or transcript text. An artifact's notification carries the words that artifact sends, and only from an artifact you allowed to notify.
 
 On iOS, **Live Activities** in **Settings → Notifications** shows running and waiting counts on the Lock Screen and in the Dynamic Island.
 

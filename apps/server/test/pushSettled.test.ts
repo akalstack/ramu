@@ -157,3 +157,21 @@ it('opens the list that holds what a push is about', async () => {
   await push.deliverDevice('pairing:1', 'A device is asking to pair.')
   expect(await sent(3)).toMatchObject({ target: 'devices' })
 })
+
+it('says whether a thread stopped on an approval or a question, and that a run that could not start is a routine’s', async () => {
+  const push = registered()
+  const events: (string | undefined)[] = []
+  push.route = (notice) => void events.push(notice.event)
+  const ask = (event: object) => {
+    push.observe(session('s'), state('running'))
+    push.observe(session('s'), event as AgentEvent)
+    push.observe(session('s'), state('needs-input'))
+  }
+  ask({ kind: 'permission-request', requestId: 'p' })
+  ask({ kind: 'question', requestId: 'q', questions: [] })
+  ask({ kind: 'question-state', requestId: 'q', waiting: true })
+  ask({ kind: 'permission-request', requestId: 'p2' })
+  await push.deliverRoutineFailure('run')
+  await push.deliverDevice('pairing:1', 'A device is asking to pair.')
+  expect(events).toEqual(['approvals', 'questions', 'questions', 'approvals', 'routines', 'device'])
+})

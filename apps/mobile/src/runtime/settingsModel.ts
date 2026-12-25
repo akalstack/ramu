@@ -22,6 +22,7 @@ import {
   providerSearchText,
   providerShipsWithRamu,
 } from '@ramu/shared/providers/providers'
+import { NOTICE_EVENT_TEXT, NOTICE_EVENTS, NOTICE_SWITCH } from '@ramu/shared/chat/noticeRouting'
 import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
 import { SUBAGENT_CHOICES } from '@ramu/shared/subagents'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
@@ -898,6 +899,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   ],
   notifications: [
     {
+      title: 'Phone and chat apps',
       rows: [
         {
           kind: 'choice',
@@ -907,6 +909,16 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'notify notification push phone away channel',
           options: [{ value: 'phone', label: 'Phone' }],
         },
+        ...NOTICE_EVENTS.map((event): SettingRow => ({
+          kind: 'toggle',
+          path: `notifications.${NOTICE_SWITCH[event]}`,
+          ...NOTICE_EVENT_TEXT[event],
+        })),
+      ],
+    },
+    {
+      title: 'Everywhere',
+      rows: [
         {
           kind: 'range',
           path: 'notifications.quietHours.enabled',
@@ -916,13 +928,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.',
           words: 'notify notification quiet hours night sleep do not disturb silence hold start end time range',
           options: choice(HOURS, String),
-        },
-        {
-          kind: 'toggle',
-          path: 'notifications.notifyFinished',
-          title: 'Also notify me when threads finish',
-          help: 'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.',
-          words: 'notify notification finished done complete push alert thread routine',
         },
       ],
     },
@@ -1109,7 +1114,11 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
   { section: 'appearance', title: 'Language', words: 'bahasa indonesia english' },
   { section: 'appearance', title: 'Haptic feedback', words: 'vibration taps feel' },
   { section: 'appearance', title: 'Voice input', words: 'microphone dictation speech voice dictate language' },
-  { section: 'notifications', title: 'Background alerts', words: 'push notifications needs attention' },
+  {
+    section: 'notifications',
+    title: 'Notifications on this phone',
+    words: 'push notifications background alerts needs attention permission',
+  },
   { section: 'notifications', title: 'Live Activities', words: 'lock screen dynamic island ongoing work ios' },
   {
     section: 'computer',

@@ -1,5 +1,6 @@
 import { Notification } from 'electron'
 import type { SystemNotificationStatus } from '@ramu/shared/api'
+import type { CreateBanner } from './banner'
 import { t } from './localization'
 
 /** How long a first test keeps trying while macOS shows its prompt, which refuses everything until it is answered. */
@@ -26,6 +27,7 @@ export class SystemNotifications {
       saved(): string | undefined
       save(outcome: 'allowed' | 'blocked'): void
       openExternal(url: string): Promise<void>
+      banner: CreateBanner
     },
   ) {}
 
@@ -77,7 +79,7 @@ export class SystemNotifications {
 
   private send(): Promise<boolean> {
     return new Promise((resolve) => {
-      const notification = new Notification({
+      const notification = this.options.banner({
         title: t('Notifications are on'),
         body: t('Ramu tells you here when a thread needs you.'),
       })

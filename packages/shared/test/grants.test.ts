@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { grantHasSwitch, grantSettingEdit, ramuGrants, settingsAttention, type GrantInput } from '../src/grants'
+import { grantHasSwitch, ramuGrants, settingsAttention, type GrantInput } from '../src/grants'
 import { DEFAULT_APP_PREFERENCES } from '../src/types'
 
 const input = (change: Partial<GrantInput> = {}): GrantInput => ({
@@ -52,15 +52,10 @@ describe('What Ramu can do', () => {
     expect(byId(grants, 'test-devices')).toMatchObject({ state: 'setup', section: 'devices' })
   })
 
-  it('switches whether finished threads notify too', () => {
-    const preferences = {
-      ...DEFAULT_APP_PREFERENCES,
-      notifications: { ...DEFAULT_APP_PREFERENCES.notifications, notifyFinished: true },
-    }
-    const notifications = byId(ramuGrants(input({ preferences })), 'notifications')
-    expect(notifications).toMatchObject({ state: 'on', detail: 'When a thread finishes, fails or needs you' })
-    expect(grantSettingEdit(notifications, false)).toEqual(['notifications.notifyFinished', false])
-    expect(byId(ramuGrants(input({})), 'notifications')).toMatchObject({ state: 'off' })
+  it('opens Notifications, whose switches are one per event and place', () => {
+    const notifications = byId(ramuGrants(input({})), 'notifications')
+    expect(notifications).toMatchObject({ state: 'on', control: { kind: 'open' }, section: 'notifications' })
+    expect(grantHasSwitch(notifications)).toBe(false)
   })
 
   it('lists each connector with a switch and flags one that is on but signed out', () => {

@@ -1,36 +1,105 @@
 import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
+import { COMPUTER_NOTICE_OPTIONS, DEFAULT_COMPUTER_NOTICES } from '@ramu/shared/chat/computerNotices'
 import {
+  NOTICE_EVENT_TEXT,
+  NOTICE_EVENTS,
+  NOTICE_SWITCH,
   REACH_ME_ON,
   reachMeOnOptions,
   type NotificationPreferences,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
+import { setComputerNotices, useComputerNotices } from '../chat/computerNotices'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
 import type { DraftProps } from './ToggleRow'
+import { useStagedValue } from './stagedChanges'
 import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 import { SystemNotificationButton, systemNotificationHelp, useSystemNotifications } from './systemNotifications'
 
-/** Whether this computer shows notifications at all. It is about this device, whichever host is being changed. */
-function ThisComputerRow() {
+/** Whether this computer shows notifications at all. */
+function SystemPermissionRow() {
   const notifications = useSystemNotifications()
   if (!notifications.status) return null
   return (
     <SettingsRow>
-      <SettingsLabel title={t('Notifications on this computer')} help={t(systemNotificationHelp(notifications))} />
+      <SettingsLabel
+        title={t('Notifications on this computer')}
+        help={t(systemNotificationHelp(notifications, 'A banner shows while you are in another app.'))}
+      />
       <SystemNotificationButton notifications={notifications} />
     </SettingsRow>
   )
 }
 
+/** What this computer shows, kept on it whichever host is being changed. A browser page has none of this. */
+function ThisComputer() {
+  const saved = useComputerNotices()
+  const [notices, setNotices] = useStagedValue('computerNotices', saved ?? DEFAULT_COMPUTER_NOTICES, setComputerNotices)
+  if (!saved) return <SystemPermissionRow />
+  const sound = notices.sound ? 'system' : 'none'
+  return (
+    <>
+      <SettingsGroupTitle>{t('This computer')}</SettingsGroupTitle>
+      <SystemPermissionRow />
+      {NOTICE_EVENTS.map((event) => {
+        const { title, help } = NOTICE_EVENT_TEXT[event]
+        return (
+          <SettingsRow key={event}>
+            <SettingsLabel
+              title={t(title)}
+              // A run that could not start is told to the phone only; Routines lists it here.
+              help={event === 'routines' ? t('Reminders and waits that ended.') : help && t(help)}
+            />
+            <Dropdown
+              label={t(title)}
+              value={notices.events[event]}
+              options={COMPUTER_NOTICE_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
+              onChange={(value) => {
+                const how = COMPUTER_NOTICE_OPTIONS.find((option) => option.value === value)?.value
+                if (how) setNotices({ ...notices, events: { ...notices.events, [event]: how } })
+              }}
+            />
+          </SettingsRow>
+        )
+      })}
+      <SettingsRow>
+        <SettingsLabel title={t('Notification sound')} />
+        <Dropdown
+          label={t('Notification sound')}
+          value={sound}
+          options={[
+            { value: 'system', label: t('System sound') },
+            { value: 'none', label: t('No sound') },
+          ]}
+          onChange={(value) => setNotices({ ...notices, sound: value === 'system' })}
+        />
+      </SettingsRow>
+      {navigator.platform.startsWith('Mac') && (
+        <SettingsRow>
+          <SettingsLabel
+            title={t('Bounce the Dock icon when Ramu needs you')}
+            help={t('Once, with a banner for an approval, a question, failed work or a device asking for access.')}
+          />
+          <Switch
+            aria-label={t('Bounce the Dock icon when Ramu needs you')}
+            checked={notices.bounceDock}
+            onCheckedChange={(bounceDock) => setNotices({ ...notices, bounceDock })}
+          />
+        </SettingsRow>
+      )}
+    </>
+  )
+}
+
 /**
- * Settings → You → Notifications: where notices reach the person when away, when they stay quiet, and whether a
- * finished thread notifies too. Questions, approvals and failures always do, so there is no switch for the whole page.
+ * Settings → You → Notifications, grouped by where a notification arrives: this computer, then the phone and linked chat
+ * apps, then the quiet hours both keep. The events have the same names and order in each group.
  */
 export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const notifications = draft.notifications
@@ -52,7 +121,8 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
     set({ quietHours: { ...notifications.quietHours, ...next } })
   return (
     <div className={SETTINGS_FORM_CLASS}>
-      <ThisComputerRow />
+      <ThisComputer />
+      <SettingsGroupTitle>{t('Phone and chat apps')}</SettingsGroupTitle>
       <SettingsRow setting="notifications.reachMeOn">
         <SettingsLabel
           title={t('Reach me on')}
@@ -68,6 +138,22 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           onChange={(value) => REACH_ME_ON.test(value) && set({ reachMeOn: value as ReachMeOn })}
         />
       </SettingsRow>
+      {NOTICE_EVENTS.map((event) => {
+        const path = NOTICE_SWITCH[event]
+        const { title, help } = NOTICE_EVENT_TEXT[event]
+        return (
+          <SettingsRow key={event} setting={`notifications.${path}`}>
+            <SettingsLabel title={t(title)} help={help && t(help)} />
+            <Switch
+              aria-label={t(title)}
+              checked={notifications[path]}
+              disabled={busy}
+              onCheckedChange={(on) => set({ [path]: on })}
+            />
+          </SettingsRow>
+        )
+      })}
+      <SettingsGroupTitle>{t('Everywhere')}</SettingsGroupTitle>
       <SettingsRow setting="notifications.quietHours.enabled">
         <SettingsLabel
           title={t('Quiet hours')}
@@ -108,20 +194,9 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           />
         </span>
       </SettingsRow>
-      <SettingsRow setting="notifications.notifyFinished">
-        <SettingsLabel
-          title={t('Also notify me when threads finish')}
-          help={t(
-            'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.',
-          )}
-        />
-        <Switch
-          aria-label={t('Also notify me when threads finish')}
-          checked={notifications.notifyFinished}
-          disabled={busy}
-          onCheckedChange={(notifyFinished) => set({ notifyFinished })}
-        />
-      </SettingsRow>
+      <p className="m-0 text-caption text-muted-foreground">
+        {t('A device asking to pair always notifies you, and so does a new one that was added.')}
+      </p>
     </div>
   )
 }
