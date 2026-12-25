@@ -1019,8 +1019,17 @@ describe('authoritative worktree creation', () => {
     await ws.addRepository(project.id, web)
     await ws.addRepository(project.id, sibling)
     const task = await ws.createTask({ projectId: project.id, title: 'Review', mode: 'worktree' })
+    // Git runs this hook while it adds a worktree: two at once in one repository see each other's.
+    const adding = join(tmp, 'adding')
+    mkdirSync(join(web, '.git', 'hooks'), { recursive: true })
+    writeFileSync(
+      join(web, '.git', 'hooks', 'post-checkout'),
+      `#!/bin/sh\nmkdir '${adding}' 2>/dev/null || { echo x >> '${adding}-overlap'; exit 0; }\nsleep 0.5\nrmdir '${adding}'\n`,
+      { mode: 0o755 },
+    )
     const bindings = await ws.setupTask(task.id)
-    expect(bindings.map((b) => b.setupState)).toEqual(['ready', 'ready'])
+    expect(bindings.map((b) => b.setupError ?? b.setupState)).toEqual(['ready', 'ready'])
+    expect(existsSync(`${adding}-overlap`)).toBe(false)
     expect(bindings.map((b) => b.taskBranch).sort()).toEqual(['ramu/review', 'ramu/review-2'])
 
     const stuck = await ws.createTask({ projectId: project.id, title: 'Stuck', mode: 'worktree' })
@@ -1028,7 +1037,7 @@ describe('authoritative worktree creation', () => {
     db.prepare("UPDATE bindings SET task_branch = 'ramu/stuck' WHERE task_id = ?").run(stuck.workspaceId)
     await ws.setupTask(stuck.id)
     const repaired = await ws.setupTask(stuck.id)
-    expect(repaired.map((b) => b.setupState)).toEqual(['ready', 'ready'])
+    expect(repaired.map((b) => b.setupError ?? b.setupState)).toEqual(['ready', 'ready'])
     expect(repaired.map((b) => b.taskBranch).sort()).toEqual(['ramu/stuck', 'ramu/stuck-2'])
   })
   it('does not adopt an unrelated branch that appeared after allocation', async () => {

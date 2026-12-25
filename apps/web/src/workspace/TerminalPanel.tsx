@@ -1,12 +1,14 @@
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
-import { Columns2, Ellipsis, FolderOpen, Plus, Rows2, SquareTerminal, X } from '@/icons'
+import { Columns2, Ellipsis, Plus, Rows2, SquareTerminal, X } from '@/icons'
 import { useEffect, useRef } from 'react'
 import { Menu } from '../Menu'
+import { terminalPlaceName, type TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
-import type { TerminalGroup } from '@ramu/shared/types'
+import type { TerminalGroup, ViewDescriptor } from '@ramu/shared/types'
 import { TerminalView } from '../deferredViews'
 import { BorrowedCheckout } from './BorrowedCheckout'
+import { NewTerminalButton, useTerminalPlaces } from './terminalPlaces'
 import { useHostRuntime, useWorkspace } from './workspace'
 import { useHost } from './HostProvider'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
@@ -19,17 +21,12 @@ import { VIEW_ONLY_TERMINAL_NOTICE } from '../composer/viewerAccess'
 export function TerminalPanel({
   taskId,
   chatTaskId,
-  targetTaskId,
-  targetTitle,
   visible,
   shown,
 }: {
   taskId: string
   /** The thread whose chat is beside the terminals, which are its checkout's. */
   chatTaskId: string
-  /** Folder context where new terminals open when a chat's picker points at a project or worktree. */
-  targetTaskId?: string
-  targetTitle?: string
   visible: boolean
   shown: boolean
 }) {
@@ -76,7 +73,8 @@ export function TerminalPanel({
       const mine = new Set<string>()
       for (const view of views.current) {
         const shell = shellOf(view.id)
-        if (!shell) continue
+        // One opened in another repository is in that repository's list, not this one.
+        if (!shell || (view.taskId && view.taskId !== taskId)) continue
         if (live.has(shell)) mine.add(shell)
         else {
           forgetTerminal(view.id, shell)
@@ -107,22 +105,10 @@ export function TerminalPanel({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [taskId, runtime, viewOnly, canWrite] by design; the values it reads beyond these are current as of that run
   }, [taskId, runtime, viewOnly, canWrite])
-  const spawnTaskId = targetTaskId ?? taskId
-  const spawnBorrowed = spawnTaskId !== taskId
-  const ready = (ws.bindings[spawnTaskId] ?? []).filter((b) => b.setupState === 'ready')
-  const openIn = (repoId?: string) =>
-    ws.openView(taskId, {
-      kind: 'terminal',
-      repoId,
-      ...(spawnBorrowed ? { taskId: spawnTaskId, title: targetTitle } : {}),
-    })
-  const activeView = terminals.find((view) => view.id === focusedId)
-  const activeFolderLabel =
-    activeView?.taskId && activeView.taskId !== taskId ? (activeView.title ?? ws.titleOf(activeView.taskId)) : undefined
-  const repoLabel = (repoId?: string, ownerId = taskId) =>
-    repoId ? (ws.binding(ownerId, repoId)?.repoName ?? 'Terminal') : 'Workspace'
-  const label = (view?: { repoId?: string; title?: string; taskId?: string }) =>
-    view?.title ?? repoLabel(view?.repoId, view?.taskId ?? taskId)
+  const places = useTerminalPlaces(chatTaskId)
+  const openIn = (place: TerminalPlace) => ws.openView(taskId, { kind: 'terminal', ...place.view })
+  const label = (view: Extract<ViewDescriptor, { kind: 'terminal' }>) =>
+    terminalPlaceName(view, ws.bindings[taskId] ?? []) ?? t('Terminal')
   const arrange = (layout: TerminalGroup['layout']) => {
     if (activeGroup && state)
       ws.setTerminalPanel(taskId, {
@@ -148,54 +134,8 @@ export function TerminalPanel({
           >
             <Plus size={15} />
           </Button>
-        ) : ready.length < 2 ? (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon terminal-add [&:hover:not(:disabled)]:text-foreground"
-            aria-label={t('New terminal')}
-            title={t('New terminal')}
-            onClick={() => openIn(ready[0]?.repoId)}
-          >
-            <Plus size={15} />
-          </Button>
         ) : (
-          <Menu
-            label={t('New terminal')}
-            icon={<Plus size={15} />}
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact) terminal-add [&:hover:not(:disabled)]:text-foreground text-muted-foreground"
-            align="start"
-            items={[
-              {
-                key: 'workspace',
-                label: (
-                  <>
-                    <SquareTerminal size={14} /> {t(' Workspace terminal')}
-                  </>
-                ),
-                onSelect: () => openIn(),
-              },
-              ...ready.map((b) => ({
-                key: b.repoId,
-                label: (
-                  <>
-                    <SquareTerminal size={14} /> {t(' Terminal in ')}
-                    {b.repoName}
-                  </>
-                ),
-                onSelect: () => openIn(b.repoId),
-              })),
-            ]}
-          />
-        )}
-        {activeFolderLabel && (
-          <span
-            className="inline-flex min-w-0 items-center gap-1 px-1.5 text-caption text-muted-foreground"
-            title={t('Started in {0}', { 0: activeFolderLabel })}
-          >
-            <FolderOpen size={12} className="flex-none" />
-            <span className="truncate">{activeFolderLabel}</span>
-          </span>
+          <NewTerminalButton places={places} onOpen={openIn} />
         )}
         <div className="grow flex-1 min-w-0 text-left" />
         <Button

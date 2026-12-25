@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Check, Globe, Plus } from '@/icons'
+import { Check, ChevronLeft, ChevronRight, Globe, Plus } from '@/icons'
+import type { TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
+import { matchesWords } from '@ramu/shared/search/matchWords'
 import { FileIcon } from '../editor/FileIcon'
 import { t, useLanguage } from '../i18n'
 import { useHost } from './HostProvider'
 import type { PlaceEntry } from './panelPlaces'
+import { placeName, PlaceText } from './terminalPlaces'
 import { useWorkspace } from './workspace'
 import { openPlaceViews, panelMenuResults, type PanelMenuResult, type PanelPlace } from './workspaceModel'
 
@@ -20,6 +23,8 @@ export function PanelPlusMenu({
   sessionId,
   places: entries,
   onOpenPlace,
+  terminalPlaces,
+  onOpenTerminal,
   onOpenUrl,
   onOpenFile,
 }: {
@@ -29,6 +34,9 @@ export function PanelPlusMenu({
   sessionId?: string
   places: readonly PlaceEntry[]
   onOpenPlace: (place: PanelPlace, alreadyOpen: boolean) => void
+  /** Where a terminal can open, the default first; with more than one, the Terminal row leads to the list. */
+  terminalPlaces: readonly TerminalPlace[]
+  onOpenTerminal: (place: TerminalPlace) => void
   onOpenUrl: (url: string) => void
   onOpenFile: (file: { repoId: string; path: string }) => void
 }) {
@@ -39,6 +47,8 @@ export function PanelPlusMenu({
   const [query, setQuery] = useState('')
   const [files, setFiles] = useState<{ repoId: string; path: string }[]>([])
   const [activeKey, setActiveKey] = useState('')
+  /** The Terminal row's arrow was chosen: the list is where one can open. */
+  const [choosing, setChoosing] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const openPlaces = useMemo(
@@ -50,6 +60,7 @@ export function PanelPlusMenu({
   useEffect(() => {
     if (!open) return
     setQuery('')
+    setChoosing(false)
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
     let disposed = false
     void invoke('files.all', filesTaskId).then(
@@ -71,13 +82,24 @@ export function PanelPlusMenu({
       }),
     [query, entries, files],
   )
-  const firstKey = results[0]?.key ?? ''
+  const canChoose = terminalPlaces.length > 1
+  const shownPlaces = terminalPlaces.filter((place) => matchesWords(`${placeName(place)} ${place.path ?? ''}`, query))
+  const rowKeys = (
+    choosing ? shownPlaces.map((place) => `terminal:${place.key}`) : results.map((result) => result.key)
+  ).join('\n')
 
   // Keep keyboard Enter aimed at the first match whenever the query or list changes.
   useEffect(() => {
-    setActiveKey((current) => (results.some((result) => result.key === current) ? current : firstKey))
-  }, [results, firstKey])
+    const keys = rowKeys.split('\n')
+    setActiveKey((current) => (keys.includes(current) ? current : keys[0]!))
+  }, [rowKeys])
 
+  const showTerminalPlaces = (show: boolean) => {
+    setChoosing(show)
+    setQuery('')
+    setActiveKey(show ? `terminal:${terminalPlaces[0]!.key}` : 'place:terminal')
+    inputRef.current?.focus({ preventScroll: true })
+  }
   const choose = (result: PanelMenuResult) => {
     setOpen(false)
     setQuery('')
@@ -134,11 +156,29 @@ export function PanelPlusMenu({
         <span className="flex flex-none items-center text-muted-foreground">{icon}</span>
         <span className="min-w-0 truncate">{label}</span>
         {isOpen && <Check size={13} className="flex-none text-foreground" aria-label={t('Already open')} />}
-        {keys && (
-          <span aria-hidden="true" className="ml-auto flex-none pl-3 text-caption text-(--text-3) tabular-nums">
-            {keys}
-          </span>
-        )}
+        <span className="ml-auto flex flex-none items-center gap-2 pl-3">
+          {keys && (
+            <span aria-hidden="true" className="text-caption text-(--text-3) tabular-nums">
+              {keys}
+            </span>
+          )}
+          {result.place === 'terminal' && canChoose && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              tabIndex={-1}
+              className="-mr-1 flex-none text-muted-foreground"
+              aria-label={t('Choose where the terminal opens')}
+              title={t('Choose where the terminal opens')}
+              onClick={(event) => {
+                event.stopPropagation()
+                showTerminalPlaces(true)
+              }}
+            >
+              <ChevronRight size={13} />
+            </Button>
+          )}
+        </span>
       </CommandItem>
     )
   }
@@ -176,26 +216,67 @@ export function PanelPlusMenu({
           loop
           value={activeKey}
           onValueChange={setActiveKey}
+          onKeyDown={(event) => {
+            const enter =
+              !choosing && canChoose && event.key === 'ArrowRight' && activeKey === 'place:terminal' && !query
+            const leave =
+              choosing && (event.key === 'Escape' || (!query && ['ArrowLeft', 'Backspace'].includes(event.key)))
+            if (!enter && !leave) return
+            // Escape goes back to the menu's own list first; the next one closes it.
+            event.preventDefault()
+            event.stopPropagation()
+            showTerminalPlaces(enter)
+          }}
           className="bg-transparent p-1"
         >
           <CommandInput
             ref={inputRef}
-            placeholder={t('Search files or enter a URL')}
-            aria-label={t('Search files or enter a URL')}
+            placeholder={choosing ? t('Where to open the terminal') : t('Search files or enter a URL')}
+            aria-label={choosing ? t('Where to open the terminal') : t('Search files or enter a URL')}
             value={query}
             onValueChange={setQuery}
           />
           <CommandList className="max-h-80 pt-1">
-            {!results.length && (
-              <CommandEmpty className="px-2 py-3 text-caption text-muted-foreground">
-                {t('No matching files')}
-              </CommandEmpty>
-            )}
-            {placeResults.map(renderRow)}
-            {fileResults.length > 0 && (
-              <div className={placeResults.length > 0 ? 'mt-1 border-t border-(--line) pt-1' : undefined}>
-                {fileResults.map(renderRow)}
-              </div>
+            {choosing ? (
+              <>
+                <CommandItem
+                  value="terminal-back"
+                  className="min-h-7 gap-2 rounded-(--radius-s) px-2 py-1 text-control text-muted-foreground data-selected:bg-hover data-selected:text-foreground"
+                  onSelect={() => showTerminalPlaces(false)}
+                >
+                  <ChevronLeft size={14} />
+                  {t('Back')}
+                </CommandItem>
+                {shownPlaces.map((place) => (
+                  <CommandItem
+                    key={place.key}
+                    value={`terminal:${place.key}`}
+                    disabled={place.missing}
+                    title={place.path}
+                    className="min-h-7 items-baseline gap-3 rounded-(--radius-s) px-2 py-1 text-control data-selected:bg-hover data-selected:text-foreground"
+                    onSelect={() => {
+                      setOpen(false)
+                      onOpenTerminal(place)
+                    }}
+                  >
+                    <PlaceText place={place} />
+                  </CommandItem>
+                ))}
+              </>
+            ) : (
+              <>
+                {!results.length && (
+                  <CommandEmpty className="px-2 py-3 text-caption text-muted-foreground">
+                    {t('No matching files')}
+                  </CommandEmpty>
+                )}
+                {placeResults.map(renderRow)}
+                {fileResults.length > 0 && (
+                  <div className={placeResults.length > 0 ? 'mt-1 border-t border-(--line) pt-1' : undefined}>
+                    {fileResults.map(renderRow)}
+                  </div>
+                )}
+              </>
             )}
           </CommandList>
         </Command>

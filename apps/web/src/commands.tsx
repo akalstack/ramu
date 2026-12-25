@@ -29,6 +29,8 @@ import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, VIEWED_KEYS, canMarkViewed, canStepDiff, markDiffViewed, stepDiff } from './git/diffSteps'
 import { formatKeys, NEXT_NEEDS_YOU_KEYS, REVIEW_KEYS, SEND_AND_NEXT_KEYS, SYMBOL_CODES } from './shortcutOverrides'
 import { setShowAccountNames, showAccountNames } from './settings/accountNames'
+import { terminalPlacesOf } from './workspace/terminalPlaces'
+import type { TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
 import { openReportProblem } from './problems/reportProblem'
 import { FIRST_RUN_EVENT } from './onboarding/Onboarding'
 
@@ -140,7 +142,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     const i = ids.indexOf(ws.ui.activeTaskId ?? '')
     ws.openTask(ids[(i + delta + ids.length) % ids.length]!)
   }
-  const newTerminal = (repoId?: string) => taskId && ws.openView(taskId, { kind: 'terminal', repoId })
+  const [defaultPlace, ...otherPlaces] = taskId ? terminalPlacesOf(ws, taskId) : []
+  const newTerminal = (place?: TerminalPlace) => taskId && ws.openView(taskId, { kind: 'terminal', ...place?.view })
   // The workspace's pane shows the terminal tab, adopting shells another device opened; pressed again it hides.
   const toggleTerminal = () => taskId && taskAction(taskId, 'toggle-terminal')
 
@@ -352,7 +355,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Create new terminal'),
       category: 'Terminal',
       keys: 'ctrl+shift+`',
-      run: () => inFront(() => newTerminal()),
+      run: () => inFront(() => newTerminal(defaultPlace)),
       when: hasTask,
     },
     {
@@ -364,12 +367,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => inFront(() => taskId && openBrowser(ws, taskId, NEW_TAB)),
       when: () => hasTask() && typeof window.ramu?.invoke === 'function',
     },
-    ...bindings.map((b) => ({
-      id: `term.new.${b.repoId}`,
-      title: t('New terminal in {0}', { '0': b.repoName }),
-      category: 'Terminal',
-      run: () => inFront(() => newTerminal(b.repoId)),
-    })),
+    ...otherPlaces
+      .filter((place) => !place.missing)
+      .map((place) => ({
+        id: `term.new.${place.key}`,
+        title: t('New terminal in {0}', { '0': place.name }),
+        category: 'Terminal',
+        run: () => inFront(() => newTerminal(place)),
+      })),
     {
       id: 'phone.connect',
       title: t('Connect a phone'),
