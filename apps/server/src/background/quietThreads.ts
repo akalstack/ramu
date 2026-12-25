@@ -142,6 +142,8 @@ export class QuietThreads {
   private rearmed(warned: Warned, sessionId: string, now: number): boolean {
     if (now - warned.at < AGAIN_AFTER_MS) return false
     if (warned.sessionId !== sessionId) return true
+    // Cleared or rewound since: its numbers started again from lower.
+    if (this.lastSeq(sessionId) < warned.seq) return true
     // A retry at a limit records text of its own (the limit's error), so only a tool call shows work went on.
     const kinds = warned.reason === 'limit' ? "'tool-use','tool-result'" : "'text','tool-use','tool-result'"
     return !!this.db

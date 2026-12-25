@@ -3163,6 +3163,20 @@ describe('thread_done and thread_unarchive', () => {
     expect(ws.getTask(other.id).doneAt).toBeTruthy()
   })
 
+  it('keeps a thread open whose message was edited, though the new one takes the old one’s number', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'running'
+    said('other', 5, 'user', 'Add a footer.')
+    await tools('chat').call('thread_done', { threadId: other.id })
+    // The person edits that message: the conversation goes back to before it and the new one is number 5 too.
+    service.conversationCut('other')
+    sessions.get('other')!.state = 'idle'
+    said('other', 6, 'text', 'Header done.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(other.id).doneAt).toBeFalsy()
+  })
+
   it('keeps a running thread open when the person writes to it before its turn ends', async () => {
     const { other } = await ramuChat()
     sessions.get('other')!.state = 'running'

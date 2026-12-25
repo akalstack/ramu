@@ -5,15 +5,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { ReviewService } from '../src/review/reviews'
+import { deleteConversation } from '../src/agent/historyTrim'
+import { reviewsByTurn } from '@ramu/shared/review/reviewGroups'
 import type { AgentService } from '../src/agent'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type AgentEvent } from '@ramu/shared/types'
 
 let db: Db, dir: string, cwd: string, taskId: string, reviews: ReviewService
 const base = 'Owner line\n\nStable line\n\nOriginal behavior\n\nTail\n'
-const events = () =>
+const rows = () =>
   (
-    db.prepare('SELECT event FROM agent_events WHERE session_id = ? ORDER BY seq').all('session') as { event: string }[]
-  ).map((row) => JSON.parse(row.event) as AgentEvent)
+    db.prepare('SELECT seq, event FROM agent_events WHERE session_id = ? ORDER BY seq').all('session') as {
+      seq: number
+      event: string
+    }[]
+  ).map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
+const events = () => rows().map(({ event }) => event)
 const record = (event: AgentEvent) =>
   db
     .prepare(
@@ -43,6 +49,8 @@ beforeEach(async () => {
     get: () => ({ taskId, cwd, covers: [cwd], additionalDirs: [], settings: DEFAULT_AGENT_SETTINGS }),
     events,
     eventCount: () => events().length,
+    lastSeq: () => rows().at(-1)?.seq ?? 0,
+    rowsOfKinds: (_id: string, kinds: string[]) => rows().filter(({ event }) => kinds.includes(event.kind)),
     writing: () => false,
     rootOf: (id: string) => id,
     withWorkspaceReservation: async (_covers: string[], action: () => Promise<unknown>) => action(),
@@ -106,6 +114,52 @@ describe('thread restore across captured runs', () => {
     })
     await expect(reviews.chatUndoApply(preview.token, [preview.files[0]!.fileId])).rejects.toThrow('ready')
     expect(readFileSync(join(cwd, 'behavior.txt'), 'utf8')).toBe('Codex change\n')
+  })
+  it('finds a message by its number where cleared details left gaps', async () => {
+    await capture('First request', () => writeFileSync(join(cwd, 'behavior.txt'), 'First change\n'))
+    await capture('Second request', () => writeFileSync(join(cwd, 'behavior.txt'), 'Second change\n'))
+    db.prepare("DELETE FROM agent_events WHERE session_id = 'session' AND seq = 2").run()
+    const preview = await reviews.chatUndoPreview('session', 3)
+    await reviews.chatUndoApply(
+      preview.token,
+      preview.files.map((file) => file.fileId),
+    )
+    expect(readFileSync(join(cwd, 'behavior.txt'), 'utf8')).toBe('First change\n')
+  })
+  it('keeps the changes of a cleared conversation away from the new one, past the old numbers', async () => {
+    const cleared = []
+    for (const n of [1, 2, 3])
+      cleared.push(await capture(`Old ${n}`, () => writeFileSync(join(cwd, 'behavior.txt'), `Old change ${n}\n`)))
+    const early = await reviews.chatUndoPreview('session', 5)
+    deleteConversation(db, 'session')
+    reviews.conversationCut('session')
+
+    // Replies that edit nothing, until their numbers pass every old one; the preview from before never becomes valid.
+    for (let n = 1; n <= 4; n++) {
+      record({ kind: 'user', text: `New ${n}` })
+      record({ kind: 'result', text: 'done', isError: false, costUsd: null })
+      const userSeq = 2 * n - 1
+      const turns = [{ key: userSeq, sequences: [userSeq, userSeq + 1] }]
+      expect(reviewsByTurn(reviews.list(taskId), 'session', turns)).toEqual(new Map())
+      await expect(reviews.chatUndoPreview('session', userSeq)).rejects.toThrow('no recorded file snapshot')
+      await expect(
+        reviews.chatUndoApply(
+          early.token,
+          early.files.map((file) => file.fileId),
+        ),
+      ).rejects.toThrow('Unknown thread restore preview')
+    }
+    // Their data stays, and a new edit is found under its own turn alone.
+    for (const id of cleared) expect(reviews.get(id).files).toHaveLength(1)
+    const edited = await capture('New edit', () => writeFileSync(join(cwd, 'behavior.txt'), 'New change\n'))
+    const preview = await reviews.chatUndoPreview('session', 9)
+    await reviews.chatUndoApply(
+      preview.token,
+      preview.files.map((file) => file.fileId),
+    )
+    expect(readFileSync(join(cwd, 'behavior.txt'), 'utf8')).toBe('Old change 3\n')
+    expect(reviews.get(edited).undoFileIds).toHaveLength(1)
+    for (const id of cleared) expect(reviews.get(id).undoFileIds ?? []).toEqual([])
   })
   it('rejects stale thread and file previews before writing', async () => {
     await capture('Request', () => {
