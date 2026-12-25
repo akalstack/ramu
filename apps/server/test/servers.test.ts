@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProcessRoot } from '@ramu/shared/resources'
-import { ServerService } from '../src/background/servers'
+import { ServerService, sharedRead } from '../src/background/servers'
 
 const command: ProcessRoot = { pid: 20, taskId: 't1', item: { kind: 'command', id: 'c1', name: 'npm run dev' } }
 
@@ -319,4 +319,52 @@ it('lists a thread’s containers with their memory and each leftover’s, stops
   await expect(servers.stopLeftover(0)).rejects.toThrow()
   await servers.release('t1')
   expect(stopped).toEqual(['a'.repeat(64)])
+})
+
+it('lists the host’s processes a few times however many threads finish at once', async () => {
+  let lists = 0
+  const listed = async () => {
+    lists++
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    return []
+  }
+  const servers = new ServerService(() => [], {
+    listening: async () => [],
+    processes: async () => [],
+    detached: async () => ({ owners: new Map(), daemons: new Map() }),
+    answersHttp: async () => false,
+    daemons: listed,
+    cpuTimes: async () => new Map(),
+    leftovers: listed,
+    sampleMs: 0,
+  })
+  await Promise.all(Array.from({ length: 20 }, (_, at) => servers.release(`t${at}`)))
+  expect(lists).toBeLessThanOrEqual(4)
+})
+
+it('shares a read only with those who asked before it began, and goes on after one failed', async () => {
+  let world = 1
+  const waiting: (() => void)[] = []
+  const read = sharedRead(async () => {
+    const seen = world
+    await new Promise<void>((resolve) => waiting.push(resolve))
+    if (seen === 1) throw new Error('unreadable')
+    return seen
+  })
+  const step = () => new Promise((resolve) => setImmediate(resolve))
+  const first = read()
+  first.catch(() => {})
+  world = 2
+  const later = [read(), read()]
+  expect(waiting).toHaveLength(1)
+  waiting[0]!()
+  await expect(first).rejects.toThrow('unreadable')
+  await step()
+  expect(waiting).toHaveLength(2)
+  waiting[1]!()
+  expect(await Promise.all(later)).toEqual([2, 2])
+  const after = read()
+  expect(waiting).toHaveLength(3)
+  waiting[2]!()
+  expect(await after).toBe(2)
 })
