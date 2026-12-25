@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { glimpsedFile, oneLine, queuedText, withQueueActions } from '../src/chat/queueActions'
+import { glimpsedFile, oneLine, queuedText, sendAllIds, withQueueActions } from '../src/chat/queueActions'
 import { sideChat, withPendingQuestion } from '../src/chat/sideChat'
 import type { Aside, QueuedMessage } from '../src/types'
 
@@ -14,6 +14,24 @@ it('moves a steered or sent message into the conversation at once, and back once
   ])
   expect(withQueueActions(queue, {})).toBe(queue)
   expect(withQueueActions(queue, { gone: 'send' })).toBe(queue)
+})
+
+it('offers Send all for two or more messages that can go now, in order', () => {
+  const message = (id: string, more: Partial<QueuedMessage> = {}): QueuedMessage => ({
+    id,
+    text: id,
+    mode: 'queue',
+    ...more,
+  })
+  expect(sendAllIds([message('a'), message('b', { mode: 'steer' }), message('c')])).toEqual(['a', 'b', 'c'])
+  expect(sendAllIds([message('a')])).toEqual([])
+  const busy = [
+    message('edited', { held: true }),
+    message('leaving', { sending: true }),
+    message('elsewhere', { waits: { reason: 'branch', branch: 'fix' } }),
+  ]
+  expect(sendAllIds([message('a'), ...busy])).toEqual([])
+  expect(sendAllIds([message('a'), ...busy, message('b')])).toEqual(['a', 'b'])
 })
 
 it('shows a side question as asked until the host has its copy, so it never shows twice', () => {

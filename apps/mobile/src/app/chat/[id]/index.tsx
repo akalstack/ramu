@@ -182,7 +182,7 @@ import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { isResumePrompt, RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
-import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
+import { queuedAsSent, queuedShows, sendAllIds } from '@ramu/shared/chat/queueActions'
 import { forgetSteer, inConversation, releaseSteer, steerRows, steerTracker } from '@ramu/shared/chat/steerRows'
 import { QUEUE_HANDOVER_MS, forgetQueued, inQueueTray, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
 import { useQueuedEdit } from '../../../components/queuedEdit'
@@ -1214,6 +1214,12 @@ function ChatView({
     for (const id of replyFooters(pageRows, rowsRunning)) map.set(id, { ...map.get(id), footer: true })
     return map
   }, [pageRows, shown.language, rowsRunning])
+  // Send all is shown once: above the queued rows, or without any, under the first message waiting in the conversation.
+  const sendAllOn = (chat?.queue ?? []).some(
+    (message) => inQueueTray(message) && !inConversation(message, running || !chat?.queuePaused),
+  )
+    ? undefined
+    : sendAllIds(chat?.queue ?? [])[0]
   /**
    * What each row reads from the screen rather than from its own data. The list redraws a row only when its data or
    * this changes, so without it a tool group stayed live (shimmering) after newer rows arrived below it, and a reply kept
@@ -1226,8 +1232,9 @@ function ChatView({
         rowsRunning ? rows.at(-1)?.id : '',
         found ? `${found.id}:${found.at}:${findTarget?.tick ?? ''}` : '',
         [...itemMeta].map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}`).join(','),
+        sendAllOn ?? '',
       ].join('|'),
-    [itemMeta, found, findTarget, rowsRunning, rows],
+    [itemMeta, found, findTarget, rowsRunning, rows, sendAllOn],
   )
   // New rows fade in on their own (`fresh` below). A screen-wide layout animation is not used here: it left the list's
   // row positions behind their measured sizes, drawing a tall message over the reply under it.
@@ -1290,6 +1297,7 @@ function ChatView({
                 ? {}
                 : {
                     onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
+                    ...(steer.message.id === sendAllOn ? { onSendAll: () => store.sendAllQueuedNow(chat!.id) } : {}),
                     onEdit: () => queuedEdit.open(steer.message),
                     onRelease: () => store.holdQueued(chat!.id, steer.message.id, false),
                     onQueue: () => {
@@ -2830,6 +2838,11 @@ function ChatView({
                             // One still on its way to the host can only be acted on there once it has arrived.
                             onSendQueuedNow={
                               offline ? undefined : (q) => !onPhone(q) && store.sendQueuedNow(chat.id, q)
+                            }
+                            onSendAllQueued={
+                              offline || !sendAllIds(chat.queue ?? []).length
+                                ? undefined
+                                : () => store.sendAllQueuedNow(chat.id)
                             }
                             onSteerQueued={offline ? undefined : (q) => !onPhone(q) && store.steerQueued(chat.id, q)}
                             onEditQueued={offline ? undefined : editQueued}
