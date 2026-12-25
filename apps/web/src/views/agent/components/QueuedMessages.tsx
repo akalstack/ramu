@@ -28,6 +28,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
 import { outbox, type OutboxItem } from '../../../composer/outbox'
 import { unsentDetail, unsentReason, visibleText } from '../lib/messages'
+import { SendAllButton } from './SendAllButton'
 import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS } from '../styles'
 
 /** Runs an action and shows its failure above the message box. */
@@ -322,6 +323,7 @@ export function QueuedMessages({
   readOnly = false,
   act,
   onSend,
+  onSendAll,
   editingId,
   onEdit,
   onEditPending,
@@ -343,6 +345,8 @@ export function QueuedMessages({
   act: Act
   /** Sends a queued message now or steers it; `interrupt` stops the running turn first. */
   onSend: (messageId: string, interrupt: boolean) => void
+  /** Sends every message waiting in this conversation; left out with fewer than two. */
+  onSendAll?: () => void
   /** The queued or waiting message open in the message box, if any. */
   editingId: string | null
   /** Opens a queued message in the message box to change it. */
@@ -383,6 +387,11 @@ export function QueuedMessages({
       icon={<ListOrdered />}
     >
       <div className="message-queue-list @container">
+        {onSendAll && !readOnly && (
+          <div className="flex justify-end">
+            <SendAllButton disabled={configuring || hostOffline} onClick={onSendAll} />
+          </div>
+        )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {queued.map((message) => (

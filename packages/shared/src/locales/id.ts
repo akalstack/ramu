@@ -2397,6 +2397,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Queue: 'Antrekan',
   Steer: 'Arahkan',
   'Send now': 'Kirim sekarang',
+  'Send all': 'Kirim semua',
+  'Send every waiting message now, in order': 'Kirim semua pesan yang menunggu sekarang, sesuai urutan',
   'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang berjalan',
   'Stop the turn and send it now': 'Hentikan giliran lalu kirim sekarang',
   'Stop turn and send now': 'Hentikan giliran dan kirim sekarang',

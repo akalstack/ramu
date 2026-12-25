@@ -17,6 +17,7 @@ export function PendingSteerFooter({
   message,
   editing = false,
   onSendNow,
+  onSendAll,
   onEdit,
   onRelease,
   onQueue,
@@ -28,6 +29,8 @@ export function PendingSteerFooter({
   /** Sends it without waiting for the current step. Left out, as the others, while the host does not have it and for
    * viewers. */
   onSendNow?: () => void
+  /** Sends every message waiting here; given to one of them only. */
+  onSendAll?: () => void
   onEdit?: () => void
   /** Lets go of a hold left by an edit elsewhere, or by an app closed during one. */
   onRelease?: () => void
@@ -47,20 +50,21 @@ export function PendingSteerFooter({
     if (!first || !onCancel) return
     tap()
     const title = say('Waiting message')
+    const choices = [...(onSendAll ? [{ label: say('Send all'), run: onSendAll }] : []), first]
     if (Platform.OS === 'ios')
       ActionSheetIOS.showActionSheetWithOptions(
         {
           title,
-          options: [first.label, say('Cancel message'), say('Keep')],
-          destructiveButtonIndex: 1,
-          cancelButtonIndex: 2,
+          options: [...choices.map((choice) => choice.label), say('Cancel message'), say('Keep')],
+          destructiveButtonIndex: choices.length,
+          cancelButtonIndex: choices.length + 1,
         },
-        (index) => [first.run, onCancel][index]?.(),
+        (index) => [...choices.map((choice) => choice.run), onCancel][index]?.(),
       )
     else
       Alert.alert(title, undefined, [
         { text: say('Keep'), style: 'cancel' },
-        { text: first.label, onPress: first.run },
+        ...choices.map((choice) => ({ text: choice.label, onPress: choice.run })),
         { text: say('Cancel message'), style: 'destructive', onPress: onCancel },
       ])
   }

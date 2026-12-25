@@ -131,7 +131,7 @@ import { DELIVERY_DEADLINE_MS, remainingJournal, restoreOutbox, UNANSWERED_SEND,
 import { profileSaveDelay, rowsToSave, savedOutbox, savedParts } from './profileSave'
 import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
-import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
+import { sendAllIds, withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import {
   heldEventApplies,
@@ -441,6 +441,8 @@ export interface Store extends State {
   reorderQueued(id: string, order: string[]): void
   /** Sends one queued message now, stopping a running turn first. */
   sendQueuedNow(id: string, message: string): void
+  /** Sends every message waiting in the thread now, in order, each as its own message. */
+  sendAllQueuedNow(id: string): void
   /** Queued messages just steered or sent here that their host has not answered for yet. */
   queueActions: Readonly<Record<string, QueueAction>>
   /** Steers one queued message into the running turn once its active tools finish, without stopping it. */
@@ -2634,6 +2636,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(report)
       .finally(() => setQueueActions(({ [message]: _done, ...rest }) => rest))
   }
+  const sendAll = (id: string) => {
+    const chat = ref.current.chats.find((c) => c.id === id)
+    // What the person sees waiting, without those already on their way from here.
+    const ids = sendAllIds(withQueueActions(chat?.queue ?? [], queueActions))
+    if (!chat?.sessionId || !ids.length) return
+    setQueueActions((current) => ({
+      ...current,
+      ...Object.fromEntries(ids.map((message) => [message, 'send' as const])),
+    }))
+    void invoke(chat.computerId, 'agent.sendAllQueuedNow', chat.sessionId, ids)
+      .then(() => refresh(chat.computerId, true))
+      .catch(report)
+      .finally(() =>
+        setQueueActions((current) =>
+          Object.fromEntries(Object.entries(current).filter(([message]) => !ids.includes(message))),
+        ),
+      )
+  }
   // Screens key effects on these (a card's read, a poll, a subscription). Rebuilt with every store change, which while
   // a thread streams is several times a second, they made those effects fetch and re-subscribe each time, and the phone
   // ran warm. They keep one identity and always call the current function.
@@ -3368,6 +3388,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     queueActions,
     sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
+    sendAllQueuedNow: sendAll,
     steerQueued: (id, message) => actOnQueued(id, message, 'steer'),
     deferQueued: (id, message) => actOnQueued(id, message, 'queue'),
     // Like the desktop: a goal that is not continuing (paused, blocked or at its turn limit) is resumed.

@@ -60,6 +60,17 @@ export function queuedText(message: QueuedMessage, say: (text: string, values?: 
 /** Whether Send now can deliver a waiting message: the host would only refuse the rest. */
 export const sendable = ({ waits }: QueuedMessage) => !waits || waits.reason === 'branch'
 
+/**
+ * What Send all sends: every message waiting here that could go now. Empty with fewer than two, where Send now does the
+ * same. One being edited, already on its way or waiting for its branch is left, as is one the person never sees.
+ */
+export function sendAllIds(queue: readonly QueuedMessage[]): string[] {
+  const ids = queue
+    .filter((message) => !message.held && !message.sending && !message.waits && queuedShows(message))
+    .map((message) => message.id)
+  return ids.length > 1 ? ids : []
+}
+
 /** What a row of feedback that cannot go out yet says: the short label, and what to do about it. */
 export function queuedWaitText(
   { reason, branch, on = '' }: QueuedWait,

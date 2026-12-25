@@ -5,6 +5,7 @@ import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
 import { t as translate } from '../../../i18n'
 import { ICON_BUTTON_CLASS } from '../styles'
 import { MessageActions } from './MessageActions'
+import { SendAllButton } from './SendAllButton'
 import { UserEntry } from './UserEntry'
 
 /**
@@ -16,6 +17,7 @@ export function PendingSteer({
   rise,
   editing = false,
   onSendNow,
+  onSendAll,
   onEdit,
   onRelease,
   onQueue,
@@ -29,6 +31,8 @@ export function PendingSteer({
   /** Sends it without waiting for the current step. Left out, as the others, while the host does not have it yet and
    * for viewers. */
   onSendNow?: () => void
+  /** Sends every message waiting here; given to one of them only. */
+  onSendAll?: () => void
   onEdit?: () => void
   /** Lets go of a hold left by an edit elsewhere, or by an app closed during one. */
   onRelease?: () => void
@@ -64,6 +68,7 @@ export function PendingSteer({
               {translate('Send now')}
             </Button>
           )}
+          {settled && onSendAll && <SendAllButton onClick={onSendAll} />}
           {settled && message.held && onRelease && (
             <Button
               variant="ghost"

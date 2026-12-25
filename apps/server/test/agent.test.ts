@@ -22,6 +22,7 @@ import {
   isUsageLimit,
   type QueryFn,
 } from '../src/agent'
+import { TurnEnded } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
 import {
   DEFAULT_AGENT_SETTINGS,
@@ -2540,6 +2541,190 @@ describe('busy agent messages', () => {
     expect(send).not.toHaveBeenCalled()
     expect(service.queued(session.id)).toEqual([])
     service.stopAll()
+  })
+
+  it('sends only the chosen one of several messages waiting on a tool, and leaves the others as they were', async () => {
+    const { service, session, steer, emit } = setup()
+    const file = { id: 'f', name: 'f.txt', mimeType: 'text/plain', size: 1, path: '/tmp/f.txt' }
+    emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' })
+    await service.submit(session.id, 'first', 'steer', [file])
+    await service.submit(session.id, 'second', 'steer')
+    await service.submit(session.id, 'third', 'steer')
+    const before = service.queued(session.id)
+    await service.sendQueuedNow(session.id, before[1]!.id, true)
+    expect(steer.mock.calls).toEqual([['second', []]])
+    expect(service.queued(session.id)).toEqual([before[0], before[2]])
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(steer).toHaveBeenCalledTimes(1)
+    // They go when they would have gone anyway.
+    emit({ kind: 'tool-result', toolUseId: 'long', isError: false, summary: 'done' })
+    await until(() => service.queued(session.id).length === 0)
+    expect(steer).toHaveBeenLastCalledWith('first\n\nthird', [file])
+    service.stopAll()
+  })
+
+  it('sends two messages chosen quickly one after the other each by itself, and nothing twice', async () => {
+    const { service, session, steer, emit } = setup()
+    emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' })
+    for (const text of ['first', 'second', 'third']) await service.submit(session.id, text, 'steer')
+    const [first, second] = service.queued(session.id)
+    await Promise.all([
+      service.sendQueuedNow(session.id, first!.id, true),
+      service.sendQueuedNow(session.id, second!.id, true),
+      service.sendQueuedNow(session.id, second!.id, true),
+    ])
+    await until(() => steer.mock.calls.length === 2)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(steer.mock.calls.map(([text]) => text)).toEqual(['first', 'second'])
+    expect(service.queued(session.id).map((message) => message.text)).toEqual(['third'])
+    service.stopAll()
+  })
+
+  it('starts a turn with the chosen message when the running one ends under it, before the rest of the queue', async () => {
+    const { service, session, steer, send, complete } = setup()
+    await service.submit(session.id, 'later', 'queue')
+    await service.submit(session.id, 'now', 'queue')
+    steer.mockImplementationOnce(async () => {
+      complete()
+      throw new TurnEnded()
+    })
+    await service.sendQueuedNow(session.id, service.queued(session.id)[1]!.id, true)
+    expect(send.mock.calls.map(([text]) => text)).toEqual(['now'])
+    expect(service.queued(session.id).map((message) => message.text)).toEqual(['later'])
+    service.stopAll()
+  })
+
+  it('leaves the steers a stopped turn never took in the paused queue when another message is sent', async () => {
+    const { service, session, send, steer, emit } = setup()
+    emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' })
+    await service.submit(session.id, 'left behind', 'steer')
+    await service.submit(session.id, 'send me', 'steer')
+    await service.interrupt(session.id)
+    await until(() => ['idle', 'stopped'].includes(service.get(session.id).state))
+    await service.sendQueuedNow(session.id, service.queued(session.id)[1]!.id, true)
+    expect(send).toHaveBeenCalledWith('send me', [])
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(steer).not.toHaveBeenCalled()
+    expect(service.events(session.id).findLast((event) => event.kind === 'queue')).toMatchObject({
+      paused: true,
+      messages: [{ text: 'left behind' }],
+    })
+    service.stopAll()
+  })
+
+  describe('Send all', () => {
+    const texts = (service: AgentService, id: string) => service.queued(id).map((message) => message.text)
+    const users = (service: AgentService, id: string) =>
+      service
+        .events(id)
+        .filter((event) => event.kind === 'user')
+        .slice(1)
+    const ids = (service: AgentService, id: string) => service.queued(id).map((message) => message.id)
+    const file = (id: string) => ({ id, name: `${id}.txt`, mimeType: 'text/plain', size: 1, path: `/tmp/${id}.txt` })
+
+    it('hands every waiting message to the running turn in order, each as its own, and nothing twice', async () => {
+      const { service, session, steer, interrupt, emit } = setup()
+      emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' })
+      await service.submit(session.id, 'one', 'queue', [file('a')])
+      await service.submit(session.id, 'two', 'steer')
+      await service.submit(session.id, 'three', 'queue')
+      const waiting = ids(service, session.id)
+      const pressed = service.sendAllQueuedNow(session.id, waiting)
+      const again = service.sendAllQueuedNow(session.id, waiting)
+      await service.submit(session.id, 'added after', 'queue')
+      await Promise.all([pressed, again])
+      expect(steer.mock.calls).toEqual([
+        ['one', [file('a')]],
+        ['two', []],
+        ['three', []],
+      ])
+      expect(users(service, session.id)).toMatchObject([
+        { text: 'one', messageId: waiting[0], attachments: [{ id: 'a' }] },
+        { text: 'two', messageId: waiting[1] },
+        { text: 'three', messageId: waiting[2] },
+      ])
+      expect(interrupt).not.toHaveBeenCalled()
+      expect(texts(service, session.id)).toEqual(['added after'])
+      service.stopAll()
+    })
+
+    it('starts one turn for a resting thread, with a row and the files of each message', async () => {
+      const { service, session, send, steer, complete } = setup()
+      for (const [text, name] of [
+        ['one', 'a'],
+        ['two', 'b'],
+      ] as const)
+        await service.submit(session.id, text, 'queue', [file(name)])
+      service.holdThread(session.taskId)
+      complete()
+      await until(() => service.get(session.id).state === 'idle')
+      const waiting = ids(service, session.id)
+      await service.sendAllQueuedNow(session.id, waiting)
+      expect(send.mock.calls).toEqual([['one\n\ntwo', [file('a'), file('b')]]])
+      expect(steer).not.toHaveBeenCalled()
+      const rows = users(service, session.id)
+      expect(rows).toMatchObject([
+        { text: 'one', messageId: waiting[0], attachments: [{ id: 'a' }] },
+        { text: 'two', messageId: waiting[1], attachments: [{ id: 'b' }], steered: true },
+      ])
+      expect(rows.map((row) => row.kind === 'user' && row.attachments?.length)).toEqual([1, 1])
+      expect(texts(service, session.id)).toEqual([])
+      service.stopAll()
+    })
+
+    it('keeps the message that fails and those after it, in order, with the reason', async () => {
+      const { service, session, steer } = setup()
+      for (const text of ['one', 'two', 'three']) await service.submit(session.id, text, 'queue')
+      const waiting = service.queued(session.id)
+      steer.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('too many files'))
+      await service.sendAllQueuedNow(
+        session.id,
+        waiting.map((message) => message.id),
+      )
+      expect(steer).toHaveBeenCalledTimes(2)
+      expect(service.queued(session.id)).toEqual(waiting.slice(1))
+      expect(service.events(session.id).findLast((event) => event.kind === 'error')).toMatchObject({
+        message: expect.stringContaining('too many files'),
+      })
+      service.stopAll()
+    })
+
+    it('puts every message back where it was when the turn does not start', async () => {
+      const { service, session, complete } = setup()
+      for (const text of ['one', 'two', 'three']) await service.submit(session.id, text, 'queue')
+      service.holdThread(session.taskId)
+      complete()
+      await until(() => service.get(session.id).state === 'idle')
+      const waiting = service.queued(session.id)
+      service.reviewHooks = {
+        begin: async () => {
+          throw new Error('No room on the disk')
+        },
+        bind: () => {},
+        abandon: () => {},
+        followup: async () => {
+          throw new Error('No room on the disk')
+        },
+      }
+      const sent = service.sendAllQueuedNow(session.id, [waiting[1]!.id, waiting[2]!.id])
+      await expect(sent).rejects.toThrow('No room on the disk')
+      expect(service.queued(session.id)).toEqual(waiting)
+      service.stopAll()
+    })
+
+    it('leaves a message being edited, and sends a command as a message of its own', async () => {
+      const { service, session, send, steer, complete } = setup()
+      for (const text of ['one', 'draft', '/review', 'two']) await service.submit(session.id, text, 'queue')
+      service.holdThread(session.taskId)
+      complete()
+      await until(() => service.get(session.id).state === 'idle')
+      service.holdQueued(session.id, service.queued(session.id)[1]!.id, true)
+      await service.sendAllQueuedNow(session.id, ids(service, session.id))
+      expect(send.mock.calls.map(([text]) => text)).toEqual(['one'])
+      expect(steer.mock.calls.map(([text]) => text)).toEqual(['/review', 'two'])
+      expect(texts(service, session.id)).toEqual(['draft'])
+      service.stopAll()
+    })
   })
 
   it('steers a waiting message into the running turn even after its queue was paused', async () => {

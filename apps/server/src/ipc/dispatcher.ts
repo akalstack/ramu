@@ -11,14 +11,14 @@ import type { RuntimeHost, Services } from './types'
  * cleanup holds for commits not pushed is read again from it.
  */
 const WORKSPACE_MUTATIONS =
-  /^(git\.push|projects\.(create|addFolder|rename|setRouting|setIcon|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|reorder|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|resumeQueue|goal\.control))$/
+  /^(git\.push|projects\.(create|addFolder|rename|setRouting|setIcon|remove|reorder|setActions|setActionVisibility|resetActionOrder|reorderActions)|folders\.(addProject|connectCheckout|clone)|repos\.(add|remove)|workspaces\.(rename|remove)|tasks\.(create|rename|pin|reorder|done|archive|delete|setup|generateTitle)|thread\.start|agent\.(start|delete|submit|send|sendQueuedNow|sendAllQueuedNow|resumeQueue|goal\.control))$/
 
 /**
  * Methods that change only a thread's own row: clients re-read the thread list, not every project and repository. A
  * message sent or queued in a thread changes its done mark and activity, nothing about projects.
  */
 const THREAD_ROW_MUTATIONS =
-  /^(tasks\.(rename|pin|reorder|done|archive)|git\.push|agent\.(submit|send|sendQueuedNow|resumeQueue|goal\.control))$/
+  /^(tasks\.(rename|pin|reorder|done|archive)|git\.push|agent\.(submit|send|sendQueuedNow|sendAllQueuedNow|resumeQueue|goal\.control))$/
 
 export function createDispatcher(host: RuntimeHost, services: Services) {
   const { workspace } = services
