@@ -1,11 +1,13 @@
 import {
   MERGE_MS,
   SECOND_TRY_MS,
+  noticeEvent,
   noticePlace,
   notifies,
   quietUntil,
   reachChannel,
   secondTryPlace,
+  type NoticeEvent,
   type NoticeKind,
   type NoticeOrigin,
   type NoticePlace,
@@ -18,6 +20,8 @@ export interface RoutedNotice {
   /** Stable for the event itself (`agent:<session>:done:<at>`), so seeing it again sends nothing. */
   id: string
   kind: NoticeKind
+  /** The switch it follows when `kind` alone does not say; `device` (a device pairing) has none and always goes. */
+  event?: NoticeEvent | 'device'
   /** What a push stands for, so it clears once that is dealt with (`agent:<session>`, a question, a notice id). */
   key?: string
   taskId?: string
@@ -70,8 +74,8 @@ interface Outgoing {
  * Sends each event once, to one place, from the first of the person's linked hosts to see it: nothing while the person
  * is in the app (it shows its own banner) or when the request came from a channel conversation (the answer there is the
  * notice), otherwise Reach me on, the phone or a linked channel. Notices within two minutes of the last one arrive
- * together, quiet hours hold them, a finished thread goes out only with Also notify me when threads finish on, and a
- * blocker left unanswered for an hour is sent once more, to the other place.
+ * together, quiet hours hold them, an event the person switched off goes nowhere, and a blocker left unanswered for an
+ * hour is sent once more, to the other place.
  */
 export class NoticeRouter {
   private readonly seen: Set<string>
@@ -107,13 +111,18 @@ export class NoticeRouter {
   }
 
   private route(notice: RoutedNotice) {
+    if (!this.wanted(notice)) return
     const preferences = this.host.preferences()
-    if (!notifies(preferences, notice.kind)) return
     const place = noticePlace({ present: notice.present, origin: notice.origin, reachMeOn: preferences.reachMeOn })
     if (notice.blocker) this.retryLater(notice, place)
     // The app in front, or the conversation the request came from, shows it there.
     if (place.kind !== 'reach') return
     this.toPlace({ notice, on: place.on })
+  }
+
+  private wanted(notice: RoutedNotice) {
+    const event = notice.event ?? noticeEvent(notice.kind)
+    return event === 'device' || notifies(this.host.preferences(), event)
   }
 
   /** Something was dealt with on some device: what is waiting to be sent or tried again about it is over. */
@@ -166,7 +175,9 @@ export class NoticeRouter {
   }
 
   /** Each place gets its notices as one message; a channel that cannot take them now leaves them to the phone. */
-  private send(entries: Outgoing[]) {
+  private send(waited: Outgoing[]) {
+    // One switched off while it waited (merging, quiet hours, a second try) does not go either.
+    const entries = waited.filter(({ notice }) => this.wanted(notice))
     if (!entries.length) return
     this.lastPush = this.now()
     const places = new Map<ReachMeOn, RoutedNotice[]>()

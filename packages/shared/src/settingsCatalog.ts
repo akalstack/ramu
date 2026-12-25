@@ -6,6 +6,7 @@ import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import { SUBAGENT_CHOICES } from '@ramu/shared/subagents'
+import { NOTICE_EVENT_TEXT, NOTICE_EVENTS, NOTICE_SWITCH, type NoticeEvent } from '@ramu/shared/chat/noticeRouting'
 import { SHOW_ACCOUNT_NAMES_HELP } from '@ramu/shared/providers/accountLabel'
 
 /** One choice of a row with a fixed list. `label` is an English copy key, translated where it is drawn. */
@@ -30,6 +31,17 @@ export interface SettingsCatalogEntry {
   options?: readonly SettingsCatalogOption[]
   /** A change reaches only threads that start (or restart) after it; the row shows a short "New threads" tag. */
   newThreads?: true
+}
+
+/** Everyday words for each event a notification is about. */
+const NOTICE_WORDS: Record<NoticeEvent, string> = {
+  approvals: 'approval permission request allow deny',
+  questions: 'question ask input answer goal limit',
+  finished: 'finish finishes done complete thread routine',
+  failures: 'failure fails error stopped',
+  routines: 'routine reminder scheduled wait',
+  reviews: 'asked github gitlab',
+  artifacts: 'artifact page',
 }
 
 const counts = (values: readonly number[]) => values.map((value) => ({ value, label: String(value) }))
@@ -428,24 +440,35 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
 
   {
     section: 'notifications',
+    title: 'Notifications on this computer',
+    words:
+      'notify notification desktop computer banner alert system permission turn on off mute test approvals questions finished failed routines reviews artifacts',
+  },
+  { section: 'notifications', title: 'Notification sound', words: 'notify notification sound silent mute ping noise' },
+  {
+    section: 'notifications',
+    title: 'Bounce the Dock icon when Ramu needs you',
+    words: 'notify notification dock bounce icon attention mac',
+  },
+  {
+    section: 'notifications',
     title: 'Reach me on',
     path: 'notifications.reachMeOn',
     help: 'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',
     words: 'notify notification push phone away channel',
   },
+  ...NOTICE_EVENTS.map((event): SettingsCatalogEntry => ({
+    section: 'notifications',
+    ...NOTICE_EVENT_TEXT[event],
+    path: `notifications.${NOTICE_SWITCH[event]}`,
+    words: `notify notification push alert phone chat app direct message mute ${NOTICE_WORDS[event]}`,
+  })),
   {
     section: 'notifications',
     title: 'Quiet hours',
     path: 'notifications.quietHours.enabled',
     help: 'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.',
     words: 'notify notification quiet hours night sleep do not disturb silence hold start end time range',
-  },
-  {
-    section: 'notifications',
-    title: 'Also notify me when threads finish',
-    path: 'notifications.notifyFinished',
-    help: 'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.',
-    words: 'notify notification finished done complete push alert thread routine',
   },
   {
     section: 'threads',

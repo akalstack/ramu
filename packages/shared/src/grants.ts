@@ -4,10 +4,7 @@ import { ACCESS_LABELS } from './accessLabels'
 import type { SettingsMenuGroup, SettingsMenuId } from './settingsMenu'
 import type { AppPreferences } from './types'
 
-export type GrantPreferences = Pick<
-  AppPreferences,
-  'threadsStartThreads' | 'keepAwake' | 'defaultAccess' | 'notifications'
->
+export type GrantPreferences = Pick<AppPreferences, 'threadsStartThreads' | 'keepAwake' | 'defaultAccess'>
 
 /** What the host said about the grants that are not preferences; null while it has not said, or cannot. */
 export interface GrantInput {
@@ -114,15 +111,14 @@ export function ramuGrants(input: GrantInput): Grant[] {
     section: 'system',
     target: 'Keep working while I’m away',
   })
-  const finished = preferences.notifications.notifyFinished
   grants.push({
     id: 'notifications',
     title: 'Notifications',
-    detail: finished ? 'When a thread finishes, fails or needs you' : 'When a thread fails or needs you',
-    state: finished ? 'on' : 'off',
-    control: { kind: 'setting', path: 'notifications.notifyFinished', on: true, off: false },
+    detail: 'What reaches you on your computer, phone and chat apps',
+    state: 'on',
+    control: { kind: 'open' },
     section: 'notifications',
-    target: 'Also notify me when threads finish',
+    target: 'Reach me on',
   })
   const connectors = input.connectors
   if (connectors && !connectors.length)

@@ -38,6 +38,7 @@ function setup(platform: NodeJS.Platform, saved?: string) {
     saved: () => state.saved,
     save: (outcome) => (state.saved = outcome),
     openExternal: async (url) => void state.opened.push(url),
+    banner: (content) => new Notification(content),
   })
   return { notifications, state }
 }

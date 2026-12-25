@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
+  NOTICE_EVENTS,
+  NOTICE_SWITCH,
+  type NoticeEvent,
   MERGE_MS,
   SECOND_TRY_MS,
   type NotificationPreferences,
@@ -85,7 +88,7 @@ it('holds notices through quiet hours and sends them together when they end', ()
   expect(pushes).toEqual([['a', 'b']])
 })
 
-it('sends a finished thread only with Also notify me when threads finish on, and the rest always', () => {
+it('sends a finished thread only with Finished work on, and the rest by default', () => {
   preferences.notifyFinished = false
   const routes = router()
   routes.notify(notice('a'))
@@ -97,6 +100,44 @@ it('sends a finished thread only with Also notify me when threads finish on, and
   routes.notify(notice('artifact', { kind: 'artifacts' }))
   vi.advanceTimersByTime(MERGE_MS)
   expect(pushes.flat()).toEqual(['b', 'ask', 'reminder', 'review', 'artifact'])
+})
+
+it('stops exactly the event each switch names, and never a device asking to pair', () => {
+  const events: [NoticeEvent | 'device', Partial<RoutedNotice>][] = [
+    ['approvals', { kind: 'input', event: 'approvals' }],
+    ['questions', { kind: 'input', event: 'questions' }],
+    ['finished', { kind: 'done' }],
+    ['failures', { kind: 'failed' }],
+    ['routines', { kind: 'scheduled' }],
+    ['reviews', { kind: 'review' }],
+    ['artifacts', { kind: 'artifacts' }],
+    ['device', { kind: 'input', event: 'device' }],
+  ]
+  for (const off of NOTICE_EVENTS) {
+    pushes = []
+    remembered = []
+    preferences = { ...structuredClone(DEFAULT_NOTIFICATION_PREFERENCES), notifyFinished: true }
+    preferences[NOTICE_SWITCH[off]] = false
+    const routes = router()
+    for (const [name, extra] of events) routes.notify(notice(name, extra))
+    vi.advanceTimersByTime(MERGE_MS)
+    expect(pushes.flat().sort()).toEqual(
+      events
+        .map(([name]) => name)
+        .filter((name) => name !== off)
+        .sort(),
+    )
+  }
+})
+
+it('drops a notice whose event was switched off while it waited for quiet hours or its second try', () => {
+  preferences.quietHours = { enabled: true, start: '09:00', end: '11:00' }
+  const routes = router()
+  routes.notify(notice('ask', { kind: 'input', event: 'questions', blocker: true }))
+  routes.notify(notice('fail', { kind: 'failed' }))
+  preferences.notifyQuestions = false
+  vi.advanceTimersByTime(SECOND_TRY_MS + MERGE_MS)
+  expect(pushes).toEqual([['fail']])
 })
 
 it('tries an unanswered blocker once more on the phone after an hour, when the first was an in-app banner', () => {

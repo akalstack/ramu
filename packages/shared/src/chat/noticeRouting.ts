@@ -48,41 +48,117 @@ export interface QuietHours {
   end: string
 }
 
-export interface NotificationPreferences {
+/**
+ * The kinds of event the person chooses notifications for, in the order both apps list them. An approval and a question
+ * are both an `input` notice, so whoever raises one says which it is.
+ */
+export const NOTICE_EVENTS = [
+  'approvals',
+  'questions',
+  'finished',
+  'failures',
+  'routines',
+  'reviews',
+  'artifacts',
+] as const
+export type NoticeEvent = (typeof NOTICE_EVENTS)[number]
+
+/** The switch of each event for the phone and linked chat apps, under `notifications` in a host's settings. */
+export const NOTICE_SWITCH = {
+  approvals: 'notifyApprovals',
+  questions: 'notifyQuestions',
+  finished: 'notifyFinished',
+  failures: 'notifyFailures',
+  routines: 'notifyRoutines',
+  reviews: 'notifyReviews',
+  artifacts: 'notifyArtifacts',
+} as const satisfies Record<NoticeEvent, string>
+export type NoticeSwitches = Record<(typeof NOTICE_SWITCH)[NoticeEvent], boolean>
+
+/** Each event's name and, where the name is not enough, what it covers. Copy keys, translated where they are drawn. */
+export const NOTICE_EVENT_TEXT: Record<NoticeEvent, { title: string; help?: string }> = {
+  approvals: { title: 'Approvals' },
+  questions: { title: 'Questions', help: 'Also when a goal or a usage limit waits for you to continue.' },
+  finished: {
+    title: 'Finished work',
+    help: 'Threads and routine runs. Off, a finished thread only shows its unread dot.',
+  },
+  failures: { title: 'Failed work' },
+  routines: { title: 'Routines', help: 'Reminders, waits that ended and runs that could not start.' },
+  reviews: { title: 'Review requests' },
+  artifacts: { title: 'Artifacts', help: 'Only from artifacts you allowed to notify you.' },
+}
+
+export interface NotificationPreferences extends NoticeSwitches {
   reachMeOn: ReachMeOn
   quietHours: QuietHours
-  /**
-   * Also notify when a thread or a routine run finishes: a toast, a system notification, a push or a direct message.
-   * Off, a finished thread is only its unread dot and its row's state.
-   */
-  notifyFinished: boolean
 }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   reachMeOn: 'phone',
   quietHours: { enabled: false, start: '22:00', end: '07:00' },
+  notifyApprovals: true,
+  notifyQuestions: true,
   notifyFinished: false,
+  notifyFailures: true,
+  notifyRoutines: true,
+  notifyReviews: true,
+  notifyArtifacts: true,
 }
 
-/** Settings saved before **Also notify me when threads finish**: the kinds turned off, and Quiet until needed. */
+/** Settings saved before the switches: the kinds turned off, and Quiet until needed. */
 interface LegacyNotificationPreferences {
   muted?: unknown
   quietUntilNeeded?: { onlyUrgent?: unknown } | null
 }
 
-/**
- * Whether finished threads notify, from settings of any age. Settings saved before the switch carry the person's
- * choice as a muted `done` kind (or Quiet until needed holding it back); settings with neither had it on.
- */
-export function notifyFinished(saved: Partial<NotificationPreferences> & LegacyNotificationPreferences): boolean {
-  if (typeof saved.notifyFinished === 'boolean') return saved.notifyFinished
-  const muted = Array.isArray(saved.muted) ? saved.muted : []
-  return !muted.includes('done') && saved.quietUntilNeeded?.onlyUrgent !== true
+const KIND_OF_EVENT: Record<NoticeEvent, NoticeKind> = {
+  approvals: 'input',
+  questions: 'input',
+  finished: 'done',
+  failures: 'failed',
+  routines: 'scheduled',
+  reviews: 'review',
+  artifacts: 'artifacts',
 }
 
-/** Whether a notice of this kind is sent at all: a finish only when the person asked for it, everything else always. */
-export const notifies = (preferences: Pick<NotificationPreferences, 'notifyFinished'>, kind: NoticeKind) =>
-  kind !== 'done' || preferences.notifyFinished
+/**
+ * The event of a notice whose sender names none. Something needing the person that is neither an approval nor a question
+ * (a goal's turn limit, a usage limit that reset) counts as a question.
+ */
+export const noticeEvent = (kind: NoticeKind): NoticeEvent =>
+  NOTICE_EVENTS.find((event) => event !== 'approvals' && KIND_OF_EVENT[event] === kind)!
+
+/**
+ * The switches in settings of any age. A saved switch counts as it is. Settings from before `notifyFinished` carry the
+ * person's choices as muted kinds (or Quiet until needed holding finished threads back) and had finished threads on;
+ * settings with only `notifyFinished` sent everything else.
+ */
+export function noticeSwitches(
+  saved: Partial<NotificationPreferences> & LegacyNotificationPreferences = {},
+): NoticeSwitches {
+  const muted: unknown[] = Array.isArray(saved.muted) ? saved.muted : []
+  const on = (event: NoticeEvent) => {
+    const chosen = saved[NOTICE_SWITCH[event]]
+    if (typeof chosen === 'boolean') return chosen
+    if (muted.includes(KIND_OF_EVENT[event])) return false
+    return event !== 'finished' || saved.quietUntilNeeded?.onlyUrgent !== true
+  }
+  return Object.fromEntries(NOTICE_EVENTS.map((event) => [NOTICE_SWITCH[event], on(event)])) as NoticeSwitches
+}
+
+/** Whether the phone or linked chat app hears of this event. */
+export const notifies = (switches: NoticeSwitches, event: NoticeEvent) => switches[NOTICE_SWITCH[event]]
+
+/**
+ * What a thread that stops for the person after this event is waiting for, or null when the event asks nothing. The
+ * `needs-input` state that follows does not say it itself.
+ */
+export function requestedBy(event: { kind: string; waiting?: boolean }): 'approvals' | 'questions' | null {
+  if (event.kind === 'permission-request') return 'approvals'
+  if (event.kind === 'question' || event.kind === 'elicitation') return 'questions'
+  return event.kind === 'question-state' && event.waiting ? 'questions' : null
+}
 
 /** Notices this close to the last one sent arrive together as one. */
 export const MERGE_MS = 2 * 60_000

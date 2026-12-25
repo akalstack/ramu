@@ -29,7 +29,7 @@ import { PERSON_ONLY, type SettingSchema } from '@ramu/shared/settingsCompatibil
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   REACH_ME_ON,
-  notifyFinished,
+  noticeSwitches,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
 
@@ -234,7 +234,7 @@ export const appPreferences = z.object({
         value && typeof value === 'object' && !Array.isArray(value)
           ? {
               ...value,
-              notifyFinished: notifyFinished(value),
+              ...noticeSwitches(value),
             }
           : value,
       // Keys an earlier release saved (muted kinds, the second try, Quiet until needed) are read above and then dropped.
@@ -252,7 +252,13 @@ export const appPreferences = z.object({
             end: clockTime.default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours.end),
           })
           .default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours),
+        notifyApprovals: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyApprovals),
+        notifyQuestions: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyQuestions),
         notifyFinished: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyFinished),
+        notifyFailures: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyFailures),
+        notifyRoutines: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyRoutines),
+        notifyReviews: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyReviews),
+        notifyArtifacts: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyArtifacts),
       }),
     )
     .default(DEFAULT_NOTIFICATION_PREFERENCES),
