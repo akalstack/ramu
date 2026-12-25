@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { runSteps, shortOutput, slots } from './run-steps.mjs'
 
 const node = (code) => ['node', '-e', code]
@@ -61,7 +62,17 @@ test('a step past its time is stopped with what it started, and says so', async 
     { ...quiet, timeoutMs: 700 },
   )
   assert.equal(result.outcome, 'TIMEOUT')
-  assert.throws(() => process.kill(Number(result.output), 0))
+  // A stopped process is listed until the system collects it, which on Linux can be a moment after the step ended.
+  const gone = () => {
+    try {
+      process.kill(Number(result.output), 0)
+      return false
+    } catch {
+      return true
+    }
+  }
+  for (const end = Date.now() + 5_000; !gone() && Date.now() < end;) await sleep(20)
+  assert.ok(gone())
 })
 
 test('a command that cannot start fails its step', async () => {
