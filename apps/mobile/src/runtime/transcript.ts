@@ -2,7 +2,7 @@ import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
 import { messageIds, newMessageId } from '@ramu/shared/chat/messageIds'
 import { emptyToolInput, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
 import { retriedFailures } from '@ramu/shared/chat/toolRetries'
-import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
+import { toolAsk, toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import type { AgentContent, AgentEvent, QueuedMessage } from '@ramu/shared/types'
@@ -479,6 +479,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         detail: result?.summary && stripToolErrorTag(result.summary),
         ...(tool.cleared !== undefined ? { cleared: tool.cleared } : {}),
         input: emptyToolInput(tool.input) ? undefined : toolInputText(tool.input, kind === 'execute'),
+        ask: emptyToolInput(tool.input) ? undefined : toolAsk(tool.input, kind === 'execute'),
         output: toolOutput(result?.content ?? tool.content, result?.summary && stripToolErrorTag(result.summary)),
         ...toolImages(result?.content ?? tool.content, file),
         ...(matched ? { approval: toToolApproval(matched) } : {}),

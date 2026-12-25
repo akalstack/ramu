@@ -52,7 +52,7 @@ const panel = (command = terminal(), props = {}) =>
   renderToStaticMarkup(
     createElement(CommandPanel, {
       command: backgroundCommands([command], [])[0]!,
-      input: 'pnpm dev\n\nFolder: /app',
+      input: { command: 'pnpm dev', fields: [{ name: 'Folder', value: '/app' }] },
       stale: false,
       error: null,
       onStop: vi.fn(),
@@ -136,7 +136,11 @@ it('shows a server and its command as one row, servers first, with Open, Output 
 
 it('opens either kind with its input, output, state and Stop', () => {
   const html = panel()
-  expect(html).toContain('Folder: /app')
+  expect(html).toContain('>Folder</dt>')
+  expect(html).toContain('/app')
+  // Named for a screen reader; no headings on screen.
+  expect(html).toContain('aria-label="Input"')
+  expect(html).not.toContain('>Input<')
   expect(html).toContain('terminal output t1 live')
   expect(html).toContain('Keeps running')
   expect(html).toContain('aria-label="Stop pnpm dev"')

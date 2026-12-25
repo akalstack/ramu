@@ -30,7 +30,7 @@ vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => undefined }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null, AgentRead: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
-vi.mock('../src/views/agent/components/ShadowPre', () => ({ ShadowPre: () => null }))
+vi.mock('../src/chat/ToolText', () => ({ ToolAsked: () => null, ToolPrinted: () => null, ToolSays: () => null }))
 vi.mock('../src/views/agent/hooks/useScrollFade', () => ({ useScrollFade: () => ({ current: null }) }))
 
 const { ToolGroup } = await import('../src/views/agent/components/ToolGroup')

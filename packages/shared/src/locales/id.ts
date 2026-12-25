@@ -10691,6 +10691,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Reason: 'Alasan',
   Pattern: 'Pola',
   'Copy input': 'Salin masukan',
+  'Copy output': 'Salin keluaran',
   Fields: 'Isian',
   'Web page': 'Halaman web',
   'Environment variable': 'Variabel lingkungan',

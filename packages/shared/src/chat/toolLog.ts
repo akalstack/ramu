@@ -83,6 +83,84 @@ export function toolInputText(input: string | undefined, shell: boolean): string
   return JSON.stringify(parsed, null, 2)
 }
 
+/** What a call was given, in the parts it is drawn in: a command, its options or an object's fields, or plain text. */
+export interface ToolAsk {
+  command?: string
+  fields: { name: string; value: string }[]
+  text?: string
+}
+
+/** A field's name as words: "file_path" and "filePath" both read "File path". */
+const fieldName = (name: string) => {
+  const words = name
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .toLowerCase()
+  return words ? words[0]!.toUpperCase() + words.slice(1) : name
+}
+
+/** More fields than this read better as the object they came in. */
+const MAX_FIELDS = 20
+
+export function toolAsk(input: string | undefined, shell: boolean): ToolAsk | undefined {
+  if (!input?.trim()) return undefined
+  const plain: ToolAsk = shell ? { command: input, fields: [] } : { fields: [], text: input }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(input)
+  } catch {
+    return plain
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return plain
+  const { command, description: _title, ...rest } = parsed as Record<string, unknown>
+  const ran = shell && typeof command === 'string' && command ? command : undefined
+  // A command's description is the row's title.
+  const entries = Object.entries(ran ? rest : (parsed as Record<string, unknown>)).filter(
+    ([, value]) => value !== undefined && value !== null && value !== '',
+  )
+  if (entries.length > MAX_FIELDS) return { command: ran, fields: [], text: toolInputText(input, false) }
+  return {
+    ...(ran ? { command: ran } : {}),
+    fields: entries.map(([name, value]) => ({
+      name: fieldName(name),
+      value: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+    })),
+  }
+}
+
+/** A longer output is never searched for a diff: it is drawn plain. */
+const MAX_DIFF_CHARACTERS = 60_000
+
+/**
+ * The lines a printed diff added and removed, by line number from 0; empty when there is no diff in the text. Only the
+ * lines a hunk's own header counts are named, so a list that starts with dashes beside a diff stays plain.
+ */
+export function diffLines(text: string): Map<number, 'add' | 'del'> {
+  const found = new Map<number, 'add' | 'del'>()
+  if (text.length > MAX_DIFF_CHARACTERS || !text.includes('@@ -')) return found
+  let before = 0
+  let after = 0
+  text.split('\n').forEach((line, index) => {
+    if (before <= 0 && after <= 0) {
+      const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line)
+      if (!hunk) return
+      before = Number(hunk[1] ?? 1)
+      after = Number(hunk[2] ?? 1)
+    } else if (line.startsWith('+')) {
+      after--
+      found.set(index, 'add')
+    } else if (line.startsWith('-')) {
+      before--
+      found.set(index, 'del')
+    } else if (!line.startsWith('\\')) {
+      before--
+      after--
+    }
+  })
+  return found
+}
+
 const splitLines = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n')
 
 export const lineCount = (text: string): number => (text ? splitLines(text).length : 0)

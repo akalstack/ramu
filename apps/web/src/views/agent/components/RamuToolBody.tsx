@@ -1,13 +1,12 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { describeRamuTool, normalizeToolUse } from '@ramu/shared/chat/ramuTools'
 import { emptyToolInput, knownToolFailure, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
-import { toolInputText } from '@ramu/shared/chat/toolLog'
-import { ShadowPre } from './ShadowPre'
+import { toolAsk } from '@ramu/shared/chat/toolLog'
+import { ToolAsked, ToolPrinted, ToolSays } from '../../../chat/ToolText'
 import { ClampedText } from '@/components/clamped-text'
-import { TOOL_SECTION_LABEL_CLASS } from '../styles'
 import { type ToolResult, type ToolUse } from '../types'
 
-/** A Ramu tool opens with the same Input and Output sections as every other tool, with any summary facts above them. */
+/** A Ramu tool opens as every other tool does, what it was given and what came back, with any summary facts above. */
 export function RamuToolBody({
   row,
   tool,
@@ -27,8 +26,7 @@ export function RamuToolBody({
     ? (knownToolFailure(result?.summary, translate) ?? stripToolErrorTag(result?.summary ?? ''))
     : result?.summary?.trim()
   const shell = row.icon === 'terminal'
-  const rawInput = (toolInputText(normalized.input, shell) ?? normalized.input)?.trim()
-  const inputText = emptyToolInput(rawInput) ? undefined : rawInput
+  const ask = emptyToolInput(normalized.input) ? undefined : toolAsk(normalized.input, shell)
   return (
     <div className="tool-ramu">
       {row.facts.length > 0 && (
@@ -44,27 +42,13 @@ export function RamuToolBody({
           ))}
         </dl>
       )}
-      {inputText && (
-        <div
-          className={
-            row.facts.length > 0
-              ? 'tool-input border-t border-border p-[10px_12px] space-y-1.5'
-              : 'tool-input p-[10px_12px] space-y-1.5'
-          }
-        >
-          <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-          <pre className="m-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
-            {inputText}
-          </pre>
-        </div>
-      )}
-      <div className={row.facts.length > 0 || inputText ? 'border-t border-border pt-2.5' : 'pt-2'}>
-        <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3 ${failed ? 'text-bad' : ''}`}>
-          {translate('Output')}
-        </span>
-        <ShadowPre>
-          {result ? output || translate('No output') : running ? translate('Running…') : translate('No output')}
-        </ShadowPre>
+      <div className={`flex flex-col gap-1.5 p-2.5 ${row.facts.length > 0 ? 'border-t border-border' : ''}`}>
+        {ask && <ToolAsked ask={ask} />}
+        {output ? (
+          <ToolPrinted text={output} className={failed ? 'text-bad' : undefined} />
+        ) : (
+          <ToolSays>{translate(!result && running ? 'Running…' : 'No output')}</ToolSays>
+        )}
       </div>
     </div>
   )

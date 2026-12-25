@@ -11,7 +11,7 @@ vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => undefined }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null, AgentRead: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
-vi.mock('../src/views/agent/components/ShadowPre', () => ({ ShadowPre: () => null }))
+vi.mock('../src/chat/ToolText', () => ({ ToolAsked: () => null, ToolPrinted: () => null, ToolSays: () => null }))
 // What the headline is asked to animate, which the real component turns into a pulse.
 vi.mock('../src/chat/ActivityText', () => ({
   ActivityText: (props: { active: boolean; immediate?: boolean; className?: string; children: ReactNode }) =>

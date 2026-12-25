@@ -1,6 +1,6 @@
 import { memo, useContext, type ComponentProps, type Ref } from 'react'
 import { cn } from 'cn'
-import { toolInputText } from '@ramu/shared/chat/toolLog'
+import { toolAsk } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
 import { CommandNote } from '../../../chat/CommandNote'
@@ -28,7 +28,7 @@ import { useHostTask } from '../../../workspace/workspace'
 import { type ToolResult, type ToolUse } from '../types'
 import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
-import { ShadowPre } from './ShadowPre'
+import { ToolAsked, ToolPrinted, ToolSays } from '../../../chat/ToolText'
 import { ToolIcon } from './ToolIcon'
 import { ThinkingRow } from './ThinkingRow'
 import { isMovableCall, mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
@@ -42,7 +42,6 @@ import {
   TOOL_DISCLOSURE_PANEL_CLASS,
   TOOL_FAILED_ICON_CLASS,
   TOOL_ICON_CLASS,
-  TOOL_SECTION_LABEL_CLASS,
   TOOL_SUMMARY_CLASS,
   WORK_ROW_TAG_CLASS,
 } from '../styles'
@@ -527,14 +526,10 @@ function ToolCallDetail({
   const builtDiffs = file && !shownHasDiff(r?.content ?? t.content) ? fileToolDiffs(t, r) : []
   const readView =
     file?.verb === 'Read' && !builtDiffs.length && !details?.length && !images.length ? fileToolRead(t, r) : null
+  const ask = imageTitle || builtDiffs.length || readView ? undefined : toolAsk(inputText, bash)
+  const showsOutput = !readView && (!!details?.length || !images.length)
   const hasToolBody =
-    !!row ||
-    builtDiffs.length > 0 ||
-    !!readView ||
-    (!!inputText && !imageTitle && !builtDiffs.length && !readView) ||
-    (!readView && (!!details?.length || !images.length)) ||
-    !!t.locations?.length ||
-    images.length > 0
+    !!row || builtDiffs.length > 0 || !!readView || !!ask || showsOutput || !!t.locations?.length || images.length > 0
   return (
     <div className={TOOL_CARD_CLASS}>
       {approval && (
@@ -544,6 +539,7 @@ function ToolCallDetail({
             outcome={approval.outcome}
             pattern={approval.pattern}
             embedded
+            shownTarget={ask?.command}
             onForget={onForgetApproval ? (scope) => onForgetApproval(approval.event.requestId, scope) : undefined}
           />
         </div>
@@ -573,31 +569,17 @@ function ToolCallDetail({
               />
             </div>
           )}
-          {inputText && !imageTitle && !builtDiffs.length && !readView && (
-            <div className="tool-input p-[10px_12px] space-y-1.5">
-              <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-              <pre className="m-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
-                {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
-              </pre>
-            </div>
-          )}
-          {!readView && (details?.length || !images.length) && (
-            // What was asked and what came back are two parts: a rule and a heading of its own keep a
-            // long command from running straight into its output.
-            <div className={inputText && !imageTitle && !builtDiffs.length ? 'border-t border-border pt-2.5' : 'pt-2'}>
-              <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3`}>{translate('Output')}</span>
-              {details?.length ? (
-                <div className="tool-rich-content p-[6px_12px_8px]">
+          {(ask || showsOutput) && (
+            <div className="flex flex-col gap-1.5 p-2.5">
+              {ask && <ToolAsked ask={ask} />}
+              {!showsOutput ? null : details?.length ? (
+                <div className="tool-rich-content">
                   <AgentContentView content={details} taskId={taskId} plainText={bash} />
                 </div>
+              ) : r?.summary ? (
+                <ToolPrinted text={r.summary} />
               ) : (
-                <ShadowPre>
-                  {r
-                    ? r.summary || translate('No output')
-                    : toolRunning
-                      ? translate('Running…')
-                      : translate('No output')}
-                </ShadowPre>
+                <ToolSays>{translate(!r && toolRunning ? 'Running…' : 'No output')}</ToolSays>
               )}
             </div>
           )}

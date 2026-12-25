@@ -2370,7 +2370,7 @@ function ToolRow({
           ) : null}
           {!diffs.length || failed ? (
             <ToolLogPreview
-              input={item.input}
+              ask={item.ask}
               output={output}
               summary={item.detail}
               failed={failed}

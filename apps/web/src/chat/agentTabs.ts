@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import { effectiveStatus } from '@ramu/shared/chat/agentTasks'
 import { backgroundCommands, commandStatus, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
-import { toolInputText } from '@ramu/shared/chat/toolLog'
+import { toolAsk, type ToolAsk } from '@ramu/shared/chat/toolLog'
 import { helperGlyph } from '@ramu/shared/chat/helperPresentation'
 import type { StatusKind } from '@ramu/shared/tokens'
 import type { AgentEvent, AgentProvider, AgentTask, ViewDescriptor } from '@ramu/shared/types'
@@ -269,11 +269,12 @@ export function openCommandTab(
 }
 
 /** What a command was given: the command itself and where it runs, or the call that started it. */
-export function commandInput(command: BackgroundCommand, events: AgentEvent[]): string {
-  if (command.kind === 'terminal') return `${command.name}\n\n${t('Folder')}: ${command.terminal.cwd}`
+export function commandInput(command: BackgroundCommand, events: AgentEvent[]): ToolAsk {
+  if (command.kind === 'terminal')
+    return { command: command.name, fields: [{ name: t('Folder'), value: command.terminal.cwd }] }
   const { toolUseId } = command.task
   const call = toolUseId
     ? events.find((event) => event.kind === 'tool-use' && event.toolUseId === toolUseId)
     : undefined
-  return (call?.kind === 'tool-use' && toolInputText(call.input, true)) || command.name
+  return (call?.kind === 'tool-use' && toolAsk(call.input, true)) || { command: command.name, fields: [] }
 }

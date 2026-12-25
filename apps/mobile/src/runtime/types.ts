@@ -1,3 +1,4 @@
+import type { ToolAsk } from '@ramu/shared/chat/toolLog'
 import type { EarlierWork as EarlierWorkMarker } from '@ramu/shared/chat/earlierWork'
 import type { AgentProvider, AgentQuestion, ChatGoal, Project, QueuedMessage, Task, Routine } from '@ramu/shared/types'
 
@@ -91,6 +92,8 @@ export interface TranscriptTool {
   cleared?: number
   /** What the call was given, as text to read. */
   input?: string
+  /** The same in the parts a preview draws: the command, its options or an object's fields. */
+  ask?: ToolAsk
   /**
    * What the call returned; the parts of it left on the host are read when its log is opened. Absent from a row an
    * older version of the app saved, which has only `detail`.
