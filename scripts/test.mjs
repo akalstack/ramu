@@ -1,12 +1,13 @@
 // Runs tests. `pnpm test` runs every package's; name files or folders to run those alone (`pnpm test
 // apps/web/test/endFollow.test.ts`). Test files that passed before, with every file they read unchanged, are left out
-// and said so; `--no-cache` runs them all, and CI always does. `-t "words"` picks tests by name.
+// and said so; `--no-cache` runs them all, and CI always does. `-t "words"` picks tests by name;
+// `--shard 2/3` runs the second of three parts that take about as long as each other.
 import { existsSync, rmSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { report, runCommand, runSteps, slots } from './checks/run-steps.mjs'
 import { knownPasses, readResults, recordFolder, saveResults, testKey } from './checks/test-cache.mjs'
-import { RESULTS_STEP, ROOT, SUITES, isScriptTest, projectFiles, suiteOf } from './checks/workspace.mjs'
+import { RESULTS_STEP, ROOT, SUITES, isScriptTest, projectFiles, shardOf, suiteOf } from './checks/workspace.mjs'
 import { testWorkers } from './test-workers.mjs'
 
 const { values, positionals } = parseArgs({
@@ -16,6 +17,7 @@ const { values, positionals } = parseArgs({
     'no-cache': { type: 'boolean', default: false },
     compact: { type: 'boolean', default: false },
     'no-results': { type: 'boolean', default: false },
+    shard: { type: 'string' },
     testNamePattern: { type: 'string', short: 't' },
   },
 })
@@ -36,11 +38,18 @@ for (const path of asked)
     )
     process.exit(2)
   }
-const wanted = asked.length
+const shard =
+  values.shard === undefined ? undefined : /^([1-9]\d*)\/([1-9]\d*)$/.exec(values.shard)?.slice(1).map(Number)
+if (values.shard !== undefined && !(shard && shard[0] <= shard[1])) {
+  console.error('--shard takes a part and how many there are, such as 2/3.')
+  process.exit(2)
+}
+const all = asked.length
   ? files.filter((file) =>
       asked.some((path) => file === path || path === '' || file.startsWith(`${path.replace(/\/$/, '')}/`)),
     )
   : files.filter((file) => !isScriptTest(file))
+const wanted = shard ? shardOf(all, ...shard) : all
 if (!wanted.length) {
   console.error('No test files there.')
   process.exit(2)

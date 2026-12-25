@@ -52,17 +52,21 @@ function compileLikeMetro(file, events, extra = {}) {
   })
 }
 
-function compilerBailouts(file) {
+/** What the compiler made of a phone source file, and why it left parts of it alone. */
+function compiled(file) {
   const events = []
-  compileLikeMetro(file, events)
+  const { code } = compileLikeMetro(file, events, { code: true })
   const reasons = events
     .filter((event) => event.kind === 'CompileError' || event.kind === 'CompileSkip')
     .map((event) => {
       const options = event.detail?.options ?? event.detail
       return `${options?.category ?? event.kind}: ${options?.reason ?? event.reason ?? ''}`.trim()
     })
-  return [...new Set(reasons)].sort()
+  return { file, code, bailouts: [...new Set(reasons)].sort() }
 }
+// Compiling the whole app takes most of a minute, so the tests about every file share one pass.
+let pass
+const everyFile = () => (pass ??= sourceFiles.map(compiled))
 
 test('the phone app turns the React Compiler on for Metro', () => {
   const app = JSON.parse(readFileSync(join(mobileRoot, 'app.json'), 'utf8'))
@@ -81,18 +85,16 @@ test('the compiler rewrites a component and the runtime it needs resolves', () =
 // A hook the compiler cannot recognise by name (`use`, or a method not called useX) is memoized like a pure call, so
 // it runs on the first render only and the next render has fewer hooks: "Cannot read property 'next' of undefined".
 test('the compiler never memoizes a hook call it did not recognise as a hook', () => {
-  const memoized = []
-  for (const file of sourceFiles) {
-    const { code } = compileLikeMetro(file, [], { code: true })
-    if (/=\s*[\w$.]+\.use\(/.test(code)) memoized.push(file)
-  }
-  assert.deepEqual(memoized, [])
+  const memoized = everyFile().filter(({ code }) => /=\s*[\w$.]+\.use\(/.test(code))
+  assert.deepEqual(
+    memoized.map(({ file }) => file),
+    [],
+  )
 })
 
 test('no phone source file is newly skipped by the compiler', () => {
   const current = {}
-  for (const file of sourceFiles) {
-    const bailouts = compilerBailouts(file)
+  for (const { file, bailouts } of everyFile()) {
     if (bailouts.length) current[file] = bailouts
   }
   if (process.env.RAMU_COMPILER_UPDATE) {
