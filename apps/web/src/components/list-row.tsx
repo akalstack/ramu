@@ -2,7 +2,6 @@ import type { ComponentProps, ReactNode } from 'react'
 import { cn } from 'cn'
 import { RowButton } from './row-button'
 import { CountBadge } from './count-badge'
-import { SelectionGlide } from './selection-glide'
 import { OfflineMark } from './offline-mark'
 import { pickThen, useChosen } from '../lib/selection'
 
@@ -172,7 +171,7 @@ export function Row({
           ? 'h-7 min-h-7'
           : 'h-(--row-content) min-h-(--row-content)',
     'text-[length:var(--font-control)]',
-    choice ? 'relative isolate overflow-visible' : selected && 'bg-(--selected)',
+    selected && (choice?.className ?? 'bg-(--selected) hover:bg-(--selected)'),
     className,
   )
   if (!onClick)
@@ -190,12 +189,10 @@ export function Row({
       className={cn(
         shape,
         'whitespace-nowrap',
-        choice && selected && 'hover:bg-transparent',
         // The row stays lit while the pointer is on its button.
         has(action) && !selected && 'group-hover/list-row:bg-hover',
       )}
     >
-      {choice && selected && <SelectionGlide group={choice.group} className={choice.className ?? 'bg-(--selected)'} />}
       {body}
     </RowButton>
   )

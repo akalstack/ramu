@@ -3,7 +3,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react'
 /**
  * What the person just picked in a group (the sidebar, a tab strip), marked before what it opens is drawn. Opening a
  * thread or a large file can hold the main thread for several frames; the row or tab answers the click in the next one,
- * its highlight already moving, and the content follows.
+ * already filled, and the content follows.
  */
 type Pick = { key: string; opened: boolean; frame: number; timer?: ReturnType<typeof setTimeout> }
 const picks = new Map<string, Pick>()

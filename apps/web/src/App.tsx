@@ -809,7 +809,7 @@ function Shell() {
   const rightShown = paneShown && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
   const toolButtons = (
     <nav
-      className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-foreground [&_button[aria-pressed=true]]:bg-(--selected) [&_.icon]:[transition:background-color_140ms_ease,_color_140ms_ease] [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
+      className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-foreground [&_button[aria-pressed=true]]:bg-(--selected) [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
       aria-label={t('Workspace controls')}
       onKeyDown={(event) => {
         const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0

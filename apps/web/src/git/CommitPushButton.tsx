@@ -85,7 +85,7 @@ export function CommitPushButton({ taskId, summary = false }: { taskId: string; 
     // One control in two parts: pointing at either lights the whole of it, with a line between, so the arrow reads
     // as belonging to the button rather than as a stray icon beside it.
     <span
-      className="commit-push-group group/split inline-flex items-stretch rounded-(--radius-s) transition-colors hover:bg-fill-hover focus-within:bg-fill-hover has-[[aria-expanded=true]]:bg-fill-hover"
+      className="commit-push-group group/split inline-flex items-stretch rounded-(--radius-s) hover:bg-fill-hover focus-within:bg-fill-hover has-[[aria-expanded=true]]:bg-fill-hover"
       data-git-action="commit-push"
     >
       <Button
@@ -107,7 +107,7 @@ export function CommitPushButton({ taskId, summary = false }: { taskId: string; 
         <>
           <span
             aria-hidden
-            className="my-1.5 w-px flex-none bg-transparent transition-colors group-hover/split:bg-(--line-2) group-focus-within/split:bg-(--line-2)"
+            className="my-1.5 w-px flex-none bg-transparent group-hover/split:bg-(--line-2) group-focus-within/split:bg-(--line-2)"
           />
           <Menu
             disabled={busy}

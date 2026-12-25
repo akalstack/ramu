@@ -76,10 +76,9 @@ it('counts what waits on the person on its rows, and marks the place on screen',
 it('stays as it is in Customize: the same rows and threads, with Customize selected', () => {
   const html = render('customize')
   expect(html).toMatch(/aria-current="true"[^>]*data-place="customize"|data-place="customize"[^>]*aria-current="true"/)
-  // The highlight is an element of its own, so it can glide; only the chosen row has it.
-  const fill = /<span[^>]*data-selection-glide[^>]*><\/span>/g
-  expect(html.match(fill)).toHaveLength(1)
-  const unmarked = (markup: string) => markup.replace(fill, '').replace(/ (class|aria-current)="[^"]*"/g, '')
+  // Only the chosen row is filled.
+  expect(html.match(/(?<![\w:-])bg-\(--row-selected\)/g)).toHaveLength(1)
+  const unmarked = (markup: string) => markup.replace(/ (class|aria-current)="[^"]*"/g, '')
   expect(unmarked(html)).toBe(unmarked(render('threads')))
 })
 
