@@ -2,12 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Textarea } from '@/components/desktop-input'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from 'cn'
+import { DropOverlay } from '@/components/drop-overlay'
 import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote, roomAction } from '@ramu/shared/chat/threadStatus'
 import { limitMoves } from '@ramu/shared/chat/startLimit'
 import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import { ownPeak } from '@ramu/shared/providers/routing'
-import type { AgentSettings, MessageOrigin, ParkedThread, Task } from '@ramu/shared/types'
+import type { AgentSettings, Attachment, FileContext, MessageOrigin, ParkedThread, Task } from '@ramu/shared/types'
 import { messageSender } from '@ramu/shared/chat/messageSender'
 import { Button } from '@/components/desktop-button'
 import { InlineAction } from '@/components/inline-action'
@@ -15,7 +16,12 @@ import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { Composer } from '../composer/Composer'
-import { useHost } from '../workspace/HostProvider'
+import { Attachments } from '../composer/Attachments'
+import { parkedDraftKey } from '../composer/parkedDraft'
+import { isAttachmentList } from '../composer/pendingAttachments'
+import { useChatDrop } from '../composer/useChatDrop'
+import { useJsonDraft } from '../composer/useJsonDraft'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 import { useAppSettings } from '../settings/AppSettings'
@@ -61,9 +67,29 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
   useLanguage()
   const { invoke, id: host } = useHost()
   const client = useQueryClient()
-  const [draft, setDraft] = useState('')
+  // What is not sent yet survives switching threads and restarting, as in a running thread.
+  const [draft, setDraft] = useJsonDraft(
+    parkedDraftKey.text(task.id),
+    host,
+    '',
+    (value): value is string => typeof value === 'string',
+    (value) => !value.trim(),
+  )
+  const [files, setFiles] = useJsonDraft<Attachment[]>(
+    parkedDraftKey.files(task.id),
+    host,
+    [],
+    isAttachmentList,
+    (value) => value.length === 0,
+  )
+  const drop = useChatDrop()
+  const { name: hostName } = useHostConnection()
+  const attachBlocked = parked.takesFiles
+    ? undefined
+    : t('Update Ramu on {0} to attach files to a waiting thread.', { '0': hostName })
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ text: string; files: Attachment[] } | null>(null)
+  const startEditing = () => setEditing({ text: parked.prompt, files: parked.attachments ?? [] })
   const act = async (label: string, call: () => Promise<unknown>) => {
     setBusy(true)
     try {
@@ -76,15 +102,34 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       setBusy(false)
     }
   }
-  const send = async () => {
+  const send = async (context: FileContext[]) => {
     const text = draft.trim()
-    if (!text) return
-    if (await act(t('Queue message'), () => invoke('threads.queueParked', task.id, text))) setDraft('')
+    const sent = files
+    if (!text && !sent.length && !context.length) return
+    const queued = await act(t('Queue message'), async () => {
+      // An older host takes words alone, and would refuse the rest without saying why.
+      if (attachBlocked && (sent.length || context.length)) throw new Error(attachBlocked)
+      return attachBlocked
+        ? invoke('threads.queueParked', task.id, text)
+        : invoke(
+            'threads.queueParked',
+            task.id,
+            text,
+            sent.map((file) => file.id),
+            context,
+          )
+    })
+    if (!queued) return
+    setDraft('')
+    setFiles((current) => current.filter((file) => !sent.some((entry) => entry.id === file.id)))
   }
-  const save = (text: string) =>
-    void act(t('Edit message'), () => invoke('threads.editParked', task.id, { prompt: text.trim() })).then(
-      (saved) => saved && setEditing(null),
-    )
+  const save = ({ text, files }: { text: string; files: Attachment[] }) =>
+    void act(t('Edit message'), () =>
+      invoke('threads.editParked', task.id, {
+        prompt: text.trim(),
+        ...(parked.takesFiles ? { attachments: files.map((file) => file.id) } : {}),
+      }),
+    ).then((saved) => saved && setEditing(null))
   // The picker shows the choice at once and stays usable while the host saves it; a refusal reads the start again.
   const changeSettings = async (settings: AgentSettings) => {
     const queryKey = ipcQueryKeyOn(host, 'threads.parked', task.id)
@@ -102,7 +147,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
     editing === null ? undefined : (
       <MessageEditor
         value={editing}
-        original={parked.prompt}
+        original={{ text: parked.prompt, files: parked.attachments ?? [] }}
         busy={busy}
         onChange={setEditing}
         onCancel={() => setEditing(null)}
@@ -110,7 +155,8 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       />
     )
   return (
-    <div className="parked-thread relative flex min-h-0 flex-1 flex-col" data-parked="">
+    <div className="parked-thread relative flex min-h-0 flex-1 flex-col" data-parked="" {...drop.area}>
+      {drop.dropping && <DropOverlay label={t('Drop to add to the message')} />}
       {/* The transcript's own edges and spacing, so nothing moves once the agent starts. */}
       <div className={`min-h-0 flex-1 overflow-auto ${TRANSCRIPT_VIEWPORT_CLASS}`}>
         <div
@@ -118,22 +164,19 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
         >
           <ParkedMessage
             text={parked.prompt}
+            attachments={parked.attachments}
             from={parked.from}
             at={task.createdAt}
             taskId={task.id}
             editor={editor}
-            onEdit={busy ? undefined : () => setEditing(parked.prompt)}
+            onEdit={busy ? undefined : startEditing}
             status={
               <SendsWhenStarted
                 task={task}
                 parked={parked}
                 own={messageSender(parked.from).kind === 'person'}
                 busy={busy}
-                onEdit={
-                  editing === null && messageSender(parked.from).kind !== 'person'
-                    ? () => setEditing(parked.prompt)
-                    : undefined
-                }
+                onEdit={editing === null && messageSender(parked.from).kind !== 'person' ? startEditing : undefined}
               />
             }
           />
@@ -143,6 +186,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
               <div key={`${message.at}-${index}`} className="empty:hidden" data-parked-message="">
                 <ParkedMessage
                   text={message.text}
+                  attachments={message.attachments}
                   from={from}
                   at={message.at}
                   taskId={task.id}
@@ -169,6 +213,10 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
               value={draft}
               onChange={setDraft}
               onSubmit={send}
+              attachments={files}
+              onAttachmentsChange={setFiles}
+              attachmentsDraft={{ key: parkedDraftKey.files(task.id), host }}
+              attachBlocked={attachBlocked}
               disabled={busy}
               goals={false}
               placeholder={t('Message this thread. It reads it after the first message when it starts.')}
@@ -193,6 +241,7 @@ const fromThread = (title: string, detail: string): MessageOrigin => ({ kind: 't
  */
 function ParkedMessage({
   text,
+  attachments,
   from,
   at,
   taskId,
@@ -201,6 +250,7 @@ function ParkedMessage({
   status,
 }: {
   text: string
+  attachments?: Attachment[]
   from?: MessageOrigin
   at: number
   taskId: string
@@ -209,6 +259,15 @@ function ParkedMessage({
   status: ReactNode
 }) {
   const sender = messageSender(from)
+  // An incoming message's row has no place for files of its own, so they sit with its status.
+  const incomingStatus = attachments?.length ? (
+    <>
+      <Attachments files={attachments} />
+      {status}
+    </>
+  ) : (
+    status
+  )
   if (sender.kind !== 'person' && editor)
     return (
       <div className="flex flex-col gap-1.5">
@@ -216,13 +275,18 @@ function ParkedMessage({
         {status}
       </div>
     )
-  if (from?.kind === 'ramu') return <RamuEventRow from={from} at={at} status={status} />
-  if (from && sender.kind !== 'person') return <ThreadMessageCard from={from} at={at} status={status} />
+  if (from?.kind === 'ramu') return <RamuEventRow from={from} at={at} status={incomingStatus} />
+  if (from && sender.kind !== 'person') return <ThreadMessageCard from={from} at={at} status={incomingStatus} />
   const via = sender.kind === 'person' ? sender.via : undefined
   return (
     <div className="flex flex-col gap-0.5">
       <UserMessage
-        event={{ kind: 'user', text: via && sender.kind === 'person' && sender.text ? sender.text : text, at }}
+        event={{
+          kind: 'user',
+          text: via && sender.kind === 'person' && sender.text ? sender.text : text,
+          at,
+          attachments,
+        }}
         via={via}
         taskId={taskId}
         latest
@@ -400,7 +464,7 @@ function QueuedLine({ own, busy, onRemove }: { own: boolean; busy: boolean; onRe
   )
 }
 
-/** The first message, changed in place: the words in a box where the bubble was, then Cancel and Save. */
+/** The first message, changed in place: the words and files where the bubble was, then Cancel and Save. */
 function MessageEditor({
   value,
   original,
@@ -409,23 +473,30 @@ function MessageEditor({
   onCancel,
   onSave,
 }: {
-  value: string
-  original: string
+  value: { text: string; files: Attachment[] }
+  original: { text: string; files: Attachment[] }
   busy: boolean
-  onChange: (value: string) => void
+  onChange: (value: { text: string; files: Attachment[] }) => void
   onCancel: () => void
-  onSave: (value: string) => void
+  onSave: (value: { text: string; files: Attachment[] }) => void
 }) {
   useLanguage()
-  const ready = !busy && !!value.trim() && value.trim() !== original
+  const changed = value.text.trim() !== original.text || value.files.length !== original.files.length
+  const ready = !busy && changed && (!!value.text.trim() || value.files.length > 0)
   return (
     <div className="flex w-full min-w-[min(560px,100%)] flex-col gap-2" data-parked-editor="">
+      {value.files.length > 0 && (
+        <Attachments
+          files={value.files}
+          onRemove={(id) => onChange({ ...value, files: value.files.filter((file) => file.id !== id) })}
+        />
+      )}
       <Textarea
         autoFocus
         aria-label={t('Edit message')}
         className="max-h-[60vh] min-h-32"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
+        value={value.text}
+        onChange={(event) => onChange({ ...value, text: event.target.value })}
         onKeyDown={(event) => {
           if (event.key === 'Escape') onCancel()
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && ready) onSave(value)

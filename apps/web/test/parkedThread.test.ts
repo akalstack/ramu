@@ -11,17 +11,26 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ id: 'local', invoke: vi.fn() }),
+  useHostConnection: () => ({ name: 'Studio' }),
+}))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({ tasks: [{ id: 'api' }], openTask: vi.fn() }),
   useHostRuntime: () => ({ on: () => () => {} }),
 }))
 vi.mock('../src/composer/Composer', () => ({
-  Composer: ({ placeholder }: { placeholder: string }) => createElement('textarea', { placeholder }),
+  Composer: (props: { placeholder: string; attachBlocked?: string; onAttachmentsChange?: unknown }) =>
+    createElement('textarea', {
+      placeholder: props.placeholder,
+      'data-attaches': props.onAttachmentsChange ? '' : undefined,
+      'data-blocked': props.attachBlocked,
+    }),
 }))
 vi.mock('../src/needs-you/ThreadStateStrip', () => ({
   UnstartedThreadStrip: ({ task }: { task: { id: string } }) => createElement('div', { 'data-strip': task.id }),
 }))
+vi.mock('../src/composer/Attachments', () => ({ Attachments: () => null }))
 vi.mock('../src/chat/AgentControls', () => ({ AgentControls: () => null }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 vi.mock('../src/settings/Usage', () => ({ useUsage: () => [], useAccountUsage: () => [], windowLabel: () => '' }))
@@ -35,8 +44,13 @@ vi.mock('../src/chat/MarkdownText', () => ({
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ catalogs: [] }) }))
 // The rows the transcript draws once sent: stand-ins that say which one drew the message.
 vi.mock('../src/views/agent/components/UserMessage', () => ({
-  UserMessage: ({ event, via }: { event: { text: string }; via?: string }) =>
-    createElement('div', { 'data-bubble': via ?? '' }, event.text),
+  UserMessage: ({ event, via }: { event: { text: string; attachments?: { name: string }[] }; via?: string }) =>
+    createElement(
+      'div',
+      { 'data-bubble': via ?? '' },
+      event.text,
+      event.attachments?.map((file) => file.name),
+    ),
 }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({
   ThreadMessageCard: ({ from, status }: { from: { title: string; detail?: string }; status?: ReactNode }) =>
@@ -96,6 +110,27 @@ it('shows each queued message by who sent it, marked queued with a way to drop i
   expect(html.match(/Queued · sent after the first message/g)).toHaveLength(2)
   expect(html).toContain('aria-label="Drop this waiting message"')
   expect(html).toContain('placeholder="Message this thread. It reads it after the first message when it starts."')
+})
+
+it('offers files in its message box and shows the ones waiting with each message', () => {
+  const file = (name: string) => ({ id: name, name, size: 1, mimeType: 'text/plain', path: '' })
+  const html = render({
+    prompt: 'Show the delivery ETA',
+    attachments: [file('spec.pdf')],
+    takesFiles: true,
+    settings,
+    messages: [{ text: '', at: 2, attachments: [file('screen.png')] }],
+    waiting: { kind: 'room' },
+  })
+  expect(html).toContain('spec.pdf')
+  expect(html).toContain('screen.png')
+  expect(html).toContain('data-attaches')
+  expect(html).not.toContain('data-blocked')
+})
+
+it('says why a host that cannot keep files takes none', () => {
+  const html = render({ prompt: 'Show the ETA', settings, messages: [], waiting: { kind: 'room' } })
+  expect(html).toContain('data-blocked="Update Ramu on Studio to attach files to a waiting thread."')
 })
 
 /** The pane of a thread with no conversation, given the host's answer about its parked start (undefined: not yet). */

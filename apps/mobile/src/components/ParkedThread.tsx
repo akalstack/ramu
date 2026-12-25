@@ -4,7 +4,7 @@ import { holdStatus, holdWaitText, limitedStartNote, roomAction, roomActionLabel
 import { limitMoves } from '@ramu/shared/chat/startLimit'
 import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import type { NoFallbackReason } from '@ramu/shared/providers/routing'
-import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
+import type { AgentSettings, Attachment, FileContext, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
 import { ArrowUp, ChevronsUp, CircleSlash, Clock, Hourglass, Pencil, Play, X } from '../icons'
 import { useSay } from '../i18n'
@@ -16,7 +16,7 @@ import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
 import { ChooseAnother, LimitMoves, SetUpFallback } from './LimitMoves'
 import { useNearLimit } from './PlanUsage'
-import { IncomingRow, UserBubble } from './Transcript'
+import { AttachmentTile, IncomingRow, UserBubble } from './Transcript'
 import { messageSender } from '@ramu/shared/chat/messageSender'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, IconButton, Sheet, T, TextField } from './ui'
@@ -63,8 +63,14 @@ export function useParkedThread(chat: Chat | undefined) {
     host && taskId ? act(() => work(host, taskId)) : Promise.resolve(false)
   return {
     data: wanted ? data : null,
-    queue: (text: string) => call((h, id) => store.invoke(h, 'threads.queueParked', id, text)),
-    edit: (edit: { prompt?: string; settings?: AgentSettings }) => {
+    queue: (text: string, attachments: string[] = [], context: FileContext[] = []) =>
+      call((h, id) =>
+        // An older host takes words alone.
+        data?.takesFiles
+          ? store.invoke(h, 'threads.queueParked', id, text, attachments, context)
+          : store.invoke(h, 'threads.queueParked', id, text),
+      ),
+    edit: (edit: { prompt?: string; settings?: AgentSettings; attachments?: string[] }) => {
       // The model control names a pick at once; a refusal reads the start again.
       const { settings } = edit
       if (settings) setData((current) => current && { ...current, settings })
@@ -109,18 +115,26 @@ export function ParkedConversation({
   parked: ParkedThread
   chat: Chat
   readOnly: boolean
-  onSave: (prompt: string) => Promise<boolean>
+  onSave: (edit: { prompt: string; attachments?: string[] }) => Promise<boolean>
   onRemove: (index: number) => void
 }) {
   const say = useSay()
   const latest = useLatestStore()
   const store = useStore()
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ text: string; files: Attachment[] } | null>(null)
   const [saving, setSaving] = useState(false)
+  const startEditing = () => setEditing({ text: parked.prompt, files: parked.attachments ?? [] })
+  const unchanged =
+    !!editing && editing.text.trim() === parked.prompt && editing.files.length === (parked.attachments?.length ?? 0)
+  const empty = !!editing && !editing.text.trim() && !editing.files.length
   const save = async () => {
-    if (editing === null || !editing.trim()) return
+    if (!editing || empty) return
     setSaving(true)
-    if (await onSave(editing.trim())) setEditing(null)
+    const saved = await onSave({
+      prompt: editing.text.trim(),
+      ...(parked.takesFiles ? { attachments: editing.files.map((file) => file.id) } : {}),
+    })
+    if (saved) setEditing(null)
     setSaving(false)
   }
   const sender = messageSender(parked.from)
@@ -146,7 +160,7 @@ export function ParkedConversation({
       }
     >
       {editing === null && !readOnly ? (
-        <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />
+        <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={startEditing} />
       ) : null}
       {stopped && !readOnly ? (
         <Pressable
@@ -187,9 +201,20 @@ export function ParkedConversation({
     <View style={{ gap: space.l, paddingTop: space.m }}>
       {editing !== null ? (
         <View style={{ gap: space.s }}>
+          {editing.files.map((file) => (
+            <View key={file.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+              <AttachmentTile file={file} computerId={chat.computerId} />
+              <IconButton
+                icon={X}
+                size={14}
+                label={say('Remove {0}', { 0: file.name })}
+                onPress={() => setEditing({ ...editing, files: editing.files.filter((entry) => entry.id !== file.id) })}
+              />
+            </View>
+          ))}
           <TextField
-            value={editing}
-            onChangeText={setEditing}
+            value={editing.text}
+            onChangeText={(text) => setEditing({ ...editing, text })}
             autoFocus
             multiline
             maxLength={100_000}
@@ -198,18 +223,19 @@ export function ParkedConversation({
           />
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.s }}>
             <Button kind="ghost" title={say('Cancel')} onPress={() => setEditing(null)} />
-            <Button
-              title={say('Save')}
-              disabled={saving || !editing.trim() || editing.trim() === parked.prompt}
-              onPress={() => void save()}
-            />
+            <Button title={say('Save')} disabled={saving || empty || unchanged} onPress={() => void save()} />
           </View>
           {status}
         </View>
       ) : own ? (
-        <WaitingBubble text={firstText} chat={chat} status={status} />
+        <WaitingBubble text={firstText} files={parked.attachments} chat={chat} status={status} />
       ) : (
-        <IncomingRow from={parked.from} chat={chat} at={chat.createdAt} status={status} />
+        <IncomingRow
+          from={parked.from}
+          chat={chat}
+          at={chat.createdAt}
+          status={<WithFiles files={parked.attachments} computerId={chat.computerId} status={status} />}
+        />
       )}
       {parked.messages.map((message, index) => {
         const origin =
@@ -224,9 +250,21 @@ export function ParkedConversation({
           </MessageStatus>
         )
         return theirs ? (
-          <IncomingRow key={`${message.at}-${index}`} from={origin} chat={chat} at={message.at} status={queued} />
+          <IncomingRow
+            key={`${message.at}-${index}`}
+            from={origin}
+            chat={chat}
+            at={message.at}
+            status={<WithFiles files={message.attachments} computerId={chat.computerId} status={queued} />}
+          />
         ) : (
-          <WaitingBubble key={`${message.at}-${index}`} text={message.text} chat={chat} status={queued} />
+          <WaitingBubble
+            key={`${message.at}-${index}`}
+            text={message.text}
+            files={message.attachments}
+            chat={chat}
+            status={queued}
+          />
         )
       })}
     </View>
@@ -234,11 +272,36 @@ export function ParkedConversation({
 }
 
 /** The person's own message with where it stands right under it. */
-function WaitingBubble({ text, chat, status }: { text: string; chat: Chat; status: ReactNode }) {
+function WaitingBubble({
+  text,
+  files,
+  chat,
+  status,
+}: {
+  text: string
+  files?: Attachment[]
+  chat: Chat
+  status: ReactNode
+}) {
   return (
     <View style={{ gap: space.xs }}>
       <View style={{ alignItems: 'flex-end' }}>
-        <UserBubble text={text} chat={chat} />
+        <UserBubble text={text} attachments={files} chat={chat} />
+      </View>
+      {status}
+    </View>
+  )
+}
+
+/** An incoming message's row has no place for files of its own, so they sit with its status. */
+function WithFiles({ files, computerId, status }: { files?: Attachment[]; computerId: string; status: ReactNode }) {
+  if (!files?.length) return status
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {files.map((file) => (
+          <AttachmentTile key={file.id} file={file} computerId={computerId} />
+        ))}
       </View>
       {status}
     </View>

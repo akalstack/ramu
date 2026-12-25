@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import type { AgentSettings } from '@ramu/shared/types'
+import type { AgentSettings, FileContext } from '@ramu/shared/types'
 import type { WorkSplitAction } from '@ramu/shared/workCards'
 import { hostDisplayName } from '../../remote/hostName'
 import { WorkCards } from '../../background/workCards'
-import { agentSettings, id } from '../schemas'
+import { agentSettings, attachmentIds, fileContext, id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { threadHolds } from '../threadOps'
 import { withUsableLogin } from '../../providers/providerBinaries'
@@ -123,10 +123,15 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([
         id,
         z
-          .object({ prompt: z.string().trim().min(1).max(100_000).optional(), settings: agentSettings.optional() })
+          .object({
+            // Empty only for a message that is its files alone; the thread service refuses one with neither.
+            prompt: z.string().trim().max(100_000).optional(),
+            settings: agentSettings.optional(),
+            attachments: attachmentIds,
+          })
           .strict(),
       ]),
-      run: async (threadId: string, edit: { prompt?: string; settings?: AgentSettings }) => {
+      run: async (threadId: string, edit: { prompt?: string; settings?: AgentSettings; attachments?: string[] }) => {
         if (edit.settings) {
           // A login the thread already carried that is off since gives way to one that is on; a login the person picks
           // is checked as it is.
@@ -142,8 +147,9 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'threads.queueParked': {
-      args: z.tuple([id, z.string().trim().min(1).max(100_000)]),
-      run: (threadId: string, text: string) => ramuThreads().queueParked(threadId, text),
+      args: z.tuple([id, z.string().trim().max(100_000), attachmentIds, fileContext]),
+      run: async (threadId: string, text: string, files?: string[], context?: FileContext[]) =>
+        ramuThreads().queueParked(threadId, await ctx.withContext(ctx.workspace, threadId, text, context), files),
     },
     'threads.unqueueParked': {
       args: z.tuple([id, z.number().int().min(0).max(1000)]),

@@ -88,6 +88,7 @@ export function Composer({
   attachments = [],
   onAttachmentsChange,
   attachmentsDraft,
+  attachBlocked,
   stop,
   resume,
   chips,
@@ -121,6 +122,8 @@ export function Composer({
   onAttachmentsChange?: (files: Attachment[]) => void
   /** The saved draft the attachments belong to; an upload that finishes after the composer closed is added there. */
   attachmentsDraft?: { key: string; host: string }
+  /** Why files cannot go with this message, already translated; adding one says so instead. */
+  attachBlocked?: string
   /** While a turn is running and the box is empty, the send button becomes a stop button. */
   stop?: { active: boolean; onStop: () => void }
   /**
@@ -322,6 +325,10 @@ export function Composer({
   const pastedCount = useRef(0)
   const importFiles = (given?: File[], dropped = false): Promise<boolean> => {
     if (viewOnly || !onAttachmentsChange) return Promise.resolve(false)
+    if (attachBlocked) {
+      setAttachmentError(attachBlocked)
+      return Promise.resolve(false)
+    }
     let files = given && uniqueFiles(given, (file) => ramu.pathForFile(file))
     if (!files && !isLocal)
       return new Promise<boolean>((resolve) => {
@@ -683,7 +690,7 @@ export function Composer({
   useEffect(() => {
     const onChatDrop = (event: Event) => {
       const { root, dragged, files } = (event as CustomEvent<{ root: Element; dragged: string; files: File[] }>).detail
-      if (rootRef.current?.closest('.agent-view') === root) latestDrop.current(dragged, files)
+      if (rootRef.current?.closest('[data-chat-drop]') === root) latestDrop.current(dragged, files)
     }
     window.addEventListener('ramu:chat-drop', onChatDrop)
     return () => window.removeEventListener('ramu:chat-drop', onChatDrop)
