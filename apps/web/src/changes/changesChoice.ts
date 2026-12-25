@@ -10,11 +10,13 @@ export interface ChangesChoice {
   repoId: string | null
   /** Null until picked: what is uncommitted, or the last turn's changes when the checkout is clean. */
   scope: ChangesScope | null
-  /** What the Branch scope compares with; null for the default branch. */
-  base: string | null
+  /** What the Branch scope was picked to compare `branch` with; null for the default (see compareBase). */
+  base: { name: string; branch: string | null } | null
   commit: { oid: string; title: string } | null
   /** The uncommitted file whose diff is shown; null for the first one. */
   file: { path: string; staged: boolean | 'all' } | null
+  /** The file picked in the shown branch comparison or commit; `request` brings it into view again when picked twice. */
+  comparedFile: { path: string; request: string } | null
   /** A run opened on purpose instead of the thread's latest. */
   review: ({ id: string; taskId: string } & ReviewPlace) | null
   /** The file picked in the shown run; `request` brings it into view again when it is picked twice. */
@@ -34,6 +36,7 @@ const NOTHING_CHOSEN: ChangesChoice = {
   base: null,
   commit: null,
   file: null,
+  comparedFile: null,
   review: null,
   reviewFile: null,
   followed: null,
