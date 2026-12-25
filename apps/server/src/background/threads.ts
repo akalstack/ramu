@@ -1823,6 +1823,19 @@ export class ThreadService {
   }
 
   /**
+   * A conversation was cleared or rewound, so its next message takes the number of a removed one: what was decided at a
+   * number from before must not hold for the new message. A rewind is the person going on, so no wish to end stands.
+   */
+  conversationCut(sessionId: string): void {
+    const { taskId, parentId } = this.agents.get(sessionId)
+    if (parentId) return
+    this.cancelDone(taskId)
+    const key = `${STAYS_OPEN}${taskId}`
+    const last = this.lastUserSeq(sessionId)
+    if (this.workspace.getAppState<number>(key, -1) > last) this.workspace.setAppState(key, last)
+  }
+
+  /**
    * A parked thread marked done or archived and then brought back (Undo) takes its place in line again; one whose
    * thread it starts after still works keeps waiting for it.
    */

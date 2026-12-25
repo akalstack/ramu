@@ -2593,6 +2593,7 @@ agents.sessionCheckpoint = (id) => learning.checkpoint(id)
 agents.onRewound = (sessionId, seq) => {
   reviews.conversationCut(sessionId)
   learning.conversationCut(sessionId)
+  threads.conversationCut(sessionId)
   send('agent:rewound', { sessionId, seq })
 }
 agents.learningInstructions = () => learning.instructions()
@@ -3264,6 +3265,7 @@ const historyTrim = new HistoryTrim(db, {
   learningOff: () => learning.preferences().learning === 'off',
   removeAttachment: (id) => attachmentStore.remove(id),
   removingMessages: (sessionId) => agents.keepLoginRecord(sessionId),
+  messagesRemoved: (sessionId, seq) => reviews.messagesCleared(sessionId, seq),
   rewound: (sessionId) => agents.historyTrimmed(sessionId),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),

@@ -24,6 +24,7 @@ let db: Db
 let state: Map<string, unknown>
 let host: HistoryTrimHost & {
   removeAttachment: ReturnType<typeof vi.fn<(id: string) => void>>
+  messagesRemoved: ReturnType<typeof vi.fn<(id: string, seq: number) => void>>
   rewound: ReturnType<typeof vi.fn<(id: string) => void>>
 }
 let conversations: Set<string>
@@ -95,6 +96,7 @@ beforeEach(() => {
     learningOff: () => learningOff,
     removeAttachment: vi.fn<(id: string) => void>(),
     removingMessages: () => {},
+    messagesRemoved: vi.fn<(id: string, seq: number) => void>(),
     rewound: vi.fn<(id: string) => void>(),
     getState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
     setState: (key, value) => void state.set(key, value),
@@ -136,6 +138,19 @@ describe('tool details in threads', () => {
     expect(host.rewound).toHaveBeenCalledWith(id)
     // A thread is not a chat: its messages all stay.
     expect(result.deleted).toBe(0)
+  })
+
+  it('looks again from the start once a conversation was cleared and numbers its events from 1', async () => {
+    const id = thread('t')
+    for (let i = 0; i < 4; i++) turn(id, OLD)
+    compacted(id)
+    turn(id, NOW)
+    await new HistoryTrim(db, host).run(LIMITS, NOW)
+    deleteConversation(db, id)
+    turn(id, OLD)
+    compacted(id)
+    turn(id, NOW)
+    expect((await new HistoryTrim(db, host).run(LIMITS, NOW + DAY)).slimmed).toBe(3)
   })
 
   it('clears nothing the agent has not compacted', async () => {
@@ -242,6 +257,8 @@ describe('chat history', () => {
     const note = all.findIndex((row) => row.event.kind === 'user' && row.event.from?.kind === 'ramu')
     expect(all[note]!.event).toMatchObject({ from: { kind: 'ramu', title: MARKER_TITLE, values: { 0: '30' } } })
     expect(all[note + 1]!.event.kind).toBe('user')
+    // What was recorded about the removed turns is told where they ended, which is the note's own number.
+    expect(host.messagesRemoved.mock.calls).toEqual([[id, all[note]!.seq]])
     expect(db.prepare('SELECT COUNT(*) AS n FROM turn_costs').get()).toEqual(costs)
 
     // The note moves with the next pass instead of piling up.
