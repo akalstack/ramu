@@ -16,6 +16,20 @@
     "limit": 100,
     "note": "Longest renderer task while typing in the composer during the same load."
   },
+  "longHeapGrowthMb": {
+    "limit": 15,
+    "note": "--long: memory the window's code still holds after hundreds of thread switches, beyond what it held after opening each thread twice."
+  },
+  "longNodes": { "limit": 16000, "note": "--long: page elements held at the end, on screen or not." },
+  "longListeners": { "limit": 16000, "note": "--long: event listeners held at the end." },
+  "longBlockMs": {
+    "limit": 100,
+    "note": "--long: longest renderer task of the slowest everyday action (switching, Files, Changes, terminal, New thread, search, Settings), the middle of three."
+  },
+  "longIdleCpuPercent": {
+    "limit": 4,
+    "note": "--long: the idle reading again, 25 seconds after the last click. Chromium is still tidying memory then, so it may read above the idle limit."
+  },
   "checkHeadroom": {
     "limit": 1.5,
     "note": "perf:check fails only above limit x headroom, so machine noise does not trip it."
