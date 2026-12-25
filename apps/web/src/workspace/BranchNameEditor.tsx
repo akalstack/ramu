@@ -85,8 +85,9 @@ export function BranchNameEditor({
   }
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex items-center gap-1.5">
         <Dropdown
+          className="w-36! shrink-0"
           label={t('Kind of branch')}
           disabled={busy}
           value={branchKindValue(defaults, kind, typed)}
@@ -102,7 +103,7 @@ export function BranchNameEditor({
           onChange={pickKind}
         />
         <Input
-          className="min-w-40 flex-1"
+          className="min-w-0 flex-1"
           aria-label={t('Branch name')}
           maxLength={160}
           disabled={busy}
