@@ -191,6 +191,46 @@ export const SUITES = [
 ]
 export const suiteOf = (file) =>
   SUITES.find(({ folder, tests }) => file.startsWith(`${folder}/`) && tests.test(file.slice(folder.length + 1)))
+/**
+ * About how many seconds of one core a test file takes on CI's macOS runner, which is the slowest: a usual file of each
+ * package, and the files far above it. Only how evenly CI's parts end depends on these; which files run does not.
+ */
+const SECONDS = {
+  'apps/server': 1.9,
+  'apps/web': 1,
+  'apps/mobile': 1.3,
+  'apps/desktop': 0.6,
+  'packages/shared': 0.3,
+  'packages/client-runtime': 2,
+}
+const SLOW = {
+  'apps/server/test/threads.test.ts': 105,
+  'apps/mobile/test/reactCompilerCoverage.test.mjs': 90,
+  'apps/server/test/agent.test.ts': 41,
+  'apps/server/test/workSplits.test.ts': 40,
+  'apps/server/test/gitSync.test.ts': 35,
+  'apps/server/test/workspace.test.ts': 30,
+  'apps/server/test/providerWait.test.ts': 26,
+}
+
+/**
+ * Part `index` of `count` (from 1) of the test files: every file is in exactly one part, the parts take about as long as
+ * each other, and a package is cut in as few places as possible, since each run of a package has its own start.
+ */
+export function shardOf(files, index, count) {
+  const suites = Object.keys(SECONDS)
+  const place = (file) => (suites.indexOf(suiteOf(file)?.folder) + suites.length + 1) % (suites.length + 1)
+  const ordered = [...files].sort((a, b) => place(a) - place(b) || (a < b ? -1 : 1))
+  const weights = ordered.map((file) => SLOW[file] ?? SECONDS[suiteOf(file)?.folder] ?? 0.3)
+  const each = weights.reduce((sum, weight) => sum + weight, 0) / count
+  let before = 0
+  return ordered.filter((_, at) => {
+    const middle = before + weights[at] / 2
+    before += weights[at]
+    return Math.min(count, Math.floor(middle / each) + 1) === index
+  })
+}
+
 /** Tests of the repository's own scripts, which `pnpm test:scripts` lists. */
 export const isScriptTest = (file) => /^scripts\/.*\.test\.mjs$/.test(file)
 

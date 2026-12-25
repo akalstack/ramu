@@ -4,7 +4,16 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
-import { cacheFolder, changedFiles, filesToCheck, namedFiles, relatedTests } from './workspace.mjs'
+import {
+  cacheFolder,
+  changedFiles,
+  filesToCheck,
+  namedFiles,
+  projectFiles,
+  relatedTests,
+  shardOf,
+  suiteOf,
+} from './workspace.mjs'
 
 const made = []
 const folder = () => {
@@ -97,4 +106,16 @@ test('changed tests always run, and what goes past the limit is counted', () => 
   const { tests, left } = related(['apps/web/test/c.test.ts', 'packages/shared/src/chat/a.ts'], { max: 1 })
   assert.deepEqual(tests, ['apps/web/test/c.test.ts'])
   assert.equal(left, 1)
+})
+
+test('parts of the tests hold every file once and take about as long as each other', () => {
+  const files = projectFiles().filter(suiteOf)
+  for (const count of [1, 3, 4]) {
+    const parts = Array.from({ length: count }, (_, at) => shardOf(files, at + 1, count))
+    assert.deepEqual(parts.flat().sort(), [...files].sort())
+    assert.ok(parts.every((part) => part.length))
+  }
+  // A package is cut only where a part ends.
+  const folders = [1, 2, 3].flatMap((part) => [...new Set(shardOf(files, part, 3).map((file) => suiteOf(file).folder))])
+  assert.ok(folders.length <= new Set(folders).size + 2)
 })

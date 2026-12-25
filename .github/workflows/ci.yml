@@ -11,9 +11,76 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   # Every commit on main gets its own result; pull requests keep only their latest run.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+# Each job below needs its own computer, so a check's time is that of the slowest job, not of all together. GitHub runs at
+# most five macOS jobs at once for the whole organization, so macOS gets four.
 jobs:
-  check:
-    name: Check (${{ matrix.os }})
+  # What a pull request can affect (scripts/checks/ci-scope.mjs). When unsure, everything runs.
+  scope:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tests: ${{ steps.scope.outputs.tests }}
+      app: ${{ steps.scope.outputs.app }}
+    steps:
+      # A pull request is checked as merged into its base, which is that merge's first parent.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: scope
+        run: node scripts/checks/ci-scope.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} | tee -a "$GITHUB_OUTPUT"
+  # Format, lint, unused code and types, which are the same on every system, so a simple mistake shows first.
+  code:
+    name: Code (format, lint, types)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:all --part code
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+  # Every test on both systems, in parts that take about as long as each other (`shardOf` in scripts/checks/workspace.mjs).
+  tests:
+    name: Tests (${{ matrix.os }}, ${{ matrix.part }} of 3)
+    needs: scope
+    if: needs.scope.outputs.tests == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+        part: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+      - name: Install ripgrep
+        # Homebrew on the Intel macOS runner can hang for the whole job, so macOS takes ripgrep's own checked release.
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y ripgrep; exit 0; fi
+          if [ "$(uname -m)" = arm64 ]; then arch=aarch64 sum=24ad76777745fbff131c8fbc466742b011f925bfa4fffa2ded6def23b5b937be; else arch=x86_64 sum=fc87e78f7cb3fea12d69072e7ef3b21509754717b746368fd40d88963630e2b3; fi
+          name="ripgrep-14.1.1-$arch-apple-darwin"
+          cd "$RUNNER_TEMP" && curl -fsSL --retry 3 -O "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/$name.tar.gz"
+          echo "$sum  $name.tar.gz" | shasum -a 256 -c - && tar xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test --shard ${{ matrix.part }}/3
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+  # The builds, the checks that read them, and the built app started for real.
+  build:
+    name: Build and start (${{ matrix.os }})
+    needs: scope
+    if: needs.scope.outputs.app == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -37,9 +104,8 @@ jobs:
           echo "$sum  $name.tar.gz" | shasum -a 256 -c - && tar xzf "$name.tar.gz"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
-      # Everything a merge needs: format, lint, unused code, types, every test, the builds and the checks that read them.
       # The app builds need more than the macOS runner's default Node heap of about 2 GB.
-      - run: pnpm check:all
+      - run: pnpm check:all --part build
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       # The npm package (npx @akalstack/ramu) stages from that build; a dependency the bundle imports but no package
@@ -67,10 +133,12 @@ jobs:
           retention-days: 7
   # Windows builds its installer and runs the checks that are about Windows itself: the local service over a named
   # pipe, finding tools, keeping the host awake, starting at sign-in and the installer's start-up events. It then
-  # installs the setup program silently, checks that the installed app starts and stays up, and uninstalls it. The whole suite runs on macOS and
-  # Linux above; it has not been run on Windows.
+  # installs the setup program silently, checks that the installed app starts and stays up, and uninstalls it. Every
+  # test runs on macOS and Linux above; the whole suite has not been run on Windows.
   windows:
     name: Windows installer
+    needs: scope
+    if: needs.scope.outputs.app == 'true'
     runs-on: windows-2025
     timeout-minutes: 40
     steps:
@@ -85,7 +153,8 @@ jobs:
       - run: pnpm --filter @ramu/client-runtime test
       - run: pnpm --filter @ramu/server exec vitest run test/windowsHost.test.ts test/keepAwake.test.ts test/ripgrep.test.ts test/providerBinaries.test.ts
       - run: pnpm --filter @ramu/desktop exec vitest run test/squirrel.test.ts test/runtimeLauncher.test.ts test/windowsLogin.test.ts
-      - run: pnpm build
+      # `make` builds the desktop app itself.
+      - run: pnpm --filter @ramu/server build
       - run: pnpm make --arch=x64 --targets=@electron-forge/maker-squirrel
       - name: Smoke test installing, starting and uninstalling the app
         run: ./scripts/smoke/windows-install-smoke.ps1

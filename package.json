@@ -34,7 +34,7 @@
     "check:changed": "node scripts/check-changed.mjs",
     "check:quick": "node scripts/check-changed.mjs",
     "check:all": "node scripts/check-all.mjs",
-    "test:scripts": "node --test scripts/release/release.test.mjs scripts/release/browser-page.test.mjs scripts/release/winget.test.mjs scripts/release/flatpak.test.mjs scripts/install.test.mjs scripts/perf/perf.test.mjs scripts/check-keyed.test.mjs scripts/checks/run-steps.test.mjs scripts/checks/workspace.test.mjs scripts/checks/test-cache.test.mjs scripts/test-workers.test.mjs scripts/check-bundle-order.test.mjs scripts/check-built-styles.test.mjs",
+    "test:scripts": "node --test scripts/release/release.test.mjs scripts/release/browser-page.test.mjs scripts/release/winget.test.mjs scripts/release/flatpak.test.mjs scripts/install.test.mjs scripts/perf/perf.test.mjs scripts/check-keyed.test.mjs scripts/checks/run-steps.test.mjs scripts/checks/workspace.test.mjs scripts/checks/test-cache.test.mjs scripts/checks/ci-scope.test.mjs scripts/test-workers.test.mjs scripts/check-bundle-order.test.mjs scripts/check-built-styles.test.mjs",
     "release:prepare": "node scripts/release/release.mjs prepare",
     "release:draft": "node scripts/release/release.mjs draft",
     "release:verify": "node scripts/release/release.mjs verify",
