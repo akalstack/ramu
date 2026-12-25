@@ -217,6 +217,8 @@ test('desktop shell starts without fatal errors', async () => {
     await page.click('.task-header button[aria-label="Show workspace"]')
     await page.waitForSelector('.workspace-tab-toolbar:visible')
     await topIsClear('the workspace panel')
+    // With no tab open the panel lists what it can open.
+    await page.click('[data-start-list] [data-place="files"]')
     await page.click('.workspace-tab-toolbar button[aria-label="Maximize workspace"]')
     await topControlsAreClear('the workspace panel, maximized')
     await page.keyboard.press('ControlOrMeta+,')

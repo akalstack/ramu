@@ -8,7 +8,6 @@ import {
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { QuietNote } from '@/components/quiet-note'
 import { StatusGlyph } from '@/components/status-glyph'
 import { ChevronDown, CirclePause, MessagesSquare, Play } from '@/icons'
 import { notifyError } from '../chat/Notifications'
@@ -109,12 +108,6 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
   // Nothing is left to pause once every thread is done; a host that cannot pause says nothing about it.
   const pausable =
     !viewOnly && chat?.paused !== undefined && (chat.paused || sections.some((section) => section.group !== 'done'))
-  if (!items.length)
-    return (
-      <QuietNote>
-        {t('Threads this chat starts show here. Ask Ramu to work on something in a project to start one.')}
-      </QuietNote>
-    )
   return (
     <div role="group" aria-label={t('Threads')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <VirtualList
