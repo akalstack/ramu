@@ -7,6 +7,7 @@ import type { Routine, RoutineRun } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useStore } from '../runtime/store'
+import { showProgress } from '../runtime/toast'
 import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } from '../runtime/routineModel'
 import { ago, useSay, useT } from '../i18n'
 import { KIND_TAGS, routineKind } from '@ramu/shared/routineKind'
@@ -20,6 +21,7 @@ import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 export function useRoutineCommands(computerId: string, routine: Routine) {
   const auto = useBackgroundWork()
   const t = useT()
+  const say = useSay()
   const store = useStore()
   const computer = store.computers.find((pc) => pc.id === computerId)
   const run = async (action: () => Promise<unknown>) => {
@@ -34,12 +36,13 @@ export function useRoutineCommands(computerId: string, routine: Routine) {
     disabled: routineWriteProblem(computer, store.language) !== null,
     viewOnly: computer?.access === 'viewer',
     toggle: () => run(() => auto.pauseRoutine(computerId, routine.id, routine.state !== 'paused')),
-    runNow: () => run(() => auto.runRoutineNow(computerId, routine.id)),
+    runNow: () => run(() => showProgress(say('Starting…'), auto.runRoutineNow(computerId, routine.id))),
     /** A wait is called off at once: it is cheap to ask for again and leaves no threads behind. */
     cancel: (after?: () => void) =>
-      run(async () => {
-        await auto.deleteRoutine(computerId, routine.id)
+      run(() => {
+        const gone = auto.deleteRoutine(computerId, routine.id)
         after?.()
+        return gone
       }),
     remove: (after?: () => void) =>
       Alert.alert(routine.name, undefined, [
@@ -48,9 +51,10 @@ export function useRoutineCommands(computerId: string, routine: Routine) {
           text: t.delete,
           style: 'destructive',
           onPress: () =>
-            void run(async () => {
-              await auto.deleteRoutine(computerId, routine.id)
+            void run(() => {
+              const gone = auto.deleteRoutine(computerId, routine.id)
               after?.()
+              return gone
             }),
         },
       ]),

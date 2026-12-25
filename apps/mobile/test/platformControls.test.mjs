@@ -534,6 +534,7 @@ function load(file, os, given = {}, globals = {}) {
         return load('runtime/archivedThreads.ts', os, overrides, globals)
       if (id === '@ramu/shared/chat/threadSettings')
         return load('../../../packages/shared/src/chat/threadSettings.ts', os, {}, globals)
+      if (id === './chatPatch') return load('runtime/chatPatch.ts', os)
       if (id === './chatSettings' || id.endsWith('/runtime/chatSettings'))
         return load('runtime/chatSettings.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/routeStale')

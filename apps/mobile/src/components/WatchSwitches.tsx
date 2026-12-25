@@ -13,7 +13,7 @@ export function WatchSwitches({
 }: {
   status: PullRequestWatchStatus
   disabled: boolean
-  onChange: (kind: PullRequestAutomation, on: boolean) => void
+  onChange: (kind: PullRequestAutomation, on: boolean) => unknown
 }) {
   const say = useSay()
   const { fixChecks, addressReviews } = status

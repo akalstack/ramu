@@ -65,14 +65,16 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
   // Granted on that Mac while this page was up or the phone was away.
   useHostChanges(hostId, ['settings:changed'], () => void load())
   const act = async (work: () => Promise<unknown>) => {
-    if (busy || readOnly) return
+    if (busy || readOnly) return false
     setBusy(true)
     try {
       await work()
       await load()
+      return true
     } catch (reason) {
       Alert.alert(say('Computer use'), reason instanceof Error ? reason.message : String(reason))
       await load()
+      return false
     } finally {
       if (live.current) setBusy(false)
     }
@@ -113,7 +115,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
             update={status.appUpdate}
             disabled={busy || readOnly}
             busy={busy}
-            onAutomatic={(on) => void act(() => store.invoke(hostId, 'computer.setAppAutoUpdate', on))}
+            onAutomatic={(on) => act(() => store.invoke(hostId, 'computer.setAppAutoUpdate', on))}
             onUpdate={() => void act(() => store.invoke(hostId, 'computer.installApps'))}
             onRollBack={() => void act(() => store.invoke(hostId, 'computer.rollBackApps'))}
           />
@@ -130,7 +132,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
               )}
               value={status.globalPointer}
               disabled={busy || readOnly}
-              onChange={(enabled) => void act(() => store.invoke(hostId, 'computer.setGlobalPointer', enabled))}
+              onChange={(enabled) => act(() => store.invoke(hostId, 'computer.setGlobalPointer', enabled))}
             />
           </>
         ) : null}
@@ -169,7 +171,7 @@ function ToolUpdateRow({
   update: ToolUpdate
   disabled: boolean
   busy: boolean
-  onAutomatic: (on: boolean) => void
+  onAutomatic: (on: boolean) => unknown
   onUpdate: () => void
   onRollBack: () => void
 }) {
@@ -372,15 +374,18 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     return () => clearInterval(timer)
   }, [load, online])
   const act = async (work: () => Promise<unknown>) => {
-    if (busy || readOnly) return
+    if (busy || readOnly) return false
     setBusy(true)
+    let done = true
     try {
       await work()
     } catch (reason) {
+      done = false
       if (live.current) setError(reason instanceof Error ? reason.message : String(reason))
     }
     await load()
     if (live.current) setBusy(false)
+    return done
   }
   if (!online) return null
   if (!status) return error ? <Hint>{error}</Hint> : null
@@ -427,7 +432,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
             .join(' · ')}
           value={status.enabled}
           disabled={busy || readOnly}
-          onChange={(enabled) => void act(() => store.invoke(hostId, 'testDevices.setEnabled', enabled))}
+          onChange={(enabled) => act(() => store.invoke(hostId, 'testDevices.setEnabled', enabled))}
         />
         {!status.installed ? (
           <>
@@ -459,7 +464,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                 update={status.update}
                 disabled={busy || readOnly}
                 busy={busy}
-                onAutomatic={(on) => void act(() => store.invoke(hostId, 'testDevices.setAutoUpdate', on))}
+                onAutomatic={(on) => act(() => store.invoke(hostId, 'testDevices.setAutoUpdate', on))}
                 onUpdate={() => void act(() => store.invoke(hostId, 'testDevices.update'))}
                 onRollBack={() => void act(() => store.invoke(hostId, 'testDevices.rollBack'))}
               />
@@ -618,9 +623,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
               )}
               value={status.keepWarm}
               disabled={busy || readOnly}
-              onChange={(keep) =>
-                void act(() => store.invoke(hostId, 'testDevices.setPreferences', { keepWarm: keep }))
-              }
+              onChange={(keep) => act(() => store.invoke(hostId, 'testDevices.setPreferences', { keepWarm: keep }))}
             />
             <Divider inset={space.l} />
             <SheetOption
@@ -640,7 +643,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                   help={say('Quicker to start and lighter on memory, without some system apps such as Safari.')}
                   value={status.slim}
                   disabled={busy || readOnly}
-                  onChange={(slim) => void act(() => store.invoke(hostId, 'testDevices.setPreferences', { slim }))}
+                  onChange={(slim) => act(() => store.invoke(hostId, 'testDevices.setPreferences', { slim }))}
                 />
               </>
             ) : null}

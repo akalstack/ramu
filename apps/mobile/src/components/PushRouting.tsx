@@ -67,13 +67,14 @@ export function PushRouting() {
           // A tab is gone to; an artifact opens over whatever is on screen.
           if (target.kind === 'artifact') return leave(() => router.push(pushHref(target)))
           if (target.kind !== 'thread') return leave(() => router.navigate(pushHref(target)))
-          await store.refresh(target.computerId).catch(() => {})
-          if (!alive) return
+          // The thread opens now, with what the phone holds, and reads itself; a tap never waits for its host.
+          void store.refresh(target.computerId).catch(() => {})
           const id = store.resolveChat(target.computerId, target.taskId)
           // The thread already on screen stays as it is rather than stacking another copy of itself.
           const chat = store.chats.find((entry) => entry.id === id)
           const opening = threadOpening(focusedStack(navigation.isReady() ? navigation.getRootState() : undefined), id)
-          // A thread waiting on an approval opens with its sheet up, the command and why first.
+          // A thread waiting on an approval opens with its sheet up, the command and why first. One the phone has yet to
+          // read raises it by itself once it has.
           const approve = chat?.inputSummary?.approvals ? { approve: '1' } : {}
           if (opening === 'back') leave(() => router.back())
           else if (opening === 'open') leave(() => router.push({ pathname: '/chat/[id]', params: { id, ...approve } }))

@@ -113,7 +113,7 @@ export function GrantSettings({ host, locked }: { host: Host; locked: boolean })
         : control.kind === 'call'
           ? store.invoke(hostId, control.method, value)
           : Promise.resolve()
-    void call(on)
+    return call(on)
       .then(() => {
         read()
         showToast(say(on ? '{0} turned on' : '{0} turned off', { 0: say(grant.title) }), {
@@ -121,7 +121,10 @@ export function GrantSettings({ host, locked }: { host: Host; locked: boolean })
           run: () => void call(!on).then(read, (reason: unknown) => showError(String(reason), { again: true })),
         })
       })
-      .catch((reason: unknown) => showError(reason instanceof Error ? reason.message : String(reason), { again: true }))
+      .catch((reason: unknown) => {
+        showError(reason instanceof Error ? reason.message : String(reason), { again: true })
+        return false
+      })
   }
   return (
     <>

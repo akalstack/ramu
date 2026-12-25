@@ -939,7 +939,7 @@ export function ProjectActionsSheet({
               group: 'edit' as const,
               icon: by < 0 ? ArrowUp : ArrowDown,
               label: say(by < 0 ? 'Move up' : 'Move down'),
-              onPress: () => void run(() => store.invoke(project.computerId, 'projects.reorder', order)),
+              onPress: () => void run(() => store.reorderProjects(project.computerId, order)),
             },
           ]
         : []

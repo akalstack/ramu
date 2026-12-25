@@ -12,6 +12,7 @@ import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { Chip, Sheet, T, tap } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { showError } from '../runtime/toast'
 
 /** How often the composer asks again while the thread is open; usage moves slowly. */
 const REFRESH_MS = 60_000
@@ -74,7 +75,7 @@ export function ProviderRouteChip({ chat, chip, onChange }: { chat: Chat; chip: 
     void store
       .invoke(chat.computerId, 'agent.holdProvider', chat.sessionId!, scope)
       .then(onChange)
-      .catch(() => {})
+      .catch((error) => showError(error, { again: true }))
   }
   return (
     <>

@@ -1017,9 +1017,11 @@ export default function PullRequestScreen() {
       openUrl: (url) => linkRef.current(url),
       openFile: (href) => linkRef.current(href),
       linkMenu: (url) =>
-        openLinkMenu(url, { openPullRequest: (link) => openPullRequestLink(latestStore(), router, computerId, link) }),
+        openLinkMenu(url, {
+          openPullRequest: (link) => openPullRequestLink(latestStore(), router, computerId, link, say),
+        }),
     }),
-    [computerId, latestStore, router],
+    [computerId, latestStore, router, say],
   )
 
   // The bar's one prominent action: finishing the review (on Files changed, when line comments wait, or when no other

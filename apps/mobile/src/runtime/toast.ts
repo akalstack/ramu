@@ -7,6 +7,8 @@ export interface Toast {
   error?: boolean
   /** It worked: shown with a check, as the desktop marks a success. */
   success?: boolean
+  /** Still being carried out: it stays until that ends (`showProgress`). */
+  progress?: boolean
   /** `label` is a copy key too. */
   action?: { label: string; run: () => void }
   /** Bumps on every `showToast`, so the same message shown twice restarts the timer. */
@@ -41,6 +43,22 @@ export function showError(message: string, options: { again?: boolean; action?: 
   lastError = { message, at: now }
   current = { message, error: true, ...(options.action ? { action: options.action } : {}), id: ++counter }
   emit()
+}
+/** How long a tap's work may take before the screen says it is on its way; most hosts answer sooner. */
+const PROGRESS_DELAY_MS = 150
+/** Says `message` while `work` takes its time, so a tap a slow host has not answered never looks missed. */
+export async function showProgress<T>(message: string, work: Promise<T>): Promise<T> {
+  let shown = 0
+  const timer = setTimeout(() => {
+    current = { message, progress: true, id: (shown = ++counter) }
+    emit()
+  }, PROGRESS_DELAY_MS)
+  try {
+    return await work
+  } finally {
+    clearTimeout(timer)
+    if (shown) dismissToast(shown)
+  }
 }
 export function dismissToast(id?: number) {
   if (current && (id === undefined || current.id === id)) {

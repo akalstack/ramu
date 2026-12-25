@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Check, CircleAlert, X } from '../icons'
-import { Keyboard, Platform, Pressable, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Platform, Pressable, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Reanimated, {
   cancelAnimation,
@@ -62,7 +62,7 @@ export function UndoToast() {
   const toast = useSyncExternalStore(subscribeToast, currentToast)
   const id = toast?.id
   useEffect(() => {
-    if (id === undefined) return
+    if (id === undefined || toast?.progress) return
     const timer = setTimeout(() => dismissToast(id), toast?.error ? ERROR_TOAST_MS : TOAST_MS)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per toast; its kind is fixed for its id
@@ -150,6 +150,8 @@ export function UndoToast() {
                 <CircleAlert size={16} color={c.bad} style={{ marginRight: space.xs }} />
               ) : item.success ? (
                 <Check size={16} color={c.ok} style={{ marginRight: space.xs }} />
+              ) : item.progress ? (
+                <ActivityIndicator size="small" color={c.text2} style={{ marginRight: space.xs }} />
               ) : null}
               <T
                 size={font.control}

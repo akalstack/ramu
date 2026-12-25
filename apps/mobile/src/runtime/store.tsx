@@ -22,7 +22,6 @@ import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
 import {
-  applyThreadPatch,
   changeRow,
   createPendingChanges,
   threadRemoved,
@@ -30,6 +29,7 @@ import {
   withPendingChanges,
   type ThreadPatch,
 } from '@ramu/shared/chat/pendingChanges'
+import { answeredWith, applyChatPatch, inOrder, type ChatPatch } from './chatPatch'
 import { relay as relayToHost } from './account'
 import { appForeground } from './chatViewport'
 import type { ListedHostInfo } from '@ramu/shared/account'
@@ -417,7 +417,8 @@ export interface Store extends State {
     answers: Record<string, string>,
   ): void
   /** Sends a secret, or a decline, straight to the host; the agent gets only a file path. */
-  answerSecret(id: string, request: string, answer: import('@ramu/shared/types').SecretAnswer): void
+  /** False when the host did not take it, which is reported: what was typed is still there to send again. */
+  answerSecret(id: string, request: string, answer: import('@ramu/shared/types').SecretAnswer): Promise<boolean>
   toggleGoal(id: string): void
   clearGoal(id: string): void
   /** Checks a thread held at a usage limit now instead of at the timer; resolves with whether it continued. */
@@ -429,6 +430,15 @@ export interface Store extends State {
   holdQueued(id: string, message: string, held: boolean): void
   /** Puts the edited text and files in the held message's place. False when the host did not take them, which is reported. */
   editQueued(id: string, message: string, text: string, attachments?: string[]): Promise<boolean>
+  /**
+   * Takes a thread back to before one of its messages. The conversation shows it at once, `work` does it on the host, and
+   * a message sent meanwhile goes out after it. Rejects, with the conversation as it was, when the host refused.
+   */
+  rewindThread(id: string, seq: number, work: () => Promise<unknown>): Promise<void>
+  /** Lists a host's projects in this order, named by the host's own ids. Rejects, with the old order back, when it refused. */
+  reorderProjects(computerId: string, order: string[]): Promise<void>
+  /** Puts the waiting messages in this order. */
+  reorderQueued(id: string, order: string[]): void
   /** Sends one queued message now, stopping a running turn first. */
   sendQueuedNow(id: string, message: string): void
   /** Queued messages just steered or sent here that their host has not answered for yet. */
@@ -752,19 +762,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const appPreferencesRef = useRef(appPreferences)
   appPreferencesRef.current = appPreferences
   // Quick thread actions show at once over what the hosts last said (see `changeChat`).
-  const [pending] = useState(() => createPendingChanges<ThreadPatch>())
+  const [pending] = useState(() => createPendingChanges<ChatPatch>())
   const [pendingVersion, setPendingVersion] = useState(0)
   useEffect(() => pending.subscribe(() => setPendingVersion((version) => version + 1)), [pending])
   const shownChats = useMemo(
     () =>
       pending.size
-        ? withPendingChanges(state.chats, pending, applyThreadPatch).filter(
+        ? withPendingChanges(state.chats, pending, applyChatPatch).filter(
             (chat) => !threadRemoved(pending.patches(chat.id)),
           )
         : state.chats,
     // `pendingVersion` stands for the pending changes, which live outside React state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.chats, pending, pendingVersion],
+  )
+  // A host's projects in the order the person gave them, until the host lists them so itself.
+  const [projectOrders] = useState(() => createPendingChanges<string[]>())
+  const [orderVersion, setOrderVersion] = useState(0)
+  useEffect(() => projectOrders.subscribe(() => setOrderVersion((version) => version + 1)), [projectOrders])
+  const shownProjects = useMemo(
+    () =>
+      projectOrders.size
+        ? state.computers.reduce((projects, { id }) => {
+            const order = projectOrders.patches(id).at(-1)
+            if (!order) return projects
+            const listed = projects.filter((project) => project.computerId === id)
+            const moved = inOrder(
+              listed,
+              order.map((project) => scoped(id, project)),
+            )
+            return projects.map((project) => (project.computerId === id ? moved.shift()! : project))
+          }, state.projects)
+        : state.projects,
+    // `orderVersion` stands for the pending orders, which live outside React state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.projects, state.computers, projectOrders, orderVersion],
   )
   const change = (fn: (s: State) => State) => {
     const changed = fn(ref.current)
@@ -858,6 +890,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const rebuilds = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; due: number }>())
   const rebuildCosts = useRef(new Map<string, number>())
   // Publish completed text blocks and coalesce other activity updates, leaving time for native input.
+  /** The newest read of each host's threads that is on screen. */
+  const landedReads = useRef(new Map<string, number>())
+  /**
+   * Lets go of what the person's taps showed, now that a read says it itself. An open thread still to be drawn with what
+   * its host sent keeps them until it is: without them an answered request would ask again for a moment.
+   */
+  const landRead = (computerId: string, drawn?: string) => {
+    const read = landedReads.current.get(computerId)
+    if (read === undefined) return
+    pending.readLanded(read, (chatId) => {
+      if (drawn ? chatId !== drawn : !chatId.startsWith(`${computerId}:`)) return false
+      const sessionId = ref.current.chats.find((chat) => chat.id === chatId)?.sessionId
+      const key = sessionId && scoped(computerId, sessionId)
+      return !key || !shownSessions.current.has(key) || !rebuilds.current.has(key)
+    })
+  }
   const rebuild = (computerId: string, sessionId: string, kind?: AgentEvent['kind'], now = false) => {
     const key = scoped(computerId, sessionId)
     const delay = now ? 0 : rebuildDelay(rebuildCosts.current.get(key) ?? 0, shownSessions.current.has(key), kind)
@@ -924,6 +972,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }))
       builds.current.set(key, build)
       rebuildCosts.current.set(key, Date.now() - startedAt)
+      const drawn = ref.current.chats.find((chat) => chat.computerId === computerId && chat.sessionId === sessionId)
+      // After the render that shows it.
+      if (drawn && pending.size) setTimeout(() => landRead(computerId, drawn.id))
       // The message this host's outbox waited on may have just appeared.
       if (ref.current.outbox.some((o) => o.computerId === computerId && o.state === 'waiting')) void flush(computerId)
     }
@@ -1108,6 +1159,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (heldEventApplies(payload, revisions.get(payload.sessionId) ?? 0)) applyEvent(id, payload)
     }
     const threadRead = pending.readStarted()
+    const orderRead = projectOrders.readStarted()
     const promise = (async () => {
       // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
@@ -1318,7 +1370,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         usage: { ...s.usage, [id]: usage },
       }))
       // After the render that shows the read, so a confirmed change never flashes back for a frame.
-      setTimeout(() => pending.readLanded(threadRead, (chatId) => chatId.startsWith(`${id}:`)))
+      setTimeout(() => {
+        landedReads.current.set(id, Math.max(threadRead, landedReads.current.get(id) ?? 0))
+        landRead(id)
+        projectOrders.readLanded(orderRead, (host) => host === id)
+      })
       markThreadRead(id, 'read')
       applyHeld()
       void flush(id)
@@ -1688,6 +1744,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sentId(item),
     )
   }
+  /** Threads being taken back to an earlier message: what is sent to one before that ended would be removed with the rest. */
+  const rewinds = useRef(new Map<string, Promise<void>>())
   const flush = async (id: string) => {
     if (flushing.current.has(id)) return
     flushing.current.add(id)
@@ -1704,7 +1762,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const mine = ref.current.outbox.filter((o) => {
           // A refresh can briefly leave a thread out: its message waits for it without stopping the others.
           const chat = o.computerId === id ? ref.current.chats.find((c) => c.id === o.chatId) : undefined
-          return !!chat && (online || (o.kind === 'message' && !!chat.sessionId))
+          return !!chat && !rewinds.current.has(chat.id) && (online || (o.kind === 'message' && !!chat.sessionId))
         })
         // Each thread keeps its own order: one message in doubt, or not yet in its history, never holds another thread.
         const item = nextToSendAcross(
@@ -2510,12 +2568,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [state.drafts] by design; it reads the latest drafts when it fires
   }, [state.drafts])
-  const sessionAction = (id: string, fn: (computer: string, session: string) => Promise<unknown>) => {
+  /**
+   * Does something to a thread on its host. `patch` shows what it does at once; a refusal takes that back and says why.
+   * Resolves with whether the host took it.
+   */
+  const sessionAction = async (
+    id: string,
+    fn: (computer: string, session: string) => Promise<unknown>,
+    patch?: ChatPatch,
+  ): Promise<boolean> => {
     const chat = ref.current.chats.find((c) => c.id === id)
-    if (chat?.sessionId)
-      void fn(chat.computerId, chat.sessionId)
-        .then(() => refresh(chat.computerId))
-        .catch(report)
+    if (!chat?.sessionId) return false
+    const run = () => fn(chat.computerId, chat.sessionId!)
+    try {
+      await (patch ? changeRow(pending, id, patch, run) : run())
+    } catch (error) {
+      report(error)
+      return false
+    }
+    void refresh(chat.computerId).catch(report)
+    return true
+  }
+  /** The goal as the person sees it, with a tap the host has not answered yet. */
+  const shownGoal = (id: string) => {
+    const chat = ref.current.chats.find((c) => c.id === id)
+    return chat ? pending.patches(id).reduce(applyChatPatch, chat).goal : null
+  }
+  const controlGoal = (id: string, action: 'pause' | 'resume' | 'clear') => {
+    const goal = ref.current.chats.find((c) => c.id === id)?.goal
+    const now = { pause: 'paused', resume: 'active', clear: 'cleared' } as const
+    void sessionAction(
+      id,
+      (pc, session) => invoke(pc, 'agent.goal.control', session, action),
+      goal ? { goalAfter: { goal, now: now[action] } } : undefined,
+    )
   }
   /** Moves a queued message into the conversation at once; a refusal puts it back and says why. */
   const actOnQueued = (id: string, message: string, action: QueueAction) => {
@@ -2559,6 +2645,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const store: Store = {
     ...state,
     chats: shownChats,
+    projects: shownProjects,
     notifications,
     activity,
     syncing,
@@ -2978,6 +3065,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       if (configure && chat.sessionId) modelHolds.current.set(item.id, pending.add(id, pickedPatch(chat, configure)))
       change((s) => ({ ...s, outbox: [...s.outbox, item] }))
+      try {
+        await rewinds.current.get(id)
+      } catch (error) {
+        // The thread is as it was, so a changed message would follow the one it was to replace.
+        change((s) => ({ ...s, outbox: s.outbox.filter((o) => o.id !== item.id) }))
+        releaseModel(item.id, 'fail')
+        throw error
+      }
       void flush(chat.computerId)
     },
     createChat: async (input) => {
@@ -3150,39 +3245,108 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void flush(item.computerId)
     },
     // The desktop's Stop: the turn and its helpers, keeping the agent for the next message.
-    stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.interrupt', session)),
-    answer: (id, request, answers) =>
-      sessionAction(id, (pc, session) =>
-        answers._ === 'Dismissed'
-          ? invoke(pc, 'agent.dismissQuestion', session, request)
-          : invoke(pc, 'agent.replyQuestion', session, request, answers),
-      ),
-    decide: (id, request, decision, scope = 'once', pattern) =>
-      sessionAction(id, (pc, session) =>
-        invoke(pc, 'agent.replyPermission', session, request, decision === 'allow', undefined, scope, pattern),
-      ),
+    stop: (id) =>
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.interrupt', session), {
+        stopping: { turn: ref.current.chats.find((c) => c.id === id)?.turnStartedAt },
+      }),
+    answer: (id, request, answers) => {
+      const dismissed = answers._ === 'Dismissed'
+      void sessionAction(
+        id,
+        (pc, session) =>
+          dismissed
+            ? invoke(pc, 'agent.dismissQuestion', session, request)
+            : invoke(pc, 'agent.replyQuestion', session, request, answers),
+        { answered: request, resolve: dismissed ? answeredWith('dismissed') : answeredWith('answered', answers) },
+      )
+    },
+    decide: (id, request, decision, scope = 'once', pattern) => {
+      const allowed = scope === 'once' ? 'allowed' : `allowed-${scope}`
+      void sessionAction(
+        id,
+        (pc, session) =>
+          invoke(pc, 'agent.replyPermission', session, request, decision === 'allow', undefined, scope, pattern),
+        { answered: request, resolve: answeredWith(decision === 'allow' ? allowed : 'denied') },
+      )
+    },
     forgetApproval: (id, request, scope) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.forgetPermission', session, request, scope)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.forgetPermission', session, request, scope)),
     elicitation: (id, request, action, answers) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.replyElicitation', session, request, action, answers)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.replyElicitation', session, request, action, answers), {
+        answered: request,
+        resolve: answeredWith({ accept: 'answered', decline: 'declined', cancel: 'cancelled' }[action], answers),
+      }),
     answerSecret: (id, request, answer) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.answerSecret', session, request, answer)),
+      sessionAction(id, (pc, session) => invoke(pc, 'agent.answerSecret', session, request, answer), {
+        answered: request,
+        resolve: answeredWith(answer.type === 'save' ? 'saved' : 'declined'),
+      }),
     removeQueued: (id, message) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.removeQueued', session, message)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.removeQueued', session, message), {
+        queueAfter: (queue) => queue.filter((entry) => entry.id !== message),
+      }),
     holdQueued: (id, message, held) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held)),
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held), {
+        queueAfter: (queue) =>
+          queue.map(({ held: _held, ...entry }) =>
+            entry.id === message
+              ? { ...entry, ...(held ? { held: true as const } : {}) }
+              : { ...entry, ...(_held ? { held: _held } : {}) },
+          ),
+      }),
+    rewindThread: async (id, seq, work) => {
+      const chat = ref.current.chats.find((c) => c.id === id)
+      const message = chat?.items.find((item) => item.kind === 'user' && item.seq === seq)
+      if (!chat) return
+      const rewind = changeRow(
+        pending,
+        id,
+        { rewoundTo: { seq, at: message?.kind === 'user' ? message.at : 0 }, stopping: { turn: chat.turnStartedAt } },
+        async () => void (await work()),
+      )
+      rewinds.current.set(id, rewind)
+      try {
+        await rewind
+      } finally {
+        if (rewinds.current.get(id) === rewind) rewinds.current.delete(id)
+        // Its flush sends the rest after a refusal, once `send` has taken back what was meant to follow the rewind.
+        void refresh(chat.computerId).catch(report)
+      }
+    },
+    reorderProjects: async (computerId, order) => {
+      await changeRow(projectOrders, computerId, order, () => invoke(computerId, 'projects.reorder', order))
+      void refresh(computerId).catch(report)
+    },
+    reorderQueued: (id, order) =>
+      void sessionAction(id, (pc, session) => invoke(pc, 'agent.reorderQueued', session, order), {
+        queueAfter: (queue) => inOrder(queue, order),
+      }),
     editQueued: async (id, message, text, attachments) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat?.sessionId) return false
       try {
-        await invoke(
-          chat.computerId,
-          'agent.editQueued',
-          chat.sessionId,
-          message,
-          text,
-          // Left out when unchanged, so the host keeps the message's own attachments.
-          ...(attachments ? ([attachments] as const) : []),
+        const { computerId, sessionId } = chat
+        await changeRow(
+          pending,
+          id,
+          {
+            queueAfter: (queue) =>
+              queue.map((entry) => {
+                if (entry.id !== message) return entry
+                const { held: _held, ...rest } = entry
+                return { ...rest, text }
+              }),
+          },
+          () =>
+            invoke(
+              computerId,
+              'agent.editQueued',
+              sessionId,
+              message,
+              text,
+              // Left out when unchanged, so the host keeps the message's own attachments.
+              ...(attachments ? ([attachments] as const) : []),
+            ),
         )
       } catch (error) {
         report(error)
@@ -3195,17 +3359,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
     steerQueued: (id, message) => actOnQueued(id, message, 'steer'),
     deferQueued: (id, message) => actOnQueued(id, message, 'queue'),
-    toggleGoal: (id) =>
-      sessionAction(id, (pc, session) =>
-        invoke(
-          pc,
-          'agent.goal.control',
-          session,
-          // Like the desktop: a goal that is not continuing (paused, blocked or at its turn limit) is resumed.
-          goalContinues(ref.current.chats.find((c) => c.id === id)?.goal) ? 'pause' : 'resume',
-        ),
-      ),
-    clearGoal: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.goal.control', session, 'clear')),
+    // Like the desktop: a goal that is not continuing (paused, blocked or at its turn limit) is resumed.
+    toggleGoal: (id) => controlGoal(id, goalContinues(shownGoal(id)) ? 'pause' : 'resume'),
+    clearGoal: (id) => controlGoal(id, 'clear'),
     retryLimitNow: async (id) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat?.sessionId) return null
