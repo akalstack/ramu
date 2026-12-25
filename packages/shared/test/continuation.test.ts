@@ -4,6 +4,7 @@ import {
   broughtBack,
   CHAT_BLOCKS,
   chatStays,
+  losesInstructions,
   checkpointBrief,
   continuable,
   type CheckpointCopy,
@@ -222,6 +223,25 @@ describe('a chat', () => {
     ])
     const sent = invoke.mock.calls[2]![2]
     expect(sent).toEqual({ key: 'key', from: start.from, prompt: 'go', note: 'and the hotel', settings })
+  })
+
+  it('takes a chat’s standing instructions along, and names a host that would drop them', async () => {
+    const carried = { ...pack, problem: null, instructions: 'Be brief.' }
+    const invoke = vi.fn(async (_host: string, _method: string, ..._args: unknown[]) => ({ taskId: 'there' }))
+    const plan = { match: null, parent: '', settings }
+    const targets = [
+      { id: 'new', plan: { ...plan, instructions: true as const } },
+      { id: 'old', plan },
+    ]
+    expect(losesInstructions(carried, targets).map((target) => target.id)).toEqual(['old'])
+    expect(losesInstructions(pack, targets)).toEqual([])
+    await startTargets(invoke, {
+      pack: carried,
+      from: start.from,
+      targets: [{ ...targets[0]!, name: 'vps', useNamed: false, key: 'key', cloneId: 'clone' }],
+      note: '',
+    })
+    expect(invoke.mock.calls[0]![2]).toMatchObject({ instructions: 'Be brief.' })
   })
 
   it('links both ends by the ids and names the hosts give themselves, not this device’s own', async () => {

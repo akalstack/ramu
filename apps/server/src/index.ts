@@ -70,6 +70,7 @@ import {
   type RoomCounts,
 } from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
+import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatFolderNames } from './workspace/chatFolderNames'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
@@ -3237,6 +3238,7 @@ const threadClear = new ThreadClear(
     removeAttachment: (id) => attachmentStore.remove(id),
   },
 )
+const chatInstructions = new ChatInstructionsService(db, () => send('workspace:changed', {}))
 // Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
 const historyTrim = new HistoryTrim(db, {
   isConversation: (taskId) => isConversationThread(db, taskId),
@@ -3599,6 +3601,7 @@ const dispatcher = createDispatcher(
     workSplits,
     channels,
     inAppChat,
+    chatInstructions,
     threadClear,
     historyTrim,
     submittedRequests: new SubmittedRequests(db),
@@ -3956,7 +3959,13 @@ async function performInvoke(
     else if (method === 'hostThreads.checkpoint') value = await threadCheckpoints.receive(device, args?.[0])
     // The host's name and durable id ride along, so a host that starts threads here calls it what it calls itself.
     else if (method === 'hostThreads.projects')
-      value = { ...threads.projectsForHost(device), hostName: hostNames.display(), hostId, room: admission.spare() }
+      value = {
+        ...threads.projectsForHost(device),
+        hostName: hostNames.display(),
+        hostId,
+        room: admission.spare(),
+        instructions: true,
+      }
     else if (method === 'hostThreads.models')
       value = await threads.modelsForHost(device, z.string().max(80).nullish().parse(args?.[0]))
     // What the host is using, with only the threads that host started here named.

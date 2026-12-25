@@ -12,7 +12,7 @@ import { derivedBranch } from './threadRowFact'
 export const SUMMARY_GROUPS = [
   { name: 'Now', rows: ['agent', 'goal', 'progress', 'agents'] },
   { name: 'Work', rows: ['changes', 'pull-request', 'commit', 'results'] },
-  { name: 'Context', rows: ['threads', 'origin', 'checkpoint', 'sources'] },
+  { name: 'Context', rows: ['instructions', 'threads', 'origin', 'checkpoint', 'sources'] },
 ] as const
 
 export type SummaryRowName = (typeof SUMMARY_GROUPS)[number]['rows'][number]

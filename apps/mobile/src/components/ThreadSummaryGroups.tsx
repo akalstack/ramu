@@ -115,6 +115,7 @@ export function ThreadSummaryGroups({
   threads,
   onReview,
   onArtifact,
+  onInstructions,
 }: {
   chat: Chat
   project?: string
@@ -122,16 +123,36 @@ export function ThreadSummaryGroups({
   threads: ReactNode
   onReview?: () => void
   onArtifact?: (id: string) => void
+  onInstructions?: (() => void) | undefined
 }) {
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
     // Its pull request is what came of the changes, so both are one group.
     changes: <ChangesGroup chat={chat} place={[project, branch].filter(Boolean).join(' · ')} onReview={onReview} />,
     results: <ArtifactsGroup chat={chat} onArtifact={onArtifact} />,
+    instructions:
+      chat.instructions && onInstructions ? (
+        <InstructionsGroup kind={chat.instructions} onPress={onInstructions} />
+      ) : null,
     threads,
     sources: <SourcesGroup chat={chat} />,
   }
   return SUMMARY_GROUPS.flatMap((group) => group.rows).map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
+}
+
+/** A chat's standing instructions, or the ones this thread started with. */
+function InstructionsGroup({ kind, onPress }: { kind: NonNullable<Chat['instructions']>; onPress: () => void }) {
+  const say = useSay()
+  return (
+    <SheetGroup>
+      <SheetOption
+        key="instructions"
+        icon={ListChecks}
+        title={kind === 'none' ? say('Add instructions') : say('Chat instructions')}
+        onPress={onPress}
+      />
+    </SheetGroup>
+  )
 }
 
 /** How far the agent is in its own list of steps, which a tap lists. Nothing once every step is done. */

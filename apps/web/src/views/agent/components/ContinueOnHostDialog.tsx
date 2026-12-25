@@ -6,6 +6,7 @@ import type { Attachment } from '@ramu/shared/types'
 import {
   CHAT_BLOCKS,
   chatStays,
+  losesInstructions,
   CONTINUE_HOSTS,
   prepareTargets,
   startTargets,
@@ -293,6 +294,16 @@ export function ContinueOnHostDialog({
               </li>
             )}
             {pack.chat && chatStays(pack.chat).map(({ text, values }) => <li key={text}>{t(text, values)}</li>)}
+            {losesInstructions(
+              pack,
+              targets.map((id) => ({ id, plan: plans[id] })),
+            ).map(({ id }) => (
+              <li key={id} className="text-need">
+                {t('Update Ramu on {0} to take this chat’s instructions there. It continues without them.', {
+                  0: name(id),
+                })}
+              </li>
+            ))}
             {repo && (
               <li>
                 {repo.pushed

@@ -321,6 +321,11 @@ export interface Task {
   turnStartedAt?: number | null
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
+  /**
+   * Standing instructions: a chat in the app has none or some, and a thread it started says it got them. Absent for
+   * every other thread, and from a host that has no such instructions.
+   */
+  instructions?: 'none' | 'set' | 'started'
   /** The channel whose **Can ask** sender asked for this thread; absent for every other thread. */
   channel?: TaskChannel
   /**

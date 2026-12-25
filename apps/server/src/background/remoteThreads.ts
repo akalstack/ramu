@@ -16,6 +16,8 @@ export const REMOTE_POLL_MS = 60_000
 
 /** What one remote thread start asks the other host for. The other host enforces its own limits on every field. */
 export interface RemoteRequest {
+  /** The standing instructions of the chat behind the request; a host from before them ignores this. */
+  instructions?: { text: string; chat: string }
   thread: {
     prompt: string
     title?: string

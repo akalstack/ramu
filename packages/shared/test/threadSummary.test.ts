@@ -26,7 +26,7 @@ it('orders the summary by what the thread does now, what came of it, then where 
   expect(SUMMARY_GROUPS.flatMap((group) => group.rows)).toEqual([
     ...['agent', 'goal', 'progress', 'agents'],
     ...['changes', 'pull-request', 'commit', 'results'],
-    ...['threads', 'origin', 'checkpoint', 'sources'],
+    ...['instructions', 'threads', 'origin', 'checkpoint', 'sources'],
   ])
 })
 

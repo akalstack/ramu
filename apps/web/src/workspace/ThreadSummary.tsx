@@ -16,6 +16,9 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { StatusGlyph } from '@/components/status-glyph'
 import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow } from '@/icons'
+import { openInstructions } from '../chat/openInstructions'
+import { useHostId } from './HostProvider'
+import type { Task } from '@ramu/shared/types'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useViewOnly } from '../composer/useViewOnly'
 import { CommitPushButton } from '../git/CommitPushButton'
@@ -145,6 +148,7 @@ function SummaryRows({ taskId }: { taskId: string }) {
     changes: <ChangesRow taskId={taskId} />,
     'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
     commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
+    instructions: task?.instructions && !viewOnly && <InstructionsRow taskId={taskId} kind={task.instructions} />,
     threads: <StartedThreadRows taskId={taskId} />,
     sources: <SourceRows taskId={taskId} />,
   }
@@ -300,6 +304,21 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
       <span className="min-w-0 truncate">
         #{pullRequest.number} {pullRequest.title}
       </span>
+    </Row>
+  )
+}
+
+/** A chat's standing instructions, or the ones this thread started with. */
+function InstructionsRow({ taskId, kind }: { taskId: string; kind: NonNullable<Task['instructions']> }) {
+  useLanguage()
+  const hostId = useHostId()
+  return (
+    <Row
+      quiet={kind === 'none'}
+      icon={<ListChecks aria-hidden="true" />}
+      onClick={() => openInstructions({ hostId, taskId, readOnly: kind === 'started' })}
+    >
+      {kind === 'none' ? t('Add instructions') : t('Chat instructions')}
     </Row>
   )
 }

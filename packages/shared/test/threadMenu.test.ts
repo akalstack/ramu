@@ -266,3 +266,20 @@ it('counts what Stop all stops: the whole tree with a turn to stop, and offers o
   expect(threadStopFacts(tasks[1]!, tasks)).toEqual({ stoppable: true, startedRunning: 0 })
   expect(threadStopFacts(tasks[0]!, tasks)).toEqual({ stoppable: false, startedRunning: 2 })
 })
+
+it('offers instructions to a chat whose host has them, and to a thread that started with some', () => {
+  const entry = (own: Partial<Task>, viewOnly = false) =>
+    threadMenu(threadMenuFacts({ ...chat, ...own }, { viewOnly }))
+      .flat()
+      .find((item) => item.action === 'instructions')?.label
+  expect(entry({ instructions: 'none' })).toBe('Instructions…')
+  expect(entry({ instructions: 'set' })).toBe('Instructions…')
+  // An older host says nothing about them, so nothing is offered.
+  expect(entry({})).toBeUndefined()
+  expect(entry({ instructions: 'set' }, true)).toBeUndefined()
+  expect(
+    threadMenu(threadMenuFacts(task({ instructions: 'started' }), owner))
+      .flat()
+      .find((item) => item.action === 'instructions')?.label,
+  ).toBe('Chat instructions')
+})
