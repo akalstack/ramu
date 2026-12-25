@@ -37,8 +37,9 @@ jobs:
           echo "$sum  $name.tar.gz" | shasum -a 256 -c - && tar xzf "$name.tar.gz"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
-      # The server typecheck needs about 2.4 GB; the macOS runner's default Node heap is about 2 GB and runs out.
-      - run: pnpm check
+      # Everything a merge needs: format, lint, unused code, types, every test, the builds and the checks that read them.
+      # The app builds need more than the macOS runner's default Node heap of about 2 GB.
+      - run: pnpm check:all
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       # The npm package (npx @akalstack/ramu) stages from that build; a dependency the bundle imports but no package

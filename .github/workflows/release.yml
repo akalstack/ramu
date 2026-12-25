@@ -100,7 +100,7 @@ jobs:
           echo "$sum  $name.tar.gz" | shasum -a 256 -c - && tar xzf "$name.tar.gz"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - run: pnpm check:all
       # dpkg and fakeroot build the .deb, rpm provides rpmbuild, squashfs-tools provides mksquashfs for the AppImage.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg rpm squashfs-tools

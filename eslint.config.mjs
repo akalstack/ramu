@@ -42,9 +42,8 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
-      // A component declared inside another's render is a new type each render: React remounts it, so an open dialog
-      // or sheet in it closes and reopens and loses what was typed.
-      'react-hooks/static-components': 'error',
+      // Oxlint checks components declared inside another's render (.oxlintrc.json): in ESLint that one rule took most
+      // of the run.
     },
   },
   {

@@ -24,7 +24,7 @@
     "dev": "node ../../packages/shared/scripts/rpcResults.ts && node scripts/dev.mjs",
     "build": "node ../../packages/shared/scripts/rpcResults.ts && electron-vite build",
     "start": "node ../../packages/shared/scripts/rpcResults.ts && electron-vite preview",
-    "typecheck": "node ../../packages/shared/scripts/rpcResults.ts && tsc -p tsconfig.json",
+    "typecheck": "node ../../scripts/typecheck.mjs .",
     "test": "node ../../packages/shared/scripts/rpcResults.ts && vitest run",
     "package": "node ../../scripts/release/desktop-package.mjs package",
     "make": "node ../../scripts/release/desktop-package.mjs make"

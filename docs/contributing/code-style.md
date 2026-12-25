@@ -1,6 +1,6 @@
 # Code conventions
 
-Rules for human and agent contributors. `pnpm check` enforces what tools can (Prettier, ESLint, knip, `tsc`, tests). This page covers the rest. When code and this page disagree, fix whichever is wrong in the same change.
+Rules for human and agent contributors. `pnpm check:all` enforces what tools can (Prettier, ESLint, Oxlint, knip, TypeScript, tests). This page covers the rest. When code and this page disagree, fix whichever is wrong in the same change.
 
 ## Before writing code
 
@@ -79,4 +79,4 @@ People install Ramu, keep their data in it, and pair phones and hosts that updat
 ## Commits and pull requests
 
 - Conventional commit subjects: `feat(scope): …`, `fix(scope): …`, `docs: …`, `refactor`, `test`, `chore`. Describe the outcome, not the files.
-- One focused change per pull request. State what you ran (`pnpm check`, desktop smoke) and attach screenshots for UI changes.
+- One focused change per pull request. State what you ran (`pnpm check:changed`, desktop smoke) and attach screenshots for UI changes.
