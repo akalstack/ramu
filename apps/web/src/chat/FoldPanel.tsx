@@ -1,5 +1,6 @@
-import { useContext, useMemo, type ComponentProps } from 'react'
+import { useContext, useEffect, useMemo, useState, type ComponentProps } from 'react'
 import { CollapsibleContent } from '@/components/ui/collapsible'
+import { inTurn } from '../lib/inTurn'
 import { FindingText, foldHolds } from './unfold'
 
 /**
@@ -8,7 +9,17 @@ import { FindingText, foldHolds } from './unfold'
  * matches inside it and opens it to show one. Otherwise a closed one is not drawn.
  */
 export function FoldPanel({ holds, ...props }: ComponentProps<typeof CollapsibleContent> & { holds?: unknown }) {
-  const needle = useContext(FindingText)
+  const { needle, atOnce } = useContext(FindingText)
   const searched = useMemo(() => needle !== '' && (holds === undefined || foldHolds(holds, needle)), [holds, needle])
-  return <CollapsibleContent {...props} hiddenUntilFound={searched} />
+  const [drawn, setDrawn] = useState(false)
+  // The first letter typed is in nearly every fold of a long thread, and drawing them all at once held the window up.
+  useEffect(() => {
+    if (!searched || atOnce) return
+    const leave = inTurn(() => setDrawn(true))
+    return () => {
+      leave()
+      setDrawn(false)
+    }
+  }, [searched, atOnce])
+  return <CollapsibleContent {...props} hiddenUntilFound={searched && (atOnce || drawn)} />
 }

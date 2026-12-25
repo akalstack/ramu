@@ -632,6 +632,10 @@ export const AgentView = memo(function AgentView({
     readEarlierWork: loadEarlierWork,
     hostName,
   })
+  const lookingFor = useMemo(
+    () => ({ needle: jumpNeedle || findNeedle, atOnce: !!jumpNeedle }),
+    [jumpNeedle, findNeedle],
+  )
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
   const toolCalls = useToolCallDisplay(thread && isConversation(thread) ? 'chats' : 'threads')
@@ -1747,7 +1751,7 @@ export const AgentView = memo(function AgentView({
                         className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                       >
                         {transcriptRows.length > 0 ? (
-                          <FindingText.Provider value={jumpNeedle || findNeedle}>
+                          <FindingText.Provider value={lookingFor}>
                             <EventSequences.Provider value={steadySequences}>
                               <TranscriptList
                                 key={chatKey}
