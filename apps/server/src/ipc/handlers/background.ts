@@ -4,6 +4,8 @@ import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { hasV1Copy, removeV1Copy } from '../../v1Profile'
 
+const storageIds = z.array(z.string().min(1).max(4096)).max(2000)
+
 /** Background work the app reports on: activity, app updates, keep-awake and notices. */
 export const registerBackgroundHandlers: RegisterHandlers = ({
   activity,
@@ -73,10 +75,10 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
     },
   },
   'storage.free': {
-    args: z.tuple([z.array(z.string().min(1).max(4096)).max(2000), z.array(z.string().min(1).max(4096)).max(2000)]),
-    run: (ids: string[], confirmed: string[]) => {
+    args: z.tuple([storageIds, storageIds, storageIds.optional()]),
+    run: (ids: string[], confirmed: string[], asSafe?: string[]) => {
       if (!storage) throw new Error('Storage is not available on this host.')
-      return storage.free(ids, confirmed)
+      return storage.free(ids, confirmed, asSafe)
     },
   },
   'background.keepAwake': { args: z.tuple([]), run: () => awake.status() },

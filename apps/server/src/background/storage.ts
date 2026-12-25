@@ -7,6 +7,7 @@ import {
   buildCacheDirs,
   isCriticalDisk,
   isLowDisk,
+  isSafeToFree,
   isScratchpadItem,
   parseDu,
   preselected,
@@ -103,6 +104,10 @@ const STALE_MS = 10 * 60_000
 const LOW_REMEASURE_MS = 30 * 60_000
 const DISK_FRESH_MS = 5000
 const DISK_CHECK_MS = 60_000
+/** While Free up space removes, the threads are read again this often, so one that just started working is seen. */
+const THREADS_FRESH_MS = 1000
+/** A download written to more recently than this may still be under way. */
+const PARTIAL_FRESH_MS = 3_600_000
 const DU_TIMEOUT_MS = 5 * 60_000
 /** How often Ramu frees finished threads' caches and worktrees by itself, and how often while the disk is low. */
 const RECLAIM_EVERY_MS = 60 * 60_000
@@ -360,6 +365,7 @@ export class StorageService {
       low: isLowDisk(disk),
       critical: isCriticalDisk(disk),
       measuring: !!this.measuring,
+      checksOnFree: true,
     }
   }
 
@@ -542,15 +548,12 @@ export class StorageService {
     }
 
     const updates = join(data, 'app-updates')
-    // The staged update is installed next, and a download written to in the last hour is still under way.
-    const staged = await readFile(join(updates, 'ready.json'), 'utf8')
-      .then((text) => (JSON.parse(text) as { release?: { assetName?: string } }).release?.assetName ?? null)
-      .catch(() => null)
+    const staged = await this.stagedUpdate()
     for (const name of await readdir(updates).catch(() => [] as string[])) {
       if (name === 'ready.json' || name === staged) continue
       const path = join(updates, name)
       const info = await lstat(path).catch(() => null)
-      if (name.endsWith('.partial') && info && this.now() - info.mtimeMs < 3_600_000) continue
+      if (this.downloading(name, info?.mtimeMs)) continue
       const bytes = info?.size ?? 0
       add('updates', bytes)
       items.push({
@@ -666,6 +669,17 @@ export class StorageService {
     return total
   }
 
+  /** The downloaded update Ramu installs next, by file name. */
+  private stagedUpdate(): Promise<string | null> {
+    return readFile(join(this.host.userData, 'app-updates', 'ready.json'), 'utf8')
+      .then((text) => (JSON.parse(text) as { release?: { assetName?: string } }).release?.assetName ?? null)
+      .catch(() => null)
+  }
+
+  private downloading(name: string, modifiedAt: number | undefined): boolean {
+    return name.endsWith('.partial') && modifiedAt !== undefined && this.now() - modifiedAt < PARTIAL_FRESH_MS
+  }
+
   /** Screenshots and recordings older than the chosen age that no unfinished or held thread shows. */
   private async oldMedia() {
     const days = this.host.limits().mediaDays
@@ -734,13 +748,25 @@ export class StorageService {
 
   /**
    * Removes the chosen items. One holding unsaved work is removed only when `confirmed` names it, after its changes
-   * are kept in Git; each is checked again first, since the figures may be minutes old.
+   * are kept in Git; each is checked again first, since the figures may be minutes old. One `asSafe` names was offered
+   * to the person as safe, so it also stays when it no longer is: its thread was pinned or kept, or works now.
    */
-  async free(ids: readonly string[], confirmed: readonly string[] = []): Promise<StorageFreeResult> {
+  async free(
+    ids: readonly string[],
+    confirmed: readonly string[] = [],
+    asSafe: readonly string[] = [],
+  ): Promise<StorageFreeResult> {
     const result: StorageFreeResult = { freedBytes: 0, removed: [], skipped: [] }
-    const threads = new Map(this.host.threads().map((thread) => [thread.taskId, thread]))
+    // A measurement finishing meanwhile replaces `last`, and no longer lists what this one removed.
+    const measured = this.last.items
+    let threads = new Map<string, StorageThread>()
+    let readAt = -Infinity
     for (const id of new Set(ids)) {
-      const item = this.item(id)
+      const item = measured.find((entry) => entry.id === id)
+      if (Date.now() - readAt >= THREADS_FRESH_MS) {
+        threads = new Map(this.host.threads().map((thread) => [thread.taskId, thread]))
+        readAt = Date.now()
+      }
       if (!item) {
         result.skipped.push({ id, label: id, reason: 'It is no longer there; measure again.' })
         continue
@@ -756,6 +782,11 @@ export class StorageService {
         continue
       }
       try {
+        const changed = asSafe.includes(id) ? this.noLongerSafe(item, threads) : null
+        if (changed) {
+          skip(changed)
+          continue
+        }
         const kept = await this.remove(item, threads, confirmed.includes(id))
         if (typeof kept === 'string' && kept.startsWith('skip:')) {
           skip(kept.slice(5))
@@ -775,14 +806,27 @@ export class StorageService {
     }
     // A cache inside a removed worktree went with it.
     result.freedBytes = selectedBytes(
-      this.last.items,
+      measured,
       result.removed.map((entry) => entry.id),
     )
     const removed = new Set(result.removed.map((entry) => entry.id))
     this.last = { ...this.last, items: this.last.items.filter((item) => !removed.has(item.id)) }
     this.disk = null
-    void this.measure()
+    // One already under way may have read what is now gone, so measure once more after it.
+    if (this.measuring) void this.measuring.then(() => this.measure())
+    else void this.measure()
     return result
+  }
+
+  /** Why an item offered as safe is not now, from what its thread is like at this moment. */
+  private noLongerSafe(item: StorageItem, threads: Map<string, StorageThread>): string | null {
+    if (!isSafeToFree(item)) return 'It is no longer safe to remove without asking.'
+    if (!item.taskId) return null
+    const thread = threads.get(item.taskId)
+    const scratchpad = isScratchpadItem(item) ? this.host.scratchpadThreads?.().get(item.taskId) : undefined
+    if (thread?.busy || scratchpad?.busy) return 'Its thread is working now.'
+    if (thread?.pinned || thread?.kept || scratchpad?.held) return 'Its thread is pinned or kept.'
+    return null
   }
 
   /** Removes one item; returns where unsaved changes were kept, or `skip:` and why it was left. */
@@ -791,15 +835,21 @@ export class StorageService {
     threads: Map<string, StorageThread>,
     confirmed: boolean,
   ): Promise<string | null> {
+    // The trash and old media are found again by their owners; everything else by its path.
+    const byPath = !['trash', 'screenshots', 'recordings'].includes(item.category)
+    if (byPath && !existsSync(item.path)) return 'skip:It is no longer there; measure again.'
     switch (item.category) {
       case 'worktree': {
         const thread = item.taskId ? threads.get(item.taskId) : undefined
         if (item.taskId && !thread) return 'skip:Its thread is gone; measure again.'
         if (thread?.busy) return 'skip:Its thread is working now.'
         if (thread?.pullRequestOpen && !thread.archived) return 'skip:Its pull request is still open.'
-        if (thread && !thread.archived && !thread.done && item.thread !== 'landed')
-          return 'skip:Its thread is still open.'
         const cwds = thread ? thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd)) : [item.path]
+        // Landed is read again: the thread may have committed since the measurement.
+        if (thread && !thread.archived && !thread.done) {
+          const onDefault = item.thread === 'landed' && (await Promise.all(cwds.map(landed))).every(Boolean)
+          if (!onDefault) return 'skip:Its thread is still open.'
+        }
         if (thread ? await this.foreign(cwds) : (await this.host.worktreeClaim(item.path)) !== 'mine')
           return 'skip:Another copy of Ramu may be using it.'
         const work = worst(await Promise.all(cwds.map(workOf)))
@@ -839,8 +889,16 @@ export class StorageService {
         await rm(item.path, { recursive: true, force: true })
         return null
       }
+      case 'updates': {
+        const name = basename(item.path)
+        if (item.id.startsWith('update:')) {
+          if (name === (await this.stagedUpdate())) return 'skip:Ramu installs this update next.'
+          if (this.downloading(name, (await lstat(item.path)).mtimeMs)) return 'skip:It is still downloading.'
+        }
+        await rm(item.path, { recursive: true, force: true })
+        return null
+      }
       case 'logs':
-      case 'updates':
         await rm(item.path, { recursive: true, force: true })
         return null
       case 'caches': {
@@ -860,11 +918,13 @@ export class StorageService {
         return null
       }
       case 'screenshots':
-      case 'recordings':
+      case 'recordings': {
         // Read again: a message since the measurement may show one of them now.
-        for (const entry of await this.oldMedia())
-          if (entry.category === item.category) await rm(entry.path, { recursive: true, force: true })
+        const aged = (await this.oldMedia()).filter((entry) => entry.category === item.category)
+        if (!aged.length) return 'skip:It is no longer there; measure again.'
+        for (const entry of aged) await rm(entry.path, { recursive: true, force: true })
         return null
+      }
       case 'trash':
         await this.host.emptyTrash()
         return null
