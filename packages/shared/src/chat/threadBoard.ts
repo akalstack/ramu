@@ -56,7 +56,7 @@ export function threadBoardGroup(
   if (wait?.on === 'checks' && !wait.commands && pullRequest === 'merging') return 'merging'
   if (need === 'running' || wait?.on === 'room' || wait?.on === 'thread' || wait?.on === 'limit') return 'working'
   // Paused or blocked work, whose pull request may still be half done.
-  if (wait?.on === 'person') return 'idle'
+  if (wait?.on === 'person' || wait?.on === 'paused') return 'idle'
   if (pullRequest) return pullRequest
   if (life.state === 'queued' || life.outcome === 'stopped') return 'idle'
   return 'done'

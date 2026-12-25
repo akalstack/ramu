@@ -80,6 +80,10 @@ describe('threadBoardGroup', () => {
     expect(group({ queueHeld: true })).toBe('idle')
     expect(group({ goalState: { status: 'paused' } as Task['goalState'] })).toBe('idle')
     expect(group({ executionState: undefined })).toBe('idle')
+    // Its chat is paused: held, not finished, and its open pull request may be half done.
+    expect(group({ paused: true })).toBe('idle')
+    expect(group({ paused: true, pullRequest: pr() })).toBe('idle')
+    expect(group({ paused: true, doneAt: 1 })).toBe('done')
   })
 
   it('lists no archived thread', () => {

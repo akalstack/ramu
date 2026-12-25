@@ -13789,7 +13789,7 @@ test('Work → Threads uses native toolbar buttons for sorting, search and New t
   hooks.dispose()
 })
 
-test('a chat’s Threads list draws its groups through the virtual list, names other hosts only, and keeps Done as it was left', () => {
+test('a chat’s Threads list draws its groups through the virtual list, names other hosts only, and keeps Done as it was left', async () => {
   const thread = (id, host, extra) => ({
     id: `${host}:${id}`,
     taskId: id,
@@ -13860,6 +13860,21 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   // Finished threads a host holds back are read from this chat's hosts only.
   open[5].onPress()
   assert.deepEqual(older, ['b'])
+  // The header pauses the chat with its threads, only where its host can.
+  const header = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props.right
+  assert.equal(header(), undefined)
+  const asked = []
+  store.invoke = async (...call) => void asked.push(call)
+  for (const paused of [false, true]) {
+    store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused } : chat))
+    assert.equal(header().props.label, paused ? 'Resume chat' : 'Pause chat')
+    header().props.onPress()
+    await new Promise((done) => setTimeout(done))
+  }
+  assert.deepEqual(asked, [
+    ['a', 'chats.pause', 'plan'],
+    ['a', 'chats.resume', 'plan'],
+  ])
   // A chat with no threads says so in one line.
   store.chats = [plan]
   const empty = draw()

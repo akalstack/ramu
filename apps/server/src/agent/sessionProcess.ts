@@ -1,3 +1,4 @@
+import type { StopMark } from './constants'
 import { asProcessOwner, claudeSpawn } from './processOwners'
 import { HELPER_DENIED, READ_ONLY_DENIED } from './permissions'
 import { createHash, randomUUID } from 'node:crypto'
@@ -34,6 +35,7 @@ import { claudeHooks, createCanUseTool, readOnlyBashHooks, toolOutputHooks } fro
 import { toolOutputFiles } from './toolOutputCap'
 import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
+import { instructionsBlock, noteInstructions } from '../workspace/chatInstructions'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
 import { scratchpadCapHooks } from './scratchpadTools'
@@ -161,7 +163,7 @@ export interface SessionProcessHost
   continuationSummary(id: string, budget: number): string
   shutdown(): AgentService['shutdown']
   /** Remembers the person's Stop, which holds the thread's messages until something lifts it. */
-  markStop(id: string, mark: { at: number }): void
+  markStop(id: string, mark: StopMark): void
   toolConnection(): AgentService['toolConnection']
   usage(): AgentService['usage']
   providerTitle(): AgentService['providerTitle']
@@ -695,6 +697,11 @@ export class SessionProcess {
       return
     }
     const rulesUpdate = this.rulesUpdate(id, s.provider, rulesText, !!resume)
+    // Claude Code and Codex are given their instructions again with each process; the others only on their first message.
+    const instructionsUpdate =
+      !s.parentId && isInAppChat(this.db, s.taskId)
+        ? noteInstructions(this.db, s.taskId, !!resume && s.provider !== 'claude-code' && s.provider !== 'codex')
+        : ''
     // The conversation reaches a provider session that has not seen it: a switch, a lost session, a rewind.
     const carried = unsent ? null : this.carry(id, resume, !!connection, prompt, attachments, historyEnd)
     if (carried === 'too-large') {
@@ -719,9 +726,12 @@ export class SessionProcess {
     this.lastCompaction.delete(id)
     if (connection?.helper) {
       const noCredits = this.host.preferences()?.removeAgentCredits !== false
-      connection.instructions = helperGuidance({ rules: rulesText, noCredits })
+      // A helper works for its thread, so the instructions that thread follows are its rules too.
+      const own = (rules: string | undefined) =>
+        [rules, instructionsBlock(this.db, s.taskId)].filter(Boolean).join('\n\n') || undefined
+      connection.instructions = helperGuidance({ rules: own(rulesText), noCredits })
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
-        this.firstMessageGuidance.set(id, (_goal, rules) => helperGuidance({ rules, noCredits }))
+        this.firstMessageGuidance.set(id, (_goal, rules) => helperGuidance({ rules: own(rules), noCredits }))
     } else if (connection) {
       const sectionsNow = (pins: LaunchSettings, goal: string | null, rules: string | undefined): GuidanceSections => ({
         questions: !usesRamuQuestionTools(pins.asyncQuestions, s)
@@ -749,6 +759,7 @@ export class SessionProcess {
         ...(scratchpad ? { scratchpad } : {}),
         inAppChat: !s.parentId && isInAppChat(this.db, s.taskId),
         chatApp: !s.parentId && isConversationThread(this.db, s.taskId) && !isInAppChat(this.db, s.taskId),
+        chatInstructions: instructionsBlock(this.db, s.taskId),
         subagents: this.host.preferences()?.subagents ?? 'auto',
         orchestration:
           !s.parentId && !isReadOnlyThread(this.db, s.taskId) && this.host.preferences()?.threadsStartThreads !== false,
@@ -759,7 +770,11 @@ export class SessionProcess {
       connection.instructions = sessionGuidance(sections)
       // A chat lives for weeks in one session: what it was told to do is compared at each message (see guidanceUpdate).
       if (!s.parentId && isConversationThread(this.db, s.taskId)) {
-        const standing = () => standingGuidance(sectionsNow(this.currentSettings(id), null, undefined))
+        const standing = () => {
+          // A running session is told here (see guidanceUpdate), so a later launch does not tell it again.
+          if (isInAppChat(this.db, s.taskId)) noteInstructions(this.db, s.taskId, false)
+          return standingGuidance(sectionsNow(this.currentSettings(id), null, undefined))
+        }
         this.chatGuidance.set(id, { digest: digestOf(standing()), standing })
       } else this.chatGuidance.delete(id)
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
@@ -771,7 +786,7 @@ export class SessionProcess {
     // A slash command keeps its message to itself, so the note waits for the next one.
     const note = !s.parentId && !asked.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null
     const request = note ? `${asked}\n\n${note}` : asked
-    const actualPrompt = `${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
+    const actualPrompt = `${instructionsUpdate}${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
     const deltaResume = carried?.built.info.mode === 'delta' && !!carried.resume
     const readOnly = isReadOnlyThread(this.db, s.taskId)
     if (this.host.usesRunner(s.provider)) {
@@ -1124,8 +1139,16 @@ export class SessionProcess {
     while (this.host.steering.has(id)) await new Promise((resolve) => setTimeout(resolve, 5))
   }
 
-  async interrupt(id: string): Promise<void> {
+  /** `held` stops the turn for a paused chat: nothing is marked as the person stopping the work, so Resume goes on. */
+  async interrupt(id: string, { held = false } = {}): Promise<void> {
     this.host.requestStop(id)
+    if (held) {
+      this.host.markStop(id, { at: 0, resumed: true })
+      this.host.stopAwaiting(id)
+      if (this.host.runners.has(id)) await this.host.runners.get(id)!.interrupt()
+      else await this.host.live.get(id)?.query.interrupt()
+      return
+    }
     this.host.clearProviderWait(id)
     const goal = this.host.getGoal(id)
     // A stop before the agent said or did anything is not the person pausing the work: the goal waits as blocked, so

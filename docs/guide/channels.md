@@ -44,7 +44,27 @@ Skills and MCP servers kept to chat apps (**Where it works**) can include **Chat
 
 What the agent already knows is untouched, and the cost of every turn stays in **Usage**. Threads clear their tool details the same way ([Cleanup without asking](working-with-agents.md#cleanup-without-asking)).
 
-**Clear chat…** in the chat's menu (on the desktop and the phone) asks first, then deletes the conversation so far and starts the chat fresh in the same thread; `/clear` does the same without asking. **Undo** is offered for a few seconds before anything is deleted.
+**Clear chat…** in the chat's menu (on the desktop and the phone) asks first, then deletes the conversation so far and starts the chat fresh in the same thread; `/clear` does the same without asking. **Undo** is offered for a few seconds before anything is deleted. It keeps the chat's [standing instructions](#standing-instructions).
+
+## Standing instructions
+
+Write once how a chat should work, up to 16,000 characters: **Instructions…** in the chat's menu, or in its details, on the desktop and the phone. The chat's agent follows them as your own instructions, and so does every thread the chat starts from then on, on this host or a [linked one](remote-hosts.md). A repository's own rules, such as `AGENTS.md`, still apply, and what you say in a message wins over them.
+
+- A change reaches the chat from its next turn, and threads started after it. Threads already started keep what they started with, which **Chat instructions** in their menu or details shows.
+- Ramu changes the text only when you ask it to in the chat. The editor says who changed it last.
+- They are exact and always sent, unlike [memory](memory-and-learning.md) notes, which an agent looks up when they matter.
+- [Continuing the chat on another host](working-with-agents.md) takes them along. A host running an older Ramu does not offer them; a thread it runs for a chat gets the text in its first message.
+
+
+## Pausing a chat
+
+**Pause chat**, in the chat's menu and above its [threads](#a-chats-threads), stops the turn of the chat and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the chat, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The chat and its threads read **Paused**, also after a restart.
+
+- **Resume**, above the message box or **Resume chat** in the menu, lets them continue. They start within the host's usual limits, so some may wait their turn. A routine whose times passed meanwhile sends only the latest run.
+- Write in one of the paused threads and that thread runs; the chat and the other threads stay paused. Messages you send the chat itself wait until Resume.
+- Development servers and other commands left running keep running.
+- Threads on a [linked host](remote-hosts.md) pause too. The line above the message box names any that keep running because their host runs an older Ramu or could not be reached.
+- A host running an older Ramu has no Pause; its chats keep **Stop all started threads**.
 
 ## Linking Telegram
 

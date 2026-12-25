@@ -91,6 +91,10 @@ export interface MessageDispatcherHost
   markStop(id: string, mark: StopMark): void
   /** The session's thread is archived. */
   threadArchived?(id: string): boolean
+  /** A paused chat holds the session's thread: its messages wait, and nothing starts a turn there. */
+  pauseHeld?(id: string): boolean
+  /** The person acted in a held thread, so it runs; false for the paused chat itself. */
+  pauseExempt?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
   threadCommand?(id: string, text: string): boolean
   /** Ramu queued it about a pull request that has since merged, closed or recovered. */
@@ -241,6 +245,7 @@ export class MessageDispatcher {
    * paused. With `interrupt`, a running turn is stopped first and the message starts the next one.
    */
   async sendQueuedNow(id: string, messageId: string, interrupt = false): Promise<void> {
+    this.host.pauseExempt?.(id)
     const session = this.host.get(id)
     if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
     const message = this.host.queued(id).find((entry) => entry.id === messageId)
@@ -588,6 +593,8 @@ export class MessageDispatcher {
    */
   resumeQueue(id: string, by?: { taskId: string; title: string }): void {
     this.host.get(id)
+    // Resume on a thread's own queue is the person acting there.
+    if (!by) this.host.pauseExempt?.(id)
     if (by || this.host.stoppedByPerson(id))
       this.host.markStop(id, { at: 0, resumed: true, ...(by ? { room: true as const } : {}) })
     this.updateQueue(id, this.host.queued(id), false)
@@ -649,6 +656,11 @@ export class MessageDispatcher {
       this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
       return 'queued'
     }
+    // A paused chat holds what would start or join a turn. The person writing in one of its threads runs that thread.
+    if (this.host.pauseHeld?.(id) && !(fromUser && !from && this.host.pauseExempt?.(id))) {
+      this.updateQueue(id, [...this.host.queued(id), entry('queue')], this.host.queuePaused(id))
+      return 'queued'
+    }
     if (!this.canSteer(session, fromUser)) mode = 'queue'
     if (!WRITING_STATES.includes(session.state)) {
       // The person's message keeps its order behind their own and others' messages, but not behind Ramu's feedback
@@ -707,7 +719,8 @@ export class MessageDispatcher {
       this.host.shutdown() ||
       (!now && this.host.activeTools.get(id)?.size) ||
       this.steering.has(id) ||
-      this.host.transitioning.has(id)
+      this.host.transitioning.has(id) ||
+      this.host.pauseHeld?.(id)
     )
       return
     // With no turn in progress there is nothing to steer; holding the flag would stop dispatchQueued from resuming a failed or stopped chat.
@@ -795,6 +808,8 @@ export class MessageDispatcher {
       this.wokenWhileStarting.set(id, resumeStopped || !!this.wokenWhileStarting.get(id))
       return
     }
+    // Held by a paused chat: the queue stays as it is until Resume.
+    if (this.host.pauseHeld?.(id)) return
     const state = this.host.get(id).state
     if (this.host.providerWait(id)) {
       this.host.scheduleProvider(id)

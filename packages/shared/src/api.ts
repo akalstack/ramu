@@ -1487,6 +1487,8 @@ export interface RamuMethods extends ArtifactMethods {
     settings: AgentSettings
     blocked?: 'chats-off'
     host?: import('./continuation').ContinuationHost
+    /** Absent from a host before chat instructions. */
+    instructions?: true
   }
   /** Starts a chat a person sent here from another host, listed under Chats. */
   'threads.continueChatHere'(start: import('./continuation').ContinuationChatStart): StartedThread
@@ -2172,6 +2174,10 @@ export interface RamuMethods extends ArtifactMethods {
   /** Chat apps linked to this host, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
   /** The chats on linked chat apps a routine can post in, groups and direct ones. */
+  /** Stops a chat's turn and its threads', and holds what would start more until Resume. */
+  'chats.pause'(taskId: string): import('./chat/chatPause').PauseState
+  'chats.resume'(taskId: string): import('./chat/chatPause').PauseState
+  'chats.pauseState'(taskId: string): import('./chat/chatPause').PauseState
   'channels.chatTargets'(): ChatTarget[]
   /**
    * Links a chat app with its bot token (and Slack's app-level token), checked with the app first; tokens go to the host
@@ -2210,6 +2216,10 @@ export interface RamuMethods extends ArtifactMethods {
    * was nothing to clear.
    */
   'chats.clear'(taskId: string): { cleared: boolean }
+  /** A chat's standing instructions, or the ones a thread a chat started was given. */
+  'chats.instructions'(taskId: string): import('./chat/chatInstructions').InstructionsView
+  /** Replaces a chat's standing instructions; empty text removes them. */
+  'chats.setInstructions'(taskId: string, text: string): import('./chat/chatInstructions').InstructionsView
   'forge.bitbucket'(check: boolean): BitbucketSummary
   /**
    * Checks and saves a Bitbucket API token (with its account email) or access token as the first saved Bitbucket

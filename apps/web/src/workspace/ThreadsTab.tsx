@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   THREAD_BOARD_LABELS,
   threadBoard,
@@ -10,8 +10,10 @@ import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { QuietNote } from '@/components/quiet-note'
 import { StatusGlyph } from '@/components/status-glyph'
-import { ChevronDown, MessagesSquare } from '@/icons'
+import { ChevronDown, CirclePause, MessagesSquare, Play } from '@/icons'
+import { notifyError } from '../chat/Notifications'
 import { formatCount, t, useLanguage } from '../i18n'
+import { errorText } from '../lib/errors'
 import { useFoldChoice } from '../lib/folds'
 import { useHandler } from '../lib/steadyProps'
 import { VirtualList } from '../lib/VirtualList'
@@ -19,6 +21,7 @@ import { TaskRow } from '../sidebar/projects/TaskRow'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
 import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
+import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
 import { useHostSelection } from './HostSelection'
 import { HostScope, useWorkspace, useWorkspaceOf } from './workspace'
@@ -101,6 +104,11 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
     if (thread.host === host) store.openBeside(chatId, { host: thread.host, taskId: thread.task.id })
     else select(thread.host, { kind: 'task', taskId: thread.task.id })
   })
+  const chat = store.task(chatId)
+  const { viewOnly } = useHostWriteAccess()
+  // Nothing is left to pause once every thread is done; a host that cannot pause says nothing about it.
+  const pausable =
+    !viewOnly && chat?.paused !== undefined && (chat.paused || sections.some((section) => section.group !== 'done'))
   if (!items.length)
     return (
       <QuietNote>
@@ -124,6 +132,7 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
               count={item.count}
               open={item.group === 'done' ? !!doneOpen : undefined}
               onToggle={() => setDoneOpen(!doneOpen)}
+              end={pausable && item === items[0] ? <PauseChat chatId={chatId} paused={!!chat.paused} /> : null}
             />
           ) : (
             <ThreadLine thread={item.thread} chatHost={host} open={open} />
@@ -143,11 +152,14 @@ function GroupHead({
   count,
   open,
   onToggle,
+  end,
 }: {
   group: ThreadBoardGroup
   count: number
   open?: boolean
   onToggle: () => void
+  /** What the list as a whole offers, at the end of its first heading. */
+  end?: ReactNode
 }) {
   const words = (
     <>
@@ -175,7 +187,33 @@ function GroupHead({
           <ChevronDown size={12} aria-hidden="true" className={open ? '' : '-rotate-90'} />
         </Button>
       )}
+      {end}
     </div>
+  )
+}
+
+/** Pauses the chat and every thread in the list, or lets them go on; the chat's menu offers the same. */
+function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
+  const { invoke } = useHost()
+  const [busy, setBusy] = useState(false)
+  const label = t(paused ? 'Resume chat' : 'Pause chat')
+  const press = () => {
+    setBusy(true)
+    void invoke(paused ? 'chats.resume' : 'chats.pause', chatId)
+      .catch((error: unknown) => notifyError(errorText(error), label))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="-mr-2 ml-auto gap-1.5 text-caption font-medium text-muted-foreground"
+      disabled={busy}
+      onClick={press}
+    >
+      {paused ? <Play size={12} aria-hidden /> : <CirclePause size={12} aria-hidden />}
+      {label}
+    </Button>
   )
 }
 

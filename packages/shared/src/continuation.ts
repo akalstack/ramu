@@ -41,6 +41,8 @@ export interface ContinuationPackage {
   host?: ContinuationHost
   /** Set for a chat, which has no repository and goes on as a chat. Absent from a host too old to send one. */
   chat?: ChatLeftBehind
+  /** The chat's standing instructions, which go on with it. */
+  instructions?: string
   title: string
   running: boolean
   /** The redacted transcript and request, bounded to what a thread start accepts. */
@@ -74,7 +76,7 @@ export interface ContinuationStart {
 }
 
 /** A chat's start: it has no project and no branch. */
-export type ContinuationChatStart = Omit<ContinuationStart, 'projectId' | 'branch'>
+export type ContinuationChatStart = Omit<ContinuationStart, 'projectId' | 'branch'> & { instructions?: string }
 
 export interface ContinuedEvent {
   hostId: string
@@ -215,6 +217,8 @@ export interface TargetPlan {
   parent: string
   /** The Git author email the thread would commit as on the target, by its own identities. */
   gitEmail?: string | null
+  /** The host keeps a continued chat's standing instructions. */
+  instructions?: true
 }
 
 /** Why a host cannot take a chat: its chats are turned off, or it is too old to take one. */
@@ -243,6 +247,12 @@ async function prepareChatTarget(invoke: Invoke, id: string): Promise<TargetPlan
     throw error
   }
 }
+
+/** The hosts among `targets` that would take the chat without its standing instructions. */
+export const losesInstructions = <T extends { plan?: TargetPlan | TargetProblem | undefined }>(
+  pack: ContinuationPackage,
+  targets: readonly T[],
+): T[] => (pack.instructions ? targets.filter(({ plan }) => plan && !('error' in plan) && !plan.instructions) : [])
 
 /** What stays behind when a chat goes on elsewhere, one phrase to translate per line, the running threads first. */
 export function chatStays({ files, threads, routines, app }: ChatLeftBehind): {
@@ -336,6 +346,7 @@ export async function startTargets(
             from: { ...input.from, ...(host ? { hostId: host.id, hostName: host.name } : {}) },
             ...place,
             prompt: input.pack.prompt,
+            ...(input.pack.instructions ? { instructions: input.pack.instructions } : {}),
             ...(input.note.trim() ? { note: input.note.trim() } : {}),
             settings: target.plan.settings,
             ...(attachments.length ? { attachments } : {}),

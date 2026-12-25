@@ -1,3 +1,5 @@
+import { useRouter } from 'expo-router'
+import { openInstructions } from '../runtime/openInstructions'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { loginDecided } from '@ramu/shared/chat/threadSettings'
@@ -93,6 +95,7 @@ export function ThreadInfoSheet({
 }) {
   const say = useSay()
   const store = useStore()
+  const router = useRouter()
   // A chat (in the app or a chat app's) reads as a chat here, not a thread: its title, its id and no project row.
   const conversation = isConversation(chat)
   const status = threadStatus(chat, false, chat.goal)
@@ -200,6 +203,7 @@ export function ThreadInfoSheet({
           branch={branch}
           threads={started}
           onReview={then(onReview)}
+          onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
           onArtifact={onArtifact && ((id) => then(() => onArtifact(id))!())}
         />
         <SheetGroup>

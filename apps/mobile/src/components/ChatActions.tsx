@@ -12,6 +12,7 @@ import {
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadMarkdown } from '@ramu/shared/chat/threadMarkdown'
 import { chatToolCallDisplayOf, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { openInstructions } from '../runtime/openInstructions'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../runtime/toolCallRows'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
@@ -27,6 +28,7 @@ import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemova
 import { useEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import {
+  CirclePause,
   Archive,
   ArchiveRestore,
   Copy,
@@ -332,7 +334,10 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   model: SlidersHorizontal,
   follow: MessageSquareShare,
   stop: Square,
+  pause: CirclePause,
+  resume: Play,
   clear: MessageCircleDashed,
+  instructions: ListChecks,
   done: Check,
   reopen: RotateCcw,
   archive: Archive,
@@ -354,11 +359,14 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   model: 'slider.horizontal.3',
   follow: 'bubble.left.and.bubble.right',
   clear: 'eraser',
+  instructions: 'list.bullet.clipboard',
   done: 'checkmark.circle',
   reopen: 'arrow.uturn.backward',
   archive: 'archivebox',
   unarchive: 'tray.and.arrow.up',
   stop: 'stop.fill',
+  pause: 'pause.circle',
+  resume: 'play.circle',
   close: 'xmark',
   problem: 'exclamationmark.bubble',
   delete: 'trash',
@@ -496,12 +504,18 @@ export function useChatMenu(
     follow: () => {
       if (writable()) onFollow()
     },
+    instructions: () => {
+      close()
+      afterDismissals(() => openInstructions(router, chat))
+    },
     'clear-chat': () => {
       close()
       confirmClearChat(chat, () => latest(), writable)
     },
     stop: () => stop(() => latest().invoke(chat.computerId, 'threads.stopStarted', [chat.taskId], false)),
     'stop-started': () => stop(() => latest().invoke(chat.computerId, 'threads.stopChildren', chat.taskId)),
+    pause: () => stop(() => latest().invoke(chat.computerId, 'chats.pause', chat.taskId)),
+    resume: () => stop(() => latest().invoke(chat.computerId, 'chats.resume', chat.taskId)),
     done: () => {
       if (!writable()) return
       close()

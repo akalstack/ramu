@@ -25,6 +25,8 @@ export type LifecycleWait =
   | { on: 'checks'; commands: number; names?: string[]; pullRequest?: number }
   /** Its turn on the host: room to run, the screen, or an app, with its place in line. */
   | { on: 'room'; hold: ThreadHold }
+  /** A pause of its chat holds it until Resume. */
+  | { on: 'paused' }
   /** Every provider is at its usage limit; Ramu continues by itself at `until` when known. */
   | { on: 'limit'; until?: number }
 
@@ -59,6 +61,7 @@ export function threadUiState(lifecycle: ThreadLifecycle): ThreadUiState {
   if (lifecycle.state === 'waiting' && wait) {
     if (asksPerson(wait)) return 'needs-you'
     if (wait.on === 'person') return wait.why === 'goal-blocked' ? 'blocked' : 'paused'
+    if (wait.on === 'paused') return 'paused'
     if (wait.on === 'checks') return 'waiting-checks'
     if (wait.on === 'limit') return 'waiting-limit'
     return 'waiting'
@@ -126,6 +129,7 @@ export type LifecycleTask = Pick<
   | 'doneAt'
   | 'queueHeld'
   | 'queueStopped'
+  | 'paused'
 >
 
 /** The part of a goal that decides the state and says why; a `ChatGoal` and a list summary both fit. */
@@ -202,6 +206,17 @@ export function threadLifecycle(
       : facts?.verified
         ? with_('verified')
         : with_('running', { outcome: 'finished' })
+  // A pause says so unless it has nothing left to hold: the work landed, or it failed. What is still at work, such as
+  // a message the person wrote in it, shows as work.
+  if (
+    task.paused &&
+    task.status !== 'running' &&
+    task.status !== 'failed' &&
+    !task.helperSummary?.active &&
+    delivered?.via !== 'merged' &&
+    delivered?.via !== 'pushed'
+  )
+    return waiting({ on: 'paused' })
   // Held messages: nothing runs or takes a turn or room until someone resumes them, whatever else it was waiting on.
   if (task.queueHeld && task.status !== 'running' && task.status !== 'failed' && !task.helperSummary?.active)
     return waiting({ on: 'person', why: 'queue-paused', ...(task.queueStopped ? { stopped: true } : {}) })
@@ -334,6 +349,7 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
           ? { label: 'Checks running · {0}', values: { 0: wait.commands }, tone: 'running' }
           : { label: 'Waiting for checks', tone: 'quiet' }
       if (wait.on === 'limit') return { label: 'Limit reached', tone: 'person' }
+      if (wait.on === 'paused') return { label: 'Paused', tone: 'quiet' }
       return holdChip(wait.hold)
     case 'running':
       if (lifecycle.outcome === 'failed') return { label: 'Failed', tone: 'bad' }

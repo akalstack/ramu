@@ -38,6 +38,21 @@ describe('the one chat and thread menu', () => {
     expect(destructive).toEqual(['clear-chat', 'delete'])
   })
 
+  it('offers Pause, or Resume, in place of stopping the started threads where the host can pause', () => {
+    const actions = (own: Partial<Task>) =>
+      threadMenu(threadMenuFacts({ ...chat, ...own }, { ...owner, startedRunning: 2 }))
+        .flat()
+        .map((item) => item.action)
+    expect(actions({})).toContain('stop-started')
+    expect(actions({ paused: false })).toContain('pause')
+    expect(actions({ paused: false })).not.toContain('stop-started')
+    expect(actions({ paused: true })).toContain('resume')
+    // A thread keeps its own stops: it is the chat that is paused.
+    const thread = threadMenu(threadMenuFacts(task({ paused: true }), { ...owner, startedRunning: 2 })).flat()
+    expect(thread.map((item) => item.action)).toContain('stop-started')
+    expect(thread.map((item) => item.action)).not.toContain('resume')
+  })
+
   it('never lists an action or a label twice, whatever the facts', () => {
     for (const subject of [chat, telegram, task({}), task({ projectId: NO_PROJECT })])
       for (const archived of [false, true])
@@ -256,4 +271,21 @@ it('counts what Stop all stops: the whole tree with a turn to stop, and offers o
   expect(stoppableStarted('chat', [...tasks, { ...after, executionState: 'idle' }])).toBe(2)
   expect(threadStopFacts(tasks[1]!, tasks)).toEqual({ stoppable: true, startedRunning: 0 })
   expect(threadStopFacts(tasks[0]!, tasks)).toEqual({ stoppable: false, startedRunning: 2 })
+})
+
+it('offers instructions to a chat whose host has them, and to a thread that started with some', () => {
+  const entry = (own: Partial<Task>, viewOnly = false) =>
+    threadMenu(threadMenuFacts({ ...chat, ...own }, { viewOnly }))
+      .flat()
+      .find((item) => item.action === 'instructions')?.label
+  expect(entry({ instructions: 'none' })).toBe('Instructions…')
+  expect(entry({ instructions: 'set' })).toBe('Instructions…')
+  // An older host says nothing about them, so nothing is offered.
+  expect(entry({})).toBeUndefined()
+  expect(entry({ instructions: 'set' }, true)).toBeUndefined()
+  expect(
+    threadMenu(threadMenuFacts(task({ instructions: 'started' }), owner))
+      .flat()
+      .find((item) => item.action === 'instructions')?.label,
+  ).toBe('Chat instructions')
 })

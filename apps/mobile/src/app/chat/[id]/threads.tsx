@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
+import { Alert } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { THREAD_BOARD_LABELS } from '@ramu/shared/chat/threadBoard'
 import { useSay } from '../../../i18n'
-import { MessagesSquare } from '../../../icons'
+import { CirclePause, MessagesSquare, Play } from '../../../icons'
 import { boardRows, chatBoard, type BoardRow } from '../../../runtime/chatBoards'
 import { useLatestStore, useStoreFields } from '../../../runtime/store'
 import { queuedByThread, waitingOutbox } from '../../../runtime/waitingOutbox'
@@ -10,7 +11,7 @@ import { space } from '../../../theme'
 import { ChatRow } from '../../../components/ChatRow'
 import { MoreLine } from '../../../components/ThreadFoldLine'
 import { Nothing } from '../../../components/NeedsYouParts'
-import { Header, PageLegendList, Screen } from '../../../components/Screen'
+import { Header, HeaderButton, PageLegendList, Screen } from '../../../components/Screen'
 import { ThreadGroupHead } from '../../../components/ThreadGroupHead'
 import { PART_KEY } from '../../../components/WorkThreads'
 
@@ -25,9 +26,11 @@ export default function ChatThreadsScreen() {
   const host = id.slice(0, Math.max(0, id.indexOf(':')))
   // Whether Done is open, as the person left it on this phone; closed until they open it.
   const doneKey = `${PART_KEY}chat-done:${id}`
-  const { board, title, doneOpen, outbox, computers, remaining } = useStoreFields((store) => ({
+  const { board, title, paused, viewOnly, doneOpen, outbox, computers, remaining } = useStoreFields((store) => ({
     board: chatBoard(store.chats, id),
     title: store.chats.find((chat) => chat.id === id)?.title,
+    paused: store.chats.find((chat) => chat.id === id)?.paused,
+    viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
     doneOpen: store.drafts[doneKey] === '1',
     outbox: store.outbox,
     computers: store.computers,
@@ -48,6 +51,19 @@ export default function ChatThreadsScreen() {
     void Promise.all(olderHosts.map((id) => latest().loadOlderDone(id)))
       .catch(() => {})
       .finally(() => setLoading(false))
+  }
+  // Nothing is left to pause once every thread is done; a host that cannot pause says nothing about it.
+  const pausable =
+    !viewOnly && paused !== undefined && (paused || board.sections.some((section) => section.group !== 'done'))
+  const [changing, setChanging] = useState(false)
+  const togglePause = () => {
+    setChanging(true)
+    void latest()
+      .invoke(host, paused ? 'chats.resume' : 'chats.pause', id.slice(host.length + 1))
+      .catch((error: unknown) =>
+        Alert.alert(say(paused ? 'Resume chat' : 'Pause chat'), error instanceof Error ? error.message : String(error)),
+      )
+      .finally(() => setChanging(false))
   }
   const renderRow = (row: BoardRow) =>
     row.kind === 'head' ? (
@@ -72,7 +88,20 @@ export default function ChatThreadsScreen() {
     )
   return (
     <Screen>
-      <Header title={say('Threads')} subtitle={title} />
+      <Header
+        title={say('Threads')}
+        subtitle={title}
+        right={
+          pausable ? (
+            <HeaderButton
+              icon={paused ? Play : CirclePause}
+              label={say(paused ? 'Resume chat' : 'Pause chat')}
+              disabled={changing}
+              onPress={togglePause}
+            />
+          ) : undefined
+        }
+      />
       <PageLegendList
         fullWidth
         data={rows}

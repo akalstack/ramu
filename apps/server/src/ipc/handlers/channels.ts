@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { administerBlockField } from '../administer'
 import {
@@ -100,6 +101,42 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         if (ctx.workspace.getAppState(conversationThreadKey(taskId), null) === null)
           throw new Error('Only a chat can be cleared this way.')
         return { cleared: (await ctx.threadClear.clear(taskId)).cleared }
+      },
+    },
+    'chats.instructions': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatInstructions) throw new Error('Update this host to use chat instructions.')
+        ctx.workspace.getTask(taskId)
+        return ctx.chatInstructions.view(taskId)
+      },
+    },
+    'chats.setInstructions': {
+      args: z.tuple([id, z.string().max(CHAT_INSTRUCTIONS_MAX)]),
+      run: (taskId: string, text: string) => {
+        if (!ctx.chatInstructions) throw new Error('Update this host to use chat instructions.')
+        return ctx.chatInstructions.set(taskId, text, 'person')
+      },
+    },
+    'chats.pause': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        return ctx.chatPause.pauseChat(taskId)
+      },
+    },
+    'chats.resume': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        return ctx.chatPause.resume(taskId)
+      },
+    },
+    'chats.pauseState': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatPause) throw new Error('Update this host to pause chats.')
+        return ctx.chatPause.state(taskId)
       },
     },
     'channels.chatTargets': {

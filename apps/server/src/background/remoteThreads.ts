@@ -1,3 +1,4 @@
+import { heldByPause } from '../workspace/chatPause'
 import { randomUUID } from 'node:crypto'
 import { threadLink, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { isTransportFailure } from '@ramu/client-runtime'
@@ -16,6 +17,8 @@ export const REMOTE_POLL_MS = 60_000
 
 /** What one remote thread start asks the other host for. The other host enforces its own limits on every field. */
 export interface RemoteRequest {
+  /** The standing instructions of the chat behind the request; a host from before them ignores this. */
+  instructions?: { text: string; chat: string }
   thread: {
     prompt: string
     title?: string
@@ -290,6 +293,11 @@ export class RemoteThreads {
       .all() as unknown as Row[]
     for (const row of rows) {
       if (row.state === 'pending') {
+        // A paused chat's start waits for Resume, and its day of retries starts then.
+        if (row.source_task_id && heldByPause(this.db, row.source_task_id)) {
+          this.db.prepare('UPDATE remote_threads SET retry_until = ? WHERE id = ?').run(now + PENDING_MS, row.id)
+          continue
+        }
         if ((row.retry_until ?? 0) < now) {
           this.db
             .prepare("UPDATE remote_threads SET state = 'failed', request = NULL, error = ? WHERE id = ?")

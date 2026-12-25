@@ -1,3 +1,4 @@
+import { CHAT_INSTRUCTIONS_MAX, type InheritedInstructions } from '@ramu/shared/chat/chatInstructions'
 import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
@@ -75,6 +76,7 @@ import { CHAT_PROJECT_REFUSAL, type Workspace } from '../workspace/workspace'
 import { SUBAGENTS_OFF, type SubagentGate } from './subagentGate'
 import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
 import type { LifecycleFactsService } from './lifecycleFacts'
+import type { ChatPause } from './chatPause'
 import { saveScope, scopeOf } from './threadScopes'
 import { inScope, SCOPE_MAX } from '@ramu/shared/threadScope'
 import { routeModel, taskSize, type RoutedModel } from '@ramu/shared/modelRouting'
@@ -111,7 +113,15 @@ import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import { WRITING_STATES } from '../agent/constants'
 import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
-import { conversationApp, isConversationThread, markInAppChat } from '../workspace/channelThreads'
+import { exemptFromPause, heldByPause } from '../workspace/chatPause'
+import { conversationApp, isConversationThread, isInAppChat, markInAppChat } from '../workspace/channelThreads'
+import {
+  inheritedBlock,
+  instructionsView,
+  instructionsToInherit,
+  saveChatInstructions,
+  saveThreadInstructions,
+} from '../workspace/chatInstructions'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
@@ -173,6 +183,8 @@ const HOST_PROJECTS = z.object({
     .max(1000),
   /** How many more agents could start there now; older hosts leave it out. */
   room: z.number().int().min(0).max(1000).optional(),
+  /** That host keeps a chat's standing instructions with the threads it starts; older hosts leave it out. */
+  instructions: z.boolean().optional(),
 })
 
 type HostProject = z.infer<typeof HOST_PROJECTS>['projects'][number]
@@ -498,6 +510,10 @@ export interface StartOptions {
   personsBrief?: true
   /** Each thread waits for the person to approve its start on a card; see `releaseApproved`. */
   held?: true
+  /** The standing instructions a paired host's chat sends with its thread; a local start reads its source's. */
+  inherited?: InheritedInstructions
+  /** A chat carried over from another host keeps its standing instructions. */
+  chatInstructions?: string
 }
 
 /** How recent the person's message must be for a turn's starts to count as their own request. */
@@ -507,6 +523,9 @@ const PERSON_TURN_MS = 30 * 60_000
 const ROOM_START = 'room-start:'
 
 /** What an agent hears about a thread whose start waits for room, so it neither retries nor tells the person to open it. */
+/** What an agent hears about a start a paused chat holds. */
+const WAITING_FOR_RESUME = 'Its chat is paused, so it starts once the person resumes the chat. Do not start it again.'
+
 /** How many changed files thread_list names per thread. */
 const TOUCHED_FILES = 30
 
@@ -873,6 +892,8 @@ export const hostThreadRequest = z.object({
   model: z.string().min(1).max(80).optional(),
   effort: EFFORT.optional(),
   from: z.object({ host: z.string().min(1).max(200), thread: z.string().max(200), request: z.string().max(4000) }),
+  /** The standing instructions of the chat behind the request. */
+  instructions: z.object({ text: z.string().max(CHAT_INSTRUCTIONS_MAX), chat: z.string().max(200) }).optional(),
 })
 
 const PART_ID = z
@@ -1090,6 +1111,8 @@ export class ThreadService {
 
   /** Where starts nobody made in that moment wait while the host is under pressure. */
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'waitOf' | 'move'>
+  /** Pause and Resume of chats; absent in tests. */
+  pause?: Pick<ChatPause, 'pending' | 'pause' | 'resume'>
   /** Whether helpers may start; absent in tests. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
@@ -1110,7 +1133,9 @@ export class ThreadService {
         this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       return
     }
-    if (waiting.approval || waiting.stoppedAt) return
+    // Start now is the person acting on this thread, so it runs even while its chat is paused.
+    if (how === 'start-now') exemptFromPause(this.db, taskId)
+    if (waiting.approval || waiting.stoppedAt || heldByPause(this.db, taskId)) return
     if (waiting.after && !this.released(waiting.after.taskId)) return
     if (waiting.after && this.abandoned(waiting.after.taskId)) {
       this.holdAbandoned(taskId, waiting, waiting.after)
@@ -1820,6 +1845,7 @@ export class ThreadService {
     // Writing to a done thread reopens it, so it keeps the brief it waited with.
     if (this.workspace.getTask(taskId).doneAt) this.workspace.setDone(taskId, false)
     if (!this.wantsRoom(taskId)) return null
+    exemptFromPause(this.db, taskId)
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ROOM_START}${taskId}`)
     this.admission?.leave(taskId)
     const messages =
@@ -2031,6 +2057,24 @@ export class ThreadService {
           },
         },
         ({ focus, model, subagent }) => this.result(() => this.advise(sessionId, focus, model, subagent), true),
+      )
+    if (isInAppChat(this.db, session.taskId))
+      server.registerTool(
+        'chat_instructions',
+        {
+          description: `Replace this chat's standing instructions, only when the person asks you to in their latest message. Pass the whole new text, at most ${CHAT_INSTRUCTIONS_MAX} characters; an empty string removes them. The person sees the change in the chat's details, and threads you start from now on get the new text. They are exact and always applied: do not keep a copy in memory notes.`,
+          inputSchema: { instructions: z.string().max(CHAT_INSTRUCTIONS_MAX) },
+        },
+        ({ instructions }) =>
+          this.result(() => {
+            if (!this.answersPerson(sessionId, session.taskId))
+              throw new Error(
+                "Only the person can ask for a change to this chat's instructions. Tell them what you would change.",
+              )
+            saveChatInstructions(this.db, session.taskId, instructions, 'agent')
+            this.changed()
+            return { saved: true, characters: instructions.trim().length }
+          }),
       )
     const manager = this.manages(session.taskId)
     // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
@@ -3625,11 +3669,20 @@ With continue (the default), a thread with no project moves into this project wh
     const request = this.agents
       .eventsOfKinds(caller.id, ['user'])
       .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)
+    const inherited = instructionsToInherit(this.db, caller.taskId)
+    // A host from before chat instructions would drop the field, so it gets the text in the brief instead.
+    const keeps =
+      !!inherited &&
+      (await this.remote!.hosts.invoke(host.id, 'hostThreads.projects', []).then(
+        (answer) => !!HOST_PROJECTS.parse(answer).instructions,
+        () => false,
+      ))
     const started = await this.remote!.start(
       { taskId: caller.taskId, sessionId },
       host,
       threads.map(({ bringChanges: _bring, ...entry }) => ({
-        thread: entry,
+        thread: inherited && !keeps ? { ...entry, prompt: `${entry.prompt}\n\n${inheritedBlock(inherited)}` } : entry,
+        ...(inherited && keeps ? { instructions: { text: inherited.text, chat: inherited.chat } } : {}),
         depth,
         access: settings.access,
         settings,
@@ -3688,6 +3741,7 @@ With continue (the default), a thread with no project moves into this project wh
       },
       settings,
       depth: request.depth,
+      ...(request.instructions ? { inherited: { ...request.instructions, host: clipText(device.name, 80) } } : {}),
       context: [
         `Started by an agent on the paired host "${clipText(device.name, 80)}" (it calls itself "${clipText(request.from.host, 80)}"), in its thread "${clipText(request.from.thread, 200)}".`,
         request.from.request
@@ -4052,7 +4106,8 @@ With continue (the default), a thread with no project moves into this project wh
     return rows
       .filter((row) => !taskId || row.target_task_id === taskId)
       .map((row) => {
-        const status = this.status(row.target_task_id, 'started') as unknown as RemoteStatus
+        const read = this.status(row.target_task_id, 'started') as unknown as RemoteStatus
+        const status: RemoteStatus = this.pause?.pending(row.target_task_id) ? { ...read, state: 'running' } : read
         const session = this.latestSession(row.target_task_id)
         return session ? { ...status, ...this.progress(session.id) } : status
       })
@@ -4077,6 +4132,23 @@ With continue (the default), a thread with no project moves into this project wh
     return !!this.db
       .prepare('SELECT 1 FROM thread_links WHERE source_device = ? AND target_task_id = ?')
       .get(deviceId, taskId)
+  }
+
+  /** A paired host's paused chat pauses, or resumes, a thread it started here and what that thread started. */
+  async pauseForHost(device: DeviceInfo, taskId: string, paused: boolean): Promise<{ paused: boolean }> {
+    if (device.kind !== 'host') throw new Error('Only a paired host can pause threads this way.')
+    if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
+    if (!this.pause) throw new Error('Update this host to pause threads.')
+    const state = paused ? await this.pause.pause(taskId) : await this.pause.resume(taskId)
+    return { paused: state.paused }
+  }
+
+  /** **Start now** on a start a paused chat holds is the person acting on that thread; false when it is not held. */
+  startHeld(taskId: string): boolean {
+    if (!heldByPause(this.db, taskId) || !this.parkedStart(taskId)) return false
+    exemptFromPause(this.db, taskId)
+    this.launchWaiting(taskId, 'start-now')
+    return true
   }
 
   /** The paired host stops a thread it started here, as its helper; the thread and its work stay. */
@@ -4539,8 +4611,10 @@ With continue (the default), a thread with no project moves into this project wh
       .at(-1)
     const chat =
       task.projectId === NO_PROJECT && isConversationThread(this.db, taskId) ? this.chatLeftBehind(taskId) : null
+    const instructions = chat ? instructionsView(this.db, taskId).text : ''
     const base = {
       ...(chat ? { chat } : {}),
+      ...(instructions ? { instructions } : {}),
       ...this.named(),
       title: task.title,
       queued: session ? this.agents.queued(session.id).length : 0,
@@ -4607,7 +4681,12 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /** What this host would do with a chat continued here: the model and access it would run with, or why it cannot. */
-  async prepareChat(): Promise<{ settings: AgentSettings; blocked?: 'chats-off'; host?: ContinuationHost }> {
+  async prepareChat(): Promise<{
+    settings: AgentSettings
+    blocked?: 'chats-off'
+    host?: ContinuationHost
+    instructions: true
+  }> {
     const { defaultAccess, inAppChat } = (await this.invoke('settings.app.get', [])) as Pick<
       AppPreferences,
       'defaultAccess' | 'inAppChat'
@@ -4616,6 +4695,7 @@ With continue (the default), a thread with no project moves into this project wh
       ...this.named(),
       settings: await this.defaultSettings(defaultAccess),
       ...(inAppChat === false ? { blocked: 'chats-off' as const } : {}),
+      instructions: true,
     }
   }
 
@@ -4937,6 +5017,7 @@ With continue (the default), a thread with no project moves into this project wh
         source: null,
         groupId,
         sourceHost: { deviceId: '', name: host, thread: clipText(start.from.title, 200) },
+        ...(start.instructions ? { chatInstructions: start.instructions } : {}),
         personsBrief: true,
         settings: await this.continuationSettings(start.settings),
         depth: 0,
@@ -6271,6 +6352,11 @@ With continue (the default), a thread with no project moves into this project wh
         )
       // Before its agent starts, which reads what kind of thread it works in.
       if (entry.chat) markInAppChat(this.db, task.id, 'Chat')
+      if (entry.chat && options.chatInstructions)
+        saveChatInstructions(this.db, task.id, options.chatInstructions, 'person')
+      const inherited =
+        options.inherited ?? (options.source ? instructionsToInherit(this.db, options.source.taskId) : null)
+      if (inherited) saveThreadInstructions(this.db, task.id, inherited)
       const from = this.startedBy(options, entry.prompt)
       // Opened while its worktree is made, it shows its first message and how the start goes, not an empty thread.
       this.opening.set(task.id, {
@@ -6319,6 +6405,17 @@ With continue (the default), a thread with no project moves into this project wh
           order: lineOrder(),
         }
         prepared = start
+        if (!options.held && heldByPause(this.db, task.id)) {
+          this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
+          started.push({
+            taskId: task.id,
+            title,
+            projectName: entry.projectName,
+            note: WAITING_FOR_RESUME,
+            ...routed(entry, options.settings),
+          })
+          continue
+        }
         if (options.held) {
           this.workspace.setAppState(`${ROOM_START}${task.id}`, { ...start, approval: true })
           started.push({
@@ -7404,7 +7501,8 @@ With continue (the default), a thread with no project moves into this project wh
       try {
         const found =
           this.latestSession(row.targetTaskId) ?? (row.targetSessionId && this.agents.get(row.targetSessionId))
-        if (!found) continue
+        // Stopped by a pause, not finished: nothing to report until it has run again.
+        if (!found || this.pause?.pending(row.targetTaskId)) continue
         target = found
         // Checked every few seconds; a thread that has not moved since the last check has nothing new to report.
         const seen = `${target.id}:${target.state}:${this.revision(target.id)}`

@@ -106,6 +106,10 @@ export interface Services {
   channels?: import('../connectors/channels/service').ChannelService
   /** The person's chats with Ramu inside the app (Chat in Ramu). */
   inAppChat?: import('../connectors/channels/inAppChat').InAppChat
+  /** A chat's standing instructions. */
+  chatInstructions?: import('../workspace/chatInstructions').ChatInstructionsService
+  /** Pause and Resume of chats. */
+  chatPause?: import('../background/chatPause').ChatPause
   /** Clear chat and `/clear`. */
   threadClear?: import('../background/threadClear').ThreadClear
   /** Clears old tool details and old chat messages in the cleanup sweep. */

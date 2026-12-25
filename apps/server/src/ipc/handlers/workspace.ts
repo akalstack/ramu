@@ -1,3 +1,4 @@
+import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
 import { archivedOrder, archivedThreadsPage, type ArchivedBy, type ArchivedCursor } from '@ramu/shared/archivedThreads'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
 import { generateBranchName } from '../../workspace/branchNaming'
@@ -333,7 +334,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     },
     // A call of its own, so a host from before it refuses the chat instead of starting a thread.
     'threads.continueChatHere': {
-      args: z.tuple([continuedChat]),
+      args: z.tuple([continuedChat.extend({ instructions: z.string().max(CHAT_INSTRUCTIONS_MAX).optional() })]),
       run: (start: ContinuationChatStart) => continuations().continueChatHere(start),
     },
     'threads.continueInWorktree': {

@@ -9,6 +9,7 @@ import {
   broughtBack,
   CHAT_BLOCKS,
   chatStays,
+  losesInstructions,
   CONTINUE_HOSTS,
   latestReply,
   prepareTargets,
@@ -302,6 +303,19 @@ export function ContinueOnHostSheet({
               )
             : null}
           {pack?.chat ? chatStays(pack.chat).map(({ text, values }) => line(say(text, values))) : null}
+          {pack
+            ? losesInstructions(
+                pack,
+                targets.map((id) => ({ id, plan: plans[id] })),
+              ).map(({ id }) =>
+                line(
+                  say('Update Ramu on {0} to take this chat’s instructions there. It continues without them.', {
+                    0: name(id),
+                  }),
+                  'need',
+                ),
+              )
+            : null}
           {repo
             ? line(
                 repo.pushed

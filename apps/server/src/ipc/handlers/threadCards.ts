@@ -80,7 +80,8 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
       run: (threadId: string) => {
         ctx.workspace.getTask(threadId)
         // One a Stop took out of the line goes back in it first.
-        const requeued = ctx.threads?.requeue(threadId) ?? false
+        const held = ctx.threads?.startHeld(threadId) ?? false
+        const requeued = (ctx.threads?.requeue(threadId) ?? false) || held
         const commands = ctx.commandQueue?.startNow(threadId) ?? false
         // **Resume now** on a thread whose commands stand still under pressure is the same word from the person.
         const resumed = ctx.pauser?.resumeNow(threadId) ?? false

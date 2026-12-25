@@ -18,7 +18,10 @@ export function confirmClearChat(
   const say = (text: string) => translate(store().language, text)
   Alert.alert(
     say('Clear this chat?'),
-    say('Its messages so far are deleted. The chat stays where it is and starts fresh.'),
+    [
+      say('Its messages so far are deleted. The chat stays where it is and starts fresh.'),
+      ...(chat.instructions === 'set' ? [say('Its instructions are kept.')] : []),
+    ].join(' '),
     [
       { text: say('Cancel'), style: 'cancel' },
       {
