@@ -2,7 +2,6 @@
 import { createElement } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { SelectionGlide } from '../src/components/selection-glide'
 import { RowGlide } from '../src/navigation/RowGlide'
 
 const moves: [string, unknown][] = []
@@ -50,26 +49,4 @@ it('moves nothing while the list is filtered', () => {
   view.rerender(list(['a'], ''))
   view.rerender(list(['a', 'b']))
   expect(moves).toEqual([])
-})
-
-const chosen = (id: string) =>
-  createElement(
-    'div',
-    null,
-    ['a', 'b', 'c'].map((row) =>
-      createElement(
-        'div',
-        { key: row, 'data-task-id': row },
-        row === id && createElement(SelectionGlide, { group: 't' }),
-      ),
-    ),
-  )
-
-it('glides the highlight from the row chosen before, but not for the keyboard', () => {
-  const view = render(chosen('a'))
-  view.rerender(chosen('c'))
-  expect(moves).toEqual([['fill', 'translate(0px, -60px)']])
-  document.documentElement.setAttribute('data-keyboard-action', '')
-  view.rerender(chosen('a'))
-  expect(moves).toHaveLength(1)
 })

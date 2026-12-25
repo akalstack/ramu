@@ -38,7 +38,7 @@ export function ReviewThread({
           {comment.author === 'ai' ? t('AI note') : t('Your comment')}
         </span>
         <span className="grow flex-1 min-w-0 text-left" />
-        <span className="review-note-actions [&:focus-within]:opacity-100 inline-flex gap-0.5 opacity-0 [transition:opacity_0.12s_var(--ease)]">
+        <span className="review-note-actions [&:focus-within]:opacity-100 inline-flex gap-0.5 opacity-0">
           {comment.author === 'human' && (
             <Button
               variant="ghost"

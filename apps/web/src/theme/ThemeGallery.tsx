@@ -101,7 +101,7 @@ function Tile({
         aria-checked={selected}
         aria-label={theme.name}
         onClick={onSelect}
-        className={`relative h-auto w-full overflow-hidden rounded-(--radius-m) bg-transparent p-0 [&:hover:not(:disabled)]:bg-transparent motion-safe:transition-shadow ${
+        className={`relative h-auto w-full overflow-hidden rounded-(--radius-m) bg-transparent p-0 [&:hover:not(:disabled)]:bg-transparent ${
           selected
             ? '[box-shadow:0_0_0_2px_var(--surface),0_0_0_4px_var(--primary)]'
             : '[box-shadow:0_0_0_1px_var(--line)] hover:[box-shadow:0_0_0_1px_var(--line-2)]'
@@ -120,7 +120,7 @@ function Tile({
             {theme.name}
           </span>
         </span>
-        <span className="absolute top-0 right-0 rounded-(--radius-chip) bg-surface opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-safe:transition-opacity [&_button]:size-[22px] [&_button]:rounded-(--radius-chip)">
+        <span className="absolute top-0 right-0 rounded-(--radius-chip) bg-surface opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [&_button]:size-[22px] [&_button]:rounded-(--radius-chip)">
           <Menu
             label={t('Theme actions for {name}', { name: theme.name })}
             icon={<MoreHorizontal size={14} />}

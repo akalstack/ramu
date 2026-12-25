@@ -40,14 +40,14 @@ export function SectionHead({
         <ChevronDown
           size={12}
           aria-hidden="true"
-          className={`flex-none transition-[rotate,opacity] duration-(--enter-duration) ease-(--ease) ${open ? 'opacity-0 group-has-focus-visible/head:opacity-100 group-hover/head:opacity-100' : '-rotate-90'}`}
+          className={`flex-none transition-[rotate] duration-(--enter-duration) ease-(--ease) ${open ? 'opacity-0 group-has-focus-visible/head:opacity-100 group-hover/head:opacity-100' : '-rotate-90'}`}
         />
       </SidebarDisclosureButton>
       {/* Actions show on hover and keyboard focus; a status mark beside them always does. */}
       {/* Icon buttons here take the size and right edge of the sidebar's other trailing icons (the title bar's
           sidebar toggle, search), so they share one centre line down the sidebar. */}
       {children && (
-        <span className="-mr-2 ml-auto flex flex-none items-center gap-0.5 [&>button]:opacity-0 [&>button]:transition-opacity [&>button:focus-visible]:opacity-100 [&>button[aria-expanded='true']]:opacity-100 group-has-focus-visible/head:[&>button]:opacity-100 group-hover/head:[&>button]:opacity-100 [&>button.small-icon]:size-(--action-size)">
+        <span className="-mr-2 ml-auto flex flex-none items-center gap-0.5 [&>button]:opacity-0 [&>button:focus-visible]:opacity-100 [&>button[aria-expanded='true']]:opacity-100 group-has-focus-visible/head:[&>button]:opacity-100 group-hover/head:[&>button]:opacity-100 [&>button.small-icon]:size-(--action-size)">
           {children}
         </span>
       )}

@@ -88,6 +88,7 @@ export function Composer({
   attachments = [],
   onAttachmentsChange,
   attachmentsDraft,
+  attachBlocked,
   stop,
   resume,
   chips,
@@ -121,6 +122,8 @@ export function Composer({
   onAttachmentsChange?: (files: Attachment[]) => void
   /** The saved draft the attachments belong to; an upload that finishes after the composer closed is added there. */
   attachmentsDraft?: { key: string; host: string }
+  /** Why files cannot go with this message, already translated; adding one says so instead. */
+  attachBlocked?: string
   /** While a turn is running and the box is empty, the send button becomes a stop button. */
   stop?: { active: boolean; onStop: () => void }
   /**
@@ -322,6 +325,10 @@ export function Composer({
   const pastedCount = useRef(0)
   const importFiles = (given?: File[], dropped = false): Promise<boolean> => {
     if (viewOnly || !onAttachmentsChange) return Promise.resolve(false)
+    if (attachBlocked) {
+      setAttachmentError(attachBlocked)
+      return Promise.resolve(false)
+    }
     let files = given && uniqueFiles(given, (file) => ramu.pathForFile(file))
     if (!files && !isLocal)
       return new Promise<boolean>((resolve) => {
@@ -683,7 +690,7 @@ export function Composer({
   useEffect(() => {
     const onChatDrop = (event: Event) => {
       const { root, dragged, files } = (event as CustomEvent<{ root: Element; dragged: string; files: File[] }>).detail
-      if (rootRef.current?.closest('.agent-view') === root) latestDrop.current(dragged, files)
+      if (rootRef.current?.closest('[data-chat-drop]') === root) latestDrop.current(dragged, files)
     }
     window.addEventListener('ramu:chat-drop', onChatDrop)
     return () => window.removeEventListener('ramu:chat-drop', onChatDrop)
@@ -774,7 +781,7 @@ export function Composer({
             {(showAllChips ? suggestions.pinned : suggestions.pinned.slice(0, CHIPS_SHOWN)).map((file) => (
               <span
                 key={`${file.repoId}:${file.path}`}
-                className="attachment-chip [&_img]:w-[36px] [&_img]:h-[36px] [&_img]:object-cover [&_img]:rounded-(--radius-xs) [&_button]:flex-none [&_svg]:flex-none [&_.attachment-open.file]:inline-flex [&_.attachment-open.file]:items-center [&_.attachment-open.file]:gap-[7px] [&_.attachment-open.file]:p-[5px_9px] [&_.attachment-open.file]:max-w-[240px] [&_.attachment-open.file]:bg-transparent [&_.attachment-open.file]:[border:0] [&_.attachment-open.file]:text-left [&_.attachment-open.file]:justify-start [&_.attachment-open.file]:cursor-pointer [&_.attachment-remove]:top-[-7px] [&_.attachment-remove]:right-[-7px] [&:not(.comments-chip)_.attachment-remove]:opacity-0 [&:not(.comments-chip)_.attachment-remove]:[transition:none] [&:hover_.attachment-remove]:opacity-100 [&:hover_.attachment-remove]:[transition:opacity_0.12s_var(--ease)] [&_button.comments-chip-x]:absolute [&_button.comments-chip-x]:top-[50%] [&_button.comments-chip-x]:right-1 [&_button.comments-chip-x]:bottom-auto [&_button.comments-chip-x]:left-auto [&_button.comments-chip-x]:w-5 [&_button.comments-chip-x]:h-5 [&_button.comments-chip-x]:min-w-0 [&_button.comments-chip-x]:min-h-0 [&_button.comments-chip-x]:m-0 [&_button.comments-chip-x]:p-0 [&_button.comments-chip-x]:grid [&_button.comments-chip-x]:place-items-center [&_button.comments-chip-x]:[border:0] [&_button.comments-chip-x]:rounded-full [&_button.comments-chip-x]:[transform:translateY(-50%)] [&_button.comments-chip-x]:opacity-0 [&_button.comments-chip-x]:[transition:none] [&:hover_button.comments-chip-x]:opacity-100 [&:hover_button.comments-chip-x]:[transition:opacity_0.12s_var(--ease)] [&_button.comments-chip-x:focus-visible]:opacity-100 [&_button.comments-chip-x:focus-visible]:[transition:opacity_0.12s_var(--ease)] inline-flex items-center gap-[7px] max-w-[240px] min-w-0 [border:1px_solid_transparent] rounded-(--radius-s) text-control whitespace-normal relative p-0 bg-hover comments-chip [&:focus-visible]:[border-color:var(--line-2)] [&_.attachment-open.file]:pr-3 [&_.attachment-open.file]:[transition:none] [&:hover_.attachment-open.file]:pr-[30px] [&:hover_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_52px),_transparent_calc(100%_-_14px))] [&:focus-within_.attachment-open.file]:pr-[30px] [&:focus-within_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_52px),_transparent_calc(100%_-_14px))] [&:hover_.comments-chip-x]:opacity-100 [outline:0] relative"
+                className="attachment-chip [&_img]:w-[36px] [&_img]:h-[36px] [&_img]:object-cover [&_img]:rounded-(--radius-xs) [&_button]:flex-none [&_svg]:flex-none [&_.attachment-open.file]:inline-flex [&_.attachment-open.file]:items-center [&_.attachment-open.file]:gap-[7px] [&_.attachment-open.file]:p-[5px_9px] [&_.attachment-open.file]:max-w-[240px] [&_.attachment-open.file]:bg-transparent [&_.attachment-open.file]:[border:0] [&_.attachment-open.file]:text-left [&_.attachment-open.file]:justify-start [&_.attachment-open.file]:cursor-pointer [&_.attachment-remove]:top-[-7px] [&_.attachment-remove]:right-[-7px] [&:not(.comments-chip)_.attachment-remove]:opacity-0 [&:hover_.attachment-remove]:opacity-100 [&_button.comments-chip-x]:absolute [&_button.comments-chip-x]:top-[50%] [&_button.comments-chip-x]:right-1 [&_button.comments-chip-x]:bottom-auto [&_button.comments-chip-x]:left-auto [&_button.comments-chip-x]:w-5 [&_button.comments-chip-x]:h-5 [&_button.comments-chip-x]:min-w-0 [&_button.comments-chip-x]:min-h-0 [&_button.comments-chip-x]:m-0 [&_button.comments-chip-x]:p-0 [&_button.comments-chip-x]:grid [&_button.comments-chip-x]:place-items-center [&_button.comments-chip-x]:[border:0] [&_button.comments-chip-x]:rounded-full [&_button.comments-chip-x]:[transform:translateY(-50%)] [&_button.comments-chip-x]:opacity-0 [&:hover_button.comments-chip-x]:opacity-100 [&_button.comments-chip-x:focus-visible]:opacity-100 inline-flex items-center gap-[7px] max-w-[240px] min-w-0 [border:1px_solid_transparent] rounded-(--radius-s) text-control whitespace-normal relative p-0 bg-hover comments-chip [&:focus-visible]:[border-color:var(--line-2)] [&_.attachment-open.file]:pr-3 [&:hover_.attachment-open.file]:pr-[30px] [&:hover_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_52px),_transparent_calc(100%_-_14px))] [&:focus-within_.attachment-open.file]:pr-[30px] [&:focus-within_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_52px),_transparent_calc(100%_-_14px))] [&:hover_.comments-chip-x]:opacity-100 [outline:0] relative"
                 title={`${suggestions.repoName(file.repoId)}/${file.path}`}
               >
                 <PinnedFileOpen taskId={threadId} file={file} />
@@ -782,7 +789,7 @@ export function Composer({
                   variant="secondary"
                   size="icon-xs"
                   type="button"
-                  className="comments-chip-x [&:focus-visible]:opacity-100 [&:hover]:[background:linear-gradient(var(--hover),_var(--hover)),_linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)] absolute top-[50%] [transform:translateY(-50%)] grid place-items-center [border:0] rounded-full opacity-0 cursor-pointer [transition:opacity_0.12s_var(--ease)] w-[22px] h-[22px] right-[5px] [box-shadow:inset_0_0_0_1px_var(--line-2)] text-foreground [background:linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)]"
+                  className="comments-chip-x [&:focus-visible]:opacity-100 [&:hover]:[background:linear-gradient(var(--hover),_var(--hover)),_linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)] absolute top-[50%] [transform:translateY(-50%)] grid place-items-center [border:0] rounded-full opacity-0 cursor-pointer w-[22px] h-[22px] right-[5px] [box-shadow:inset_0_0_0_1px_var(--line-2)] text-foreground [background:linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)]"
                   aria-label={t('Remove {0}', { '0': file.path })}
                   onClick={() => {
                     suggestions.unpin(file)

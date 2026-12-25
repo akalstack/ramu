@@ -1518,6 +1518,10 @@ function ChatView({
     await store.send(chat.id, text, mode, [...keep, ...(attachments ?? [])], context)
   }
   const offline = !store.isOnline(chat.computerId)
+  const attachBlocked =
+    parked.data && !parked.data.takesFiles
+      ? tr('Update Ramu on {0} to attach files to a waiting thread.', { 0: computer?.name ?? tr('the host') })
+      : undefined
   // Keep the submitted text visible while the host accepts it. Only the host's copy replaces it: anything else stays
   // drawn, since it may hold back the messages behind it.
   const pending = unshown
@@ -2403,7 +2407,7 @@ function ChatView({
                                     parked={parked.data}
                                     chat={chat}
                                     readOnly={viewer}
-                                    onSave={(prompt) => parked.edit({ prompt })}
+                                    onSave={parked.edit}
                                     onRemove={(index) => void parked.unqueue(index)}
                                   />
                                 ) : hostStart.data ? (
@@ -2689,11 +2693,11 @@ function ChatView({
                               if (editing) return submitEdit(text, mode, attachments, context)
                               // Its agent has not started: the message waits with the brief, shown as queued.
                               if (parked.data) {
-                                if (attachments?.length) {
-                                  showError(tr('Files go with a message once its agent starts.'))
+                                if (attachBlocked && (attachments?.length || context?.length)) {
+                                  showError(attachBlocked)
                                   return false
                                 }
-                                return (await parked.queue(text)) ? undefined : false
+                                return (await parked.queue(text, attachments, context)) ? undefined : false
                               }
                               const picked = staged?.chatId === chat.id ? staged.model : undefined
                               if (picked) setStaged(null)
@@ -2804,6 +2808,7 @@ function ChatView({
                             onMcp={() => setMcpOpen(true)}
                             onFindQuote={(quote) => findQuote(quote)}
                             computerId={chat.computerId}
+                            attachBlocked={attachBlocked}
                             draftKey={queuedEdit.draftKey}
                             nextMessages={nextMessages}
                             onStop={() => store.stop(chat.id)}

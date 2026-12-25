@@ -148,10 +148,6 @@ export function Button({ className, size, variant: asked = 'secondary', round = 
         'text-control whitespace-inherit disabled:opacity-40',
         stillOnPress(className),
         variant === 'tree' ? 'font-normal' : 'font-medium',
-        variant !== 'tree' &&
-          variant !== 'link' &&
-          !disabled &&
-          'transition-[background-color,color,border-color] duration-(--press-duration) ease-(--ease)',
         variant === 'link' || variant === 'tree' ? null : SIZES[size ?? 'default'],
         variant && VARIANTS[variant],
         className,

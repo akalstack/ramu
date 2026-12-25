@@ -1,6 +1,6 @@
 # Packaging
 
-Electron Forge builds the desktop installers. `.github/workflows/release.yml` builds releases for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64), each with SHA-256 checksums. CI builds, installs, starts and uninstalls the Windows setup program on every push. What Windows still needs is on the [roadmap](../roadmap.md#to-build).
+Electron Forge builds the desktop installers. `.github/workflows/release.yml` builds releases for macOS (arm64, x64), Linux (x64, arm64) and Windows (x64), each with SHA-256 checksums. CI builds, installs, starts and uninstalls the Windows setup program for every pull request and every commit on `main`. What Windows still needs is on the [roadmap](../roadmap.md#to-build).
 
 ## Build installers
 
@@ -28,7 +28,7 @@ The desktop smoke test runs against a packaged app when you point it at the exec
 RAMU_PACKAGED_EXECUTABLE="$PWD/dist/Ramu-darwin-arm64/Ramu.app/Contents/MacOS/Ramu" pnpm test:desktop-smoke
 ```
 
-On Linux, `scripts/smoke/linux-deb-smoke.sh` installs the built `.deb` with `apt`, as a person would, and runs the same smoke under a virtual display (`xvfb`). CI runs it on every push. On Windows, `scripts/smoke/windows-install-smoke.ps1` installs `Ramu-Setup.exe` silently, checks that the installed app starts and stays up, then uninstalls it. The smokes use simulated providers, so live sign-in and real model calls still need a hands-on run.
+On Linux, `scripts/smoke/linux-deb-smoke.sh` installs the built `.deb` with `apt`, as a person would, and runs the same smoke under a virtual display (`xvfb`). CI runs it for every pull request and every commit on `main`. On Windows, `scripts/smoke/windows-install-smoke.ps1` installs `Ramu-Setup.exe` silently, checks that the installed app starts and stays up, then uninstalls it. The smokes use simulated providers, so live sign-in and real model calls still need a hands-on run.
 
 ## Sign a macOS build
 

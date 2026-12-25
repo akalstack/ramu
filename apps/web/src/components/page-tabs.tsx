@@ -1,7 +1,6 @@
-import { useId, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { cn } from 'cn'
 import { CountBadge } from '@/components/count-badge'
-import { SelectionGlide } from '@/components/selection-glide'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK_CLASS, SegmentedControl, SegmentedItem } from './choice-group'
 import { t, useLanguage } from '../i18n'
@@ -16,13 +15,10 @@ export interface PageTab<V extends string = string> {
   badge?: number
 }
 
-/** The chosen tab's raised surface, drawn on its own so it can glide from the last one. */
-const SEGMENT_FILL_CLASS = 'bg-(--segment-on) shadow-(--segment-on-shadow)'
-
 /** Every page's tab, in a list of filters or over panels alike: the mockup's segment, the chosen one raised. */
 const PAGE_TAB_CLASS = cn(
   SEGMENT_ITEM_CLASS,
-  'isolate flex-none data-active:bg-transparent data-active:text-foreground data-active:shadow-none dark:data-active:border-transparent dark:data-active:bg-transparent',
+  'flex-none data-active:bg-(--segment-on) data-active:text-foreground data-active:shadow-(--segment-on-shadow) dark:data-active:border-transparent dark:data-active:bg-(--segment-on)',
 )
 
 function TabInner({ tab }: { tab: PageTab }) {
@@ -60,7 +56,6 @@ export function PageTabs<V extends string>({
   className?: string
 }) {
   useLanguage()
-  const group = useId()
   return (
     <SegmentedControl
       aria-label={label}
@@ -72,12 +67,7 @@ export function PageTabs<V extends string>({
       }}
     >
       {tabs.map((tab) => (
-        <SegmentedItem
-          key={tab.value}
-          value={tab.value}
-          className="relative isolate flex-none aria-pressed:bg-transparent aria-pressed:shadow-none"
-        >
-          {tab.value === value && <SelectionGlide group={group} className={SEGMENT_FILL_CLASS} />}
+        <SegmentedItem key={tab.value} value={tab.value} className="flex-none">
           <TabInner tab={tab} />
         </SegmentedItem>
       ))}
@@ -85,25 +75,13 @@ export function PageTabs<V extends string>({
   )
 }
 
-/** The same tabs over panels, inside a `Tabs` root (a pull request's Overview / Files changed); `value` is the root's. */
-export function PageTabsList({
-  label,
-  value,
-  tabs,
-  className,
-}: {
-  label?: string
-  value: string
-  tabs: PageTab[]
-  className?: string
-}) {
+/** The same tabs over panels, inside a `Tabs` root (a pull request's Overview / Files changed). */
+export function PageTabsList({ label, tabs, className }: { label?: string; tabs: PageTab[]; className?: string }) {
   useLanguage()
-  const group = useId()
   return (
     <TabsList aria-label={label} className={cn(SEGMENT_TRACK_CLASS, 'h-auto! justify-start', className)}>
       {tabs.map((tab) => (
         <TabsTrigger key={tab.value} value={tab.value} className={PAGE_TAB_CLASS}>
-          {tab.value === value && <SelectionGlide group={group} className={SEGMENT_FILL_CLASS} />}
           <TabInner tab={tab} />
         </TabsTrigger>
       ))}

@@ -10,9 +10,6 @@
   padding-right: 5px;
   border-radius: var(--radius-s);
   color: var(--text-2);
-  transition:
-    background 0.12s var(--ease),
-    color 0.12s var(--ease);
 }
 .browser-tab-frame:hover:not([data-active]) {
   background: var(--fill-hover);

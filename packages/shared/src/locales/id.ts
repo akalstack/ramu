@@ -9936,7 +9936,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting options': 'Opsi menunggu',
   'Queue message': 'Antrekan pesan',
   'A thread needs you': 'Ada thread yang membutuhkanmu',
-  'Files go with a message once its agent starts.': 'Berkas dikirim bersama pesan setelah agennya mulai.',
   'Waiting for room · {2}': 'Menunggu tempat · ke-{2}',
   'Next turn waits · {2}': 'Giliran berikutnya menunggu · ke-{2}',
   'Waiting for room · {2} in line · {0} of {1} agents running':
@@ -11356,6 +11355,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'not in the waiting line': 'tidak ada dalam antrean',
   'Stopped before it started · not in the waiting line': 'Dihentikan sebelum mulai · tidak ada dalam antrean',
   'Sends when it starts · after {0}': 'Terkirim saat mulai · setelah {0}',
+  'Update Ramu on {0} to attach files to a waiting thread.': 'Perbarui Ramu di {0} untuk melampirkan file ke thread yang menunggu.',
   'Queued · sent after the first message': 'Antre · dikirim setelah pesan pertama',
   'First message': 'Pesan pertama',
   'Knowing who is signed in': 'Mengetahui siapa yang masuk',

@@ -125,9 +125,8 @@
   --switch-on: var(--primary);
   --switch-on-thumb: var(--primary-ink);
   --switch-off: var(--line-2);
-  /* Motion: hover and press 120ms, enter 180ms and leave 120ms on one curve. Only opacity and transform animate. */
+  /* Motion: enter 180ms and leave 120ms on one curve. Only opacity and transform animate; hover, press and selection change at once. */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --press-duration: 120ms;
   --enter-duration: 180ms;
   --exit-duration: 120ms;
   /* The spring of what moves from one place to another (MOTION.spring in packages/shared/src/tokens.ts). */
@@ -279,7 +278,6 @@ label input {
     @apply rounded-(--radius-s);
     @apply p-[3px_10px];
     @apply cursor-pointer;
-    @apply [transition:background_0.12s_var(--ease),_border-color_0.12s_var(--ease),_color_0.12s_var(--ease)];
   }
   button:hover:not(:disabled) {
     @apply [background:var(--fill-hover)];
@@ -309,7 +307,6 @@ label input {
     @apply rounded-(--radius-s);
     @apply p-[5px_8px];
     @apply [outline:none];
-    @apply [transition:border-color_0.12s_var(--ease)];
   }
   input:focus,
   textarea:focus {
@@ -1360,7 +1357,6 @@ body {
 .comments-chip:hover .attachment-open.file,
 .comments-chip:focus-within .attachment-open.file {
   @apply pr-3;
-  @apply [transition:--fade-r_0.15s_ease-out];
   --fade-r: 0px;
   @apply [mask-image:linear-gradient(to_right,_#000_calc(100%_-_var(--fade-r)),_transparent_100%)];
 }
@@ -1602,7 +1598,7 @@ button.ghost.danger-text {
   @apply rounded-(--radius-s);
 }
 .git-stashes .stash-row:hover,
-.git-stashes .stash-row:focus-within {
+.git-stashes .stash-row:has(:focus-visible) {
   @apply [background:var(--hover)];
 }
 .git-stashes .stash-name {
@@ -1631,7 +1627,7 @@ button.ghost.danger-text {
   @apply opacity-0;
 }
 .git-stashes .stash-row:hover .stash-actions,
-.git-stashes .stash-row:focus-within .stash-actions {
+.git-stashes .stash-row:has(:focus-visible) .stash-actions {
   @apply opacity-100;
 }
 /* Toasts (shadcn Toast, composed in components/app-toaster): above the status bar on the right, on Ramu's floating surface. */
@@ -1832,18 +1828,17 @@ button.ghost.danger-text {
   inset: 0 -1.5px;
   background: var(--pane-border-active);
   opacity: 0;
-  transition: opacity 100ms ease-out;
 }
 .pane-sash[aria-orientation='horizontal']::before {
   inset: -1.5px 0;
 }
 .pane-sash:hover::before {
   opacity: 1;
-  transition: opacity 100ms ease-out 300ms;
+  transition: opacity 0s 300ms;
 }
 .pane-sash:is([data-separator='active'], [data-sash-active], :focus-visible)::before {
   opacity: 1;
-  transition: opacity 100ms ease-out 0ms;
+  transition: none;
 }
 .pane-sash[data-disabled]::before {
   opacity: 0;

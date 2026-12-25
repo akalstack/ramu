@@ -149,7 +149,7 @@ function CustomizeRow({
         <span
           aria-hidden="true"
           className={cn(
-            'grid size-5 flex-none place-items-center rounded-full border transition-colors motion-reduce:transition-none',
+            'grid size-5 flex-none place-items-center rounded-full border',
             shown ? 'border-transparent [background:var(--primary)] [color:var(--primary-ink)]' : 'border-line',
           )}
         >
