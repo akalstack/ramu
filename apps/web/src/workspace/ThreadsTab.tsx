@@ -223,8 +223,7 @@ const ThreadLine = memo(function ThreadLine({
   open: (thread: PlacedThread<Task>) => void
 }) {
   const { host, task } = thread
-  const store = useWorkspaceOf(host)
-  const projects = store?.projects ?? NO_PROJECTS
+  const projects = useWorkspaceOf(host)?.projects ?? NO_PROJECTS
   const icon = threadProjectIcon(projects, task.projectId)
   const iconId = icon?.id
   const iconName = icon?.name
@@ -235,7 +234,7 @@ const ThreadLine = memo(function ThreadLine({
   const press = useCallback(() => open({ host, task }), [open, host, task])
   const chat = useMemo(() => ({ selected: false, open: press }), [press])
   return (
-    <HostScope host={host} store={store}>
+    <HostScope host={host}>
       <SteadyTaskRow
         task={task}
         wide

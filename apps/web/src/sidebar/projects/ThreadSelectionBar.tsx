@@ -173,9 +173,14 @@ export function useBulkThreadActions() {
 }
 
 type BulkThreadActions = ReturnType<typeof useBulkThreadActions>
+/** What a row does with the picked threads. */
+type RowBulkActions = Pick<BulkThreadActions, 'pin' | 'done' | 'archive' | 'requestDelete' | 'requestChangeModel'>
 
-/** Provided by the list that owns the selection bar; rows outside it cannot be selected. */
-const BulkThreadActionsContext = createContext<BulkThreadActions | null>(null)
+/**
+ * Provided by the list that owns the selection bar; rows outside it cannot be selected. Every row reads it, so it is one
+ * object for as long as the list is shown: a new one would draw every row again whenever any thread changed.
+ */
+const BulkThreadActionsContext = createContext<RowBulkActions | null>(null)
 export const useBulkActionsContext = () => useContext(BulkThreadActionsContext)
 
 /**
@@ -186,8 +191,17 @@ export function ThreadSelectionScope({ enabled = true, children }: { enabled?: b
   const outer = useBulkActionsContext()
   const own = useBulkThreadActions()
   const owns = enabled && !outer
+  const latest = useRef(own)
+  latest.current = own
+  const [steady] = useState<RowBulkActions>(() => ({
+    pin: (tasks) => latest.current.pin(tasks),
+    done: (tasks) => latest.current.done(tasks),
+    archive: (tasks) => latest.current.archive(tasks),
+    requestDelete: (tasks) => latest.current.requestDelete(tasks),
+    requestChangeModel: (tasks) => latest.current.requestChangeModel(tasks),
+  }))
   return (
-    <BulkThreadActionsContext.Provider value={owns ? own : outer}>
+    <BulkThreadActionsContext.Provider value={owns ? steady : outer}>
       {owns && <ThreadSelectionBar actions={own} />}
       {children}
     </BulkThreadActionsContext.Provider>
