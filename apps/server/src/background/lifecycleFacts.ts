@@ -11,20 +11,31 @@ import type { Workspace } from '../workspace/workspace'
 const WORKING = new Set(['starting', 'running', 'needs-input'])
 /** Work can reach the remote from outside the thread (a merge, a push by hand); a resting thread is looked at again after this. */
 const RECHECK_MS = 10 * 60_000
+/** A merged head the remote did not give is asked for again after this: it may have been offline. */
+const REFETCH_MS = 60 * 60_000
 
 export interface LifecycleFactsHost {
   workspace: Pick<Workspace, 'listBindings'>
   agents: Pick<AgentService, 'list' | 'checkTrail' | 'lastSeq'>
   /** The pull request of a checkout's branch, as its hosting service says. */
   pullRequest: (cwd: string) => Promise<ForgeStatus>
+  /** The merged pull requests a thread links in a repository, as already known here: no request is made. */
+  mergedPullRequests: (taskId: string, repoId: string) => MergedPullRequest[]
   /** Told once facts changed after a list was answered, so clients read the list again. */
   changed: () => void
+}
+
+/** A merged pull request and the commit its branch was at, as far as the hosting service says. */
+export interface MergedPullRequest {
+  url: string
+  number: number
+  headCommit?: string
 }
 
 /**
  * What only the host can observe about a thread's work, for its lifecycle state: the checks it saw pass after the last
  * change (`verified`), new commits on its own branch that the remote copy of its base branch has (`delivered`), and
- * ones it lacks that no pull request covers (`ahead`). A list reads the last facts
+ * ones it lacks that no pull request holds, open or merged (`ahead`). A list reads the last facts
  * at once and they are refreshed after it, for threads that changed or were not looked at for a while, so listing
  * threads never waits on Git.
  */
@@ -32,6 +43,8 @@ export class LifecycleFactsService {
   /** `key` is what Git was last read for, `checked` what the checks verdict was. */
   private readonly facts = new Map<string, { key: string; checked: string; at: number; facts: LifecycleFacts }>()
   private refreshing: Promise<void> | null = null
+  /** When each merged head was last asked of the remote, so one it cannot give is not asked for on every look. */
+  private readonly asked = new Map<string, number>()
 
   constructor(private readonly host: LifecycleFactsHost) {}
 
@@ -147,30 +160,68 @@ export class LifecycleFactsService {
   }
 
   /**
-   * Committed work the base on the remote lacks, read with no fetch: the pull request it waits for, or the open one the
-   * hosting service already has for it. Nothing where the service cannot open one.
+   * Committed work the base on the remote lacks: the pull request it waits for, the open one the hosting service
+   * already has for it, or what no merged one took. Nothing where the service cannot open one. A squash or rebase
+   * leaves merged commits off the base, so they are told apart by the heads the merged pull requests had.
    */
   private async unmerged(taskId: string): Promise<Pick<LifecycleFacts, 'ahead' | 'delivered'>> {
+    let landed: LifecycleFacts['delivered']
     for (const { cwd, baseRef, taskBranch, repoId } of this.ownBranches(taskId)) {
       try {
         const head = await this.ownHead(cwd, taskBranch)
         if (!head) continue
         const upstream = await baseUpstream(cwd, baseRef)
-        const commits = Number((await git(cwd, ['rev-list', '--count', `${upstream}..HEAD`])).trim())
+        const range = `${upstream}..HEAD`
+        const commits = Number((await git(cwd, ['rev-list', '--count', range])).trim())
         if (!commits) continue
         const { availability, pullRequest } = await this.host.pullRequest(cwd)
         if (availability !== 'ready') continue
         if (pullRequest?.state === 'open')
           return { delivered: { via: 'pull-request', url: pullRequest.url, number: pullRequest.number } }
-        const merged = pullRequest?.state === 'merged' ? pullRequest : undefined
-        // A squash leaves the merged commits off the base; only ones made since are new work.
-        if (merged?.headCommit === head) continue
-        return { ahead: { repoId, commits, ...(merged ? { afterMerged: merged.number } : {}) } }
+        const branchMerged = pullRequest?.state === 'merged' ? pullRequest : undefined
+        const linked = this.host.mergedPullRequests(taskId, repoId)
+        // The one the thread's row shows stays last: `afterMerged` must name it, or the row's merge would hide the rest.
+        const merged: MergedPullRequest[] =
+          branchMerged && !linked.some((one) => one.url === branchMerged.url) ? [branchMerged, ...linked] : linked
+        const heads: string[] = []
+        // The branch's own read is the newest, and a link's copy of its head may be an older one.
+        for (const one of branchMerged ? [branchMerged, ...linked] : linked) {
+          const commit = one.headCommit && (await this.commitHere(cwd, upstream, one.headCommit))
+          if (commit) heads.push(commit)
+        }
+        const made = heads.length
+          ? Number((await git(cwd, ['rev-list', '--count', '--no-merges', range, ...heads.map((c) => `^${c}`)])).trim())
+          : commits
+        if (!made || (await nothingToPropose(cwd, upstream))) {
+          if (branchMerged) landed ??= { via: 'merged', url: branchMerged.url, number: branchMerged.number }
+          continue
+        }
+        const last = merged.at(-1)
+        return { ahead: { repoId, commits: made, ...(last ? { afterMerged: last.number } : {}) } }
       } catch {
         // Not readable now: no pull request is offered until it is.
       }
     }
-    return {}
+    return landed ? { delivered: landed } : {}
+  }
+
+  /**
+   * The full id of a merged pull request's head, fetched when this checkout never had it: the branch was updated
+   * elsewhere before it merged. Null where the service does not give a commit by its id.
+   */
+  private async commitHere(cwd: string, upstream: string, id: string): Promise<string | null> {
+    const read = () =>
+      git(cwd, ['rev-parse', '--verify', '--quiet', `${id}^{commit}`]).then(
+        (out) => out.trim(),
+        () => null,
+      )
+    const here = await read()
+    const key = `${cwd}\0${id}`
+    if (here || Date.now() - (this.asked.get(key) ?? 0) < REFETCH_MS) return here
+    this.asked.set(key, Date.now())
+    const remote = upstream.split('/')[2]!
+    await git(cwd, ['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', remote, id]).catch(() => {})
+    return read()
   }
 
   /** The repositories where the thread works on a branch of its own. */
@@ -197,4 +248,17 @@ async function baseUpstream(cwd: string, base: string): Promise<string> {
   const short = base.replace(/^refs\/heads\//, '')
   const tracked = await git(cwd, ['rev-parse', '--abbrev-ref', `${short}@{upstream}`]).catch(() => `origin/${short}`)
   return `refs/remotes/${tracked.trim()}`
+}
+
+/**
+ * Whether merging the checkout into the base would change nothing, so a pull request would be empty: its work is there
+ * already, however it got there. False when it conflicts or Git is too old to say.
+ */
+async function nothingToPropose(cwd: string, upstream: string): Promise<boolean> {
+  try {
+    const merged = (await git(cwd, ['merge-tree', '--write-tree', upstream, 'HEAD'])).split('\n')[0]
+    return merged === (await git(cwd, ['rev-parse', `${upstream}^{tree}`])).trim()
+  } catch {
+    return false
+  }
 }

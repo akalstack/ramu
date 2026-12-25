@@ -2310,6 +2310,7 @@ const lifecycleFacts = new LifecycleFactsService({
   workspace,
   agents,
   pullRequest: (cwd) => pullRequestStatus(cwd),
+  mergedPullRequests: (taskId, repoId) => pullRequestIndex.mergedOf(taskId, repoId),
   changed: () => send('workspace:changed', {}),
 })
 const pullRequestAlerts = new PullRequestAlerts({

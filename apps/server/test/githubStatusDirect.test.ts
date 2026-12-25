@@ -67,3 +67,19 @@ it('asks gh when the direct read finds nothing, since gh also finds a pull reque
   expect(status.pullRequest).toBeNull()
   expect(existsSync(marker)).toBe(true)
 })
+
+it('looks a branch that tracks the default branch up under its own name', async () => {
+  execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], { cwd: repo })
+  execFileSync('git', ['config', 'branch.feature.remote', 'origin'], { cwd: repo })
+  execFileSync('git', ['config', 'branch.feature.merge', 'refs/heads/main'], { cwd: repo })
+  const asked: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      asked.push(url)
+      return new Response('[]', { status: 200 })
+    }),
+  )
+  await pullRequestStatus(repo)
+  expect(asked.find((url) => url.includes('/pulls?head='))).toContain('head=example%3Afeature&')
+})

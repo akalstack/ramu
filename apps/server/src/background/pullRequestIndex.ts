@@ -409,6 +409,13 @@ export class PullRequestIndex {
     }
   }
 
+  /** A thread's merged pull requests in one repository, with the head each had; the one its row would show is last. */
+  mergedOf(taskId: string, repoId: string): { url: string; number: number; headCommit?: string }[] {
+    return (this.links()[taskId] ?? []).flatMap(({ url, number, snapshot: { state, headCommit }, ...entry }) =>
+      entry.repoId === repoId && state === 'merged' ? [{ url, number, ...(headCommit ? { headCommit } : {}) }] : [],
+    )
+  }
+
   /** Records that a thread works on a pull request: created, watched, opened or linked from Ramu. */
   link(
     taskId: string,

@@ -313,6 +313,14 @@ describe('pull requests on thread rows', () => {
     expect(index.forTask(tasks[0]!)?.others).toBeUndefined()
   })
 
+  it('gives a thread’s merged pull requests with the head each had, in one repository', async () => {
+    await at(0)
+    const url = 'https://github.com/o/r/pull/9'
+    index.link('worktree', 'repo', { url, number: 9, state: 'merged', headCommit: 'abc' })
+    expect(index.mergedOf('worktree', 'repo')).toEqual([{ url, number: 9, headCommit: 'abc' }])
+    expect(index.mergedOf('worktree', 'elsewhere')).toEqual([])
+  })
+
   it('keeps a link after the branch moves on, with its last-known state refreshed by later looks', async () => {
     await at(0)
     vi.mocked(currentBranch).mockResolvedValue('main')

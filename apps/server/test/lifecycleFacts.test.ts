@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent, AgentSessionInfo, ForgeStatus, RepositoryBinding, Task } from '@ramu/shared/types'
-import { LifecycleFactsService } from '../src/background/lifecycleFacts'
+import { LifecycleFactsService, type MergedPullRequest } from '../src/background/lifecycleFacts'
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd, encoding: 'utf8' })
@@ -23,7 +23,24 @@ function worktree() {
   git(repo, 'push', '-q', 'origin', 'main')
   const cwd = join(root, 'wt')
   git(repo, 'worktree', 'add', '-q', '-b', 'ramu/fix', cwd)
-  return { cwd, remote }
+  return { cwd, remote, repo }
+}
+
+const SESSION = [{ id: 's1', parentId: null } as unknown as AgentSessionInfo]
+const rev = (cwd: string, ref: string) => git(cwd, 'rev-parse', ref).trim()
+
+function commitFile(cwd: string, name: string) {
+  writeFileSync(join(cwd, name), `${name}\n`)
+  git(cwd, 'add', '.')
+  git(cwd, 'commit', '-qm', name)
+}
+
+/** What a squash merge leaves on the remote's main: one new commit with the branch's changes and none of its history. */
+function squashMerge(repo: string, from: string) {
+  git(repo, 'fetch', '-q', from, 'HEAD')
+  git(repo, 'merge', '-q', '--squash', 'FETCH_HEAD')
+  git(repo, 'commit', '-qm', 'squashed')
+  git(repo, 'push', '-q', 'origin', 'main')
 }
 
 const run = (id: string, command: string, isError = false): AgentEvent[] => [
@@ -38,6 +55,7 @@ function service(
   events: AgentEvent[],
   baseRef?: string,
   forge: () => ForgeStatus = () => NO_PULL_REQUEST,
+  linked: MergedPullRequest[] = [],
 ) {
   const session = { id: 's1', taskId: 't1', state: 'idle', parentId: null } as unknown as AgentSessionInfo
   return new LifecycleFactsService({
@@ -45,6 +63,7 @@ function service(
       listBindings: () => [{ cwd, taskBranch: 'ramu/fix', baseRef, repoId: 'r1' } as RepositoryBinding],
     },
     pullRequest: async () => forge(),
+    mergedPullRequests: () => linked,
     agents: {
       list: () => [session],
       checkTrail: () => events,
@@ -106,10 +125,67 @@ describe('LifecycleFactsService', () => {
     // A squash merge leaves the commit off the base, but the pull request already took it.
     expect(
       await observe({ availability: 'ready', pullRequest: { ...pullRequest, state: 'merged', headCommit: head } }),
-    ).toEqual({})
+    ).toEqual({ delivered: { via: 'merged', ...pullRequest } })
     expect(
       await observe({ availability: 'ready', pullRequest: { ...pullRequest, state: 'merged', headCommit: 'older' } }),
     ).toEqual({ ahead: { repoId: 'r1', commits: 1, afterMerged: 4 } })
+  })
+
+  it('offers nothing once the branch’s work was merged, however far the remote branch moved on', async () => {
+    const { cwd, remote, repo } = worktree()
+    const commit = (name: string) => commitFile(cwd, name)
+    commit('b.txt')
+    commit('c.txt')
+    git(cwd, 'push', '-q', 'origin', 'HEAD:ramu/fix')
+    // Main was merged into the pull request's branch elsewhere, so this checkout lacks the head that was merged.
+    const other = join(cwd, '..', 'other')
+    execFileSync('git', ['clone', '-q', '-b', 'ramu/fix', remote, other])
+    commitFile(other, 'update.txt')
+    git(other, 'push', '-q', 'origin', 'HEAD:ramu/fix')
+    const merged = { url: 'https://example.test/pr/4', number: 4, headCommit: rev(other, 'HEAD') }
+    squashMerge(repo, other)
+    // Deleting the branch on merge leaves the pull request's own ref, which keeps the head readable by id.
+    git(remote, 'update-ref', 'refs/pull/4/head', merged.headCommit)
+    git(remote, 'config', 'uploadpack.allowReachableSHA1InWant', 'true')
+    git(other, 'push', '-q', 'origin', '--delete', 'ramu/fix')
+    const forge = () => ({ availability: 'ready', pullRequest: { ...merged, state: 'merged' } }) as ForgeStatus
+    const delivered = { delivered: { via: 'merged', url: merged.url, number: 4 } }
+    expect(await service(cwd, [], 'main', forge).observe({ id: 't1' }, SESSION)).toEqual(delivered)
+
+    // Only what was committed since counts, also once main is merged into the branch.
+    commit('d.txt')
+    git(cwd, 'fetch', '-q', 'origin')
+    git(cwd, 'merge', '-q', '--no-edit', 'origin/main')
+    expect(await service(cwd, [], 'main', forge).observe({ id: 't1' }, SESSION)).toEqual({
+      ahead: { repoId: 'r1', commits: 1, afterMerged: 4 },
+    })
+  })
+
+  it('excludes every merged pull request the thread links, and reads a shortened head', async () => {
+    const { cwd } = worktree()
+    commitFile(cwd, 'b.txt')
+    const first = { url: 'https://example.test/pr/4', number: 4, headCommit: rev(cwd, 'HEAD') }
+    commitFile(cwd, 'c.txt')
+    // Bitbucket names a head by its first twelve characters.
+    const second = { url: 'https://example.test/pr/5', number: 5, headCommit: rev(cwd, 'HEAD').slice(0, 12) }
+    // The branch's own look finds nothing, as after it was renamed or opened from another branch.
+    const facts = service(cwd, [], 'main', undefined, [first, second])
+    expect(await facts.observe({ id: 't1' }, SESSION)).toEqual({})
+    commitFile(cwd, 'd.txt')
+    const after = { ahead: { repoId: 'r1', commits: 1, afterMerged: 5 } }
+    expect(await facts.observe({ id: 't1' }, SESSION)).toEqual(after)
+    // The branch's own look finding the one the row shows does not change which one that is.
+    const forge = () => ({ availability: 'ready', pullRequest: { ...second, state: 'merged' } }) as ForgeStatus
+    expect(await service(cwd, [], 'main', forge, [first, second]).observe({ id: 't1' }, SESSION)).toEqual(after)
+  })
+
+  it('offers nothing when the base on the remote already holds every change', async () => {
+    const { cwd, repo } = worktree()
+    commitFile(cwd, 'b.txt')
+    commitFile(cwd, 'c.txt')
+    squashMerge(repo, cwd)
+    git(cwd, 'fetch', '-q', 'origin')
+    expect(await service(cwd, [], 'main').observe({ id: 't1' }, SESSION)).toEqual({})
   })
 
   it('never lists a thread at rest again with the checks verdict of the turn before', async () => {
@@ -134,6 +210,7 @@ describe('LifecycleFactsService', () => {
     const facts = new LifecycleFactsService({
       workspace: { listBindings: () => [] },
       pullRequest: async () => NO_PULL_REQUEST,
+      mergedPullRequests: () => [],
       agents: {
         list: (taskId) => [{ id: taskId, taskId, state: 'idle', parentId: null } as unknown as AgentSessionInfo],
         checkTrail: () => (reads++, []),
