@@ -36,7 +36,8 @@ const row = () => {
   return null
 }
 vi.mock('../src/views/agent/components/EventRow', () => ({ EventRow: row }))
-vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: row }))
+vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: row, ToolGroupSteps: row }))
+vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
 vi.mock('../src/views/agent/components/AgentGroup', () => ({ AgentGroup: () => null }))
 vi.mock('../src/views/agent/components/AgentTaskRow', () => ({ AgentTaskRow: () => null }))

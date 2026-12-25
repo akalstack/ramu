@@ -10,6 +10,7 @@ import {
   answered,
   earlierStepsLabel,
   isNote,
+  noteRows,
   runningNotes,
   stepCount,
   type StepKinds,
@@ -33,6 +34,7 @@ export const english: Say = (text: string, values: TranslationValues = {}) =>
   text.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
     Object.hasOwn(values, name) ? String(values[name]) : placeholder,
   )
+import type { ToolCallDisplay } from '@ramu/shared/chat/toolCallDisplay'
 import type { TranscriptItem } from './types'
 
 /** The thread stopped on this error: only end markers and notes came after it, so continuing from it makes sense. */
@@ -98,19 +100,44 @@ const quietNote = (item: TranscriptItem): TranscriptItem => {
   return quiet
 }
 
+/** A note drawn as a row of the work, and the last reply of a turn cut short: the same item each time, as above. */
+const rowed = new WeakMap<TranscriptItem, TranscriptItem>()
+const noteStep = (item: TranscriptItem): TranscriptItem => {
+  if (item.kind !== 'text') return item
+  const known = rowed.get(item)
+  if (known) return known
+  const row = { ...item, step: true as const }
+  rowed.set(item, row)
+  return row
+}
+const cutReplies = new WeakMap<TranscriptItem, TranscriptItem>()
+const cutReply = (item: TranscriptItem): TranscriptItem => {
+  if (item.kind !== 'text') return item
+  const known = cutReplies.get(item)
+  if (known) return known
+  const reply = { ...item, unfinished: true as const }
+  cutReplies.set(item, reply)
+  return reply
+}
+
 /**
- * A turn that was at work while the reader was away from the end of the chat, named by its first item, and where its open
- * steps began. Until they are back it is drawn as it was, even once it is done, so nothing folds under them.
+ * A turn that was at work while the reader was away from the end of the chat, named by its first item, where its open
+ * steps began and which of its notes were rows. Until they are back it is drawn as it was, even once it is done, so
+ * nothing folds under them.
  */
 export interface HeldTurn {
   turn: string
   open?: string
+  notes?: readonly string[]
 }
 
-/** Where the running turn's open steps begin in its rows, for `HeldTurn`. */
-export function openStep(rows: readonly TranscriptItem[]): Pick<HeldTurn, 'open'> {
+/** Where the running turn's open steps begin in its rows, and which notes are rows of them, for `HeldTurn`. */
+export function openStep(rows: readonly TranscriptItem[]): Pick<HeldTurn, 'open' | 'notes'> {
   const line = rows.findLast((row) => row.kind === 'summary' && !!row.earlier)
-  return line?.kind === 'summary' && line.earlier ? { open: line.earlier.open } : {}
+  const notes = rows
+    .flatMap((row): readonly TranscriptItem[] => (row.kind === 'tools' ? (row.entries as TranscriptItem[]) : [row]))
+    .flatMap((row) => (row.kind === 'text' && row.step ? [row.id] : []))
+  return { notes, ...(line?.kind === 'summary' && line.earlier ? { open: line.earlier.open } : {}) }
 }
 
 const NOTHING_HELD: readonly HeldTurn[] = []
@@ -191,6 +218,8 @@ export function foldTurns(
   held: readonly HeldTurn[] = NOTHING_HELD,
   /** A goal is active: the running turn's time is the goal's. */
   goal = false,
+  /** With tool calls hidden the notes are the conversation, so none becomes a row of the work. */
+  display: ToolCallDisplay = 'shown',
 ): TranscriptItem[] {
   const { turns, resumes } = splitTurns(items)
   const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
@@ -234,6 +263,14 @@ export function foldTurns(
       heads: (item) => automatic(item) && !(item.kind === 'user' && wakeOnlyOrigin(item.from)),
     })
     const kept = held.find((entry) => entry.turn === turn[0]!.id)
+    const rowNotes = new Set(
+      display === 'hidden'
+        ? []
+        : parts.flatMap((part) => [
+            ...noteRows(part.items, STEPS, kept?.notes ? (item) => kept.notes!.includes(item.id) : undefined),
+          ]),
+    )
+    const drawn = (item: TranscriptItem) => (rowNotes.has(item) ? noteStep(item) : quietNote(item))
     // A running turn shows its steps as they come, and so does one held where the reader is.
     const atWork = !finished || !!kept
     // While the agent carries a finished turn on by itself, the work before the wake stays folded with its reply in
@@ -272,12 +309,16 @@ export function foldTurns(
     const liveRows = (steps: { id: string | number; head: TranscriptItem | null; items: TranscriptItem[] }[]) => {
       const all = steps.flatMap((part) => part.items)
       const at = kept ? (kept.open === undefined ? 0 : all.findIndex((item) => item.id === kept.open)) : -1
-      const notes = runningNotes(all, STEPS, at < 0 ? undefined : at)
+      const notes =
+        display === 'hidden'
+          ? runningNotes(all, STEPS, at < 0 ? undefined : at)
+          : { quiet: new Set<TranscriptItem>(), from: 0 }
       const open = all[notes.from]
       const older = new Set(
         all.slice(0, notes.from).filter((item) => settled(item) && (item.kind !== 'text' || isNote(item, STEPS))),
       )
-      const quiet = (item: TranscriptItem) => (notes.quiet.has(item) ? quietNote(item) : item)
+      const quiet = (item: TranscriptItem) =>
+        rowNotes.has(item) ? noteStep(item) : notes.quiet.has(item) ? quietNote(item) : item
       return steps.flatMap(({ id, head, items }): TranscriptItem[] => {
         const folded = items.filter((item) => older.has(item))
         return [
@@ -341,8 +382,7 @@ export function foldTurns(
           ...parts.slice(wake + 1).map((part, p) => ({ id: partId(part, wake + 1 + p), ...part })),
         ])
       : []
-    // It ended in the middle of its work: its last reply is a note on that work, kept in view so there is something to
-    // read.
+    // It ended in the middle of its work: its last reply stays in view so there is something to read, with no actions.
     const cutShort = finished && outcome !== 'worked' && !didAnswer
     // The turn is done (or idle with no stop or failure), yet the thread or its helpers are still at work under it:
     // its clock keeps running until they stop.
@@ -417,12 +457,12 @@ export function foldTurns(
                 label,
                 ...(running ? { running } : {}),
                 ...(lead && going ? { live: wakeSteps[0] ? { from: wakeSteps[0].id } : {} } : {}),
-                items: folded.map(quietNote),
+                items: folded.map(drawn),
               },
             ]
           : []),
         ...kept,
-        ...(cutShort ? answer.map(quietNote) : answer),
+        ...(cutShort ? answer.map(cutReply) : answer),
         ...after,
       ]
     })
@@ -435,6 +475,7 @@ export function foldTurns(
     const key: FoldKey = {
       index,
       say,
+      display,
       awaited,
       nextStart: startOf(turns[index + 1]),
       nextMessage: messaged(turns[index + 1]),
@@ -472,6 +513,7 @@ export function foldTurns(
 interface FoldKey {
   index: number
   say: Say
+  display: ToolCallDisplay
   awaited: readonly AgentTask[]
   nextStart: number | undefined
   nextMessage: boolean
@@ -491,6 +533,7 @@ function sameFold(
   return (
     known.index === key.index &&
     known.say === key.say &&
+    known.display === key.display &&
     known.awaited === key.awaited &&
     known.nextStart === key.nextStart &&
     known.nextMessage === key.nextMessage &&
@@ -500,12 +543,22 @@ function sameFold(
 }
 
 /** The rows `groupTools` gathers into a run of work. */
-const isStep = (item: TranscriptItem) => item.kind === 'tool' || item.kind === 'thinking' || commandFinished(item)
+const isStep = (item: TranscriptItem) =>
+  item.kind === 'tool' || item.kind === 'thinking' || (item.kind === 'text' && !!item.step) || commandFinished(item)
 
-type Step = Extract<TranscriptItem, { kind: 'tool' | 'thinking' | 'note' }>
+type Step = Extract<TranscriptItem, { kind: 'tool' | 'thinking' | 'note' | 'text' }>
+
+/** Folded work that is one run of calls and notes opens straight to them, so a note is one tap away, not two. */
+function foldedSteps(items: TranscriptItem[]): TranscriptItem[] {
+  const grouped = groupTools(items)
+  const [only] = grouped
+  return grouped.length === 1 && only?.kind === 'tools' && only.entries.some((entry) => entry.kind === 'text')
+    ? (only.entries as TranscriptItem[])
+    : grouped
+}
 
 /**
- * Consecutive tools share one disclosure with the reasoning and finished background commands around them, in arrival
+ * Consecutive tools share one disclosure with the reasoning, notes and finished background commands around them, in arrival
  * order. Unlike the desktop, the
  * phone keeps a thought that is still streaming inside its group too, whose headline says Thinking meanwhile, so the
  * small screen holds one compact row of work rather than reasoning spread between tools. A lone tool keeps its own
@@ -530,11 +583,11 @@ export function groupTools(items: TranscriptItem[]): TranscriptItem[] {
   )
   for (const item of steps) {
     if (isStep(item)) {
-      run.push(item)
+      run.push(item as Step)
       continue
     }
     flush()
-    grouped.push(item.kind === 'summary' ? { ...item, items: groupTools(item.items) } : item)
+    grouped.push(item.kind === 'summary' ? { ...item, items: foldedSteps(item.items) } : item)
   }
   flush()
   return grouped

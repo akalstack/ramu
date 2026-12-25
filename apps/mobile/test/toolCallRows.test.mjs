@@ -58,7 +58,18 @@ test('a turn with no calls has nothing to fold', () => {
 })
 
 test('a running turn shows its replies under its working line', () => {
-  const running = foldTurns(transcript(finished.slice(0, 4)), true, false)
+  const running = foldTurns(
+    transcript(finished.slice(0, 4)),
+    true,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'hidden',
+  )
   assert.ok(running.some((row) => row.kind === 'summary' && row.running))
   assert.deepEqual(kinds(conversationRows(running, 'hidden')), ['user', 'summary', 'text:looking'])
 })

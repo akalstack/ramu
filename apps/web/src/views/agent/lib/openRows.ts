@@ -89,6 +89,12 @@ export const thinkingKey = (event: AgentEvent, sequences: SequenceLookup | null)
   return seq === undefined ? undefined : `thinking:${seq}`
 }
 
+/** The row of a note, under its sequence on the host. */
+export const noteKey = (event: AgentEvent, sequences: SequenceLookup | null) => {
+  const seq = sequences?.get(event)
+  return seq === undefined ? undefined : `said:${seq}`
+}
+
 /** The fold of a run of small event rows whose first is `block`. */
 export const eventRunKey = (block: ChatBlock, sequences: SequenceLookup | null) =>
   `events:${(block.kind === 'event' ? sequences?.get(block.event) : undefined) ?? ''}`
@@ -109,6 +115,8 @@ export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null
   switch (event.kind) {
     case 'thinking':
       return [thinkingKey(event, sequences)].filter((key) => key !== undefined)
+    case 'text':
+      return [noteKey(event, sequences)].filter((key) => key !== undefined)
     case 'background-command-end':
       return [`command:${event.commandId}`]
     case 'earlier-work':

@@ -22,6 +22,7 @@ vi.mock('../src/workspace/workspaceLifetime', () => ({
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
 vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))
+vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({
   ThinkingRow: ({ text }: { text: string }) => createElement('div', {}, text),
 }))
@@ -29,7 +30,11 @@ vi.mock('../src/Changes', () => ({ TurnChanges: () => createElement('aside', {},
 vi.mock('../src/learning/TurnMemory', () => ({ TurnMemory: () => null }))
 vi.mock('../src/views/agent/components/AgentGroup', () => ({ AgentGroup: () => null }))
 vi.mock('../src/views/agent/components/AgentTaskRow', () => ({ AgentTaskRow: () => null }))
-vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: () => createElement('div', {}, 'Tool work') }))
+vi.mock('../src/views/agent/components/ToolGroup', () => {
+  const Work = ({ entries }: { entries?: AgentEvent[] }) =>
+    createElement('div', {}, 'Tool work', ...(entries ?? []).map((entry) => (entry.kind === 'text' ? entry.text : '')))
+  return { ToolGroup: Work, ToolGroupSteps: Work }
+})
 vi.mock('../src/views/agent/components/TurnSummary', () => ({
   TurnSummary: ({ label, children }: PropsWithChildren<{ label: string }>) =>
     createElement('details', {}, createElement('summary', {}, label), children),

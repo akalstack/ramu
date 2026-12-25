@@ -23,6 +23,7 @@ vi.mock('../src/workspace/workspaceLifetime', () => ({
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
 vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))
+vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({
   ThinkingRow: () => createElement('div', {}, 'Thought'),
 }))
@@ -33,6 +34,8 @@ vi.mock('../src/views/agent/components/AgentTaskRow', () => ({ AgentTaskRow: () 
 vi.mock('../src/views/agent/components/ToolGroup', () => ({
   ToolGroup: ({ tools }: { tools: { summary: string }[] }) =>
     createElement('div', {}, `Tools: ${tools.map((tool) => tool.summary).join(', ')}`),
+  ToolGroupSteps: ({ entries }: { entries: AgentEvent[] }) =>
+    entries.map((entry) => createElement('p', {}, entry.kind === 'tool-use' ? entry.summary : `Step ${entry.kind}`)),
 }))
 vi.mock('../src/views/agent/components/TurnSummary', () => ({
   TurnSummary: ({ label, children }: PropsWithChildren<{ label: string }>) =>
@@ -143,7 +146,8 @@ it('drops every group of calls once tool calls are hidden, keeping what needs th
 it('folds a finished turn under its summary while tool calls show', () => {
   const html = render({ toolCalls: 'shown' })
   expect(html).toContain('<details>')
-  expect(html).toContain('Tools: git status, pnpm test')
+  // One run of calls and notes opens straight to its steps, in order.
+  expect(html).toContain('Step text</p><p>git status</p><p>pnpm test')
 })
 
 it('reads a finished turn as the conversation: earlier notes fold under the summary, the answer and what needed the person stay', () => {

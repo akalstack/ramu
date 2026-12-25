@@ -41,6 +41,7 @@ import { GOAL_NOTE_LABELS, goalRunNote } from '@ramu/shared/chat/goalHistory'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { thoughtEnding, thoughtLine, thoughtWorkRow } from '@ramu/shared/chat/thoughtLine'
 import { toolWorkRow, type WorkRowIcon as WorkRowMark } from '@ramu/shared/chat/workRow'
+import { noteRow } from '@ramu/shared/chat/turnNotes'
 import { FileIcon } from './FileIcon'
 import { OutwardDetail } from './OutwardDetail'
 import { isModelFile, ModelTile } from './ModelViewer'
@@ -111,6 +112,7 @@ import {
   CalendarClock,
   Send,
   MousePointerClick,
+  MessageSquare,
   MessageSquareReply,
   MessageSquarePlus,
   SquarePen,
@@ -1131,6 +1133,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         <ErrorCard message={item.message} last={endedOnError(chat.items, item.id)} chat={chat} repeats={item.repeats} />
       )
     case 'text':
+      if (item.step) return <SaidRow item={item} alone />
       return (
         <MessageActions
           at={item.at || undefined}
@@ -2063,7 +2066,8 @@ function ToolGroup({
   const thought = live && !running && latest?.kind === 'thinking' ? latest : undefined
   // Until the live group settles, its latest thought stays under the headline, between calls too, instead of hiding in
   // the closed group the moment a call finishes.
-  const lastThought = live && !thought ? item.entries.findLast((entry) => entry.kind === 'thinking') : undefined
+  const lastThought =
+    live && !thought ? item.entries.findLast((entry) => entry.kind === 'thinking' || entry.kind === 'text') : undefined
   const lastThoughtLine = lastThought ? thoughtEnding(lastThought.text) : ''
   const settled = useMemo(() => settledGroupRow(item.tools, say), [item.tools, say])
   const headline = thought
@@ -2103,13 +2107,15 @@ function ToolGroup({
       {/* While the group is live its latest thought stays under the headline. The line is kept even when empty, so the
           end of the chat does not move as thoughts and steps come and go; it leaves with the newer row that ends the
           group's turn. */}
-      {!open && live ? <LiveLine thought={lastThoughtLine} /> : null}
+      {!open && live ? <LiveLine thought={lastThoughtLine} note={lastThought?.kind === 'text'} /> : null}
       <Collapse open={open}>
         <View style={{ gap: space.xs }}>
           {item.entries.map((entry, index) => (
             <FindStep key={entry.id} item={entry.id}>
               {entry.kind === 'thinking' ? (
                 <ThinkingRow id={entry.id} text={entry.text} live={live && index === item.entries.length - 1} />
+              ) : entry.kind === 'text' ? (
+                <SaidRow item={entry} />
               ) : entry.kind === 'note' ? (
                 <CommandNote command={entry.command!} repeats={entry.repeats} chat={chat} />
               ) : (
@@ -2165,12 +2171,12 @@ const WORK_ROW = transcriptRow.quiet
  * The line under the newest closed row of work while the turn runs: its latest thought, or room for one. A call, a
  * thought and a group all keep it, so the chat does not move when one becomes another.
  */
-function LiveLine({ thought = '' }: { thought?: string }) {
+function LiveLine({ thought = '', note = false }: { thought?: string; note?: boolean }) {
   const { c } = useTheme()
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: transcriptRow.gap }}>
       <View style={{ width: transcriptRow.mark, alignItems: 'center' }}>
-        {thought ? <Lightbulb size={12} color={c.text2} /> : null}
+        {!thought ? null : note ? <MessageSquare size={12} color={c.text2} /> : <Lightbulb size={12} color={c.text2} />}
       </View>
       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
         {thought || ' '}
@@ -4206,6 +4212,59 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
         ) : null}
       </Collapse>
     </View>
+  )
+}
+
+/**
+ * What the agent said before it went on working, as a quiet row among its calls, as on the desktop: whole when it is
+ * short, else its first lines, which open to all of it. Holding it offers what holding a reply does.
+ */
+function SaidRow({ item, alone = false }: { item: Extract<TranscriptItem, { kind: 'text' }>; alone?: boolean }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const [open, setOpen] = useRememberedOpen(`said:${item.id}`)
+  const { text, opening } = useMemo(() => noteRow(item.text), [item.text])
+  if (!text) return null
+  const mark = (
+    <View style={{ width: transcriptRow.mark, alignItems: 'center', paddingTop: 3 }}>
+      <MessageSquare size={14} color={c.text2} />
+    </View>
+  )
+  return (
+    <MessageActions at={item.at || undefined} text={item.text} from="assistant" seq={item.seq}>
+      {opening === null ? (
+        <View
+          style={{ flexDirection: 'row', gap: space.s, paddingVertical: 4, ...(alone ? { minHeight: WORK_ROW } : {}) }}
+        >
+          {mark}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Markdown text={text} density="compact" muted />
+          </View>
+        </View>
+      ) : (
+        <View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={opening}
+            accessibilityState={{ expanded: open }}
+            onPress={() => {
+              tap()
+              setOpen((value) => !value)
+            }}
+            style={{ flexDirection: 'row', gap: space.s, paddingVertical: 4 }}
+          >
+            {mark}
+            <T size={font.control} tone="text2" numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>
+              {open ? say('Note') : opening}
+            </T>
+            <Disclosure open={open} color={c.text2} />
+          </Pressable>
+          <Collapse open={open}>
+            <Markdown text={text} density="compact" muted />
+          </Collapse>
+        </View>
+      )}
+    </MessageActions>
   )
 }
 
