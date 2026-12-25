@@ -1,8 +1,7 @@
 import { Dialog as ConfirmDialog } from '../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useStagedValue } from './stagedChanges'
-import { Check } from '@/icons'
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { SettingsScopeContext, useRemembered } from './SettingsScope'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { ownHostId } from '../hosts'
@@ -15,6 +14,7 @@ import { t, useLanguage } from '../i18n'
 import { appControlHelp, runtimeHelp } from '@ramu/shared/computerStatus'
 import { errorText } from '../lib/errors'
 import { ToolUpdateRow } from './ToolUpdateRow'
+import { ComputerSetupButton, SETUP_STARTED, useComputerSetup } from './computerSetup'
 
 type Status = ReturnType<RamuMethods['computer.status']>
 
@@ -24,38 +24,8 @@ type Status = ReturnType<RamuMethods['computer.status']>
  */
 export function ComputerSettings({ hostId, readOnly = false }: { hostId: string; readOnly?: boolean }) {
   useLanguage()
-  const access = useRef({ hostId, readOnly })
-  access.current = { hostId, readOnly }
-  const canWrite = useCallback(() => access.current.hostId === hostId && !access.current.readOnly, [hostId])
-  const [status, setStatus] = useRemembered<Status | null>(`computer.status:${hostId}`, null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [setupStarted, setSetupStarted] = useState(false)
-  const refresh = useCallback(async () => {
-    if (readOnly || access.current.readOnly || access.current.hostId !== hostId) return
-    setStatus(await invokeOn(hostId, 'computer.status'))
-  }, [hostId, readOnly, setStatus])
-  useEffect(() => {
-    let active = true
-    void refresh().catch((reason) => active && setError(t(errorText(reason))))
-    return () => {
-      active = false
-    }
-  }, [refresh])
-  useEffect(() => {
-    if (!status?.apps?.available) return
-    const check = () => {
-      if (document.visibilityState !== 'hidden') void refresh().catch(() => {})
-    }
-    const timer = setInterval(check, 3000)
-    window.addEventListener('focus', check)
-    document.addEventListener('visibilitychange', check)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', check)
-      document.removeEventListener('visibilitychange', check)
-    }
-  }, [status?.apps?.available, refresh])
+  const setup = useComputerSetup(hostId, readOnly)
+  const { status, error, busy, setupStarted, unsupported, canWrite, refresh } = setup
   const [realPointer, stageRealPointer] = useStagedValue(
     'computer.globalPointer',
     !!status?.globalPointer,
@@ -65,31 +35,6 @@ export function ComputerSettings({ hostId, readOnly = false }: { hostId: string;
       await refresh()
     },
   )
-  // A host that does not update it by itself offers the update in App control instead.
-  const oldUpdate = !!status?.appUpdate?.updateAvailable && status.appUpdate.automatic === undefined
-  const install = async () => {
-    if (!canWrite()) return
-    setBusy(true)
-    setError('')
-    try {
-      setSetupStarted(false)
-      if (status?.apps?.available && status.appPermissions === null && !oldUpdate) {
-        await refresh()
-        return
-      }
-      if (status?.apps?.available && !oldUpdate) await invokeOn(hostId, 'computer.openSetup')
-      else await invokeOn(hostId, 'computer.installApps')
-      setSetupStarted(true)
-      await refresh()
-    } catch (reason) {
-      setError(t(errorText(reason)))
-      await refresh().catch(() => {})
-    } finally {
-      setBusy(false)
-    }
-  }
-  // A host that cannot run computer use at all (Linux, Windows) says so once instead of in every row and note.
-  const unsupported = !!status && !status.runtime.available && status.runtime.reason === 'unsupported'
   if (readOnly)
     return (
       <p role="status" className="text-caption text-muted-foreground">
@@ -106,36 +51,13 @@ export function ComputerSettings({ hostId, readOnly = false }: { hostId: string;
         <SettingsRow>
           <SettingsLabel title={t('App control')} help={t(appControlHelp(status))} />
           {!(!status.apps.available && status.apps.reason === 'unsupported') && (
-            <Button
-              size="sm"
-              disabled={busy || hostId !== ownHostId() || (!!status.appPermissions?.allGranted && !oldUpdate)}
-              onClick={() => void install()}
-            >
-              {busy ? (
-                t('Setting up…')
-              ) : oldUpdate ? (
-                t('Update')
-              ) : status.appPermissions?.allGranted ? (
-                <>
-                  <Check size={14} />
-                  {t('Permissions granted')}
-                </>
-              ) : status.apps.available && status.appPermissions === null ? (
-                t('Retry permission check')
-              ) : status.apps.available ? (
-                t('Set up permissions')
-              ) : (
-                t('Install & set up')
-              )}
-            </Button>
+            <ComputerSetupButton hostId={hostId} setup={setup} />
           )}
         </SettingsRow>
       )}
       {setupStarted && !status?.appPermissions?.allGranted && (
         <p role="status" className="text-caption text-muted-foreground">
-          {t(
-            'Permission setup started on this Mac. Follow Open Computer Use’s prompts to allow Accessibility and Screen Recording, then return here.',
-          )}
+          {t(SETUP_STARTED)}
         </p>
       )}
       {status?.appUpdate?.automatic !== undefined && (

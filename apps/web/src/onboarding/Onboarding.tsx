@@ -295,8 +295,8 @@ export function Onboarding() {
             {shown !== 'done'
               ? t(LEADS[shown])
               : view.steps.at(-1)?.state === 'done'
-                ? t('Your agent is working. Two more things, both optional.')
-                : t('Two more things, both optional.')}
+                ? t('Your agent is working. The rest is optional.')
+                : t('The rest is optional.')}
           </p>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-4">

@@ -36,6 +36,8 @@ export function createAgentNotifier(options: {
    * tells them about it, even while another app has the focus.
    */
   onScreen?: (taskId: string) => boolean
+  /** Sees each system notification before it is sent, to learn whether this computer shows them. */
+  watch?: (notification: Notification) => void
   /** Whether this computer's window is the one on screen. A hidden one gets a system notification instead of a toast. */
   visible?: () => boolean
   /** Brings this computer's window to the front before the chat opens. */
@@ -130,6 +132,7 @@ export function createAgentNotifier(options: {
         open(notice)
       })
       system.on('close', forget)
+      options.watch?.(system)
       system.show()
     } catch {
       /* A notification is never worth interrupting the app for. */

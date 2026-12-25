@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   connectedRoute,
   nextStep,
+  notifyState,
   previousStep,
   reachPlan,
   resumeStep,
@@ -74,4 +75,14 @@ test('offers Ramu Link while a slot is free, and the best other route when it is
       alternative: 'own-relay',
     },
   )
+})
+
+test('the notifications step asks once, says when it is on, and sends a refusal to the phone settings', () => {
+  assert.equal(notifyState(null, false), 'unasked')
+  assert.equal(notifyState({ granted: false, canAskAgain: true }, false), 'unasked')
+  // Android before 13 grants it unasked; Ramu's own alerts are still off.
+  assert.equal(notifyState({ granted: true, canAskAgain: true }, false), 'unasked')
+  assert.equal(notifyState({ granted: true, canAskAgain: true }, true), 'on')
+  assert.equal(notifyState({ granted: false, canAskAgain: false }, false), 'blocked')
+  assert.equal(notifyState({ granted: false, canAskAgain: false }, true), 'blocked')
 })

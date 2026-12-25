@@ -158,7 +158,7 @@ Each host decides where every notice goes, with no model call:
 - **Your pull requests.** You hear once when a review is asked of you.
 - **Notices have no list.** What waits for you is in **Needs you** and on the thread rows; a toast shows only what needs you at that moment.
 
-**Settings → Notifications**, on the desktop and the phone, holds **Reach me on**, **Quiet hours** and **Also notify me when threads finish**. Each host keeps its own settings.
+**Settings → Notifications**, on the desktop and the phone, holds **Reach me on**, **Quiet hours** and **Also notify me when threads finish**. On the desktop, **Notifications on this computer** shows whether the system lets Ramu notify you, with a test or the way to allow it. Each host keeps its own settings.
 
 ### Running and Resources
 

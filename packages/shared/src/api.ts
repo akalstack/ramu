@@ -452,6 +452,14 @@ interface ArtifactMethods {
   ): import('./artifacts').ArtifactInfo
 }
 
+/** Whether a computer shows Ramu's notifications, as the last one sent told. */
+export interface SystemNotificationStatus {
+  /** `unasked`: macOS has not been asked yet. `blocked`: the last one was refused, or its prompt went unanswered. */
+  state: 'unasked' | 'allowed' | 'blocked'
+  /** Whether Ramu can open the system's notification settings here. */
+  settings: boolean
+}
+
 export interface RamuMethods extends ArtifactMethods {
   /** Test devices on this host: whether they are on, each platform's readiness and the devices. */
   'testDevices.status'(): import('./testDevices').TestDeviceStatus
@@ -656,6 +664,12 @@ export interface RamuMethods extends ArtifactMethods {
   'app.openExternal'(url: string): void
   /** Opens the macOS Privacy & Security page where the person grants Ramu a permission it needs. */
   'app.openPrivacySettings'(pane: PrivacyPane): void
+  /** Whether this computer lets Ramu notify, without asking for it; null where it has no notifications. */
+  'app.notifications.status'(): SystemNotificationStatus | null
+  /** Sends a test notification, which on macOS asks for the permission the first time. */
+  'app.notifications.test'(): SystemNotificationStatus
+  /** Opens the system's notification settings. */
+  'app.notifications.openSettings'(): void
   /** A picture of this window, for a problem report. Local desktop only. */
   'app.captureWindow'(): { data: string; type: 'image/jpeg' }
   /** This desktop app's version, which a problem report keeps beside the host's. */

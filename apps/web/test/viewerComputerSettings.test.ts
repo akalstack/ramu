@@ -47,10 +47,14 @@ vi.mock('@/components/settings-row', () => ({ SettingsGroupTitle: 'h4', Settings
 vi.mock('@/components/desktop-button', () => ({ Button: 'Button' }))
 vi.mock('@/components/ui/switch', () => ({ Switch: 'Switch' }))
 import { ComputerSettings } from '../src/settings/ComputerSettings'
+import { ComputerSetupButton } from '../src/settings/computerSetup'
 type Node = ReactElement<Record<string, any>>
 const nodes = (value: unknown): Node[] => {
   if (!value || typeof value !== 'object') return []
   const node = value as Node
+  // The setup button is shared with Getting started; its own markup is what is pressed.
+  if (node.type === ComputerSetupButton)
+    return nodes(ComputerSetupButton(node.props as Parameters<typeof ComputerSetupButton>[0]))
   return [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)]
 }
 const RenderComputer = (readOnly = false, hostId = 'a') => {
