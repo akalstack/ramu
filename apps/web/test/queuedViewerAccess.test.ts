@@ -41,7 +41,6 @@ const render = (readOnly: boolean, editingId: string | null = null) =>
       ],
       pending: [],
       onRemoved: () => {},
-      paused: true,
       hostName: 'Host',
       hostOffline: false,
       busyAgent: false,
@@ -107,7 +106,6 @@ it('keeps a queued message in the stack, and a leaving row out of reordering', (
       leaving: new Set(['c']),
       onRemoved: () => {},
       pending: [],
-      paused: false,
       hostName: 'Host',
       hostOffline: false,
       busyAgent: true,
@@ -148,7 +146,6 @@ it('draws a waiting message on one line, with one file glimpsed and the rest cou
       ],
       pending: [],
       onRemoved: () => {},
-      paused: false,
       hostName: 'Host',
       hostOffline: false,
       busyAgent: true,
@@ -174,33 +171,4 @@ it('says a finished thread’s report held back for the others is not simply wai
   expect(queuedModeLabel(report, false)).toMatchObject({ label: 'Goes with other reports' })
   expect(queuedModeLabel(report, true)).toEqual({ label: 'Goes with the next message' })
   expect(queuedModeLabel({ id: 'm', text: 'Hi', mode: 'queue' }, false)).toEqual({ label: 'Send when done' })
-})
-
-it('says above the queued messages that the person’s Stop paused them', () => {
-  const header = (stopped: boolean) =>
-    renderToStaticMarkup(
-      createElement(QueuedMessages, {
-        sessionId: 's',
-        queued: [{ id: 'a', text: 'Carry on', mode: 'queue' }],
-        pending: [],
-        onRemoved: () => {},
-        paused: true,
-        stopped,
-        hostName: 'Host',
-        hostOffline: false,
-        busyAgent: false,
-        supportsSteering: true,
-        configuring: false,
-        act: async (work) => {
-          await work()
-        },
-        onSend: vi.fn(),
-        onEditPending: vi.fn(),
-        editingId: null,
-        onEdit: vi.fn(),
-      }),
-    )
-  expect(header(true)).toContain('Paused · you stopped this thread')
-  expect(header(true)).toContain('Resume messages')
-  expect(header(false)).not.toContain('you stopped')
 })

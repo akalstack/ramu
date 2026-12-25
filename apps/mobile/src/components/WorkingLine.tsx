@@ -7,7 +7,7 @@ import { statusLine } from '@ramu/shared/chat/turnHeadline'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import { useMoveCommand } from '../runtime/useMoveCommand'
 import { isMovableCall } from '@ramu/shared/chat/workRow'
-import { holdStatus, holdWaitText, queuedCall } from '@ramu/shared/chat/threadStatus'
+import { holdStatus, queuedCall } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
 import type { RowVisibility } from '../runtime/rowVisibility'
 import { QuietLink } from './QuietLink'
@@ -87,12 +87,13 @@ export function WorkingLine({
           .map((task) => ({ name: task.name, isCommand: task.taskType === 'local_bash' }))
       : []
   const working = running || (!!starting && online)
-  const hold = running && chat.hold && chat.hold.kind !== 'room' ? chat.hold : null
+  // Waiting for room, for the turn or for its heavy commands, is said above the message box.
+  const hold = running && chat.hold && chat.hold.kind !== 'room' && chat.hold.kind !== 'command' ? chat.hold : null
   // Inline, the line says the time only while the turn's top is out of view; otherwise a tick a second would draw the
   // same words again.
   const counts = !inline || (!clockShown && (running || waitingOn.length > 0))
   const [now, setNow] = useState(Date.now)
-  const ticking = online && ((counts && !!since) || hold?.kind === 'command')
+  const ticking = online && counts && !!since
   useEffect(() => {
     if (!ticking) return
     // Reconnecting shows the real time at once, not the one it stopped at.
@@ -109,11 +110,7 @@ export function WorkingLine({
             say,
             {
               offline,
-              held: holdStatusNow
-                ? hold!.kind === 'command'
-                  ? holdWaitText(hold!, say, now).compact
-                  : say(holdStatusNow.full, holdStatusNow.values)
-                : undefined,
+              held: holdStatusNow ? say(holdStatusNow.full, holdStatusNow.values) : undefined,
               compacting: working && !!chat.compacting,
               sending: !working && !waitingOn.length,
               starting: working && chat.activityLabel === 'Starting…',

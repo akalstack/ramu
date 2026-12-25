@@ -88,7 +88,10 @@ const en = {
   onboardAlsoSignIn: 'Also sign in to my Ramu account',
   onboardAlsoSignInHint: 'Computers you list in your account then appear on this phone, ready to pair.',
   onboardNotifyTitle: 'Know when agents need you',
-  onboardNotifyBody: 'Approvals, questions and finished work arrive as notifications, even when Ramu is closed.',
+  onboardNotifyBody: 'Approvals, questions and failures arrive as notifications, even when Ramu is closed.',
+  onboardNotifyOn: 'Notifications are on',
+  onboardNotifyBlocked:
+    'Notifications are off for Ramu on this phone. Turn them on in its settings to hear when an agent needs you.',
   onboardNotifyAllow: 'Turn on notifications',
   onboardNotNow: 'Not now',
   onboardDoneTitle: "You're all set",
@@ -588,8 +591,10 @@ const id: typeof en = {
   onboardAlsoSignIn: 'Masuk juga ke akun Ramu-ku',
   onboardAlsoSignInHint: 'Komputer yang kamu daftarkan di akunmu akan muncul di ponsel ini, siap dipasangkan.',
   onboardNotifyTitle: 'Tahu saat agent membutuhkanmu',
-  onboardNotifyBody:
-    'Persetujuan, pertanyaan, dan pekerjaan yang selesai datang sebagai notifikasi, bahkan saat Ramu ditutup.',
+  onboardNotifyBody: 'Persetujuan, pertanyaan, dan kegagalan datang sebagai notifikasi, bahkan saat Ramu ditutup.',
+  onboardNotifyOn: 'Notifikasi aktif',
+  onboardNotifyBlocked:
+    'Notifikasi Ramu mati di ponsel ini. Nyalakan di pengaturannya supaya kamu tahu saat agent membutuhkanmu.',
   onboardNotifyAllow: 'Nyalakan notifikasi',
   onboardNotNow: 'Nanti saja',
   onboardDoneTitle: 'Semua siap',

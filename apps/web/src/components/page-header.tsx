@@ -6,6 +6,7 @@ import { formatLocale, t } from '../i18n'
 import { timeAgo } from '../Menu'
 import { TOOLBAR_CONTROL_CLASS } from './button-classes'
 import { Button } from './desktop-button'
+import { WindowDragArea } from './window-drag-area'
 
 /**
  * The top row of a page (Pull requests, Issues, Usage): its mark and title, then its tabs at the left, and its actions
@@ -32,7 +33,8 @@ export function PageHeader({
     <div className="flex h-(--pane-bar-h,44px) flex-none border-b border-(--line)">
       {/* With the sidebar hidden, a margin keeps this drag area off the title bar's buttons: it comes later in the
           document, so padding would let it swallow their clicks. */}
-      <div className="flex min-w-0 flex-1 items-center gap-3 px-5 in-[.no-sidebar]:ml-(--collapsed-lead) in-[.no-sidebar]:pl-0 [-webkit-app-region:drag] [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_a]:[-webkit-app-region:no-drag] [&_[role=tab]]:[-webkit-app-region:no-drag]">
+      <div className="relative flex min-w-0 flex-1 items-center gap-3 px-5 in-[.no-sidebar]:ml-(--collapsed-lead) in-[.no-sidebar]:pl-0 [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_a]:[-webkit-app-region:no-drag] [&_[role=tab]]:[-webkit-app-region:no-drag]">
+        <WindowDragArea />
         <div className="flex min-w-0 items-center gap-2">
           {before}
           <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold text-foreground">

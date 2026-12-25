@@ -1849,6 +1849,12 @@ button.ghost.danger-text {
 .tabs-right .terminal-tab-scroll {
   order: 1;
 }
+/* Dialogs, menus and other popups open over the title bar, whose drag areas would take the clicks on whatever they show
+   there: the window reads drag areas by place, not by what is drawn on top. The dimmed page around a dialog still drags. */
+[data-base-ui-portal] > :not([data-slot$='-overlay']),
+.selection-actions {
+  -webkit-app-region: no-drag;
+}
 /* Detached workspaces keep their state without spending work on off-screen layout and animation. */
 html[data-workspace-hidden] body {
   content-visibility: hidden;

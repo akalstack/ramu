@@ -1,14 +1,12 @@
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useContext, useState } from 'react'
 import { LocalInlineAction } from '../components/inline-action'
-import { Check, CircleCheck, Copy, Hourglass, Smartphone, TriangleAlert } from '@/icons'
+import { CircleCheck, Hourglass, Smartphone, TriangleAlert } from '@/icons'
 import {
   queuePlace,
-  testDeviceFix,
   testDeviceSummary,
   type PlatformReadiness,
   type TestDeviceLease,
   type TestDeviceStartingPoint,
-  type TestDeviceStatus,
   type TestDeviceWaiting,
   type TestPlatform,
 } from '@ramu/shared/testDevices'
@@ -24,7 +22,8 @@ import { floatLiveView } from '../liveView/liveViewStore'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useComputers } from '../workspace/computers'
 import { useWorkspace } from '../workspace/workspace'
-import { SettingsScopeContext, useRemembered } from './SettingsScope'
+import { SettingsScopeContext } from './SettingsScope'
+import { CopyCommand, FixButton, useTestDevices } from './testDeviceSetup'
 import { ToolUpdateRow } from './ToolUpdateRow'
 import { SETTINGS_FORM_CLASS } from './constants'
 
@@ -38,27 +37,6 @@ function Status({ ready }: { ready: boolean }) {
       {ready ? <CircleCheck size={13} aria-hidden /> : <TriangleAlert size={13} aria-hidden />}
       {ready ? t('Ready') : t('Needs setup')}
     </span>
-  )
-}
-
-/** The terminal form of a fix Ramu can also run, so it can be pasted into a shell of the person's own. */
-function CopyCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      title={command}
-      onClick={() =>
-        void navigator.clipboard.writeText(command).then(() => {
-          setCopied(true)
-          window.setTimeout(() => setCopied(false), 1500)
-        })
-      }
-    >
-      {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-      {copied ? t('Copied') : t('Copy command')}
-    </Button>
   )
 }
 
@@ -81,17 +59,11 @@ function Checklist({ platform, value }: { platform: TestPlatform; value: Platfor
   return (
     <>
       {value.missing.map((entry) => {
-        const fix = testDeviceFix(entry.item)
         return (
           <SettingsRow key={entry.item}>
             <SettingsLabel title={`${title} · ${t(entry.name)}`} help={entry.fix} />
             <span className="flex flex-none items-center gap-1">
-              {fix?.kind === 'command' && <CopyCommand command={fix.command} />}
-              {fix?.kind === 'link' && (
-                <Button variant="ghost" size="xs" onClick={() => window.open(fix.url, '_blank', 'noopener')}>
-                  {t(fix.label)}
-                </Button>
-              )}
+              <FixButton item={entry.item} />
               <Status ready={false} />
             </span>
           </SettingsRow>
@@ -196,43 +168,11 @@ function TestDeviceSettings({
   onLeave?: () => void
 }) {
   useLanguage()
-  const [status, setStatus] = useRemembered<TestDeviceStatus | null>(`testDevices.status:${hostId}`, null)
-  const [error, setError] = useState<string | null>(null)
-  const [settingUp, setSettingUp] = useState(false)
+  const { status, error, load, call, settingUp, setUp } = useTestDevices(hostId)
   const [saving, setSaving] = useState<TestDeviceLease | null>(null)
   const [removing, setRemoving] = useState<TestDeviceStartingPoint | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
-  const load = useCallback(
-    () =>
-      invokeOn(hostId, 'testDevices.status').then(
-        (next) => {
-          setStatus(next)
-          setError(null)
-        },
-        (cause) => setError(errorText(cause)),
-      ),
-    [hostId, setStatus],
-  )
-  useEffect(() => {
-    void load()
-    const again = () => void load()
-    window.addEventListener('focus', again)
-    // Threads take and give back devices while the page is open.
-    const timer = window.setInterval(again, 10_000)
-    return () => {
-      window.removeEventListener('focus', again)
-      window.clearInterval(timer)
-    }
-  }, [load])
-  const call = (work: Promise<unknown>) => void work.then(load, (cause) => setError(t(errorText(cause))))
-  const setUp = () => {
-    setSettingUp(true)
-    setError(null)
-    invokeOn(hostId, 'testDevices.setUp')
-      .then(load, (cause) => setError(t(errorText(cause))))
-      .finally(() => setSettingUp(false))
-  }
   /** Runs what a dialog asked about; a failure stays in it, next to what it was for. */
   const confirm = (work: Promise<unknown>, close: () => void) => {
     setBusy(true)
@@ -313,7 +253,7 @@ function TestDeviceSettings({
           />
           <span className="flex flex-none items-center gap-1">
             <CopyCommand command={status.setupCommand} />
-            <Button size="xs" disabled={readOnly || settingUp} onClick={setUp}>
+            <Button size="xs" disabled={readOnly || settingUp} onClick={() => setUp()}>
               {settingUp ? t('Setting up…') : t('Set up')}
             </Button>
           </span>

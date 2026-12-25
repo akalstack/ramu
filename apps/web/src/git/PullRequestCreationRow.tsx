@@ -12,36 +12,45 @@ import { notifyError } from '../chat/Notifications'
 import { openCreatePullRequest } from './CreatePullRequestHost'
 import { openThreadPullRequest, threadPullRequest } from './openThreadPullRequest'
 
-/** Where a pull request being created will be: what the host is doing, why it could not, or where it now is. */
-export function PullRequestCreationRow({ creation }: { creation: PullRequestCreation }) {
-  useLanguage()
+/** Opens what was created, starts it again or takes a failed try away. */
+export function useCreationActions(creation: PullRequestCreation) {
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [dismissing, setDismissing] = useState(false)
+  return {
+    // The thread may not be linked to it yet, so what was just created says enough to open it.
+    open: (url: string) =>
+      openThreadPullRequest(
+        ws,
+        creation.taskId,
+        threadPullRequest(ws.task(creation.taskId), url) ?? {
+          repoId: creation.number ? creation.repoId : '',
+          url,
+          number: creation.number ?? 0,
+          title: creation.input.title,
+          state: 'open',
+        },
+      ),
+    again: () => void openCreatePullRequest(creation.taskId, creation.repoId),
+    dismissing,
+    dismiss: () => {
+      setDismissing(true)
+      invoke('forge.dismissPullRequestCreation', creation.id).catch((error: unknown) => {
+        setDismissing(false)
+        notifyError(errorText(error))
+      })
+    },
+  }
+}
+
+/** Where a pull request being created will be: what the host is doing, why it could not, or where it now is. */
+export function PullRequestCreationRow({ creation }: { creation: PullRequestCreation }) {
+  useLanguage()
+  const { open, again, dismissing, dismiss } = useCreationActions(creation)
   const words = creationWords(creation)
   const failed = creation.state === 'failed'
   const running = creation.state === 'running'
   const reason = failed ? errorText(creation.error) : (creation.setupError ?? null)
-  // The thread may not be linked to it yet, so what was just created says enough to open it.
-  const open = (url: string) =>
-    openThreadPullRequest(
-      ws,
-      creation.taskId,
-      threadPullRequest(ws.task(creation.taskId), url) ?? {
-        repoId: creation.number ? creation.repoId : '',
-        url,
-        number: creation.number ?? 0,
-        title: creation.input.title,
-        state: 'open',
-      },
-    )
-  const dismiss = () => {
-    setDismissing(true)
-    invoke('forge.dismissPullRequestCreation', creation.id).catch((error: unknown) => {
-      setDismissing(false)
-      notifyError(errorText(error))
-    })
-  }
   return (
     <TranscriptRow
       label={t(words.title, words.values)}
@@ -55,11 +64,7 @@ export function PullRequestCreationRow({ creation }: { creation: PullRequestCrea
       actions={
         failed ? (
           <>
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => void openCreatePullRequest(creation.taskId, creation.repoId)}
-            >
+            <Button size="xs" variant="secondary" onClick={again}>
               {t('Try again')}
             </Button>
             <Button size="xs" variant="ghost" disabled={dismissing} onClick={dismiss}>

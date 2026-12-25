@@ -14,6 +14,19 @@ import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
 import type { DraftProps } from './ToggleRow'
 import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
+import { SystemNotificationButton, systemNotificationHelp, useSystemNotifications } from './systemNotifications'
+
+/** Whether this computer shows notifications at all. It is about this device, whichever host is being changed. */
+function ThisComputerRow() {
+  const notifications = useSystemNotifications()
+  if (!notifications.status) return null
+  return (
+    <SettingsRow>
+      <SettingsLabel title={t('Notifications on this computer')} help={t(systemNotificationHelp(notifications))} />
+      <SystemNotificationButton notifications={notifications} />
+    </SettingsRow>
+  )
+}
 
 /**
  * Settings → You → Notifications: where notices reach the person when away, when they stay quiet, and whether a
@@ -39,6 +52,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
     set({ quietHours: { ...notifications.quietHours, ...next } })
   return (
     <div className={SETTINGS_FORM_CLASS}>
+      <ThisComputerRow />
       <SettingsRow setting="notifications.reachMeOn">
         <SettingsLabel
           title={t('Reach me on')}

@@ -2360,6 +2360,7 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
+pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
   workspace,

@@ -102,6 +102,7 @@ import { terminalMenu } from './terminalMenu'
 import { createAgentNotifier } from './agentNotifier'
 import { createPairingNotifier } from './pairingNotifier'
 import { createPermissionNotifier } from './permissionNotifier'
+import { SystemNotifications } from './systemNotifications'
 import {
   runtimeInvoke,
   runtimeInvokeRecoverable,
@@ -1099,6 +1100,13 @@ async function main() {
   )
   // The conversations the window shows the person right now, as `<host>\n<task>`; none while it is hidden.
   let onScreen = new Set<string>()
+  const systemNotifications = new SystemNotifications({
+    platform: process.platform,
+    appId: 'app.ramu.desktop',
+    saved: () => deviceState.snapshot()['ramu.systemNotifications'],
+    save: (outcome) => void deviceState.set('ramu.systemNotifications', outcome),
+    openExternal: (url) => shell.openExternal(url),
+  })
   const notifierFor = (id: string) => {
     let notifier = notifiers.get(id)
     if (!notifier) {
@@ -1110,6 +1118,7 @@ async function main() {
         invoke: (method, args) => runtimeInvoke(computers.endpoint(id), method, args),
         preferences: () => runtimeInvoke(runtime, 'settings.app.get'),
         visible: () => true,
+        watch: (notification) => systemNotifications.watch(notification),
         onScreen: (taskId) => !win.isMinimized() && win.isVisible() && onScreen.has(`${id}\n${taskId}`),
         ...(local
           ? {}
@@ -1706,6 +1715,13 @@ async function main() {
       if (remote || process.platform !== 'darwin' || typeof args[0] !== 'string' || !(args[0] in PRIVACY_PANES))
         throw new Error('These settings are only on this Mac.')
       return shell.openExternal(privacyPaneUrl(args[0] as PrivacyPane))
+    }
+    if (method.startsWith('app.notifications.')) {
+      // This computer's own notifications: another device has its own.
+      if (remote) throw new Error('These notifications belong to this computer.')
+      if (method === 'app.notifications.status') return systemNotifications.status()
+      if (method === 'app.notifications.test') return systemNotifications.test()
+      if (method === 'app.notifications.openSettings') return systemNotifications.openSettings()
     }
     if (method === 'app.openExternal') {
       if (remote || typeof args[0] !== 'string' || !isWebLink(args[0])) throw new Error('Only web links can be opened.')

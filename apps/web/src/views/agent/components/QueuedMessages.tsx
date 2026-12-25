@@ -28,7 +28,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
 import { outbox, type OutboxItem } from '../../../composer/outbox'
 import { unsentDetail, unsentReason, visibleText } from '../lib/messages'
-import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
+import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS } from '../styles'
 
 /** Runs an action and shows its failure above the message box. */
 type Act = (fn: () => Promise<unknown>) => Promise<void>
@@ -314,8 +314,6 @@ export function QueuedMessages({
   leaving = new Set(),
   onRemoved,
   pending,
-  paused,
-  stopped,
   hostName,
   hostOffline,
   busyAgent,
@@ -336,9 +334,6 @@ export function QueuedMessages({
   /** The person removed a row: it leaves at once. */
   onRemoved: (messageId: string) => void
   pending: OutboxItem[]
-  paused: boolean
-  /** The person's Stop is what paused it. */
-  stopped?: boolean
   hostName: string
   hostOffline: boolean
   busyAgent: boolean
@@ -386,26 +381,6 @@ export function QueuedMessages({
       title={translate('Queued')}
       count={queued.length + pending.length}
       icon={<ListOrdered />}
-      actions={
-        paused && (
-          <>
-            <span className="text-muted-foreground text-caption">
-              {stopped ? translate('Paused · you stopped this thread') : translate('Paused')}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={GHOST_TEXT_BUTTON_CLASS}
-              disabled={readOnly || configuring}
-              onClick={() => {
-                if (!readOnly) void act(() => invoke('agent.resumeQueue', sessionId))
-              }}
-            >
-              {translate('Resume messages')}
-            </Button>
-          </>
-        )
-      }
     >
       <div className="message-queue-list @container">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>

@@ -882,11 +882,33 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Set up in {0}.': 'Selesai disiapkan dalam {0}.',
   'Skip setup': 'Lewati penyiapan',
   'Skip this step': 'Lewati langkah ini',
-  'Step times stay on this computer. Open these steps again from Help › Getting started.':
-    'Waktu tiap langkah hanya disimpan di komputer ini. Buka langkah-langkah ini lagi dari Bantuan › Memulai.',
-  'Two more things, both optional.': 'Dua hal lagi, keduanya opsional.',
-  'Your agent is working. Two more things, both optional.':
-    'Agen Anda sedang bekerja. Dua hal lagi, keduanya opsional.',
+  'All of this is also in Settings, and these steps are in Help › Getting started. Step times stay on this computer.':
+    'Semua ini juga ada di Pengaturan, dan langkah-langkah ini ada di Bantuan › Memulai. Waktu tiap langkah hanya disimpan di komputer ini.',
+  'The rest is optional.': 'Sisanya opsional.',
+  'Your agent is working. The rest is optional.': 'Agent-mu sedang bekerja. Sisanya opsional.',
+  'Notifications are on': 'Notifikasi aktif',
+  'Ramu tells you here when a thread needs you.': 'Ramu memberi tahu di sini saat sebuah thread membutuhkanmu.',
+  'This computer has no system notifications.': 'Komputer ini tidak punya notifikasi sistem.',
+  'These notifications belong to this computer.': 'Notifikasi ini milik komputer ini.',
+  'Open your system’s notification settings to change this.':
+    'Buka pengaturan notifikasi sistemmu untuk mengubah ini.',
+  'Notifications on this computer': 'Notifikasi di komputer ini',
+  'Choose Allow when your computer asks.': 'Pilih Izinkan saat komputermu bertanya.',
+  'This computer is not letting Ramu notify you. Allow Ramu in its notification settings, then come back.':
+    'Komputer ini belum mengizinkan notifikasi Ramu. Izinkan Ramu di pengaturan notifikasinya, lalu kembali ke sini.',
+  'Test sent. If you did not see it, check Focus and your notification settings.':
+    'Tes terkirim. Kalau tidak muncul, periksa mode Fokus dan pengaturan notifikasimu.',
+  'Questions, approvals and failures, while you are in another app.':
+    'Pertanyaan, persetujuan, dan kegagalan, saat kamu memakai aplikasi lain.',
+  'Agents can use apps on this computer.': 'Agent bisa memakai aplikasi di komputer ini.',
+  'Lets agents use apps on this Mac. Installs Open Computer Use, then macOS asks for Accessibility and Screen Recording.':
+    'Agent bisa memakai aplikasi di Mac ini. Memasang Open Computer Use, lalu macOS meminta izin Aksesibilitas dan Perekaman Layar.',
+  'Lets agents check your app on an iOS Simulator or Android emulator. Installs two small tools in Ramu’s own folder.':
+    'Agent bisa memeriksa aplikasimu di simulator iOS atau emulator Android. Memasang dua alat kecil di folder Ramu sendiri.',
+  'Lets agents check your app on a simulator or emulator of their own.':
+    'Agent bisa memeriksa aplikasimu di simulator atau emulator miliknya sendiri.',
+  'Get the tools for either one, then come back.': 'Pasang alat untuk salah satunya, lalu kembali ke sini.',
+  'Get this, then come back.': 'Pasang ini, lalu kembali ke sini.',
   'Your projects': 'Proyek Anda',
   'You’re set up': 'Semua sudah siap',
   '{0} of {1} steps done': '{0} dari {1} langkah selesai',
@@ -12774,4 +12796,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread yang memakai repositori ini berubah. Tinjau lagi.',
   'A thread that uses this repository is working or has unsaved work. Review the threads again.':
     'Ada thread yang memakai repositori ini sedang bekerja atau punya pekerjaan yang belum disimpan. Tinjau lagi thread-nya.',
+  'Thread status': 'Status thread',
+  'Threads waiting at a usage limit': 'Thread menunggu batas pemakaian',
+  '1 queued message held': '1 pesan antrean ditahan',
 }

@@ -12,8 +12,8 @@ import { useMoveItems, useMoveName } from './moveItems'
 import type { LimitRoute } from './useLimitRoute'
 
 /** Opens the model list of the message box `from` stands beside. */
-export function openNearbyModels(from: HTMLElement) {
-  const trigger = from.closest('.agent-view, .parked-thread')?.querySelector<HTMLElement>('.model-bar-trigger')
+export function openNearbyModels(from: HTMLElement | null) {
+  const trigger = from?.closest('.agent-view, .parked-thread')?.querySelector<HTMLElement>('.model-bar-trigger')
   if (trigger) openModelList(trigger)
 }
 
@@ -36,27 +36,27 @@ export function SetUpFallback() {
   )
 }
 
+/** Where a held chat can go on, and which of the threads held with it go along. */
+export type LimitMove = ReturnType<typeof useLimitMove>
+
 /**
- * Under the limit line of a held chat: one button for the best place with room, the model picker for any other, and
- * whether the threads held with it go along. Ramu may already have moved to a login billed per use or a row of the
- * fallback order; what is offered here can be another subscription login, so only a press takes it.
+ * The move a chat at its limit offers. It is kept apart from the row that draws it, since a model picked in the picker
+ * takes the ticked threads along whether or not that row is open.
  */
-export function LimitMoveRow({
+export function useLimitMove({
   taskId,
   settings,
   route,
-  readOnly,
   follow,
 }: {
   taskId: string
-  settings: AgentSettings
+  /** What the chat is held on; null while it is not at a limit, when a picked model takes nothing along. */
+  settings: AgentSettings | null
   /** What the host says of it; see `useLimitRoute`. */
   route: LimitRoute | null
-  readOnly: boolean
   /** Set to what takes the ticked threads along when the person picks a model in the picker instead. */
   follow: RefObject<((next: AgentSettings) => void) | null>
 }) {
-  useLanguage()
   const { id: hostId } = useHost()
   const { tasks } = useWorkspace()
   const moveItems = useMoveItems()
@@ -66,8 +66,11 @@ export function LimitMoveRow({
   const [takesUnbegun, setTakesUnbegun] = useState(true)
   const [takesBegun, setTakesBegun] = useState(false)
   const chat = tasks.find((task) => task.id === taskId)
-  const held = chat ? threadsHeldWith(chat, settings, tasks, () => hostId) : { unbegun: [], begun: [] }
-  const on: LimitChoice = { ...settings, accountId: settings.accountId ?? chat?.accountId ?? 'default' }
+  const held = chat && settings ? threadsHeldWith(chat, settings, tasks, () => hostId) : { unbegun: [], begun: [] }
+  const on: LimitChoice | null = settings && {
+    ...settings,
+    accountId: settings.accountId ?? chat?.accountId ?? 'default',
+  }
   const along = (to: LimitChoice): BulkModelItemRequest[] =>
     [...(takesUnbegun ? held.unbegun : []), ...(takesBegun ? held.begun : [])].map((thread) => ({
       taskId: thread.taskId,
@@ -82,20 +85,21 @@ export function LimitMoveRow({
       effort: next.effort,
       serviceTier: next.serviceTier ?? 'standard',
       // A provider picked without a login starts on its selected one, which the host fills in.
-      accountId: next.accountId ?? (next.provider === on.provider ? on.accountId : ''),
+      accountId: next.accountId ?? (next.provider === on?.provider ? on.accountId : ''),
     })
     if (items.length) void moveItems(items.map(namedLogin), t('Also move waiting threads'))
   }
+  const atLimit = !!settings
   useEffect(() => {
+    if (!atLimit) return
     follow.current = (next) => latest.current(next)
     return () => {
       follow.current = null
     }
-  }, [follow])
+  }, [follow, atLimit])
 
-  if (readOnly) return null
   const choice = route?.choice
-  const words = choice && chatMoveLabel(nameOf({ on, to: choice }))
+  const words = choice && on && chatMoveLabel(nameOf({ on, to: choice }))
   const label = words ? t(words.text, words.values) : ''
   const move = (to: LimitChoice) => {
     setBusy(true)
@@ -103,30 +107,58 @@ export function LimitMoveRow({
     const own = { taskId, choice: { provider, model, effort, serviceTier, accountId } }
     void moveItems([own, ...along(to)], label).finally(() => setBusy(false))
   }
+  return {
+    label,
+    move: choice && settings ? () => move(choice) : null,
+    busy,
+    noFallback: !!route?.noFallback,
+    held,
+    takesUnbegun,
+    setTakesUnbegun,
+    takesBegun,
+    setTakesBegun,
+  }
+}
+
+/** The button that takes a chat at its limit to the best place with room. */
+export function LimitMoveButton({ move }: { move: LimitMove }) {
+  useLanguage()
+  if (!move.move) return null
+  return (
+    <Button
+      variant="default"
+      size="xs"
+      className="h-6 min-h-6 min-w-0 max-w-full px-2 py-0 text-caption"
+      disabled={move.busy}
+      title={t('Continues now with the conversation handed over')}
+      onClick={move.move}
+    >
+      <span className="truncate">{move.label}</span>
+    </Button>
+  )
+}
+
+/**
+ * The choices of a chat at its limit: one button for the best place with room, the model picker for any other, and
+ * whether the threads held with it go along. Ramu may already have moved to a login billed per use or a row of the
+ * fallback order; what is offered here can be another subscription login, so only a press takes it.
+ */
+export function LimitMoveRow({ move, onPickModel }: { move: LimitMove; onPickModel: () => void }) {
+  useLanguage()
+  const { busy, held, takesUnbegun, setTakesUnbegun, takesBegun, setTakesBegun } = move
   return (
     <div className="limit-move flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1 text-caption" data-limit-move="">
-      {choice && (
-        <Button
-          variant="default"
-          size="xs"
-          className="h-6 min-h-6 min-w-0 max-w-full px-2 py-0 text-caption"
-          disabled={busy}
-          title={t('Continues now with the conversation handed over')}
-          onClick={() => move(choice)}
-        >
-          <span className="truncate">{label}</span>
-        </Button>
-      )}
+      <LimitMoveButton move={move} />
       <Button
         variant="ghost"
         size="xs"
         className="h-6 min-h-6 flex-none px-2 py-0 text-caption"
         disabled={busy}
-        onClick={(event) => openNearbyModels(event.currentTarget)}
+        onClick={onPickModel}
       >
         {t('Switch model…')}
       </Button>
-      {route?.noFallback && <SetUpFallback />}
+      {move.noFallback && <SetUpFallback />}
       {held.unbegun.length > 0 && (
         <Along checked={takesUnbegun} disabled={busy} onChange={setTakesUnbegun}>
           {held.unbegun.length > 1

@@ -2,7 +2,6 @@ import { useLayoutEffect, useMemo, useState, type RefObject } from 'react'
 import { byUrgency } from '@ramu/shared/needsYouOrder'
 import type { NeedsYouReason } from '@ramu/shared/needsYouReasons'
 import { clearView } from '../lib/clearView'
-import { useFailureLine } from './failureSeen'
 import { useThreadReasons } from './NextWaiting'
 
 /** A request of the conversation on screen that waits on the person, and where its card is. */
@@ -99,7 +98,7 @@ export function unsaidReasons(
   })
 }
 
-/** What the line above the message box says for the thread on screen, most urgent first; empty for no line. */
+/** What the thread on screen needs from the person and no card in view says, most urgent first. */
 export function useLineReasons({
   hostId,
   taskId,
@@ -112,21 +111,20 @@ export function useLineReasons({
   hostId: string
   /** Null where no line belongs, such as a helper's own conversation. */
   taskId: string | null
-  /** The thread's failure while it stands, kept on screen after opening it took it off the count. */
+  /** The thread's failure while it stands; seeing it takes it off the count, but the thread still says why it stopped. */
   failed: { sessionId: string; error?: string } | null
   root: RefObject<HTMLElement | null>
   scroller: RefObject<HTMLElement | null>
   visible: boolean
 } & Omit<Parameters<typeof unsaidReasons>[1], 'hidden'>): NeedsYouReason[] {
   const counted = useThreadReasons(hostId, taskId)
-  const opened = useFailureLine(hostId, taskId ?? '')
   const hidden = useHiddenCards(root, scroller, view.cards, visible && !!taskId)
   const { sessionId: failedIn, error } = failed ?? {}
   const reasons = useMemo(() => {
     const others = counted.filter((reason) => reason.kind !== 'failure')
-    return opened && failedIn
+    return failedIn
       ? [{ kind: 'failure' as const, sessionId: failedIn, ...(error ? { error } : {}) }, ...others].sort(byUrgency)
-      : [...counted]
-  }, [counted, opened, failedIn, error])
+      : others
+  }, [counted, failedIn, error])
   return taskId ? unsaidReasons(reasons, { ...view, hidden }) : []
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronDown, Clock3, RefreshCw, WifiOff } from '@/icons'
 import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { limitTrayView, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
@@ -5,13 +6,17 @@ import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { limitTrayCopy } from './limitCopy'
 import { Menu } from '../Menu'
-import type { LimitRetry } from './useLimitRetry'
+import { StateLine, StateText } from '../needs-you/StateLine'
 import { autoResumeLabel, autoResumeSection, autoResumeTitle, type AutoResumeControl } from './autoResumeMenu'
 import { useRestartingHosts } from '../workspace/restartingHosts'
 
 const ACTION_LABEL = { 'try-again': 'Try again', 'try-anyway': 'Try anyway', resume: 'Resume' } as const
 
-/** One line of the chat tray for a thread at a usage limit. Presentational: the container supplies the actions. */
+/**
+ * The line for a thread at a usage limit. The thread is not failed: messages are kept and sent when it continues. Its
+ * one button moves it to a place with room when there is one and the limit has a known end, and tries the limit again
+ * otherwise. Everything else opens from its words. Presentational: the container supplies the actions.
+ */
 export function LimitTrayRow({
   wait,
   autoResume,
@@ -22,6 +27,8 @@ export function LimitTrayRow({
   readOnly = false,
   noFallback,
   holder,
+  move,
+  choices,
 }: {
   /** The login it waits for, from `limitHolder`. */
   holder?: string | null
@@ -34,6 +41,10 @@ export function LimitTrayRow({
   stillLimited?: boolean
   busy?: boolean
   onTry: () => void
+  /** The button that takes it to a place with room, when there is one. */
+  move?: ReactNode
+  /** Everywhere else it can go on, for what the words open. */
+  choices?: ReactNode
 }) {
   useLanguage()
   const view = limitTrayView(wait, autoResume.effective.value, now)
@@ -45,90 +56,53 @@ export function LimitTrayRow({
     noFallback,
     holder,
   )
-  const tooltip = [
-    `${title} · ${detail}`,
-    note,
-    wait.reason,
-    t('You can keep writing. Messages you send now are queued and the wait continues. Stop clears the wait.'),
-  ]
-    .filter(Boolean)
-    .join('\n')
-  return (
-    <div role="status" title={tooltip} className="provider-wait flex flex-col gap-0.5 px-1 py-1 text-caption">
-      <div className="flex items-center gap-2 min-h-6">
-        <Clock3 size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <strong className={`flex-none font-medium ${view.case === 'reset-off' ? 'text-foreground' : 'text-need'}`}>
-            {title}
-          </strong>
-          <span aria-hidden="true" className="flex-none text-muted-foreground">
-            ·
-          </span>
-          {/* One line: the detail gives way to the actions and its full text stays in the tooltip. */}
-          <span className="min-w-0 truncate text-muted-foreground">
-            {/* The message box says so too, but only until something is typed. */}
-            {note ? detail : `${detail} · ${t('new messages are queued')}`}
-          </span>
-        </span>
-        <Button
-          variant={view.primary ? 'default' : 'ghost'}
-          size="xs"
-          // The bar is caption-sized; the app button would otherwise draw body text at full control height.
-          className={`h-6 min-h-6 flex-none px-2 py-0 text-caption ${view.primary ? '' : 'text-muted-foreground'}`}
-          disabled={busy || readOnly}
-          onClick={onTry}
-        >
-          {t(ACTION_LABEL[view.action])}
-        </Button>
-        <Menu
-          disabled={readOnly}
-          label={autoResumeTitle(autoResume)}
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
-          align="end"
-          icon={
-            <>
-              <span>{autoResumeLabel(autoResume)}</span>
-              <ChevronDown size={12} aria-hidden="true" />
-            </>
-          }
-          items={autoResumeSection(autoResume)}
-        />
-      </div>
-      {/* Why nothing takes over sits cleanly on its own indented line so it never collides with the title. */}
-      {note && <div className="pl-[22px] text-muted-foreground">{note}</div>}
-    </div>
+  const queues = t(
+    'You can keep writing. Messages you send now are queued and the wait continues. Stop clears the wait.',
   )
-}
-
-/**
- * Shown in the chat tray while the thread is at a usage limit. The thread is not failed: messages are kept and sent
- * when it continues. Try again checks the limit now; Auto-resume is this thread's own choice or the default.
- */
-export function ProviderWaitNote({
-  retry,
-  autoResume,
-  readOnly = false,
-  noFallback,
-  holder,
-}: {
-  retry: LimitRetry
-  /** The login it waits for, from `limitHolder`. */
-  holder?: string | null
-  noFallback?: NoFallbackReason
-  autoResume: AutoResumeControl
-  readOnly?: boolean
-}) {
-  if (!retry.wait) return null
+  const moves = !readOnly && !view.primary && !!move
+  const tryButton = (
+    <Button
+      variant={view.primary ? 'default' : 'ghost'}
+      size="xs"
+      // The line is caption-sized; the app button would otherwise draw body text at full control height.
+      className={`h-6 min-h-6 flex-none px-2 py-0 text-caption ${view.primary ? '' : 'text-muted-foreground'}`}
+      disabled={busy || readOnly}
+      onClick={onTry}
+    >
+      {t(ACTION_LABEL[view.action])}
+    </Button>
+  )
   return (
-    <LimitTrayRow
-      wait={retry.wait}
-      holder={holder}
-      noFallback={noFallback}
-      readOnly={readOnly}
-      autoResume={autoResume}
-      stillLimited={retry.stillLimited}
-      busy={retry.busy}
-      onTry={retry.tryNow}
+    <StateLine
+      icon={<Clock3 size={14} className={view.case === 'reset-off' ? undefined : 'text-need'} />}
+      title={title}
+      // The message box says so too, but only until something is typed.
+      detail={`${detail} · ${t('new messages are queued')}`}
+      tooltip={[`${title} · ${detail}`, note, wait.reason, queues].filter(Boolean).join('\n')}
+      actions={moves ? move : tryButton}
+      details={
+        <>
+          <StateText>{[`${title} · ${detail}`, note, wait.reason, queues].filter(Boolean).join('\n')}</StateText>
+          {!readOnly && choices}
+          <div className="flex items-center gap-2">
+            {moves && tryButton}
+            <Menu
+              disabled={readOnly}
+              label={autoResumeTitle(autoResume)}
+              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
+              align="start"
+              icon={
+                <>
+                  <span>{autoResumeLabel(autoResume)}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </>
+              }
+              items={autoResumeSection(autoResume)}
+            />
+          </div>
+        </>
+      }
+      data-limit-line=""
     />
   )
 }

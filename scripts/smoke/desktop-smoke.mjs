@@ -1,4 +1,4 @@
-/* global document, window, parent, getComputedStyle, Node */
+/* global document, window, parent, getComputedStyle, innerWidth */
 // One startup check for the built desktop app; no UI workflow suite.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -14,25 +14,46 @@ const root = resolve(import.meta.dirname, '../..')
 const output = join(root, 'output/desktop-smoke')
 
 /**
- * Title bar buttons under a window drag area. Electron builds one drag shape in document order, so a later `drag` area
- * takes a button's clicks whatever its z-index, and clicks sent by the test skip drag areas, so they can't tell.
+ * The controls in the window's top rows, or in `bar` alone, that a mouse cannot press. Electron builds one drag
+ * shape from every mounted element in document order, by place on screen: a later `drag` area takes a control's clicks
+ * whatever its z-index, also from a view that is hidden but still mounted. Clicks sent by the test skip drag areas, so
+ * they can't tell.
  */
-function coveredTitleButtons() {
-  const drags = [...document.querySelectorAll('*')].filter((element) => {
+function blockedTopControls(bar) {
+  // The title bar, and the panel's row that stands under it while the panel is maximized.
+  const TOP_ROWS = 88
+  const regions = [...document.querySelectorAll('*')].flatMap((element) => {
     const style = getComputedStyle(element)
-    return style.getPropertyValue('app-region') === 'drag' && style.visibility === 'visible'
+    const region = element.hasAttribute('data-window-drag') ? 'drag' : style.getPropertyValue('app-region')
+    if ((region !== 'drag' && region !== 'no-drag') || style.visibility !== 'visible') return []
+    const box = element.getBoundingClientRect()
+    return box.width && box.height ? [{ region, box }] : []
   })
-  if (!drags.length) return ['no drag area found']
-  return [...document.querySelectorAll('.app-titlebar button')]
-    .filter((button) => {
-      const a = button.getBoundingClientRect()
-      return drags.some((drag) => {
-        const b = drag.getBoundingClientRect()
-        const later = button.compareDocumentPosition(drag) & Node.DOCUMENT_POSITION_FOLLOWING
-        return later && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top
-      })
+  if (!regions.some(({ region }) => region === 'drag')) return ['no drag area found']
+  const within = bar ? document.querySelector(bar) : document
+  if (!within) return [`${bar} is not on screen`]
+  return [...within.querySelectorAll('button, a, input, [role="tab"], [role="button"]')].flatMap((control) => {
+    if (!control.checkVisibility({ visibilityProperty: true })) return []
+    const box = control.getBoundingClientRect()
+    const x = box.left + box.width / 2
+    const y = box.top + box.height / 2
+    if (box.top < 0 || box.top >= TOP_ROWS || x <= 0 || x >= innerWidth) return []
+    const drags = [box.top + 2, y, box.bottom - 2].some((at) => {
+      const last = regions.findLast(({ box: b }) => b.left <= x && b.right > x && b.top <= at && b.bottom > at)
+      return last?.region === 'drag'
     })
-    .map((button) => button.getAttribute('aria-label'))
+    const top = document.elementFromPoint(x, y)
+    const why = drags
+      ? 'under a drag area'
+      : control.closest('[inert]')
+        ? 'inert'
+        : getComputedStyle(control).pointerEvents === 'none' && !control.disabled
+          ? 'ignores the pointer'
+          : top && !control.contains(top) && !top.contains(control)
+            ? 'covered'
+            : ''
+    return why ? [`${control.getAttribute('aria-label') ?? control.textContent}: ${why}`] : []
+  })
 }
 
 test('desktop shell starts without fatal errors', async () => {
@@ -166,22 +187,41 @@ test('desktop shell starts without fatal errors', async () => {
       { bridge: 'undefined', parentAccess: false },
     )
     await page.locator('iframe[name="theme-startup-preview"]').evaluate((frame) => frame.remove())
-    // The header of a thread and of a page must leave the title bar's buttons clickable, sidebar shown or hidden.
-    const titleButtonsAreClear = async (where) => {
-      assert.deepEqual(await page.evaluate(coveredTitleButtons), [], `${where}, sidebar shown`)
+    // Every control at the top of the window must take a click. Without motion the window is settled after each step: a
+    // computer that draws without a graphics card needs seconds for a slide.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const topControlsAreClear = async (where, bar) => {
+      await delay(100)
+      assert.deepEqual(await page.evaluate(blockedTopControls, bar), [], where)
+    }
+    const topIsClear = async (where) => {
+      await topControlsAreClear(`${where}, sidebar shown`)
       await page.click('.sidebar-toggle')
       await page.waitForSelector('.shell.no-sidebar')
-      assert.deepEqual(await page.evaluate(coveredTitleButtons), [], `${where}, sidebar hidden`)
+      await page.waitForSelector('#workspace-sidebar', { state: 'hidden' })
+      await topControlsAreClear(`${where}, sidebar hidden`)
       await page.click('.sidebar-toggle')
       await page.waitForSelector('.shell:not(.no-sidebar)', { state: 'attached' })
     }
     await page.locator('[data-composer-input]:visible').first().fill('hello')
     await page.keyboard.press('Enter')
     await page.waitForSelector('.task-header', { timeout: 15_000 })
-    await titleButtonsAreClear('a thread')
-    await page.click('.sidebar-place[data-place="needs-you"]')
-    await page.waitForSelector('[data-place="needs-you"][aria-current="true"]')
-    await titleButtonsAreClear('a page')
+    await topIsClear('a thread')
+    for (const place of ['pulls', 'needs-you']) {
+      await page.click(`.sidebar-place[data-place="${place}"]`)
+      await page.waitForSelector(`[data-place="${place}"][aria-current="true"]`)
+    }
+    await topIsClear('a page')
+    // The pages stay mounted behind the thread, and must take nothing from the workspace panel's own top row.
+    await page.locator('[data-task-id]:visible', { hasText: 'hello' }).first().click()
+    await page.click('.task-header button[aria-label="Show workspace"]')
+    await page.waitForSelector('.workspace-tab-toolbar:visible')
+    await topIsClear('the workspace panel')
+    await page.click('.workspace-tab-toolbar button[aria-label="Maximize workspace"]')
+    await topControlsAreClear('the workspace panel, maximized')
+    await page.keyboard.press('ControlOrMeta+,')
+    await page.waitForSelector('.settings-page')
+    await topControlsAreClear('Settings', '.settings-page-header')
     assert.equal(app.process().exitCode, null, 'Electron exited during startup')
     assert.equal(page.isClosed(), false, 'The desktop window closed during startup')
     assert.deepEqual(errors, [], 'Renderer errors during startup')

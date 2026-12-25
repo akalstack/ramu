@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, Platform, View } from 'react-native'
+import { AppState, BackHandler, Linking, Platform, View } from 'react-native'
 import { useNavigation, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Bell, ChartColumn, ChevronLeft, Globe, Monitor, Radar, ScanQrCode, Send, UserRound } from '../icons'
@@ -14,6 +14,7 @@ import {
   ONBOARDING_STEPS,
   connectedRoute,
   nextStep,
+  notifyState,
   previousStep,
   reachPlan,
   resumeStep,
@@ -35,6 +36,9 @@ import { fill, useSay, useT, type Strings } from '../i18n'
 
 const DOWNLOAD_URL = 'https://getramu.dev/download'
 const OWN_RELAY_DOCS = 'https://github.com/akalstack/ramu/blob/main/docs/guide/remote-hosts.md#ramu-link'
+
+/** Loaded when the step needs it, as the store does: the module is not there in every build. */
+const readPermission = () => import('../runtime/push').then((push) => push.readPushPermission())
 
 /**
  * A phone's first run, one step per screen: what Ramu is, connecting to the computer, how it is reached (with Ramu Link
@@ -429,34 +433,63 @@ function NotificationsStep({ t, onNext }: { t: Strings; onNext: () => void }) {
   const store = useStore()
   const { c } = useTheme()
   const [busy, setBusy] = useState(false)
+  const [permission, setPermission] = useState<{ granted: boolean; canAskAgain: boolean } | null>(null)
+  // Read, never asked for, as the step opens and on the way back from the phone's settings.
+  useEffect(() => {
+    let live = true
+    const read = () =>
+      void readPermission().then(
+        (next) => live && setPermission(next),
+        () => {},
+      )
+    read()
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'active') read()
+    })
+    return () => {
+      live = false
+      app.remove()
+    }
+  }, [])
+  const state = notifyState(permission, store.drafts['push-enabled'] === 'yes')
+  const turnOn = () => {
+    setBusy(true)
+    void store
+      .enablePush()
+      .then(onNext, async (error: unknown) => {
+        // Refused just now: the step says how to undo it. Anything else is no reason to stay here.
+        const next = await readPermission().catch(() => null)
+        setPermission(next)
+        if (notifyState(next, false) === 'blocked') return
+        showError(error instanceof Error ? error.message : String(error))
+        onNext()
+      })
+      .finally(() => setBusy(false))
+  }
   return (
     <StepLayout
       actions={
-        <>
-          <GlassButton
-            primary
-            icon={Bell}
-            title={t.onboardNotifyAllow}
-            disabled={busy}
-            onPress={() => {
-              setBusy(true)
-              void store
-                .enablePush()
-                .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
-                .finally(() => {
-                  setBusy(false)
-                  onNext()
-                })
-            }}
-          />
-          <Button kind="ghost" title={t.onboardNotNow} onPress={onNext} />
-        </>
+        state === 'on' ? (
+          <GlassButton primary title={t.onboardContinue} onPress={onNext} />
+        ) : (
+          <>
+            {state === 'blocked' ? (
+              <GlassButton primary title={t.dictateOpenSettings} onPress={() => void Linking.openSettings()} />
+            ) : (
+              <GlassButton primary icon={Bell} title={t.onboardNotifyAllow} disabled={busy} onPress={turnOn} />
+            )}
+            <Button kind="ghost" title={t.onboardNotNow} onPress={onNext} />
+          </>
+        )
       }
     >
       <View style={{ alignItems: 'center' }}>
         <Bell size={48} color={c.accent} />
       </View>
-      <Heading title={t.onboardNotifyTitle} body={t.onboardNotifyBody} />
+      <Heading
+        title={state === 'on' ? t.onboardNotifyOn : t.onboardNotifyTitle}
+        body={state === 'blocked' ? t.onboardNotifyBlocked : t.onboardNotifyBody}
+      />
     </StepLayout>
   )
 }

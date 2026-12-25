@@ -7,7 +7,7 @@ import { limitHolder } from '@ramu/shared/chat/providerWait'
 import { useAccountLabel } from '../runtime/accountNames'
 import { chatMoveLabel, followChoice, type LimitChoice } from '@ramu/shared/chat/startLimit'
 import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
-import { space } from '../theme'
+import { space, useTheme } from '../theme'
 import { fill, useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { autoResumeMenu, limitTrayModel, limitWaitOf } from '../runtime/limitTray'
@@ -15,10 +15,10 @@ import { threadChoice } from '../runtime/modelPick'
 import type { Chat } from '../runtime/types'
 import { Option } from './ChoiceOption'
 import { ModelChip, type ModelChoice } from './Composer'
-import { ComposerNotice } from './ComposerNotice'
+import { StateNotice } from './StateNotice'
 import { SetUpFallback, useMoveItems, useMoveName } from './LimitMoves'
 import { useNextRoute } from './ProviderRouteChip'
-import { Button, Sheet, T } from './ui'
+import { Button, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 const timeOf = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -49,20 +49,20 @@ export function AutoResumeRows({ chatId, onPicked }: { chatId: string; onPicked?
 }
 
 /**
- * One line above the composer while a thread is held at a usage limit: the cause, when a message sent now goes out, and
- * a Try again / Try anyway / Resume button. Tapping it explains the wait and holds this thread's Auto-resume choice.
- * The thread is never failed. Under it, `LimitMoveRows` offers where else to continue.
+ * A thread held at a usage limit: the cause, when a message sent now goes out, and Try again / Try anyway / Resume. The
+ * thread is never failed. Null while it is not at one. A model picked in the message box takes the ticked threads along
+ * (`follow`) whether or not the rest of it is open.
  */
-export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFollow }) {
+export function useLimit(chat: Chat | undefined, follow?: LimitFollow) {
   const store = useStore()
   const say = useSay()
   const t = useT()
-  const [open, setOpen] = useState(false)
   const [trying, setTrying] = useState(false)
   const [still, setStill] = useState(false)
-  const chat = store.chats.find((entry) => entry.id === chatId)
   const wait = chat ? limitWaitOf(chat.items, chat.doneAt) : null
-  const route = useNextRoute(wait && !wait.network ? chat : undefined)
+  const movable = wait && !wait.network ? chat : undefined
+  const route = useNextRoute(movable)
+  const move = useLimitMove(movable, route, follow)
   const login = useAccountLabel(chat?.computerId, 'mention')
   // A new wait (a new reset time) starts clean; "Still limited" belongs to the try that just failed.
   useEffect(() => setStill(false), [wait?.retryAt])
@@ -80,84 +80,106 @@ export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFo
         ? say('{0} still limited', { 0: holder })
         : t[model.title]
   const detail = fill(t[model.detail], time)
-  const button = model.action === 'resume' ? t.resume : model.action === 'try-again' ? t.tryAgain : t.tryAnyway
-  const tryNow = () => {
-    if (trying || !store.isOnline(chat.computerId)) return
-    setTrying(true)
-    void store.retryLimitNow(chat.id).then((result) => {
-      setTrying(false)
-      // Only a try that was answered and did not get through is "Still limited"; a failure is reported by the store.
-      if (result && !result.resumed) setStill(true)
-    })
-  }
   const offline = !store.isOnline(chat.computerId)
   const why = route.noFallback && model.title !== 'limitHasReset' ? say(noFallbackText(route.noFallback)) : null
   const sends = model.autoResume.value && time ? say('queued until {0}', { 0: time }) : say('new messages are queued')
+  return {
+    title,
+    detail: sends,
+    warn: model.title !== 'limitHasReset',
+    /** All of it, for the sheet. */
+    whole: `${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}${why ? `. ${why}` : ''}`,
+    move,
+    action: {
+      label: model.action === 'resume' ? t.resume : model.action === 'try-again' ? t.tryAgain : t.tryAnyway,
+      primary: model.primary,
+      disabled: trying || offline,
+      onPress: () => {
+        if (trying || offline) return
+        setTrying(true)
+        void store.retryLimitNow(chat.id).then((result) => {
+          setTrying(false)
+          // Only a try that was answered and did not get through is "Still limited"; a failure is reported by the store.
+          if (result && !result.resumed) setStill(true)
+        })
+      },
+    },
+  }
+}
+
+/** What a limit's line opens: the wait in full, where else to continue and this thread's Auto-resume choice. */
+export function LimitDetails({
+  chat,
+  limit,
+  onDone,
+}: {
+  chat: Chat
+  limit: NonNullable<ReturnType<typeof useLimit>>
+  onDone: () => void
+}) {
+  const store = useStore()
   return (
     <>
-      <ComposerNotice
-        icon={Clock3}
-        title={title}
-        detail={why ? `${sends}. ${why}` : sends}
-        lines={why ? 2 : 1}
-        warn={model.title !== 'limitHasReset'}
-        action={{ label: button, primary: model.primary, disabled: trying || offline, onPress: tryNow }}
-        onOpen={() => setOpen(true)}
+      <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+        {limit.whole}
+      </T>
+      {limit.move ? <LimitMoveRows chat={chat} move={limit.move} /> : null}
+      {store.appPreferences[chat.computerId] ? <AutoResumeRows chatId={chat.id} onPicked={onDone} /> : null}
+    </>
+  )
+}
+
+/** The limit as the sheet of the activity row shows it, while a try is under way. */
+export function LimitTray({ chat, onDone }: { chat: Chat; onDone: () => void }) {
+  const { c } = useTheme()
+  const limit = useLimit(chat)
+  if (!limit) return null
+  return (
+    <>
+      <StateNotice
+        mark={<Clock3 size={15} color={c.text2} />}
+        title={limit.title}
+        detail={limit.detail}
+        action={limit.action}
       />
-      {wait.network ? null : <LimitMoveRows chat={chat} route={route} follow={follow} />}
-      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
-        <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
-          {`${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}`}
-          {why ? `. ${why}` : ''}
-        </T>
-        {store.appPreferences[chat.computerId] ? (
-          <AutoResumeRows chatId={chat.id} onPicked={() => setOpen(false)} />
-        ) : null}
-      </Sheet>
+      <LimitDetails chat={chat} limit={limit} onDone={onDone} />
     </>
   )
 }
 
 /** Told what takes the ticked threads along when the person picks a model in the message box; null once it is gone. */
-type LimitFollow = (take: ((next: ModelChoice) => void) | null) => void
+export type LimitFollow = (take: ((next: ModelChoice) => void) | null) => void
 
-/**
- * As on the desktop: one button for the best place with room, the model picker for any other, and whether the threads
- * held with the chat go along. It can be another subscription login, so only a press takes it.
- */
-function LimitMoveRows({
-  chat,
-  route: { choice, noFallback },
-  follow,
-}: {
-  chat: Chat
-  route: Pick<ReturnType<typeof useNextRoute>, 'choice' | 'noFallback'>
-  follow?: LimitFollow
-}) {
+/** Where a held chat can go on, and which of the threads held with it go along; null without a chat. */
+function useLimitMove(
+  chat: Chat | undefined,
+  { choice, noFallback }: Pick<ReturnType<typeof useNextRoute>, 'choice' | 'noFallback'>,
+  follow?: LimitFollow,
+) {
   const store = useStore()
-  const say = useSay()
-  const moveItems = useMoveItems(chat.computerId)
-  const nameOf = useMoveName(chat.computerId)
+  const moveItems = useMoveItems(chat?.computerId ?? '')
+  const nameOf = useMoveName(chat?.computerId ?? '')
   const [busy, setBusy] = useState(false)
-  const [picking, setPicking] = useState(false)
   // Moving a thread that has done nothing hands nothing over, so those go along unless the person says otherwise.
   const [takesUnbegun, setTakesUnbegun] = useState(true)
   const [takesBegun, setTakesBegun] = useState(false)
-  const runs = threadChoice(chat)
-  const login = runs.settings?.accountId ?? 'default'
-  const on: LimitChoice = {
+  const runs = chat && threadChoice(chat)
+  const on: LimitChoice | undefined = runs && {
     provider: runs.provider,
     model: runs.model,
     effort: (runs.effort || null) as LimitChoice['effort'],
-    accountId: login,
+    accountId: runs.settings?.accountId ?? 'default',
   }
-  const held = threadsHeldWith(
-    chat,
-    on,
-    store.chats,
-    (entry) => entry.computerId,
-    (entry) => entry.taskId,
-  )
+  const held =
+    chat && on
+      ? threadsHeldWith(
+          chat,
+          on,
+          store.chats,
+          (entry) => entry.computerId,
+          (entry) => entry.taskId,
+        )
+      : { unbegun: [], begun: [] }
   const along = (to: LimitChoice): BulkModelItemRequest[] =>
     [...(takesUnbegun ? held.unbegun : []), ...(takesBegun ? held.begun : [])].map((thread) => {
       const { accountId, ...rest } = followChoice(thread.on, to)
@@ -165,6 +187,7 @@ function LimitMoveRows({
       return { taskId: thread.taskId, choice: accountId ? { ...rest, accountId } : rest }
     })
   const take = (next: ModelChoice) => {
+    if (!on) return
     const accountId = next.settings?.accountId ?? (next.provider === on.provider ? on.accountId : '')
     if (next.provider === on.provider && next.model === on.model && accountId === on.accountId) return
     const items = along({
@@ -176,28 +199,48 @@ function LimitMoveRows({
     })
     if (items.length) void moveItems(items)
   }
+  const atLimit = !!chat
   useEffect(() => {
+    if (!atLimit) return
     follow?.(take)
     return () => follow?.(null)
   })
 
-  const viewer = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
-  if (viewer || !chat.sessionId || !store.isOnline(chat.computerId)) return null
-  const words = choice && chatMoveLabel(nameOf({ on, to: choice }))
+  const viewer = store.computers.some((pc) => pc.id === chat?.computerId && pc.access === 'viewer')
+  if (!chat || !on || !runs || viewer || !chat.sessionId || !store.isOnline(chat.computerId)) return null
+  return {
+    words: choice ? chatMoveLabel(nameOf({ on, to: choice })) : null,
+    move: () => {
+      if (!choice) return
+      setBusy(true)
+      void moveItems([{ taskId: chat.taskId, choice }, ...along(choice)]).finally(() => setBusy(false))
+    },
+    busy,
+    noFallback,
+    runs,
+    take,
+    held,
+    takesUnbegun,
+    setTakesUnbegun,
+    takesBegun,
+    setTakesBegun,
+  }
+}
+
+/**
+ * As on the desktop: one button for the best place with room, the model picker for any other, and whether the threads
+ * held with the chat go along. It can be another subscription login, so only a press takes it.
+ */
+function LimitMoveRows({ chat, move }: { chat: Chat; move: NonNullable<ReturnType<typeof useLimitMove>> }) {
+  const store = useStore()
+  const say = useSay()
+  const [picking, setPicking] = useState(false)
+  const { words, busy, noFallback, runs, take, held, takesUnbegun, setTakesUnbegun, takesBegun, setTakesBegun } = move
   return (
     <View style={{ gap: space.s, paddingHorizontal: space.m, paddingVertical: space.s }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
-        {choice && words ? (
-          <Button
-            kind="primary"
-            size="sm"
-            title={say(words.text, words.values)}
-            disabled={busy}
-            onPress={() => {
-              setBusy(true)
-              void moveItems([{ taskId: chat.taskId, choice }, ...along(choice)]).finally(() => setBusy(false))
-            }}
-          />
+        {words ? (
+          <Button kind="primary" size="sm" title={say(words.text, words.values)} disabled={busy} onPress={move.move} />
         ) : null}
         <Button
           kind="secondary"

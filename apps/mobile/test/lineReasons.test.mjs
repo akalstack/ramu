@@ -39,9 +39,7 @@ const reminder = {
   notice: { id: 'reminder:r', kind: 'reminder', title: 'Water', body: '', at: 1, taskId: 't', routineId: 'r' },
 }
 const kinds = (over) =>
-  lineReasons({ items: [], host: 'mac', taskId: 't', asked: false, opened: null, ...over }).map(
-    ({ reason }) => reason.kind,
-  )
+  lineReasons({ items: [], host: 'mac', taskId: 't', asked: false, failed: null, ...over }).map(({ kind }) => kind)
 
 test('the line says everything its own thread needs, most urgent first', () => {
   assert.deepEqual(kinds({ items: [reminder, held, question] })[0], 'request')
@@ -58,9 +56,9 @@ test('the line leaves a request to its own chip', () => {
 
 test('a failure stays said after opening the thread took it off the count, and is said once', () => {
   const failed = chat({ status: 'failed', failure: 'Out of credit' })
-  assert.deepEqual(kinds({ opened: failed }), ['failure'])
+  assert.deepEqual(kinds({ failed }), ['failure'])
   const row = { kind: 'row', place: 'failed', row: { kind: 'failure', chat: failed } }
-  assert.deepEqual(kinds({ items: [row], opened: failed }), ['failure'])
+  assert.deepEqual(kinds({ items: [row], failed }), ['failure'])
 })
 
 test('Next opens a thread at what waits there', () => {

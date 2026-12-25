@@ -75,7 +75,7 @@ import {
   mountedHosts,
   type HostRuntime,
 } from './hostRuntime'
-import { dropFailureLine, markFailureSeen } from '../needs-you/failureSeen'
+import { markFailureSeen } from '../needs-you/failureSeen'
 import { commitUnread, needsYouUnread, loadUnread, statusUnread } from './unread'
 import { createUiPersistence } from './uiPersistence'
 import { keepsOfflineCopy, readOfflineCopy, saveOfflineCopy } from './offlineCopy'
@@ -112,6 +112,7 @@ import {
   withoutUnknownViews,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
+import { PaneLiveCtx } from '../lib/paneLive'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
 import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
@@ -223,7 +224,6 @@ type WorkspaceActions = Pick<
 const Ctx = stableContext<WorkspaceApi | null>('Workspace', null)
 const ActionsCtx = stableContext<WorkspaceActions | null>('WorkspaceActions', null)
 const RuntimeCtx = stableContext<HostRuntime | null>('HostRuntime', null)
-const LiveCtx = stableContext('PaneLive', true)
 
 /** Commands read fresh state when called, without subscribing to panel/UI changes. */
 export function useWorkspaceActions(): WorkspaceActions {
@@ -253,14 +253,11 @@ export function HeldWorkspaceStore({ live, children }: { live: boolean; children
   const [held, setHeld] = useState(store)
   if (live && held !== store) setHeld(store)
   return (
-    <LiveCtx.Provider value={live}>
+    <PaneLiveCtx.Provider value={live}>
       <WorkspaceStore store={live ? store : held}>{children}</WorkspaceStore>
-    </LiveCtx.Provider>
+    </PaneLiveCtx.Provider>
   )
 }
-
-/** Whether the pane around this is on screen, for what is read again on a timer. */
-export const usePaneLive = () => useContext(LiveCtx)
 
 /** The store on screen, or null where none is (a live view window), for content shown in both. */
 export function useOptionalWorkspace(): WorkspaceApi | null {
@@ -925,12 +922,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     const task = tasks.find((entry) => entry.id === ui.activeTaskId)
     if (task?.status === 'failed') markFailureSeen(hostId, task.id, task.lastActiveAt)
   }, [tasks, ui, composing, active, hostId])
-  // Leaving the thread is moving on from its failure; it says why it stopped only while it stays open.
-  const openedTask = active ? ui.activeTaskId : null
-  useEffect(() => {
-    if (!openedTask) return
-    return () => dropFailureLine(hostId, openedTask)
-  }, [openedTask, hostId])
 
   // Unread follows the computer's Needs you too: a chat that finished while this window was closed is marked, and opening it
   // on a paired phone clears the mark here.

@@ -1,6 +1,7 @@
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
-import { HostNotes } from '../chat/HostNotes'
+import { ComposerStack } from '../composer/ComposerStack'
+import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
 import { UnstartedThread } from '../chat/UnstartedThread'
@@ -116,6 +117,7 @@ import { showInExplorer } from '../sidebar/explorer/explorerReveal'
 import { BorrowedCheckout } from './BorrowedCheckout'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
+import { WindowDragArea } from '../components/window-drag-area'
 
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
@@ -758,7 +760,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       })
                     }
                   />
-                  <div className="flex-1 min-w-0" />
+                  {/* Only the room between the controls moves the window, so nothing here has to opt out of it. */}
+                  <div className="relative h-(--pane-bar-h,40px) flex-1 min-w-0 -my-2">
+                    <WindowDragArea />
+                  </div>
                   {columnFor(shown) && (
                     <Button
                       variant="ghost"
@@ -1052,19 +1057,21 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
           )
         )}
         {/* Work that waits for room without a brief of its own (a routine's run) still says so here. */}
-        <HostNotes task={task} readOnly={false} />
-        <Composer
-          attachments={attachments}
-          onAttachmentsChange={setAttachments}
-          autoFocus
-          controls={<AgentControls settings={settings} onChange={setSettings} disabled={busy} />}
-          value={prompt}
-          onChange={setPrompt}
-          onSubmit={start}
-          disabled={busy || !ready}
-          placeholder={chat ? t('Ask Ramu anything') : t('What should the agent do?')}
-          submitLabel="Start session"
-        />
+        <ComposerStack>
+          {task && <UnstartedThreadStrip task={task} />}
+          <Composer
+            attachments={attachments}
+            onAttachmentsChange={setAttachments}
+            autoFocus
+            controls={<AgentControls settings={settings} onChange={setSettings} disabled={busy} />}
+            value={prompt}
+            onChange={setPrompt}
+            onSubmit={start}
+            disabled={busy || !ready}
+            placeholder={chat ? t('Ask Ramu anything') : t('What should the agent do?')}
+            submitLabel="Start session"
+          />
+        </ComposerStack>
         {error && <div className="error text-bad">{error}</div>}
       </div>
     </div>

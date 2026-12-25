@@ -13,7 +13,7 @@ import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
 
 /** Everything a goal says beside its state: its objective, why it stands where it does and how far its loop is. */
-function GoalDetails({ goal, whole = false }: { goal: ChatGoal; whole?: boolean }) {
+export function GoalDetails({ goal, whole = false }: { goal: ChatGoal; whole?: boolean }) {
   const reason = goalReason(goal.reason)
   // In the transcript an objective of thousands of characters is held to six lines; a popover scrolls it whole.
   const text = (value: string, className: string) =>

@@ -4,7 +4,7 @@ import { createElement, type RefObject } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LimitChoice } from '@ramu/shared/chat/startLimit'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Task } from '@ramu/shared/types'
-import { LimitMoveRow } from '../src/models/LimitMove'
+import { LimitMoveRow, useLimitMove } from '../src/models/LimitMove'
 import type { LimitRoute } from '../src/models/useLimitRoute'
 import { WaitingThreadsRow } from '../src/views/agent/components/WaitingThreads'
 
@@ -42,14 +42,18 @@ const codex: LimitChoice = { provider: 'codex', model: 'gpt', effort: null, acco
 const thread = (id: string, extra: Partial<Task>) =>
   ({ id, projectId: 'p', reportsTo: 'chat', status: 'idle', createdAt: 1, ...extra }) as unknown as Task
 const follow: RefObject<((next: AgentSettings) => void) | null> = { current: null }
-const show = (extra: LimitRoute = {}, readOnly = false) =>
+const pick = vi.fn()
+/** The choices as the strip draws them, or only the move behind them while they are closed. */
+function Limit({ route, open, limited }: { route: LimitRoute; open: boolean; limited: boolean }) {
+  const move = useLimitMove({ taskId: 'chat', settings: limited ? settings : null, route, follow })
+  return open ? createElement(LimitMoveRow, { move, onPickModel: pick }) : null
+}
+const show = (extra: LimitRoute = {}, { open = true, limited = true } = {}) =>
   render(
-    createElement(LimitMoveRow, {
-      taskId: 'chat',
-      settings,
+    createElement(Limit, {
       route: { ...(state.choice ? { choice: state.choice as LimitChoice } : {}), ...extra },
-      readOnly,
-      follow,
+      open,
+      limited,
     }),
   )
 const moved = () =>
@@ -107,7 +111,14 @@ it('takes the ticked threads along with a model picked in the picker, which chan
   state.choice = null
   show()
   expect(screen.queryByRole('button', { name: /Switch to / })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Switch model…' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Switch model…' }))
+  expect(pick).toHaveBeenCalledOnce()
+  cleanup()
+  // Off its limit a picked model takes nothing along; at it, the threads go along with the choices closed too.
+  show({}, { limited: false })
+  expect(follow.current).toBeNull()
+  cleanup()
+  show({}, { open: false })
   const { accountId: _none, ...anyLogin } = settings
   follow.current!({ ...anyLogin, provider: 'codex', model: 'gpt' })
   await waitFor(() => expect(moved()).toHaveLength(1))
@@ -119,16 +130,13 @@ it('takes the ticked threads along with a model picked in the picker, which chan
   )
 })
 
-it('opens Provider fallback in Settings when no fallback can take over, and offers a viewer nothing', () => {
+it('opens Provider fallback in Settings when no fallback can take over', () => {
   const opened = vi.fn()
   window.addEventListener('ramu:settings', opened)
   show({ noFallback: 'limited' })
   fireEvent.click(screen.getByRole('button', { name: 'Set up fallback' }))
   expect(opened.mock.calls[0]![0].detail).toEqual({ section: 'models', target: 'Provider fallback' })
   window.removeEventListener('ramu:settings', opened)
-  cleanup()
-  show({ noFallback: 'limited' }, true)
-  expect(screen.queryAllByRole('button')).toEqual([])
   cleanup()
   show()
   expect(screen.queryByRole('button', { name: 'Set up fallback' })).toBeNull()

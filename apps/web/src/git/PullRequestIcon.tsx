@@ -133,6 +133,16 @@ export function PullRequestIcon({
   )
 }
 
+/** A pull request state's own mark in its colour, for a line whose words already say it. */
+export function PullRequestStateMark({
+  icon,
+  tone,
+  size = 14,
+}: Pick<PullRequestBadge, 'icon' | 'tone'> & { size?: number }) {
+  const Icon = STATE_ICON[icon]
+  return <Icon size={size} className={TONE_TEXT[tone]} aria-hidden="true" />
+}
+
 const label = (badge: PullRequestBadge) => t(badge.label, badge.values)
 
 /**
