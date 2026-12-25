@@ -52,8 +52,6 @@ const WIDE_PANEL_MIN = 560
 const DIFF_MIN = 600
 /** What the Files tab keeps beside it while no file is open, for the line that says so. */
 const NO_FILE_MIN = 340
-/** The chat's width in which the thread summary stands beside a readable conversation. */
-export const SUMMARY_ROOM = CHAT_MIN + LISTS.summary.min
 /** What the tab beside the file column keeps. With no room for both, the column opens over the tab. */
 export const besideColumn = (view: Pick<ViewDescriptor, 'kind'> | null) =>
   view?.kind === 'explorer' ? NO_FILE_MIN : DIFF_MIN

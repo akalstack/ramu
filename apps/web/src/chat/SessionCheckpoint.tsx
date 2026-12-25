@@ -95,7 +95,7 @@ export function SessionCheckpointButton({ sessionId }: { sessionId: string }) {
         title={t('Saved progress for this thread · {0}', { '0': saved })}
         onClick={() => setOpen(true)}
       >
-        <span className="min-w-0 truncate">{t('Checkpoint')}</span>
+        <span className="min-w-0 truncate">{t('Saved {0}', { '0': savedAgo(checkpoint.updatedAt) })}</span>
       </Row>
       <Dialog open={open} onOpenChange={(next) => !saving && show(next)}>
         <DialogContent className="flex max-h-[min(640px,calc(100vh-48px))] w-[min(680px,calc(100vw-48px))] sm:max-w-none flex-col gap-0 p-0">

@@ -18,10 +18,9 @@ import { createPortal } from 'react-dom'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
-import { glideColumn } from './paneMotion'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { setNarrowForSummary, useSummaryCard, useSummaryStepsAside } from './summaryPane'
+import { setChatCovered, useSummaryCard } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -93,7 +92,7 @@ import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
-import { besideColumn, besideRoom, listCss, listRange, listWidth, panelContent, SUMMARY_ROOM } from './paneSizes'
+import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -423,28 +422,14 @@ export const TaskPane = memo(function TaskPane({
         : [],
     ),
   ]
-  // The summary floats over the chat's right edge, which keeps the transcript's scrollbar at the window's edge, and the
-  // conversation stays clear of it where both have room.
-  const [summaryFits, measureChat] = useRoom(SUMMARY_ROOM)
-  // With less room, the workspace panel open or not, there is no card and its button opens a popover (summaryPane.ts).
+  // The summary lies over the chat's top right corner and takes no room from it, so nothing moves as it opens, or as the
+  // workspace panel opens beside it. Only where the panel covers the conversation does it wait (summaryPane.ts).
   const inWindow = visible && !side
-  const summaryStepsAside = useSummaryStepsAside(editorOpen, inWindow)
-  const summaryOpen = summaryWanted && !summaryStepsAside && !side
-  const summaryAway = !summaryFits || chatAway
-  const clearOfSummary = summaryOpen && !summaryAway
+  const summaryOpen = summaryWanted && !side
   useLayoutEffect(() => {
-    if (inWindow) setNarrowForSummary(summaryAway)
-  }, [inWindow, summaryAway])
-  // Not mounted without room, so the chat knows its rows are not on screen; a card that just closed may still leave.
-  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && (!summaryAway || !summaryOpen))
-  const summaryPhase = summary.props['data-appear']
-  useLayoutEffect(() => {
-    // The card takes room from the chat's right side; when it steps aside for the panel, that glides the column itself.
-    if (summaryStepsAside || (summaryPhase !== 'arriving' && summaryPhase !== 'leaving')) return
-    const width = listWidth('summary', chatHost.clientWidth)
-    glideColumn(((summaryPhase === 'arriving' ? 1 : -1) * width) / 2)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the card opens or closes; the panel's own toggle is WorkspaceSplit's to move
-  }, [summaryPhase])
+    if (inWindow) setChatCovered(chatAway)
+  }, [inWindow, chatAway])
+  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
   // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -529,13 +514,7 @@ export const TaskPane = memo(function TaskPane({
     <section
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
-      style={
-        {
-          ...keptView(visible),
-          ...(clearOfSummary && { '--summary-inset': listCss('summary') }),
-        } as React.CSSProperties
-      }
-      data-summary-overlay={clearOfSummary || undefined}
+      style={keptView(visible)}
     >
       {ws.task(taskId)?.branchNamingFallback && (
         <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
@@ -572,7 +551,6 @@ export const TaskPane = memo(function TaskPane({
         </div>
         {createPortal(
           <div
-            ref={measureChat}
             data-beside-chat={side ? '' : undefined}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
@@ -585,7 +563,7 @@ export const TaskPane = memo(function TaskPane({
             >
               {side && <BesideHeader taskId={taskId} actions={side} />}
             </div>
-            {summary.shown && <SummaryPane taskId={taskId} overlay appear={summary.props} />}
+            {summary.shown && <SummaryPane taskId={taskId} appear={summary.props} />}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}

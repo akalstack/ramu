@@ -23,8 +23,8 @@ vi.mock('../src/git/usePullRequestSupport', () => ({ useFailedChecks: () => 0 })
 vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => [] }))
 
 const { ThreadSummary, SummaryPane } = await import('../src/workspace/ThreadSummary')
-const { InSummary, useInSummary } = await import('../src/workspace/summarySlot')
-const { setNarrowForSummary, setSummaryPane, useSummaryCard, useSummaryPopover, useSummaryStepsAside } =
+const { InSummary } = await import('../src/workspace/summarySlot')
+const { setChatCovered, setSummaryPane, useSummaryCard, useSummaryPopover } =
   await import('../src/workspace/summaryPane')
 
 const place = () => renderHook(() => ({ card: useSummaryCard(), popover: useSummaryPopover() })).result.current
@@ -32,31 +32,58 @@ const button = () => screen.getByRole('button', { name: 'Thread summary' })
 const popover = () => screen.queryByRole('dialog', { name: 'Thread summary' })
 
 beforeEach(() => {
-  setSummaryPane(false)
-  setNarrowForSummary(false)
+  for (const covered of [true, false]) {
+    setChatCovered(covered)
+    setSummaryPane(false)
+  }
 })
 afterEach(cleanup)
 
-it('stands beside the conversation where the chat has room, and is a popover where it does not', () => {
+it('is a card over the conversation, and a popover only while the panel covers that', () => {
   setSummaryPane(true)
+  expect(place()).toEqual({ card: true, popover: false })
+  // The card waits under the panel and is back with the conversation; it is not put over the panel by itself.
+  setChatCovered(true)
+  expect(place()).toEqual({ card: true, popover: false })
+  setSummaryPane(true)
+  expect(place()).toEqual({ card: true, popover: true })
+  setSummaryPane(false)
+  setChatCovered(false)
   expect(place()).toEqual({ card: true, popover: false })
   setSummaryPane(false)
-  setNarrowForSummary(true)
-  setSummaryPane(true)
-  expect(place()).toEqual({ card: false, popover: true })
+  expect(place()).toEqual({ card: false, popover: false })
 })
 
-it('never turns the card into a popover by itself when the chat gets narrow, and has it back with the room', () => {
+const task = () =>
+  createElement(
+    'section',
+    { className: 'task-pane' },
+    createElement(ThreadSummary, { taskId: 't' }),
+    createElement(SummaryPane, { taskId: 't' }),
+    createElement('button', null, 'Message'),
+  )
+
+it('stays while the person works elsewhere, and closes with Escape in it or on its button', async () => {
   setSummaryPane(true)
-  setNarrowForSummary(true)
-  expect(place()).toEqual({ card: true, popover: false })
-  setSummaryPane(true)
-  setNarrowForSummary(false)
-  expect(place()).toEqual({ card: true, popover: false })
+  render(task())
+  const elsewhere = screen.getByText('Message')
+  await act(async () => {
+    fireEvent.pointerDown(elsewhere)
+    fireEvent.mouseDown(elsewhere)
+    fireEvent.click(elsewhere)
+    fireEvent.keyDown(elsewhere, { key: 'Escape' })
+  })
+  expect(place().card).toBe(true)
+  await act(async () => void fireEvent.keyDown(document.querySelector('.summary-pane > div')!, { key: 'Escape' }))
+  expect(place().card).toBe(false)
+  expect(document.activeElement).toBe(button())
+  await act(async () => setSummaryPane(true))
+  await act(async () => void fireEvent.keyDown(button(), { key: 'Escape' }))
+  expect(place().card).toBe(false)
 })
 
-it('opens and closes from its button in a narrow chat, and closes with Escape or a press elsewhere', async () => {
-  setNarrowForSummary(true)
+it('opens over a panel that covers the chat, stays through a press elsewhere, and closes from its button or with Escape', async () => {
+  setChatCovered(true)
   render(createElement(Fragment, null, createElement(ThreadSummary, { taskId: 't' }), createElement('p', null, 'Text')))
   const press = async (element: Element) =>
     act(async () => {
@@ -77,11 +104,11 @@ it('opens and closes from its button in a narrow chat, and closes with Escape or
   expect(place().popover).toBe(false)
   await press(button())
   await press(screen.getByText('Text'))
-  expect(place().popover).toBe(false)
+  expect(place().popover).toBe(true)
 })
 
 it('stays while the person uses a dialog one of its rows opened', async () => {
-  setNarrowForSummary(true)
+  setChatCovered(true)
   render(
     createElement(
       Fragment,
@@ -105,39 +132,11 @@ it('stays while the person uses a dialog one of its rows opened', async () => {
 })
 
 it('closes the popover with the thread it was opened on', async () => {
-  setNarrowForSummary(true)
+  setChatCovered(true)
   const view = render(createElement(ThreadSummary, { taskId: 't' }))
   await act(async () => setSummaryPane(true))
   view.rerender(createElement(ThreadSummary, { taskId: 'u' }))
   expect(place().popover).toBe(false)
-})
-
-it('steps aside in the render the panel opens in, and can be opened again beside it', () => {
-  setSummaryPane(true)
-  const seen: boolean[] = []
-  const hook = renderHook(
-    ({ open }) => {
-      const aside = useSummaryStepsAside(open, true)
-      seen.push(useSummaryCard() && !aside)
-    },
-    { initialProps: { open: false } },
-  )
-  const before = seen.length
-  hook.rerender({ open: true })
-  expect(seen.slice(before)).not.toContain(true)
-  expect(place().card).toBe(false)
-  act(() => setSummaryPane(true))
-  expect(seen.at(-1)).toBe(true)
-  // Closing the panel again leaves it.
-  hook.rerender({ open: false })
-  expect(seen.at(-1)).toBe(true)
-})
-
-it('leaves the summary when a panel opens in a thread that is not on screen', () => {
-  setSummaryPane(true)
-  const hook = renderHook(({ open }) => useSummaryStepsAside(open, false), { initialProps: { open: false } })
-  hook.rerender({ open: true })
-  expect(place().card).toBe(true)
 })
 
 it('keeps the chat’s rows when the card returns while the popover still leaves', async () => {
@@ -148,12 +147,4 @@ it('keeps the chat’s rows when the card returns while the popover still leaves
   view.rerender(createElement(Fragment, null, leaving, card, goal))
   await act(async () => view.rerender(createElement(Fragment, null, card, goal)))
   expect(document.querySelector('.summary-pane')!.textContent).toContain('Labels print')
-})
-
-it('leaves the message box its chips under the popover, so nothing moves while it is open', async () => {
-  const Chip = () => createElement('i', null, useInSummary('agents', true) ? 'in summary' : 'in chat')
-  setNarrowForSummary(true)
-  render(createElement(Fragment, null, createElement(ThreadSummary, { taskId: 't' }), createElement(Chip)))
-  await act(async () => setSummaryPane(true))
-  expect(screen.getByText('in chat')).toBeTruthy()
 })

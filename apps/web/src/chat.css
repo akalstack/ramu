@@ -777,14 +777,6 @@ button.chat-activity-row:hover {
   font-size: 0.92em;
 }
 
-/* While the thread summary floats over the chat's right edge (see TaskPane), the transcript's scroller spans the whole
-   width, so its scrollbar sits at the window's edge, and everything else in the chat keeps clear of the card by the
-   same amount (`--summary-inset`, which TaskPane sets while both have room). */
-.task-pane[data-summary-overlay] .agent-view > :not(.agent-split),
-.task-pane[data-summary-overlay] .agent-main > :not(.transcript-frame) {
-  margin-right: var(--summary-inset);
-}
-
 /* The chat's title bar floats over the top of a transcript (see TaskPane); anything else in the column starts below it. */
 .main-chat:not([data-under-header]) {
   padding-top: var(--pane-bar-h, 0px);

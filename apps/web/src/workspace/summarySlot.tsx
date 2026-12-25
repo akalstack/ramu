@@ -1,7 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { SummaryRowName } from '@ramu/shared/chat/threadSummary'
-import { useSummaryPopover } from './summaryPane'
 
 /**
  * Where the open thread summary card keeps the thread's own controls. The chat draws them, since it holds their state,
@@ -51,16 +50,6 @@ function useSummarySlot(name: SummarySlotName): HTMLElement | null {
     },
     () => slots.get(name) ?? null,
   )
-}
-
-/**
- * Whether the summary card is on screen and holds this row. What the card lists is not shown by the message box too, so
- * the chat's chip asks the same thing the row does and the two are never both there or both gone. The popover is there
- * only for a look, so the message box keeps its chips and nothing moves under it.
- */
-export function useInSummary(slot: SummarySlotName, shown: boolean): boolean {
-  const popover = useSummaryPopover()
-  return useSummarySlot(slot) !== null && shown && !popover
 }
 
 /** Draws `children` in the named place of the summary card while it is open and `shown`; nowhere otherwise. */

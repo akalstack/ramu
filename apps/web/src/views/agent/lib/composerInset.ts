@@ -6,12 +6,16 @@
  */
 export function composerInset(dock: HTMLElement | null) {
   const column = dock?.parentElement
+  // What lies over the whole chat (the thread summary) ends above the box too, whichever conversation is shown.
+  const chat = dock?.closest<HTMLElement>('.main-chat')
   if (!dock || !column) return
   let inset = 0
   const measure = () => {
     const height = dock.offsetHeight
     // A conversation kept open behind another one is hidden and measures nothing: it keeps its room for when it shows.
-    if (!height || height === inset) return
+    if (!height) return
+    chat?.style.setProperty('--chat-foot', `${height}px`)
+    if (height === inset) return
     inset = height
     column.style.setProperty('--composer-inset', `${height}px`)
   }

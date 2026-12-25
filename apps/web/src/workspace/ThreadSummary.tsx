@@ -32,36 +32,29 @@ import { FoldRow, Row, ShortList, SummaryGroup, SummarySlot } from './summaryPar
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { listCss } from './paneSizes'
-import {
-  closeSummaryPopover,
-  setSummaryPane,
-  useNarrowForSummary,
-  useSummaryCard,
-  useSummaryPopover,
-} from './summaryPane'
+import { closeSummaryPopover, setSummaryPane, useChatCovered, useSummaryCard, useSummaryPopover } from './summaryPane'
 import { useWorkspace } from './workspace'
 
 /**
- * Whether a press, a key or the focus went to something else that floats above the page, such as a dialog a row opened.
- * The chat draws some rows through portals, so the popover can't tell by itself that what they open belongs to it.
+ * Whether a key went to something else that floats above the page, such as a dialog a row opened. The chat draws some
+ * rows through portals, so the popover can't tell by itself that what they open belongs to it.
  */
-function inAnotherLayer({ reason, event }: { reason: string; event: Event }, popup: HTMLElement | null) {
-  const target = reason === 'focus-out' ? (event as FocusEvent).relatedTarget : event.target
+function inAnotherLayer({ target }: Event, popup: HTMLElement | null) {
   const layer = target instanceof Element ? target.closest('[data-base-ui-portal]') : null
   return !!layer && !layer.contains(popup)
 }
 
 /**
- * The summary's button in the title bar. Where the chat has room the summary is a card beside the conversation (see
- * SummaryPane), and steps aside when the workspace panel opens; with less room the button opens it as a popover.
+ * The summary's button in the title bar. The summary is a card over the conversation (see SummaryPane); while the panel
+ * covers that, the button opens it as a popover. Either stays until this button or Escape closes it.
  */
 export function ThreadSummary({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
   const card = useSummaryCard()
   const popover = useSummaryPopover()
-  const narrow = useNarrowForSummary()
-  const open = narrow ? popover : card
+  const covered = useChatCovered()
+  const open = covered ? popover : card
   const button = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const needsYou = useMemo(
@@ -87,6 +80,11 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         title={t('Thread summary')}
         aria-expanded={open}
         onClick={() => setSummaryPane(!open)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !open || covered) return
+          event.stopPropagation()
+          setSummaryPane(false)
+        }}
       >
         <ListChecks data-icon="inline-start" />
         {needsYou ? (
@@ -110,11 +108,9 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         open={popover}
         onOpenChange={(next, details) => {
           if (next) return
-          // A press on the button is the button's to answer. A dialog or list opened from a row keeps the summary, which
-          // holds it, and Escape closes that one first.
-          if (button.current?.contains(details.event.target as Node | null) && details.reason === 'outside-press')
-            return details.cancel()
-          if (inAnotherLayer(details, popup.current)) return details.cancel()
+          // The person keeps it open while they work, so a press or the focus elsewhere leaves it, and a press on the
+          // button is the button's to answer. Escape closes a dialog or list opened from a row first.
+          if (details.reason !== 'escape-key' || inAnotherLayer(details.event, popup.current)) return details.cancel()
           closeSummaryPopover()
         }}
       >
@@ -153,7 +149,7 @@ function SummaryRows({ taskId }: { taskId: string }) {
     sources: <SourceRows taskId={taskId} />,
   }
   return (
-    <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col">
+    <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">
       {SUMMARY_GROUPS.map((group) => (
         <SummaryGroup key={group.name} label={t(group.name)}>
           {group.rows.map((name) => (
@@ -167,14 +163,15 @@ function SummaryRows({ taskId }: { taskId: string }) {
   )
 }
 
-/** The summary's card beside the chat, only where the conversation keeps its room (see TaskPane). */
+/**
+ * The summary's card over the top right of the chat, between the title bar and the message box. It takes no room from the
+ * conversation, so opening it moves nothing, and in a very narrow chat it leaves a strip of the messages in view.
+ */
 export function SummaryPane({
   taskId,
-  overlay = false,
   appear,
 }: {
   taskId: string
-  overlay?: boolean
   /** How the card opens and closes, from `useAppear`. */
   appear?: { ref: RefObject<HTMLDivElement | null>; 'data-appear': string; inert: boolean }
 }) {
@@ -192,15 +189,24 @@ export function SummaryPane({
       `${Math.round(from.left + from.width / 2 - to.left)}px ${Math.round(from.top + from.height / 2 - to.top)}px`,
     )
   }, [phase])
+  // Escape in the card closes it and gives the keyboard back to its button. Listened for on the element, since the chat
+  // draws some of its rows through portals; a menu opened from a row takes its own Escape first.
+  useEffect(() => {
+    const element = pane.current
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.stopPropagation()
+      setSummaryPane(false)
+      element?.closest('.task-pane')?.querySelector<HTMLElement>('[data-summary-button]')?.focus()
+    }
+    element?.addEventListener('keydown', close)
+    return () => element?.removeEventListener('keydown', close)
+  }, [])
   return (
-    // The chat gives it a column, so nothing runs under the card: an outline sets it apart, with no shadow. It is only as
-    // tall as it needs, and ends in line with the icon of the title bar's last button.
+    // It is only as tall as it needs, and ends in line with the icon of the title bar's last button.
     <aside
       ref={pane}
-      className={cn(
-        'summary-pane flex h-full flex-none flex-col items-stretch min-h-0 pt-2 pr-(--title-bar-icon-inset) pb-2',
-        overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
-      )}
+      className="summary-pane pointer-events-none absolute top-(--pane-bar-h,0px) right-0 bottom-(--chat-foot,0px) z-10 flex min-h-0 max-w-[calc(100%-72px)] flex-col items-stretch pt-2 pr-(--title-bar-icon-inset) pb-2"
       style={{ width: listCss('summary') }}
       aria-label={t('Thread summary')}
     >
@@ -243,7 +249,7 @@ function ChangesRow({ taskId }: { taskId: string }) {
     <Row
       icon={<GitBranch aria-hidden="true" />}
       onClick={() => {
-        setSummaryPane(false)
+        closeSummaryPopover()
         openSourceControl(ws, taskId)
       }}
       value={
@@ -291,7 +297,7 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
     <Row
       icon={<GitPullRequest aria-hidden="true" />}
       onClick={() => {
-        setSummaryPane(false)
+        closeSummaryPopover()
         openThreadPullRequest(ws, taskId, pullRequest)
       }}
       value={
@@ -318,7 +324,7 @@ function InstructionsRow({ taskId, kind }: { taskId: string; kind: NonNullable<T
       icon={<ListChecks aria-hidden="true" />}
       onClick={() => openInstructions({ hostId, taskId, readOnly: kind === 'started' })}
     >
-      {kind === 'none' ? t('Add instructions') : t('Chat instructions')}
+      {kind === 'none' ? t('Add instructions') : kind === 'started' ? t('Set by its chat') : t('View and edit')}
     </Row>
   )
 }
@@ -356,7 +362,7 @@ function StartedThreadRows({ taskId }: { taskId: string }) {
   )
 }
 
-/** What the thread drew on, folded to its count. */
+/** What the thread drew on, folded to one line of names. */
 function SourceRows({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
@@ -365,13 +371,18 @@ function SourceRows({ taskId }: { taskId: string }) {
   const [open, setOpen] = useState(false)
   if (!groups?.length) return null
   const openAll = () => {
-    setSummaryPane(false)
+    closeSummaryPopover()
     openSources(ws, taskId)
   }
   return (
     <>
       <FoldRow icon={<Plug aria-hidden="true" />} open={open} onToggle={() => setOpen((shown) => !shown)}>
-        {t('Sources')} · {groups.length}
+        <span className="min-w-0 truncate">
+          {open
+            ? t('Show less')
+            : // The names say what the row holds; its heading says that they are sources.
+              [...new Set(groups.map((group) => (group.kind === 'skill' ? t('Skills') : group.label)))].join(', ')}
+        </span>
       </FoldRow>
       {open && (
         <div data-unfolded="" className="flex flex-col gap-0.5">
@@ -395,7 +406,7 @@ function SourceRows({ taskId }: { taskId: string }) {
             quiet
             icon={<Plus aria-hidden="true" />}
             onClick={() => {
-              setSummaryPane(false)
+              closeSummaryPopover()
               window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
             }}
           >

@@ -110,7 +110,7 @@ export const COMPOSER_OVER_CLASS =
  * The transcript's scrolling area and its reading column. The column is padded 16px above, turns 20px apart. The title
  * bar over its top brings its own fade, so the scroller, the longest in the app, runs none of its own there.
  */
-export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] pl-5 sm:pl-9 pr-[calc(20px_+_var(--summary-inset,_0px))] sm:pr-[calc(36px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
+export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] px-5 sm:px-9 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
 /** The strip over the transcript's foot that holds a chat's message box. */

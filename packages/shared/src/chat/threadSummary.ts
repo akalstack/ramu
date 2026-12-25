@@ -6,13 +6,21 @@ import { derivedBranch } from './threadRowFact'
 
 /**
  * What a thread's summary shows and in what order, the same for every device: what it is doing now, what came of it
- * and what to do with that, then where it belongs. A row with nothing to say is left out, and so is a group without rows.
+ * and what to do with that, then where it belongs. Each group is
+ * drawn under its name; a row with nothing to say is left out, and so is a group without rows.
  * What is live and may need a tap or a Stop (commands, servers) has its chip by the message box and is not repeated.
  */
 export const SUMMARY_GROUPS = [
-  { name: 'Now', rows: ['agent', 'goal', 'progress', 'agents'] },
-  { name: 'Work', rows: ['changes', 'pull-request', 'commit', 'results'] },
-  { name: 'Context', rows: ['instructions', 'threads', 'origin', 'checkpoint', 'sources'] },
+  { name: 'Models used', rows: ['agent'] },
+  { name: 'Goal', rows: ['goal'] },
+  { name: 'Plan', rows: ['progress'] },
+  { name: 'Agents', rows: ['agents'] },
+  { name: 'Changes', rows: ['changes', 'pull-request', 'commit'] },
+  { name: 'Artifacts', rows: ['results'] },
+  { name: 'Instructions', rows: ['instructions'] },
+  { name: 'Threads', rows: ['threads', 'origin'] },
+  { name: 'Checkpoint', rows: ['checkpoint'] },
+  { name: 'Sources', rows: ['sources'] },
 ] as const
 
 export type SummaryRowName = (typeof SUMMARY_GROUPS)[number]['rows'][number]
