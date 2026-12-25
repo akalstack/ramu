@@ -378,6 +378,18 @@ export class SessionStore {
     return changed
   }
 
+  /** The other way round: a folder removed from a thread's workspace leaves what its sessions reach. */
+  uncover(taskId: string, root: string): void {
+    const rows = this.db
+      .prepare('SELECT id, additional_dirs, covers FROM agent_sessions WHERE task_id = ?')
+      .all(taskId) as unknown as { id: string; additional_dirs: string; covers: string }[]
+    const without = (dirs: string) => JSON.stringify((JSON.parse(dirs) as string[]).filter((dir) => dir !== root))
+    for (const row of rows)
+      this.db
+        .prepare('UPDATE agent_sessions SET additional_dirs = ?, covers = ? WHERE id = ?')
+        .run(without(row.additional_dirs), without(row.covers), row.id)
+  }
+
   get(id: string): AgentSessionInfo {
     // Read beside the batch writer's held row updates, not through `db.prepare`, which writes them all first: this runs
     // several times per recorded event, and every such write undid the merging of a reply's or tool's updates.
