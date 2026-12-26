@@ -51,13 +51,13 @@ export const registerBrowserActivityHandlers: RegisterHandlers = ({ agents, work
     args: z.tuple([id]),
     run: async (taskId: string) => {
       workspace.getTask(taskId)
-      if (!browser?.status().available) return { available: false, tabs: [] }
+      if (!browser) return { available: false, tabs: [] }
       const session = agents
         .list(taskId)
         .filter((session) => !session.parentId)
         .at(-1)
       if (!session) return { available: true, tabs: [] }
-      const result = tabs.parse(await browser.request(taskId, session.id, { kind: 'list' }))
+      const result = tabs.parse(await browser.tabs(taskId, session.id))
       const owned = result.filter((tab) => tab.threadId === taskId) as BrowserTabInfo[]
       const externalURLs = (await Promise.all([...new Set(owned.map((tab) => tab.url))].map(externalURL))).filter(
         (url): url is string => !!url,

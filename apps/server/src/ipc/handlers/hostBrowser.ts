@@ -65,14 +65,15 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
   }
   // Paired devices view whichever browser the agent uses: the host-managed Chromium, or the attached desktop's.
   const desktop = browser ? new DesktopBrowserViewer(browser) : undefined
-  const viewer = (): BrowserViewerBackend => {
-    if (hostBrowser?.selected()) return hostBrowser
+  // A page the background browser holds stays viewable there after the app opens again.
+  const viewer = (taskId?: string, tabId?: string): BrowserViewerBackend => {
+    if (hostBrowser?.selected() || (taskId && tabId && hostBrowser?.hasTab(taskId, tabId))) return ready()
     if (desktop && browser?.isReady()) return desktop
     return ready()
   }
   // File transfers need the host-managed browser's storage; the desktop's stay on the computer.
-  const transfers = () => {
-    if (!hostBrowser?.selected()) throw new Error(NO_TRANSFERS)
+  const transfers = (taskId: string) => {
+    if (!hostBrowser?.selected() && !hostBrowser?.threadTabs(taskId)) throw new Error(NO_TRANSFERS)
     return ready()
   }
   const admin = () => {
@@ -174,8 +175,9 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
       run: async (taskId: string) => {
         const who = device()
         const id = thread(taskId)
-        if (hostBrowser?.selected()) await hostBrowser.prepare()
-        return viewer().list(who, id)
+        if (hostBrowser?.selected()) return hostBrowser.list(who, id)
+        const native = await viewer().list(who, id)
+        return hostBrowser?.threadTabs(id) ? [...native, ...hostBrowser.list(who, id)] : native
       },
     },
     'hostBrowser.open': {
@@ -190,36 +192,36 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
       run: async (taskId: string, url: string, profileId?: string) => {
         const who = device()
         const id = thread(taskId)
-        if (hostBrowser?.selected()) await hostBrowser.prepare()
+        if (hostBrowser?.selected()) await hostBrowser.prepareForViewer()
         return viewer().open(who, id, url, profileId)
       },
     },
     'hostBrowser.close': {
       args: z.tuple([id, tab]),
-      run: (taskId: string, tabId: string) => viewer().closeTab(device(), thread(taskId), tabId),
+      run: (taskId: string, tabId: string) => viewer(taskId, tabId).closeTab(device(), thread(taskId), tabId),
     },
     'hostBrowser.history': {
       args: z.tuple([id, tab, z.enum(['back', 'forward', 'reload'])]),
-      run: (taskId, tabId, direction) => viewer().history(device(), thread(taskId), tabId, direction),
+      run: (taskId, tabId, direction) => viewer(taskId, tabId).history(device(), thread(taskId), tabId, direction),
     },
     'hostBrowser.dialog': {
       args: z.tuple([id, tab]),
-      run: (taskId, tabId) => viewer().dialog(device(), thread(taskId), tabId),
+      run: (taskId, tabId) => viewer(taskId, tabId).dialog(device(), thread(taskId), tabId),
     },
     'hostBrowser.answerDialog': {
       args: z.tuple([id, tab, tab, z.boolean(), z.string().max(20000).optional()]),
       run: (taskId, tabId, dialogId, accept, text) =>
-        viewer().answerDialog(device(), thread(taskId), tabId, dialogId, accept, text),
+        viewer(taskId, tabId).answerDialog(device(), thread(taskId), tabId, dialogId, accept, text),
     },
     'hostBrowser.frame': {
       args: z.tuple([id, tab]),
-      run: (taskId: string, tabId: string) => viewer().frame(device(), thread(taskId), tabId),
+      run: (taskId: string, tabId: string) => viewer(taskId, tabId).frame(device(), thread(taskId), tabId),
     },
     'hostBrowser.nextFrame': {
       args: z.tuple([id, tab, z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)]),
       run: async (taskId, tabId, after) => {
         const who = device()
-        const frame = await viewer().nextFrame(who, thread(taskId), tabId, after)
+        const frame = await viewer(taskId, tabId).nextFrame(who, thread(taskId), tabId, after)
         if (device() !== who) throw new Error('The browser viewer disconnected.')
         thread(taskId)
         return frame
@@ -227,7 +229,7 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
     },
     'hostBrowser.read': {
       args: z.tuple([id, tab]),
-      run: (taskId: string, tabId: string) => viewer().read(device(), thread(taskId), tabId),
+      run: (taskId: string, tabId: string) => viewer(taskId, tabId).read(device(), thread(taskId), tabId),
     },
     'hostBrowser.upload': {
       args: z.tuple([
@@ -242,12 +244,12 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
       run: async (taskId, tabId, generation, snapshot, ref, path, rootIndex) => {
         const identity = device()
         thread(taskId)
-        transfers().list(identity, taskId)
+        transfers(taskId).list(identity, taskId)
         const scope = workspace.agentScope(taskId)
         const file = await readBrowserUpload(scope, path, rootIndex)
         if (JSON.stringify(workspace.agentScope(taskId)) !== JSON.stringify(scope))
           throw new Error('The upload workspace changed. Review it again.')
-        return transfers().upload(identity, taskId, tabId, generation, snapshot, ref, {
+        return transfers(taskId).upload(identity, taskId, tabId, generation, snapshot, ref, {
           name: file.name,
           data: file.data.toString('base64'),
         })
@@ -255,22 +257,23 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
     },
     'hostBrowser.downloads': {
       args: z.tuple([id]),
-      run: (taskId: string) => (hostBrowser?.selected() ? ready().downloads(device(), thread(taskId)) : []),
+      run: (taskId: string) =>
+        hostBrowser?.selected() || hostBrowser?.threadTabs(taskId) ? ready().downloads(device(), thread(taskId)) : [],
     },
     'hostBrowser.allowDownload': {
       args: z.tuple([id, tab]),
-      run: (taskId, tabId) => transfers().allowDownload(device(), thread(taskId), tabId),
+      run: (taskId, tabId) => transfers(taskId).allowDownload(device(), thread(taskId), tabId),
     },
     'hostBrowser.cancelDownload': {
       args: z.tuple([id, tab]),
-      run: (taskId, downloadId) => transfers().cancelDownload(device(), thread(taskId), downloadId),
+      run: (taskId, downloadId) => transfers(taskId).cancelDownload(device(), thread(taskId), downloadId),
     },
     'hostBrowser.saveDownload': {
       args: z.tuple([id, tab, z.string().min(1).max(4000), z.number().int().min(0).max(100).default(0)]),
       run: (taskId, downloadId, path, rootIndex) => {
         const identity = device()
         thread(taskId)
-        transfers()
+        transfers(taskId)
         const scope = workspace.agentScope(taskId)
         const active = () => {
           ready().downloads(identity, taskId)
@@ -289,7 +292,7 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
     },
     'hostBrowser.take': {
       args: z.tuple([id, tab]),
-      run: (taskId: string, tabId: string) => viewer().take(device(), thread(taskId), tabId),
+      run: (taskId: string, tabId: string) => viewer(taskId, tabId).take(device(), thread(taskId), tabId),
     },
     'hostBrowser.release': {
       args: z.tuple([id, tab]),
@@ -297,16 +300,18 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
         const active = agents
           .list(thread(taskId))
           .findLast((session) => !session.parentId && ['running', 'starting', 'needs-input'].includes(session.state))
-        return viewer().release(device(), taskId, tabId, active?.id)
+        return viewer(taskId, tabId).release(device(), taskId, tabId, active?.id)
       },
     },
     'hostBrowser.input': {
       args: z.tuple([id, tab, z.number().int().nonnegative(), input]),
-      run: (taskId, tabId, generation, action) => viewer().input(device(), thread(taskId), tabId, generation, action),
+      run: (taskId, tabId, generation, action) =>
+        viewer(taskId, tabId).input(device(), thread(taskId), tabId, generation, action),
     },
     'hostBrowser.navigate': {
       args: z.tuple([id, tab, z.string().url().max(4000)]),
-      run: (taskId: string, tabId: string, url: string) => viewer().navigate(device(), thread(taskId), tabId, url),
+      run: (taskId: string, tabId: string, url: string) =>
+        viewer(taskId, tabId).navigate(device(), thread(taskId), tabId, url),
     },
     'hostBrowser.adjust': {
       args: z.tuple([
@@ -325,11 +330,11 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
           .strict()
           .refine((change) => Object.keys(change).length === 1, 'Change one display setting at a time.'),
       ]),
-      run: (taskId, tabId, change) => viewer().adjust(device(), thread(taskId), tabId, change),
+      run: (taskId, tabId, change) => viewer(taskId, tabId).adjust(device(), thread(taskId), tabId, change),
     },
     'hostBrowser.focus': {
       args: z.tuple([id, tab]),
-      run: (taskId, tabId) => viewer().focus(device(), thread(taskId), tabId),
+      run: (taskId, tabId) => viewer(taskId, tabId).focus(device(), thread(taskId), tabId),
     },
     'hostBrowser.fit': {
       args: z.tuple([
@@ -339,8 +344,15 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
           .object({ width: z.number().int().min(240).max(1920), height: z.number().int().min(160).max(1920) })
           .nullable(),
       ]),
-      run: (taskId, tabId, size) => viewer().fit(device(), thread(taskId), tabId, size),
+      run: (taskId, tabId, size) => viewer(taskId, tabId).fit(device(), thread(taskId), tabId, size),
     },
-    'hostBrowser.disconnect': { args: z.tuple([]), run: () => viewer().disconnect(device()) },
+    'hostBrowser.disconnect': {
+      args: z.tuple([]),
+      run: async () => {
+        const who = device()
+        if (!hostBrowser?.selected()) hostBrowser?.disconnect(who)
+        await viewer().disconnect(who)
+      },
+    },
   }
 }

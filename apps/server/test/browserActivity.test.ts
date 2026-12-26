@@ -29,8 +29,7 @@ it('returns bounded metadata only for the requested existing task through the ow
     },
     agents: { list: () => [{ id: 'run' }] },
     browser: {
-      status: () => ({ available: true }),
-      request: async (...args: unknown[]) => {
+      tabs: async (...args: unknown[]) => {
         calls.push(args)
         return [tab, { ...tab, threadId: 'another' }]
       },
@@ -41,7 +40,7 @@ it('returns bounded metadata only for the requested existing task through the ow
     tabs: [tab],
     externalURLs: ['https://example.com'],
   })
-  expect(calls).toEqual([['thread', 'run', { kind: 'list' }]])
+  expect(calls).toEqual([['thread', 'run']])
   await expect(handlers['browser.activity']!.run('missing')).rejects.toThrow('Unknown thread')
 })
 it('reports unavailable without opening a runtime and gives paired viewers no implicit browser access', async () => {

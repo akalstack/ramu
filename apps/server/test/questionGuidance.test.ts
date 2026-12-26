@@ -55,7 +55,7 @@ it('adds the selected integrated-browser policy without claiming native tools we
   const guidance = sessionGuidance({ ...sections, browser: BROWSER_SUMMARY })
   expect(guidance).toContain(BROWSER_SUMMARY)
   expect(guidance).toContain('Never bypass human control')
-  expect(guidance).toContain('do not silently switch browser backends')
+  expect(guidance).toContain('go on in its background browser')
 })
 
 it('asks every agent to leave its credits out of commits and pull requests when the person removes them', () => {
