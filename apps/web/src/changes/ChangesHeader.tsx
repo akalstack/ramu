@@ -54,6 +54,7 @@ export function ChangesHeader({
   onBase,
   more,
   git,
+  action,
   onSearch,
   onRefresh,
   inlineOnly,
@@ -75,6 +76,8 @@ export function ChangesHeader({
   /** Entries of the "…" menu, after how the diff reads. */
   more: MenuEntry[]
   git: MenuEntry[]
+  /** The next step for the branch, before the Git menu. */
+  action?: ReactNode
   onSearch: () => void
   onRefresh: () => void
   /** The diff has no room for two columns. */
@@ -162,7 +165,13 @@ export function ChangesHeader({
           />
         </span>
       )}
-      <div className={cn('flex min-w-0 items-center gap-1', twoRows ? 'basis-full' : 'ml-auto')}>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-1',
+          // Takes the rest of the row, so only a branch name that has no room there is cut.
+          twoRows ? 'basis-full' : comparing ? 'ml-auto' : 'grow basis-40 justify-end',
+        )}
+      >
         {!folds.search && (
           <Button
             variant="ghost"
@@ -198,9 +207,10 @@ export function ChangesHeader({
             ...more,
           ]}
         />
+        {action}
         <Menu
           label={branch ? `${t('Git')} · ${branch}` : t('Git')}
-          className={`${QUIET_CHIP} max-w-[45%] shrink-[99]`}
+          className={`${QUIET_CHIP} shrink-[99]`}
           align="end"
           icon={
             <>

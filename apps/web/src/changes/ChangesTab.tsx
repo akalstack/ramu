@@ -9,6 +9,7 @@ import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
 import { useElementWidth } from '../lib/useElementWidth'
 import { InitializeRepository } from '../sidebar/scm/InitializeRepository'
+import { CreatePullRequestButton } from '../sidebar/scm/CreatePullRequestButton'
 import { PullRequestSection } from '../sidebar/scm/PullRequestSection'
 import { useAgentSettings } from '../sidebar/scm/useAgentSettings'
 import { useRepositoryData } from '../sidebar/scm/useRepositoryData'
@@ -17,7 +18,7 @@ import { GitDetailsView } from '../views/GitDetailsView'
 import { BorrowedCheckout } from '../workspace/BorrowedCheckout'
 import { useWorkspace } from '../workspace/workspace'
 import { ChangeReviewTab } from './ChangeReviewTab'
-import { FULL_HEADER_PX } from './headerLayout'
+import { actionLabelFits, FULL_HEADER_PX } from './headerLayout'
 import { ChangesHeader, type ScopeChoice } from './ChangesHeader'
 import { CommitList } from './CommitList'
 import { ConflictSection } from './ConflictSection'
@@ -323,6 +324,15 @@ function RepositoryChanges({
         onBase={(name) => choose({ base: { name, branch: status?.branch ?? null }, comparedFile: null })}
         more={git.more}
         git={git.git}
+        action={
+          <CreatePullRequestButton
+            taskId={taskId}
+            repoId={binding.repoId}
+            status={status}
+            busy={git.busy}
+            iconOnly={!actionLabelFits(width, current === 'branch')}
+          />
+        }
         onSearch={column.filter}
         width={width}
         inlineOnly={!splitFits}
@@ -346,7 +356,6 @@ function RepositoryChanges({
             taskId={taskId}
             binding={binding}
             status={status}
-            busy={git.busy}
             settings={settings}
             reportError={reportError}
           />
