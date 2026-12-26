@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { ResourceSnapshot } from '@ramu/shared/resources'
-import { serviceIsIdle } from '../src/main/serviceIdle'
+import type { ResourceSnapshot } from '../src/resources'
+import { serviceIsIdle } from '../src/serviceIdle'
 
 const read = (running: number, needsInput: number, kinds: string[] = []) => ({
   counts: async () => ({ running, needsInput }),

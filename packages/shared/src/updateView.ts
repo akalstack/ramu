@@ -107,6 +107,17 @@ export function updateErrorText(raw: string | null): string {
   return text || 'Something went wrong. Try again.'
 }
 
+/** How a host's update ended once its first answer said that it goes on (`followHostUpdate`), as a catalog key. */
+export function followedUpdateText(
+  end: { installed: boolean; message: string | null },
+  host: string,
+  version: string,
+): { text: string; values: Record<string, string> } {
+  if (end.installed) return { text: '{0} runs Ramu {1} now.', values: { 0: host, 1: version } }
+  if (end.message) return { text: end.message, values: {} }
+  return { text: '{0} has not come back since the update started. Check Ramu there.', values: { 0: host } }
+}
+
 /**
  * How far a release download got, as a whole percent short of 100 until the release is checked and ready; null before
  * the host has said anything or when the release has no known size.

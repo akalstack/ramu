@@ -59,6 +59,8 @@ export interface AppUpdateStatus {
   waiting?: { version: string; notesUrl: string; settlesAt: string } | null
   /** How this host takes an update asked for from another device; absent from a host on an older Ramu. */
   remoteUpdate?: RemoteUpdate
+  /** How the last update asked for here ended when the service still runs the old release: it failed, or needs a restart. */
+  lastInstall?: { version: string; message: string } | null
 }
 
 /** Why a host cannot be updated from another device, so the page says how to do it there instead of offering it. */
@@ -258,3 +260,25 @@ export const serviceReportsOlderVersion = (
  */
 export const serviceBehindInstalledApp = (service: { version?: string; installedVersion?: string } | null) =>
   !!service?.version && !!service.installedVersion && newerVersion(service.installedVersion, service.version)
+
+/**
+ * Watches a host install a release after `updates.apply` answered with `follow`, and resolves with what to tell the
+ * person: that it runs the release, or why it does not. A host that restarts does not answer meanwhile.
+ */
+export async function followHostUpdate(watch: {
+  status(): Promise<Pick<AppUpdateStatus, 'currentVersion' | 'lastInstall'>>
+  version: string
+  wait?: (ms: number) => Promise<void>
+  tries?: number
+  pauseMs?: number
+}): Promise<{ installed: boolean; message: string | null }> {
+  const wait = watch.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  for (let tries = 0; tries < (watch.tries ?? 400); tries++) {
+    await wait(watch.pauseMs ?? 3000)
+    const status = await watch.status().catch(() => null)
+    if (!status) continue
+    if (!newerVersion(watch.version, status.currentVersion)) return { installed: true, message: null }
+    if (status.lastInstall?.version === watch.version) return { installed: false, message: status.lastInstall.message }
+  }
+  return { installed: false, message: null }
+}

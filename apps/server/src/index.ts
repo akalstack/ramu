@@ -47,6 +47,8 @@ import { CommandWatch } from './background/commandWatch'
 import { processReader } from './background/processUse'
 import { commandsHeld, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
+import type { InstallReport } from './background/hostUpdate'
+import { serviceIsIdle } from '@ramu/shared/serviceIdle'
 import {
   installedRuntime as installedAppRuntime,
   prepareRestart,
@@ -691,6 +693,13 @@ const hostClients = new Set<EventSink>()
 const desktopClients = new Map<string, EventSink>()
 /** The update service hears here what a desktop app on this computer reports about the installed app. */
 let installedAppReported: (app: InstalledApp) => void = () => {}
+/** And here how an install goes that the closed app was opened for. */
+let installReported: (report: InstallReport) => void = () => {}
+const installReportSchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.enum(['installing', 'busy']) }),
+  z.object({ outcome: z.literal('failed'), message: z.string().max(1000) }),
+])
+let installWhileClosed: (idle: () => Promise<boolean>) => Promise<boolean> = () => Promise.resolve(true)
 const installedAppSchema = z.object({
   version: z
     .string()
@@ -935,6 +944,8 @@ const computerUpdates = new OcuUpdates({
 const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(new MacosComputerBackend()), ocuBackend))
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
+// With no app open here nobody can hand control back from this computer, so an idle hold ends by itself.
+computer.localViewer = testDeviceScreens.localViewer = () => hostClients.size > 0
 const screens = new ThreadScreens(computer, testDeviceScreens)
 computer.pointerChanged = (threadId, pointer) => send('agent:pointer', { id: computerScreen(threadId), pointer })
 testDeviceScreens.pointerChanged = (threadId, pointer) =>
@@ -3316,7 +3327,8 @@ threads.gitEmail = (place) =>
       })
 /** Asks this host's own desktop app to do something only it can: a native dialog, or installing an update. */
 function askDesktop(method: string, path?: string): Promise<unknown> {
-  if (!hostClients.size) return Promise.reject(new Error('Open Ramu on this host to use this desktop action'))
+  const closed = () => new Error(`This opens a window, so open the Ramu app on ${hostNames.display()} first.`)
+  if (!hostClients.size) return Promise.reject(closed())
   const requestId = randomUUID()
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -3335,7 +3347,7 @@ function askDesktop(method: string, path?: string): Promise<unknown> {
     ) {
       clearTimeout(timer)
       nativeRequests.delete(requestId)
-      reject(new Error('Open Ramu on this host to use this desktop action'))
+      reject(closed())
     }
   })
 }
@@ -3406,6 +3418,12 @@ const dispatcher = createDispatcher(
       installUpdate: async (version) => void (await askDesktop('installUpdate', version)),
       onInstalled: (listener) => {
         installedAppReported = listener
+      },
+      onInstallReport: (listener) => {
+        installReported = listener
+      },
+      whileClosed: (install) => {
+        installWhileClosed = install
       },
     },
     // 75 (try again): a service manager set to restart only on failure still starts the new build.
@@ -3512,6 +3530,7 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   sessionWork.stop()
   threadWork.stop()
   clearInterval(failoverTick)
+  clearInterval(closedInstallTick)
   clearInterval(checkpointTick)
   clearInterval(pauseTick)
   githubAppEvents.stop()
@@ -3726,6 +3745,10 @@ async function performInvoke(
     // Desktop-only, outside the shared table: a paired device must not decide which release this host has.
     if (remote) throw new Error('Only the desktop app on this host reports which release is installed.')
     installedAppReported(installedAppSchema.parse(args?.[0]))
+    value = undefined
+  } else if (method === 'updates.installReport') {
+    if (remote) throw new Error('Only the desktop app on this host reports how its install goes.')
+    installReported(installReportSchema.parse(args?.[0]))
     value = undefined
   } else if (method === 'browser.bridge.ready') {
     if (remote || typeof args?.[0] !== 'string' || typeof args?.[1] !== 'string')
@@ -5257,6 +5280,15 @@ const sessionWork = new WakeSweep(async () => {
     learning.tick().catch(console.error),
   ])
 })
+// A downloaded update installs with the app closed too. Somebody using the computer, or a failure, puts it off a while.
+let closedInstallAfter = 0
+const closedInstallTick = setInterval(() => {
+  if (Date.now() < closedInstallAfter) return
+  const idle = () => serviceIsIdle({ counts: async () => agents.counts(), resources: async () => resources.snapshot() })
+  void installWhileClosed(idle).then((settled) => {
+    if (!settled) closedInstallAfter = Date.now() + 30 * 60_000
+  }, console.error)
+}, 5 * 60_000)
 // Each look asks every linked host who it is, so it runs once a minute rather than with the routine tick.
 const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)
 const checkpointTick = setInterval(() => void threadCheckpoints.tick().catch(console.error), 60_000)

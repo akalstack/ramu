@@ -1,7 +1,7 @@
 // `ramu serve`, `start`, `open`, `status`, `stop` and `restart`: the server itself, and the app around it.
 import { runtimeInvoke } from '@ramu/client-runtime'
 import type { NetworkStatus } from '@ramu/shared/types/remote'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { closeSync, existsSync, mkdirSync, openSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
@@ -13,6 +13,7 @@ import {
 } from '../background/runningService'
 import { pinnedRuntime } from '../background/pinnedRuntime'
 import { defaultUserData } from '../config'
+import { openInLoginSession } from '../openDesktop'
 import { runtimeVersion } from '../build'
 import { installedUserService, startUserService } from '../userService'
 import { ControlFailure, controlService, startService } from './serviceControl'
@@ -104,25 +105,6 @@ function appEnvironment(): NodeJS.ProcessEnv {
   return env
 }
 
-/**
- * The environment `open` runs with. It hands its own to the app it opens, so it gets what the Dock would give the app
- * and nothing of this shell's: an SSH session's variables, or the ones that make the app run this command instead.
- */
-export function dockEnvironment(env: NodeJS.ProcessEnv, userTemp: string): NodeJS.ProcessEnv {
-  const kept = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', '__CF_USER_TEXT_ENCODING'] as const
-  return {
-    ...Object.fromEntries(kept.flatMap((name) => (env[name] ? [[name, env[name]]] : []))),
-    PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
-    TMPDIR: userTemp,
-  }
-}
-
-/** Runs macOS's `open`; false when it could not, as when no one is logged in at the screen. */
-function open(args: string[], userData: string): boolean {
-  const env = dockEnvironment(process.env, dirname(appServiceSocket(userData)))
-  return spawnSync('/usr/bin/open', args, { stdio: 'ignore', env }).status === 0
-}
-
 /** The app's bundled service next to this command, when the app's own runtime runs it. */
 function bundledService(userData: string): ((socketPath: string) => void) | null {
   const daemonPath = join(dirname(process.argv[1] ?? ''), 'daemon.js')
@@ -142,7 +124,7 @@ function bundledService(userData: string): ((socketPath: string) => void) | null
     // its keychain even when this command runs in an SSH session, which has neither.
     const bundle = process.platform === 'darwin' ? appBundle(process.execPath, daemonPath) : null
     if (bundle) {
-      if (open(openServiceArgs(bundle, userData), userData)) return
+      if (openInLoginSession(openServiceArgs(bundle, userData), userData)) return
       console.error(
         "ramu: no one is logged in at this Mac's screen, so the service starts in this session. Sign-ins kept in the keychain may not work until it is restarted from a logged-in session.",
       )
@@ -190,7 +172,7 @@ function openApp(): void {
   const other = userData === defaultUserData() ? null : userData
   if (process.platform === 'darwin') {
     const args = [...(other ? ['-n', '--env', `RAMU_USER_DATA=${other}`] : []), '-a', bundle!]
-    if (!open(args, userData))
+    if (!openInLoginSession(args, userData))
       fail(
         "Ramu could not be opened: it needs you to be logged in at this Mac's screen. ramu start runs the background service without it.",
       )

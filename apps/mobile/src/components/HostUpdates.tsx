@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import type { AgentProvider, BackgroundStatus, HostUpdateResult } from '@ramu/shared/types'
 import {
+  followHostUpdate,
   hostUpdateSummary,
   hoursUntil,
   serviceBehindInstalledApp,
@@ -10,7 +11,7 @@ import {
 } from '@ramu/shared/updates'
 import { restartAndWait, workingThreadTitles } from '@ramu/shared/hostRestart'
 import { providerName } from '@ramu/shared/providers/providers'
-import { remoteUpdateBlockText } from '@ramu/shared/updateView'
+import { followedUpdateText, remoteUpdateBlockText } from '@ramu/shared/updateView'
 import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -90,7 +91,15 @@ export function HostUpdates({
     nextVersion ?? summary.waiting.find((entry) => entry.provider === 'ramu')?.version ?? null,
   )
   const blocked = block ? say(block.text, block.values) : refused
-  const report = (result: HostUpdateResult) => {
+  // The first answer only says that the install started; the host is watched until it runs the release or says why not.
+  const report = async (result: HostUpdateResult) => {
+    if (result.follow) {
+      const { version } = result
+      const end = await followHostUpdate({ status: () => store.invoke(hostId, 'updates.status'), version })
+      const said = followedUpdateText(end, name, version)
+      Alert.alert(name, say(said.text, said.values))
+      return
+    }
     if (result.outcome === 'unavailable') setRefused(result.message)
     Alert.alert(name, result.message, [
       ...(result.notesUrl ? [{ text: say('Open release'), onPress: () => void openLink(result.notesUrl!) }] : []),
@@ -131,7 +140,8 @@ export function HostUpdates({
             setBusy('ramu')
             store
               .invoke(hostId, 'updates.apply', outdated)
-              .then(report, (error) => Alert.alert(name, error instanceof Error ? error.message : String(error)))
+              .then(report)
+              .catch((error) => Alert.alert(name, error instanceof Error ? error.message : String(error)))
               .finally(() => {
                 setBusy(null)
                 load()

@@ -107,7 +107,11 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   },
   'updates.status': {
     args: z.tuple([]),
-    run: () => ({ ...updates.status(), remoteUpdate: hostUpdates.remoteUpdate() }),
+    run: () => ({
+      ...updates.status(),
+      remoteUpdate: hostUpdates.remoteUpdate(),
+      lastInstall: hostUpdates.lastInstall(),
+    }),
   },
   'updates.check': { args: z.tuple([]), run: () => updates.check() },
   'updates.v1Copy': { args: z.tuple([]), run: () => hasV1Copy(host.userData) },

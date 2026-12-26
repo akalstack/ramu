@@ -11972,6 +11972,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Aplikasi Ramu di {0} tidak bisa memasang pembaruan sendiri. Pasang rilisnya dari GitHub di sana.',
   '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.':
     '{0} menjalankan Ramu dari npm. Jalankan npm install --global {1} di sana lalu mulai ulang.',
+  '{0} runs Ramu {1} now.': '{0} kini menjalankan Ramu {1}.',
+  '{0} has not come back since the update started. Check Ramu there.':
+    '{0} belum kembali sejak pembaruan dimulai. Periksa Ramu di sana.',
   'Ramu on {0} cannot install updates while its desktop app is closed. Open Ramu there, then try again.':
     'Ramu di {0} tidak bisa memasang pembaruan selama aplikasi desktopnya tertutup. Buka Ramu di sana, lalu coba lagi.',
   '{0} has Ramu {1}.': '{0} memakai Ramu {1}.',
