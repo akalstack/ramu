@@ -73,7 +73,7 @@ import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
-import { openStep, rowsShowRun, type HeldTurn } from '../../../runtime/turns'
+import { endingError, openStep, rowsShowRun, type HeldTurn } from '../../../runtime/turns'
 import { closeRows, stepRows } from '../../../runtime/eventRows'
 import { threadRows } from '../../../runtime/threadRows'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
@@ -1220,6 +1220,7 @@ function ChatView({
   )
     ? undefined
     : sendAllIds(chat?.queue ?? [])[0]
+  const retryAt = useMemo(() => endingError(chat?.items ?? []), [chat?.items])
   /**
    * What each row reads from the screen rather than from its own data. The list redraws a row only when its data or
    * this changes, so without it a tool group stayed live (shimmering) after newer rows arrived below it, and a reply kept
@@ -1233,8 +1234,10 @@ function ChatView({
         found ? `${found.id}:${found.at}:${findTarget?.tick ?? ''}` : '',
         [...itemMeta].map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}`).join(','),
         sendAllOn ?? '',
+        // Try again belongs to the newest error alone, so an older one is drawn again without it.
+        retryAt ? `${retryAt}:${chat?.status}:${chat?.executionState ?? ''}` : '',
       ].join('|'),
-    [itemMeta, found, findTarget, rowsRunning, rows, sendAllOn],
+    [itemMeta, found, findTarget, rowsRunning, rows, sendAllOn, retryAt, chat?.status, chat?.executionState],
   )
   // New rows fade in on their own (`fresh` below). A screen-wide layout animation is not used here: it left the list's
   // row positions behind their measured sizes, drawing a tall message over the reply under it.

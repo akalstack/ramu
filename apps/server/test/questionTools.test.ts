@@ -1,3 +1,4 @@
+import { homedir, tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -39,7 +40,7 @@ beforeEach(async () => {
       replyQuestion: () => {},
     }),
   )
-  sessionId = agents.start('t', { cwd: '/workspace', additionalDirs: [], covers: ['/workspace'] }, 'Do the work', {
+  sessionId = agents.start('t', { cwd: tmpdir(), additionalDirs: [], covers: ['/workspace'] }, 'Do the work', {
     ...DEFAULT_AGENT_SETTINGS,
     provider: 'codex',
     access: 'full',
@@ -218,10 +219,10 @@ const startPinned = async (asyncQuestions: boolean, cwd: string) => {
 }
 
 it('keeps the question tools a chat launched with when the async setting changes later', async () => {
-  const asyncChat = await startPinned(true, '/workspace-a')
+  const asyncChat = await startPinned(true, tmpdir())
   agents.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, asyncQuestions: false })
   expect(await toolNames(asyncChat)).toEqual(['request_action', 'ask_user', 'question_status', 'close_question'])
-  const blockingChat = await startPinned(false, '/workspace-b')
+  const blockingChat = await startPinned(false, homedir())
   agents.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, asyncQuestions: true })
   expect(await toolNames(blockingChat)).toEqual(['request_action', 'ask_user'])
   await agents.stopAndWait(asyncChat)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { blockIndex, movedOn, toBlocks } from '../src/views/agent/lib/blocks'
 import { questionStatesOf } from '../src/views/agent/lib/derive'
 import { questionState } from '@ramu/shared/chat/questions'
+import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import type { AgentEvent } from '@ramu/shared/types'
 
 describe('transcript blocks', () => {
@@ -55,6 +56,27 @@ describe('transcript blocks', () => {
     const errors = blocks.filter((block) => block.kind === 'event' && block.event.kind === 'error')
     expect(errors).toHaveLength(1)
     expect(errors[0]).toMatchObject({ repeats: 3 })
+  })
+
+  it('keeps a Try again that failed the same way as one card with its count', () => {
+    const failed = (at: number): AgentEvent[] => [
+      { kind: 'result', isError: true, text: 'Location not found', costUsd: null, at } as AgentEvent,
+      { kind: 'state', state: 'failed', at } as AgentEvent,
+    ]
+    const retry = (at: number) => ({ kind: 'user', text: RESUME_PROMPT, at }) as AgentEvent
+    const blocks = toBlocks([
+      { kind: 'user', text: 'go', at: 1 } as AgentEvent,
+      ...failed(2),
+      retry(3),
+      ...failed(4),
+      retry(5),
+      ...failed(6),
+    ])
+    expect(blocks.map((block) => (block.kind === 'event' ? [block.event.kind, block.repeats ?? 1] : []))).toEqual([
+      ['user', 1],
+      ['result', 3],
+    ])
+    expect(movedOn(1, blocks)).toBe(false)
   })
 
   it('gives bookkeeping events no row, so repeated limit retries leave no blank space', () => {

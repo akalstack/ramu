@@ -1,7 +1,7 @@
 // Opt-in: RAMU_REAL_OPENCODE=1 pnpm vitest run test/opencode.live.test.ts
 // Runs one chat on the installed OpenCode 2 with a stand-in for Ramu's tool server.
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -59,6 +59,37 @@ describe.runIf(process.env.RAMU_REAL_OPENCODE === '1')('OpenCode 2 runner with t
       await runner.stop()
       http.close()
       rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+
+  it('goes on in the same session after its folder is renamed', { timeout: 120_000 }, async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-opencode-')))
+    const [old, now] = [join(root, 'New chat'), join(root, 'Named chat')]
+    mkdirSync(old)
+    const turn = async (cwd: string, prompt: string, resume: string | null) => {
+      const events: AgentEvent[] = []
+      const runner = createOpenCodeRunner(
+        { cwd, additionalDirs: [], covers: [cwd] } as never,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', model: '', access: 'full' },
+        (event) => events.push(event),
+      )
+      try {
+        await runner.start(prompt, resume)
+        while (!events.some((e) => e.kind === 'result')) await new Promise((r) => setTimeout(r, 200))
+        return events
+      } finally {
+        await runner.stop()
+      }
+    }
+    try {
+      const first = await turn(old, 'Remember the word heron. Reply with just: ok', null)
+      const session = first.flatMap((e) => (e.kind === 'init' ? [e.providerSessionId] : []))[0]!
+      renameSync(old, now)
+      const second = await turn(now, 'Which word did I ask you to remember? Reply with just that word.', session)
+      expect(second.find((e) => e.kind === 'result')).toMatchObject({ isError: false })
+      expect(second.flatMap((e) => (e.kind === 'text' ? [e.text] : [])).join('')).toMatch(/heron/i)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

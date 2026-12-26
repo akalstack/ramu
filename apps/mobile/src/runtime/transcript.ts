@@ -28,7 +28,14 @@ import { DONE_REASON_LINES } from '@ramu/shared/threadCleanup'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
 import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
-import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
+import {
+  failedResult,
+  failureEchoes,
+  fruitlessRetries,
+  goalCarriedOn,
+  reportedStop,
+  resumedTurns,
+} from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { CHOICE_REASONS, chosenByPerson, foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
@@ -150,6 +157,9 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const cards = latestSurfaces(events)
   const lastHeld = events.findLastIndex((e) => e.kind === 'settings-waiting')
   const echoes = failureEchoes(events)
+  const retries = fruitlessRetries(events)
+  // Where a turn ended before Try again failed the same way: the two failures read as one.
+  const retriedEnds = new Set<string>()
   const threadQuestions = foldThreadQuestions(events)
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
@@ -216,6 +226,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     if (e.agentId && e.kind !== 'agent') return
     // Ramu's own `/compact`: the divider it leads to says the compaction was automatic.
     if (e.kind === 'user' && automaticCompactionOrigin(e.from)) return
+    if (retries.has(e)) {
+      for (let at = items.length - 1; items[at]?.kind === 'end'; at--) retriedEnds.add(items[at]!.id)
+      return
+    }
     const id = eventId(index)
     const before = items.length
     if (
@@ -745,7 +759,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     settled,
     repeatKey,
     (item, repeats) => ({ ...item, repeats }) as TranscriptItem,
-    (item) => item.kind === 'end' && !item.ended,
+    (item) => item.kind === 'end' && (!item.ended || retriedEnds.has(item.id)),
   )
 }
 

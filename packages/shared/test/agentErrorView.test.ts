@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { agentErrorView } from '../src/chat/agentErrorView'
-import { failedResult, failureEchoes } from '../src/chat/turnResult'
+import { failedResult, failureEchoes, fruitlessRetries } from '../src/chat/turnResult'
+import { RESUME_PROMPT } from '../src/chat/visibleMessage'
+import type { AgentEvent } from '../src/types'
 
 it('offers the step that fixes a known error', () => {
   expect(agentErrorView("The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account.")).toEqual({
@@ -77,4 +79,35 @@ it('finds a reply that only repeats why its turn failed, and no other', () => {
   expect(failedResult(fail)).toBe(true)
   expect(failedResult({ ...fail, isError: false })).toBe(false)
   expect(failedResult({ ...fail, text: 'interrupted' })).toBe(false)
+})
+
+it('sends a thread whose folder is gone on to a new thread, not to a retry that cannot work', () => {
+  expect(agentErrorView('The folder this thread works in is gone: /work/shop. Put it back where it was.')).toEqual({
+    title: 'The folder is gone',
+    action: 'continue',
+  })
+})
+
+it('finds each Try again that only failed the same way again', () => {
+  const failed = (text: string): AgentEvent[] => [
+    { kind: 'result', isError: true, text, costUsd: null } as AgentEvent,
+    { kind: 'state', state: 'failed' } as AgentEvent,
+  ]
+  const retry = (): AgentEvent => ({ kind: 'user', text: RESUME_PROMPT }) as AgentEvent
+  const [same, other, worked, after] = [retry(), retry(), retry(), retry()]
+  const events = [
+    { kind: 'user', text: 'go' } as AgentEvent,
+    ...failed('Location not found'),
+    same,
+    ...failed('Location not found'),
+    other,
+    ...failed('Another reason'),
+    worked,
+    { kind: 'text', text: 'Back at it' } as AgentEvent,
+    ...failed('Another reason'),
+    { kind: 'user', text: 'my own words' } as AgentEvent,
+    ...failed('Another reason'),
+    after,
+  ]
+  expect([...fruitlessRetries(events)]).toEqual([same])
 })

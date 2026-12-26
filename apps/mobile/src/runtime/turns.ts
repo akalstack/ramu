@@ -35,10 +35,13 @@ export const english: Say = (text: string, values: TranslationValues = {}) =>
   )
 import type { TranscriptItem } from './types'
 
-/** The thread stopped on this error: only end markers and notes came after it, so continuing from it makes sense. */
-export function endedOnError(items: TranscriptItem[], id: string): boolean {
-  const index = items.findIndex((item) => item.id === id)
-  return index >= 0 && items.slice(index + 1).every((item) => item.kind === 'end' || item.kind === 'note')
+/**
+ * The error a conversation ended on, by its row's id: nothing but turn ends and notes came after it. Only that one
+ * offers Try again.
+ */
+export function endingError(items: readonly TranscriptItem[]): string | undefined {
+  const last = items.findLast((item) => item.kind !== 'end' && item.kind !== 'note')
+  return last?.kind === 'error' ? last.id : undefined
 }
 
 /**
