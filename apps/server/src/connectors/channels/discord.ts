@@ -2,6 +2,7 @@ import { chatMessage, chatMessages } from './format'
 import { MediaError, mediaName, readBody, type IncomingMedia } from './media'
 import {
   isSilent,
+  TokenRefused,
   type ChannelImage,
   type ChannelMark,
   type ChannelTransport,
@@ -140,7 +141,7 @@ export class DiscordTransport implements ChannelTransport {
     const answer = (await response.json().catch(() => ({}))) as T & { message?: string; retry_after?: number }
     if (response.ok) return answer
     if (response.status === 401)
-      throw new Error('Discord refused the bot token. Reset it in the Developer Portal and link the bot again.')
+      throw new TokenRefused('Discord refused the bot token. Reset it in the Developer Portal and paste the new one.')
     if (response.status === 429)
       throw new Error(`Discord asked Ramu to wait ${Math.ceil(Math.min(60, answer.retry_after ?? 5))} seconds.`)
     throw new Error(
@@ -214,7 +215,9 @@ export class DiscordTransport implements ChannelTransport {
       socket.addEventListener('close', (event) => {
         const code = (event as CloseEvent).code
         if (code === 4004)
-          finish(new Error('Discord refused the bot token. Reset it in the Developer Portal and link the bot again.'))
+          finish(
+            new TokenRefused('Discord refused the bot token. Reset it in the Developer Portal and paste the new one.'),
+          )
         else if (code === 4014)
           finish(
             new Error(

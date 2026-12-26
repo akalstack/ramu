@@ -3,7 +3,7 @@ import { LIST_FILTER_INPUT, SearchField } from '@/components/search-field'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ArrowLeft } from '@/icons'
 import { fuzzy } from '@ramu/shared/fuzzy'
-import type { ChangeReview, GitStatus, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
+import type { ChangeReview, GitStatus, PullRequestFile, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { CHANGED_LIST, ChangedFilesList } from '../changes/ChangedFilesList'
 import type { ChangeRow } from '../changes/changeRows'
 import type { ChangesChoice } from '../changes/changesChoice'
@@ -15,6 +15,7 @@ import {
   type ChangesTarget,
   type PanelCheckout,
 } from '../changes/useCheckoutChanges'
+import { patchTotals, useCompareBase, useGitPatch } from '../changes/useComparison'
 import { notifyError } from '../chat/Notifications'
 import { LineStats } from '../git/LineStats'
 import { useGitChanges } from '../git/useGitChangeCount'
@@ -73,24 +74,30 @@ export function FileColumn({
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden"
       aria-label={t('Files')}
     >
-      <header className="flex h-10 flex-none items-center gap-1 px-2">
-        {picker.showPicker && picker.options.length > 1 && <ChatProjectPicker picker={picker} />}
-        {searching ? (
-          <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
-            <ArrowLeft data-icon="inline-start" />
-            {t('Files')}
-          </Button>
-        ) : (
-          <SearchField
-            size="sm"
-            className="file-filter flex-1"
-            value={query}
-            onChange={(text) => setFilter({ key, text })}
-            label={t('Filter files')}
-            placeholder={t('Filter files…')}
-            inputClassName={LIST_FILTER_INPUT}
-          />
+      <header className="flex flex-none flex-col px-2">
+        {picker.showPicker && picker.options.length > 1 && (
+          <div className="flex h-10 items-center">
+            <ChatProjectPicker picker={picker} />
+          </div>
         )}
+        <div className="flex h-10 items-center gap-1">
+          {searching ? (
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
+              <ArrowLeft data-icon="inline-start" />
+              {t('Files')}
+            </Button>
+          ) : (
+            <SearchField
+              size="sm"
+              className="file-filter flex-1"
+              value={query}
+              onChange={(text) => setFilter({ key, text })}
+              label={t('Filter files')}
+              placeholder={t('Filter files…')}
+              inputClassName={LIST_FILTER_INPUT}
+            />
+          )}
+        </div>
       </header>
       <CachedTool active={!searching}>
         <BorrowedCheckout owner={checkoutId} pane={taskId}>
@@ -337,6 +344,43 @@ export function ReviewFiles({
   )
 }
 
+/** The files of a branch comparison or a commit, with their line counts; picking one brings its change into view. */
+function ComparedFiles({
+  repoId,
+  files,
+  active,
+  onPick,
+}: {
+  repoId: string
+  files: PullRequestFile[]
+  active?: string
+  onPick: (path: string) => void
+}) {
+  const shared = sharedNames(files.map((file) => file.path))
+  return (
+    <OverlayScrollArea className={`min-h-0 ${COLUMN_SCROLL}`} contentClassName={CHANGED_LIST}>
+      <ul className="m-0 list-none p-0">
+        {files.map((file) => (
+          <li key={file.path}>
+            <TreeFileButton
+              repoId={repoId}
+              path={file.path}
+              showDir={shared.has(file.path.slice(file.path.lastIndexOf('/') + 1))}
+              active={active === file.path}
+              onClick={() => onPick(file.path)}
+              meta={
+                <LineStats
+                  files={[{ binary: file.patch === null, addedLines: file.additions, removedLines: file.deletions }]}
+                />
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </OverlayScrollArea>
+  )
+}
+
 /** The changed lines, at the end of the Changed files heading. */
 function LineTotals({ added, removed }: { added: number; removed: number }) {
   if (!added && !removed) return null
@@ -381,6 +425,13 @@ function CheckoutTree({
     onPicked()
   }
   const turn = scope === 'turn' && review ? review : null
+  // A branch comparison or a commit lists its own files: the ones the diff beside this list is of.
+  const commit = scope === 'commits' ? choice.commit : null
+  const comparing = scope === 'branch'
+  const { base, loading } = useCompareBase({ taskId, binding, status, picked: choice.base, enabled: comparing })
+  const { patch } = useGitPatch(taskId, binding, commit ? { oid: commit.oid } : comparing && base ? { base } : null)
+  const compared = comparing || commit ? (patch?.files ?? null) : null
+  const comparedTotals = compared && patchTotals(compared)
   // A diff an older version left open as its own tab still shows which file it is of.
   const diffTab =
     shown?.kind === 'diff' && !shown.oid && shown.repoId === binding?.repoId
@@ -393,13 +444,30 @@ function CheckoutTree({
       viewTaskId={viewTaskId}
       terminalTitle={terminalTitle}
       hasRepo={bindings.length > 0 || !!turn}
-      unchanged={turn ? !turn.files.length : status ? !status.entries.length : undefined}
+      unchanged={
+        turn
+          ? !turn.files.length
+          : comparing || commit
+            ? // With no base to compare with there is nothing to list; until the files are read that is not known.
+              compared
+              ? !compared.length
+              : comparing && !!status && !loading && !base
+                ? true
+                : undefined
+            : status
+              ? !status.entries.length
+              : undefined
+      }
       changedMeta={
         <>
           <span className="font-normal text-caption tabular-nums">
-            {formatCount(turn ? turn.files.length : lines.count)}
+            {formatCount(turn ? turn.files.length : comparing || commit ? (compared?.length ?? 0) : lines.count)}
           </span>
-          {turn && <span className="truncate font-normal text-caption">{t('Last turn')}</span>}
+          {(turn || comparing || commit) && (
+            <span className="truncate font-normal text-caption">
+              {turn ? t('Last turn') : commit ? commit.oid.slice(0, 7) : t('Branch')}
+            </span>
+          )}
         </>
       }
       changedTotal={
@@ -410,7 +478,9 @@ function CheckoutTree({
           />
         ) : (
           // With several repositories the picker takes this room; the Changes toolbar has the lines.
-          bindings.length < 2 && <LineTotals added={lines.added} removed={lines.removed} />
+          bindings.length < 2 && (
+            <LineTotals {...(comparing || commit ? (comparedTotals ?? { added: 0, removed: 0 }) : lines)} />
+          )
         )
       }
       changedActions={
@@ -432,6 +502,17 @@ function CheckoutTree({
               })
             }
           />
+        ) : binding && (comparing || commit) ? (
+          compared && (
+            <ComparedFiles
+              repoId={binding.repoId}
+              files={compared}
+              active={inChanges ? choice.comparedFile?.path : undefined}
+              onPick={(path) =>
+                show({ scope, commit: choice.commit, comparedFile: { path, request: crypto.randomUUID() } })
+              }
+            />
+          )
         ) : binding && status ? (
           <UncommittedFiles
             key={binding.repoId}

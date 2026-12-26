@@ -14,23 +14,24 @@ export function threadRowFact<PullRequest extends { number: number }>(thread: {
   branch?: string | null
   /** The thread's title, to tell the branch Ramu named after it. */
   title?: string
+  branchFromTitle?: boolean
 }): ThreadRowFact<PullRequest> {
   if (thread.pullRequest) return { kind: 'pull-request', pullRequest: thread.pullRequest }
   const branch = thread.branch?.trim()
-  return branch && !derivedBranch(branch, thread.title) ? { kind: 'branch', branch } : null
+  return branch && !derivedBranch(branch, thread.title, thread.branchFromTitle) ? { kind: 'branch', branch } : null
 }
 
-/** Ramu's own branch: its default prefix and a slug, with the `-2` a second checkout of the same name gets. */
-const RAMU_BRANCH = /^ramu\/[a-z0-9]+(?:-[a-z0-9]+)*$/
+/** The shape of Ramu's names on hosts from before they said which branches they named. */
+const OLDER_HOST_BRANCH = /^ramu\/[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /**
- * Whether `branch` is the name Ramu made for a thread from its title (`ramu/<slug>`, or the slug under a prefix of the
- * person's own), rather than one the person picked or an existing branch the thread works on. Its title may have
- * changed since, so any branch of Ramu's default shape counts.
+ * Whether `branch` is the name Ramu made for a thread from its title, rather than one the person picked or an existing
+ * branch the thread works on. The host recorded it (`fromTitle`), which holds after the title changed; without that
+ * record, a name that still matches the title counts.
  */
-export function derivedBranch(branch: string, title?: string): boolean {
+export function derivedBranch(branch: string, title?: string, fromTitle?: boolean): boolean {
   const name = branch.trim()
-  if (RAMU_BRANCH.test(name)) return true
+  if (fromTitle || (fromTitle === undefined && OLDER_HOST_BRANCH.test(name))) return true
   if (!title?.trim()) return false
   const slug = branchForTitle(title, '')
   const tail = name.slice(name.lastIndexOf('/') + 1).replace(/-\d+$/, '')

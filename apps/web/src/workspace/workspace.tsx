@@ -114,12 +114,14 @@ import {
 import { markOpenedBeside, setBesideThread, useShownBeside, type ThreadPlace } from './besideThreads'
 import { bringOnScreen } from './hostOnScreen'
 import { chatWork } from '../work/chatWork'
+import { hotState } from '../lib/hotState'
 import { stableContext } from '../lib/stableContext'
 import { PaneLiveCtx } from '../lib/paneLive'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
 import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { onHostChanges } from './hostChanges'
+import { createPublishedStores } from './publishedStores'
 
 /** Reads one store runs at once per host; well under the calls one host connection allows in flight. */
 const HOST_READ_CONCURRENCY = 8
@@ -322,29 +324,15 @@ const runtimes = createRuntimeRegistry((host) =>
     host === ownHostId(),
   ),
 )
-const mountRequests = createMountRequests()
+const mountRequests = hotState('mountRequests', createMountRequests)
 
 // Every loaded store's API by host, for views that show a host other than the active one (the sidebar, selection).
-const published = new Map<string, WorkspaceApi>()
-const publishedListeners = new Set<() => void>()
-let publishedVersion = 0
-const publish = (host: string, api: WorkspaceApi | null) => {
-  if ((published.get(host) ?? null) === api) return
-  if (api) published.set(host, api)
-  else published.delete(host)
-  publishedVersion++
-  for (const listener of publishedListeners) listener()
-}
-export const subscribePublished = (listener: () => void) => {
-  publishedListeners.add(listener)
-  return () => {
-    publishedListeners.delete(listener)
-  }
-}
+const published = createPublishedStores<WorkspaceApi>('stores')
+export const subscribePublished = published.subscribe
 /** A host's loaded store, read at call time (for code that runs after a render, like applying a selection). */
-export const publishedStore = (host: string): WorkspaceApi | null => published.get(host) ?? null
+export const publishedStore = (host: string): WorkspaceApi | null => published.get(host)
 /** The threads of every host whose store has loaded, read at call time. */
-export const publishedTasks = () => [...published].map(([host, store]) => [host, store.tasks] as const)
+export const publishedTasks = () => published.entries().map(([host, store]) => [host, store.tasks] as const)
 /** Asks for `host`'s store to mount; it stays while that host is saved (and subscribed while it is connected). */
 export const requestHostStore = (host: string) => mountRequests.request(host)
 
@@ -354,7 +342,7 @@ export const requestHostStore = (host: string) => mountRequests.request(host)
  */
 export function useWorkspaceOf(host: string): WorkspaceApi | null {
   useEffect(() => mountRequests.request(host), [host])
-  return useSyncExternalStore(subscribePublished, () => published.get(host) ?? null)
+  return useSyncExternalStore(subscribePublished, () => published.get(host))
 }
 
 /**
@@ -367,7 +355,7 @@ export function useWorkspaceTask(host: string, taskId: string): Task | undefined
 
 /** What `select` reads of `host`'s store, drawn again only when that changes: return a primitive or a stored object. */
 export function useWorkspaceSelect<T>(host: string, select: (store: WorkspaceApi | null) => T): T {
-  return useSyncExternalStore(subscribePublished, () => select(published.get(host) ?? null))
+  return useSyncExternalStore(subscribePublished, () => select(published.get(host)))
 }
 
 /**
@@ -384,9 +372,9 @@ export function useWorkspacesOf(hosts: readonly string[]): (WorkspaceApi | null)
   useEffect(() => {
     for (const host of key.split('\n')) if (host) mountRequests.request(host)
   }, [key])
-  const version = useSyncExternalStore(subscribePublished, () => publishedVersion)
+  const version = useSyncExternalStore(subscribePublished, published.version)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` changes whenever a published store does.
-  return useMemo(() => (key ? key.split('\n') : []).map((host) => published.get(host) ?? null), [key, version])
+  return useMemo(() => (key ? key.split('\n') : []).map((host) => published.get(host)), [key, version])
 }
 
 /** What the shell needs from a host's store, so the one shell can follow whichever host is on screen. */
@@ -396,19 +384,7 @@ interface HostShell {
   runtime: HostRuntime
   loaded: boolean
 }
-const shells = new Map<string, HostShell>()
-const shellListeners = new Set<() => void>()
-const publishShell = (host: string, shell: HostShell | null) => {
-  if (shell) shells.set(host, shell)
-  else shells.delete(host)
-  for (const listener of shellListeners) listener()
-}
-const subscribeShells = (listener: () => void) => {
-  shellListeners.add(listener)
-  return () => {
-    shellListeners.delete(listener)
-  }
-}
+const shells = createPublishedStores<HostShell>('shells')
 
 /** The host of the nearest `HostScope`. Its store is read by host where it is needed, so rows are left alone by it. */
 const ScopeHostCtx = stableContext<string | null>('WorkspaceScopeHost', null)
@@ -441,7 +417,7 @@ export function HostStore({
   children: ReactNode
 }) {
   useEffect(() => mountRequests.request(host), [host])
-  const shell = useSyncExternalStore(subscribeShells, () => shells.get(host) ?? null)
+  const shell = useSyncExternalStore(shells.subscribe, () => shells.get(host))
   const routed = useMemo(() => {
     if (!shell || !navigate) return shell
     const toTask = (taskId: string, sessionId?: string) =>
@@ -497,7 +473,7 @@ export function PaneStore({
   const { id: screenHost } = useHost()
   const latest = useRef({ onScreen, onLeave })
   latest.current = { onScreen, onLeave }
-  const shell = useSyncExternalStore(subscribeShells, () => shells.get(host) ?? null)
+  const shell = useSyncExternalStore(shells.subscribe, () => shells.get(host))
   const api = shell?.api
   const away = host !== screenHost
   const scoped = useMemo<WorkspaceApi | undefined>(() => {
@@ -557,7 +533,7 @@ export function useRowSelect<T>(select: (store: WorkspaceApi | null) => T): T {
   const host = useContext(ScopeHostCtx)
   // Outside a host's scope the row reads the store on screen, and is drawn again as that changes.
   const active = host === null ? (use(Ctx) ?? use(ShellCtx)) : null
-  return useSyncExternalStore(subscribePublished, () => select(host === null ? active : (published.get(host) ?? null)))
+  return useSyncExternalStore(subscribePublished, () => select(host === null ? active : published.get(host)))
 }
 
 /** The store a row belongs to, read when called: for handlers, which act on the store as it is then. */
@@ -565,7 +541,7 @@ export function useRowStoreReader(): () => WorkspaceApi | null {
   const host = useContext(ScopeHostCtx)
   const active = useRef<WorkspaceApi | null>(null)
   active.current = host === null ? (use(Ctx) ?? use(ShellCtx)) : null
-  return useCallback(() => (host === null ? active.current : (published.get(host) ?? null)), [host])
+  return useCallback(() => (host === null ? active.current : published.get(host)), [host])
 }
 
 /**
@@ -616,7 +592,7 @@ export function WorkspaceProvider({
 
 /** Stays in one place in the tree across hosts: this is what keeps the shell mounted during a switch. */
 function ShownHost({ host, children }: { host: string; children: (loaded: boolean) => ReactNode }) {
-  const shell = useSyncExternalStore(subscribeShells, () => shells.get(host) ?? null)
+  const shell = useSyncExternalStore(shells.subscribe, () => shells.get(host))
   if (!shell) return null
   return (
     <HostProvider hostId={host}>
@@ -1826,13 +1802,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   )
 
   // Published for views of other hosts (`useWorkspaceOf`) once restored; the active store is also the context below.
-  useLayoutEffect(() => publish(hostId, loaded ? animatedApi : null), [hostId, animatedApi, loaded])
-  useLayoutEffect(() => () => publish(hostId, null), [hostId])
+  useLayoutEffect(() => published.publish(hostId, loaded ? animatedApi : null), [hostId, animatedApi, loaded])
+  useLayoutEffect(() => () => published.publish(hostId, null), [hostId])
   useLayoutEffect(
-    () => publishShell(hostId, { api: animatedApi, actions, runtime, loaded }),
+    () => shells.publish(hostId, { api: animatedApi, actions, runtime, loaded }),
     [hostId, animatedApi, actions, runtime, loaded],
   )
-  useLayoutEffect(() => () => publishShell(hostId, null), [hostId])
+  useLayoutEffect(() => () => shells.publish(hostId, null), [hostId])
 
   return null
 })

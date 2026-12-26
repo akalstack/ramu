@@ -116,7 +116,12 @@ export function useTurnPaging({
       ? quotedEvent(events, eventSequences, asked.quote, asked.beforeSeq)
       : sourceEvent(events, eventSequences, view)
     const index = source ? blockOf(blocks, eventSequences, source) : -1
-    const blockAt = (at: number) => scroller.current?.querySelector<HTMLElement>(`[data-block-index="${at}"]`) ?? null
+    // A note the work went on from is a row inside the group of calls, which has the index of its first step.
+    const seq = source && eventSequences.get(source)
+    const blockAt = (at: number) =>
+      scroller.current?.querySelector<HTMLElement>(`[data-event-seq="${seq}"]`) ??
+      scroller.current?.querySelector<HTMLElement>(`[data-block-index="${at}"]`) ??
+      null
     const go = (find: () => HTMLElement | null, needle: string, everywhere: boolean, missing?: () => void) => {
       handled.current = request
       cancel.current?.()

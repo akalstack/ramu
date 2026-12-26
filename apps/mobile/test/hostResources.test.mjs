@@ -158,12 +158,12 @@ test('one host: its name as other screens show it, the bars, a compact idle acti
   const { flat, texts } = draw({ computers: [host], chats, snapshots: { h1: snapshot } })
   assert.ok(texts.includes('Studio'))
   assert.ok(!texts.some((text) => text === 'STUDIO'))
-  assert.ok(texts.includes('Ramu total'))
-  assert.ok(texts.includes('Running in threads · 2'))
+  assert.ok(texts.includes('Threads'))
+  assert.ok(texts.includes('Other apps'))
   const titles = flat.filter((node) => node.type === 'Button').map((node) => node.props.title)
-  assert.ok(titles.includes('Stop 1 idle agents · 300 MB'))
+  assert.ok(titles.includes('Stop 1 idle · 300 MB'))
   assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Memory 8.0 GB of 16 GB')))
-  assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('CPU 38% of 8 cores')))
+  assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Processor 38%')))
   // No full-width buttons: each thread is one tappable row and one small Stop; Stop idle agents is a small link.
   assert.ok(flat.filter((node) => node.type === 'Button').every((node) => node.props.size === 'sm'))
   const stops = flat.filter((node) => node.type === 'IconButton').map((node) => node.props.label)
@@ -234,7 +234,7 @@ test('an opened thread lists what it runs, confirms before stopping a server or 
   })
   assert.ok(texts.includes('localhost:5173'))
   assert.ok(texts.includes('Gradle daemon'))
-  assert.ok(texts.some((text) => text.includes('1 server · 1 build daemons')))
+  assert.ok(texts.includes('Build daemons'))
   const stopButtons = flat.filter((node) => node.type === 'IconButton')
   const labels = stopButtons.map((node) => node.props.label)
   assert.ok(labels.includes('Stop vite'))
@@ -277,7 +277,9 @@ test('what waits shows why, in line, and Start now runs threads.startNow; nothin
       h1: waiting({ taskId: 't-wait', title: 'Write docs', position: 1, why: 'disk', disk: 'Drive', since }),
     },
     calls,
+    open: true,
   })
+  assert.ok(texts.includes('1 thread waits · disk almost full'))
   assert.ok(texts.includes('Write docs'))
   assert.ok(texts.includes('Waiting: Drive is almost full · 5m'))
   const startNow = flat.find(
@@ -288,10 +290,10 @@ test('what waits shows why, in line, and Start now runs threads.startNow; nothin
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(calls, [['h1', 'threads.startNow', 't-wait']])
   const calm = draw({ computers: [host], chats, snapshots: { h1: waiting() } })
-  assert.ok(!calm.texts.some((text) => /Waiting|limit|at once/.test(text)))
+  assert.ok(!calm.texts.some((text) => /waits|Waiting|limit|at once/.test(text)))
   // A host that still counts agents is read too.
   const older = { ...snapshot, room: { waiting: [{ taskId: 't-old', title: 'Old', position: 1, why: 'agents' }] } }
-  assert.ok(draw({ computers: [host], chats, snapshots: { h1: older } }).texts.includes('Waiting for room'))
+  assert.ok(draw({ computers: [host], chats, snapshots: { h1: older }, open: true }).texts.includes('Waiting for room'))
 })
 
 const other = { id: 'h2', name: 'Build box', status: 'online' }
@@ -391,7 +393,7 @@ test('a link’s host wins, an offline browsing host is passed over, and one lin
 test('a thread without a title is named by what it runs, and an empty host says so', () => {
   const empty = draw({ computers: [host], snapshots: { h1: { ...snapshot, threads: [] } } })
   assert.ok(empty.texts.includes('No thread is running anything'))
-  assert.ok(empty.texts.includes('Running in threads'))
+  assert.ok(empty.texts.includes('Threads'))
   const leftover = draw({ computers: [host], snapshots: { h1: { ...snapshot, threads: [snapshot.threads[1]] } } })
   assert.ok(leftover.texts.includes('vite'))
 })

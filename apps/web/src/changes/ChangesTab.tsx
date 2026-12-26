@@ -1,13 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useCallback, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
 import { ArrowLeft } from '@/icons'
 import { notifyError } from '../chat/Notifications'
-import { ipcQueryKeyOn } from '../dataQueries'
-import { queryInvokerFor } from '../git/hostQuery'
-import { useHost } from '../workspace/HostProvider'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
@@ -29,6 +25,7 @@ import { RepositoryPicker } from './RepositoryPicker'
 import { SIDE_BY_SIDE_ROOM } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
 import { useChangesGit } from './useChangesGit'
+import { useCompareBase, useGitPatch } from './useComparison'
 import {
   useCheckoutChanges,
   usePanelCheckout,
@@ -145,7 +142,6 @@ function RepositoryChanges({
   column: BesideColumn
 }) {
   const ws = useWorkspace()
-  const { id: host } = useHost()
   const { checkoutId: taskId, picked } = checkout
   const { choice, choose, bindings, review, pinned, scope: current, shownRow } = changes
   const reportError = useCallback(
@@ -153,7 +149,7 @@ function RepositoryChanges({
     [binding.repoName],
   )
   const data = useRepositoryData(taskId, binding, reportError)
-  const { status, loading, commits, branches, refresh } = data
+  const { status, loading, commits, refresh } = data
   const git = useChangesGit({ taskId, binding, data, reportError })
   const [settings] = useAgentSettings(taskId)
   const totals = useGitChanges(taskId, [binding], true)
@@ -161,9 +157,8 @@ function RepositoryChanges({
   const [splitFits, measureSplit] = useRoom(SIDE_BY_SIDE_ROOM)
   const { commit } = choice
   const [branchTotals, setBranchTotals] = useState<ScopeChoice['counts']>(null)
-  const [defaultBase, setDefaultBase] = useState<string | null>(null)
 
-  const { invoke, root: shortcutRoot } = git
+  const { root: shortcutRoot } = git
   const attach = useCallback(
     (element: HTMLDivElement | null) => {
       shortcutRoot.current = element
@@ -172,46 +167,24 @@ function RepositoryChanges({
     },
     [shortcutRoot, measure, measureSplit],
   )
-  useEffect(() => {
-    if (!status?.branch) return
-    let disposed = false
-    void invoke('git.commitBranchInfo', taskId, binding.repoId).then(
-      (info) => {
-        if (!disposed) setDefaultBase(info.defaultBranch !== info.branch ? info.defaultBranch : null)
-      },
-      () => {},
-    )
-    return () => {
-      disposed = true
-    }
-  }, [invoke, taskId, binding.repoId, status?.branch])
-
-  // On another branch, the default branch as the remote has it: that is what a pull request would be compared with.
-  const remote = status?.upstream?.split('/')[0]
-  const defaultRef =
-    defaultBase &&
-    (branches.find((branch) => branch.name === defaultBase)?.upstream ||
-      (remote ? `${remote}/${defaultBase}` : defaultBase))
-  const bases = [
-    ...new Set(
-      [defaultRef, status?.upstream, defaultBase, ...branches.map((branch) => branch.name)].filter(
-        (name): name is string => !!name && name !== status?.branch,
-      ),
-    ),
-  ]
-  const comparedWith = choice.base ?? bases[0] ?? null
+  const {
+    base: comparedWith,
+    bases,
+    loading: findingBase,
+  } = useCompareBase({ taskId, binding, status, picked: choice.base })
   // With nothing uncommitted, what the branch itself changed is the next thing to read, so it is offered when there is any.
   const clean = !!status && !status.entries.length && current === 'uncommitted'
-  const comparison = useQuery({
-    queryKey: [...ipcQueryKeyOn(host, 'git.compareUpstream', taskId, binding.repoId, comparedWith ?? ''), status?.oid],
-    queryFn: () => queryInvokerFor(host)('git.compareUpstream', taskId, binding.repoId, comparedWith!),
-    enabled: clean && !!comparedWith && !!status?.branch,
-    retry: false,
-  })
-  const differs = !!comparison.data?.trim()
+  const comparison = useGitPatch(
+    taskId,
+    binding,
+    clean && comparedWith && status.branch ? { base: comparedWith } : null,
+  )
+  const differs = !!comparison.patch?.files.length
   const scopes: ScopeChoice[] = [
     { id: 'uncommitted', label: t('Uncommitted'), counts: { added: totals.added, removed: totals.removed } },
-    ...(comparedWith && status?.branch ? [{ id: 'branch' as const, label: t('Branch'), counts: branchTotals }] : []),
+    ...(bases.length || current === 'branch'
+      ? [{ id: 'branch' as const, label: t('Branch'), counts: comparedWith ? branchTotals : null }]
+      : []),
     ...(review
       ? [
           {
@@ -243,7 +216,9 @@ function RepositoryChanges({
           }}
         />
       )
-    if (current === 'branch' && comparedWith)
+    if (current === 'branch') {
+      if (!status || findingBase) return <LoadingLine className="flex-1" />
+      if (!comparedWith) return <QuietNote>{t('Pick a branch above to compare with.')}</QuietNote>
       return (
         <GitDetailsView
           key={comparedWith}
@@ -252,14 +227,16 @@ function RepositoryChanges({
           base={comparedWith}
           embedded
           onTotals={setBranchTotals}
+          reveal={choice.comparedFile}
           view={{
             kind: 'git',
             id: 'changes-branch',
             repoId: binding.repoId,
-            title: `${status?.branch ?? ''} → ${comparedWith}`,
+            title: `${status.branch ?? ''} → ${comparedWith}`,
           }}
         />
       )
+    }
     if (current === 'commits')
       return commit ? (
         <>
@@ -274,6 +251,7 @@ function RepositoryChanges({
             taskId={taskId}
             binding={binding}
             embedded
+            reveal={choice.comparedFile}
             view={{ kind: 'git', id: 'changes-commit', repoId: binding.repoId, oid: commit.oid, title: commit.title }}
           />
         </>
@@ -282,7 +260,9 @@ function RepositoryChanges({
           commits={commits}
           branch={status?.branch ?? null}
           loading={loading}
-          onPick={(entry) => choose({ commit: { oid: entry.oid, title: `${entry.shortOid} · ${entry.subject}` } })}
+          onPick={(entry) =>
+            choose({ commit: { oid: entry.oid, title: `${entry.shortOid} · ${entry.subject}` }, comparedFile: null })
+          }
         />
       )
     if (!status) return <LoadingLine className="flex-1" />
@@ -335,11 +315,12 @@ function RepositoryChanges({
         scope={current}
         scopes={scopes}
         // Last turn is the thread's latest, also after an earlier run was opened.
-        onScope={(next) => choose({ scope: next, commit: null, review: null, reviewFile: null })}
+        onScope={(next) => choose({ scope: next, commit: null, comparedFile: null, review: null, reviewFile: null })}
         branch={status?.branch ?? null}
+        head={status?.oid ?? null}
         base={comparedWith}
         bases={bases}
-        onBase={(base) => choose({ base })}
+        onBase={(name) => choose({ base: { name, branch: status?.branch ?? null }, comparedFile: null })}
         more={git.more}
         git={git.git}
         onSearch={column.filter}

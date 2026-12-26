@@ -18,7 +18,8 @@ import {
   stopThreadResources,
   threadActivity,
   threadServerGroups,
-  NOTICEABLE_PAUSE_MS,
+  isSlowService,
+  waitingLine,
   type HostWaits,
   type ResourceItem,
   type ResourceSnapshot,
@@ -32,7 +33,7 @@ import { failed } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
-import { control, font, radius, space, useTheme } from '../theme'
+import { control, font, space, useTheme } from '../theme'
 import { DeviceIcon } from './DeviceIcon'
 import { Button, IconButton, T, tap } from './ui'
 import { Group } from './NeedsYouParts'
@@ -44,6 +45,7 @@ import { useKeptState } from '../runtime/keptState'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
+const MB = 1024 * 1024
 
 /** Figures for the host on screen, read only while the Resources page is open. */
 function useSnapshot(hostId: string, refreshKey = 0, onRefreshed?: () => void) {
@@ -94,221 +96,82 @@ function useSnapshot(hostId: string, refreshKey = 0, onRefreshed?: () => void) {
   }
 }
 
-const share = (part: number, whole: number) => `${whole > 0 ? Math.min(100, (part / whole) * 100) : 0}%` as const
-
-interface Part {
-  key: string
-  label: string
-  value: number
-  text: string
-  color: string
-}
-
-/** A reading of the host: what it is, the headline figure, a thin bar of coloured parts and one legend line. */
+/** A reading of the host: its name, how much is in use, and a bar. */
 function Meter({
   title,
-  headline,
-  detail,
+  figure,
   warning,
-  note,
-  total,
-  parts,
+  share,
 }: {
   title: string
-  headline: string
-  detail?: string
+  figure: string
   warning?: string
-  note?: string
-  total: number
-  parts: Part[]
+  /** 0 to 1. */
+  share: number
 }) {
   const { c } = useTheme()
   return (
-    <View style={{ gap: space.xs }}>
-      <View
-        accessible
-        accessibilityRole="text"
-        accessibilityLabel={[
-          [title, headline, detail].filter(Boolean).join(' '),
-          ...(warning ? [warning] : []),
-          ...parts.map((part) => `${part.label} ${part.text}`),
-        ].join(', ')}
-        style={{ gap: space.xs }}
-      >
-        {/* The figures keep their line; a long or translated title and warning wrap beside them instead. */}
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-          <T size={font.caption} weight="500" tone="text2" style={{ flexShrink: 1 }}>
-            {title}
+    <View
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={[`${title} ${figure}`, ...(warning ? [warning] : [])].join(', ')}
+      style={{ gap: space.xs }}
+    >
+      {/* The figure keeps its line; a long or translated title and warning wrap beside it instead. */}
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+        <T size={font.control} weight="500" style={{ flexShrink: 1 }}>
+          {title}
+        </T>
+        {warning ? (
+          <T size={font.caption} weight="600" tone="need" style={{ flexShrink: 1 }}>
+            {warning}
           </T>
-          {warning ? (
-            <T size={font.caption} weight="600" tone="need" style={{ flexShrink: 1 }}>
-              {warning}
-            </T>
-          ) : null}
-          <View style={{ flex: 1 }} />
-          <T size={font.control} weight="600" style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}>
-            {headline}
-          </T>
-          {detail ? (
-            <T size={font.caption} tone="text2" style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}>
-              {detail}
-            </T>
-          ) : null}
-        </View>
+        ) : null}
+        <View style={{ flex: 1 }} />
+        <T size={font.control} style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}>
+          {figure}
+        </T>
+      </View>
+      <View style={{ height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: c.fill }}>
         <View
           style={{
-            flexDirection: 'row',
-            gap: 2,
-            height: 6,
-            borderRadius: 3,
-            overflow: 'hidden',
-            backgroundColor: c.fill,
+            width: `${Math.max(0, Math.min(1, share)) * 100}%`,
+            height: '100%',
+            backgroundColor: warning ? c.need : c.accent,
           }}
-        >
-          {parts
-            .filter((part) => part.key !== 'free' && part.value > 0)
-            .map((part) => (
-              <View
-                key={part.key}
-                style={{ width: share(part.value, total), minWidth: 3, backgroundColor: part.color }}
-              />
-            ))}
-        </View>
+        />
       </View>
-      <View
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-        style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m, rowGap: 1 }}
-      >
-        {parts.map((part) => (
-          <View
-            key={part.key}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: part.value > 0 ? 1 : 0.5 }}
-          >
-            <View
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 4,
-                backgroundColor: part.key === 'free' ? 'transparent' : part.color,
-                borderWidth: part.key === 'free' ? 1 : 0,
-                borderColor: c.text3,
-              }}
-            />
-            <T size={font.caption} tone="text2">
-              {part.label}
-            </T>
-            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-              {part.text}
-            </T>
-          </View>
-        ))}
-      </View>
-      {note ? (
-        <T size={font.caption} tone="text2">
-          {note}
-        </T>
-      ) : null}
     </View>
   )
 }
 
-/** The host's memory and CPU: Ramu's threads in the accent, Ramu itself deeper violet, other apps neutral. */
+/** Whether the host is short of memory or processor, and a line when its service itself answers late. */
 function HostMeters({ data }: { data: ResourceSnapshot }) {
-  const { c } = useTheme()
   const say = useSay()
   const cores = Math.max(1, data.cores ?? 1)
   const totals = ramuTotalUsage(data)
   const cpu = cpuBreakdown(totals.threadCpu, totals.ramuCpu, data.hostCpu, cores)
   const memory = data.memory
-  const split = memory ? memoryBreakdown(memory, totals.rawThreadBytes, totals.rawRamuBytes) : null
-  const low = memory ? isLowMemory(memory) : false
+  const used = memory ? memory.totalBytes - memory.availableBytes : 0
   return (
     <View style={{ gap: space.m }}>
-      {memory && split ? (
+      {memory ? (
         <Meter
           title={say('Memory')}
-          headline={memorySize(memory.totalBytes - memory.availableBytes)}
-          detail={say('of {0}', { 0: memorySize(memory.totalBytes) })}
-          warning={low ? say('Low memory') : undefined}
-          total={memory.totalBytes}
-          parts={[
-            {
-              key: 'threads',
-              label: say('Threads'),
-              value: split.threads,
-              text: memorySize(split.threads),
-              color: c.accent,
-            },
-            { key: 'ramu', label: say('Ramu'), value: split.ramu, text: memorySize(split.ramu), color: c.primary },
-            {
-              key: 'other',
-              label: say('Other apps'),
-              value: split.other,
-              text: memorySize(split.other),
-              color: low ? c.need : c.text3,
-            },
-            { key: 'free', label: say('Available'), value: split.free, text: memorySize(split.free), color: c.fill },
-          ]}
+          figure={say('{0} of {1}', { 0: memorySize(used), 1: memorySize(memory.totalBytes) })}
+          warning={isLowMemory(memory) ? say('Low memory') : undefined}
+          share={used / memory.totalBytes}
         />
       ) : null}
-      <Meter
-        title={say('CPU')}
-        headline={cpuPercent(cpu.used, cores)}
-        detail={cores === 1 ? say('of 1 core') : say('of {0} cores', { 0: cores })}
-        total={cpu.capacity}
-        parts={[
-          {
-            key: 'threads',
-            label: say('Threads'),
-            value: cpu.threads,
-            text: cpuPercent(cpu.threads, cores),
-            color: c.accent,
-          },
-          { key: 'ramu', label: say('Ramu'), value: cpu.ramu, text: cpuPercent(cpu.ramu, cores), color: c.primary },
-          {
-            key: 'other',
-            label: say('Other apps'),
-            value: cpu.other,
-            text: cpuPercent(cpu.other, cores),
-            color: c.text3,
-          },
-          { key: 'free', label: say('Idle'), value: cpu.idle, text: cpuPercent(cpu.idle, cores), color: c.fill },
-        ]}
-      />
-      {data.responsiveness ? <ServiceLine value={data.responsiveness} /> : null}
-    </View>
-  )
-}
-
-/** How promptly the host's service has answered over the last minute; a pause there keeps every device waiting. */
-function ServiceLine({ value }: { value: NonNullable<ResourceSnapshot['responsiveness']> }) {
-  const say = useSay()
-  const figures = say('p99 {0} ms · busiest pause {1} ms', { 0: Math.round(value.p99Ms), 1: Math.round(value.maxMs) })
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${say('Service responsiveness')}, ${figures}`}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
-    >
-      {/* Both size from their words, so neither collapses to a column of letters at large text. */}
-      <T size={font.caption} weight="600" tone="text2" style={{ flexGrow: 1, flexShrink: 1 }}>
-        {say('Service responsiveness')}
-      </T>
-      <T
-        size={font.caption}
-        tone={value.maxMs >= NOTICEABLE_PAUSE_MS ? 'need' : 'text2'}
-        style={{ flexShrink: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }}
-      >
-        {figures}
-      </T>
+      <Meter title={say('Processor')} figure={cpuPercent(cpu.used, cores)} share={cpu.used / cpu.capacity} />
+      {isSlowService(data.responsiveness) ? <T tone="need">{say('Ramu is slow to respond')}</T> : null}
     </View>
   )
 }
 
 /**
- * What waits because the host is short of something, first in line first, each with why and Start now, and the threads
- * whose commands stand still. Nothing while nothing waits.
+ * One line saying that work waits and why, or that commands stand still; it opens to each of them with Start now.
+ * Nothing while nothing waits.
  */
 function WaitingWork({
   hostId,
@@ -321,25 +184,37 @@ function WaitingWork({
   canAct: boolean
   onStarted: () => void
 }) {
+  const { c } = useTheme()
   const say = useSay()
   const store = useStore()
   const [startingId, setStartingId] = useState<string | null>(null)
-  if (!waits?.waiting.length && !waits?.paused?.length) return null
+  const [open, setOpen] = useState(false)
+  const line = waits && waitingLine(waits)
+  if (!line) return null
   return (
     <View style={{ gap: space.s }}>
-      {waits.unheld?.length ? (
-        <T size={font.caption} tone="text2">
-          {say('{0} commands aren’t held: builds and tests they start run at once.', { 0: waits.unheld.join(', ') })}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => {
+          tap()
+          setOpen((value) => !value)
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44 }}
+      >
+        <StatusGlyph status="idle" size={10} label={null} />
+        <T size={font.control} style={{ flex: 1 }}>
+          {`${say(line.count.text, line.count.values)} · ${say(line.why)}`}
         </T>
-      ) : null}
-      {waits.paused?.length ? (
+        <ChevronRight size={12} color={c.text3} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
+      </Pressable>
+      {open && waits.paused?.length ? (
         <View style={{ gap: space.xs }}>
           {waits.paused.map((entry) => (
             <View
               key={entry.taskId}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
             >
-              <StatusGlyph status="idle" size={10} label={null} />
               <View style={{ flex: 1 }}>
                 <T size={font.control} numberOfLines={1}>
                   {entry.title}
@@ -369,9 +244,9 @@ function WaitingWork({
           ))}
         </View>
       ) : null}
-      {waits.waiting.length ? (
+      {open && waits.waiting.length ? (
         <View style={{ gap: space.xs }}>
-          {waits.waiting.slice(0, 5).map((entry) => {
+          {waits.waiting.map((entry) => {
             const chat = store.chats.find(
               (candidate) => candidate.computerId === hostId && candidate.taskId === entry.taskId,
             )
@@ -384,10 +259,6 @@ function WaitingWork({
                 key={entry.taskId}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
               >
-                <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                  {entry.position}.
-                </T>
-                <StatusGlyph status="idle" size={10} label={null} />
                 <View style={{ flex: 1 }}>
                   <T size={font.control} numberOfLines={1}>
                     {entry.title}
@@ -425,7 +296,6 @@ function WaitingWork({
 
 /** Memory over CPU, right-aligned on the bars' scale, as every row in the sheet shows them. */
 function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu: number; cores: number; busy?: boolean }) {
-  const say = useSay()
   return (
     <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
       {/* Even-width digits, so the column lines up down the list and holds still as the figures refresh. */}
@@ -433,7 +303,7 @@ function Figures({ bytes, cpu, cores, busy }: { bytes: number; cpu: number; core
         {memorySize(bytes)}
       </T>
       <T size={font.caption} tone={busy ? 'need' : 'text2'} style={{ fontVariant: ['tabular-nums'] }}>
-        {say('{0} CPU', { 0: cpuPercent(cpu, cores) })}
+        {cpuPercent(cpu, cores)}
       </T>
     </View>
   )
@@ -544,9 +414,7 @@ function ThreadRow({
     confirmStop(say('Stop build daemons?'), daemonNames.join(', '), () => void Promise.all(daemons.map(stopServer)))
   const facts = [
     say(ACTIVITY_TEXT[activity]),
-    ...(busy ? [say('Busy')] : []),
     ...(servers.length ? [servers.length === 1 ? say('1 server') : say('{0} servers', { 0: servers.length })] : []),
-    ...(daemons.length ? [say('{0} build daemons', { 0: daemons.length })] : []),
   ]
   return (
     <View style={{ borderTopWidth: divider ? 0.5 : 0, borderTopColor: c.line }}>
@@ -573,17 +441,16 @@ function ThreadRow({
             backgroundColor: pressed ? c.pressed : 'transparent',
           })}
         >
+          <StatusGlyph status={ACTIVITY_STATUS[activity]} size={10} label={null} />
           <View style={{ flex: 1, gap: 2 }}>
-            <T size={font.control} weight="500" numberOfLines={1}>
+            <T size={font.control} numberOfLines={2}>
               {title}
             </T>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <StatusGlyph status={ACTIVITY_STATUS[activity]} size={10} label={null} />
-              <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {facts.join(' · ')}
+            {activity === 'left-running' ? (
+              <T size={font.caption} tone="need">
+                {say('Left running')}
               </T>
-              <ChevronRight size={12} color={c.text3} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
-            </View>
+            ) : null}
           </View>
           <Figures bytes={thread.rssBytes} cpu={thread.cpu} cores={cores} busy={busy} />
         </Pressable>
@@ -761,9 +628,7 @@ function StopIdleAgents({
       kind="link"
       size="sm"
       title={
-        stopping
-          ? say('Stopping…')
-          : say('Stop {0} idle agents · {1}', { 0: idle.taskIds.length, 1: memorySize(idle.bytes) })
+        stopping ? say('Stopping…') : say('Stop {0} idle · {1}', { 0: idle.taskIds.length, 1: memorySize(idle.bytes) })
       }
       accessibilityHint={say('Each starts again with its thread’s next message. Servers and terminals keep running.')}
       busy={stopping}
@@ -783,8 +648,8 @@ function StopIdleAgents({
 }
 
 /**
- * The desktop's Resources panel on the phone, for the one host named: Ramu's total, the host's memory, CPU and room for
- * agents, then what each thread holds, heaviest first, and Ramu's own share last.
+ * The desktop's Resources page on the phone, for the one host named: whether it is short of memory, processor or disk,
+ * then what uses it, threads heaviest first and Ramu and other apps last.
  */
 export function HostResources({
   host: id,
@@ -818,6 +683,8 @@ export function HostResources({
   const alone = store.computers.filter((pc) => pc.status !== 'revoked').length < 2
   const cores = Math.max(1, data.cores ?? 1)
   const totals = ramuTotalUsage(data)
+  const cpu = cpuBreakdown(totals.threadCpu, totals.ramuCpu, data.hostCpu, cores)
+  const others = data.memory ? memoryBreakdown(data.memory, totals.rawThreadBytes, totals.rawRamuBytes).other : 0
   const onOpenThread = (chatId: string) => {
     onClose?.()
     openThread(chatId)
@@ -841,39 +708,6 @@ export function HostResources({
         </View>
       ) : null}
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-        <View
-          accessible
-          accessibilityRole="summary"
-          style={{
-            paddingHorizontal: space.m,
-            paddingVertical: space.s + 2,
-            borderRadius: radius.row,
-            backgroundColor: c.fill,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.m,
-          }}
-        >
-          <View style={{ flex: 1 }}>
-            <T size={font.control} weight="600">
-              {say('Ramu total')}
-            </T>
-            <T size={font.caption} tone="text2" numberOfLines={1}>
-              {say('Threads {0} · App & service {1}', {
-                0: memorySize(totals.threadBytes),
-                1: memorySize(totals.ramuBytes),
-              })}
-            </T>
-          </View>
-          <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
-            <T size={font.control} weight="600" style={{ fontVariant: ['tabular-nums'] }}>
-              {memorySize(totals.totalBytes)}
-            </T>
-            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-              {say('{0} CPU', { 0: cpuPercent(totals.totalCpu, cores) })}
-            </T>
-          </View>
-        </View>
         <HostMeters data={data} />
         <WaitingWork hostId={id} waits={hostWaits(data)} canAct={canAct} onStarted={refresh} />
         <HostStorage hostId={id} canAct={canAct} refreshKey={refreshKey} />
@@ -889,7 +723,7 @@ export function HostResources({
         }}
       >
         <T size={font.caption} weight="600" tone="text2" accessibilityRole="header" style={{ flex: 1 }}>
-          {data.threads.length ? `${say('Running in threads')} · ${data.threads.length}` : say('Running in threads')}
+          {say('Threads')}
         </T>
         <StopIdleAgents hostId={id} threads={data.threads} canAct={canAct} onStopped={refresh} />
       </View>
@@ -927,16 +761,31 @@ export function HostResources({
             borderTopColor: c.line,
           }}
         >
-          <View style={{ flex: 1 }}>
-            <T size={font.control} tone="text2">
-              {say('Ramu')}
-            </T>
-            <T size={font.caption} tone="text2" numberOfLines={1}>
-              {say('The service, the app and its browser')}
-            </T>
-          </View>
+          <T size={font.control} tone="text2" style={{ flex: 1 }}>
+            {say('Ramu')}
+          </T>
           <Figures bytes={totals.rawRamuBytes} cpu={totals.ramuCpu} cores={cores} />
         </View>
+        {others >= MB || cpu.other >= cores ? (
+          <View
+            accessible
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.m,
+              paddingVertical: space.s + 2,
+              paddingLeft: space.m,
+              paddingRight: space.xs * 2 + 36,
+              borderTopWidth: 0.5,
+              borderTopColor: c.line,
+            }}
+          >
+            <T size={font.control} tone="text2" style={{ flex: 1 }}>
+              {say('Other apps')}
+            </T>
+            <Figures bytes={others} cpu={cpu.other} cores={cores} />
+          </View>
+        ) : null}
       </Group>
     </View>
   )

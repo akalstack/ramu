@@ -13,6 +13,7 @@ import { isToolPicture } from '@ramu/shared/chat/toolPictures'
 import { agentContent, inlineMedia, resourceDownload } from '@ramu/shared/chat/agentContent'
 import { ChatImage, ChatMarkdownImage, useChatImage } from './ChatImage'
 import { FullText } from './FullText'
+import { ToolPrinted } from './ToolText'
 import type { monaco } from '../editor/monaco'
 import { useMonaco } from '../editor/loadMonaco'
 import { wheelLatch } from './wheelLatch'
@@ -230,9 +231,7 @@ export function AgentContentView({
   )
   const drawText = (text: string) =>
     plainText ? (
-      <pre className="agent-content-text m-0 font-mono whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-64 overflow-auto text-caption">
-        {text}
-      </pre>
+      <ToolPrinted text={text} className="agent-content-text" />
     ) : (
       // Tool output keeps its line breaks, which Markdown would otherwise join into one paragraph.
       <MarkdownText

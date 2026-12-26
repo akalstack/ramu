@@ -77,6 +77,11 @@ let approvals: boolean[], permissionDetails: string[]
 let cardsShow: boolean
 let cards: { resolve: (allow: boolean) => void; reject: (error: Error) => void }[]
 let delivered: { id: string; text: string }[]
+let problems: { id: string; message: string }[]
+/** The next message handed to an agent fails with this. */
+let refuseNext: string | null
+/** Whether agents take a message into the running turn. */
+let takesMessages: boolean
 /** What waits in each session's queue, where a test needs a message there. */
 let waiting: Map<string, { from: MessageOrigin }[]>
 let locationsAsked: { name: string; parent: string }[]
@@ -211,6 +216,9 @@ beforeEach(async () => {
   cardsShow = false
   cards = []
   delivered = []
+  problems = []
+  refuseNext = null
+  takesMessages = true
   permissionDetails = []
   locationsAsked = []
   createdIn = []
@@ -313,11 +321,16 @@ beforeEach(async () => {
         _fromUser?: boolean,
         from?: MessageOrigin,
       ) => {
+        const refusal = refuseNext
+        refuseNext = null
+        if (refusal) throw new Error(refusal)
         submitted.push({ id, text, mode, from, attachments })
         // As the dispatcher answers: an idle thread starts a turn, a running one takes a steer or queues it.
         return sessions.get(id)?.state !== 'running' ? 'started' : mode === 'steer' ? 'steered' : 'queued'
       },
     ),
+    takesMessages: () => takesMessages,
+    reportProblem: (id: string, message: string) => problems.push({ id, message }),
     // A finished report gathered for its starting thread reads here as the queued update it becomes.
     submitGathered: (id: string, text: string, from: MessageOrigin, brief: string) => {
       submitted.push({ id, text, mode: 'queue', from, brief })
@@ -830,6 +843,39 @@ describe('waiting for room', () => {
     expect(() => service.queueParked(third, 'Too late')).toThrow(/has started/)
     admission.stop()
     restarted.stop()
+  })
+
+  it('hands the messages that waited to the turn it starts with, and tells the sender of one it could not hand over', async () => {
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
+    service.admission = admission
+    await callerIn(api)
+    const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
+      .threadId as string
+    await tools('caller').call('thread_message', { threadId: id, text: 'Cover refunds.' })
+    await tools('caller').call('thread_message', { threadId: id, text: 'And discounts.' })
+    refuseNext = 'Provider switch in progress.'
+    admission.startNow(id)
+    await vi.waitFor(() => expect(submitted.filter((entry) => entry.id === 'started-1')).toHaveLength(1))
+    // Behind the first turn, a goal that runs for hours would never read it.
+    expect(submitted.at(-1)).toMatchObject({ text: expect.stringContaining('And discounts.'), mode: 'steer' })
+    expect(delivered).toEqual([
+      { id: 'caller', text: expect.stringMatching(/could not be delivered.*Cover refunds\./) },
+    ])
+    expect(problems).toEqual([{ id: 'started-1', message: expect.stringContaining('Cover refunds.') }])
+    admission.stop()
+  })
+
+  it('keeps the first turn of an agent that would have to stop for a waiting message', async () => {
+    const admission = new AdmissionQueue({ room: crowdedRoom() })
+    service.admission = admission
+    takesMessages = false
+    await callerIn(api)
+    const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
+      .threadId as string
+    service.queueParked(id, 'Cover refunds.')
+    admission.startNow(id)
+    await vi.waitFor(() => expect(submitted).toMatchObject([{ id: 'started-1', mode: 'queue' }]))
+    admission.stop()
   })
 
   it('keeps the files of waiting messages over a restart, drops removed ones and sends the rest when it starts', async () => {
@@ -1478,6 +1524,18 @@ describe('thread_start', () => {
     expect(await service.stopStarted([threadId], true)).toEqual({ stopped: 1 })
     expect(interrupted).toEqual(['started-1'])
     expect(ws.getTask(threadId).doneAt).toEqual(expect.any(Number))
+  })
+
+  it('takes the kind of branch or its whole name for a new worktree', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [
+        { prompt: 'Add login', title: 'Add login', checkout: 'worktree', branch: 'feat/' },
+        { prompt: 'Fix totals', title: 'Fix totals', checkout: 'worktree', branch: 'SHOP-12' },
+      ],
+    })
+    const branchOf = (index: number) => ws.listBindings(out.started[index].threadId as string)[0]!.taskBranch
+    expect([branchOf(0), branchOf(1)]).toEqual(['feat/add-login', 'SHOP-12'])
   })
 
   it('names a running thread with the same files to the caller, and sends neither thread a message', async () => {

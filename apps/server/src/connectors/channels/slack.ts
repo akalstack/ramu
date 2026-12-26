@@ -1,14 +1,15 @@
 import type { SocketFactory } from './discord'
 import { chatMessage, chatMessages } from './format'
 import { MediaError, mediaName, readBody, type IncomingMedia } from './media'
-import type {
-  ChannelImage,
-  ChannelMark,
-  ChannelTransport,
-  IncomingEvent,
-  IncomingMessage,
-  ListedChat,
-  OutgoingOptions,
+import {
+  TokenRefused,
+  type ChannelImage,
+  type ChannelMark,
+  type ChannelTransport,
+  type IncomingEvent,
+  type IncomingMessage,
+  type ListedChat,
+  type OutgoingOptions,
 } from './transport'
 
 const API = 'https://slack.com/api'
@@ -172,11 +173,10 @@ export class SlackTransport implements ChannelTransport {
     if (answer.ok) return answer
     const code = answer.error ?? `status ${response.status}`
     if (['invalid_auth', 'not_authed', 'account_inactive', 'token_revoked', 'token_expired'].includes(code))
-      throw new SlackError(
+      throw new TokenRefused(
         token === this.appToken
-          ? 'Slack refused the app-level token. Make a new one with connections:write under Basic Information and link the app again.'
-          : 'Slack refused the bot token. Reinstall the app to the workspace and link it again.',
-        code,
+          ? 'Slack refused the app-level token. Make a new one with connections:write under Basic Information and paste it.'
+          : 'Slack refused the bot token. Reinstall the app to the workspace and paste its new bot token.',
       )
     if (code === 'not_allowed_token_type')
       throw new SlackError(

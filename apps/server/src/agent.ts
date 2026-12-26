@@ -1380,6 +1380,16 @@ export class AgentService {
     return this.parts.starter.send(...args)
   }
 
+  /** Whether its agent takes a message into the running turn, rather than after stopping it. */
+  takesMessages(id: string): boolean {
+    return this.parts.dispatcher.canSteer(this.get(id))
+  }
+
+  /** Shows in a thread that something Ramu was to do for it went wrong. */
+  reportProblem(id: string, message: string): void {
+    this.record(id, { kind: 'error', message })
+  }
+
   queued(...args: Parameters<SessionStore['queued']>) {
     return this.parts.store.queued(...args)
   }

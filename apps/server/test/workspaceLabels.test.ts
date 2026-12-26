@@ -8,6 +8,7 @@ import { Workspace } from '../src/workspace/workspace'
 import { createDispatcher, type Services } from '../src/ipc'
 import { deviceMayInvoke } from '../src/remote/access'
 import type { DeviceInfo } from '../src/remote/devices'
+import type { WorktreeWorkspace } from '@ramu/shared/types'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -103,6 +104,17 @@ it('rejects stale changes, invalid names and missing workspaces while accepting 
     expect(() => dispatcher.invoke('workspaces.rename', [first.workspaceId, name, 'New name'])).toThrow()
   expect(() => dispatcher.invoke('workspaces.rename', ['missing', 'Name', 'Old'])).toThrow('Unknown isolated workspace')
   expect(workspace.getWorktreeWorkspace(first.workspaceId!).name).toBe('New name')
+})
+
+it('lists where each worktree is and what its checkout is on now', async () => {
+  const f = await fixture()
+  const list = () => f.dispatcher.invoke('workspaces.list', []) as Promise<WorktreeWorkspace[]>
+  const cwd = f.workspace.listBindings(f.first.id)[0]!.cwd
+  expect(await list()).toMatchObject([{ path: cwd, folder: 'first-thread', branch: 'ramu/first-thread' }])
+  execFileSync('git', ['switch', '-qc', 'cart-fix'], { cwd })
+  expect((await list())[0]).toMatchObject({ branch: 'cart-fix' })
+  execFileSync('git', ['switch', '-q', '--detach'], { cwd })
+  expect((await list())[0]).toMatchObject({ detached: true, branch: 'ramu/first-thread' })
 })
 
 it('keeps workspace label mutations outside viewer access', () => {

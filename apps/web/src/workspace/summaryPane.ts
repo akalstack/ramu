@@ -1,12 +1,13 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 
 /**
- * Where the thread summary is shown; one choice for the window, not saved. Where the chat has room for it beside the
- * conversation it is a card there (`card`), which stays until it is closed. In a narrower chat it is a popover from its
- * title bar button (`popover`), which goes with the next press elsewhere, so it never stays over the text. The card
- * waits meanwhile and is back once there is room.
+ * Whether the thread summary is open; one choice for the window, not saved. It is a card that lies over the top right of
+ * the conversation (`card`): in a wide chat in the empty margin beside the messages, in a narrow one over them, and
+ * nothing under it moves. It stays until the person closes it, whatever the workspace panel does. Only while the panel
+ * covers the whole conversation is there no place for it: it waits, and its title bar button opens it over the panel
+ * (`popover`) meanwhile.
  */
-let state = { card: false, popover: false, narrow: false }
+let state = { card: false, popover: false, covered: false }
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -17,48 +18,28 @@ const subscribe = (listener: () => void) => {
 
 function set(next: Partial<typeof state>) {
   const merged = { ...state, ...next }
-  if (merged.card === state.card && merged.popover === state.popover && merged.narrow === state.narrow) return
+  if (merged.card === state.card && merged.popover === state.popover && merged.covered === state.covered) return
   state = merged
   listeners.forEach((listener) => listener())
 }
 
-/** Opens the summary the way this chat has room for, or closes it whichever way it is open. */
+/** Opens the summary where this window has a place for it, or closes it there. */
 export function setSummaryPane(open: boolean) {
-  if (!open) set({ card: false, popover: false })
-  else set(state.narrow ? { popover: true } : { card: true })
+  set(state.covered ? { popover: open } : { card: open })
 }
 
-/** Closes the summary only where it lies over the conversation; a card beside it stays. */
+/** Closes the summary only where it lies over the panel, which is about to show what a row opened. */
 export const closeSummaryPopover = () => set({ popover: false })
 
-/** Said by the shown thread, which knows how wide its chat is (see TaskPane). */
-export function setNarrowForSummary(narrow: boolean) {
-  if (state.narrow !== narrow) set({ narrow, popover: false })
+/** Said by the shown thread, which knows whether its panel covers the conversation (see TaskPane). */
+export function setChatCovered(covered: boolean) {
+  if (state.covered !== covered) set({ covered, popover: false })
 }
 
-/** Whether the summary's card is wanted beside the chat; it is drawn only while it has room. */
+/** Whether the summary's card is wanted over the conversation; it is drawn only while that is on screen. */
 export const useSummaryCard = (): boolean => useSyncExternalStore(subscribe, () => state.card)
 
 export const useSummaryPopover = (): boolean => useSyncExternalStore(subscribe, () => state.popover)
 
-/** Whether the chat is too narrow for the summary card; what it holds then moves into the title menu. */
-export const useNarrowForSummary = (): boolean => useSyncExternalStore(subscribe, () => state.narrow)
-
-/**
- * Closes the summary when the workspace panel opens in view, which shows the same things in full; the button brings it
- * back beside the panel. True from the very render the panel opens in, so the chat gives up the card's room in the same
- * step as it makes the panel's.
- */
-export function useSummaryStepsAside(panelOpen: boolean, visible: boolean): boolean {
-  const open = useSyncExternalStore(subscribe, () => state.card || state.popover)
-  const [last, setLast] = useState({ panelOpen, aside: false })
-  let now = last
-  if (last.panelOpen !== panelOpen || (last.aside && !(open && visible))) {
-    now = { panelOpen, aside: open && visible && panelOpen && !last.panelOpen }
-    setLast(now)
-  }
-  useLayoutEffect(() => {
-    if (now.aside) setSummaryPane(false)
-  }, [now.aside])
-  return now.aside
-}
+/** Whether the panel covers the conversation; what the summary says about the thread is then over the title's menu. */
+export const useChatCovered = (): boolean => useSyncExternalStore(subscribe, () => state.covered)

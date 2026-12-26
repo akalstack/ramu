@@ -8,14 +8,14 @@ The host keeps its settings in `settings.json` in its data folder, beside `ramu.
 { "language": "en", "accent": "teal", "defaultCheckoutMode": "current" }
 ```
 
-Settings has five groups, the same on the desktop and the phone (the phone leaves out linking chat apps, the editor and shortcuts):
+Settings has five groups, the same on the desktop and the phone (the phone leaves out the editor and shortcuts):
 
 | Group | Sections |
 | --- | --- |
 | **You** | Ramu account, Providers (each provider's logins and CLI), Identities, Memory and learning, Notifications |
 | **Agents** | Models, Usage and limits, Projects & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests |
 | **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Repositories |
-| **Hosts and devices** | Hosts and phones, Running in background, Chat apps (linking chat apps on the desktop only) |
+| **Hosts and devices** | Hosts and phones, Running in background, Chat apps |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
 On the desktop, connectors, MCP servers and skills have their own place, **Customize** in the sidebar ([Connectors](connectors.md)).
@@ -95,7 +95,7 @@ An optional `ramu.json` at a repository's root (or `.ramu/config.json`) shares t
 - **Actions** appear in the repository menu and run only when you choose them. **Manage actions** reorders and hides them for this host. `heavy: true` makes agents wait for room before running one, as they do for installs and test suites.
 - **Heavy commands** (`heavyCommands`) names more commands and scripts agents wait for room to run, up to 50. A command counts when it starts the same way, whatever arguments, redirections or wrappers come with it, and `*` stands for any text within a word. Most need no entry: see [Heavy commands](background-work.md#heavy-commands).
 - **Agent** (`preferredProvider`, `preferredModel`) applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.
-- **Workspace** (`defaultCheckoutMode`, `branchPrefix`, `branchNaming`, `branchInstructions`) and **commit** (`commitStyle`, `commitInstructions`) fields override the host's defaults for this repository. `defaultCheckoutMode` is `current` (new threads work in the repository's own checkout) or `worktree` (each gets its own branch and files); without it, the host's setting applies, which is `current` unless you changed it.
+- **Workspace** (`defaultCheckoutMode`, `branchPrefix`, `branchNaming`, `branchTypes`, `branchInstructions`) and **commit** (`commitStyle`, `commitInstructions`) fields override the host's defaults for this repository. `defaultCheckoutMode` is `current` (new threads work in the repository's own checkout) or `worktree` (each gets its own branch and files); without it, the host's setting applies, which is `current` unless you changed it. `branchNaming` is `fixed` (`branchPrefix` before the title), `semantic` (one of `branchTypes`, such as `["feat/", "fix/"]`, by the type of work) or `custom` (`branchInstructions`).
 - **Stack** says how to run, build and test the repository. `id` names one of Ramu's stacks; any other framework has a `name` instead. New threads in the repository read it, so the agent uses these commands without being told. `"quickCheck"` is a cheap check, such as a type check, that Ramu runs after each goal turn that changed files; `"test"` and `"build"` check goals the same way. All three are read only from the default branch. `"database": true` says the repository stores data in Postgres.
 
 ## About

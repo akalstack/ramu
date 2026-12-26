@@ -3,6 +3,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { memorySize } from '@ramu/shared/resources'
 import {
   hasUnsavedWork,
+  isLeftoverItem,
+  isScratchpadItem,
   isSafeToFree,
   STORAGE_UNDO_TEXT,
   storageFreeDecision,
@@ -127,7 +129,10 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
           if (!(await host.ask(detail, extra.signal)))
             throw new Error('The person chose not to remove these. Do not retry.')
           allowed.push(...asks.map((item) => item.id))
-          confirmed = unsaved.map((item) => item.id)
+          // The person just agreed to each scratchpad and leftover folder named too, also one that finished lately.
+          confirmed = [...unsaved, ...asks.filter((item) => isScratchpadItem(item) || isLeftoverItem(item))].map(
+            (item) => item.id,
+          )
         }
         const freed = allowed.length ? await storage.free(allowed, confirmed) : null
         return {

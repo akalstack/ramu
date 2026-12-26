@@ -3,7 +3,6 @@ import { AUTO_PROJECT, NO_PROJECT, type WorkspaceUiState } from '@ramu/shared/ty
 import {
   activateWorkspaceContext,
   activeAfterRefresh,
-  worktreeMatches,
   composesOnHome,
   projectCtx,
   savedSidebar,
@@ -65,16 +64,6 @@ describe('the thread in the center after the lists reload', () => {
   it('hands a thread that is gone over to the last open tab, or to none', () => {
     expect(activeAfterRefresh('gone', ['a', 'b'], known)).toBe('b')
     expect(activeAfterRefresh('gone', [], known)).toBeNull()
-  })
-})
-
-describe('searching worktrees', () => {
-  const worktree = { name: 'Fix quote popup', branch: 'ramu/quote-popup' }
-  it('matches the name or the branch, in any case', () => {
-    expect(worktreeMatches(worktree, 'QUOTE')).toBe(true)
-    expect(worktreeMatches(worktree, 'ramu/quote')).toBe(true)
-    expect(worktreeMatches(worktree, 'billing')).toBe(false)
-    expect(worktreeMatches({ name: 'No branch yet' }, 'ramu/')).toBe(false)
   })
 })
 

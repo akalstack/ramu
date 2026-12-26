@@ -1,4 +1,5 @@
 import { LoadingLine } from '../components/LoadingLine'
+import { WorktreePlace } from '../components/WorktreePlace'
 import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from '../components/ProjectIcon'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
@@ -19,9 +20,11 @@ import type { RamuMethods } from '@ramu/shared/api'
 import {
   checkoutBusyForDefault,
   checkoutBusyNote,
+  branchNamingFor,
   currentBranchChoice,
   validBranchName,
   resolveCheckoutMode,
+  type BranchDefaults,
 } from '@ramu/shared/workspaceDefaults'
 import { projectWorkspaces } from '@ramu/shared/workspace/explorer'
 import { readWorkspaceChoice, type WorkspaceChoice } from '../runtime/workspaces'
@@ -294,7 +297,7 @@ export default function NewChat() {
         )
       : null
   const busyNote = busy ? say(busy.text, busy.values) : null
-  const pickWorktree = () => chooseWorkspace({ mode: 'worktree', branch: choice.branch })
+  const pickWorktree = () => chooseWorkspace({ mode: 'worktree', branch: choice.branch, kind: choice.kind })
   const draftText = store.drafts[composerKey] ?? ''
   const inAppOn = useInAppChat()
   const routeChoiceKey = `${composerKey}:routing-choice`
@@ -318,12 +321,18 @@ export default function NewChat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [routeSnapshot, projectId, auto, selected] by design; the values it reads beyond these are current as of that run
   }, [routeSnapshot, projectId, auto, selected])
   const branchTitle = draftText.split('\n')[0]!.slice(0, 60) || 'Discuss attachments'
-  const namingIntent = {
+  const branchDefaults: BranchDefaults = {
     strategy: workspaceOptions?.branchNaming ?? workspaceDefaults?.worktreeBranchNaming ?? 'fixed',
+    prefix: workspaceOptions?.branchPrefix ?? workspaceDefaults?.worktreeBranchPrefix ?? 'ramu/',
+    types: workspaceOptions?.branchTypes,
+  }
+  const naming = branchNamingFor(branchDefaults, choice.kind)
+  const namingIntent = {
+    strategy: naming.strategy,
     instructions: workspaceOptions?.branchInstructions ?? workspaceDefaults?.worktreeBranchInstructions ?? '',
     prompt: draftText.slice(0, 6000),
   }
-  const branchPrefix = workspaceOptions?.branchPrefix ?? workspaceDefaults?.worktreeBranchPrefix ?? 'ramu/'
+  const branchPrefix = naming.prefix
   const branchChoice = currentBranchChoice(choice.branch, branchTitle, namingIntent)
   const reviewKey = JSON.stringify([selected, projectId, branchTitle, namingIntent, branchPrefix, branchChoice])
   const [reviewed, setReviewed] = useState<{ key: string; plan: WorktreePlanEntry[] } | null>(null)
@@ -1009,7 +1018,7 @@ export default function NewChat() {
                     icon={GitBranch}
                     label={
                       workspaceId
-                        ? (existingWorkspace?.name ?? choice.name ?? t.existingWorkspace)
+                        ? (existingWorkspace?.folder ?? existingWorkspace?.name ?? choice.name ?? t.existingWorkspace)
                         : mode === 'current'
                           ? t.currentCheckout
                           : t.isolatedWorktree
@@ -1313,7 +1322,7 @@ export default function NewChat() {
                 disabled={Boolean(why) && manualMode !== value}
                 selected={!workspaceId && manualMode === value}
                 onPress={() => {
-                  chooseWorkspace({ mode: value, branch: choice.branch })
+                  chooseWorkspace({ mode: value, branch: choice.branch, kind: choice.kind })
                   setPicker(null)
                 }}
               />
@@ -1334,7 +1343,7 @@ export default function NewChat() {
             }
             selected={!workspaceId && manualMode === null}
             onPress={() => {
-              chooseWorkspace({ mode: null, branch: choice.branch })
+              chooseWorkspace({ mode: null, branch: choice.branch, kind: choice.kind })
               setPicker(null)
             }}
           />
@@ -1354,6 +1363,21 @@ export default function NewChat() {
             title={branchTitle}
             intent={namingIntent}
             branchPrefix={branchPrefix}
+            defaults={branchDefaults}
+            kind={choice.kind}
+            onKindChange={(kind, candidate) =>
+              chooseWorkspace({
+                ...choice,
+                kind,
+                branch: candidate
+                  ? {
+                      title: branchTitle,
+                      intent: { ...namingIntent, strategy: branchNamingFor(branchDefaults, kind).strategy },
+                      choice: candidate,
+                    }
+                  : undefined,
+              })
+            }
             choice={branchChoice}
             online={!offline}
             onReview={(plan) => setReviewed({ key: reviewKey, plan })}
@@ -1378,9 +1402,7 @@ export default function NewChat() {
             <GitBranch size={17} color={c.text2} />
             <View style={{ flex: 1 }}>
               <T weight="500">{workspace.name}</T>
-              <T tone="text2" size={font.caption}>
-                {workspace.branch ?? t.existingWorkspace}
-              </T>
+              <WorktreePlace worktree={workspace} />
             </View>
             {workspaceId === workspace.id ? <Check size={16} color={c.accent} /> : null}
           </Row>

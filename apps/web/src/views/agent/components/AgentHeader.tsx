@@ -16,7 +16,7 @@ import type { AgentEvent, AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
-import { closeSummaryPopover, useNarrowForSummary } from '../../../workspace/summaryPane'
+import { closeSummaryPopover, useChatCovered } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
 import { AgentRoster } from './AgentRoster'
 import { ThreadProgressRow, ThreadResults } from './SummaryRows'
@@ -99,7 +99,7 @@ export function AgentHeader({
   summary?: boolean
 }) {
   useLanguage()
-  const narrow = useNarrowForSummary()
+  const covered = useChatCovered()
   const host = useHost()
   const login = useThreadLoginBadge(settings)
   const modelName = useModelChoiceName(settings ?? null)
@@ -134,10 +134,10 @@ export function AgentHeader({
     ...(canContinue && !readOnly && bestHost ? { 'continue-host': () => onContinueOnHost(bestHost) } : {}),
     ...(onMergeBack && !readOnly ? { 'merge-back': onMergeBack } : {}),
   })
-  // Past the card's reach, what it says about the thread waits over the title's menu instead.
+  // While the panel covers the chat and its card, what that says about the thread waits over the title's menu instead.
   usePublishedHeading(
     screen,
-    narrow
+    covered
       ? [
           agentLine,
           costLine?.line,

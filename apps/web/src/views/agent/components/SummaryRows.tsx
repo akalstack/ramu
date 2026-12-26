@@ -75,7 +75,8 @@ export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId
         )
       }}
     >
-      <span className="min-w-0 truncate">{several ? t('Artifacts') : only.title}</span>
+      {/* The heading above says what these are, so the row names them. */}
+      <span className="min-w-0 truncate">{made.map((page) => page.title).join(', ')}</span>
     </Row>
   )
 }

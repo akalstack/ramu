@@ -1,5 +1,6 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { BranchNameEditor } from '../src/workspace/BranchNameEditor'
 interface HookCell {
   value?: unknown
@@ -44,6 +45,7 @@ vi.mock('react', async (original) => ({
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: rig.invoke }) }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text }))
+vi.mock('../src/Menu', () => ({ Dropdown: 'select' }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('@/components/desktop-input', () => ({ Input: 'input' }))
 function elements(node: unknown): ReactElement<TestProps>[] {
@@ -52,14 +54,19 @@ function elements(node: unknown): ReactElement<TestProps>[] {
 }
 const intent = { strategy: 'semantic' as const, instructions: '', prompt: 'Fix login' }
 const changed = vi.fn()
-function render(prompt = 'Fix login', busy = false, title = prompt) {
+const kindChanged = vi.fn()
+const defaults = { strategy: 'semantic' as const, prefix: 'ramu/', types: ['feat/', 'fix/'] }
+function render(prompt = 'Fix login', busy = false, title = prompt, choice?: BranchChoice) {
   rig.cursor = 0
   return elements(
     BranchNameEditor({
       projectId: 'project',
       title,
       intent: { ...intent, prompt },
+      choice,
+      defaults,
       onChange: changed,
+      onKindChange: kindChanged,
       busy,
       threadModel: { provider: 'codex', model: 'gpt-thread', effort: 'low' },
     }),
@@ -70,6 +77,7 @@ beforeEach(() => {
   rig.cursor = 0
   rig.invoke.mockReset()
   changed.mockReset()
+  kindChanged.mockReset()
 })
 it('a manual edit wins over a pending generated result', async () => {
   let finish!: (value: unknown) => void
@@ -128,4 +136,21 @@ it('generation uses the selected project, bounded intent and the thread’s mode
     { provider: 'codex', model: 'gpt-thread', effort: 'low' },
   )
   expect(changed).toHaveBeenCalledWith({ name: 'fix/login', source: 'generated' })
+})
+it('picks the kind of branch, moving a typed name under it', () => {
+  const pick = (value: string, choice?: BranchChoice) => {
+    const kinds = render('Fix login', false, 'Fix login', choice).find((n) => n.type === 'select')!
+    ;(kinds.props as unknown as { onChange: (value: string) => void }).onChange(value)
+  }
+  pick('prefix:fix/')
+  pick('prefix:fix/', { name: 'feat/login', source: 'manual' })
+  pick('semantic')
+  expect(kindChanged.mock.calls).toEqual([
+    [{ strategy: 'fixed', prefix: 'fix/' }, undefined],
+    [
+      { strategy: 'fixed', prefix: 'fix/' },
+      { name: 'fix/login', source: 'manual' },
+    ],
+    [undefined, undefined],
+  ])
 })

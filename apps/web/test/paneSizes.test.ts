@@ -14,7 +14,6 @@ import {
   SIDE_BY_SIDE_ROOM,
   sidebarWidth,
   sizeClass,
-  SUMMARY_ROOM,
 } from '../src/workspace/paneSizes'
 
 const WIDTHS = [900, 1100, 1280, 1440, 1512, 1728, 1920, 2560, 3440]
@@ -140,9 +139,6 @@ it('sizes the lists of a thread and of the pages from the room beside the sideba
     2560: [350, 520, 260],
     3440: [350, 520, 260],
   })
-  // The conversation stays readable wherever the summary stands beside it.
-  for (let chat = SUMMARY_ROOM; chat < 3600; chat += 7)
-    expect(chat - listWidth('summary', chat)).toBeGreaterThanOrEqual(CHAT_MIN)
 })
 
 it('stops a list growing where its rows have no more use for the width', () => {

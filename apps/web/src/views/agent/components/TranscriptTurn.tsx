@@ -1,4 +1,3 @@
-import type { AgentEvent } from '@ramu/shared/types'
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
 import { foldEventRuns, foldUpdates, quietLine, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
@@ -8,7 +7,7 @@ import { answered, isNote, stepCount, type StepKinds } from '@ramu/shared/chat/t
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
-import type { ChatGoal } from '@ramu/shared/types'
+import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
 import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, newestSettings, relativize } from '../lib/blocks'
@@ -22,7 +21,8 @@ import { EarlierSteps } from './EarlierSteps'
 import { ThreadsStartedCard } from './StartedThreads'
 import { UpdatesRow } from './UpdatesRow'
 import { ThreadNotes } from './ThreadNotes'
-import { ToolGroup } from './ToolGroup'
+import { NoteRow } from './NoteRow'
+import { ToolGroup, ToolGroupSteps } from './ToolGroup'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { Marker, MarkerContent } from '@/components/ui/marker'
 import { TurnRunning, TurnSummary } from './TurnSummary'
@@ -61,6 +61,8 @@ const STEPS: StepKinds<Block> = {
         ? block.event.steps
         : Number(block.event.kind === 'agent'),
 }
+
+const isReply = (entry: ToolEntry) => entry.kind === 'text'
 
 /** A step of the agent's work or its words, which sit close together while the turn is at work. */
 const stepBlock = (block: Block) =>
@@ -283,7 +285,18 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const answer = parts.flatMap((part) => part.answer)
   const atWork = parts.flatMap((part) => part.live)
   const live = new Set(atWork)
-  const recent = steps.notes(atWork, STEPS, ctx.eventSequences)
+  // With the work shown, a note it went on from is a row of it; with the work hidden the notes are the conversation, so
+  // they stay replies, quieter than the newest, and the older ones fold.
+  const noteRows = workHidden
+    ? new Set<AgentEvent>()
+    : steps.rows(
+        split.map((part) => part.items),
+        STEPS,
+        ctx.eventSequences,
+      )
+  // What a turn ended on is its answer, or all there is to read of one cut short.
+  for (const b of answer) if (b.kind === 'event') noteRows.delete(b.event)
+  const recent = workHidden ? steps.notes(atWork, STEPS, ctx.eventSequences) : { quiet: new Set<Block>(), from: 0 }
   // The steps of a turn at work before its newest notes, but not what asks the person or shows them something.
   const older = new Set(
     atWork
@@ -310,7 +323,9 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       latest={latest}
       step={live.has(first) && stepBlock(b)}
       quiet={quiet.has(b)}
-    />
+    >
+      {b.kind === 'event' && b.event.kind === 'text' && noteRows.has(b.event) ? <NoteRow event={b.event} /> : undefined}
+    </TranscriptBlock>
   )
   const eventOf = (block: Block) => (block.kind === 'event' ? block.event : null)
   const familyOf = (block: Block): EventFamily | null => {
@@ -365,7 +380,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const renderList = (list: Block[], answers = false) => {
     const hidden = (item: ListItem) => !Array.isArray(item) && item.kind === 'event' && drawsNothing(item)
     const runs = foldEventRuns<ListItem>(
-      groupToolThinking(groupAgentRuns(list)),
+      groupToolThinking(groupAgentRuns(list), noteRows),
       (item) => (!Array.isArray(item) && item.kind === 'event' ? familyOf(item) : null),
       hidden,
     )
@@ -427,6 +442,23 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       )
     })
   }
+  // Folded work that is one run of calls and notes opens straight to them, so a note is one press away, not two.
+  const renderFolded = (list: Block[]) => {
+    const [only, ...rest] = groupToolThinking(groupAgentRuns(list), noteRows)
+    if (rest.length || !only || Array.isArray(only) || only.kind !== 'work' || !only.entries.some(isReply))
+      return renderList(list)
+    return (
+      <ToolGroupSteps
+        entries={only.entries}
+        results={ctx.results}
+        approvals={ctx.toolApprovals}
+        cwd={ctx.cwd}
+        taskId={ctx.taskId}
+        onForgetApproval={ctx.onForgetApproval}
+        onOpenGoal={ctx.onOpenGoal}
+      />
+    )
+  }
   const outcome = turnOutcome({
     resultFailed: turn.ended && !!turn.failed,
     resultInterrupted: turn.ended && !!turn.interrupted,
@@ -440,9 +472,9 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     unreported: !!turn.unreported,
     nextMessage: !!turn.nextMessage,
   })
-  // It ended in the middle of its work: its last reply is a note on that work, kept in view so there is something to read.
+  // It ended in the middle of its work: its last reply stays in view so there is something to read, with no actions.
   const cutShort = finished && outcome !== 'worked' && !didAnswer
-  const quiet = new Set([...recent.quiet, ...[...folded, ...(cutShort ? answer : [])].filter((b) => isNote(b, STEPS))])
+  const quiet = new Set([...recent.quiet, ...folded.filter((b) => isNote(b, STEPS))])
   // The turn is done (or idle with no stop or failure), yet the thread is still at work under it: sub-agents or
   // awaited commands it started are running, or the agent picked the work up again and has shown nothing new. Its clock
   // keeps running until the thread stops.
@@ -632,7 +664,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                   ]}
                   sourceIndex={ctx.hasSourceSeq ? blockIndex(part.folded[0]!, blocks) : undefined}
                 >
-                  {renderList(part.folded)}
+                  {renderFolded(part.folded)}
                 </TurnSummary>
               )}
               {/* One list, so a reply keeps its place as it becomes the answer when the turn ends. In a list of its own it

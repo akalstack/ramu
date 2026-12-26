@@ -172,6 +172,73 @@ describe('removing a worktree', () => {
     },
   )
 
+  describe('what is left of a thread’s folder', () => {
+    const exports = () => join(tmp, 'data', 'skills', 'export')
+    const skillLink = (folder: string, agent: string, target = join(exports(), 'global', 'skills', 'ramu-review')) => {
+      const dir = join(folder, agent, 'skills')
+      mkdirSync(dir, { recursive: true })
+      symlinkSync(target, join(dir, 'ramu-review'))
+      return dir
+    }
+
+    it('goes with the worktree when only Ramu’s skill links are in it', async () => {
+      const path = worktree('linked')
+      const folder = join(root, 'project', 'linked')
+      skillLink(folder, '.gemini')
+      skillLink(folder, '.cursor')
+      await removeWorktree(repo, path, { roots: [root], skillExports: exports() })
+      expect(existsSync(folder)).toBe(false)
+    })
+
+    it('goes later when an earlier version left it, whether or not the skill is still there', async () => {
+      const old = join(root, 'project', 'old')
+      skillLink(old, '.gemini')
+      const later = Date.now() + 2 * 60 * 60_000
+      await finishRemovals([root], Date.now(), '', exports())
+      expect(existsSync(old)).toBe(true)
+      await finishRemovals([root], later, '', exports())
+      expect(existsSync(old)).toBe(false)
+    })
+
+    it('stays with a file, a link of the person’s or a link of another copy of Ramu', async () => {
+      const kept = ['file', 'own-link', 'other-copy', 'in-gemini'].map((name) => join(root, 'project', name))
+      const links = [
+        skillLink(kept[0]!, '.gemini'),
+        skillLink(kept[1]!, '.gemini', join(tmp, 'my-skills', 'ramu-review')),
+        skillLink(kept[2]!, '.gemini', join(tmp, 'other-data', 'skills', 'export', 'ramu-review')),
+        skillLink(kept[3]!, '.gemini'),
+      ]
+      writeFileSync(join(kept[0]!, 'notes.md'), 'notes')
+      writeFileSync(join(kept[3]!, '.gemini', 'settings.json'), '{}')
+      await finishRemovals([root], Date.now() + 2 * 60 * 60_000, '', exports())
+      for (const dir of links) expect(readdirSync(dir)).toEqual(['ramu-review'])
+    })
+  })
+
+  it('deletes an untagged aside only when all that is left is the file earlier versions could not delete', async () => {
+    const holding = join(root, '.ramu-removing')
+    const uuid = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    const asar = (name: string) => {
+      const dir = join(holding, name, 'node_modules/electron/dist/Electron.app/Contents/Resources')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'default_app.asar'), 'asar')
+      return join(holding, name)
+    }
+    const stuck = asar(`ramu-${uuid}`)
+    const withFile = asar(`more-${uuid}`)
+    writeFileSync(join(withFile, 'new.txt'), 'work')
+    const elsewhere = join(holding, `plain-${uuid}`)
+    mkdirSync(elsewhere)
+    writeFileSync(join(elsewhere, 'default_app.asar'), 'not in an Electron')
+    const empty = join(holding, `moving-${uuid}`)
+    mkdirSync(empty)
+    const other = asar(asideName('theirs', '/other/copy'))
+    await finishRemovals([root], Date.now(), '/this/copy')
+    await removalsSettled()
+    expect(existsSync(stuck)).toBe(false)
+    for (const path of [withFile, elsewhere, empty, other]) expect(existsSync(path)).toBe(true)
+  })
+
   it('drops only empty folders, and only once they are old', async () => {
     const old = join(root, 'project', 'old')
     const fresh = join(root, 'other', 'fresh')

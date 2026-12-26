@@ -147,6 +147,22 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.enum(CHANNEL_KINDS), token.optional(), token.optional()]),
       run: (kind: ChannelKind, botToken?: string, appToken?: string) => admin().add(kind, botToken, appToken),
     },
+    'channels.setToken': {
+      args: z.tuple([z.uuid(), token.or(z.literal('')).optional(), token.or(z.literal('')).optional()]),
+      run: (id: string, botToken?: string, appToken?: string) => admin().setToken(id, botToken, appToken),
+    },
+    // Neither changes who may talk or what runs: one connects again, the other writes to the owner alone.
+    'channels.retry': {
+      args: z.tuple([z.uuid()]),
+      run: (id: string) => service().retry(id),
+    },
+    'channels.test': {
+      args: z.tuple([z.uuid()]),
+      run: async (id: string) => {
+        await service().test(id)
+        return { sent: true as const }
+      },
+    },
     'channels.update': {
       args: z.tuple([z.uuid(), update]),
       run: (id: string, change: ChannelUpdate) => admin().update(id, change),

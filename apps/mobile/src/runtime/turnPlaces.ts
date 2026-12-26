@@ -12,7 +12,7 @@ export function seqOf(item: TranscriptItem): number | undefined {
 /** A row's id with those of everything folded into it. */
 function idsOf(row: TranscriptItem): string[] {
   if (row.kind === 'summary') return [row.id, ...row.items.flatMap(idsOf)]
-  if (row.kind === 'tools') return [row.id, ...row.tools.map((tool) => tool.id)]
+  if (row.kind === 'tools') return [row.id, ...row.entries.map((entry) => entry.id)]
   return [row.id]
 }
 

@@ -41,10 +41,9 @@ export const TOOL_DISCLOSURE_PANEL_CLASS =
 export const REQUEST_CARD_CLASS = 'card rounded-(--radius-m) bg-fill p-[12px_14px]'
 
 /** Card holding a tool call body. */
-export const TOOL_CARD_CLASS =
-  'tool-card [&_.tool-output]:m-0 [&_.tool-output]:[border:0] [&_.tool-output]:[border-radius:0] [&_.tool-output]:bg-transparent [&_.tool-output]:p-[6px_12px_10px] [&_.tool-output]:max-h-[260px] [&_.tool-output]:text-caption [&_.tool-output]:whitespace-pre-wrap [&_.tool-output]:[overflow-wrap:anywhere] [&_.tool-output]:text-muted-foreground m-[6px_0_8px] rounded-(--radius-m) bg-fill overflow-hidden'
+export const TOOL_CARD_CLASS = 'tool-card m-[6px_0_8px] rounded-(--radius-m) bg-fill overflow-hidden'
 
-/** The small heading over each part of an opened tool: what it was given, and what it gave back. */
+/** The small heading over a part of an answered request, such as its reason. */
 export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-foreground'
 
 /**
@@ -110,7 +109,7 @@ export const COMPOSER_OVER_CLASS =
  * The transcript's scrolling area and its reading column. The column is padded 16px above, turns 20px apart. The title
  * bar over its top brings its own fade, so the scroller, the longest in the app, runs none of its own there.
  */
-export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] pl-5 sm:pl-9 pr-[calc(20px_+_var(--summary-inset,_0px))] sm:pr-[calc(36px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
+export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] px-5 sm:px-9 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
 /** The strip over the transcript's foot that holds a chat's message box. */

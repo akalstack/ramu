@@ -187,4 +187,12 @@ The card at the top holds the next step (**Ask the agent to resolve**, **Stage r
 
 **Settings → Git → New threads & worktrees** sets whether new threads use the current checkout or a new worktree, and how branches are named. By default a new thread works in the repository's current checkout, on the branch it has out, and shares it with the other threads there. Choose **Separate worktree** to give every thread its own branch and files, so threads never mix uncommitted changes, or pick it for one thread in its message box. Changing the default leaves existing threads where they are. A new worktree starts from the remote's freshly fetched default branch, or the checkout's branch when offline; `ramu.json` can change this ([Repository settings](configuration.md#repository-settings)). The status bar shows which checkout the thread on screen uses.
 
+New branches are named in one of three ways. A new install starts with **By type of work**; one from before that was the default keeps **Fixed prefix** until you change it.
+
+- **Fixed prefix** (`ramu/` unless you change it; empty for none) before the thread's title.
+- **By type of work** picks one of your prefixes, such as `feat/`, `bugfix/` or `docs/`, together with a name from the opening message. When the repository's `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says how branches are named, Ramu follows that instead. When the type is unclear or naming fails, the fixed prefix is used.
+- **Your own rule** follows what you write.
+
+For one thread, open the new worktree's details in the message box: pick another kind of branch, or type the whole name. A typed name that is already taken is refused, and a generated one gets a number. Agents that start threads can choose the same.
+
 **Switch branch…** in the **Git** menu of **Changes** switches branches. Branches checked out in another worktree are listed under **In other worktrees** and can't be chosen, since Git checks out a branch in one worktree at a time.

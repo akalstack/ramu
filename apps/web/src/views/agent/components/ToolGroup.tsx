@@ -1,6 +1,6 @@
 import { memo, useContext, type ComponentProps, type Ref } from 'react'
 import { cn } from 'cn'
-import { toolInputText } from '@ramu/shared/chat/toolLog'
+import { toolAsk } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
 import { CommandNote } from '../../../chat/CommandNote'
@@ -17,7 +17,7 @@ import { FoldPanel } from '../../../chat/FoldPanel'
 import { BackgroundButton } from './BackgroundButton'
 import { blockOpenKeys, EventSequences, runNames, useFold, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
-import { Check, ChevronRight, Lightbulb, X } from '@/icons'
+import { Check, ChevronRight, Lightbulb, MessageSquare, X } from '@/icons'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
@@ -28,8 +28,9 @@ import { useHostTask } from '../../../workspace/workspace'
 import { type ToolResult, type ToolUse } from '../types'
 import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
-import { ShadowPre } from './ShadowPre'
+import { ToolAsked, ToolPrinted, ToolSays } from '../../../chat/ToolText'
 import { ToolIcon } from './ToolIcon'
+import { NoteRow } from './NoteRow'
 import { ThinkingRow } from './ThinkingRow'
 import { isMovableCall, mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
 import type { ToolEntry } from '../lib/toolThinking'
@@ -42,7 +43,6 @@ import {
   TOOL_DISCLOSURE_PANEL_CLASS,
   TOOL_FAILED_ICON_CLASS,
   TOOL_ICON_CLASS,
-  TOOL_SECTION_LABEL_CLASS,
   TOOL_SUMMARY_CLASS,
   WORK_ROW_TAG_CLASS,
 } from '../styles'
@@ -193,8 +193,9 @@ export const ToolGroup = memo(function ToolGroup({
         : 'done'
   })
   const running = status.running > 0
-  // While the group is still growing, an open list that is read to its end keeps its newest call in view.
-  const bodyRef = useScrollFade<HTMLDivElement>(live && active)
+  // While the group is still growing, an open list that is read to its end keeps its newest call in view, until a row in it
+  // is opened to be read.
+  const bodyRef = useScrollFade<HTMLDivElement>({ stick: live && active, rows: true })
   const primaryTool = status.current ?? (live ? tools.at(-1)! : tools[0]!)
   const primaryNormalized = normalizeToolUse(primaryTool)
   // A settled group wears the mark of what it changed: one that also wrote files is not a terminal.
@@ -203,9 +204,11 @@ export const ToolGroup = memo(function ToolGroup({
   // The live group's newest step may be a thought, so its headline reads what the agent is considering now.
   const latest = entries.at(-1)
   const thought = live && !running && latest?.kind === 'thinking' ? latest : undefined
-  // Until the live group settles, its latest thought stays under the headline, between calls too, instead of hiding in
+  // Until the live group settles, its latest thought or note stays under the headline, between calls too, instead of hiding in
   // the closed group the moment a call finishes.
-  const lastThought = live && !thought ? entries.findLast((entry) => entry.kind === 'thinking') : undefined
+  const lastThought =
+    live && !thought ? entries.findLast((entry) => entry.kind === 'thinking' || entry.kind === 'text') : undefined
+  const LastMark = lastThought?.kind === 'text' ? MessageSquare : Lightbulb
   const waitingHeadline =
     running && toolIsRunning(results.get(primaryTool.toolUseId), active)
       ? queuedHeadline(hold, primaryTool.toolUseId)
@@ -273,7 +276,7 @@ export const ToolGroup = memo(function ToolGroup({
           <div className="flex min-h-[1lh] min-w-0 items-center gap-2 pb-1 text-caption text-muted-foreground">
             {lastThought && thoughtEnding(lastThought.text) ? (
               <>
-                <Lightbulb size={12} className="flex-none opacity-70" />
+                <LastMark size={12} className="flex-none opacity-70" aria-hidden="true" />
                 <span ref={thoughtFade} className="min-w-0 truncate">
                   {thoughtEnding(lastThought.text)}
                 </span>
@@ -349,6 +352,7 @@ function ToolGroupBody({
           return (
             <ThinkingRow key={`thinking-${index}`} text={text ?? t.text} event={t} active={live ?? t === thought} />
           )
+        if (t.kind === 'text') return <NoteRow key={`note-${index}`} event={t} />
         if (t.kind === 'background-command-end')
           return <CommandNote key={`command-${index}`} command={t.command} commandId={t.commandId} state="finished" />
         return <ToolCall key={t.toolUseId} tool={t} {...call} />
@@ -362,7 +366,7 @@ export function ToolGroupSteps({
   entries,
   ...call
 }: Omit<CallProps, 'active' | 'hold' | 'onBackground'> & { entries: ToolEntry[] }) {
-  const bodyRef = useScrollFade<HTMLDivElement>()
+  const bodyRef = useScrollFade<HTMLDivElement>({ rows: true })
   return (
     <ToolGroupBody bodyRef={bodyRef} entries={entries} thought={undefined} active={false} hold={undefined} {...call} />
   )
@@ -526,14 +530,10 @@ function ToolCallDetail({
   const builtDiffs = file && !shownHasDiff(r?.content ?? t.content) ? fileToolDiffs(t, r) : []
   const readView =
     file?.verb === 'Read' && !builtDiffs.length && !details?.length && !images.length ? fileToolRead(t, r) : null
+  const ask = imageTitle || builtDiffs.length || readView ? undefined : toolAsk(inputText, bash)
+  const showsOutput = !readView && (!!details?.length || !images.length)
   const hasToolBody =
-    !!row ||
-    builtDiffs.length > 0 ||
-    !!readView ||
-    (!!inputText && !imageTitle && !builtDiffs.length && !readView) ||
-    (!readView && (!!details?.length || !images.length)) ||
-    !!t.locations?.length ||
-    images.length > 0
+    !!row || builtDiffs.length > 0 || !!readView || !!ask || showsOutput || !!t.locations?.length || images.length > 0
   return (
     <div className={TOOL_CARD_CLASS}>
       {approval && (
@@ -543,6 +543,7 @@ function ToolCallDetail({
             outcome={approval.outcome}
             pattern={approval.pattern}
             embedded
+            shownTarget={ask?.command}
             onForget={onForgetApproval ? (scope) => onForgetApproval(approval.event.requestId, scope) : undefined}
           />
         </div>
@@ -572,31 +573,17 @@ function ToolCallDetail({
               />
             </div>
           )}
-          {inputText && !imageTitle && !builtDiffs.length && !readView && (
-            <div className="tool-input p-[10px_12px] space-y-1.5">
-              <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-              <pre className="m-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
-                {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
-              </pre>
-            </div>
-          )}
-          {!readView && (details?.length || !images.length) && (
-            // What was asked and what came back are two parts: a rule and a heading of its own keep a
-            // long command from running straight into its output.
-            <div className={inputText && !imageTitle && !builtDiffs.length ? 'border-t border-border pt-2.5' : 'pt-2'}>
-              <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3`}>{translate('Output')}</span>
-              {details?.length ? (
-                <div className="tool-rich-content p-[6px_12px_8px]">
+          {(ask || showsOutput) && (
+            <div className="flex flex-col gap-1.5 p-2.5">
+              {ask && <ToolAsked ask={ask} />}
+              {!showsOutput ? null : details?.length ? (
+                <div className="tool-rich-content">
                   <AgentContentView content={details} taskId={taskId} plainText={bash} />
                 </div>
+              ) : r?.summary ? (
+                <ToolPrinted text={r.summary} />
               ) : (
-                <ShadowPre>
-                  {r
-                    ? r.summary || translate('No output')
-                    : toolRunning
-                      ? translate('Running…')
-                      : translate('No output')}
-                </ShadowPre>
+                <ToolSays>{translate(!r && toolRunning ? 'Running…' : 'No output')}</ToolSays>
               )}
             </div>
           )}

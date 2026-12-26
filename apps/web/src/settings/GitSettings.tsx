@@ -1,6 +1,6 @@
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input, Textarea } from '@/components/desktop-input'
-import { branchForTitle, validBranchPrefix } from '@ramu/shared/workspaceDefaults'
+import { branchForTitle, validBranchPrefix, validBranchTypes } from '@ramu/shared/workspaceDefaults'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { WorkModelNote } from './WorkModels'
@@ -40,14 +40,16 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
       <SettingsRow setting="worktreeBranchNaming">
         <SettingsLabel
           title={t('How new branches are named')}
-          help={t('Generated names use the opening message. If generation fails, Ramu uses a default name.')}
+          help={t(
+            'By type of work picks a prefix and a name from the opening message, and follows a branch convention in the repository’s instructions. When the type is unclear, the branch prefix is used.',
+          )}
         />
         <Dropdown
           label={t('How new branches are named')}
           value={draft.worktreeBranchNaming}
           options={[
             { value: 'fixed', label: t('Fixed prefix') },
-            { value: 'semantic', label: t('From the opening message') },
+            { value: 'semantic', label: t('By type of work') },
             { value: 'custom', label: t('Your own rule') },
           ]}
           onChange={(value) =>
@@ -67,6 +69,42 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
             aria-label={t('Your naming rule')}
             value={draft.worktreeBranchInstructions}
             onChange={(event) => onChange({ ...draft, worktreeBranchInstructions: event.target.value })}
+          />
+        </SettingsRow>
+      )}
+      <SettingsRow setting="worktreeBranchPrefix" className="settings-stack">
+        <SettingsLabel
+          title={t('Branch prefix')}
+          help={
+            validBranchPrefix(draft.worktreeBranchPrefix)
+              ? branchForTitle('Fix login timeout', draft.worktreeBranchPrefix)
+              : t('Invalid Git branch prefix')
+          }
+        />
+        <Input
+          aria-label={t('Branch prefix')}
+          maxLength={120}
+          value={draft.worktreeBranchPrefix}
+          aria-invalid={!validBranchPrefix(draft.worktreeBranchPrefix)}
+          onChange={(event) => onChange({ ...draft, worktreeBranchPrefix: event.target.value })}
+        />
+      </SettingsRow>
+      {draft.worktreeBranchNaming === 'semantic' && (
+        <SettingsRow setting="worktreeBranchTypes" className="settings-stack">
+          <SettingsLabel
+            title={t('Types of work')}
+            help={
+              validBranchTypes(draft.worktreeBranchTypes)
+                ? t('The prefixes a new branch can get, separated by commas.')
+                : t('Invalid Git branch prefix')
+            }
+          />
+          <Input
+            aria-label={t('Types of work')}
+            maxLength={600}
+            value={draft.worktreeBranchTypes}
+            aria-invalid={!validBranchTypes(draft.worktreeBranchTypes)}
+            onChange={(event) => onChange({ ...draft, worktreeBranchTypes: event.target.value })}
           />
         </SettingsRow>
       )}
@@ -128,25 +166,6 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
             aria-label={t('Writing instructions')}
             placeholder={t('Describe how commit messages and pull requests should be written')}
             onChange={(event) => onChange({ ...draft, commitInstructions: event.target.value })}
-          />
-        </SettingsRow>
-      )}
-      {draft.worktreeBranchNaming === 'fixed' && (
-        <SettingsRow setting="worktreeBranchPrefix" className="settings-stack">
-          <SettingsLabel
-            title={t('Branch prefix')}
-            help={
-              validBranchPrefix(draft.worktreeBranchPrefix)
-                ? branchForTitle('Fix login timeout', draft.worktreeBranchPrefix)
-                : t('Invalid Git branch prefix')
-            }
-          />
-          <Input
-            aria-label={t('Branch prefix')}
-            maxLength={120}
-            value={draft.worktreeBranchPrefix}
-            aria-invalid={!validBranchPrefix(draft.worktreeBranchPrefix)}
-            onChange={(event) => onChange({ ...draft, worktreeBranchPrefix: event.target.value })}
           />
         </SettingsRow>
       )}

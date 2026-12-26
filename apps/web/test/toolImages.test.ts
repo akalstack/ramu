@@ -7,6 +7,7 @@ import { splitToolContent } from '../src/views/agent/lib/toolContent'
 
 const disclosure = vi.hoisted(() => ({ open: false }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
+vi.mock('../src/editor/colorize', () => ({ useColorizedLines: () => null }))
 vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
 // A tool row reads the thread's waiting commands from the workspace, which needs the desktop bridge.
 vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => undefined }))
@@ -28,6 +29,7 @@ vi.mock('../src/components/ui/collapsible', () => ({
 }))
 vi.mock('../src/views/agent/hooks/useScrollFade', () => ({ useScrollFade: () => ({ current: null }) }))
 vi.mock('../src/views/agent/components/ToolIcon', () => ({ ToolIcon: () => null, WorkRowIcon: () => null }))
+vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'

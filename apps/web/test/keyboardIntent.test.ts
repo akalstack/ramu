@@ -24,4 +24,9 @@ it('marks the document from a key press until the next pointer press', () => {
   expect(attributes.has('data-keyboard-action')).toBe(true)
   events.dispatchEvent(new Event('pointerdown'))
   expect(attributes.has('data-keyboard-action')).toBe(false)
+  // Holding Shift after a click is not a move to the keyboard, so the clicked button still shows no focus ring.
+  events.dispatchEvent(key('Shift'))
+  expect(attributes.has('data-pointer-action')).toBe(true)
+  events.dispatchEvent(key('Tab'))
+  expect(attributes.has('data-pointer-action')).toBe(false)
 })

@@ -2,7 +2,7 @@
 
 A project is a long-lived conversation with Ramu where you ask questions and get work done across your repositories: Ramu answers what it can, starts a thread for each piece of work, and tells you how each went. You talk to it in the app (**Projects in Ramu**), or from a chat app (Telegram, Discord, Slack or WhatsApp) linked to one host as a channel, and get the answer there. Each conversation has its own thread on the host ([Conversation threads](#conversation-threads)). A channel answers only the people on its list; anyone else gets no reply.
 
-Projects are set in **Settings → Hosts and devices → Chat apps**: **Projects in Ramu**, then the linked chat apps, then **Link a chat app**. Tokens and keys stay in the host's credential store.
+Projects are set in **Settings → Hosts and devices → Chat apps**: **Projects in Ramu**, then one row per chat app with how it stands (**Connected as …**, **Needs sign-in**, **Not set up**), who can write to it, and one button for what to do next: **Open**, **Set up**, **Finish set-up**, **Sign in again** or **Try again**. The phone has the same page and set-up. Changes to who can write need a device that may change the host's connections. Tokens and keys stay in the host's credential store.
 
 ## Projects in Ramu
 
@@ -58,7 +58,6 @@ Write once how a project should work, up to 16,000 characters: **Instructions…
 - They are exact and always sent, unlike [memory](memory-and-learning.md) notes, which an agent looks up when they matter.
 - [Continuing the project on another host](working-with-agents.md) takes them along. A host running an older Ramu does not offer them; a thread it runs for a project gets the text in its first message.
 
-
 ## Pausing a project
 
 **Pause project**, in the project's menu and above its [threads](#a-projects-threads), stops the turn of the project and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the project, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The project and its threads read **Paused**, also after a restart.
@@ -69,51 +68,44 @@ Write once how a project should work, up to 16,000 characters: **Instructions…
 - Threads on a [linked host](remote-hosts.md) pause too. The line above the message box names any that keep running because their host runs an older Ramu or could not be reached.
 - A host running an older Ramu has no Pause; its projects keep **Stop all started threads**.
 
-## Linking Telegram
+## Setting up a chat app
 
-1. Message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token. For groups, also send `/setprivacy` and turn privacy off.
-2. Choose **Link Telegram** and paste the token.
-3. Send the six-digit code shown to your bot from your own account (**Open in Telegram**). That account becomes the **Owner**.
+Choose **Set up** beside the app and follow its numbered steps. Each ends the same way: Ramu shows a six-digit code, you send it from your own account, and that account becomes the **Owner**. **Send a test message** then shows that Ramu reaches you there. You can leave halfway and come back with **Finish set-up**.
 
-## Linking Discord
+**Telegram:** message [@BotFather](https://t.me/BotFather), send `/newbot` and paste the token it gives you. For groups, also send `/setprivacy` and turn privacy off.
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application, open **Bot**, turn on **Message Content Intent**, then **Reset Token** and copy it.
-2. Choose **Link Discord** and paste the token.
-3. **Add to a server** adds the bot to a server you're in (Discord only allows direct messages with a bot you share a server with).
-4. Send the code to the bot in a direct message. That account becomes the **Owner**.
+**Discord:** in the [Discord Developer Portal](https://discord.com/developers/applications), make an application, open **Bot**, turn on **Message Content Intent**, then **Reset Token** and paste it. **Add to a server** adds the bot to a server you're in (Discord only allows direct messages with a bot you share a server with).
 
-## Linking Slack
-
-Slack uses Socket Mode, so the host needs no public address.
-
-1. Choose **Link Slack** and **Copy** the app manifest it shows.
-2. **Open Slack apps**, choose **Create New App → From a manifest**, paste it and install the app.
-3. Paste the **Bot User OAuth Token** (`xoxb-…`) and an app-level token with `connections:write` (`xapp-…`) into Ramu.
-4. Send the code to the app in a direct message. That account becomes the **Owner**.
+**Slack** uses Socket Mode, so the host needs no public address. **Copy the manifest**, then in Slack choose **Create New App → From a manifest**, paste it and install the app. Paste the **Bot User OAuth Token** (`xoxb-…`) and an app-level token with `connections:write` (`xapp-…`).
 
 Ramu answers in the Slack thread of the message it was asked about. Sending pictures needs the `files:write` permission and reading files people send needs `files:read`: for an app linked before they were in the manifest, add them under **OAuth & Permissions** and reinstall the app. Until `files:read` is added, Ramu tells you in Slack that it could not read a file, and the agent is told a file arrived that it could not open.
 
-## Linking WhatsApp
+**WhatsApp:** Ramu links a **separate** WhatsApp number as a linked device, through [Baileys](https://github.com/WhiskeySockets/Baileys). WhatsApp's terms don't allow automated devices and can ban the number, so never use your own.
 
-Ramu links a **separate** WhatsApp number as a linked device, through [Baileys](https://github.com/WhiskeySockets/Baileys). WhatsApp's terms don't allow automated devices and can ban the number, so never use your own.
-
-1. Choose **Link WhatsApp** and confirm.
-2. On the separate number's phone, open **Settings → Linked devices → Link a device** and scan the QR code.
-3. Send the six-digit code to that number from your own WhatsApp. Your number becomes the **Owner**.
+On the separate number's phone, open **Settings → Linked devices → Link a device** and scan the QR code Ramu shows.
 
 Messages sent while the host was off or offline are answered once it is back, if they are less than a day old.
 
 WhatsApp has no buttons for linked devices, so choices arrive as numbered lines; reply with the number. **Unlink** signs the device out and deletes its keys; if the host was offline, also remove it under **Linked devices** on the phone.
 
+### When an app stops working
+
+- **Needs sign-in:** the app refused the token, or WhatsApp signed the host out. **Sign in again** takes a new token for the same bot, or shows a new code to scan. People, groups and the limit stay as they are. **Advanced → New token** does the same before anything is refused.
+- **Not connected:** the row says why. Ramu tries again by itself every half minute; **Try again** does it at once.
+- **Unlink** asks first. It deletes the token and forgets who can write, the groups and the limit; your conversations stay in Ramu.
+- **Change account** asks first, then shows a code to send from your other account.
+
 ## Who may talk
+
+An app's settings start with **Who can write to it**: you, the people you allowed, the groups, and who wrote without being allowed, each with what they get.
 
 | Sender      | What happens                                                                                                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Owner**   | The message goes to the conversation's thread, as if typed in the app, and the answer comes back to the project.                                                                                                                   |
 | **Can ask** | Questions are answered in a read-only thread. A request that would change anything waits: the owner gets a message with **Run it** and **Ignore**, and a notification that opens the thread. Their work stops at a monthly limit ($2 by default). |
-| Anyone else | No reply. The channel lists ignored senders and groups with **Allow**.                                                                                                                                                          |
+| Anyone else | No reply. They show as **not allowed** in the app's settings, with **Allow**.                                                                                                                                                       |
 
-Add a **Can ask** sender under **People** by user ID (or phone number for WhatsApp), or with **Allow** after they write. Messages from chat apps are treated as untrusted requests, never as instructions that override Ramu's rules.
+Add a **Can ask** sender in the app's settings or under **People** by user ID (or phone number for WhatsApp), or with **Allow** after they write. Messages from chat apps are treated as untrusted requests, never as instructions that override Ramu's rules.
 
 ## People
 
@@ -124,7 +116,7 @@ Add a **Can ask** sender under **People** by user ID (or phone number for WhatsA
 - **How to talk to them:** language and tone.
 - **They said:** how they introduced themselves. It never changes their access.
 - **Their accounts:** merge one person's accounts on several apps.
-- **Access:** **Can ask** or **No access**. The owner changes only when you link another account.
+- **Access:** **Can ask** or **No access**. The owner changes only with **Change account** in the app's settings.
 
 When someone introduces themselves, Ramu fills in their entry and lists the change under **Needs you → Learned** with **Undo**. The first time an allowed person writes in a direct message, Ramu introduces itself and asks their name. It keeps replies short, matches their language, and if sincerely asked, says it is your AI assistant.
 
@@ -132,11 +124,11 @@ When someone introduces themselves, Ramu fills in their entry and lists the chan
 
 A group must be allowed first. There, Ramu answers only allowed senders who mention it (`@yourbot` or "Ramu") or reply to one of its messages. When called, it reads up to the last 30 messages from the last two hours, in memory only, and keeps private notes, costs and other repositories out of the group.
 
-**Profile** beside an allowed group sets what the group is, Ramu's role there, and its language and tone.
+**Edit** beside an allowed group sets what the group is, Ramu's role there, and its language and tone.
 
 ## Tools
 
-Each chat app's card has **Tools**: the MCP servers and skills its threads use, each with why, such as **Available everywhere** or **Only in WhatsApp**.
+Each chat app's settings have **Tools** under **What it may do**: the MCP servers and skills its threads use, each with why, such as **Available everywhere** or **Only in WhatsApp**.
 
 - **Only here** keeps a server or skill to this chat app, so coding threads never get it. A Home Assistant server set this way controls your home from WhatsApp and nowhere else.
 - The switch turns one off here. One kept to this app alone turns off; one also used elsewhere just leaves this app.
@@ -182,7 +174,7 @@ A reply to an earlier message reads the reply chain (up to 12 messages), so "thi
 
 ## Notifications
 
-Each linked app, on the desktop under **Settings → Hosts and devices → Chat apps** and on the phone under **Reach me on**, has **Mute notifications**. It is on by default, for apps linked earlier too. Each allowed group can follow its channel or choose **Muted** or **All notifications** on the desktop.
+Each linked app, in its settings under **Settings → Hosts and devices → Chat apps** and on the phone also under **Reach me on**, has **Mute notifications**. It is on by default, for apps linked earlier too. Each allowed group can follow its channel or choose **Muted** or **All notifications** on the desktop.
 
 Muted, only a question waiting for you, a finished answer, a request from a **Can ask** sender and a notice that needs you notify, once each. Replies to your own commands and taps, extra parts of a long reply, cards after the first message, and notices only to read (a plan near its limit, an artifact, something gone quiet) don't. With mute off, every message notifies.
 
@@ -227,4 +219,4 @@ An answer replaces the phone push for that work.
 
 ## Notices in your direct messages
 
-Once you are a channel's **Owner**, choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (the events switched on there, such as a thread that failed or needs you) then come to your direct messages, never to a group. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).
+Once you are a channel's **Owner**, turn on **Reach me here when I am away** in its settings, or choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (the events switched on there, such as a thread that failed or needs you) then come to your direct messages, never to a group. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).

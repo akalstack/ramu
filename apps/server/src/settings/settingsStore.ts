@@ -19,6 +19,10 @@ import { startedThreadRules } from '@ramu/shared/startedThreads'
 import { appPreferences, modelPreferences } from '../ipc/preferences'
 
 type Document = Record<string, unknown> & { models?: ModelPreferences | null }
+/** Where a new install differs from the defaults an existing one keeps for settings its file does not hold. */
+const NEW_INSTALL: Partial<AppPreferences> = { worktreeBranchNaming: 'semantic' }
+/** What naming by type of work used before its prefixes were a setting. */
+const EARLIER_BRANCH_TYPES = 'feat/, fix/, docs/, refactor/, chore/'
 const MAX_BYTES = 2 * 1024 * 1024
 
 /** Host-owned user configuration. Runtime state stays in SQLite. */
@@ -32,9 +36,11 @@ export class SettingsStore {
   constructor(
     directory: string,
     private warn = () => console.warn('Invalid settings.json; keeping the last valid settings.'),
+    /** Whether this host has never run Ramu: its first settings then hold `NEW_INSTALL`, which no update changes. */
+    newInstall = false,
   ) {
     this.path = join(directory, 'settings.json')
-    this.document = this.validate({})
+    this.document = this.validate(newInstall && !existsSync(this.path) ? NEW_INSTALL : {})
     mkdirSync(directory, { recursive: true })
     if (!existsSync(this.path)) this.write(this.document)
     else {
@@ -57,8 +63,10 @@ export class SettingsStore {
   private validate(value: unknown): Document {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid settings document')
     const raw = value as Document
+    const namedByType = raw.worktreeBranchNaming === 'semantic' && raw !== NEW_INSTALL
     const preferences = appPreferences.parse({
       ...DEFAULT_APP_PREFERENCES,
+      ...(namedByType ? { worktreeBranchTypes: EARLIER_BRANCH_TYPES } : {}),
       ...raw,
       // Settings saved before Models for started threads default to moving only at a limit.
       startedThreads: startedThreadRules(raw as Partial<AppPreferences>),

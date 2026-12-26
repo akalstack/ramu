@@ -12,7 +12,7 @@ vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => `t:${text
 vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
 vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => ({ hold: state.hold }) }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null, AgentRead: () => null }))
-vi.mock('../src/views/agent/components/ShadowPre', () => ({ ShadowPre: () => null }))
+vi.mock('../src/chat/ToolText', () => ({ ToolAsked: () => null, ToolPrinted: () => null, ToolSays: () => null }))
 
 // The group's scroller measures its fade, which jsdom cannot animate.
 Element.prototype.getAnimations = () => []

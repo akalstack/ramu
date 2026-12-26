@@ -13,8 +13,9 @@ vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
 vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => undefined }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null, AgentRead: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
+vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
-vi.mock('../src/views/agent/components/ShadowPre', () => ({ ShadowPre: () => null }))
+vi.mock('../src/editor/colorize', () => ({ useColorizedLines: () => null }))
 
 const tool = { kind: 'tool-use' as const, toolUseId: 'read', name: 'Read', summary: 'file.ts' }
 const render = (entries: ToolEntry[]) =>
@@ -360,7 +361,7 @@ it('opens every tool kind with the header above its full-width detail panel and 
       name: 'Grep',
       summary: 'ToolGroup',
       input: JSON.stringify({ pattern: 'ToolGroup', path: 'apps/web/src/views/agent/components/ToolGroup.tsx' }),
-      expected: '&quot;pattern&quot;: &quot;ToolGroup&quot;',
+      expected: '>Pattern</dt>',
     },
     {
       id: 'fetch-1',
@@ -430,5 +431,6 @@ it('keeps the header row above and separate from a tall opened JSON body so the 
   expect(html).not.toContain('basis-full')
   expect(html).toContain('grid-cols-[minmax(0,1fr)_auto]')
   expect(html).toContain('col-span-full min-w-0')
-  expect(html).toContain('max-h-48 overflow-auto')
+  expect(html).toContain('max-h-64')
+  expect(html).toContain('>Steps</dt>')
 })

@@ -38,7 +38,7 @@ export function ThinkingRow({ text, event, active = false }: { text: string; eve
   // The closed line moves on a paragraph at a time while it streams, each one fading in as a reply's blocks do.
   const lineFade = useChatFade<HTMLSpanElement>(active ? String(thoughtBlock(text)) : '')
   // Follow the newest line while thinking streams, until the reader scrolls up in it.
-  const [follow] = useState(endFollow)
+  const [follow] = useState(() => endFollow())
   useEffect(() => {
     const el = body.current
     if (!el) return

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, ExternalLink } from '@/icons'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
-import { parseGitPatch, type GitPatch } from '@ramu/shared/gitPatch'
 import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -14,12 +13,11 @@ import { viewedKey } from '@ramu/shared/review/viewed'
 import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
 import { VIEWED_KEYS, fileInView, useDiffViewed } from '../git/diffSteps'
 import { formatKeys } from '../commands'
+import type { ChangesChoice } from '../changes/changesChoice'
+import { patchTotals, useGitPatch } from '../changes/useComparison'
 import { useViewedFiles } from '../changes/useViewedFiles'
 import { formatLocale, t, useLanguage } from '../i18n'
-import { useHost } from '../workspace/HostProvider'
-import { useHostRuntime } from '../workspace/workspace'
-import { followGitState } from '../git/gitStateEvents'
-import { errorText } from '../workspace/TaskPane'
+import { errorText } from '../lib/errors'
 
 /** Past this many files or changed lines a comparison opens with its files closed, so it shows at once. */
 const OPEN_FILES = 25
@@ -37,6 +35,7 @@ export function GitDetailsView({
   base,
   embedded = false,
   onTotals,
+  reveal,
 }: {
   taskId: string
   view: Extract<ViewDescriptor, { kind: 'git' }>
@@ -46,62 +45,22 @@ export function GitDetailsView({
   /** Inside the Changes tab, whose toolbar says what is shown and, for a comparison, its size. */
   embedded?: boolean
   onTotals?: (totals: { added: number; removed: number } | null) => void
+  /** The file picked in the list beside this. */
+  reveal?: ChangesChoice['comparedFile']
 }) {
   useLanguage()
-  const { invoke } = useHost()
   const [options] = useDiffOptions()
   // The same ticks the Changes tab keeps, per review.
   const { viewedMarks, markViewed } = useViewedFiles(view.oid ? `commit:${view.oid}` : `compare:${binding.repoId}`)
   const isViewed = (file: (typeof files)[number]) => viewedMarks.has(viewedKey(file))
-  const { on } = useHostRuntime()
-  const [patch, setPatch] = useState<GitPatch | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { patch, error } = useGitPatch(taskId, binding, view.oid ? { oid: view.oid } : { base })
   // Which files the person opened or closed by hand; the rest follow the default for the size of the change.
   const [toggled, setToggled] = useState<Map<string, boolean>>(new Map())
-  useEffect(() => {
-    let disposed = false
-    let request = 0
-    setPatch(null)
-    setError(null)
-    setToggled(new Map())
-    const load = async () => {
-      const current = ++request
-      try {
-        const text = view.oid
-          ? await invoke('git.commitDetails', taskId, binding.repoId, view.oid)
-          : await invoke('git.compareUpstream', taskId, binding.repoId, base)
-        if (disposed || current !== request) return
-        setPatch(parseGitPatch(text))
-        setError(null)
-      } catch (e) {
-        if (!disposed && current === request) setError(errorText(e))
-      }
-    }
-    void load()
-    // A comparison follows the checkout's commits and its upstream, which move its history; a commit never changes.
-    const off = view.oid
-      ? () => {}
-      : followGitState(
-          on,
-          (cwd) => cwd === binding.cwd,
-          ['history'],
-          () => void load(),
-        )
-    return () => {
-      disposed = true
-      off()
-    }
-  }, [taskId, binding.repoId, binding.cwd, view.oid, base, invoke, on])
+  const shown = view.oid ?? base
+  useEffect(() => setToggled(new Map()), [taskId, binding.repoId, shown])
 
   const files = useMemo(() => patch?.files ?? [], [patch])
-  const totals = useMemo(
-    () =>
-      files.reduce((sum, file) => ({ added: sum.added + file.additions, removed: sum.removed + file.deletions }), {
-        added: 0,
-        removed: 0,
-      }),
-    [files],
-  )
+  const totals = useMemo(() => patchTotals(files), [files])
   useEffect(() => onTotals?.(patch ? totals : null), [onTotals, patch, totals])
   const openByDefault = files.length <= OPEN_FILES && totals.added + totals.removed <= OPEN_LINES
   // A file ticked as viewed folds away, as it does on the hosting services, unless it was opened again by hand.
@@ -131,6 +90,19 @@ export function GitDetailsView({
       page.current?.querySelector(`[data-review-path="${CSS.escape(next)}"]`)?.scrollIntoView({ block: 'start' }),
     )
   }
+  // A file picked in the list beside this opens and comes to the top, also when it was picked before.
+  const revealed = useRef<string | null>(null)
+  useEffect(() => {
+    if (!reveal || !patch || revealed.current === reveal.request) return
+    revealed.current = reveal.request
+    setToggled((current) => new Map(current).set(reveal.path, true))
+    const frame = requestAnimationFrame(() =>
+      page.current
+        ?.querySelector(`[data-review-path="${CSS.escape(reveal.path)}"]`)
+        ?.scrollIntoView({ block: 'start' }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [reveal, patch])
   useDiffViewed(page, () => {
     const scroller = page.current?.closest('[data-slot="scroll-area-viewport"]') ?? page.current
     if (!page.current || !scroller) return
@@ -159,7 +131,7 @@ export function GitDetailsView({
           )}
         </div>
       )}
-      {error && <div className="flex-none p-[7px_12px] text-control text-bad">{error}</div>}
+      {error && <div className="flex-none p-[7px_12px] text-control text-bad">{errorText(error)}</div>}
       {!patch && !error ? (
         <LoadingLine className="flex-1" />
       ) : (

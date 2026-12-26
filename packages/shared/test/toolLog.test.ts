@@ -4,6 +4,8 @@ import {
   lineCount,
   logRows,
   needsMoreThan,
+  diffLines,
+  toolAsk,
   toolInputText,
   toolOutput,
   toolOutputLines,
@@ -87,4 +89,46 @@ it('counts lines as people do and leaves short text whole', () => {
   expect(needsMoreThan('a\nb\nc', 3)).toBe(false)
   expect(needsMoreThan('a\nb\nc\nd', 3)).toBe(true)
   expect(needsMoreThan('a'.repeat(400), 3)).toBe(true)
+})
+
+it('reads what a call was given as its command with options, or as named fields', () => {
+  expect(toolAsk('{"command":"pnpm test","description":"Run tests","timeout":600000}', true)).toEqual({
+    command: 'pnpm test',
+    fields: [{ name: 'Timeout', value: '600000' }],
+  })
+  expect(toolAsk('ls -la', true)).toEqual({ command: 'ls -la', fields: [] })
+  expect(toolAsk('{"file_path":"/a.ts","headLimit":5,"glob":"","edits":[{"a":1}]}', false)).toEqual({
+    fields: [
+      { name: 'File path', value: '/a.ts' },
+      { name: 'Head limit', value: '5' },
+      { name: 'Edits', value: JSON.stringify([{ a: 1 }], null, 2) },
+    ],
+  })
+  expect(toolAsk('*** Begin Patch', false)).toEqual({ fields: [], text: '*** Begin Patch' })
+  expect(toolAsk('[1,2]', false)).toEqual({ fields: [], text: '[1,2]' })
+  expect(toolAsk(undefined, true)).toBeUndefined()
+})
+
+it('marks the added and removed lines of a printed diff and nothing beside it', () => {
+  const text = [
+    '--- a list',
+    '- not a removed line',
+    'diff --git a/cart.js b/cart.js',
+    '--- a/cart.js',
+    '+++ b/cart.js',
+    '@@ -1,3 +1,3 @@',
+    ' let sum = 0',
+    '-old',
+    '+new',
+    '\\ No newline at end of file',
+    ' return sum',
+    '- after the hunk',
+    '+ also after',
+  ].join('\n')
+  expect([...diffLines(text)]).toEqual([
+    [7, 'del'],
+    [8, 'add'],
+  ])
+  expect(diffLines('- one\n+ two').size).toBe(0)
+  expect(diffLines(`@@ -1 +1 @@\n-a\n+b\n${'x'.repeat(70_000)}`).size).toBe(0)
 })

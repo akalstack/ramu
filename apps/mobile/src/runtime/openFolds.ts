@@ -40,6 +40,8 @@ export function openKeysOf(row: Row): Inside[] {
     case 'secret':
     case 'agents':
       return [`${item.kind}:${item.id}`]
+    case 'text':
+      return item.step ? [`said:${item.id}`] : []
     case 'permission':
       return [`approval:${item.id}`]
     case 'earlier-work':

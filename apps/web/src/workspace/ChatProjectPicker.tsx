@@ -7,7 +7,7 @@ import { useWorkspace } from './workspace'
 import type { ChatPanelTargetState } from './panelTarget'
 
 /**
- * Compact searchable dropdown beside the file filter inside a chat: switches what the panel inspects ("This chat", or a
+ * Compact searchable dropdown over the file filter inside a chat: switches what the panel inspects ("This chat", or a
  * project on this host) without leaving the chat.
  */
 export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPanelTargetState; className?: string }) {
@@ -40,7 +40,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
   })()
 
   return (
-    <div className={`chat-project-picker flex min-w-0 max-w-[55%] flex-none ${className}`}>
+    <div className={`chat-project-picker flex min-w-0 flex-1 ${className}`}>
       <Combobox
         label={t('Repository')}
         value={picker.target.value}
@@ -49,7 +49,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
         icon={selectedIcon}
         searchPlaceholder={t('Search repositories…')}
         emptyText={t('No matches')}
-        className="h-7 min-h-7 max-w-full gap-1.5 bg-transparent px-2 text-control text-muted-foreground hover:text-foreground"
+        className="h-7 min-h-7 w-full gap-1.5 bg-transparent px-2 text-control text-muted-foreground hover:text-foreground"
       />
     </div>
   )

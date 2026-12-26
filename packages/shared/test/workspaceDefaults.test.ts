@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import {
   branchForTitle,
+  branchKindOptions,
+  branchKindValue,
+  branchNamingFor,
+  DEFAULT_BRANCH_TYPES,
+  parseBranchTypes,
+  retypedBranch,
+  validBranchTypes,
   resolveCheckoutMode,
   checkoutBusyForDefault,
   checkoutBusyNote,
@@ -136,4 +143,37 @@ it('counts a finished thread that left uncommitted changes in the checkout, and 
     values: { 0: 2 },
   })
   expect(checkoutBusyNote({ working: 0, changed: 0 })).toBeNull()
+})
+
+it('reads the typed list of branch types', () => {
+  expect(parseBranchTypes('feat, fix/  docs/,feat/')).toEqual(['feat/', 'fix/', 'docs/'])
+  expect(parseBranchTypes(' ')).toEqual(DEFAULT_BRANCH_TYPES)
+  expect(validBranchTypes('feat/, fix/')).toBe(true)
+  expect(validBranchTypes('feat/, ../x')).toBe(false)
+})
+
+it('offers each kind of branch once and moves a typed name under the one picked', () => {
+  const defaults = { strategy: 'fixed' as const, prefix: 'feat', types: ['feat/', 'fix/'] }
+  expect(branchKindOptions(defaults).map((option) => option.value)).toEqual([
+    'semantic',
+    'prefix:feat/',
+    'prefix:fix/',
+    'prefix:',
+  ])
+  expect(branchKindValue(defaults)).toBe('prefix:feat/')
+  expect(branchKindValue(defaults, undefined, 'fix/login')).toBe('prefix:fix/')
+  expect(branchKindValue(defaults, undefined, 'SHOP-12')).toBe('prefix:')
+  const fix = { strategy: 'fixed' as const, prefix: 'fix/' }
+  expect(branchNamingFor(defaults, fix)).toEqual({ strategy: 'fixed', prefix: 'fix/' })
+  expect(branchNamingFor(defaults, { strategy: 'semantic' })).toEqual({ strategy: 'semantic', prefix: 'feat' })
+  expect(retypedBranch(defaults, undefined, fix, 'feat/login')).toBe('fix/login')
+  expect(retypedBranch(defaults, undefined, fix, 'login')).toBe('fix/login')
+  expect(retypedBranch(defaults, undefined, fix, 'feat/')).toBeUndefined()
+  expect(retypedBranch(defaults, undefined, { strategy: 'semantic' }, 'feat/login')).toBeUndefined()
+})
+
+it('keeps the picked kind with a draft, and drops one it cannot use', () => {
+  const read = (kind: unknown) => parseWorkspaceChoice({ version: 1, mode: 'worktree', kind })
+  expect(read({ strategy: 'fixed', prefix: 'fix/' })?.kind).toEqual({ strategy: 'fixed', prefix: 'fix/' })
+  expect(read({ strategy: 'fixed', prefix: '../x' })).toEqual({ mode: 'worktree' })
 })

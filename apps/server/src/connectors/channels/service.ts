@@ -47,6 +47,7 @@ import { MAX_ATTACHMENTS, attachmentLimit } from '../../attachments'
 import {
   ANSWER_REACTIONS,
   ChannelNotReady,
+  TokenRefused,
   type ListedChat,
   type ChannelTransport,
   type IncomingChoice,
@@ -327,6 +328,8 @@ interface Live {
   state: ChannelInfo['state']
   error: string | null
   qr: string | null
+  /** The app refused the token, so trying again needs a new one. */
+  needsToken?: boolean
 }
 
 /** What the host credential store keeps for a channel: the bot token, and Slack's app-level token beside it. */
@@ -441,6 +444,7 @@ export class ChannelService {
       ignored: channel.ignored.filter((entry) => now - entry.last < IGNORED_FOR),
       state: live?.state ?? 'connecting',
       error: live?.error ?? null,
+      ...(live?.needsToken ? { needsToken: true } : {}),
     }
   }
 
@@ -468,6 +472,47 @@ export class ChannelService {
     this.save([...this.saved(), channel])
     this.run(channel, transport)
     return this.info(channel)
+  }
+
+  /**
+   * A new token for a linked bot, checked with the app before it replaces the old one: who may write, the groups and the
+   * limit stay as they are. An empty one keeps what is saved, so Slack's two tokens change one at a time.
+   */
+  async setToken(id: string, token = '', appToken = ''): Promise<ChannelInfo> {
+    const channel = this.channel(id)
+    if (TOKENLESS.has(channel.kind)) throw new Error('WhatsApp has no token. Scan its code with the separate number.')
+    const saved = await this.secret(id).read()
+    const secret = checkedSecret(channel.kind, token || (saved?.token ?? ''), appToken || (saved?.appToken ?? ''))
+    const transport = this.transportFor(channel.kind, secret, { id, pairing: () => {} })
+    const bot = await transport.connect(AbortSignal.timeout(20_000))
+    if (bot.id !== channel.botId)
+      throw new Error(`That token is for ${bot.name}, not ${channel.account}. Link ${bot.name} on its own instead.`)
+    await this.secret(id).save({ ...secret, label: bot.name })
+    this.live.get(id)?.controller.abort()
+    this.named(id, bot)
+    this.run(this.channel(id), transport)
+    return this.info(this.channel(id))
+  }
+
+  /** Connects again now instead of waiting for the next try. */
+  retry(id: string): ChannelInfo {
+    const channel = this.channel(id)
+    if (this.live.get(id)?.state === 'error') {
+      this.live.get(id)?.controller.abort()
+      this.run(channel)
+      this.changed()
+    }
+    return this.info(channel)
+  }
+
+  /** A message to the owner's own direct messages, which shows that Ramu can reach them there. */
+  async test(id: string): Promise<void> {
+    const channel = this.channel(id)
+    if (!channel.ownerChat) throw new Error('Link your own account first: send Ramu the code.')
+    await this.transport(id).send(
+      channel.ownerChat,
+      this.say('This is a test from Ramu. It works: write here and Ramu answers.'),
+    )
   }
 
   private fresh(id: string, kind: ChannelKind, bot: { id: string; name: string; link?: string }): SavedChannel {
@@ -753,11 +798,12 @@ export class ChannelService {
           if (!transport) {
             const saved = TOKENLESS.has(channel.kind) ? null : await this.secret(channel.id).read()
             if (!saved && !TOKENLESS.has(channel.kind))
-              throw new Error('This channel’s token is missing. Unlink it and link the bot again.')
+              throw new TokenRefused('This channel’s token is missing. Paste it again.')
             transport = this.transportFor(channel.kind, saved, { id: channel.id, pairing })
             this.named(channel.id, await transport.connect(signal))
           }
           live.transport = transport
+          live.needsToken = false
           this.setLive(live, 'connected', null)
           await transport.listen((event) => void this.receive(channel.id, event).catch(logFailure), signal)
         } catch (error) {
@@ -765,6 +811,7 @@ export class ChannelService {
           live.transport = null
           live.qr = null
           transport = undefined
+          live.needsToken = error instanceof TokenRefused
           this.setLive(live, 'error', error instanceof Error ? error.message : String(error))
           await delay(this.retryMs, signal)
         }

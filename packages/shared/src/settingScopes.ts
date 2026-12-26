@@ -86,6 +86,7 @@ export const SETTING_SCOPES = {
   worktreeBranchNaming: 'everywhere',
   worktreeBranchInstructions: 'everywhere',
   worktreeBranchPrefix: 'everywhere',
+  worktreeBranchTypes: 'everywhere',
   autoPull: 'everywhere',
   removeAgentCredits: 'everywhere',
   fixChecksUntilGreen: 'everywhere',

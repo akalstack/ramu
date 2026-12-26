@@ -1,19 +1,16 @@
 import { expect, it } from 'vitest'
+import { freeable } from '../src/freeSpace'
 import { briefRows, buildNeedsYou, briefRowLook } from '../src/needsYou'
 import {
   buildCacheDirs,
   checkedItems,
-  freeCandidates,
-  groupByUndo,
   isCriticalDisk,
   isLowDisk,
   isSafeToFree,
   lowDiskDetail,
-  needsConfirmation,
   parseDu,
   preselected,
   reclaimable,
-  scratchpadItemName,
   selectedBytes,
   storageBreakdown,
   storageFreeDecision,
@@ -68,7 +65,6 @@ it('never preselects a worktree with unpushed or uncommitted work, whatever its 
   ]
   expect(preselected(items)).toEqual(['a'])
   expect(items.filter(isSafeToFree).map((item) => item.id)).toEqual(['a'])
-  expect(needsConfirmation(items, ['a', 'b', 'c', 'd']).map((item) => item.id)).toEqual(['b', 'c', 'd'])
 })
 
 it('preselects finished worktrees, caches, old updates and logs, but not open threads, busy ones or the trash', () => {
@@ -91,30 +87,14 @@ it('preselects finished worktrees, caches, old updates and logs, but not open th
     { id: 'shots', category: 'screenshots', label: 'Shots', path: '/s', bytes: GB, removable: false, undo: 'none' },
   ]
   expect(preselected(items)).toEqual(['landed', 'cache', 'update', 'log'])
-  expect(freeCandidates(items).map((item) => item.id)).not.toContain('shots')
-  expect(freeCandidates(items).map((item) => item.id)).toContain('trash')
+  expect(freeable(items).map((item) => item.id)).not.toContain('shots')
+  expect(freeable(items).map((item) => item.id)).toContain('trash')
 })
 
 it('counts a cache inside a chosen worktree once', () => {
   const items = [worktree(), cache()]
   expect(selectedBytes(items, [items[0]!.id, items[1]!.id])).toBe(2 * GB)
   expect(selectedBytes(items, [items[1]!.id])).toBe(GB)
-})
-
-it('groups Free up space by what removing does, in undo order, the unsaved group marked', () => {
-  const items: StorageItem[] = [
-    { id: 'trash', category: 'trash', label: 'Trash', path: '/t', bytes: GB, removable: true, undo: 'none' },
-    worktree({ id: 'kept', taskId: 'kept', work: 'unpushed', undo: 'kept-in-git' }),
-    cache({ id: 'small', bytes: 1 }),
-    cache({ id: 'big', path: '/elsewhere/node_modules', bytes: 3 * GB }),
-    worktree({ id: 'open', thread: 'active', removable: false }),
-  ]
-  const groups = groupByUndo(items)
-  expect(groups.map((group) => group.undo)).toEqual(['rebuilt', 'kept-in-git', 'none'])
-  expect(groups[0]!.items.map((item) => item.id)).toEqual(['big', 'small'])
-  expect(groups[0]!.bytes).toBe(3 * GB + 1)
-  expect(groups.map((group) => group.unsaved)).toEqual([false, true, false])
-  expect(groups.flatMap((group) => group.items).map((item) => item.id)).not.toContain('open')
 })
 
 it('lets a thread free safe items of the threads it started and asks for the rest', () => {
@@ -296,7 +276,7 @@ it('frees a scratchpad of a deleted thread, and of an archived or done one a wee
   expect(isSafeToFree(scratchpad({ thread: 'active' }))).toBe(false)
 })
 
-it('shows scratchpads apart from the other caches that count them, and names each by its thread', () => {
+it('shows scratchpads apart from the other caches that count them', () => {
   expect(storageBreakdown({ totals: { worktree: 4 * GB, caches: 3 * GB }, scratchpadBytes: 2 * GB })).toEqual([
     { key: 'worktree', label: 'Worktrees', bytes: 4 * GB },
     { key: 'scratchpads', label: 'Scratchpads', bytes: 2 * GB },
@@ -306,10 +286,4 @@ it('shows scratchpads apart from the other caches that count them, and names eac
   expect(storageBreakdown({ totals: { caches: GB } })).toEqual([
     { key: 'caches', label: 'Other Ramu caches', bytes: GB },
   ])
-  expect(scratchpadItemName(scratchpad())).toEqual({ text: 'Scratchpad · {0}', values: { 0: 'Merge the reports' } })
-  expect(scratchpadItemName(scratchpad({ thread: 'none', label: 'Scratchpad of a deleted thread' }))).toEqual({
-    text: 'Scratchpad of a deleted thread',
-    values: {},
-  })
-  expect(scratchpadItemName(worktree())).toBeNull()
 })

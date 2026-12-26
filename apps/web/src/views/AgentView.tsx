@@ -139,7 +139,6 @@ import {
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
 import { setSummaryPane } from '../workspace/summaryPane'
-import { useInSummary } from '../workspace/summarySlot'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -449,9 +448,8 @@ export const AgentView = memo(function AgentView({
   const heldSettings = model.held?.settings ?? null
   // The agents working beside the main agent. Commands the agent moved to the background are processes, so they are
   // listed with the background commands instead.
-  // The summary lists them too: while it is on screen they show only there, otherwise as a chip here.
-  const agentsInSummary = useInSummary('agents', visible && tasks.length > 0)
-  const agentsChip = !!session && runningTasks.length > 0 && !agentsInSummary
+  // The summary lists them too; the chip stays, so opening the summary moves nothing by the message box.
+  const agentsChip = !!session && runningTasks.length > 0
   const act = async (fn: () => Promise<unknown>, propagate = false) => {
     setError(null)
     try {

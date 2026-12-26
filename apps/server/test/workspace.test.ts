@@ -997,6 +997,32 @@ describe('authoritative worktree creation', () => {
     expect((await ws.createTask(input, plan)).id).toBe(task.id)
     expect(ws.listTasks()).toHaveLength(1)
   })
+  it('records the branches it makes, also after their thread is gone, and none that was already there', async () => {
+    const project = ws.createProject('Shop')
+    const repo = await ws.addRepository(project.id, web)
+    sh(web, 'branch', 'feat/login')
+    const input = { projectId: project.id, title: 'Login', mode: 'worktree' as const, branchPrefix: 'feat/' }
+    const task = await ws.createTask(input)
+    // Reserved, but not made yet: nothing to clean up.
+    expect(ws.createdBranches(repo.id).size).toBe(0)
+    await ws.setupTask(task.id)
+    const start = sh(web, 'rev-parse', 'feat/login-2').trim()
+    expect([...ws.createdBranches(repo.id)]).toEqual([['feat/login-2', start]])
+    expect(ws.getTask(task.id).branchFromTitle).toBe(true)
+    const named = await ws.createTask({
+      ...input,
+      title: 'Other',
+      branchChoice: { name: 'SHOP-12', source: 'manual' },
+    })
+    expect(ws.getTask(named.id).branchFromTitle).toBe(false)
+    await expect(ws.createTask({ ...input, branchChoice: { name: 'feat/login', source: 'manual' } })).rejects.toThrow(
+      'Branch feat/login is already taken',
+    )
+    await ws.deleteTask(task.id, true)
+    expect([...ws.createdBranches(repo.id).keys()]).toEqual(['feat/login-2'])
+    ws.forgetBranches(repo.id, ['feat/login-2'])
+    expect(ws.createdBranches(repo.id).size).toBe(0)
+  })
   it('reserves pending allocations, serializes concurrent creates and deduplicates retries', async () => {
     const project = ws.createProject('Shop')
     await ws.addRepository(project.id, web)

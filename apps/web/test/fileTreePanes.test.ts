@@ -4,6 +4,8 @@ import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GitStatusEntry, ViewDescriptor } from '@ramu/shared/types'
 
+/** What the host answers, by method; anything else is still being read. */
+const answers = vi.hoisted(() => ({}) as Record<string, unknown>)
 const git = vi.hoisted(() => ({ statuses: [] as { repoId: string; status: { entries: unknown[] } }[] }))
 const panelState = vi.hoisted(() => ({
   activeTaskId: 't1',
@@ -36,6 +38,7 @@ vi.mock('../src/workspace/workspace', () => ({
     openView,
     taskUi: {},
   }),
+  useHostRuntime: () => ({ on: () => () => {} }),
   WorkspaceStore: ({ children }: { children: unknown }) => children,
 }))
 vi.mock('../src/workspace/panelTarget', () => ({
@@ -51,7 +54,10 @@ vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local',
 vi.mock('../src/git/reviews', () => ({ useReviews: () => ({ reviews: [] }) }))
 vi.mock('@tanstack/react-query', async (original) => ({
   ...(await original<typeof import('@tanstack/react-query')>()),
-  useQuery: () => ({ data: undefined }),
+  useQuery: ({ queryKey, enabled }: { queryKey: unknown[]; enabled?: boolean }) => ({
+    data: enabled === false ? undefined : answers[String(queryKey[2])],
+    refetch: vi.fn(),
+  }),
 }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/changes/RepositoryPicker', () => ({ RepositoryPicker: () => null }))
@@ -131,6 +137,7 @@ beforeEach(() => {
   // The scroll areas wait for animations, which jsdom has none of.
   Element.prototype.getAnimations ??= () => []
   git.statuses = []
+  for (const method of Object.keys(answers)) delete answers[method]
   panelState.activeTaskId = 't1'
   panelState.explorerCalls = []
   panelState.picker = {
@@ -251,6 +258,44 @@ it('shows a changed file in the Changes tab, and marks it only there', async () 
   openView.mockClear()
   fireEvent.click(row)
   expect(openView).not.toHaveBeenCalled()
+})
+
+it('lists the files of what the Changes tab compares, not the uncommitted ones', async () => {
+  panelState.activeTaskId = 'branch'
+  panelState.bindings.branch = [{ repoId: 'r1', repoName: 'garden', cwd: '/garden', setupState: 'ready' }]
+  git.statuses = [
+    { repoId: 'r1', status: { entries: [], branch: 'feature', upstream: null, oid: 'c1' } as { entries: unknown[] } },
+  ]
+  Object.assign(answers, {
+    'git.commitBranchInfo': { branch: 'feature', defaultBranch: 'main' },
+    'git.branches': [{ name: 'main', upstream: 'origin/main' }],
+    'git.compareUpstream': {
+      commit: null,
+      files: [{ path: 'src/pond.ts', status: 'added', additions: 12, deletions: 0, patch: '@@' }],
+    },
+    'git.commitDetails': {
+      commit: null,
+      files: [{ path: 'src/path.ts', status: 'modified', additions: 1, deletions: 1, patch: '@@' }],
+    },
+  })
+  const view = await show(column(changes, 'branch'))
+  const region = () => view.getByRole('region', { name: 'Changed files' })
+  expect(region().textContent).toBe('No changes')
+  act(() => chooseChanges(changesKey('local', 'branch'), { scope: 'branch' }))
+  await settle()
+  expect(region().textContent).toContain('pond.ts')
+  expect(region().textContent).toContain('+12')
+  fireEvent.click(within(region()).getByRole('button', { name: /pond\.ts/ }))
+  expect(changesChoice(changesKey('local', 'branch'))).toMatchObject({
+    scope: 'branch',
+    comparedFile: { path: 'src/pond.ts' },
+  })
+  act(() =>
+    chooseChanges(changesKey('local', 'branch'), { scope: 'commits', commit: { oid: 'abcdef1234', title: 'Path' } }),
+  )
+  await settle()
+  expect(region().textContent).toContain('path.ts')
+  expect(region().textContent).not.toContain('pond.ts')
 })
 
 it('starts on the first repository with changes and stays on it once that one is clean', async () => {

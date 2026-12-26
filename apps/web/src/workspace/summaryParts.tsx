@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import { Button } from '@/components/desktop-button'
@@ -166,8 +166,17 @@ export function ShortList({
       )}
       {rows.length > shown && (
         <FoldRow icon={icon} open={all} title={counts} onToggle={() => setAll((open) => !open)}>
-          <span className="flex-none">{all ? t('Show less') : t('View all')}</span>
-          {!all && <span className="min-w-0 truncate text-caption">{counts}</span>}
+          {all ? (
+            t('Show less')
+          ) : shown ? (
+            <>
+              <span className="flex-none">{t('View all')}</span>
+              <span className="min-w-0 truncate text-caption">{counts}</span>
+            </>
+          ) : (
+            // With none of the list above it, there is no "all" to speak of: the row is what it holds.
+            <span className="min-w-0 truncate">{counts}</span>
+          )}
         </FoldRow>
       )}
     </>
@@ -175,15 +184,19 @@ export function ShortList({
 }
 
 /**
- * One of the card's groups. It has no heading, since its rows say what they are; a hairline parts it from a group shown
- * before it. A group whose rows are all empty (the chat fills some in through portals) is not drawn.
+ * One of the card's groups under a small heading that says what its rows are, which also parts it from the group before.
+ * A group whose rows are all empty (the chat fills some in through portals) is not drawn, heading and all.
  */
 export function SummaryGroup({ label, children }: { label: string; children: ReactNode }) {
+  const id = useId()
   return (
     <section
-      aria-label={label}
-      className="summary-group flex flex-col gap-0.5 px-2 py-2 [&:not(:has(.summary-slot_>_*))]:hidden [.summary-group:has(.summary-slot_>_*)_~_&]:border-t [.summary-group:has(.summary-slot_>_*)_~_&]:border-(--line)"
+      aria-labelledby={id}
+      className="summary-group flex flex-col gap-0.5 px-2 pt-1 [&:not(:has(.summary-slot_>_*))]:hidden"
     >
+      <h3 id={id} className="m-0 flex h-6 items-center px-2 text-caption font-medium text-(--text-3)">
+        {label}
+      </h3>
       {children}
     </section>
   )

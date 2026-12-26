@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, GitBranch, MoreHorizontal, Search } from '@/icons'
+import { Combobox } from '@/components/combobox'
+import { MiddleCut } from '@/components/middle-cut'
+import { ArrowRight, ChevronDown, GitBranch, MoreHorizontal, Search } from '@/icons'
 import { formatCount, t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 import { useDiffLayout, useDiffOptions, type DiffOptions } from '../git/diffLayout'
 import type { ChangesScope } from './changesChoice'
-import { headerFolds } from './headerLayout'
+import { COMPARE_ROW_PX, headerFolds } from './headerLayout'
 
 export interface ScopeChoice {
   id: ChangesScope
@@ -34,7 +37,10 @@ function Counts({ value }: { value?: { added: number; removed: number } | null }
   )
 }
 
-/** The one row over the diff in the Changes tab: which changes, against what, and what Git can do with them. */
+/**
+ * What stands over the diff in the Changes tab: which changes, against what, and what Git can do with them. One row, or
+ * two in a narrow pane while branches are compared.
+ */
 export function ChangesHeader({
   repoPicker,
   project,
@@ -42,6 +48,7 @@ export function ChangesHeader({
   scopes,
   onScope,
   branch,
+  head,
   base,
   bases,
   onBase,
@@ -59,7 +66,9 @@ export function ChangesHeader({
   scopes: ScopeChoice[]
   onScope: (scope: ChangesScope) => void
   branch: string | null
-  /** What the Branch scope compares with. */
+  /** The commit checked out, which stands for the branch while there is none. */
+  head: string | null
+  /** What the Branch scope compares with; null while none is known. */
   base: string | null
   bases: string[]
   onBase: (base: string) => void
@@ -77,10 +86,13 @@ export function ChangesHeader({
   const [split, setSplit] = useDiffLayout()
   const [options, setOptions] = useDiffOptions()
   const current = scopes.find((entry) => entry.id === scope)
+  const comparing = scope === 'branch'
+  // A detached HEAD is on no branch, so it goes by its commit.
+  const left = branch ?? (head ? t('Detached at {0}', { '0': head.slice(0, 7) }) : t('No branch'))
   // The other choices in the row take their room before anything else is left out of it.
-  const folds = headerFolds(
-    width - (repoPicker ? 110 : 0) - (project ? 110 : 0) - (scope === 'branch' && base ? 110 : 0),
-  )
+  const beside = (repoPicker ? 110 : 0) + (project ? 110 : 0)
+  const twoRows = comparing && width - beside < COMPARE_ROW_PX
+  const folds = headerFolds(twoRows || comparing ? width : width - beside)
   const option = (key: keyof DiffOptions, label: string): MenuEntry => ({
     key,
     label,
@@ -88,7 +100,7 @@ export function ChangesHeader({
     onSelect: () => setOptions({ ...options, [key]: !options[key] }),
   })
   return (
-    <div className="changes-header flex h-10 flex-none items-center gap-1 px-2 text-control">
+    <div className="changes-header flex min-h-10 flex-none flex-wrap items-center gap-1 px-2 py-1.5 text-control">
       {repoPicker}
       {project && (
         <span className="min-w-0 max-w-40 truncate px-1 text-muted-foreground" title={project}>
@@ -119,77 +131,90 @@ export function ChangesHeader({
           onSelect: () => onScope(entry.id),
         }))}
       />
-      {scope === 'branch' && base && (
+      {comparing && (
+        <span
+          // Takes a line of its own before either name would be cut to nothing. A long name gives way first, so a short
+          // one beside it stays whole.
+          className="changes-compare inline-grid h-7 max-w-max min-w-0 flex-[1_1_13rem] grid-cols-[minmax(0,max-content)_auto_minmax(0,max-content)] items-center rounded-(--radius-s) bg-fill"
+          role="group"
+          aria-label={t('Branches compared')}
+        >
+          <span className="min-w-0 pl-2.5" title={left}>
+            <MiddleCut text={left} />
+          </span>
+          <ArrowRight size={13} className="mx-1.5 flex-none text-muted-foreground" aria-hidden="true" />
+          <Combobox
+            bare
+            label={t('Compare with')}
+            className="ghost h-7 gap-1.5 rounded-(--radius-s) border-transparent bg-fill px-2.5 text-control text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover"
+            value={base ?? ''}
+            placeholder={t('Choose a branch')}
+            searchPlaceholder={t('Search branches…')}
+            emptyText={t('No matching branches')}
+            options={bases.map((name) => ({
+              value: name,
+              label: name,
+              icon: <GitBranch size={13} className="text-muted-foreground" />,
+            }))}
+            // The trigger is one of two names beside each other, so the row says what they are.
+            icon={<></>}
+            onChange={onBase}
+          />
+        </span>
+      )}
+      <div className={cn('flex min-w-0 items-center gap-1', twoRows ? 'basis-full' : 'ml-auto')}>
+        {!folds.search && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={ICON}
+            aria-label={t('Filter files')}
+            title={t('Filter files')}
+            onClick={onSearch}
+          >
+            <Search size={14} />
+          </Button>
+        )}
         <Menu
-          label={t('Compare with')}
-          className={`${QUIET_CHIP} shrink-0! max-w-[30%]`}
+          label={t('More actions')}
+          icon={<MoreHorizontal size={14} />}
+          className={ICON}
+          align="end"
+          items={[
+            {
+              key: 'split',
+              label: t('Split'),
+              title: inlineOnly ? t('Split needs a wider pane') : undefined,
+              checked: split && !inlineOnly,
+              disabled: inlineOnly,
+              onSelect: () => setSplit(!split),
+            },
+            option('wordWrap', t('Wrap long lines')),
+            option('collapseUnchanged', t('Collapse unchanged lines')),
+            option('hideWhitespace', t('Hide whitespace changes')),
+            { key: 'view-sep', separator: true },
+            ...(folds.search ? [{ key: 'search', label: t('Filter files'), onSelect: onSearch }] : []),
+            { key: 'refresh', label: t('Refresh'), onSelect: onRefresh },
+            ...more,
+          ]}
+        />
+        <Menu
+          label={branch ? `${t('Git')} · ${branch}` : t('Git')}
+          className={`${QUIET_CHIP} max-w-[45%] shrink-[99]`}
+          align="end"
           icon={
             <>
-              <span className="text-muted-foreground" aria-hidden="true">
-                →
-              </span>
-              <span className="min-w-0 truncate">{base}</span>
+              <GitBranch size={13} className="flex-none" />
+              {!folds.gitWord && t('Git')}
+              {branch && !comparing && !folds.branch && (
+                <span className="min-w-0 truncate text-muted-foreground">{branch}</span>
+              )}
               <ChevronDown size={13} className="flex-none text-muted-foreground" />
             </>
           }
-          items={bases.map((name) => ({
-            key: name,
-            label: name,
-            selected: name === base,
-            onSelect: () => onBase(name),
-          }))}
+          items={git}
         />
-      )}
-      <span className="min-w-0 flex-1" />
-      {!folds.search && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON}
-          aria-label={t('Filter files')}
-          title={t('Filter files')}
-          onClick={onSearch}
-        >
-          <Search size={14} />
-        </Button>
-      )}
-      <Menu
-        label={t('More actions')}
-        icon={<MoreHorizontal size={14} />}
-        className={ICON}
-        align="end"
-        items={[
-          {
-            key: 'split',
-            label: t('Split'),
-            title: inlineOnly ? t('Split needs a wider pane') : undefined,
-            checked: split && !inlineOnly,
-            disabled: inlineOnly,
-            onSelect: () => setSplit(!split),
-          },
-          option('wordWrap', t('Wrap long lines')),
-          option('collapseUnchanged', t('Collapse unchanged lines')),
-          option('hideWhitespace', t('Hide whitespace changes')),
-          { key: 'view-sep', separator: true },
-          ...(folds.search ? [{ key: 'search', label: t('Filter files'), onSelect: onSearch }] : []),
-          { key: 'refresh', label: t('Refresh'), onSelect: onRefresh },
-          ...more,
-        ]}
-      />
-      <Menu
-        label={branch ? `${t('Git')} · ${branch}` : t('Git')}
-        className={`${QUIET_CHIP} max-w-[45%] shrink-[99]`}
-        align="end"
-        icon={
-          <>
-            <GitBranch size={13} className="flex-none" />
-            {!folds.gitWord && t('Git')}
-            {branch && !folds.branch && <span className="min-w-0 truncate text-muted-foreground">{branch}</span>}
-            <ChevronDown size={13} className="flex-none text-muted-foreground" />
-          </>
-        }
-        items={git}
-      />
+      </div>
     </div>
   )
 }

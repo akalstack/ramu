@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Pencil, Trash2 } from '@/icons'
 import type { Project, Task, WorktreeWorkspace } from '@ramu/shared/types'
+import { worktreeMatches } from '@ramu/shared/workspace/worktreePath'
 import { Button } from '@/components/desktop-button'
 import { Dialog, timeAgo } from '../Menu'
 import { SearchInput } from '../SearchInput'
@@ -12,7 +13,7 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHost } from './HostProvider'
 import { WorkspaceNameDialog } from './WorkspaceNameDialog'
 import { useWorkspace, worktreeCtx } from './workspace'
-import { worktreeMatches } from './workspaceModel'
+import { WorktreePlace, worktreeTitle } from './WorktreePlace'
 
 /**
  * Every worktree of one project in one place: which threads use it, a name that says what it is for, and a way to
@@ -77,16 +78,16 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
               <Button
                 variant="ghost"
                 className="h-auto min-w-0 flex-1 flex-col items-start gap-0 bg-transparent p-0 text-left font-normal hover:bg-transparent"
-                title={t('Open {0}', { 0: worktree.name })}
+                title={t('Open {0}', { 0: worktreeTitle(worktree) })}
                 onClick={() => {
                   ws.openTask(threads[0]?.id ?? worktreeCtx(worktree.id))
                   onClose()
                 }}
               >
                 <span className="w-full truncate text-control">{worktree.name}</span>
+                <WorktreePlace worktree={worktree} />
                 <span className="w-full truncate text-caption text-muted-foreground">
                   {[
-                    ...(worktree.branch ? [worktree.branch] : []),
                     threads.length === 0
                       ? t('No threads')
                       : threads.length === 1

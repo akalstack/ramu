@@ -39,8 +39,26 @@ it('deletes only Ramu’s merged branches that nothing uses, and never a remote 
   await git(root, ['push', '-q', 'origin', 'ramu/unmerged'])
   await git(root, ['checkout', '-q', 'main'])
 
-  expect(await deleteMergedBranches(root, '', new Set())).toEqual([])
-  expect(await deleteMergedBranches(root, 'ramu/', new Set(['ramu/kept']))).toEqual(['ramu/merged'])
+  const start = (await git(root, ['rev-parse', 'main'])).trim()
+  const made = new Map(['ramu/merged', 'ramu/kept', 'ramu/checked-out', 'ramu/unmerged'].map((name) => [name, start]))
+  expect(await deleteMergedBranches(root, new Map(), new Set())).toEqual([])
+  expect(await deleteMergedBranches(root, made, new Set(['ramu/kept']))).toEqual(['ramu/merged'])
   expect(await branches(root)).toEqual(['feature/mine', 'main', 'ramu/checked-out', 'ramu/kept', 'ramu/unmerged'])
   expect(await branches(join(dir, 'origin.git'))).toEqual(['main', 'ramu/merged', 'ramu/unmerged'])
+})
+
+it('tells Ramu’s branches by its record, never by their name', async () => {
+  const start = (await git(root, ['rev-parse', 'main'])).trim()
+  for (const name of ['feat/ramu-made', 'feat/mine', 'ramu/mine']) await git(root, ['branch', name])
+  expect(await deleteMergedBranches(root, new Map([['feat/ramu-made', start]]), new Set())).toEqual(['feat/ramu-made'])
+  expect(await branches(root)).toEqual(['feat/mine', 'main', 'ramu/mine'])
+})
+
+it('keeps a branch the person made again under a name Ramu used before', async () => {
+  const start = (await git(root, ['rev-parse', 'main'])).trim()
+  await git(root, ['commit', '-q', '--allow-empty', '-m', 'later'])
+  await git(root, ['push', '-q', 'origin', 'main'])
+  await git(root, ['branch', 'feat/login'])
+  expect(await deleteMergedBranches(root, new Map([['feat/login', start]]), new Set())).toEqual([])
+  expect(await branches(root)).toContain('feat/login')
 })

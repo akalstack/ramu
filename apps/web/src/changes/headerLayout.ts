@@ -1,6 +1,9 @@
 /** From this width the Changes toolbar shows everything. */
 export const FULL_HEADER_PX = 460
 
+/** Below this width a branch comparison leaves the row to both names, and the actions take a row of their own. */
+export const COMPARE_ROW_PX = 620
+
 /**
  * What the Changes toolbar gives up as its pane narrows, always in this order: the word Git, search (which moves into
  * the "…" menu), then the branch's name. What is compared, the "…" menu and the Git menu always stay.

@@ -20,16 +20,17 @@ const baseTool: ToolUse = {
 const render = (row: RamuToolRow, result?: ToolResult, running = false, tool: ToolUse = baseTool) =>
   renderToStaticMarkup(createElement(RamuToolBody, { row, tool, result, running }))
 
-it('renders Input and Output sections instead of a Details disclosure', () => {
+it('shows what it was given and what came back, named for a screen reader without headings', () => {
   const html = render(
     { icon: 'book', running: 'Recalling…', done: 'Recalled earlier messages', facts: [] },
     { kind: 'tool-result', toolUseId: 'call-1', summary: 'Found 3 matching turns', isError: false },
   )
   expect(html).not.toContain('<details')
   expect(html).not.toContain('Details')
-  expect(html).toContain('>Input<')
-  expect(html).toContain('>Output<')
-  expect(html).toContain('sessionId')
+  expect(html).toContain('aria-label="Input"')
+  expect(html).toContain('aria-label="Output"')
+  expect(html).not.toMatch(/>(Input|Output)</)
+  expect(html).toContain('>Session id</dt>')
   expect(html).not.toContain('tool_invoke')
   expect(html).toContain('Found 3 matching turns')
 })
@@ -67,7 +68,7 @@ it('unwraps double-wrapped call_mcp_tool + tool_invoke input on read', () => {
   expect(html).not.toContain('tool_invoke')
 })
 
-it('shows facts above Input and Output without duplicating failed output', () => {
+it('shows facts above what came back without duplicating failed output', () => {
   const html = render(
     {
       icon: 'wrench',

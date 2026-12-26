@@ -13,6 +13,7 @@ import { Button } from '@/components/desktop-button'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { t, useLanguage } from '../i18n'
 import { endFollow } from './endFollow'
+import { PrintedText, TOOL_TEXT_CLASS, ToolPart } from './ToolText'
 
 /** The thread whose commands the notes inside it are about; null where its host cannot be asked. */
 export const CommandThread = createContext<string | null>(null)
@@ -27,7 +28,7 @@ export function CommandOutput({
   commandId: string
   running?: boolean
   fill?: boolean
-  /** Drawn as a tool row's Output section, inside its card. */
+  /** Drawn under a command in a tool row's card. */
   inTool?: boolean
 }) {
   const sessionId = useContext(CommandThread)
@@ -76,7 +77,8 @@ function LiveOutput({
   const [state, setState] = useState({ key, read: NO_COMMAND_READ })
   const [attempt, setAttempt] = useState(0)
   const pre = useRef<HTMLPreElement>(null)
-  const [follow] = useState(endFollow)
+  // A finished command opens at its first line; one that still prints keeps its newest in view.
+  const [follow] = useState(() => endFollow(running))
   useEffect(() => {
     if (offline) return
     let active = true
@@ -122,24 +124,31 @@ function LiveOutput({
     <pre
       ref={pre}
       tabIndex={0}
-      aria-label={t('Output')}
       onScroll={({ currentTarget }) => follow.scrolled(currentTarget)}
       onWheel={({ currentTarget, deltaY }) => follow.wheel(currentTarget, deltaY)}
-      className={`m-0 overflow-auto scroll-fade-y whitespace-pre-wrap break-words font-mono text-caption text-muted-foreground ${className}`}
+      className={`${TOOL_TEXT_CLASS} text-muted-foreground ${className}`}
     >
-      {read.output || t(running ? 'No output to show yet.' : 'No output')}
+      {read.output ? (
+        // Marked only once it is all here: lines still being printed are not searched again on every read.
+        running ? (
+          read.output
+        ) : (
+          <PrintedText text={read.output} />
+        )
+      ) : (
+        t(running ? 'No output to show yet.' : 'No output')
+      )}
     </pre>
   )
   return (
-    <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : inTool ? 'pt-2.5' : 'space-y-1'}>
-      <span className={`text-caption font-medium text-muted-foreground ${inTool ? 'block px-3' : ''}`}>
-        {t('Output')}
-      </span>
+    <ToolPart
+      label={t('Output')}
+      copyLabel={t('Copy output')}
+      copy={read.output ?? ''}
+      className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : 'space-y-1'}
+    >
       {notice && (
-        <div
-          className={`flex items-center gap-2 text-caption text-muted-foreground ${inTool ? 'px-3 pt-1' : ''}`}
-          role="status"
-        >
+        <div className={`flex items-center gap-2 text-caption text-muted-foreground pr-9`} role="status">
           {t(notice)}
           {!offline && read.problem === 'failed' && (
             <Button variant="link" size="xs" onClick={() => setAttempt((count) => count + 1)}>
@@ -150,15 +159,15 @@ function LiveOutput({
       )}
       {read.output !== null &&
         (inTool ? (
-          text('tool-output max-h-[260px] p-[6px_12px_10px]')
+          text('max-h-[260px] py-1 pr-9')
         ) : (
           // The fill is on the box around the text, so its edges stay whole where the text fades.
           <div
             className={`flex flex-col overflow-hidden rounded-(--radius-s) bg-(--code-bg) ${fill ? 'min-h-24 flex-1' : 'max-h-80'}`}
           >
-            {text('min-h-0 flex-1 p-[8px_12px]')}
+            {text('min-h-0 flex-1 p-[8px_36px_8px_12px]')}
           </div>
         ))}
-    </div>
+    </ToolPart>
   )
 }

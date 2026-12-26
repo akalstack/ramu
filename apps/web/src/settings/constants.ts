@@ -71,6 +71,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'defaultCheckoutMode',
     'worktreeBranchNaming',
     'worktreeBranchPrefix',
+    'worktreeBranchTypes',
     'worktreeBranchInstructions',
     'pullMode',
     'autoPull',

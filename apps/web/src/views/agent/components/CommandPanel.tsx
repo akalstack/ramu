@@ -1,9 +1,11 @@
 import { SquareTerminal } from '@/icons'
 import type { BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
+import type { ToolAsk } from '@ramu/shared/chat/toolLog'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
 import { CommandStops, commandStateText } from '../../../chat/BackgroundCommands'
 import { CommandOutput, TerminalOutput } from '../../../chat/CommandOutput'
+import { ToolAsked } from '../../../chat/ToolText'
 import { t, useLanguage } from '../../../i18n'
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { useElapsed } from '../hooks/useElapsed'
@@ -24,7 +26,7 @@ export function CommandPanel({
   onOpenTerminal,
 }: {
   command: BackgroundCommand
-  input: string
+  input: ToolAsk
   /** The host has not confirmed a command Ramu runs, so its last known state is shown and cannot be acted on. */
   stale: boolean
   error: string | null
@@ -72,18 +74,7 @@ export function CommandPanel({
             {error}
           </p>
         )}
-        <div className="flex flex-none flex-col gap-1">
-          <span className="text-caption font-medium text-muted-foreground">{t('Input')}</span>
-          <div className="overflow-hidden rounded-(--radius-s) bg-(--code-bg)">
-            <pre
-              tabIndex={0}
-              aria-label={t('Input')}
-              className="m-0 max-h-40 overflow-auto scroll-fade-y whitespace-pre-wrap break-words p-[8px_12px] font-mono text-caption text-muted-foreground"
-            >
-              {input}
-            </pre>
-          </div>
-        </div>
+        <ToolAsked ask={input} className="flex-none" />
         {terminal ? (
           <TerminalOutput termId={terminal.id} running={running} fill />
         ) : (

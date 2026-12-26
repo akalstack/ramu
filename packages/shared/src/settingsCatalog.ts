@@ -181,7 +181,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'chat-apps',
     title: 'Linked chat apps',
-    words: 'telegram discord chat app bot channel allowlist owner can ask group reactions',
+    words:
+      'telegram discord slack whatsapp chat app bot token channel allowlist owner can ask people group reactions mute unlink link',
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   {
@@ -235,11 +236,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'git',
     title: 'How new branches are named',
     path: 'worktreeBranchNaming',
-    help: 'Generated names use the opening message. If generation fails, Ramu uses a default name.',
-    words: 'semantic custom fixed naming generation',
+    help: 'By type of work picks a prefix and a name from the opening message, and follows a branch convention in the repository’s instructions. When the type is unclear, the branch prefix is used.',
+    words: 'semantic automatic custom fixed naming generation type feat bugfix',
     options: [
       { value: 'fixed', label: 'Fixed prefix' },
-      { value: 'semantic', label: 'From the opening message' },
+      { value: 'semantic', label: 'By type of work' },
       { value: 'custom', label: 'Your own rule' },
     ],
   },
@@ -256,6 +257,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'worktreeBranchPrefix',
     help: 'Git namespace for new worktree branches, such as ramu/ or feature/. Empty means no prefix.',
     words: 'worktree branch namespace naming',
+  },
+  {
+    section: 'git',
+    title: 'Types of work',
+    path: 'worktreeBranchTypes',
+    help: 'The prefixes a new branch can get, separated by commas.',
+    words: 'worktree branch prefix type feat bugfix hotfix refactor docs test chore',
   },
   { section: 'git', title: 'Hosting accounts', words: 'github accounts tokens sign in gh connection credentials' },
   { section: 'git', title: 'GitHub', words: 'github gh account pull requests issues hosting' },

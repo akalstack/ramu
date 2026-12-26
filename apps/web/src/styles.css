@@ -255,8 +255,7 @@ label input {
   .msg,
   pre,
   code,
-  .path,
-  .tool-output {
+  .path {
     @apply select-text;
   }
   ::selection {
@@ -650,6 +649,14 @@ kbd,
 }
 
 /* shadcn primitives use the workspace tokens and compact desktop rhythm. */
+/* A button focused by a click keeps its own look; the ring is for the keyboard (lib/keyboardIntent.ts). */
+:root[data-pointer-action] [data-slot='button']:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  @apply [outline:none];
+}
+:root[data-pointer-action] [data-slot='button'].border-transparent:focus-visible {
+  @apply border-transparent;
+}
 /* Tree focus stays inside the row, without stacking the primitive's purple ring. */
 [data-slot='button']:is(.tree-row, .tree-root, .review-tree-row):focus-visible {
   @apply [outline:1px_solid_var(--line-2)];
@@ -1718,6 +1725,12 @@ button.ghost.danger-text {
   @apply max-w-[420px];
 }
 
+/* shadcn's menu row ends with a check that keeps its room while hidden. A list whose rows are never checked has no use
+   for it, and what those rows end with (a shortcut, a repository's name) would stop short of the edge. */
+[data-slot='command-item']:not([data-checked]) > svg:last-child {
+  @apply hidden;
+}
+
 /* Close and clear icons share one size and weight wherever they appear. */
 :is(
     .tab-close,
@@ -1734,7 +1747,7 @@ button.ghost.danger-text {
   @apply [stroke-width:2];
 }
 
-/* Transcript text shares one size: messages, tool rows and tool output follow the chat size. Card prose and opened
+/* Transcript text shares one size: messages and tool rows follow the chat size. Card prose and opened
    thoughts using density="compact" keep their control size, and timestamps/meta stay small. */
 :is(
   .msg.user,
@@ -1742,7 +1755,6 @@ button.ghost.danger-text {
   .tool,
   .tool-name,
   .tool-card-title,
-  .tool-card .tool-output,
   .thinking-body:not([data-density='compact']),
   .turn-summary-body
 ) {

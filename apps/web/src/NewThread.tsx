@@ -12,6 +12,8 @@ import { prefillPrompt } from '@ramu/shared/promptLink'
 import { reducedMotion } from './workspace/panelMotion'
 import { BranchNameEditor } from './workspace/BranchNameEditor'
 import { WorkspaceNameDialog } from './workspace/WorkspaceNameDialog'
+import { WorktreePlace, worktreeTitle } from './workspace/WorktreePlace'
+import { MiddleCut } from '@/components/middle-cut'
 import { t, useLanguage } from './i18n'
 import { clipText } from '@ramu/shared/text'
 import { settingsNames, useModelSets } from './models/ModelSets'
@@ -26,9 +28,11 @@ import {
   resolveCheckoutMode,
   checkoutBusyForDefault,
   checkoutBusyNote,
+  branchNamingFor,
   currentBranchChoice,
   validBranchName,
   type BranchChoice,
+  type BranchDefaults,
   type BranchNamingIntent,
 } from '@ramu/shared/workspaceDefaults'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -229,6 +233,7 @@ function NewWorktreeSummary({
   creating,
   choice,
   children,
+  naming,
   namingKey,
   open,
   onClose,
@@ -238,9 +243,10 @@ function NewWorktreeSummary({
   title: string
   creating: boolean
   namingKey: string
-  /** Shown; a branch name the person typed keeps it shown, so the name a thread will get is never hidden. */
+  naming: { strategy: BranchNamingIntent['strategy']; prefix: string }
+  /** Shown; a kind or name the person picked for the branch keeps it shown, so the name a thread will get is never hidden. */
   open: boolean
-  /** Absent while a typed branch name keeps the details shown. */
+  /** Absent while such a choice keeps the details shown. */
   onClose?: () => void
   choice?: BranchChoice
   children?: React.ReactNode
@@ -265,20 +271,14 @@ function NewWorktreeSummary({
     enabled: !!previewTitle && repos.length > 0,
     retry: false,
     queryFn: () =>
-      choice
-        ? invoke(
-            'tasks.plan',
-            projectId,
-            previewTitle,
-            repos.map((repo) => repo.id),
-            choice,
-          )
-        : invoke(
-            'tasks.plan',
-            projectId,
-            previewTitle,
-            repos.map((repo) => repo.id),
-          ),
+      invoke(
+        'tasks.plan',
+        projectId,
+        previewTitle,
+        repos.map((repo) => repo.id),
+        choice,
+        { branchPrefix: naming.prefix, strategy: naming.strategy },
+      ),
   })
   const plan = previewTitle === title ? preview.data : undefined
   const bases = [...new Set(plan?.map((entry) => entry.baseRef))]
@@ -629,8 +629,15 @@ export function NewThread({
   }, [prompt, projectId, host.id, ws.projects.length > 0])
 
   const title = titleFrom(prompt) || (attachments.length ? `Discuss ${attachments[0]!.name}` : '')
-  const namingIntent: BranchNamingIntent = {
+  const branchDefaults: BranchDefaults = {
     strategy: options.data?.branchNaming ?? 'fixed',
+    prefix: options.data?.branchPrefix ?? 'ramu/',
+    types: options.data?.branchTypes,
+  }
+  const branchKind = mode === 'worktree' && !workspaceId ? workspaceDraft.choice.kind : undefined
+  const naming = branchNamingFor(branchDefaults, branchKind)
+  const namingIntent: BranchNamingIntent = {
+    strategy: naming.strategy,
     instructions: options.data?.branchInstructions ?? '',
     prompt: prompt.slice(0, 6000),
   }
@@ -792,7 +799,7 @@ export function NewThread({
       projectId,
       mode,
       workspaceId: workspaceId ?? undefined,
-      branchPrefix: options.data?.branchPrefix,
+      branchPrefix: options.data ? naming.prefix : undefined,
       naming: namingIntent,
       branch: branchChoice,
     }
@@ -1093,7 +1100,7 @@ export function NewThread({
       })(),
   }))
   const current = existingWorkspace
-    ? { label: existingWorkspace.name, Icon: GitBranch }
+    ? { label: existingWorkspace.folder ?? existingWorkspace.name, Icon: GitBranch }
     : workspaceId
       ? { label: workspaceDraft.choice.name ?? t('Workspace unavailable'), Icon: GitBranch }
       : mode === 'worktree'
@@ -1228,7 +1235,12 @@ export function NewThread({
                   <StartNotice
                     action={{
                       label: t('Use a new worktree'),
-                      onSelect: () => workspaceDraft.choose({ mode: 'worktree', branch: workspaceDraft.choice.branch }),
+                      onSelect: () =>
+                        workspaceDraft.choose({
+                          mode: 'worktree',
+                          branch: workspaceDraft.choice.branch,
+                          kind: workspaceDraft.choice.kind,
+                        }),
                     }}
                   >
                     {t(busyNote.text, busyNote.values)}
@@ -1237,18 +1249,17 @@ export function NewThread({
                 {!pending && !general && mode === 'worktree' && !workspaceId && (
                   // Kept mounted while closed, so the branch name being edited and its naming request stay with the draft.
                   <NewWorktreeSummary
-                    open={worktreeDetails || branchChoice?.source === 'manual'}
-                    onClose={branchChoice?.source === 'manual' ? undefined : () => setWorktreeDetails(false)}
+                    open={worktreeDetails || !!branchKind || branchChoice?.source === 'manual'}
+                    onClose={
+                      branchKind || branchChoice?.source === 'manual' ? undefined : () => setWorktreeDetails(false)
+                    }
                     projectId={projectId}
                     repos={repos}
                     title={title}
                     creating={busy}
                     choice={branchChoice}
-                    namingKey={JSON.stringify([
-                      options.data?.branchPrefix,
-                      namingIntent.strategy,
-                      namingIntent.instructions,
-                    ])}
+                    naming={naming}
+                    namingKey={JSON.stringify([naming.prefix, naming.strategy, namingIntent.instructions])}
                   >
                     {options.data?.branchNaming !== undefined && (
                       <BranchNameEditor
@@ -1257,6 +1268,23 @@ export function NewThread({
                         title={title}
                         intent={namingIntent}
                         choice={branchChoice}
+                        defaults={branchDefaults}
+                        kind={branchKind}
+                        onKindChange={(kind, choice) => {
+                          // The panel stays open when the repository's own kind is picked again.
+                          setWorktreeDetails(true)
+                          workspaceDraft.choose({
+                            ...workspaceDraft.choice,
+                            kind,
+                            branch: choice
+                              ? {
+                                  title,
+                                  intent: { ...namingIntent, strategy: branchNamingFor(branchDefaults, kind).strategy },
+                                  choice,
+                                }
+                              : undefined,
+                          })
+                        }}
                         busy={busy}
                         threadModel={threadWorkModel(settings)}
                         onChange={(choice) =>
@@ -1394,7 +1422,13 @@ export function NewThread({
                     icon={
                       <>
                         <current.Icon size={13} />{' '}
-                        <span className="chip-label">{existingWorkspace ? current.label : t(current.label)}</span>
+                        {existingWorkspace ? (
+                          <span className="chip-label" title={existingWorkspace.path}>
+                            <MiddleCut text={current.label} />
+                          </span>
+                        ) : (
+                          <span className="chip-label">{t(current.label)}</span>
+                        )}
                       </>
                     }
                     items={[
@@ -1411,7 +1445,11 @@ export function NewThread({
                           </>
                         ),
                         onSelect: () => {
-                          workspaceDraft.choose({ mode: m.id, branch: workspaceDraft.choice.branch })
+                          workspaceDraft.choose({
+                            mode: m.id,
+                            branch: workspaceDraft.choice.branch,
+                            kind: workspaceDraft.choice.kind,
+                          })
                         },
                       })),
                       // The new worktrees' branch names, bases and paths, shown above the message box until closed.
@@ -1434,16 +1472,12 @@ export function NewThread({
                         .map((w) => ({
                           key: w.id,
                           label: (
-                            <>
-                              <GitBranch size={14} />
-                              <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis">
-                                {w.name}
-                                <span className="muted text-muted-foreground block block">
-                                  {w.branch ?? t('Existing isolated worktree')}
-                                </span>
-                              </span>
-                            </>
+                            <span className="flex max-w-[320px] min-w-0 flex-1 flex-col text-left">
+                              <MiddleCut text={w.name} />
+                              <WorktreePlace worktree={w} />
+                            </span>
                           ),
+                          title: worktreeTitle(w),
                           onSelect: () => {
                             workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
                           },

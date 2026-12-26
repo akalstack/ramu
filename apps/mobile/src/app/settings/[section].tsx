@@ -61,6 +61,7 @@ import { ComputerUseSettings, TestDeviceSettings } from '../../components/Comput
 import { ThemeLibrary } from '../../components/ThemeLibrary'
 import { ChoiceRow, Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
 import { CurrencyRow } from '../../components/CurrencyRow'
+import { ChatApps } from '../../components/ChatApps'
 import { CleanUpNow } from '../../components/WorkHosts'
 import { PermissionNeeded } from '../../components/DevicePermissions'
 import { SavedApprovals } from '../../components/SavedApprovals'
@@ -593,7 +594,6 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
   browser: 'Creating, importing and clearing browser profiles, and downloads, are managed in Ramu on the host.',
   providers: 'Executable paths are set in Ramu on the host.',
   memory: 'Installing and editing skills, and their model choices, are managed in Ramu on the host.',
-  'chat-apps': 'Link Telegram, Discord, Slack or WhatsApp in Settings on the host.',
 }
 
 /** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, connectors…). */
@@ -609,6 +609,7 @@ const SECTION_PANELS = new Set<string>([
   'browser',
   'workflows',
   'projects',
+  'chat-apps',
 ])
 
 export default function SettingsSectionPage() {
@@ -723,6 +724,7 @@ export default function SettingsSectionPage() {
         {section.scope === 'host' && id !== 'computer' && id !== 'devices' && id !== 'notifications' ? (
           <HostGroups section={id} host={host} name={name} locked={locked} withPanels={SECTION_PANELS.has(id)} />
         ) : null}
+        {id === 'chat-apps' && !down ? <ChatApps key={`ChatApps:${shown}`} hostId={shown} /> : null}
         {id === 'threads' ? <CleanUpNow hostId={host.computerId} disabled={locked} /> : null}
         {id === 'models' ? <ModelSetSettings key={`ModelSetSettings:${shown}`} host={host} locked={locked} /> : null}
         {id === 'memory' ? (

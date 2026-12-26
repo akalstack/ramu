@@ -149,6 +149,14 @@ UPDATE change_reviews SET data = json_set(data, '$.startSeq', 0, '$.endSeq', 0) 
       WHERE n.session_id = r.session_id AND n.created_at > r.created_at AND n.end_seq < r.end_seq));
 DROP TABLE review_ends;`
 
+const CREATED_BRANCHES = `CREATE TABLE IF NOT EXISTS created_branches (
+    repo_id TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    start_oid TEXT,
+    from_title INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (repo_id, name)
+  )`
+
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
   // build pages there instead of Ramu's compiler, whose library versions no version records any more.
@@ -323,6 +331,14 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
       WHERE json_extract(data, '$.endSeq') > 0 AND json_extract(data, '$.endSeq') <= (
         SELECT MAX(e.seq) FROM agent_events e WHERE e.session_id = change_reviews.session_id
           AND json_extract(e.event, '$.kind') = 'user' AND json_extract(e.event, '$.from.title') = '${TRIM_MARKER_TITLE}')`),
+  // The branches Ramu made, kept after their thread is gone: cleanup removes only these, whatever they are called.
+  // Before, a name under the prefix in settings counted as Ramu's. `start_oid` is the commit Ramu made it on.
+  (db) =>
+    db.exec(`${CREATED_BRANCHES};
+      INSERT OR IGNORE INTO created_branches (repo_id, name, start_oid, from_title)
+        SELECT b.repo_id, b.task_branch, json_extract(a.value, '$'), b.task_branch GLOB 'ramu/*'
+        FROM bindings b JOIN app_state a ON a.key = 'worktree-branch:' || b.task_id || ':' || b.repo_id
+        WHERE b.mode = 'worktree' AND b.task_branch IS NOT NULL`),
 ]
 
 /** Overwrites the values rather than only unlinking them, so they do not stay readable in the file's free space. */
@@ -804,6 +820,8 @@ CREATE TRIGGER session_search_update AFTER UPDATE ON agent_events BEGIN
   END;
 
 ${TURN_COSTS}
+
+${CREATED_BRANCHES};
 
 INSERT INTO projects (id, name, created_at) VALUES ('no-project', 'No project', 0);
 `

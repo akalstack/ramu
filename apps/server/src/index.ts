@@ -318,6 +318,7 @@ import { registerChoreTools } from './background/choreTrash'
 import { isChoreThread, profileRamuFolder, profileWorktreesRoot, ramuFolder } from './workspace/ramuFolder'
 import { StorageService } from './background/storage'
 import { attachmentsInUse } from './background/attachmentsInUse'
+import { scratchpadUses } from './background/scratchpadUses'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
@@ -754,6 +755,7 @@ const send = (channel: string, payload: unknown) => {
 const changed = () => send('background:changed', {})
 /** Something a thread's own row shows changed: clients read the thread list again, not every project and repository. */
 const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
+const newInstall = !existsSync(join(userData, 'ramu.db'))
 const db = (() => {
   const failure = startFailurePath(userData)
   rmSync(failure, { force: true })
@@ -847,7 +849,7 @@ setFolderEnvironment((cwd) => {
   const projectId = places.projectOf(cwd)
   return projectId ? identities.environment(projectId) : {}
 })
-workspace.settingsStore = new SettingsStore(userData)
+workspace.settingsStore = new SettingsStore(userData, undefined, newInstall)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
 /** A thread whose outcome goes to the chat that started or follows it; that chat's reply is what tells the person. */
@@ -1738,6 +1740,16 @@ const storage = new StorageService({
       .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
   },
   removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
+  scratchpadUses: () =>
+    scratchpadUses(
+      db,
+      workspace.scratchpads.root,
+      workspace
+        .listTasks()
+        .filter((task) => task.status !== 'archived' && task.doneAt == null)
+        .map((task) => ({ taskId: task.id, title: task.title })),
+      Date.now(),
+    ),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()

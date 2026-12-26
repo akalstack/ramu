@@ -4,6 +4,7 @@ import { t, useLanguage } from '../i18n'
 import { CommandOutput } from './CommandOutput'
 import { TOOL_CARD_CLASS } from '../views/agent/styles'
 import { TranscriptRow } from './TranscriptRow'
+import { CommandBox } from './ToolText'
 import { RepeatCount } from '../views/agent/components/RepeatCount'
 
 /**
@@ -39,17 +40,10 @@ export function CommandNote({
     >
       {/* As a command's tool row opens: what ran, then what it printed, in one card. */}
       <div className={`${TOOL_CARD_CLASS} w-full`}>
-        <div className="space-y-1.5 p-[10px_12px]">
-          <span className="text-caption font-medium text-muted-foreground">{t('Input')}</span>
-          <pre className="m-0 max-h-48 overflow-auto scroll-fade-y whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption text-foreground">
-            {`$ ${command}`}
-          </pre>
+        <div className="flex flex-col gap-1.5 p-2.5">
+          <CommandBox command={command} />
+          {commandId && <CommandOutput commandId={commandId} inTool />}
         </div>
-        {commandId && (
-          <div className="border-t border-border">
-            <CommandOutput commandId={commandId} inTool />
-          </div>
-        )}
       </div>
     </TranscriptRow>
   )

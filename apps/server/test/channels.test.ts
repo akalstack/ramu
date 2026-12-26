@@ -1,4 +1,4 @@
-import { ChannelNotReady, type ListedChat } from '../src/connectors/channels/transport'
+import { ChannelNotReady, TokenRefused, type ListedChat } from '../src/connectors/channels/transport'
 import { MediaError, type IncomingMedia } from '../src/connectors/channels/media'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -328,6 +328,78 @@ describe('posting to a chat', () => {
   it('fails without a linked account', async () => {
     const { service } = makeService(() => new FakeTransport())
     await expect(service.post(group, 'x')).rejects.toThrow(/No WhatsApp account/)
+  })
+})
+
+describe('signing in again and testing', () => {
+  class RefusedTransport extends FakeTransport {
+    override async connect(): Promise<{ id: string; name: string }> {
+      throw new TokenRefused('Telegram refused the bot token.')
+    }
+  }
+  class OtherBot extends FakeTransport {
+    override async connect() {
+      return { id: '7', name: '@other_bot' }
+    }
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+  /** A linked bot with an owner, someone allowed and a group, whose token the app no longer takes. */
+  async function refused() {
+    const state = { next: new FakeTransport() as FakeTransport }
+    const made = makeService(() => state.next)
+    const { id, linkCode } = await made.service.add('telegram', '123456:old-token')
+    await settled()
+    await linkOwner(made.service, id, linkCode!)
+    made.service.update(id, { canAsk: [{ id: '8', name: 'Rina' }], groups: [{ id: '-5', name: 'Team' }], limitUsd: 9 })
+    state.next = new RefusedTransport()
+    // The app closes the connection, and the next one is refused.
+    ;(made.service as unknown as { run(channel: unknown): void; channel(id: string): unknown }).run(
+      (made.service as unknown as { channel(id: string): unknown }).channel(id),
+    )
+    await settled()
+    await settled()
+    return { ...made, id, state }
+  }
+  const info = (service: ChannelService, id: string) => service.list().find((channel) => channel.id === id)!
+
+  it('says a refused token needs a new one, which connects again and keeps everyone', async () => {
+    const { service, id, state, secrets } = await refused()
+    expect(info(service, id)).toMatchObject({ state: 'error', needsToken: true })
+    const before = info(service, id)
+    state.next = new FakeTransport()
+    await service.setToken(id, '123456:new-token')
+    await settled()
+    expect(info(service, id)).toEqual({ ...before, state: 'connected', error: null, needsToken: undefined })
+    expect([...secrets.values()].join()).toContain('new-token')
+    expect([...secrets.values()].join()).not.toContain('old-token')
+  })
+
+  it('keeps the old token when the new one is refused or is for another bot', async () => {
+    const { service, id, state, secrets } = await refused()
+    await expect(service.setToken(id, '123456:bad-token')).rejects.toThrow('refused the bot token')
+    state.next = new OtherBot()
+    await expect(service.setToken(id, '7:other-token')).rejects.toThrow('That token is for @other_bot, not @ramu_bot')
+    expect([...secrets.values()].join()).toContain('old-token')
+    expect(info(service, id).account).toBe('@ramu_bot')
+  })
+
+  it('connects again when asked, without waiting for the next try', async () => {
+    const { service, id, state } = await refused()
+    state.next = new FakeTransport()
+    service.retry(id)
+    await settled()
+    await settled()
+    expect(info(service, id).state).toBe('connected')
+  })
+
+  it('writes the test message to the owner alone, and only once there is one', async () => {
+    const { service, transport, channel } = await setup()
+    await expect(service.test(channel.id)).rejects.toThrow('Link your own account first')
+    await linkOwner(service, channel.id, channel.linkCode!)
+    service.update(channel.id, { groups: [{ id: '-5', name: 'Team' }] })
+    const before = transport.sent.length
+    await service.test(channel.id)
+    expect(transport.sent.slice(before).map((entry) => entry.conversationId)).toEqual(['500'])
   })
 })
 

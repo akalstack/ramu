@@ -1,13 +1,5 @@
-// What the phone's Free up space shows and removes: only the items safe to remove, grouped by what removing them does,
-// from the host's last figures while newer ones are measured. No React Native in here, so it is unit tested.
-import {
-  groupByUndo,
-  keepOrder,
-  preselected,
-  selectedBytes,
-  type StorageItem,
-  type StorageSnapshot,
-} from '@ramu/shared/storage'
+// What the phone's Free up space reads. No React Native in here, so it is unit tested.
+import type { StorageSnapshot } from '@ramu/shared/storage'
 
 /** How often the sheet asks whether the host's new measurement is done. */
 const MEASURING_POLL_MS = 3000
@@ -48,21 +40,5 @@ export function watchStorage(
   return () => {
     live = false
     clearTimeout(timer)
-  }
-}
-
-/**
- * The safe items of a measurement (never work that is not committed or pushed), the bytes they free together and the
- * groups the sheet lists them in, plus how many removable items are left for the desktop to ask about.
- */
-export function safeToFree(items: readonly StorageItem[], order: readonly string[] = []) {
-  const ids = preselected(items)
-  const chosen = new Set(ids)
-  const safe = items.filter((item) => chosen.has(item.id))
-  return {
-    ids,
-    bytes: selectedBytes(items, ids),
-    groups: groupByUndo(safe).map((group) => ({ ...group, items: keepOrder(order, group.items) })),
-    asking: items.filter((item) => item.removable && !chosen.has(item.id)).length,
   }
 }

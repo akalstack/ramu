@@ -73,6 +73,7 @@ function load(saved = { wrap: false }) {
         '../runtime/feedback': { copyText: async (text) => copied.push(text) },
         '../runtime/logWrap': logWrap,
         '../runtime/toolLog': reader,
+        './Code': { CodeTokens: 'CodeTokens', highlightLines: () => null },
         '../theme': {
           font: numbers,
           radius: numbers,
@@ -250,14 +251,15 @@ test('previews cut long text to 3 and 6 lines and open on their own tab, and sho
     const tree = draw(ToolLogPreview, { failed: false, running: false, onOpen: (tab) => opened.push(tab), ...props })
     return all(tree, (node) => node.type?.name === 'LogPreview')
   }
-  const [input, output] = preview({ input: 'a\nb\nc\nd', output: brief, summary: 'line 1…' })
+  const [input, output] = preview({ ask: { command: 'a\nb\nc\nd', fields: [] }, output: brief, summary: 'line 1…' })
   assert.deepEqual([input.props.lines, output.props.lines], [3, 6])
   assert.deepEqual([input.props.long, output.props.long], [true, true])
   assert.deepEqual([input.props.count, output.props.count], [4, 2000])
   input.props.onOpen()
   output.props.onOpen()
   assert.deepEqual(opened, ['input', 'output'])
-  const short = preview({ input: 'ls', output: { parts: [{ text: 'a\nb' }] }, summary: 'a\nb' })
+  assert.equal(input.props.command, true)
+  const short = preview({ ask: { command: 'ls', fields: [] }, output: { parts: [{ text: 'a\nb' }] }, summary: 'a\nb' })
   assert.deepEqual(
     short.map((section) => section.props.long),
     [false, false],
@@ -270,6 +272,19 @@ test('previews cut long text to 3 and 6 lines and open on their own tab, and sho
   })
   assert.equal(failure.props.text, 'Exit code 1\nend')
   assert.equal(failure.props.long, true)
+  // An object's fields are named on their own lines, and a tap on them opens the whole input.
+  const fields = all(
+    draw(ToolLogPreview, {
+      ask: { fields: [{ name: 'File path', value: 'a.ts' }] },
+      output: { parts: [] },
+      failed: false,
+      running: false,
+      onOpen: (tab) => opened.push(tab),
+    }),
+    (node) => node.type?.name === 'FieldsPreview',
+  )[0]
+  fields.props.onOpen()
+  assert.equal(opened.at(-1), 'input')
   // Nothing to open yet.
   assert.equal(preview({ output: { parts: [] }, running: true })[0].props.text, 'Running…')
   assert.equal(preview({ output: { parts: [] } })[0].props.long, false)
@@ -295,6 +310,7 @@ test('a thread row carries the command as it ran and everything the call saved',
   ])
   const row = rows.find((item) => item.kind === 'tool')
   assert.equal(row.input, 'cd app\npnpm test')
+  assert.deepEqual({ ...row.ask, fields: [...row.ask.fields] }, { command: 'cd app\npnpm test', fields: [] })
   assert.deepEqual(row.output, { parts: [{ text }] })
 })
 

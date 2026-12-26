@@ -53,7 +53,8 @@ export function clearWorkspaceDraft(projectId: string, store: Store | null, expe
         current.choice.mode !== expected.mode ||
         current.choice.workspaceId !== expected.workspaceId ||
         current.choice.name !== expected.name ||
-        JSON.stringify(current.choice.branch) !== JSON.stringify(expected.branch)
+        JSON.stringify(current.choice.branch) !== JSON.stringify(expected.branch) ||
+        JSON.stringify(current.choice.kind) !== JSON.stringify(expected.kind)
       )
         return false
     }

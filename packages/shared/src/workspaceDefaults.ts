@@ -2,11 +2,15 @@ import type { CheckoutMode, Task } from './types/workspace'
 
 export type BranchNamingStrategy = 'fixed' | 'semantic' | 'custom'
 /** An unresolved default remains distinct from a manual choice or an existing workspace. */
+/** The kind of branch picked for one thread, in place of the repository's setting. */
+export type BranchKind = { strategy: 'semantic' } | { strategy: 'custom' } | { strategy: 'fixed'; prefix: string }
+
 export interface WorkspaceChoice {
   mode: CheckoutMode | null
   workspaceId?: string
   name?: string
   branch?: BranchNameDraft
+  kind?: BranchKind
 }
 
 export function parseWorkspaceChoice(value: unknown): WorkspaceChoice | null {
@@ -23,12 +27,21 @@ export function parseWorkspaceChoice(value: unknown): WorkspaceChoice | null {
     return null
   const branch = parseBranchNameDraft(choice.branch)
   if (choice.branch !== undefined && !branch) return null
+  const kind = parseBranchKind(choice.kind)
   return {
     mode: choice.mode as CheckoutMode | null,
     workspaceId: choice.workspaceId as string | undefined,
     branch,
+    ...(kind ? { kind } : {}),
     name: typeof choice.name === 'string' && choice.name.length <= 200 ? choice.name : undefined,
   }
+}
+
+function parseBranchKind(value: unknown): BranchKind | undefined {
+  if (!value || typeof value !== 'object') return
+  const { strategy, prefix } = value as { strategy?: unknown; prefix?: unknown }
+  if (strategy === 'semantic' || strategy === 'custom') return { strategy }
+  if (strategy === 'fixed' && typeof prefix === 'string' && validBranchPrefix(prefix)) return { strategy, prefix }
 }
 
 /** Versioned sidecar; callers keep text and attachment drafts independently. */
@@ -105,12 +118,16 @@ export interface WorkspaceDefaults {
   worktreeBranchNaming: BranchNamingStrategy
   worktreeBranchPrefix: string
   worktreeBranchInstructions: string
+  /** The prefixes a branch named by type of work gets, as the person lists them: `feat/, bugfix/`. */
+  worktreeBranchTypes: string
 }
+export const DEFAULT_BRANCH_TYPES = ['feat/', 'bugfix/', 'hotfix/', 'refactor/', 'docs/', 'test/', 'chore/']
 export const DEFAULT_WORKSPACE_PREFERENCES: WorkspaceDefaults = {
   defaultCheckoutMode: 'current',
   worktreeBranchNaming: 'fixed',
   worktreeBranchPrefix: 'ramu/',
   worktreeBranchInstructions: '',
+  worktreeBranchTypes: DEFAULT_BRANCH_TYPES.join(', '),
 }
 export function validBranchName(name: string): boolean {
   return (
@@ -128,6 +145,90 @@ export function validBranchName(name: string): boolean {
 export function validBranchPrefix(prefix: string): boolean {
   return prefix.length <= 120 && (prefix === '' || validBranchName(`${prefix.replace(/\/$/, '')}/task`))
 }
+/** Ends in one slash, however it was typed; an empty prefix stays empty. */
+const slashed = (prefix: string) => (prefix ? `${prefix.replace(/\/$/, '')}/` : '')
+
+/** The prefixes in a list typed with commas or spaces, each ending in a slash; an empty list means Ramu's own. */
+export function parseBranchTypes(text: string): string[] {
+  const types = [
+    ...new Set(
+      text
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map(slashed),
+    ),
+  ]
+  return types.length ? types : DEFAULT_BRANCH_TYPES
+}
+export function validBranchTypes(text: string): boolean {
+  const types = parseBranchTypes(text)
+  return types.length <= 20 && types.every(validBranchPrefix)
+}
+
+/** How a repository names new branches; a host from before the list of types leaves it out. */
+export interface BranchDefaults {
+  strategy: BranchNamingStrategy
+  prefix: string
+  types?: string[]
+}
+
+/** How a thread's branch is named: as picked for it, or as the repository's setting says. */
+export function branchNamingFor(
+  defaults: BranchDefaults,
+  kind?: BranchKind,
+): { strategy: BranchNamingStrategy; prefix: string } {
+  if (!kind) return { strategy: defaults.strategy, prefix: defaults.prefix }
+  return { strategy: kind.strategy, prefix: kind.strategy === 'fixed' ? kind.prefix : defaults.prefix }
+}
+
+/** One choice of the branch picker. `value` tells them apart; a fixed prefix is its own label, and none is ''. */
+export interface BranchKindOption {
+  value: string
+  kind: BranchKind
+}
+const kindValue = (kind: BranchKind) => (kind.strategy === 'fixed' ? `prefix:${slashed(kind.prefix)}` : kind.strategy)
+
+/** What the branch picker offers: by type of work, the person's rule when they have one, each prefix, and none. */
+export function branchKindOptions(defaults: BranchDefaults, kind?: BranchKind): BranchKindOption[] {
+  const prefixes = [
+    defaults.prefix,
+    ...(kind?.strategy === 'fixed' ? [kind.prefix] : []),
+    ...(defaults.types ?? DEFAULT_BRANCH_TYPES),
+  ]
+    .filter(Boolean)
+    .map(slashed)
+  const kinds: BranchKind[] = [
+    { strategy: 'semantic' },
+    ...(defaults.strategy === 'custom' ? [{ strategy: 'custom' as const }] : []),
+    ...[...new Set(prefixes), ''].map((prefix) => ({ strategy: 'fixed' as const, prefix })),
+  ]
+  return kinds.map((entry) => ({ value: kindValue(entry), kind: entry }))
+}
+
+/** The option a thread's branch is on: the prefix of a typed name when it has one of them, else how it gets named. */
+export function branchKindValue(defaults: BranchDefaults, kind?: BranchKind, typed?: string): string {
+  if (typed !== undefined) return kindValue({ strategy: 'fixed', prefix: typedPrefix(defaults, kind, typed) })
+  const { strategy, prefix } = branchNamingFor(defaults, kind)
+  return strategy === 'fixed' ? kindValue({ strategy, prefix }) : strategy
+}
+const typedPrefix = (defaults: BranchDefaults, kind: BranchKind | undefined, name: string) =>
+  branchKindOptions(defaults, kind)
+    .flatMap((option) => (option.kind.strategy === 'fixed' ? [option.kind.prefix] : []))
+    .filter((prefix) => name.startsWith(prefix))
+    .sort((a, b) => b.length - a.length)[0] ?? ''
+
+/** A typed branch name under another prefix; undefined when nothing typed is left or the new kind names it by itself. */
+export function retypedBranch(
+  defaults: BranchDefaults,
+  kind: BranchKind | undefined,
+  next: BranchKind,
+  name: string,
+): string | undefined {
+  if (next.strategy !== 'fixed') return
+  const rest = name.slice(typedPrefix(defaults, kind, name).length)
+  return rest ? `${slashed(next.prefix)}${rest}` : undefined
+}
+
 export function branchForTitle(title: string, prefix = 'ramu/'): string {
   if (!validBranchPrefix(prefix)) throw new Error('Invalid Git branch prefix')
   const slug =
@@ -137,7 +238,7 @@ export function branchForTitle(title: string, prefix = 'ramu/'): string {
       .replace(/^-+|-+$/g, '')
       .slice(0, 40)
       .replace(/-+$/, '') || 'task'
-  return `${prefix ? `${prefix.replace(/\/$/, '')}/` : ''}${slug}`
+  return `${slashed(prefix)}${slug}`
 }
 export function resolveCheckoutMode(input: {
   defaultMode: CheckoutMode

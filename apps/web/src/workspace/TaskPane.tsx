@@ -18,10 +18,9 @@ import { createPortal } from 'react-dom'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
-import { glideColumn } from './paneMotion'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { setNarrowForSummary, useSummaryCard, useSummaryStepsAside } from './summaryPane'
+import { setChatCovered, useSummaryCard } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -96,7 +95,7 @@ import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
-import { besideColumn, besideRoom, listCss, listRange, listWidth, panelContent, SUMMARY_ROOM } from './paneSizes'
+import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -454,28 +453,14 @@ export const TaskPane = memo(function TaskPane({
         : [],
     ),
   ]
-  // The summary floats over the chat's right edge, which keeps the transcript's scrollbar at the window's edge, and the
-  // conversation stays clear of it where both have room.
-  const [summaryFits, measureChat] = useRoom(SUMMARY_ROOM)
-  // With less room, the workspace panel open or not, there is no card and its button opens a popover (summaryPane.ts).
+  // The summary lies over the chat's top right corner and takes no room from it, so nothing moves as it opens, or as the
+  // workspace panel opens beside it. Only where the panel covers the conversation does it wait (summaryPane.ts).
   const inWindow = visible && !side
-  const summaryStepsAside = useSummaryStepsAside(editorOpen, inWindow)
-  const summaryOpen = summaryWanted && !summaryStepsAside && !side
-  const summaryAway = !summaryFits || chatAway
-  const clearOfSummary = summaryOpen && !summaryAway
+  const summaryOpen = summaryWanted && !side
   useLayoutEffect(() => {
-    if (inWindow) setNarrowForSummary(summaryAway)
-  }, [inWindow, summaryAway])
-  // Not mounted without room, so the chat knows its rows are not on screen; a card that just closed may still leave.
-  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && (!summaryAway || !summaryOpen))
-  const summaryPhase = summary.props['data-appear']
-  useLayoutEffect(() => {
-    // The card takes room from the chat's right side; when it steps aside for the panel, that glides the column itself.
-    if (summaryStepsAside || (summaryPhase !== 'arriving' && summaryPhase !== 'leaving')) return
-    const width = listWidth('summary', chatHost.clientWidth)
-    glideColumn(((summaryPhase === 'arriving' ? 1 : -1) * width) / 2)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the card opens or closes; the panel's own toggle is WorkspaceSplit's to move
-  }, [summaryPhase])
+    if (inWindow) setChatCovered(chatAway)
+  }, [inWindow, chatAway])
+  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
   // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -585,20 +570,12 @@ export const TaskPane = memo(function TaskPane({
   }
 
   const unfinished = bindings.filter((b) => b.setupState !== 'ready')
-  const kept = keptView(visible)
 
   return (
     <section
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
-      data-view-kept={kept['data-view-kept']}
-      style={
-        {
-          ...kept.style,
-          ...(clearOfSummary && { '--summary-inset': listCss('summary') }),
-        } as React.CSSProperties
-      }
-      data-summary-overlay={clearOfSummary || undefined}
+      {...keptView(visible)}
     >
       {ws.task(taskId)?.branchNamingFallback && (
         <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
@@ -635,7 +612,6 @@ export const TaskPane = memo(function TaskPane({
         </div>
         {createPortal(
           <div
-            ref={measureChat}
             data-beside-chat={side ? '' : undefined}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
@@ -648,7 +624,7 @@ export const TaskPane = memo(function TaskPane({
             >
               {side && <BesideHeader taskId={taskId} actions={side} />}
             </div>
-            {summary.shown && <SummaryPane taskId={taskId} overlay appear={summary.props} />}
+            {summary.shown && <SummaryPane taskId={taskId} appear={summary.props} />}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}
@@ -1356,7 +1332,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&:not(.active)_.tab-close]:absolute [&:not(.active)_.tab-close]:right-[3px] [&:not(.active):hover_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&:not(.active):has(.tab-close:focus-visible)_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || !active ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
@@ -1370,28 +1346,31 @@ function FileTab({
         onClick={activate}
         onAuxClick={(event) => event.button === 1 && !fixed && close([view])}
       >
-        {view.kind === 'threads' ? (
-          <ThreadsTabIcon taskId={taskId} />
-        ) : view.kind === 'screen' ? (
-          <ScreenIcon screen={view.screen} />
-        ) : view.kind === 'agents' ? (
-          <AgentsTabLead view={view} />
-        ) : view.kind === 'command' ? (
-          <CommandTabLead view={view} />
-        ) : (
-          <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
-        )}
-        <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
-        {ws.dirty[view.id] && (
-          <span
-            className="dirty w-[7px] h-[7px] rounded-full [background:var(--text-2)] flex-none"
-            aria-label={t('Unsaved changes')}
-          />
-        )}
+        <span className="tab-face flex min-w-0 items-center gap-1.5">
+          {view.kind === 'threads' ? (
+            <ThreadsTabIcon taskId={taskId} />
+          ) : view.kind === 'screen' ? (
+            <ScreenIcon screen={view.screen} />
+          ) : view.kind === 'agents' ? (
+            <AgentsTabLead view={view} />
+          ) : view.kind === 'command' ? (
+            <CommandTabLead view={view} />
+          ) : (
+            <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
+          )}
+          <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
+          {ws.dirty[view.id] && (
+            <span
+              className="dirty w-[7px] h-[7px] rounded-full [background:var(--text-2)] flex-none"
+              aria-label={t('Unsaved changes')}
+            />
+          )}
+        </span>
+        {/* Room for it only in the shown tab; on another it comes over the end of the name, so no tab moves. */}
         {!fixed && (
           <Button
             variant="secondary"
-            className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
+            className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 focus-visible:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
             aria-label={t('Close view')}
             onClick={(event) => {
               event.stopPropagation()

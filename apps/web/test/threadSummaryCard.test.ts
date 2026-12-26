@@ -46,7 +46,7 @@ vi.mock('../src/pages/pageIndex', () => ({
 }))
 
 const { SummaryPane } = await import('../src/workspace/ThreadSummary')
-const { InSummary, useInSummary } = await import('../src/workspace/summarySlot')
+const { InSummary } = await import('../src/workspace/summarySlot')
 const { GoalChip } = await import('../src/chat/GoalChip')
 const { ThreadProgressRow, ThreadResults } = await import('../src/views/agent/components/SummaryRows')
 
@@ -99,6 +99,11 @@ const rows = () =>
   [...document.querySelectorAll('[data-summary-row]')]
     .filter((slot) => slot.childElementCount)
     .map((slot) => slot.getAttribute('data-summary-row'))
+/** jsdom reads no `:has()` rule from the stylesheet, so a group without rows is told by its slots. */
+const shownGroups = () =>
+  [...document.querySelectorAll<HTMLElement>('.summary-group')].filter((group) =>
+    group.querySelector('.summary-slot > *'),
+  )
 const text = (name: string) => document.querySelector(`[data-summary-row="${name}"]`)!.textContent
 
 beforeEach(() => {
@@ -157,7 +162,9 @@ it('shows everything in order: now, what came of it, then where it belongs', asy
     ...['changes', 'pull-request', 'commit', 'results'],
     ...['threads', 'sources'],
   ])
-  expect(document.querySelector('aside h3')).toBeNull()
+  // Each part says what it is, and a part with nothing in it is not there.
+  const headings = () => shownGroups().map((group) => within(group).getByRole('heading', { level: 3 }).textContent)
+  expect(headings()).toEqual(['Models used', 'Goal', 'Plan', 'Changes', 'Artifacts', 'Threads', 'Sources'])
   expect(text('progress')).toBe('1 of 2Run the tests')
 })
 
@@ -194,11 +201,11 @@ it('opens the thread’s pull request as a tab beside the conversation, not on t
   expect(state.openTask).not.toHaveBeenCalled()
 })
 
-it('counts what the thread made and opens the list of it, or the one thing by name', async () => {
+it('names what the thread made and opens the list of it, or the one thing by name', async () => {
   everything()
   await show()
-  expect(text('results')).toBe('Artifacts4')
-  fireEvent.click(screen.getByRole('button', { name: /^Artifacts/ }))
+  expect(text('results')).toBe('Page 5, Page 4, Page 3, Page 14')
+  fireEvent.click(screen.getByRole('button', { name: /^Page 5, Page 4/ }))
   expect(state.openView).toHaveBeenCalledWith('t', { kind: 'outputs' })
   cleanup()
   state.pages = [page('5', 's'), page('2', 'other')]
@@ -225,12 +232,20 @@ it('lists started threads that are not done, those that need the person first', 
   expect(text('threads')).toBe('AsksWorkingFinishedShow less')
 })
 
-it('counts the sources and opens their tab', async () => {
+it('names the sources and opens their tab', async () => {
   everything()
   await show()
-  expect(text('sources')).toBe('Sources2')
-  fireEvent.click(screen.getByRole('button', { name: /^Sources/ }))
+  expect(text('sources')).toBe('Linear, Figma')
+  fireEvent.click(screen.getByRole('button', { name: 'Linear, Figma' }))
   expect(state.openView).toHaveBeenCalledWith('t', { kind: 'sources' })
+})
+
+it('says what is behind a list whose rows are all finished', async () => {
+  state.others = [{ id: 'c', title: 'Finished', status: 'idle', doneAt: 5, startedFrom: origin, createdAt: 1 }]
+  await show()
+  expect(text('threads')).toBe('1 done')
+  fireEvent.click(screen.getByRole('button', { name: '1 done' }))
+  expect(text('threads')).toBe('FinishedShow less')
 })
 
 it('sets every row in the size of the controls, a step under the conversation', async () => {
@@ -243,9 +258,9 @@ it('sets every row in the size of the controls, a step under the conversation', 
     '1 of 2',
     'pull-request-views',
     '#241 Tidy',
-    'Artifacts',
+    'Page 5, Page 4, Page 3, Page 1',
     'Finished',
-    'Sources',
+    'Linear, Figma',
   ]) {
     const row = within(card).getByText(words).closest('.h-8')
     expect(row?.classList.contains('text-control'), words).toBe(true)
@@ -264,34 +279,4 @@ it('leaves out Commit & Push for a viewer and keeps the rest', async () => {
   state.viewOnly = true
   await show(goal())
   expect(rows()).toEqual(['agent', 'goal', 'changes', 'pull-request', 'results', 'threads', 'sources'])
-})
-
-it('shows the agents in the summary or by the message box, never in both nor in neither', async () => {
-  // As the chat draws them: one question decides the summary's row and the chip.
-  function Chat({ agents }: { agents: number }) {
-    const inSummary = useInSummary('agents', agents > 0)
-    return createElement(
-      Fragment,
-      null,
-      createElement(InSummary, { slot: 'agents', shown: agents > 0, children: 'Agents row' }),
-      agents > 0 && !inSummary && createElement('button', null, 'Agents chip'),
-    )
-  }
-  const view = (summary: boolean, agents = 1) =>
-    createElement(
-      Fragment,
-      null,
-      createElement(Chat, { agents }),
-      summary && createElement(SummaryPane, { taskId: 't' }),
-    )
-  const places = () =>
-    [screen.queryByText('Agents row') && 'summary', screen.queryByText('Agents chip') && 'chip'].filter(Boolean)
-  const { rerender } = await act(async () => render(view(false)))
-  expect(places()).toEqual(['chip'])
-  for (const summary of [true, false, true]) {
-    await act(async () => rerender(view(summary)))
-    expect(places()).toEqual([summary ? 'summary' : 'chip'])
-  }
-  await act(async () => rerender(view(true, 0)))
-  expect(places()).toEqual([])
 })

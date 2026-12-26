@@ -295,6 +295,49 @@ it('deletes old media, app files and earlier runtimes only past the age the pers
   expect([inUse, document, runtimes[1]!].every((path) => existsSync(path))).toBe(true)
 })
 
+it('shows what a finished thread left beside its worktree, and removes it only when the person confirms', async () => {
+  const week = 7 * 86_400_000
+  const now = Date.now() + 2 * week
+  const folder = join(worktrees, 'shop', 'left')
+  mkdirSync(join(folder, 'shots'), { recursive: true })
+  writeFileSync(join(folder, 'shots', 'a.png'), 'picture')
+  writeFileSync(join(folder, 'notes.md'), 'notes')
+  // A clone with work that is nowhere else says so instead of naming its files.
+  const clone = join(worktrees, 'shop', 'cloned', 'copy')
+  mkdirSync(join(worktrees, 'shop', 'cloned'), { recursive: true })
+  await git(dir, ['clone', '-q', origin, clone])
+  await git(clone, ['config', 'user.email', 'ana@example.com'])
+  await git(clone, ['config', 'user.name', 'Ana'])
+  await commit(clone, 'only-here.md', 'x')
+  const open = join(worktrees, 'shop', 'open')
+  mkdirSync(open)
+  writeFileSync(join(open, 'draft.md'), 'draft')
+  threads = [thread('open', join(open, 'shop'), { archived: false })]
+  const withTree = await addTree('tree')
+  writeFileSync(join(worktrees, 'shop', 'tree', 'beside.md'), 'x')
+
+  expect(await service().measure()).toBeUndefined()
+  const early = service()
+  await early.measure()
+  expect(early.items().filter((item) => item.id.startsWith('leftover:'))).toEqual([])
+
+  const storage = service(() => now)
+  await storage.measure()
+  const left = storage.items().filter((item) => item.id.startsWith('leftover:'))
+  expect(left.map((item) => [item.label, item.only]).sort()).toEqual([
+    ['shop/cloned', { why: 'repository', name: 'copy' }],
+    ['shop/left', { why: 'files', name: 'notes.md, shots' }],
+  ])
+  const id = `leftover:${folder}`
+  await storage.reclaim()
+  expect((await storage.free([id])).skipped[0]?.reason).toBe('It holds files; confirm to remove it.')
+  expect(existsSync(folder)).toBe(true)
+  expect((await storage.free([id], [id])).removed.map((item) => item.id)).toEqual([id])
+  expect(existsSync(folder)).toBe(false)
+  expect(emptied).toBe(0)
+  expect(existsSync(withTree)).toBe(true)
+})
+
 it('checks each item again before removing it, so figures minutes old remove nothing that changed since', async () => {
   const tree = async (name: string) => {
     const cwd = await addTree(name)

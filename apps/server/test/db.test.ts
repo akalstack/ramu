@@ -31,7 +31,7 @@ it('creates the 2.0 schema once and reopens it with its data', () => {
   expect(first.prepare("SELECT id FROM projects WHERE id = 'no-project'").get()).toBeDefined()
   first.exec("INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
   first.close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
   const second = openDb(path)
   expect(second.prepare('SELECT COUNT(*) AS n FROM projects').get()).toEqual({ n: 2 })
   expect(second.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
@@ -204,7 +204,7 @@ it('drops the main chat’s, the morning brief’s and the abilities’ state wh
   const db = openDb(path)
   expect(db.prepare('SELECT key FROM app_state ORDER BY key').all()).toEqual([{ key: 'model-preferences' }])
   db.close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
 })
 
 it('keeps the built-in connectors and their keys when plugins go, and drops the other plugins’ records', () => {
@@ -276,7 +276,7 @@ it('marks a profile whose large tool output may be kept apart, keeping rows save
   const db = openDb(path)
   expect(db.prepare('SELECT event FROM agent_events').get()).toEqual({ event: whole })
   db.close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
   // An older Ramu, which would show a short form as it is, refuses the profile.
   expect(() => openDb(path, [])).toThrow('written by a newer Ramu')
 })
@@ -328,7 +328,7 @@ it('records who archived a thread on a profile made before that was recorded', (
     archivedBy: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
 })
 
 it('keeps review summaries apart from file contents, dropping one whose review is rewritten', () => {
@@ -349,7 +349,7 @@ it('keeps review summaries apart from file contents, dropping one whose review i
   db.exec("INSERT INTO change_review_summaries VALUES ('r', '{}'); DELETE FROM change_reviews WHERE id = 'r'")
   expect(db.prepare('SELECT COUNT(*) AS count FROM change_review_summaries').get()).toEqual({ count: 0 })
   db.close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
 })
 
 it('adds when a review lost its contents to an older profile, keeping its reviews', () => {
@@ -365,7 +365,7 @@ it('adds when a review lost its contents to an older profile, keeping its review
     removed: null,
   })
   db.close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
 })
 
 it('makes new profiles return free space in steps', () => {
@@ -466,7 +466,7 @@ it('upgrades a profile whose saved bodies file has no table yet', () => {
   bodies.close()
 
   openDb(path).close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
 })
 
 it('clears the standing follows of an older profile, keeping the ones a follow-up still waits on', () => {
@@ -487,7 +487,7 @@ it('clears the standing follows of an older profile, keeping the ones a follow-u
   // Follow-ups are gone since: the upgrade drops what was stored of them.
   expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'chat_follow%'").all()).toEqual([])
   db.close()
-  expect(versionOf(path)).toBe(2028)
+  expect(versionOf(path)).toBe(2029)
 })
 
 it('takes the account sign-in and backup key out of an upgraded profile and its kept 1.x copy, and out of both files', () => {
@@ -518,7 +518,6 @@ it('takes the account sign-in and backup key out of an upgraded profile and its 
 it('takes the changes of deleted messages away from the note that stands on their last number', () => {
   const path = profile()
   const old = openDb(path)
-  const version = (old.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
   old.exec(
     `INSERT INTO projects(id,name,created_at) VALUES ('p','Project',1);
 INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES ('t','p','Chat','current','idle',1);
@@ -533,7 +532,7 @@ INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES ('s'
   )
   changed.run('deleted', JSON.stringify({ startSeq: 2, endSeq: 8 }))
   changed.run('kept', JSON.stringify({ startSeq: 8, endSeq: 12 }))
-  old.exec(`PRAGMA user_version = ${version - 1}`)
+  old.exec('PRAGMA user_version = 2027')
   old.close()
   const db = openDb(path)
   const ends = db.prepare("SELECT id, json_extract(data, '$.endSeq') AS seq FROM change_reviews ORDER BY id").all()
@@ -591,5 +590,26 @@ INSERT INTO app_state (key, value) VALUES ('chat-cleared:t', '1000');`,
   expect(jobs.past).toBeLessThan(0)
   expect(jobs['same-number']).toBeLessThan(0)
   expect(places('change_reviews', 'endSeq')).toEqual({ past: 0, 'same-number': 0, current: 20 })
+  db.close()
+})
+
+it('takes the branches Ramu made from the worktrees it still has, not from their names', () => {
+  const path = profile()
+  openDb(path).close()
+  const old = new DatabaseSync(path)
+  old.exec(`INSERT INTO projects (id, name, created_at) VALUES ('p', 'Shop', 0);
+    INSERT INTO repositories (id, project_id, name, root) VALUES ('r', 'p', 'web', '/web');
+    INSERT INTO workspaces (id, project_id, name, created_at) VALUES ('w1', 'p', 'A', 0), ('w2', 'p', 'B', 0);
+    INSERT INTO bindings (task_id, repo_id, mode, cwd, task_branch, base_ref, setup_state) VALUES
+      ('w1', 'r', 'worktree', '/w1', 'feat/made', 'main', 'ready'),
+      ('w2', 'r', 'worktree', '/w2', 'ramu/adopted', 'main', 'ready');
+    INSERT INTO app_state (key, value) VALUES ('worktree-branch:w1:r', '"abc"');
+    DROP TABLE created_branches;
+    PRAGMA user_version = 2028`)
+  old.close()
+  const db = openDb(path)
+  expect(db.prepare('SELECT repo_id, name, start_oid, from_title FROM created_branches').all()).toEqual([
+    { repo_id: 'r', name: 'feat/made', start_oid: 'abc', from_title: 0 },
+  ])
   db.close()
 })

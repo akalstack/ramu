@@ -18,8 +18,9 @@ vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
 vi.mock('../src/workspace/workspace', () => ({ useHostTask: () => undefined }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null, AgentRead: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
+vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
-vi.mock('../src/views/agent/components/ShadowPre', () => ({ ShadowPre: () => null }))
+vi.mock('../src/chat/ToolText', () => ({ ToolAsked: () => null, ToolPrinted: () => null, ToolSays: () => null }))
 
 const read = { kind: 'tool-use' as const, toolUseId: 'read', name: 'Read', summary: 'file.ts' }
 const edit = { kind: 'tool-use' as const, toolUseId: 'edit', name: 'Edit', summary: 'file.ts' }
