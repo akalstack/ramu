@@ -8,8 +8,9 @@ import { threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threa
 /**
  * The groups in the order they show. `idle` holds what fits nowhere else: a thread the person stopped or paused, a goal
  * that is blocked, or one nothing was sent to. None of them works, asks something, has work to review or is finished.
+ * `finished` ended by itself and is still open; only a thread marked done is under `done`, so nothing else moves a row there.
  */
-export const THREAD_BOARD_GROUPS = ['needs-you', 'review', 'working', 'merging', 'idle', 'done'] as const
+export const THREAD_BOARD_GROUPS = ['needs-you', 'review', 'working', 'merging', 'finished', 'idle', 'done'] as const
 export type ThreadBoardGroup = (typeof THREAD_BOARD_GROUPS)[number]
 
 /** Each group's heading, an English catalog key. */
@@ -18,6 +19,7 @@ export const THREAD_BOARD_LABELS: Record<ThreadBoardGroup, string> = {
   review: 'Ready for review',
   working: 'Working',
   merging: 'Merging',
+  finished: 'Finished',
   idle: 'Idle',
   done: 'Done',
 }
@@ -38,20 +40,20 @@ function pullRequestGroup(pr: TaskPullRequest | null | undefined): 'review' | 'm
 }
 
 /**
- * The one group a thread is in, or null for an archived one, which no list shows. What asks the person comes first, then
- * whether the person called it done, then work going on or in line, then its pull request, then how it ended. A thread
- * that only waits for its pull request's checks to merge it is merging, not working.
+ * The one group a thread is in, or null for an archived one, which no list shows. One marked done is done whatever else
+ * is true of it, as its row's check mark says (`threadRowState`). Of the others what asks the person comes first, then
+ * work going on or in line, then its pull request, then how it ended. A thread that only waits for its pull request's checks to merge it is merging, not working.
  */
 export function threadBoardGroup(
   task: BoardTask,
   goal: LifecycleGoal | null | undefined = task.goalState,
 ): ThreadBoardGroup | null {
   if (task.status === 'archived') return null
+  if (shownDone(task)) return 'done'
   const need = workGroup(task, goal)
   if (need === 'needs-you') return 'needs-you'
   const life = threadLifecycle(task, goal, task.lifecycle)
   const wait = life.waiting
-  if (shownDone(task) && need !== 'running') return 'done'
   const pullRequest = pullRequestGroup(task.pullRequest)
   if (wait?.on === 'checks' && !wait.commands && pullRequest === 'merging') return 'merging'
   if (need === 'running' || wait?.on === 'room' || wait?.on === 'thread' || wait?.on === 'limit') return 'working'
@@ -59,7 +61,7 @@ export function threadBoardGroup(
   if (wait?.on === 'person' || wait?.on === 'paused') return 'idle'
   if (pullRequest) return pullRequest
   if (life.state === 'queued' || life.outcome === 'stopped') return 'idle'
-  return 'done'
+  return 'finished'
 }
 
 export interface ThreadBoardSection<T> {

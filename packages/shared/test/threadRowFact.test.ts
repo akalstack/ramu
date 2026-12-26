@@ -77,10 +77,10 @@ it('a row’s icon says state only: unread never draws one, and a blocked or wai
   expect(state({ kind: 'waiting' })).toBe('held')
   expect(state(null, { waits: { tone: 'need' } })).toBe('needs-you')
   expect(state(null, { waits: { tone: 'quiet' } })).toBe('waiting-threads')
-  // Marked done, or its pull request merged.
-  expect(state(null, { done: true })).toBe('done')
-  expect(state({ kind: 'working' }, { done: true })).toBe('running')
-  expect(state(null, { pullRequest: { state: 'merged', stage: 'merged' } })).toBe('done')
+  // Only a thread marked done shows the check mark, whatever else is true of it, as only it is listed under Done.
+  for (const status of [null, ...['working', 'failed', 'waiting', 'paused', 'finished'].map((kind) => ({ kind }))])
+    expect(state(status, { done: true, waits: { tone: 'need' } })).toBe('done')
+  expect(state(null, { pullRequest: { state: 'merged', stage: 'merged' } })).toBeNull()
 })
 
 it('an open pull request with checks running or failed takes the row’s icon, and a passing one leaves it empty', () => {

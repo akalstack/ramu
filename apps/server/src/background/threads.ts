@@ -1,5 +1,5 @@
 import { CHAT_INSTRUCTIONS_MAX, type InheritedInstructions } from '@ramu/shared/chat/chatInstructions'
-import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
+import { pullRequestHolds, type DoneReason, type PullRequestRead } from '@ramu/shared/threadCleanup'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -665,7 +665,7 @@ const DONE_AFTER_TURN = 'thread-done-after-turn:'
 const MERGED_REPORT = 'thread-merged-report:'
 /** When a started thread closed itself, and whether its worktree was freed since. */
 const CLOSED_ITSELF = 'thread-closed-itself:'
-/** The last message of a reopened thread when it was reopened: it does not close again before a newer one. */
+/** The last message of a thread when it was reopened or its goal was cleared: it does not close itself before a newer one. */
 const STAYS_OPEN = 'thread-stays-open:'
 /** How often finished threads are looked at again, which asks Git. */
 const SWEEP_MS = 60_000
@@ -1841,12 +1841,81 @@ export class ThreadService {
   }
 
   /**
+   * Whoever reopened the thread, or cleared its goal, decided it is not done: it stays open until someone marks it done
+   * or it is given something new and finishes that.
+   */
+  keepOpen(taskId: string): void {
+    const session = this.mainSession(taskId)
+    if (session) this.workspace.setAppState(`${STAYS_OPEN}${taskId}`, this.lastUserSeq(session.id))
+  }
+
+  /**
+   * Whether Ramu may not mark a thread done by itself, whatever finished in it: someone wants it open (`keepOpen`), its
+   * goal is not reached, or messages wait in it.
+   */
+  private heldOpen(taskId: string): boolean {
+    const session = this.mainSession(taskId)
+    if (!session) return false
+    if (this.lastUserSeq(session.id) <= this.workspace.getAppState<number>(`${STAYS_OPEN}${taskId}`, -1)) return true
+    const goal = this.agents.getGoal(session.id)
+    if (goal && goal.status !== 'completed' && !goal.closed) return true
+    return this.agents.queued(session.id).length > 0 || this.heldMessages(taskId).length > 0
+  }
+
+  /** Supplied by the host: the last commit of each merged pull request of a thread in one repository. */
+  mergedHeads: (taskId: string, repoId: string) => string[] = () => []
+
+  /**
+   * Whether a thread's checkout holds work past what it delivered: files not committed, commits only this host has, or
+   * ones neither on the main branch nor in the pull request of it that merged. A squash or rebase merge leaves the commits themselves off the main
+   * branch, so the merged pull request's last commit says they landed. Files in a checkout others use are not its own.
+   */
+  private async nextWork(taskId: string): Promise<boolean> {
+    for (const binding of this.workspace.listBindings(taskId)) {
+      if (binding.folderOnly || binding.notGit || !existsSync(binding.cwd)) continue
+      if (binding.setupState !== 'ready') continue
+      try {
+        if (binding.mode === 'worktree' && (await gitStatus(binding.cwd)).entries.length) return true
+        const head = (await git(binding.cwd, ['rev-parse', 'HEAD'])).trim()
+        if ((await this.startedAt(binding, head)) || (await this.onMain(binding, head))) continue
+        const merged = this.mergedHeads(taskId, binding.repoId)
+        const holds = (...args: string[]) =>
+          git(binding.cwd, args).then(
+            () => true,
+            () => false,
+          )
+        const [inMerged, here] = await Promise.all([
+          Promise.all(merged.map((commit) => holds('merge-base', '--is-ancestor', head, commit))),
+          Promise.all(merged.map((commit) => holds('cat-file', '-e', `${commit}^{commit}`))),
+        ])
+        if (inMerged.includes(true)) continue
+        // Without a merged commit to compare with (none, or one its service added), a pushed commit is safe where it is.
+        if (merged.length && !here.includes(false)) return true
+        if (!(await git(binding.cwd, ['for-each-ref', '--contains', head, 'refs/remotes'])).trim()) return true
+      } catch {
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Whether cleanup may not mark a thread done by itself: it is wanted open or not finished. */
+  async staysOpen(taskId: string): Promise<boolean> {
+    return this.heldOpen(taskId) || (await this.nextWork(taskId))
+  }
+
+  /** The line a thread keeps when Ramu marked it done without anyone asking: why, with Undo. */
+  sayDone(taskId: string, reason: DoneReason): void {
+    const session = this.mainSession(taskId)
+    if (session) this.agents.threadDone(session.id, { taskId, title: this.workspace.getTask(taskId).title, reason })
+  }
+
+  /**
    * A parked thread marked done or archived and then brought back (Undo) takes its place in line again; one whose
    * thread it starts after still works keeps waiting for it.
    */
   rejoin(taskId: string): void {
-    const session = this.latestSession(taskId)
-    if (session) this.workspace.setAppState(`${STAYS_OPEN}${taskId}`, this.lastUserSeq(session.id))
+    this.keepOpen(taskId)
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${CLOSED_ITSELF}${taskId}`)
     if (this.parkedStart(taskId)) this.launchWaiting(taskId)
     this.restoreHeld()
@@ -3001,8 +3070,9 @@ With continue (the default), a thread with no repository moves into this reposit
 
   /**
    * Whether a thread whose pull request just merged has nothing left that needs its agent: idle, no queued or
-   * waiting message, no open question or approval, no running helper, command, server or browser. Then Ramu marks it
-   * done itself instead of spending a turn on a notice; any other thread is woken as before.
+   * waiting message, no open question or approval, no running helper, command, server or browser, no goal still to
+   * reach, no work after the pull request, and nobody wants it open. Then Ramu marks it done itself instead of spending
+   * a turn on a notice; any other thread is woken as before.
    */
   async idleAfterMerge(sessionId: string): Promise<boolean> {
     try {
@@ -3016,20 +3086,21 @@ With continue (the default), a thread with no repository moves into this reposit
       if (session.state !== 'idle' && session.state !== 'restored') return false
       if (this.agents.isRecoveryPending(sessionId) || this.agents.restarting?.(sessionId)) return false
       if (this.agents.providerWait?.(sessionId) || interruptedByRestart(this.db, sessionId)) return false
-      if (this.agents.queued(sessionId).length || this.agents.openQuestions(sessionId).length) return false
+      if (this.agents.openQuestions(sessionId).length) return false
       if (this.openRequests(task.id).length) return false
       if (readSessionHelperSummary(this.db, sessionId).active > 0 || this.agents.commandWakes?.summary({ sessionId }))
         return false
       const impact = (await this.invoke('tasks.doneImpact', [task.id])) as ThreadDoneImpact
-      return !(impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer)
+      if (impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer) return false
+      return !(await this.staysOpen(task.id))
     } catch {
       return false
     }
   }
 
   /**
-   * Marks a thread done after its last pull request merged, closing its goal without a verification turn, and sends
-   * its report to whoever started it with the merge in it. The merge is kept for the report, which runs at once.
+   * Marks a thread done after its last pull request merged, says so in it, and sends its report to whoever started it
+   * with the merge in it. The merge is kept for the report, which runs at once.
    */
   async doneAfterMerge(
     sessionId: string,
@@ -3037,11 +3108,9 @@ With continue (the default), a thread with no repository moves into this reposit
   ): Promise<void> {
     const task = this.workspace.getTask(this.agents.get(sessionId).taskId)
     this.workspace.setAppState(`${MERGED_REPORT}${task.id}`, pr)
-    // Closed first, so no check of the goal starts a turn between the merge and the thread landing in Done.
-    this.agents.closeGoalForDone(sessionId)
     await this.invoke('tasks.done', [task.id, true, false, true])
     this.workspace.setAppState(`${CLOSED_ITSELF}${task.id}`, { at: Date.now() })
-    this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, reason: 'delivered' })
+    this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, reason: 'pull-request' })
     this.changed()
     this.checkedLinks.clear()
     if (this.running) this.reportAgain = true
@@ -7915,6 +7984,8 @@ With continue (the default), a thread with no repository moves into this reposit
     if (work === 'unsaved') return
     // Work in an open pull request is not finished: the thread stays where its checks and reviews reach it.
     if (!readOnly && (await this.heldByPullRequest(task))) return
+    // Pushed, after a pull request of it merged: a next branch still has to land.
+    if (work === 'published' && this.hasMerged(task.id) && (await this.nextWork(task.id))) return
     // Git was asked in between: a message may have started it again.
     if (!this.mayClose(this.workspace.getTask(taskId))) return
     await this.invoke('tasks.done', [taskId, true, false, true])
@@ -7929,6 +8000,7 @@ With continue (the default), a thread with no repository moves into this reposit
         title: task.title,
         ...(delivered ? { reason: 'delivered' as const } : {}),
       })
+      this.sayDone(taskId, delivered ? 'delivered' : 'reported')
     }
     this.changed()
   }
@@ -7946,8 +8018,7 @@ With continue (the default), a thread with no repository moves into this reposit
     if (this.writtenByPerson(task.id)) return false
     const session = this.latestSession(task.id)
     if (!session || threadOutcome(this.db, this.agents, session.id).status !== 'completed') return false
-    // Reopened and given nothing new since: whoever reopened it wants it open.
-    if (this.lastUserSeq(session.id) <= this.workspace.getAppState<number>(`${STAYS_OPEN}${task.id}`, -1)) return false
+    if (this.heldOpen(task.id)) return false
     if (this.agents.list(task.id).some((entry) => entry.inputSummary?.count)) return false
     // Done would pause its queue, so failing checks and review comments on its open pull request would sit unread.
     if (this.followsPullRequest?.(session.id)) return false
@@ -7959,6 +8030,10 @@ With continue (the default), a thread with no repository moves into this reposit
          UNION ALL SELECT 1 FROM thread_followers WHERE follower_task_id = ? AND once = 1 LIMIT 1`,
       )
       .get(task.id, task.id)
+  }
+
+  private hasMerged(taskId: string): boolean {
+    return this.workspace.listBindings(taskId).some(({ repoId }) => this.mergedHeads(taskId, repoId).length > 0)
   }
 
   /** Whether the person typed into the thread: it is theirs to close from then on. */

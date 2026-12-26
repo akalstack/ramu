@@ -1322,6 +1322,7 @@ const chatFolders = new ChatFolderNames(db, workspace, {
     send('term:changed', { taskId })
   },
 })
+workspace.folderMade = () => send('workspace:changed', {})
 workspace.titled = (taskId, kind) => {
   if (chatFolders.titled(taskId, kind)) threadWork.wake()
 }
@@ -3015,7 +3016,7 @@ threads.skillNamed = (taskId, name) => {
     target,
   )
   if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
-  const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
+  const found = discoverSkills(workspace.readScope(taskId)).find((skill) => skill.name === name)
   return found ? folderHelperSkill(found.path, found.name) : null
 }
 threads.lifecycleFacts = lifecycleFacts
@@ -3028,6 +3029,8 @@ threads.quiet.waits = {
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
 pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(sessionId)
 pullRequestWatches.settleMerged = (sessionId, pr) => threads.doneAfterMerge(sessionId, pr)
+threads.mergedHeads = (taskId, repoId) =>
+  pullRequestIndex.mergedOf(taskId, repoId).flatMap(({ headCommit }) => headCommit ?? [])
 threads.readPullRequest = async (taskId) => {
   try {
     const known = pullRequestIndex.forTask(workspace.getTask(taskId))
@@ -3196,7 +3199,9 @@ const channels = new ChannelService(
       return new WhatsAppTransport(join(userData, 'whatsapp', channel.id), channel.pairing, channelLanguage)
     const token = secret?.token ?? ''
     if (kind === 'slack') return new SlackTransport(token, secret?.appToken ?? '')
-    return kind === 'discord' ? new DiscordTransport(token) : new TelegramTransport(token)
+    return kind === 'discord'
+      ? new DiscordTransport(token)
+      : new TelegramTransport(token, fetch, undefined, channelLanguage)
   },
   () => send('channels:changed', null),
   channelLanguage,

@@ -153,9 +153,11 @@ export const ChatRow = memo(function ChatRow({
       Boolean(chat.sessionId) &&
       (notices[chat.computerId] ?? []).some((n) => n.sessionId === chat.sessionId && n.kind === 'done'),
   )
-  const status = chat.pending
-    ? null
-    : threadStatus(chat, unread && (chat.status === 'idle' || chat.status === 'ready-for-review'), rowGoal(chat))
+  // Done says all there is to say of it, as its check mark does.
+  const status =
+    chat.pending || commands.done
+      ? null
+      : threadStatus(chat, unread && (chat.status === 'idle' || chat.status === 'ready-for-review'), rowGoal(chat))
   // Only a host that cannot be reached marks its rows Offline. One still connecting after the app opens is said once,
   // by the sync pill above the list; every row saying Offline for those seconds read as all of them being down.
   const hostState = useStoreValue(({ computers }) => computers.find((pc) => pc.id === chat.computerId)?.status)

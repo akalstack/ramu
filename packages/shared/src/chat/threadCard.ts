@@ -14,6 +14,7 @@ import type {
 import type { TranslationValues } from '../i18n'
 import type { EventMark } from './eventMarks'
 import { helperModelLabel } from './helperPresentation'
+import { DONE_REASON_LINES } from '../threadCleanup'
 import { shownDone } from './threadDone'
 import { lifecycleChip, asksPerson, threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
 import type { ReportTone } from './threadReport'
@@ -245,7 +246,8 @@ export function threadNote(
   const changed = task?.status === 'archived'
   return {
     kind: 'done',
-    text: event.reason === 'delivered' ? 'Delivered, so “{0}” moved to Done.' : 'Marked “{0}” done.',
+    // A newer host may give a reason this app does not know yet.
+    text: (event.reason && DONE_REASON_LINES[event.reason]) ?? 'Marked “{0}” done.',
     values,
     undoable: !changed,
     ...(changed ? { changed } : {}),

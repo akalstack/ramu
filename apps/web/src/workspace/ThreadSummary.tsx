@@ -330,7 +330,7 @@ function StartedThreadRows({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
   const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
-  const open = summary.threads.filter(({ group }) => group !== 'done').length
+  const open = summary.threads.filter(({ group }) => group !== 'done' && group !== 'finished').length
   return (
     <ShortList
       icon={<Workflow aria-hidden="true" />}
@@ -341,7 +341,7 @@ function StartedThreadRows({ taskId }: { taskId: string }) {
         return (
           <Row
             key={task.id}
-            quiet={group === 'done' || group === 'idle'}
+            quiet={group === 'done' || group === 'finished' || group === 'idle'}
             icon={
               <span className="grid size-4 flex-none place-items-center">
                 <StatusGlyph status={group === 'done' ? 'done' : status ? statusKind(status) : 'idle'} />

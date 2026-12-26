@@ -31,6 +31,8 @@ const URL = 'https://github.com/o/r/pull/7'
 let db: Db, ws: Workspace, writes: PullRequestWrites
 let session: AgentSessionInfo
 let events: AgentEvent[]
+/** The state of every write in every card, each time clients were told the cards changed. */
+let seen: string[]
 const guard = vi.fn()
 
 beforeEach(() => {
@@ -54,7 +56,13 @@ beforeEach(() => {
       events.filter((event) => kinds.includes(event.kind)),
     pullRequestWritesShown: (_id: string, cardId: string) => events.push({ kind: 'pull-request-writes', cardId }),
   } as unknown as AgentService
-  writes = new PullRequestWrites(ws, agents, () => {}, guard)
+  seen = []
+  writes = new PullRequestWrites(
+    ws,
+    agents,
+    () => seen.push(...writes.list().flatMap((card) => card.items.map((item) => item.state))),
+    guard,
+  )
   vi.mocked(git).mockResolvedValue('origin\tgit@github.com:o/r.git (push)\n')
   vi.mocked(forge.serviceOf).mockResolvedValue('github')
   vi.mocked(forge.repositoryAccount).mockResolvedValue({
@@ -123,6 +131,35 @@ it('on the person’s own pull request, posts writes at once in Full access, mer
   const undone = await writes.undo(card.id, posted.id)
   expect(forge.deleteComment).toHaveBeenCalledWith('/repo', URL, 'IC_1')
   expect(undone.items.find((item) => item.id === posted.id)?.state).toBe('undone')
+})
+
+it('never shows a write as waiting in Full access, not even while it is on its way out', async () => {
+  session.settings.access = 'full'
+  let sent = (_id: string) => {}
+  vi.mocked(forge.commentOnPullRequest).mockReturnValue(new Promise((resolve) => (sent = resolve)))
+  const comment = { kind: 'comment', body: 'Thanks!' } as const
+  const first = writes.request('session', URL, comment)
+  await vi.waitFor(() => expect(forge.commentOnPullRequest).toHaveBeenCalled())
+  expect(writes.list()).toEqual([])
+  expect(events.some((event) => event.kind === 'pull-request-writes')).toBe(false)
+  // Asked again meanwhile, it joins the first instead of posting twice.
+  const again = writes.request('session', '#7', comment)
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  sent('IC_1')
+  expect(await first).toMatchObject({ state: 'posted' })
+  expect(await again).toMatchObject({ state: 'posted', duplicate: true })
+  expect(forge.commentOnPullRequest).toHaveBeenCalledTimes(1)
+  // One that fails is shown as failed, with nothing waiting before it.
+  vi.mocked(forge.commentOnPullRequest).mockRejectedValue(new Error('The service is down.'))
+  expect(await writes.request('session', URL, { kind: 'comment', body: 'Again' })).toMatchObject({
+    state: 'failed',
+    error: 'The service is down.',
+  })
+  expect(new Set(seen)).toEqual(new Set(['posted', 'failed']))
+  // What only the person can sort out still waits for them.
+  guard.mockRejectedValueOnce(new Error('Posting would act as Personal'))
+  await expect(writes.request('session', URL, { kind: 'comment', body: 'Third' })).rejects.toThrow(/Personal/)
+  expect(seen).toContain('waiting')
 })
 
 it('keeps turning on auto-merge waiting for the person, like every decision', async () => {

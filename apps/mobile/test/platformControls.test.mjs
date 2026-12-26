@@ -604,6 +604,7 @@ function load(file, os, given = {}, globals = {}) {
       // Thread and pull request chips, and the pull request stages `#` names, are plain rules, used as they are.
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
+      if (id === '@ramu/shared/workspace/terminalPlaces') return sharedModule('workspace/terminalPlaces')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
       // What kind of file a name or type is a plain rule, used as it is; the media viewers are drawn on their own.
       if (id === '@ramu/shared/mediaFile') return sharedModule('mediaFile')
@@ -2827,6 +2828,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [{ id: 'remote:p', computerId: 'remote', name: 'Project' }],
+      chats: [],
       computers: [{ id: 'remote', name: 'Server' }],
       isOnline: () => true,
       mayUse: () => true,
@@ -3370,6 +3372,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [],
+      chats: [],
       computers: [
         { id: 'a', name: 'Laptop' },
         { id: 'b', name: 'Server' },
@@ -3536,6 +3539,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [],
+      chats: [],
       computers: [{ id: 'a', name: 'Laptop' }],
       isOnline: () => true,
       mayUse: () => true,
@@ -6007,6 +6011,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [],
+      chats: [],
       computers: [
         { id: 'a', name: 'Laptop' },
         { id: 'b', name: 'Server' },
@@ -8016,6 +8021,37 @@ for (const os of ['ios', 'android']) {
     stopping.hooks.dispose()
   })
 }
+
+test('a terminal opened from a project offers its own folder first, then the repositories its threads work in', () => {
+  const { terminalTargets, terminalTargetGroups, repositoriesUsed } = load('components/TerminalScreen.tsx', 'ios', {
+    '../runtime/types': { STANDALONE: 'no-project' },
+  })
+  const chat = (id, extra) => ({ id: `a:${id}`, taskId: id, computerId: 'a', title: id, status: 'idle', ...extra })
+  const project = (id, name) => ({ id: `a:${id}`, computerId: 'a', name, repos: [] })
+  const standalone = 'no-project'
+  const store = {
+    language: 'en',
+    projects: [project('app', 'App'), project('web', 'Web')],
+    chats: [
+      chat('trip', { projectId: standalone, channel: { inApp: true } }),
+      chat('fix', { projectId: 'a:web', reportsTo: 'trip', lastActiveAt: 1 }),
+      chat('photos', { projectId: standalone }),
+    ],
+  }
+  const used = repositoriesUsed(store, 'a', 'trip')
+  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', used)
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(groups.map((group) => [group.title, group.targets.map((target) => target.title)]))),
+    [
+      ['This project', ['trip']],
+      ['Repositories', ['Web', 'App']],
+      ['Threads', ['photos']],
+    ],
+  )
+  assert.equal(groups[0].targets[0].subtitle, 'Project folder')
+  // Elsewhere, such as from a repository, the project is one of the places rather than the default.
+  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', [])[0].title, 'Repositories')
+})
 
 for (const os of ['ios', 'android']) {
   test(`${os} ordinary terminal tabs never adopt managed command records`, async () => {

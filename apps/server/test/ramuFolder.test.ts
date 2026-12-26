@@ -13,6 +13,7 @@ import {
   swapFolder,
   threadFolderName,
 } from '../src/workspace/ramuFolder'
+import { resolveFileLinks } from '../src/workspace/fileLinks'
 
 let tmp: string, ramu: string, db: Db, ws: Workspace
 const saved = process.env.RAMU_FOLDER
@@ -75,6 +76,28 @@ describe('threads with no project', () => {
     const fresh = await thread('Not started')
     expect(ws.explorerBindings(fresh.id)).toEqual([])
     expect(existsSync(join(ramu, 'Not started'))).toBe(false)
+  })
+
+  it('makes a folder when something works in it, never by looking at the thread', async () => {
+    const made: string[] = []
+    ws.folderMade = (id) => made.push(id)
+    const task = await thread('Trip to Bali')
+    expect(ws.explorerBindings(task.id)).toEqual([])
+    expect(ws.readScope(task.id).cwd).toBe(ramu)
+    await resolveFileLinks(ws, task.id, ['notes.md'])
+    expect(existsSync(join(ramu, 'Trip to Bali'))).toBe(false)
+    expect(made).toEqual([])
+    // An agent's first message, a terminal or a file needs it for real.
+    const folder = ws.agentScope(task.id).cwd
+    expect(existsSync(folder)).toBe(true)
+    expect(ws.readScope(task.id).cwd).toBe(folder)
+    expect(made).toEqual([task.id])
+    // Finished with nothing in it, it goes, and opening the thread to read it does not bring it back.
+    expect(ws.removeEmptyThreadFolder(task.id)).toBe(true)
+    expect(ws.explorerBindings(task.id)).toEqual([])
+    expect(existsSync(folder)).toBe(false)
+    expect(ws.terminalFolder(task.id)).toBe(folder)
+    expect(made).toEqual([task.id, task.id])
   })
 
   it('removes an empty folder when the thread is finished, keeps one with files, and makes it again in place', async () => {

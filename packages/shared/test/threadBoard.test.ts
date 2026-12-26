@@ -58,7 +58,7 @@ describe('threadBoardGroup', () => {
   })
 
   it('counts a pull request the thread only reviews while its review waits to be sent', () => {
-    expect(group({ pullRequest: pr({ role: 'reviewer' }) })).toBe('done')
+    expect(group({ pullRequest: pr({ role: 'reviewer' }) })).toBe('finished')
     expect(group({ pullRequest: pr({ role: 'reviewer', prepared: { kind: 'review' } }) })).toBe('review')
   })
 
@@ -68,11 +68,22 @@ describe('threadBoardGroup', () => {
     expect(group({ goalState, pullRequest: pr({ checks: 'pending' }) })).toBe('working')
   })
 
-  it('puts finished, merged and marked-done threads under Done, also with a pull request still open', () => {
-    expect(group({})).toBe('done')
-    expect(group({ pullRequest: pr({ state: 'merged' }) })).toBe('done')
-    expect(group({ doneAt: 5, pullRequest: pr() })).toBe('done')
-    expect(group({ doneAt: 5, status: 'running', executionState: 'running' })).toBe('working')
+  it('puts under Done exactly the threads marked done, and those that ended by themselves under Finished', () => {
+    expect(group({})).toBe('finished')
+    expect(group({ pullRequest: pr({ state: 'merged' }) })).toBe('finished')
+    for (const patch of [
+      { pullRequest: pr() },
+      { status: 'running', executionState: 'running' },
+      { status: 'failed', executionState: 'failed' },
+      { goalState: { status: 'paused' } },
+    ] as Partial<Task>[])
+      expect(group({ doneAt: 5, ...patch })).toBe('done')
+  })
+
+  it('keeps a thread whose paused goal is cleared out of Done, whether or not it was opened since', () => {
+    const paused = { status: 'ready-for-review', goalState: { status: 'paused' } } as Partial<Task>
+    expect(group(paused)).toBe('idle')
+    expect(group({ ...paused, goalState: null })).toBe('finished')
   })
 
   it('puts what was stopped, paused or never started under Idle', () => {
@@ -97,7 +108,8 @@ describe('threadBoard', () => {
 
   it('orders the groups, leaves empty ones out and lists each thread once', () => {
     const tasks = [
-      thread('done'),
+      thread('done', { doneAt: 5 }),
+      thread('ended'),
       thread('stopped', { executionState: 'stopped' }),
       thread('merging', { pullRequest: pr({ merging: 'auto' }) }),
       running('running', 1),
@@ -105,9 +117,16 @@ describe('threadBoard', () => {
       thread('gone', { status: 'archived' }),
     ]
     const board = threadBoard(tasks)
-    expect(board.map((section) => section.group)).toEqual(['needs-you', 'working', 'merging', 'idle', 'done'])
+    expect(board.map((section) => section.group)).toEqual([
+      'needs-you',
+      'working',
+      'merging',
+      'finished',
+      'idle',
+      'done',
+    ])
     expect(board.flatMap((section) => section.threads.map((task) => task.id)).sort()).toEqual(
-      ['asks', 'done', 'merging', 'running', 'stopped'].sort(),
+      ['asks', 'done', 'ended', 'merging', 'running', 'stopped'].sort(),
     )
   })
 

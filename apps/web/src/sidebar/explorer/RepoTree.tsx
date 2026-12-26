@@ -1,3 +1,5 @@
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { folderName } from '@ramu/shared/workspace/terminalPlaces'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { TreeLoading } from './TreeLoading'
 import { Button } from '@/components/desktop-button'
@@ -71,6 +73,8 @@ export function RepoTree({
   const { invoke } = host
   const shared = sharedForHost(host.id)
   const computers = useComputers()
+  const folderOwner = ws.task(taskId)
+  const named = folderName(binding, !!folderOwner && isConversation(folderOwner))
   const [target, setTarget] = useState<DirEntry>({ name: binding.repoName, path: '', kind: 'dir' })
   const [action, setAction] = useState<TreeAction | null>(null)
   const [name, setName] = useState('')
@@ -818,7 +822,9 @@ export function RepoTree({
           title={binding.cwd}
         >
           <TreeCaret open={open.has('')} />
-          <span className="strong flex-none font-semibold text-foreground">{binding.repoName}</span>
+          <span className="strong flex-none font-semibold text-foreground">
+            {named.own ? t(named.name) : named.name}
+          </span>
           <span className="muted min-w-0 truncate text-caption text-(--text-3)">
             {[
               computers ? hostName(host.id) : null,

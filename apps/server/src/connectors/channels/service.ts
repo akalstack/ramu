@@ -73,6 +73,8 @@ const CARD_CHOICES = 'channel-card-choices'
 const CARD_CHOICES_KEPT = 100
 /** What each Done or I can't button under a thread's request to act does, by the short id its button carries. */
 const ACTION_CHOICES = 'channel-action-choices'
+/** The question each conversation was last sent, which the owner's next words there answer. */
+const OPEN_QUESTIONS = 'channel-open-questions'
 /** Notices whose message is edited once dealt with; older ones are left as they are. */
 const NOTICES_KEPT = 100
 const DEFAULT_LIMIT_USD = 2
@@ -88,11 +90,17 @@ const SAID_KEPT = 1000
 const QUESTIONS_KEPT = 50
 /** **Stop** from the owner: the word alone, after any mention of the bot. */
 const STOP = /^\s*\/?(stop|berhenti)[.!]*\s*$/i
+/** Slack keeps every message starting with `/` for itself, so there the bare words work too. */
+const SLACK_COMMAND = /^\s*(clear|help)\s*$/i
 /** The owner starting the conversation over, as `/clear` does in a thread; `/new` and `/reset` are what other bots use. */
 const CLEAR = /^\s*\/(clear|new|reset)\s*$/i
 const HELP = /^\s*\/help\s*$/i
+/** Wrong link codes a channel takes before it makes a new one, so nobody can try them all. */
+const LINK_TRIES = 5
 const COMMANDS_HELP =
-  'Write to me as you would in Ramu. Commands:\n/clear — start this conversation over; the earlier one is kept in Ramu under Archived\nstop — stop what is running here\n/help — this list'
+  'Write to me as you would in Ramu. Commands:\n/clear — delete this conversation and start over\nstop — stop what is running here\n/help — this list'
+const SLACK_HELP =
+  'Write to me as you would in Ramu. Commands:\nclear — delete this conversation and start over\nstop — stop what is running here\nhelp — this list'
 /** Reactions read as yes or no to a question Ramu asked; any other reaction is not an answer. */
 const YES = new Set(['👍', '👌', '✅', '✔', '❤'])
 const NO = new Set(['👎', '❌', '🙅'])
@@ -127,6 +135,10 @@ interface SavedChannel {
   /** The owner's direct conversation, where notes for the owner go. */
   ownerChat: string | null
   linkCode: string | null
+  /** Wrong codes tried since this one was made. */
+  linkTries?: number
+  /** Who the owner was told had reached this month's limit, so each is named once. */
+  limitTold?: { month: number; senders: string[] }
   canAsk: ChannelEntry[]
   groups: ChannelGroup[]
   reactions: ChannelReactions
@@ -182,6 +194,14 @@ interface ActionChoice {
   requestId: string
   key: string
   answer: string
+}
+
+/** A thread's question as sent to its conversation. */
+interface OpenQuestion {
+  place: ConversationPlace
+  sessionId: string
+  requestId: string
+  key: string
 }
 
 /** One button under an inline card in a chat app: the A2UI action it sends to the thread when the owner taps it. */
@@ -282,6 +302,8 @@ interface Cursor {
   since: number
   /** The person was told the thread waits for them. */
   waiting?: boolean
+  /** The question they were told about, so the next one is told too. */
+  asked?: string
 }
 
 /** A turn's outcome, ready to send to the chat app. */
@@ -781,8 +803,10 @@ export class ChannelService {
     if (event.kind === 'reaction') return this.reacted(channelId, event.reaction, now)
     if (event.kind === 'edited') return this.edited(channelId, event.message, now)
     if (event.kind === 'deleted') return this.deleted(channelId, event.conversationId, event.messageId)
-    let message = event.message
-    let channel = this.channel(channelId)
+    const { message } = event
+    const channel = this.channel(channelId)
+    // An app that reconnects can hand over messages it already gave.
+    if (this.said.has(saidKey(channelId, message.conversation.id, message.id))) return
     this.seeChat(channelId, message.conversation)
     // A message with only a picture or a file still reads as something in what the group said and what a reply quotes.
     const shown = message.text || mediaLabel(message)
@@ -806,6 +830,7 @@ export class ChannelService {
             owner: message.sender,
             ownerChat: message.conversation.id,
             linkCode: null,
+            linkTries: undefined,
             ignored: saved.ignored.filter((entry) => entry.id !== message.sender.id),
           })),
         )
@@ -816,6 +841,13 @@ export class ChannelService {
         )
         return
       }
+      if (/^\d{6}$/.test(code))
+        this.patch(channelId, (saved) => {
+          const tries = (saved.linkTries ?? 0) + 1
+          return tries < LINK_TRIES
+            ? { ...saved, linkTries: tries }
+            : { ...saved, linkTries: undefined, linkCode: linkCode() }
+        })
     }
     const role = roleOf(channel, message.sender.id)
     if (message.conversation.kind === 'group') {
@@ -832,7 +864,39 @@ export class ChannelService {
       this.ignore(channelId, { ...message.sender, kind: 'sender' }, now)
       return
     }
-    channel = this.channel(channelId)
+    try {
+      await this.handle(channelId, message, role, now)
+    } catch (error) {
+      logFailure(error)
+      await this.notTaken(channelId, message, role, error).catch(logFailure)
+    }
+  }
+
+  /** A message Ramu could not take on: its sender is told, so it is never lost in silence. */
+  private async notTaken(channelId: string, message: IncomingMessage, role: 'owner' | 'can-ask', error: unknown) {
+    const channel = this.channel(channelId)
+    const transport = this.transport(channelId)
+    if (marksStatus(channel, message.conversation.id))
+      await transport.mark(message.conversation.id, message.id, 'failed').catch(logFailure)
+    await transport.send(
+      message.conversation.id,
+      role === 'owner'
+        ? this.say('Ramu could not take this message: {0} Send it again in a moment.', {
+            0: clipText(error instanceof Error ? error.message : String(error), 300),
+          })
+        : this.say('That did not work this time.'),
+      {
+        replyTo: message.id,
+        ...(message.conversation.thread ? { thread: message.conversation.thread } : {}),
+        ...loudness(channel, message.conversation.id, 'once'),
+      },
+    )
+  }
+
+  /** A message from someone the channel answers: a command, or work for a thread. */
+  private async handle(channelId: string, received: IncomingMessage, role: 'owner' | 'can-ask', now: number) {
+    let message = received
+    const channel = this.channel(channelId)
     const transport = this.transport(channelId)
     // Ramu introduces itself once: the first time someone it answers writes, when that is a direct message.
     const { person } = this.people.ensure(accountOf(channel, message.sender), now)
@@ -840,12 +904,17 @@ export class ChannelService {
     if (!person.met) this.people.patch(person.id, (saved) => ({ ...saved, met: true }), now)
     const command = message.text.replace(/@\S+/g, '')
     if (role === 'owner' && STOP.test(command)) return this.stopHere(channel, message)
-    if (role === 'owner' && CLEAR.test(command)) return this.clearHere(channel, message)
-    if (role === 'owner' && HELP.test(command))
-      return void (await transport.send(message.conversation.id, this.say(COMMANDS_HELP), {
-        replyTo: message.id,
-        ...loudness(channel, message.conversation.id, 'never'),
-      }))
+    const bare = channel.kind === 'slack' && SLACK_COMMAND.exec(command)?.[1]?.toLowerCase()
+    if (role === 'owner' && (CLEAR.test(command) || bare === 'clear')) return this.clearHere(channel, message)
+    if (role === 'owner' && (HELP.test(command) || bare === 'help'))
+      return void (await transport.send(
+        message.conversation.id,
+        this.say(channel.kind === 'slack' ? SLACK_HELP : COMMANDS_HELP),
+        {
+          replyTo: message.id,
+          ...loudness(channel, message.conversation.id, 'never'),
+        },
+      ))
     if (role === 'can-ask' && this.atLimit(channel, now)) {
       await transport.send(
         message.conversation.id,
@@ -853,6 +922,13 @@ export class ChannelService {
         // The only answer the sender gets to their request.
         { replyTo: message.id, ...loudness(channel, message.conversation.id, 'once') },
       )
+      const month = monthStart(now)
+      const told = channel.limitTold?.month === month ? channel.limitTold.senders : []
+      if (told.includes(message.sender.id)) return
+      this.patch(channelId, (saved) => ({
+        ...saved,
+        limitTold: { month, senders: [...told, message.sender.id].slice(-500) },
+      }))
       await this.tellOwner(
         channel,
         `limit:${channel.id}`,
@@ -865,6 +941,7 @@ export class ChannelService {
       )
       return
     }
+    if (role === 'owner' && !message.media?.length && this.answersQuestion(channel, message)) return
     if (marksStatus(channel, message.conversation.id))
       await transport.mark(message.conversation.id, message.id, 'working').catch(logFailure)
     // Files are fetched only now: nobody the channel ignores or refuses can make this host download anything.
@@ -921,6 +998,7 @@ export class ChannelService {
         sessionId: thread.sessionId,
         after: 0,
         askedBy: { name: message.sender.name, text: clipText(message.text, 2000), taskId: thread.taskId },
+        ...(message.conversation.thread ? { chatThread: message.conversation.thread } : {}),
         speakers: context.speakers,
       },
       now,
@@ -1097,35 +1175,48 @@ export class ChannelService {
     }
   }
 
-  /** **Stop** from the owner: what Ramu is doing for this conversation stops, and its answers are no longer sent. */
-  /** `/clear` from the owner: what runs here stops and the conversation's thread starts over, keeping the old one archived. */
+  /** `/clear` from the owner: what runs here stops and the conversation's thread starts over, its earlier messages deleted. */
   private async clearHere(channel: SavedChannel, message: IncomingMessage) {
-    const here = (entry: Pending) => entry.channelId === channel.id && entry.conversationId === message.conversation.id
+    const { place } = this.conversation(channel, message)
     this.setState(
       PENDING,
-      this.pending().filter((entry) => !here(entry)),
+      this.pending().filter((entry) => entry.askedBy || !samePlace(placeOf(entry), place)),
     )
     // The thread starts over, so what it says next is counted from the start.
-    this.dropCursors(channel.id, message.conversation.id)
-    const cleared = await this.host.clearConversation(this.conversation(channel, message).place)
+    this.dropCursor(place)
+    const cleared = await this.host.clearConversation(place)
     await this.transport(channel.id).send(
       message.conversation.id,
       cleared
-        ? this.say('Cleared. We start over here; the earlier conversation is kept in Ramu under Archived.')
+        ? this.say('Cleared. The earlier conversation is deleted, and we start over here.')
         : this.say('Nothing to clear here yet.'),
       { replyTo: message.id, ...loudness(channel, message.conversation.id, 'never') },
     )
   }
 
+  /**
+   * **Stop** from the owner: what Ramu is doing in this conversation, whatever started it, stops, and its answers are no
+   * longer sent. In a Slack thread or forum topic only that one stops; a message in a Slack channel itself, which would
+   * start a thread of its own, stops the channel's threads.
+   */
   private async stopHere(channel: SavedChannel, message: IncomingMessage) {
     const transport = this.transport(channel.id)
-    const here = (entry: Pending) => entry.channelId === channel.id && entry.conversationId === message.conversation.id
+    const { conversation } = message
+    const whole = channel.kind === 'slack' && conversation.kind === 'group' && !conversation.thread
+    const at = { channelId: channel.id, conversationId: conversation.id, thread: conversation.thread ?? '' }
+    const inside = (place: ConversationPlace) =>
+      whole ? place.channelId === at.channelId && place.conversationId === at.conversationId : samePlace(place, at)
+    const here = (entry: Pending) => inside(placeOf(entry))
     const stopped = this.pending().filter(here)
+    // Work a report, a routine or a follow-up started has no message waiting here.
+    const working = this.host
+      .conversationThreads()
+      .filter((thread) => inside(thread.place) && this.host.progress(thread.sessionId, thread.revision).working)
     this.setState(
       PENDING,
       this.pending().filter((entry) => !here(entry)),
     )
-    for (const sessionId of new Set(stopped.map((entry) => entry.sessionId)))
+    for (const sessionId of new Set([...stopped, ...working].map((entry) => entry.sessionId)))
       await this.host.stop(sessionId).catch(logFailure)
     if (marksStatus(channel, message.conversation.id))
       for (const entry of stopped)
@@ -1133,7 +1224,7 @@ export class ChannelService {
           await transport.mark(entry.conversationId, entry.messageId, null).catch(logFailure)
     await transport.send(
       message.conversation.id,
-      stopped.length ? this.say('Stopped.') : this.say('Nothing from here is running.'),
+      stopped.length || working.length ? this.say('Stopped.') : this.say('Nothing from here is running.'),
       { replyTo: message.id, ...loudness(channel, message.conversation.id, 'never') },
     )
   }
@@ -1432,8 +1523,13 @@ export class ChannelService {
     this.setState(CURSORS, { ...this.cursors(), [cursorKey(place)]: cursor })
   }
 
-  private dropCursors(channelId: string, conversationId?: string) {
-    const prefix = conversationId === undefined ? `${channelId}:` : `${channelId}:${conversationId}:`
+  private dropCursor(place: ConversationPlace) {
+    const { [cursorKey(place)]: _gone, ...cursors } = this.cursors()
+    this.setState(CURSORS, cursors)
+  }
+
+  private dropCursors(channelId: string) {
+    const prefix = `${channelId}:`
     this.setState(
       CURSORS,
       Object.fromEntries(Object.entries(this.cursors()).filter(([key]) => !key.startsWith(prefix))),
@@ -1616,15 +1712,18 @@ export class ChannelService {
   private async answerWaiting(thread: ConversationThread, cursor: Cursor, target: Target, now: number) {
     const asked = this.pending().some((entry) => entry.sessionId === thread.sessionId)
     if (!thread.waiting || asked) {
-      if (cursor.waiting && !thread.waiting) this.setCursor(thread.place, { ...cursor, waiting: false })
+      if (cursor.waiting && !thread.waiting)
+        this.setCursor(thread.place, { ...cursor, waiting: false, asked: undefined })
       return
     }
-    if (cursor.waiting) return
+    const asks = this.host.actionRequest?.(thread.sessionId)?.requestId
+    if (cursor.waiting && (!asks || cursor.asked === asks)) return
     const channel = this.channel(target.channelId)
     const entry = {
       channelId: target.channelId,
       conversationId: target.conversationId,
       sessionId: thread.sessionId,
+      place: thread.place,
     }
     const sent = await this.attempt(`${cursorKey(thread.place)}:waiting`, target, now, async () => {
       await this.askPerson(entry, {
@@ -1635,11 +1734,12 @@ export class ChannelService {
     })
     if (!sent) return
     cursor.waiting = true
+    cursor.asked = asks
     this.setCursor(thread.place, { ...cursor })
   }
 
   private async askPerson(
-    entry: Pick<Pending, 'channelId' | 'conversationId' | 'sessionId'>,
+    entry: Pick<Pending, 'channelId' | 'conversationId' | 'sessionId' | 'place'>,
     options: OutgoingOptions,
   ) {
     const action = this.host.actionRequest?.(entry.sessionId)
@@ -1751,7 +1851,7 @@ export class ChannelService {
     const change = entry.askedBy ? OWNER_LINE.exec(reply) : null
     if (change && entry.askedBy) {
       reply = `${reply.replace(OWNER_LINE, '').trim()}\n\n${this.say('I asked the owner about the change.')}`.trim()
-      await this.askOwner(channel, entry.askedBy, change[1]!.trim())
+      await this.askOwner(channel, entry.id, entry.askedBy, change[1]!.trim())
     }
     const question = !change && answer ? lastQuestion(answer) : null
     // An app that can't send silently gets the turn as one message where its cards fit in it.
@@ -1880,17 +1980,19 @@ export class ChannelService {
   }
 
   /**
-   * A thread asking the owner to do something outside the chat (sign in, approve a login): the task, where to do it, and
-   * Done or I can't as buttons, or numbered replies where the app has none. The same question waits in Ramu's thread.
+   * What a thread asks the owner: a question with its answers as buttons, or numbered replies where the app has none; or
+   * something to do outside the chat (sign in, approve a login) with where to do it, and Done or I can't. The same
+   * question waits in Ramu's thread.
    */
   private async askAction(
-    entry: Pick<Pending, 'channelId' | 'conversationId' | 'sessionId'>,
+    entry: Pick<Pending, 'channelId' | 'conversationId' | 'sessionId' | 'place'>,
     action: ChannelActionRequest,
     quote: OutgoingOptions,
   ) {
     const live = this.transport(entry.channelId)
-    const where =
-      action.open.kind === 'url'
+    const where = !action.open
+      ? this.say(action.options.length ? 'Pick one, or write your answer here.' : 'Write your answer here.')
+      : action.open.kind === 'url'
         ? `${action.open.label}: ${action.open.url}`
         : this.say('{0} in Ramu: open the thread in the app.', { 0: action.open.label })
     const label = (option: string) =>
@@ -1907,6 +2009,14 @@ export class ChannelService {
       ACTION_CHOICES,
       [...this.getState<ActionChoice[]>(ACTION_CHOICES, []), ...choices].slice(-CARD_CHOICES_KEPT),
     )
+    if (!action.open)
+      this.setState(
+        OPEN_QUESTIONS,
+        [
+          ...this.getState<OpenQuestion[]>(OPEN_QUESTIONS, []).filter((item) => item.sessionId !== entry.sessionId),
+          { place: placeOf(entry), sessionId: entry.sessionId, requestId: action.requestId, key: action.key },
+        ].slice(-QUESTIONS_KEPT),
+      )
     await live.send(
       entry.conversationId,
       `${action.task}
@@ -1914,9 +2024,38 @@ export class ChannelService {
 ${where}`,
       {
         ...quote,
-        choices: choices.map((choice) => ({ label: label(choice.answer), data: `act:${choice.id}` })),
+        ...(choices.length
+          ? {
+              choices: choices.map((choice) => ({
+                label: clipText(label(choice.answer), 60),
+                data: `act:${choice.id}`,
+              })),
+            }
+          : {}),
       },
     )
+  }
+
+  /**
+   * The owner's words after a question sent here answer it, as writing in its card in the app does. An agent waiting for
+   * the answer would otherwise never read them. False when no question sent here still waits.
+   */
+  private answersQuestion(channel: SavedChannel, message: IncomingMessage): boolean {
+    const { place } = this.conversation(channel, message)
+    const all = this.getState<OpenQuestion[]>(OPEN_QUESTIONS, [])
+    const question = all.find((entry) => samePlace(entry.place, place))
+    if (!question) return false
+    this.setState(
+      OPEN_QUESTIONS,
+      all.filter((entry) => entry !== question),
+    )
+    if (!message.text || this.host.actionRequest?.(question.sessionId)?.requestId !== question.requestId) return false
+    try {
+      this.host.answerAction?.(question.sessionId, question.requestId, { [question.key]: message.text })
+      return true
+    } catch {
+      return false
+    }
   }
 
   /** The owner's Done or I can't: the thread's question is answered as it would be in the app. */
@@ -2015,16 +2154,19 @@ ${where}`,
   }
 
   /** A change a Can ask sender asked for is put to the owner in their direct messages, with a notice. */
-  private async askOwner(channel: SavedChannel, asker: NonNullable<Pending['askedBy']>, change: string) {
+  private async askOwner(channel: SavedChannel, id: string, asker: NonNullable<Pending['askedBy']>, change: string) {
+    const requests = this.getState<OwnerRequest[]>(REQUESTS, [])
+    // The reply that names the change is sent again when the app refuses it; the owner is asked once.
+    if (requests.some((entry) => entry.id === id)) return
     const request: OwnerRequest = {
-      id: randomUUID(),
+      id,
       channelId: channel.id,
       sender: asker.name,
       text: asker.text,
       change: clipText(change, 500),
       at: Date.now(),
     }
-    this.setState(REQUESTS, [...this.getState<OwnerRequest[]>(REQUESTS, []), request].slice(-50))
+    this.setState(REQUESTS, [...requests, request].slice(-50))
     const title = this.say('{0} asked for a change on {1}', { 0: asker.name, 1: APP_NAMES[channel.kind] })
     this.host.needsOwner({
       id: `channel-request:${request.id}`,
@@ -2140,10 +2282,7 @@ ${where}`,
 
   /** The conversation a tracked request came from, whose thread an edit of it goes to. */
   private conversationOf(channel: SavedChannel, entry: Pending): Conversation {
-    return this.conversationAt(
-      channel,
-      entry.place ?? { channelId: channel.id, conversationId: entry.conversationId, thread: entry.chatThread ?? '' },
-    )
+    return this.conversationAt(channel, placeOf(entry))
   }
 
   /** The owner's answer to a request that needed a change; a tap from anyone else does nothing. */
@@ -2317,6 +2456,11 @@ function covers(entry: Pending, turn: FinishedTurn): boolean {
 }
 
 const typingKey = (channelId: string, conversationId: string) => `${channelId}:${conversationId}`
+
+const placeOf = (entry: Pick<Pending, 'channelId' | 'conversationId' | 'place' | 'chatThread'>): ConversationPlace =>
+  entry.place ?? { channelId: entry.channelId, conversationId: entry.conversationId, thread: entry.chatThread ?? '' }
+
+const samePlace = (a: ConversationPlace, b: ConversationPlace) => cursorKey(a) === cursorKey(b)
 
 const cursorKey = (place: ConversationPlace) => `${place.channelId}:${place.conversationId}:${place.thread}`
 

@@ -260,11 +260,26 @@ const rerunNote = (rerun: ChecksRerun) =>
     ? 'Not re-run yet: a failed run is still going. Ramu re-runs its failed jobs once it ends, so do not wait or ask again; the person can cancel.'
     : rerunText(rerun)
 
+/** What the identity check is told is about to happen. */
+const POSTING = 'Posting on this pull request'
+
 /** What to tell an agent about an item instead of that it was posted. */
 const itemNote = (item: PullRequestWriteItem): string | undefined =>
   item.merge?.state === 'waiting' ? heldNote(item.merge) : item.rerun ? rerunNote(item.rerun) : undefined
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** How an agent's write went. */
+interface Requested {
+  state: PullRequestWriteItem['state']
+  what: string
+  error?: string
+  /** What to say instead of "posted", such as while Ramu holds the merge. */
+  held?: string
+  cardId: string
+  role: PullRequestRole
+  duplicate?: boolean
+}
 
 /**
  * What agents ask to post on pull requests. Each write lands in a card in the thread and waits for the person outside
@@ -320,6 +335,9 @@ export class PullRequestWrites {
   /** Set by the server: something was written in the conversations of the person's own pull request. */
   answered: (repoId: string, cwd: string, url: string) => void = () => {}
 
+  /** Writes on their way out, so the same one asked for again meanwhile joins the first. */
+  private readonly going = new Map<string, Promise<Requested>>()
+
   list(): PullRequestWriteCard[] {
     return this.workspace.getAppState<PullRequestWriteCard[]>(KEY, [])
   }
@@ -328,10 +346,11 @@ export class PullRequestWrites {
     return this.list().find((card) => card.id === cardId) ?? null
   }
 
-  private save(card: PullRequestWriteCard): void {
+  private save(card: PullRequestWriteCard): PullRequestWriteCard {
     const others = this.list().filter((entry) => entry.id !== card.id)
     this.workspace.setAppState(KEY, [...others, card].slice(-MAX_CARDS))
     this.changed()
+    return card
   }
 
   /**
@@ -438,16 +457,16 @@ export class PullRequestWrites {
     throw new Error('That pull request is not in a repository of this thread.')
   }
 
-  /** The thread's card for this turn on this pull request, or a new one shown in the transcript. */
-  private cardFor(sessionId: string, place: PullRequestPlace): PullRequestWriteCard {
+  /** Puts a write in the thread's card for this turn on this pull request, or in a new one shown in the transcript. */
+  private add(sessionId: string, place: PullRequestPlace, item: PullRequestWriteItem): PullRequestWriteCard {
     const turnStart = this.agents
       .eventsOfKinds(sessionId, ['user'])
       .reduce((latest, event) => Math.max(latest, event.at ?? 0), 0)
     const existing = this.list()
       .filter((card) => card.sessionId === sessionId && card.url === place.url && card.createdAt >= turnStart)
       .at(-1)
-    if (existing) return existing
-    const card: PullRequestWriteCard = {
+    if (existing) return this.save({ ...existing, items: [...existing.items, item] })
+    const card = this.save({
       id: randomUUID(),
       sessionId,
       repoId: place.repoId,
@@ -457,10 +476,9 @@ export class PullRequestWrites {
       service: place.service,
       account: place.account,
       role: place.role,
-      items: [],
+      items: [item],
       createdAt: Date.now(),
-    }
-    this.save(card)
+    })
     this.agents.pullRequestWritesShown(sessionId, card.id)
     return card
   }
@@ -473,15 +491,7 @@ export class PullRequestWrites {
     const place = await this.place(sessionId, reference)
     const refusal = unsupportedWrite(place.service, write) ?? roleRefusal(place.role, write)
     if (refusal) throw new Error(refusal)
-    const card = this.cardFor(sessionId, place)
-    this.save({
-      ...card,
-      items: [
-        ...card.items,
-        { id: randomUUID(), write, decision: isDecision(write), state: 'waiting', at: Date.now() },
-      ],
-    })
-    return card.id
+    return this.add(sessionId, place, newItem(write)).id
   }
 
   /** The comment ids Ramu posted on a pull request, from every card, so threads can say which words were Ramu's. */
@@ -576,23 +586,24 @@ export class PullRequestWrites {
    * the card. The same write asked again soon is the earlier one, never a second post. Never throws for a failed post:
    * the card keeps the error, and so does the result.
    */
-  async request(
-    sessionId: string,
-    reference: string | undefined,
-    asked: PullRequestWrite,
-  ): Promise<{
-    state: PullRequestWriteItem['state']
-    what: string
-    error?: string
-    /** What to say instead of "posted", such as while Ramu holds the merge. */
-    held?: string
-    cardId: string
-    role: PullRequestRole
-    duplicate?: boolean
-  }> {
+  async request(sessionId: string, reference: string | undefined, asked: PullRequestWrite): Promise<Requested> {
     const place = await this.place(sessionId, reference)
     const refusal = unsupportedWrite(place.service, asked) ?? roleRefusal(place.role, asked)
     if (refusal) throw new Error(refusal)
+    // Asked again while the first is still on its way out: the same post, never a second one.
+    const key = JSON.stringify([sessionId, place.url, asked])
+    const going = this.going.get(key)
+    if (going) return { ...(await going), duplicate: true }
+    const post = this.requestOnce(sessionId, place, asked)
+    this.going.set(key, post)
+    try {
+      return await post
+    } finally {
+      this.going.delete(key)
+    }
+  }
+
+  private async requestOnce(sessionId: string, place: PullRequestPlace, asked: PullRequestWrite): Promise<Requested> {
     const retry = this.earlier(sessionId, place.url, asked)
     if (retry?.item.state === 'posted')
       return {
@@ -603,71 +614,52 @@ export class PullRequestWrites {
         duplicate: true,
         held: itemNote(retry.item),
       }
-    let card: PullRequestWriteCard
-    let item: PullRequestWriteItem
-    if (retry) {
-      // Still waiting: the same item, never a second one, though it may post now if it may.
-      card = retry.card
-      item = retry.item
-    } else {
-      const { write: checkedWrite, already } = await this.checked(place, asked)
-      card = this.cardFor(sessionId, place)
-      if (already) {
-        const ids = already.split(',')
-        this.save({
-          ...card,
-          items: [
-            ...card.items,
-            {
-              id: randomUUID(),
-              write: checkedWrite,
-              decision: false,
-              state: 'posted',
-              ...(ids.length === 1 ? { postedId: ids[0] } : { postedIds: ids }),
-              at: Date.now(),
-            },
-          ],
-        })
-        return {
-          state: 'posted',
-          what: describeWrite(checkedWrite),
-          cardId: card.id,
-          role: place.role,
-          duplicate: true,
-        }
-      }
-      item = {
-        id: randomUUID(),
-        write: checkedWrite,
-        decision: isDecision(checkedWrite),
-        state: 'waiting',
-        at: Date.now(),
-      }
-      this.save({ ...card, items: [...card.items, item] })
+    const { write, already } = retry ? { write: retry.item.write } : await this.checked(place, asked)
+    if (already) {
+      const ids = already.split(',')
+      const card = this.add(sessionId, place, {
+        ...newItem(write),
+        decision: false,
+        state: 'posted',
+        ...(ids.length === 1 ? { postedId: ids[0] } : { postedIds: ids }),
+      })
+      return { state: 'posted', what: describeWrite(write), cardId: card.id, role: place.role, duplicate: true }
     }
-    const write = item.write
-    const session = this.agents.get(sessionId)
     // Full access posts every write at once, decisions and words on someone else's pull request included.
-    if (session.settings.access === 'full') {
-      const posted = await this.post(card.id, [item.id])
-      const after = posted.items.find((entry) => entry.id === item.id)!
-      return {
-        state: after.state,
-        what: describeWrite(write),
-        held: itemNote(after),
-        ...(after.error ? { error: after.error } : {}),
-        cardId: card.id,
-        role: place.role,
-        ...(retry ? { duplicate: true } : {}),
-      }
-    }
+    const atOnce = this.agents.get(sessionId).settings.access === 'full'
+    const { card, item } = retry
+      ? { card: atOnce ? await this.post(retry.card.id, [retry.item.id]) : retry.card, item: retry.item }
+      : await this.settle(sessionId, place, newItem(write), atOnce)
+    const after = card.items.find((entry) => entry.id === item.id)!
     return {
-      state: 'waiting',
+      state: after.state,
       what: describeWrite(write),
+      ...(atOnce ? { held: itemNote(after) } : {}),
+      ...(after.error ? { error: after.error } : {}),
       cardId: card.id,
       role: place.role,
       ...(retry ? { duplicate: true } : {}),
     }
+  }
+
+  /**
+   * Adds a new write to its card. One that posts at once is posted first and added with how it went, so the card never
+   * asks the person for something already decided.
+   */
+  private async settle(sessionId: string, place: PullRequestPlace, item: PullRequestWriteItem, atOnce: boolean) {
+    if (!atOnce) return { card: this.add(sessionId, place, item), item }
+    const taskId = this.agents.get(sessionId).taskId
+    try {
+      await this.guard(taskId, place.cwd, POSTING)
+    } catch (error) {
+      // The account belongs to another identity: the write waits in the card until the person sorts that out.
+      this.add(sessionId, place, item)
+      throw error
+    }
+    const { change, answered } = await this.perform({ ...place, taskId, sessionId }, item.write)
+    const card = this.add(sessionId, place, { ...item, ...change })
+    if (answered) this.answered(place.repoId, place.cwd, place.url)
+    return { card, item }
   }
 
   private cwdOf(card: PullRequestWriteCard): { cwd: string; taskId: string } {
@@ -699,30 +691,43 @@ export class PullRequestWrites {
       (item) => (item.state === 'waiting' || item.state === 'failed') && (!itemIds || itemIds.includes(item.id)),
     )
     if (!chosen.length) return card
-    await this.guard(taskId, cwd, 'Posting on this pull request')
+    await this.guard(taskId, cwd, POSTING)
     let latest = card
     let answered = false
     for (const item of chosen) {
       const edit = edits.find((entry) => entry.itemId === item.id)
       const write = edit ? withBody(item.write, edit.body) : item.write
       if (edit) this.update(cardId, item.id, { write })
-      try {
-        let result: string | string[] | undefined
-        if (write.kind === 'action' && this.merges) {
-          const wait = await this.merges.act({ taskId, repoId: card.repoId, cwd }, card.url, write.action)
-          if (wait) {
-            latest = this.update(cardId, item.id, { ...itemFor(wait), undoable: false })
-            continue
-          }
-        } else if (write.kind === 'rerun-checks' && this.reruns) {
-          const place = { taskId, repoId: card.repoId, cwd }
-          const asked = await this.reruns.act(place, card.url)
-          const rerun = asked.state === 'failed' ? this.reruns.follow(place, card.url, '', asked) : asked
-          latest = this.update(cardId, item.id, rerunItem(rerun))
-          continue
-        } else result = await performWrite(cwd, card.url, write)
-        const postedId = typeof result === 'string' ? result : undefined
-        latest = this.update(cardId, item.id, {
+      const done = await this.perform({ ...card, taskId, cwd }, write)
+      latest = this.update(cardId, item.id, done.change)
+      answered ||= done.answered
+    }
+    if (answered) this.answered(card.repoId, cwd, card.url)
+    return latest
+  }
+
+  /** Sends one write and says what its item then shows. A refusal is the item's error, never thrown. */
+  private async perform(
+    at: Pick<PullRequestWriteCard, 'sessionId' | 'repoId' | 'url' | 'role'> & { taskId: string; cwd: string },
+    write: PullRequestWrite,
+  ): Promise<{ change: Partial<PullRequestWriteItem>; answered: boolean }> {
+    const { taskId, repoId, cwd, url } = at
+    try {
+      let result: string | string[] | undefined
+      if (write.kind === 'action' && this.merges) {
+        const wait = await this.merges.act({ taskId, repoId, cwd }, url, write.action)
+        if (wait) return { change: { ...itemFor(wait), undoable: false }, answered: false }
+      } else if (write.kind === 'rerun-checks' && this.reruns) {
+        const place = { taskId, repoId, cwd }
+        const asked = await this.reruns.act(place, url)
+        const rerun = asked.state === 'failed' ? this.reruns.follow(place, url, '', asked) : asked
+        return { change: rerunItem(rerun), answered: false }
+      } else result = await performWrite(cwd, url, write)
+      const postedId = typeof result === 'string' ? result : undefined
+      if (write.kind === 'review' && at.role === 'reviewer')
+        this.reviewed(at.sessionId, cwd, repoId, url, write.verdict)
+      return {
+        change: {
           state: 'posted',
           error: undefined,
           retry: undefined,
@@ -732,21 +737,20 @@ export class PullRequestWrites {
           undoable:
             UNDOABLE.has(write.kind) &&
             (postedId !== undefined || !['comment', 'reply', 'line-comment'].includes(write.kind)),
-        })
-        if (card.role === 'author' && ANSWERS.has(write.kind)) answered = true
-        if (write.kind === 'review' && card.role === 'reviewer')
-          this.reviewed(card.sessionId, cwd, card.repoId, card.url, write.verdict)
-      } catch (error) {
-        latest = this.update(cardId, item.id, {
+        },
+        answered: at.role === 'author' && ANSWERS.has(write.kind),
+      }
+    } catch (error) {
+      return {
+        change: {
           state: 'failed',
           error: errorText(error),
           retry: error instanceof MergeRefused ? error.retry : undefined,
           merge: undefined,
-        })
+        },
+        answered: false,
       }
     }
-    if (answered) this.answered(card.repoId, cwd, card.url)
-    return latest
   }
 
   /** Takes a posted write back where the service can. */
@@ -807,6 +811,14 @@ function rerunItem(rerun: ChecksRerun): Partial<PullRequestWriteItem> {
     rerun,
   }
 }
+
+const newItem = (write: PullRequestWrite): PullRequestWriteItem => ({
+  id: randomUUID(),
+  write,
+  decision: isDecision(write),
+  state: 'waiting',
+  at: Date.now(),
+})
 
 /** A write with the person's edited text, for the writes that carry text. */
 function withBody(write: PullRequestWrite, body: string): PullRequestWrite {

@@ -41,7 +41,10 @@ export interface SessionRecorderHost
     Pick<MessageDispatcher, 'dispatchQueued' | 'dispatchSteering' | 'wakeWorkspaceQueue' | 'workspaceQueue'>,
     Pick<GoalManager, 'getGoal' | 'saveGoal' | 'scheduleGoal' | 'turnEnded'>,
     Pick<SessionRegistry, 'draining' | 'finalizing' | 'live' | 'pendingEditors' | 'runners'>,
-    Pick<UserRequests, 'notifyWaiters' | 'applySavedPermission' | 'endActions'>,
+    Pick<
+      UserRequests,
+      'alreadyAllowed' | 'applySavedPermission' | 'endActions' | 'hasBlockingQuestions' | 'notifyWaiters'
+    >,
     Pick<
       SessionStore,
       'emit' | 'events' | 'get' | 'hasRunningTasks' | 'latestEvent' | 'helperSummary' | 'list' | 'requestEvents'
@@ -489,13 +492,39 @@ export class SessionRecorder {
     }
     const seq = this.writes.insert(id, event)
     if (COMMIT_AT_ONCE.has(event.kind)) this.writes.commit()
+    if (event.kind === 'permission-request' && this.host.alreadyAllowed(id, event)) return this.answer(id, event, seq)
+    // A request answered for the person is shown only now, right before its answer.
+    if (event.kind === 'request-resolved') this.answering.get(id)?.shown.get(event.requestId)?.()
     this.host.emit(id, event, seq)
     if (event.kind === 'request-resolved') this.host.notifyWaiters(id, event.requestId)
-    if (event.kind === 'permission-request' && (event.approvalKey || event.productionDeploy || event.outward)) {
-      const request = event
-      // Providers set needs-input immediately after emitting the request; answer after that transition.
-      queueMicrotask(() => this.host.applySavedPermission(id, request))
+  }
+
+  /** Requests a saved choice is about to answer, by session, and whether the session asked to wait meanwhile. */
+  private readonly answering = new Map<string, { shown: Map<string, () => void>; waits: boolean }>()
+
+  /**
+   * Answers a request the person already decided, such as with Always allow. A provider takes answers only once it has
+   * finished asking, so the answer follows in a moment; until then nothing shows the request and the session does not
+   * count as waiting for the person. A request the provider no longer takes that way is shown as any other.
+   */
+  private answer(id: string, request: Extract<AgentEvent, { kind: 'permission-request' }>, seq: number): void {
+    const held = this.answering.get(id) ?? { shown: new Map<string, () => void>(), waits: false }
+    this.answering.set(id, held)
+    const show = () => {
+      if (held.shown.delete(request.requestId)) this.host.emit(id, request, seq)
     }
+    held.shown.set(request.requestId, show)
+    queueMicrotask(() => {
+      try {
+        this.host.applySavedPermission(id, request)
+      } finally {
+        show()
+        if (!held.shown.size) {
+          this.answering.delete(id)
+          if (held.waits && this.host.hasBlockingQuestions(id)) this.setState(id, 'needs-input')
+        }
+      }
+    })
   }
 
   /** With a threshold set, a Claude command still running in the foreground after that long moves to the background on its own. */
@@ -517,6 +546,11 @@ export class SessionRecorder {
   }
 
   setState(id: string, state: AgentSessionState): void {
+    const answering = this.answering.get(id)
+    if (answering && state === 'needs-input') {
+      answering.waits = true
+      return
+    }
     // A turn that ended, stopped or waits on the person has nothing more to add to its replies.
     if (state !== 'running' && state !== 'starting') this.releaseText(id)
     if (state === 'failed') {

@@ -66,8 +66,8 @@ async function fileLinkMatches(
   const home = /^~[\\/]/.test(written.path) ? { ...written, path: join(homedir(), written.path.slice(2)) } : written
   // A path into the chat's folder written before the folder took the chat's title leads to where it is now.
   const target = isAbsolute(home.path) ? { ...home, path: currentFolderPath(workspace, taskId, home.path) } : home
-  const bindings = workspace.fileBindings(taskId),
-    scope = workspace.agentScope(taskId)
+  const bindings = workspace.explorerBindings(taskId),
+    scope = workspace.readScope(taskId)
   const candidates = isAbsolute(target.path)
     ? [target.path]
     : [

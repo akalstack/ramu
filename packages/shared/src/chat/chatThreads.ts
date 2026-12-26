@@ -73,7 +73,9 @@ export function chatThreadGroups<T extends ChatThreadTask>(tasks: readonly T[]):
   for (const task of tasks) {
     if (task.status === 'archived' || task.doneAt) continue
     const key = groupOf(task)
-    buckets.set(key, [...(buckets.get(key) ?? []), task])
+    const bucket = buckets.get(key)
+    if (bucket) bucket.push(task)
+    else buckets.set(key, [task])
   }
   return GROUP_ORDER.flatMap((key) => {
     const threads = buckets.get(key)

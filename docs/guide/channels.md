@@ -23,8 +23,9 @@ The threads a project started or follows, and those they started, list beside th
 - **Ready for review:** its pull request is open.
 - **Working:** it is running, or waits in line, on another thread or for a usage limit to end; its row says which.
 - **Merging:** its pull request merges by itself once its checks pass.
+- **Finished:** it ended by itself and is not marked done.
 - **Idle:** you stopped or paused it, or it has not started.
-- **Done:** folded until you open it.
+- **Done:** marked done; folded until you open it.
 
 Click a thread to open it in the same place, with the conversation still beside it. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there. **Back to threads** returns to the list, and **Open full size** gives the thread the whole window; **Open beside its project** in its title's menu, or Esc, puts it back. Links, search results and notifications open a project's thread beside its project too. On the phone a thread opens as its own screen, and Back returns to the list, then to the project.
 
@@ -32,7 +33,7 @@ What came of the project and its threads is in the same panel, each part once th
 
 Ramu remembers for each project whether the panel is open and which thread it shows. While it is closed, its button has an amber dot when a thread needs you. In a narrow window it covers the conversation, and Esc closes it.
 
-A thread moves to **Done** when you, an agent or Ramu marks it done once its work is delivered (see **Done by itself** in [Working with agents](working-with-agents.md)), and leaves the list when it is archived (by default after 7 days unopened, **Settings → Projects & threads → Cleanup**). A thread the project started marks itself done as soon as its report arrives, unless it runs on another host, has work only that host's branch holds, a question or a thread of its own still open, or you wrote in it, pinned it or kept it.
+A thread moves to **Done** when you, an agent or Ramu marks it done once its work is delivered (see **Done by itself** in [Working with agents](working-with-agents.md)), and leaves the list when it is archived (by default after 7 days unopened, **Settings → Projects & threads → Cleanup**). A thread the project started marks itself done as soon as its report arrives, unless it runs on another host, has work only that host's branch holds, a question, a goal or a thread of its own still open, messages waiting, or you wrote in it, reopened it, pinned it or kept it.
 
 Skills and MCP servers kept to chat apps (**Where it works**) can include **Projects in Ramu**.
 
@@ -100,6 +101,8 @@ Ramu links a **separate** WhatsApp number as a linked device, through [Baileys](
 2. On the separate number's phone, open **Settings → Linked devices → Link a device** and scan the QR code.
 3. Send the six-digit code to that number from your own WhatsApp. Your number becomes the **Owner**.
 
+Messages sent while the host was off or offline are answered once it is back, if they are less than a day old.
+
 WhatsApp has no buttons for linked devices, so choices arrive as numbered lines; reply with the number. **Unlink** signs the device out and deletes its keys; if the host was offline, also remove it under **Linked devices** on the phone.
 
 ## Who may talk
@@ -166,14 +169,16 @@ Owner commands, sent on their own:
 | Command                         | What it does                                                            |
 | ------------------------------- | ----------------------------------------------------------------------- |
 | `/clear` (or `/new`, `/reset`)  | Deletes the conversation so far and starts fresh                        |
-| **Stop**                        | Stops what Ramu is doing for the conversation; its answers aren't sent  |
+| **Stop**                        | Stops what Ramu is doing for the conversation, whatever started it; its answers aren't sent  |
 | `/help`                         | Lists these commands                                                    |
+
+On Slack, which keeps messages starting with `/` for itself, write `clear` and `help`. In a Slack thread or Telegram forum topic, a command applies to that thread or topic only. Telegram lists the commands in the menu beside the message box.
 
 A conversation's thread can start other threads; their results arrive as later replies.
 
 ## Replies, edits and deletions
 
-A reply to an earlier message reads the reply chain (up to 12 messages), so "this one" means the message you replied to. Editing a message before Ramu answers updates the request. Deleting it before work starts cancels it. Telegram doesn't tell bots about deletions.
+A reply to an earlier message reads the reply chain (up to 12 messages), so "this one" means the message you replied to. Editing a message before Ramu answers updates the request. Deleting it before work starts cancels it. If Ramu cannot take a message, it says why, so you can send it again. Telegram doesn't tell bots about deletions.
 
 ## Notifications
 
@@ -216,10 +221,10 @@ In Slack, the owner's reactions can start routines with the **Slack message reac
 
 ## Answers and waiting
 
-The answer is sent when the thread's turn ends. When a thread needs your approval, the channel says so and the answer follows once you approve in the app. When it needs you to do something, such as approving a login, the channel sends the steps with **Done** and **I can't**. Cards the agent shows arrive as messages with up to five buttons; only the owner's first tap counts.
+The answer is sent when the thread's turn ends. When a thread needs your approval, the channel says so and the answer follows once you approve in the app. When it asks you a question, the question comes to the conversation with its answers as buttons (numbered lines on WhatsApp); tap one or write your own answer. A form of several questions is answered in the app. When it needs you to do something, such as approving a login, the channel sends the steps with **Done** and **I can't**. Cards the agent shows arrive as messages with up to five buttons; only the owner's first tap counts.
 
 An answer replaces the phone push for that work.
 
 ## Notices in your direct messages
 
-Once you are a channel's **Owner**, choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (the events switched on there, such as a thread that failed or needs you) then come to your direct messages, never to a group. Failing checks come with **Fix it**. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).
+Once you are a channel's **Owner**, choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (the events switched on there, such as a thread that failed or needs you) then come to your direct messages, never to a group. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).

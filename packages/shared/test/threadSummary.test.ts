@@ -32,12 +32,15 @@ it('orders the summary by what the thread does now, what came of it, then where 
 
 it('lists the threads that need the person first, then those at work, and done ones last', () => {
   const led = (id: string, extra: object) => task(id, { startedFrom: { taskId: 'chat' }, createdAt: 1, ...extra })
-  const { threads } = threadSummary('chat', [
+  const { threads, parts } = threadSummary('chat', [
     led('done', { doneAt: 5 }),
+    led('ended', { executionState: 'idle' }),
     led('working', { status: 'running' }),
     led('asks', { status: 'needs-input' }),
   ] as never)
-  expect(threads.map((entry) => (entry.task as { id: string }).id)).toEqual(['asks', 'working', 'done'])
+  expect(threads.map((entry) => (entry.task as { id: string }).id)).toEqual(['asks', 'working', 'ended', 'done'])
+  // Finished is not done: only a thread marked done counts there.
+  expect(parts.map((part) => part.text)).toEqual(['{0} working', '1 needs you', '{0} finished', '{0} done'])
 })
 
 it('names a branch only when it has work on it or says something the title does not', () => {

@@ -133,6 +133,8 @@ export class TerminalService {
 
   open(taskId: string, repoId: string | null, cwd: string, cols = 80, rows = 24): TerminalInfo {
     this.assertTaskAvailable(taskId)
+    // The shell would otherwise fail to start with no word of why, or open somewhere else.
+    if (!existsSync(cwd)) throw new Error(`The folder ${cwd} is missing. Put it back or choose another place.`)
     return info(this.start(taskId, repoId, cwd, cols, rows))
   }
 
