@@ -14,7 +14,7 @@ import { SearchField } from '@/components/search-field'
 import { FolderClosed, FolderGit2, FolderPlus, Layers } from '@/icons'
 import { LOCAL_HOST } from '../hosts'
 import { t, useLanguage } from '../i18n'
-import { invokeOn } from '../ipc'
+import { invoke, invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
 import { Dialog } from '../Menu'
 import { pickHostFolder } from '../workspace/addProject'
@@ -125,8 +125,7 @@ function ChatContextDialog({
     setError(null)
     try {
       // A native dialog would open on this machine, so another host is browsed in the app.
-      const path =
-        hostId === LOCAL_HOST ? await invokeOn(hostId, 'repos.pick', 'project') : await pickHostFolder(hostId)
+      const path = hostId === LOCAL_HOST ? await invoke('repos.pick', 'project') : await pickHostFolder(hostId)
       if (!path) return
       const known = repositories.find((project) => project.root === path)
       const item: ChatContextItem = known ? { kind: 'repository', id: known.id } : { kind: 'folder', path }
