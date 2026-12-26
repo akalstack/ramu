@@ -63,6 +63,9 @@ const REPORT_WITHIN_MS = 3 * 60_000
 /** A finished install ends this service. One still running this much later did not install. */
 const INSTALLED_WITHIN_MS = 5 * 60_000
 
+/** npm leaves out install scripts unless they are named; terminals and builds need these two, as in `npm-release.yml`. */
+const NPM_SCRIPTS = '--allow-scripts=node-pty,esbuild'
+
 /** What happened, and whether the caller stops the service once the person's device has the answer. */
 export interface HostUpdateRun {
   result: HostUpdateResult
@@ -267,7 +270,7 @@ export class HostUpdater {
       return done({
         outcome: 'unavailable',
         version,
-        message: `This host runs Ramu from npm. Run npm install --global ${this.deps.npmPackage}@${version} there and restart it, or start it with npx ${this.deps.npmPackage}@${version}.`,
+        message: `This host runs Ramu from npm. Run npm install --global ${NPM_SCRIPTS} ${this.deps.npmPackage}@${version} there and restart it, or start it with npx ${NPM_SCRIPTS} ${this.deps.npmPackage}@${version}.`,
         notesUrl,
       })
     return done({
@@ -333,7 +336,17 @@ export class HostUpdater {
     const put = (wanted: string) =>
       this.deps.run(
         process.execPath,
-        [npmCli, 'install', '--global', '--prefix', prefix, '--no-audit', '--no-fund', `${name}@${wanted}`],
+        [
+          npmCli,
+          'install',
+          '--global',
+          '--prefix',
+          prefix,
+          NPM_SCRIPTS,
+          '--no-audit',
+          '--no-fund',
+          `${name}@${wanted}`,
+        ],
         prefix,
       )
     try {

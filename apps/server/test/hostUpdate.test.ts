@@ -153,7 +153,7 @@ it('tells a host installed from npm the command that updates it', async () => {
   const { value, commands } = deps({ npmPackage: '@akalstack/ramu' })
   expect((await new HostUpdater(value).apply()).result).toMatchObject({
     outcome: 'unavailable',
-    message: expect.stringContaining('npm install --global @akalstack/ramu@0.2.0'),
+    message: expect.stringContaining('npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu@0.2.0'),
   })
   expect(commands).toEqual([])
   const root = mkdtempSync(join(tmpdir(), 'ramu-npm-'))
@@ -351,7 +351,7 @@ describe('on a host installed from npm that may replace itself', () => {
       restartService: true,
     })
     expect(commands).toEqual([
-      'install --global --prefix /home/me/.npm --no-audit --no-fund @akalstack/ramu@0.2.0',
+      'install --global --prefix /home/me/.npm --allow-scripts=node-pty,esbuild --no-audit --no-fund @akalstack/ramu@0.2.0',
       '--version',
     ])
   })

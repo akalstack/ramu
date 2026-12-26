@@ -156,7 +156,7 @@ export function remoteUpdateBlockText(
       }
     case 'npm':
       return {
-        text: '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.',
+        text: '{0} runs Ramu from npm. Run npm install --global --allow-scripts=node-pty,esbuild {1} there and restart it.',
         values: { 0: host, 1: `${update.npmPackage}@${version ?? 'latest'}` },
       }
     case 'closed':
