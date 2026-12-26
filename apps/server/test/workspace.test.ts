@@ -26,6 +26,8 @@ import {
   threadChatApp,
 } from '../src/workspace/channelThreads'
 import { markReadOnly } from '../src/agent/readOnlyThreads'
+import { checkRpcResult } from '@ramu/shared/rpcResults'
+import { RPC_RESULTS } from '@ramu/shared/rpcResults.generated'
 import { Workspace } from '../src/workspace/workspace'
 
 function sh(cwd: string, ...args: string[]): string {
@@ -1323,8 +1325,10 @@ describe('generated and explicit worktree branches', () => {
     expect((await duplicate).id).toBe(task.id)
     expect((await ws.createTask(input, undefined, prepare)).id).toBe(task.id)
     expect(calls).toBe(1)
-    expect(ws.getTask(task.id).branchNamingFallback).toBeTruthy()
-    expect(ws.listTasks(project.id).find((t) => t.id === task.id)?.branchNamingFallback).toBeTruthy()
+    expect(ws.getTask(task.id).branchNamingFallback).toBe(true)
+    expect(ws.listTasks(project.id).find((t) => t.id === task.id)?.branchNamingFallback).toBe(true)
+    // As the app checks it: one field of another kind and no thread shows.
+    expect(() => checkRpcResult(RPC_RESULTS, 'tasks.list', ws.listTasks())).not.toThrow()
   })
 })
 

@@ -145,7 +145,8 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
  * names no host, and only a channel's threads name a channel.
  */
 function taskOf(
-  row: Task & {
+  row: Omit<Task, 'branchNamingFallback'> & {
+    branchNamingFallback?: unknown
     startedFrom?: unknown
     channel?: unknown
     kept?: unknown
@@ -163,6 +164,8 @@ function taskOf(
   const task: Task = {
     ...rest,
     branchFromTitle: !!row.branchFromTitle,
+    // SQLite has no booleans, and an app refuses the whole thread list over a 1 in place of true.
+    branchNamingFallback: !!row.branchNamingFallback,
     ...(typeof instructions === 'string' ? { instructions: instructions as Task['instructions'] } : {}),
     // Only a chat in the app is paused as a whole, so only it says that it is not.
     ...(instructions === 'none' || instructions === 'set' ? { paused: false } : {}),
