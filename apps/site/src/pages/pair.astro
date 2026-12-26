@@ -63,6 +63,8 @@ import { MOBILE_SETUP } from '@/lib/site'
 </style>
 
 <script>
+  import { BROWSER_PAGE, BROWSER_PAGE_OFFERED } from '../../../../packages/contracts/src/index'
+
   const params = new URLSearchParams(location.hash.slice(1))
   const url = params.get('url')
   const code = params.get('code')
@@ -80,14 +82,14 @@ import { MOBILE_SETUP } from '@/lib/site'
       show('open-actions')
       // The browser page is served over https, so it reaches only an https address: the link's own, or its backup.
       const secure = [url, ...(params.get('alt') ?? '').split(',')].find((address) => address.startsWith('https://'))
-      if (secure && params.get('k')) {
+      if (BROWSER_PAGE_OFFERED && secure && params.get('k')) {
         const offer = new URLSearchParams(params)
         offer.set('url', secure)
         offer.delete('alt')
         const browser = document.getElementById('browser') as HTMLAnchorElement
-        browser.href = `https://ramu.akalstack.com/pair#${offer}`
+        browser.href = `${BROWSER_PAGE}/pair#${offer}`
         // Offered only while that address answers, whichever of the two is published first. Nothing about the host is sent.
-        fetch('https://ramu.akalstack.com/build.json', { mode: 'no-cors', credentials: 'omit' }).then(
+        fetch(`${BROWSER_PAGE}/build.json`, { mode: 'no-cors', credentials: 'omit' }).then(
           () => show('browser-choice'),
           () => {},
         )

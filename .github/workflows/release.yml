@@ -30,8 +30,8 @@ jobs:
           git fetch origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$RELEASE_TAG^{commit}")"
           node scripts/release/release.mjs verify "$RELEASE_TAG"
-  # A host sends browsers from outside to ramu.akalstack.com, so a stable release waits until that address serves this very
-  # version. A build before it only warns.
+  # While BROWSER_PAGE_OFFERED is on, a host sends browsers from outside to ramu.akalstack.com, so a stable release waits
+  # until that address serves this very version. A build before it only warns, and a version that offers no page passes.
   browser-page:
     needs: validate
     runs-on: ubuntu-24.04
@@ -50,6 +50,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
+          offered=$(node --input-type=module -e "import { BROWSER_PAGE_OFFERED as on } from './packages/contracts/src/index.ts'; console.log(on)")
+          if [[ "$offered" == false ]]; then echo "::notice::$RELEASE_TAG does not offer the browser page."; exit 0; fi
           if pnpm release:check-page --built apps/mobile/dist/browser; then exit 0; fi
           if [[ "$RELEASE_TAG" == *-* ]]; then echo "::warning::ramu.akalstack.com does not serve $RELEASE_TAG."; exit 0; fi
           echo "::error::Run the Browser page workflow for $RELEASE_TAG, then run this one again."

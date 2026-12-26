@@ -1,3 +1,4 @@
+import { BROWSER_PAGE_OFFERED } from '@ramu/contracts'
 import { expect, it } from 'vitest'
 import { defaultUserData, developmentProfileRefusal, loadConfig, parseListen } from '../src/config'
 
@@ -38,9 +39,10 @@ it('requires explicit browser access, and validates credential lifetimes', () =>
   const base = { RAMU_USER_DATA: '/tmp/ramu-profile' }
   expect(loadConfig(base)).toMatchObject({
     browserOrigins: ['https://ramu.akalstack.com'],
-    browserPage: 'https://ramu.akalstack.com',
     deviceLifetimeMs: 30 * 86400000,
   })
+  // The published page may connect, but is offered only once its switch is on.
+  expect(loadConfig(base).browserPage).toBe(BROWSER_PAGE_OFFERED ? 'https://ramu.akalstack.com' : undefined)
   expect(loadConfig({ ...base, RAMU_DEVICE_TOKEN_DAYS: 'never' }).deviceLifetimeMs).toBeNull()
   expect(loadConfig({ ...base, RAMU_BROWSER_ORIGINS: 'https://app.example' })).toMatchObject({
     browserOrigins: ['https://ramu.akalstack.com', 'https://app.example'],
