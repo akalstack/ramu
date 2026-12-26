@@ -264,7 +264,7 @@ export function IssueBrief({ row, online, starting }: { row: IssueRow; online: b
             <Button variant="secondary" onClick={discard}>
               {t('Cancel')}
             </Button>
-            <Button disabled={!ready} onClick={submit}>
+            <Button variant="default" disabled={!ready} onClick={submit}>
               {t('Start thread')}
             </Button>
           </div>
