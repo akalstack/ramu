@@ -273,6 +273,16 @@ it('counts what Stop all stops: the whole tree with a turn to stop, and offers o
   expect(threadStopFacts(tasks[0]!, tasks)).toEqual({ stoppable: false, startedRunning: 2 })
 })
 
+it('offers context on a project whose host keeps it, and nowhere else', () => {
+  const offered = (own: Partial<Task>, viewOnly = false) =>
+    threadMenu(threadMenuFacts({ ...chat, ...own }, { viewOnly }))
+      .flat()
+      .some((item) => item.action === 'context')
+  expect(offered({ contextItems: 0 })).toBe(true)
+  expect(offered({})).toBe(false)
+  expect(offered({ contextItems: 2 }, true)).toBe(false)
+})
+
 it('offers instructions to a chat whose host has them, and to a thread that started with some', () => {
   const entry = (own: Partial<Task>, viewOnly = false) =>
     threadMenu(threadMenuFacts({ ...chat, ...own }, { viewOnly }))

@@ -318,6 +318,11 @@ export interface Task {
    */
   instructions?: 'none' | 'set' | 'started'
   /**
+   * How many repositories and folders the person gave a chat in the app as context. Absent for every other thread, and
+   * from a host that has no such context.
+   */
+  contextItems?: number
+  /**
    * A pause holds this thread. A chat in the app says false while it is not paused; absent from every other thread that
    * runs, and from a host that cannot pause.
    */

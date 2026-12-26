@@ -55,6 +55,7 @@ import {
 import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
+import { ChatContextService } from './workspace/chatContext'
 import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatPause } from './background/chatPause'
 import { ChatFolderNames } from './workspace/chatFolderNames'
@@ -3136,6 +3137,7 @@ const threadClear = new ThreadClear(
   },
 )
 const chatInstructions = new ChatInstructionsService(db, () => send('workspace:changed', {}))
+const chatContext = new ChatContextService(db, () => send('workspace:changed', {}))
 // Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
 const historyTrim = new HistoryTrim(db, {
   isConversation: (taskId) => isConversationThread(db, taskId),
@@ -3501,6 +3503,7 @@ const dispatcher = createDispatcher(
     channels,
     inAppChat,
     chatInstructions,
+    chatContext,
     chatPause,
     threadClear,
     historyTrim,

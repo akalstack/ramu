@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { openInstructions } from '../runtime/openInstructions'
+import { openChatContext, openInstructions } from '../runtime/openInstructions'
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { loginDecided } from '@ramu/shared/chat/threadSettings'
@@ -205,6 +205,7 @@ export function ThreadInfoSheet({
           threads={started}
           onReview={then(onReview)}
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
+          onContext={viewOnly ? undefined : then(() => openChatContext(router, chat))}
           results={
             <WorkContentsGroups
               chat={chat}

@@ -24,6 +24,7 @@ export type ThreadAction =
   | 'follow'
   | 'clear-chat'
   | 'instructions'
+  | 'context'
   | 'stop'
   | 'stop-started'
   | 'pause'
@@ -70,6 +71,8 @@ export interface ThreadMenuFacts {
   startedRunning?: number
   /** A chat's standing instructions, or a thread a chat started with some; absent from an older host. */
   instructions?: Task['instructions'] | undefined
+  /** A chat whose host keeps the repositories and folders it works with. */
+  context?: boolean
   /** Whether a chat is paused; absent from a host that cannot pause, which keeps Stop all started threads. */
   paused?: boolean | undefined
   /** False when the chat's host cannot serve bulk model changes (offline or outdated), so the action stays hidden. */
@@ -105,6 +108,7 @@ export type ThreadActionIcon =
   | 'follow'
   | 'clear'
   | 'instructions'
+  | 'context'
   | 'stop'
   | 'pause'
   | 'resume'
@@ -143,7 +147,7 @@ export const threadMenuKind = (task: Pick<Task, 'projectId' | 'channel'>): Threa
 /** The facts the menu reads from a task, the same on every device; `device` adds what only the surface knows. */
 export function threadMenuFacts(
   task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'pinnedAt' | 'pullRequest'> &
-    Partial<Pick<Task, 'instructions' | 'paused'>>,
+    Partial<Pick<Task, 'instructions' | 'contextItems' | 'paused'>>,
   device: Pick<
     ThreadMenuFacts,
     'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning' | 'changeModel'
@@ -157,6 +161,7 @@ export function threadMenuFacts(
     done,
     pinned: !!task.pinnedAt,
     ...(task.instructions ? { instructions: task.instructions } : {}),
+    ...(task.contextItems !== undefined ? { context: true } : {}),
     ...(task.paused !== undefined ? { paused: task.paused } : {}),
     kept: !!task.channel?.kept && !archived && !done,
     repo: task.projectId !== NO_PROJECT || !!task.pullRequest,
@@ -192,6 +197,8 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
         label: facts.instructions === 'started' ? 'Project instructions' : 'Instructions…',
         icon: 'instructions',
       }
+    case 'context':
+      return { action, label: 'Context…', icon: 'context' }
     case 'clear-chat':
       return { action, label: 'Clear conversation…', icon: 'clear', danger: true }
     case 'stop':
@@ -281,7 +288,7 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
           ...when(conversation?.mergeTarget, 'merge-back' as const),
         ],
     when(conversation, 'find', 'tool-calls', 'agents', 'aside'),
-    when(!viewOnly && facts.instructions, 'instructions'),
+    viewOnly ? [] : [...when(facts.instructions, 'instructions' as const), ...when(facts.context, 'context' as const)],
     act
       ? [
           ...when(!thread && facts.changeModel !== false, 'change-model' as const),

@@ -3,6 +3,7 @@ import { NO_PROJECT, type Task, type TaskUiState, type ViewDescriptor, type Work
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
 import {
   chatTabs,
+  needsCheckout,
   effectiveTaskUi,
   type ContentView,
   panelPlaces,
@@ -203,5 +204,12 @@ describe('empty panel and legacy layouts', () => {
     }
     expect(withoutLauncher(ui)).toEqual({ openTaskIds: [], activeTaskId: null, sidebar: 'projects' })
     expect('launcher' in withoutLauncher(ui)).toBe(false)
+  })
+})
+
+describe('tabs that need a checkout', () => {
+  it('opens an artifact in a project, which has no repository, and waits only for what a checkout draws', () => {
+    for (const kind of ['artifact', 'routines', 'browser', 'aside'] as const) expect(needsCheckout(kind)).toBe(false)
+    for (const kind of ['file', 'diff', 'git', 'conflict'] as const) expect(needsCheckout(kind)).toBe(true)
   })
 })

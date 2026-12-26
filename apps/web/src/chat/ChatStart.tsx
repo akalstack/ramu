@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { chatGreeting } from '@ramu/shared/chat/chatStart'
 import { flushSync } from 'react-dom'
+import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
 import type { AgentSettings, Attachment, FileContext } from '@ramu/shared/types'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { StartMark } from '@/components/start-mark'
@@ -28,9 +29,13 @@ import { chatSentOn, pickChatHost, useOpenedChat } from './newChat'
 import { useWorkspace } from '../workspace/workspace'
 import { NEW_CHAT } from '../workspace/workspaceModel'
 import { AgentControls } from './AgentControls'
+import { ChatContextChip } from './ChatContextDialog'
 
 /** The new chat's text, kept on this device per host until it is sent. */
 const DRAFT_KEY = draftKey.newChat(NEW_CHAT)
+
+/** The repositories and folders picked for the next chat, per host: kept while the window is open, like its text. */
+const picked = new Map<string, ChatContextItem[]>()
 
 /** Sends still gliding: a failed send starts a second move before the first has ended. */
 let moving = 0
@@ -88,6 +93,7 @@ export function ChatStart() {
   useEffect(() => {
     if (!chosen.current) setSettings(initialSettings)
   }, [initialSettings])
+  const [works, setWorks] = useState(() => picked.get(host.id) ?? [])
   const [pending, setPending] = useState<StartingThread | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { select } = useHostSelection()
@@ -122,7 +128,14 @@ export function ChatStart() {
     setError(null)
     moveComposer(() => setPending(opening))
     try {
-      await beginChat(ws, host.invoke, opening, { context, onSent: consumeDraft })
+      await beginChat(ws, host.invoke, opening, {
+        context,
+        works,
+        onSent: () => {
+          consumeDraft()
+          picked.delete(host.id)
+        },
+      })
       chatSentOn(host.id)
     } catch (cause) {
       moveComposer(() => {
@@ -153,13 +166,21 @@ export function ChatStart() {
                   </StartNotice>
                 )}
                 <StartBar>
-                  {/* The same bar New thread has above its box: the host the chat runs on, offline hosts and those with chats turned off greyed. A chat has no project, so no project chip. */}
+                  {/* The same bar New thread has above its box: the host the chat runs on, offline hosts and those with chats turned off greyed. */}
                   <RunOnMenu
                     className={START_CHIP_CLASS}
                     onPick={(computer) => runOn(computer.id)}
                     unavailable={(computer) => {
                       const block = chatHostBlock(computer.status === 'connected', inAppOn(computer.id))
                       return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Projects off') : null
+                    }}
+                  />
+                  <ChatContextChip
+                    hostId={host.id}
+                    items={works}
+                    onChange={(next) => {
+                      picked.set(host.id, next)
+                      setWorks(next)
                     }}
                   />
                 </StartBar>

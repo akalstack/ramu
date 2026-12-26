@@ -5,7 +5,7 @@ import { cn } from 'cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
-import { showRoutine } from './routineLinks'
+import { openRoutineBeside, showRoutine } from './routineLinks'
 import { TranscriptRow } from '../chat/TranscriptRow'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
@@ -612,7 +612,7 @@ function RoutineOnHost({ host, children }: { host: string; children: ReactNode }
  * The chosen routine beside the list: where and how it runs, its actions (Run now first), any note about it, its
  * prompt, its schedule with the next few runs, and its recent runs with a way into each run's thread.
  */
-function RoutineDetail({
+export function RoutineDetail({
   routine: s,
   runs,
   failover,
@@ -1207,7 +1207,7 @@ export interface RoutineThread {
   workspaceId: string | null
 }
 
-function RoutineEditor({
+export function RoutineEditor({
   routine,
   thread,
   templatesOpen,
@@ -1986,10 +1986,11 @@ function RoutineEditor({
     </section>
   )
 }
-export function RoutineChatCard({ routine }: { routine: Routine }) {
+export function RoutineChatCard({ routine, taskId }: { routine: Routine; taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
-  const open = () => showRoutine(ws, routine.id)
+  // Beside the conversation when it has a panel, so reading a routine does not leave it.
+  const open = () => (taskId ? openRoutineBeside(ws, taskId, routine.id) : showRoutine(ws, routine.id))
   return (
     <TranscriptRow
       label={routine.name}

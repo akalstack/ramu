@@ -5,6 +5,7 @@ import {
 } from '@ramu/shared/chat/chatInstructions'
 import type { Db } from '../db'
 import { isInAppChat } from './channelThreads'
+import { contextBlock } from './chatContext'
 
 /** A chat's own standing instructions, kept with its thread and removed with it; clearing the chat leaves them. */
 export const chatInstructionsKey = (taskId: string) => `chat-instructions:${taskId}`
@@ -72,15 +73,16 @@ export function inheritedBlock({ text, chat, host }: InheritedInstructions): str
   return `Standing instructions the person wrote for the project ${where}, which this thread was started from. ${RULES}\n${quoted(text)}`
 }
 
-/** What the session of `taskId` is told: undefined when there is nothing to follow. */
+/** What the session of `taskId` is told, a chat's context included: undefined when there is nothing to follow. */
 export function instructionsBlock(db: Db, taskId: string): string | undefined {
   const started = read<InheritedInstructions>(db, threadInstructionsKey(taskId))
   if (started) return inheritedBlock(started)
   if (!isInAppChat(db, taskId)) return undefined
   const saved = read<Saved>(db, chatInstructionsKey(taskId))
-  return saved
+  const standing = saved
     ? `Standing instructions the person wrote for this project; the threads you start get them too. ${RULES} They are exact and always applied, so do not save them as memory notes.\n${quoted(saved.text)}`
     : undefined
+  return [standing, contextBlock(db, taskId)].filter(Boolean).join('\n\n') || undefined
 }
 
 /**
@@ -93,7 +95,7 @@ export function noteInstructions(db: Db, taskId: string, resumed: boolean): stri
   if (block === before) return ''
   write(db, toldInstructionsKey(taskId), block)
   if (!resumed) return ''
-  return `<ramu-session-guidance>\nThis project's standing instructions changed. Follow this from now on instead of the earlier ones:\n${block || 'The person removed them.'}\n</ramu-session-guidance>\n\n`
+  return `<ramu-session-guidance>\nThis project's standing instructions or context changed. Follow this from now on instead of the earlier ones:\n${block || 'The person removed them.'}\n</ramu-session-guidance>\n\n`
 }
 
 /** What clients and the chat's agent read and change. */

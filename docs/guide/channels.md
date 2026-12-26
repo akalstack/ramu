@@ -29,7 +29,7 @@ The threads a project started or follows, and those they started, list beside th
 
 Click a thread to open it in the same place, with the conversation still beside it. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there. **Back to threads** returns to the list, and **Open full size** gives the thread the whole window; **Open beside its project** in its title's menu, or Esc, puts it back. Links, search results and notifications open a project's thread beside its project too. On the phone a thread opens as its own screen, and Back returns to the list, then to the project.
 
-What came of the project and its threads is in the same panel, each part once there is something in it: **Pull requests** from all its threads with their state and checks, **Attachments & artifacts** with the files you added and the artifacts made, and **Routines** set up there. Click one to open it in the panel; a routine opens on the **Routines** page. Attachments, artifacts and routines are those of the project's own host. On the phone they are groups in the project's details, and a thread's details list its own.
+What came of the project and its threads is in the same panel, each part once there is something in it: **Pull requests** from all its threads with their state and checks, **Attachments & artifacts** with the files you added and the artifacts made, and **Routines** set up there. Click one to open it in the panel, a routine with its schedule, runs and editor. Attachments, artifacts and routines are those of the project's own host. On the phone they are groups in the project's details, and a thread's details list its own.
 
 Ramu remembers for each project whether the panel is open and which thread it shows. While it is closed, its button has an amber dot when a thread needs you. In a narrow window it covers the conversation, and Esc closes it.
 
@@ -57,6 +57,16 @@ Write once how a project should work, up to 16,000 characters: **Instructions…
 - Ramu changes the text only when you ask it to in the project. The editor says who changed it last.
 - They are exact and always sent, unlike [memory](memory-and-learning.md) notes, which an agent looks up when they matter.
 - [Continuing the project on another host](working-with-agents.md) takes them along. A host running an older Ramu does not offer them; a thread it runs for a project gets the text in its first message.
+
+## Context
+
+Tell a project which repositories and folders it is about, so you need not name them in each message. It is optional: choose **Add context** above the message box of a new project, or **Context…** in a project's menu or its details later, on the desktop and the phone. Tick repositories, or **Add folder…** for any folder on the host, up to 20 together.
+
+- The project's agent gets their names and places. It chooses from these repositories first when a message names none, and looks in these folders before it asks. You can still name any other repository.
+- A change reaches the project from its next turn.
+- It gives no extra access: the project's access mode still decides what the agent may read or change without asking.
+- A folder that is one of your repositories is added as that repository. A repository you remove from Ramu leaves the list.
+- Threads the project starts don't get the list, only what their task says. [Continuing the project on another host](working-with-agents.md) leaves it behind, since the places are the host's own.
 
 ## Pausing a project
 

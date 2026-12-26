@@ -5,6 +5,7 @@ import {
   Ellipsis,
   GitBranch,
   GitFork,
+  Layers,
   ListChecks,
   MessagesSquare,
   Plug,
@@ -126,6 +127,7 @@ export function ThreadSummaryGroups({
   results,
   onReview,
   onInstructions,
+  onContext,
 }: {
   chat: Chat
   project?: string
@@ -135,6 +137,7 @@ export function ThreadSummaryGroups({
   results: ReactNode
   onReview?: () => void
   onInstructions?: (() => void) | undefined
+  onContext?: (() => void) | undefined
 }) {
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
@@ -143,7 +146,7 @@ export function ThreadSummaryGroups({
     results,
     instructions:
       chat.instructions && onInstructions ? (
-        <InstructionsGroup kind={chat.instructions} onPress={onInstructions} />
+        <InstructionsGroup chat={chat} kind={chat.instructions} onPress={onInstructions} onContext={onContext} />
       ) : null,
     threads,
     sources: <SourcesGroup chat={chat} />,
@@ -151,8 +154,18 @@ export function ThreadSummaryGroups({
   return SUMMARY_GROUPS.flatMap((group) => group.rows).map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
 }
 
-/** A chat's standing instructions, or the ones this thread started with. */
-function InstructionsGroup({ kind, onPress }: { kind: NonNullable<Chat['instructions']>; onPress: () => void }) {
+/** A chat's standing instructions and its context, or the instructions this thread started with. */
+function InstructionsGroup({
+  chat,
+  kind,
+  onPress,
+  onContext,
+}: {
+  chat: Chat
+  kind: NonNullable<Chat['instructions']>
+  onPress: () => void
+  onContext: (() => void) | undefined
+}) {
   const say = useSay()
   return (
     <SheetGroup>
@@ -162,6 +175,14 @@ function InstructionsGroup({ kind, onPress }: { kind: NonNullable<Chat['instruct
         title={kind === 'none' ? say('Add instructions') : say('Project instructions')}
         onPress={onPress}
       />
+      {chat.contextItems !== undefined && onContext ? (
+        <SheetOption
+          key="context"
+          icon={Layers}
+          title={chat.contextItems ? `${say('Project context')} · ${chat.contextItems}` : say('Add context')}
+          onPress={onContext}
+        />
+      ) : null}
     </SheetGroup>
   )
 }

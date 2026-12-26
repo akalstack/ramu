@@ -1,3 +1,4 @@
+import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
 import type { FileContext } from '@ramu/shared/types'
 import type { ModelChoice } from '../components/Composer'
 import type { useStore } from './store'
@@ -12,10 +13,18 @@ type Store = Pick<ReturnType<typeof useStore>, 'invoke' | 'refresh' | 'resolveCh
 export async function startChat(
   store: () => Store,
   host: string,
-  message: { text: string; attachments?: string[]; context?: FileContext[]; model: ModelChoice },
+  message: {
+    text: string
+    attachments?: string[]
+    context?: FileContext[]
+    /** The repositories and folders the chat works with, there before its agent starts. */
+    works?: readonly ChatContextItem[]
+    model: ModelChoice
+  },
 ): Promise<string> {
   const { taskId } = await store().invoke(host, 'chats.start')
   try {
+    if (message.works?.length) await store().invoke(host, 'chats.setContext', taskId, [...message.works])
     await store().refresh(host, true)
     const id = store().resolveChat(host, taskId)
     const { provider, model, effort, settings } = message.model

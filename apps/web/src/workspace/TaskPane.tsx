@@ -106,6 +106,7 @@ import {
   chatTabs,
   columnFor,
   isContentView,
+  needsCheckout,
   panelTabs,
   workspaceToolOf,
   type ContentView,
@@ -911,21 +912,7 @@ export const TaskPane = memo(function TaskPane({
                           const ownerId =
                             'repoId' in v && v.kind !== 'review' && 'taskId' in v && v.taskId ? v.taskId : workspaceId
                           const binding = repoId ? ws.binding(ownerId, repoId) : undefined
-                          const ready =
-                            v.kind === 'review' ||
-                            v.kind === 'checkout' ||
-                            v.kind === 'browser' ||
-                            v.kind === 'screen' ||
-                            v.kind === 'explorer' ||
-                            v.kind === 'threads' ||
-                            v.kind === 'start' ||
-                            isContentView(v.kind) ||
-                            v.kind === 'scm' ||
-                            v.kind === 'sources' ||
-                            v.kind === 'aside' ||
-                            v.kind === 'agents' ||
-                            v.kind === 'command' ||
-                            binding?.setupState === 'ready'
+                          const ready = !needsCheckout(v.kind) || binding?.setupState === 'ready'
                           return (
                             <div
                               key={v.id}
@@ -968,7 +955,9 @@ export const TaskPane = memo(function TaskPane({
                                           added={contents.added}
                                         />
                                       )}
-                                      {v.kind === 'routines' && <RoutinesTab routines={contents.routines} />}
+                                      {v.kind === 'routines' && (
+                                        <RoutinesTab taskId={taskId} routines={contents.routines} />
+                                      )}
                                       {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                       {v.kind === 'aside' && <AsideTab view={v} />}
                                       {v.kind === 'agents' && <AgentsTab view={v} />}

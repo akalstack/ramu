@@ -85,7 +85,9 @@ export default function HostFolders() {
   const choosingParent = params.purpose === 'parent'
   // A clone already on the host, for a pull request: the folder goes back to it, and the host checks what it is.
   const choosingCheckout = params.purpose === 'checkout'
-  const choosing = choosingParent || choosingCheckout
+  // Any folder, as context for a chat.
+  const choosingContext = params.purpose === 'context'
+  const choosing = choosingParent || choosingCheckout || choosingContext
   const computerId = params.computer ?? store.selected
   const host = store.computers.find((x) => x.id === computerId)
   const wanted = choosing ? undefined : params.clone
@@ -299,7 +301,9 @@ export default function HostFolders() {
               ? say('Choose where to put it')
               : choosingCheckout
                 ? say('Choose the clone')
-                : say('Add repository')
+                : choosingContext
+                  ? say('Add folder')
+                  : say('Add repository')
         }
         subtitle={host?.name}
       />

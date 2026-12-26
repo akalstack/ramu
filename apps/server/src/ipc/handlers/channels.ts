@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CHAT_CONTEXT_MAX, type ChatContextItem } from '@ramu/shared/chat/chatContext'
 import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { administerBlockField } from '../administer'
@@ -116,6 +117,31 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
       run: (taskId: string, text: string) => {
         if (!ctx.chatInstructions) throw new Error('Update this host to use project instructions.')
         return ctx.chatInstructions.set(taskId, text, 'person')
+      },
+    },
+    'chats.context': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        if (!ctx.chatContext) throw new Error('Update this host to use project context.')
+        ctx.workspace.getTask(taskId)
+        return ctx.chatContext.view(taskId)
+      },
+    },
+    'chats.setContext': {
+      args: z.tuple([
+        id,
+        z
+          .array(
+            z.discriminatedUnion('kind', [
+              z.object({ kind: z.literal('repository'), id }),
+              z.object({ kind: z.literal('folder'), path: z.string().min(1).max(4096) }),
+            ]),
+          )
+          .max(CHAT_CONTEXT_MAX),
+      ]),
+      run: (taskId: string, items: ChatContextItem[]) => {
+        if (!ctx.chatContext) throw new Error('Update this host to use project context.')
+        return ctx.chatContext.set(taskId, items, (path) => ctx.hostFolders.inspect(path))
       },
     },
     'chats.pause': {

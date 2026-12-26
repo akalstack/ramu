@@ -31,7 +31,7 @@ export function SettingsRow({
     <Field
       orientation="horizontal"
       className={cn(
-        'settings-row',
+        'settings-row group/settings-row',
         '[&_>_span:first-child]:min-w-0 [&_strong]:font-medium [&_>_span:first-child_.block]:leading-[1.4]',
         '[&_>_span:first-child_.block]:max-w-[560px] [&_>_span:first-child_.block]:mt-0.5 [&_.dropdown-trigger]:max-w-[230px] [&_.dropdown-trigger]:flex-none',
         "[&_[data-slot='input']]:w-[230px] [&_[data-slot='input']]:flex-none [&_input:not([type='checkbox'])]:w-[230px] [&_input:not([type='checkbox'])]:flex-none",
@@ -79,8 +79,8 @@ export function SettingsTitle({ children }: { children: ReactNode }) {
 }
 
 /**
- * Puts one setting back to the default its host advertises, saved at once with Undo like any change. A switch has no
- * Reset: flipping it is the same single step.
+ * Puts one setting back to the default its host advertises, saved at once with Undo like any change. It shows while the
+ * row is pointed at or focused. A switch has no Reset: flipping it is the same single step.
  */
 function RowReset({ path }: { path: string }) {
   const draft = useContext(SettingsDraftContext)
@@ -94,7 +94,7 @@ function RowReset({ path }: { path: string }) {
     <Button
       variant="ghost"
       size="xs"
-      className="-my-1 ml-1 align-middle font-normal"
+      className="-my-1 ml-1 align-middle font-normal opacity-0 group-focus-within/settings-row:opacity-100 group-hover/settings-row:opacity-100 [@media(hover:none)]:opacity-100"
       aria-label={title ? t('Reset {0} to its default', { 0: t(title) }) : undefined}
       onClick={() => draft.reset(path)}
     >
