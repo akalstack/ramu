@@ -106,7 +106,7 @@ export function NativeInstructions({ projects }: { projects: { id: string; name:
               </p>
             ) : (
               <details className={CAPTION}>
-                <summary className="cursor-pointer select-none">
+                <summary className="cursor-default select-none">
                   {activationNote(file)}
                   {file.frontmatterKeys.length
                     ? ` · ${t('Frontmatter: {0}', { '0': file.frontmatterKeys.join(', ') })}`

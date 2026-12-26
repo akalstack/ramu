@@ -52,6 +52,24 @@ export function whereNewChat(
   })
 }
 
+/**
+ * The host a project started from an issue opens on: where a new one opens, whatever another draft waits on, among the
+ * hosts `takes` says can. Null while none can.
+ */
+export function issueProjectHost(
+  store: Pick<Store, 'computers' | 'drafts' | 'isOnline' | 'selected'>,
+  takes: (host: string) => boolean | undefined,
+): string | null {
+  const place = newChatHost({
+    hosts: store.computers.filter((computer) => computer.status !== 'revoked').map((computer) => computer.id),
+    online: store.isOnline,
+    inAppOn: takes,
+    remembered: store.drafts?.[NEW_CHAT_HOST_KEY] || null,
+    here: store.selected,
+  })
+  return place && takes(place.host) !== false ? place.host : null
+}
+
 /** Picked in New chat's host menu: new chats start there from now on. */
 export function pickChatHost(store: Pick<Store, 'setDraft'>, host: string): void {
   store.setDraft(NEW_CHAT_HOST_KEY, host)

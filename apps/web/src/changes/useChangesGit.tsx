@@ -115,6 +115,7 @@ export function useChangesGit({
   const ahead = status?.ahead ?? 0
   const behind = status?.behind ?? 0
   const publish = !!status && !status.remote
+  const switchable = !busy && !!status
   const git: MenuEntry[] = [
     item(
       'commit',
@@ -146,7 +147,7 @@ export function useChangesGit({
       busy || !status?.upstream || !!status.operation,
     ),
     { key: 'branch-sep', separator: true },
-    item('branch', <GitBranch size={14} />, t('Switch branch…'), () => setDialog('branch'), busy || !status),
+    item('branch', <GitBranch size={14} />, t('Switch branch…'), () => setDialog('branch'), !switchable),
     item(
       'pull-request',
       <GitPullRequest size={14} />,
@@ -274,6 +275,8 @@ export function useChangesGit({
     actions,
     git,
     more,
+    /** Opens the branch picker; left out while the branch can't be switched. */
+    switchBranch: switchable ? () => setDialog('branch') : undefined,
     dialogs,
   }
 }

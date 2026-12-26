@@ -1029,7 +1029,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words:
       'autonomy policy automatic undo ask approve approval cards by itself human in the loop project repository override activity undo routines settings installs',
     path: 'autonomy',
-    help: 'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A repository can ask more.',
+    help: 'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. Change what you like for every repository, or choose one that differs; what always asks stays that way.',
   },
   {
     section: 'threads',

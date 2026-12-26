@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { ISSUE_PAGE_MAX, ISSUE_SEARCH_MAX, type IssueFilter, type IssueState } from '@ramu/shared/issues'
+import {
+  ISSUE_PAGE_MAX,
+  ISSUE_SEARCH_MAX,
+  type IssueFilter,
+  type IssueState,
+  type IssueToLink,
+} from '@ramu/shared/issues'
 import { id, partId } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -34,13 +40,27 @@ export const registerIssueHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([query, state, z.boolean().optional()]),
       run: (text: string, wanted: IssueState | 'all', force?: boolean) => index().search(text, wanted, force === true),
     },
+    'issues.read': {
+      args: z.tuple([issueId]),
+      run: (issue: string) => index().detail(issue),
+    },
     'issues.brief': {
       args: z.tuple([issueId]),
       run: (issue: string) => index().brief(issue),
     },
     'issues.attach': {
-      args: z.tuple([id, issueId]),
-      run: (taskId: string, issue: string) => index().attach(taskId, issue),
+      args: z.tuple([
+        id,
+        issueId,
+        z
+          .object({
+            url: issueId,
+            key: z.string().min(1).max(300),
+            tracker: z.enum(['github', 'gitlab', 'jira', 'linear']),
+          })
+          .optional(),
+      ]),
+      run: (taskId: string, issue: string, known?: IssueToLink) => index().attach(taskId, issue, known),
     },
   }
 }

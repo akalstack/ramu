@@ -121,7 +121,7 @@ function StepPicker({
   const fast = !!model?.serviceTiers?.some((tier) => tier === 'fast' || tier === 'priority')
   return (
     <div
-      className={`fallback-step-picker [&.with-tier]:[grid-template-columns:minmax(0,_1.6fr)_minmax(0,_1fr)_minmax(0,_0.8fr)] [&_.dropdown-trigger]:w-full [&_.dropdown-trigger]:min-w-0 grid [grid-template-columns:minmax(0,_1.6fr)_minmax(0,_1fr)] gap-2 min-w-0${step && fast ? ' with-tier' : ''}`}
+      className={`fallback-step-picker [&_.dropdown-trigger]:w-full [&_.dropdown-trigger]:min-w-0 flex flex-wrap gap-2 min-w-0 [&>*]:min-w-0 [&>*]:flex-[1_1_100px] [&>*:first-child]:flex-[1.6_1_140px]`}
     >
       <Combobox
         label={t('{0} model', { '0': label })}

@@ -180,7 +180,7 @@ export function ImportServers({
         )}
         {found.diagnostics.length > 0 && (
           <details className="text-caption text-muted-foreground">
-            <summary className="cursor-pointer select-none">
+            <summary className="cursor-default select-none">
               {t('{count} files could not be read', { count: found.diagnostics.length })}
             </summary>
             <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">

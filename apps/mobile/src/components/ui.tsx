@@ -1,3 +1,4 @@
+import { READABLE_WIDTH } from '../runtime/readableColumn'
 import { copyText } from '../runtime/feedback'
 import { BottomSearch } from './BottomSearch'
 import type { SheetSearchProps } from './NativeSheet'
@@ -43,6 +44,7 @@ import {
   type StyleProp,
   type TextProps,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
@@ -1367,15 +1369,17 @@ function ScreenSheetBody({
 function SheetPanel({ children }: { children: ReactNode }) {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
   return (
     <View
       style={{
+        width: Math.min(width - 16, READABLE_WIDTH),
+        alignSelf: 'center',
         backgroundColor: c.window,
         borderRadius: radius.sheet,
         overflow: 'hidden',
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: c.line2,
-        marginHorizontal: 8,
         marginBottom: Math.max(insets.bottom - 18, 8),
         maxHeight: `${sheetLayout.maxHeightRatio * 100}%`,
       }}

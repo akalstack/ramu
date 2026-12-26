@@ -4,6 +4,7 @@ import { Button } from './desktop-button'
 import { Kbd } from './ui/kbd'
 import { Input } from './desktop-input'
 import { t } from '../i18n'
+import { CLEARS_FILTERS } from '../lib/clearFilters'
 
 /**
  * The toolbar field takes the toolbar controls' fill, so a search and the dropdowns beside it read as one row. The global
@@ -86,6 +87,7 @@ export function SearchField({
             size === 'sm' ? 'right-1 size-5 min-h-5' : 'right-1',
           )}
           aria-label={t('Clear search')}
+          {...CLEARS_FILTERS}
           onClick={() => onChange('')}
         >
           <X size={12} />

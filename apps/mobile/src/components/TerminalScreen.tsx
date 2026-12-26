@@ -2,7 +2,15 @@ import { LiveBuffer } from '@ramu/shared/sync/streamSync'
 import { exitClosesTab } from '@ramu/shared/terminalExit'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Dimensions, Keyboard as NativeKeyboard, LayoutAnimation, Platform, View } from 'react-native'
+import {
+  Alert,
+  Dimensions,
+  Keyboard as NativeKeyboard,
+  LayoutAnimation,
+  Platform,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FolderGit2, GitBranch, MessageCircle, TerminalSquare } from '../icons'
 import { font, space, useTheme } from '../theme'
@@ -17,7 +25,7 @@ import { captureScreen } from '../runtime/terminalChat'
 import TerminalView from './TerminalView'
 import { terminalFontSize } from '../runtime/terminalGesture'
 import * as Clipboard from 'expo-clipboard'
-import { parseRail } from '../runtime/terminalKeys'
+import { keyPanelRoom, parseRail } from '../runtime/terminalKeys'
 import { TerminalKeyPanel } from './TerminalKeyPanel'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { chatBoard } from '../runtime/chatBoards'
@@ -102,7 +110,9 @@ export function TerminalScreen({
   const [keyboardRoom, setKeyboardRoom] = useState(0)
   const lastKeyboard = useRef(0)
   // Before the keyboard has shown once, a typical keyboard's height stands in.
-  const keyPanelHeight = lastKeyboard.current || Math.round(Dimensions.get('window').height * 0.38)
+  const { height: windowHeight } = useWindowDimensions()
+  // Turned on its side, the phone has no room for the height its keyboard had upright.
+  const keyPanelHeight = keyPanelRoom(lastKeyboard.current, windowHeight)
   useEffect(() => {
     const ios = Platform.OS === 'ios'
     const move = (to: number, duration?: number) => {

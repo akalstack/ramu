@@ -71,6 +71,17 @@ export function followSessionsToFolder(
     db.exec('ROLLBACK')
     throw error
   }
+  carrySavedSessions(db, sessions, from, to, carry)
+}
+
+/** Takes the provider sessions saved for `sessions` along to the folder `to`, and drops those that cannot follow. */
+export function carrySavedSessions(
+  db: Db,
+  sessions: readonly { id: string; provider: AgentProvider; provider_session_id: string | null; settings: string }[],
+  from: string,
+  to: string,
+  carry: CarrySession = carryByAdapter,
+): void {
   for (const row of sessions) {
     const saved = db
       .prepare(

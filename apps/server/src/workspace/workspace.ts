@@ -33,7 +33,7 @@ import { KeyedLock } from '../ipc/keyedLock'
 import { eachLimited } from '../eachLimited'
 import { randomUUID } from 'node:crypto'
 import { clipText, cleanLabel } from '@ramu/shared/text'
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { access, mkdir, readdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
@@ -45,7 +45,7 @@ import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
 import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
-import { NO_PROJECT } from '@ramu/shared/types'
+import { NO_PROJECT, type ThreadFolder } from '@ramu/shared/types'
 import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
 import { bodiesOf } from '../agent/eventBodies'
 import type {
@@ -231,8 +231,6 @@ const isDirectory = (path: string) => {
     return false
   }
 }
-const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build', 'target'])
-
 function isWithin(root: string, target: string): boolean {
   const rel = relative(root, target)
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
@@ -466,6 +464,45 @@ export class Workspace {
   }
 
   /**
+   * Checks that a thread can work in `place`: a repository's own checkout, or one of its worktrees that is ready and
+   * still on disk.
+   */
+  async checkPlace(place: ThreadFolder): Promise<void> {
+    if (place.projectId === NO_PROJECT) throw new Error('Choose a repository or a folder.')
+    this.getProject(place.projectId)
+    let ctx = `${PROJECT_PREFIX}${place.projectId}`
+    if (place.workspaceId) {
+      if (this.getWorktreeWorkspace(place.workspaceId).projectId !== place.projectId)
+        throw new Error('That worktree is not in this repository.')
+      ctx = `${WORKTREE_PREFIX}${place.workspaceId}`
+    }
+    const bindings = this.listBindings(ctx)
+    if (
+      !bindings.length ||
+      bindings.some((binding) => binding.setupState !== 'ready') ||
+      (await onDisk(bindings)).length !== bindings.length
+    )
+      throw new Error('That folder is not there now.')
+  }
+
+  /**
+   * Puts a thread in another folder and returns what its agent may reach there. Only the thread's own row changes: the
+   * folder it leaves, a worktree included, stays as it is. The caller moves the agent's session.
+   */
+  placeTask(taskId: string, { projectId, workspaceId }: ThreadFolder): AgentScope {
+    if (isConversationThread(this.db, taskId)) throw new Error(CHAT_PROJECT_REFUSAL)
+    const before = this.getTask(taskId)
+    const update = this.db.prepare('UPDATE tasks SET project_id = ?, workspace_id = ?, mode = ? WHERE id = ?')
+    update.run(projectId, workspaceId ?? null, workspaceId ? 'worktree' : 'current', taskId)
+    try {
+      return this.agentScope(taskId)
+    } catch (error) {
+      update.run(before.projectId, before.workspaceId, before.mode, taskId)
+      throw error
+    }
+  }
+
+  /**
    * Puts a chat that was bound to a project back to no project. Only a chat whose thread has no worktree binding
    * qualifies; the caller checks that the project's checkout holds no changes and moves the agent's session.
    */
@@ -480,45 +517,31 @@ export class Workspace {
     return this.getTask(taskId)
   }
 
-  /**
-   * A Git repository becomes a single-repository project. A plain folder whose children are
-   * Git repositories becomes a workspace project grouping them. Reads only; changes nothing.
-   */
+  /** Whether a folder is, or is inside, a Git repository. Reads only; changes nothing. */
   async inspectFolder(dir: string): Promise<FolderInspection> {
     const root = await realpath(dir)
     const top = await gitCli.topLevel(root).then(
       (p) => realpath(p),
       () => null,
     )
-    if (top) return { kind: 'repo', root: top, name: basename(top) }
-    const repos: string[] = []
-    for (const entry of await readdir(root, { withFileTypes: true, encoding: 'utf8' })) {
-      if (!entry.isDirectory() || entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue
-      const child = join(root, entry.name)
-      // Only children that are repository roots themselves, not folders inside one.
-      if (await pathExists(join(child, '.git'))) repos.push(await realpath(child))
-    }
-    if (!repos.length) return { kind: 'none', root }
-    return { kind: 'workspace', root, name: basename(root), repos: repos.sort() }
+    return top ? { kind: 'repo', root: top, name: basename(top) } : { kind: 'none', root }
   }
 
-  /** Creates a project from a folder: a workspace with its child repositories (all, or only `repos`), or a single repository. */
-  async addProjectFromFolder(dir: string, repos?: string[]): Promise<{ project: Project; repositories: Repository[] }> {
+  /** Adds one folder: the Git repository it is in, or the folder itself. Repositories inside it are not added with it. */
+  async addProjectFromFolder(dir: string): Promise<{ project: Project; repositories: Repository[] }> {
     const found = await this.inspectFolder(dir)
     // An agent given a filesystem root or a system folder as its project would work across the whole computer.
     if (isSystemFolder(found.root, process.platform))
       throw new Error(`${found.root} is a system folder. Choose a folder inside it instead.`)
-    const chosen = found.kind === 'workspace' && repos ? found.repos.filter((repo) => repos.includes(repo)) : null
-    if (chosen && !chosen.length) throw new Error('Choose at least one repository.')
     const existing = this.listProjects().find((p) => p.root === found.root)
     if (existing) return { project: existing, repositories: this.listRepositories(existing.id) }
     // Not a Git repository: the folder itself becomes the project, and Changes offers to initialize it.
-    const project = this.createProject(found.kind === 'none' ? basename(found.root) : found.name, found.root)
-    if (found.kind === 'none') return { project, repositories: [this.addFolderRepository(project.id, found.root)] }
-    const paths = found.kind === 'repo' ? [found.root] : (chosen ?? found.repos)
-    const repositories: Repository[] = []
-    for (const p of paths) repositories.push(await this.addRepository(project.id, p))
-    return { project, repositories }
+    const project = this.createProject(basename(found.root), found.root)
+    const repository =
+      found.kind === 'none'
+        ? this.addFolderRepository(project.id, found.root)
+        : await this.addRepository(project.id, found.root)
+    return { project, repositories: [repository] }
   }
 
   /**
@@ -616,42 +639,6 @@ export class Workspace {
       .run(repo.id, projectId, name, root)
     this.repositoryAdded?.(repo)
     return repo
-  }
-
-  /**
-   * Git repositories directly inside a project's folder that are not among its repositories yet. Only a folder that
-   * is not itself a repository groups repositories this way; clones inside a repository are its own business.
-   */
-  unregisteredChildRepositories(projectId: string): string[] {
-    const project = this.getProject(projectId)
-    if (!project.root || !existsSync(project.root) || existsSync(join(project.root, '.git'))) return []
-    const known = new Set(this.listRepositories(projectId).map((repo) => repo.root))
-    const found: string[] = []
-    try {
-      for (const entry of readdirSync(project.root, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue
-        const child = join(project.root, entry.name)
-        if (!existsSync(join(child, '.git'))) continue
-        const root = realpathSync(child)
-        if (!known.has(root)) found.push(root)
-      }
-    } catch {
-      return []
-    }
-    return found.sort()
-  }
-
-  /** The project whose own folder (not a repository) directly holds `dir`, which a clone there belongs to. */
-  projectHolding(dir: string): Project | undefined {
-    let parent: string
-    try {
-      parent = realpathSync(dirname(dir))
-    } catch {
-      return undefined
-    }
-    return this.listProjects().find(
-      (project) => project.root === parent && !existsSync(join(parent, '.git')) && project.id !== NO_PROJECT,
-    )
   }
 
   /** Registers a plain folder as the project's only repository entry; it works as files and terminals until initialized. */

@@ -90,3 +90,7 @@ export function moveRailKey(rail: readonly string[], key: string, by: -1 | 1): s
   ;[next[from], next[to]] = [next[to]!, next[from]!]
   return next
 }
+
+/** How tall the key panel stands: as the keyboard it takes the place of, but never most of a window this high. */
+export const keyPanelRoom = (keyboard: number, window: number) =>
+  Math.round(Math.min(keyboard || window * 0.38, window * 0.45))

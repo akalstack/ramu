@@ -1,7 +1,7 @@
 import { listedThreads } from '@ramu/shared/doneThreads'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -366,6 +366,12 @@ beforeEach(async () => {
     ),
     relocate: vi.fn(async (id: string, scope: { cwd: string }) => {
       sessions.set(id, { ...sessions.get(id)!, cwd: scope.cwd })
+    }),
+    folderInUse: (taskId: string) =>
+      [...sessions.values()].some((s) => s.taskId === taskId && s.state !== 'idle' && s.state !== 'stopped'),
+    changeFolder: vi.fn(async (id: string, place: () => { cwd: string }) => {
+      sessions.set(id, { ...sessions.get(id)!, cwd: place().cwd })
+      return true
     }),
     setGoal: vi.fn((id: string, objective: string) => goals.push({ id, objective })),
     goalPreferences: () => ({ mode: goalMode }),
@@ -2055,6 +2061,78 @@ describe('project_add', () => {
     await expect(tools('caller').call('project_add', { url: 'https://github.com/acme/..' })).rejects.toThrow(
       /Name the folder/,
     )
+  })
+})
+
+describe('changing a thread’s folder', () => {
+  const state = (value: AgentSessionInfo['state']) =>
+    sessions.set('caller', { ...sessions.get('caller')!, state: value })
+
+  it('goes to another repository, and into one of its worktrees and back, leaving the worktree as it was', async () => {
+    const { task } = await callerIn(web)
+    state('idle')
+    const own = await ws.createTask({ projectId: api.id, title: 'Own copy', mode: 'worktree' })
+    await ws.setupTask(own.id)
+    const worktree = ws.listBindings(own.id)[0]!.cwd
+
+    expect(await service.changeFolder(task.id, { projectId: api.id })).toEqual({ waits: false })
+    expect(ws.getTask(task.id)).toMatchObject({ projectId: api.id, mode: 'current', workspaceId: null })
+    expect(sessions.get('caller')!.cwd).toBe(ws.agentScope(`project:${api.id}`).cwd)
+
+    await service.changeFolder(task.id, { projectId: api.id, workspaceId: own.workspaceId! })
+    expect(ws.getTask(task.id)).toMatchObject({ mode: 'worktree', workspaceId: own.workspaceId })
+    expect(sessions.get('caller')!.cwd).toBe(ws.agentScope(own.id).cwd)
+
+    await service.changeFolder(task.id, { projectId: web.id })
+    expect(existsSync(worktree)).toBe(true)
+    expect(ws.listWorkspaces(api.id).map((entry) => entry.id)).toContain(own.workspaceId)
+  })
+
+  it('waits for the running turn, and choosing the folder it is in takes that back', async () => {
+    const { task } = await callerIn(web)
+    state('running')
+    expect(await service.changeFolder(task.id, { projectId: api.id })).toEqual({ waits: true })
+    await service.tick()
+    expect(ws.getTask(task.id).projectId).toBe(web.id)
+    expect(await service.changeFolder(task.id, { projectId: web.id })).toEqual({ waits: false })
+    state('idle')
+    await service.tick()
+    expect(ws.getTask(task.id).projectId).toBe(web.id)
+
+    state('running')
+    await service.changeFolder(task.id, { projectId: api.id })
+    state('idle')
+    await service.folderDue('caller')
+    expect(service.folderDue('caller')).toBeNull()
+    expect(ws.getTask(task.id).projectId).toBe(api.id)
+  })
+
+  it('refuses a chat, a folder that is gone and another repository’s worktree', async () => {
+    const { task } = await callerIn(web)
+    state('idle')
+    const own = await ws.createTask({ projectId: api.id, title: 'Own copy', mode: 'worktree' })
+    // Not set up yet, so there is no folder to work in.
+    await expect(service.changeFolder(task.id, { projectId: api.id, workspaceId: own.workspaceId! })).rejects.toThrow(
+      'not there',
+    )
+    await expect(service.changeFolder(task.id, { projectId: web.id, workspaceId: own.workspaceId! })).rejects.toThrow(
+      'not in this repository',
+    )
+    await expect(service.changeFolder(task.id, { projectId: NO_PROJECT })).rejects.toThrow('Choose a repository')
+    inConversation(task.id)
+    await expect(service.changeFolder(task.id, { projectId: api.id })).rejects.toThrow()
+    expect(ws.getTask(task.id).projectId).toBe(web.id)
+  })
+
+  it('says in the thread when a change that waited cannot be made', async () => {
+    const { task } = await callerIn(web)
+    state('running')
+    await service.changeFolder(task.id, { projectId: api.id })
+    rmSync(apiRoot, { recursive: true })
+    state('idle')
+    await service.tick()
+    expect(problems.at(-1)!.message).toContain('The folder was not changed')
+    expect(ws.getTask(task.id).projectId).toBe(web.id)
   })
 })
 

@@ -28,7 +28,6 @@ import { useSay } from '../i18n'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { loadProjectIcons, hostProjectId } from '../runtime/projectIcons'
 import { phoneProjectSettingGroups, projectWriteBlock } from '../runtime/projectSettingsModel'
-import { pickFolder } from '../runtime/folderPick'
 import { lacksMethod } from '../runtime/renameDraft'
 import { useStore } from '../runtime/store'
 import type { MobileProject } from '../runtime/types'
@@ -128,21 +127,6 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
     } finally {
       setSaving(false)
     }
-  }
-
-  const connect = () => {
-    if (block) return
-    void pickFolder(() =>
-      router.push({
-        pathname: '/folders',
-        params: { purpose: 'parent', ...(project.root ? { start: project.root } : {}), computer: project.computerId },
-      }),
-    ).then((dir) => {
-      if (dir)
-        void write('Connect a repository…', () => store.invoke(project.computerId, 'repos.add', raw, dir)).then(
-          (done) => done && readRepos(),
-        )
-    })
   }
 
   const disconnect = async (repo: Repository) => {
@@ -254,7 +238,6 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
             onPress={() => void disconnect(repo)}
           />
         ))}
-        <SheetOption icon={Link2} title={say('Connect a repository…')} disabled={block !== null} onPress={connect} />
       </>
     ),
     archive: archivable.length ? (

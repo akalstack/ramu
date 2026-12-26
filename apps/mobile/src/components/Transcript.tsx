@@ -99,6 +99,7 @@ import {
   CirclePause,
   CircleAlert,
   AppWindow,
+  FolderInput,
   FolderOpen,
   ArrowUp,
   CornerDownRight,
@@ -113,7 +114,7 @@ import {
   MousePointerClick,
   MessageSquareReply,
   MessageSquarePlus,
-  SquarePen,
+  Plus,
   FileText,
   Plug,
   Monitor,
@@ -425,7 +426,7 @@ const MESSAGE_ACTION_ICONS: Record<MessageActionKind, Icon> = {
   copy: Copy,
   quote: Quote,
   aside: MessageCircleDashed,
-  'quote-new': SquarePen,
+  'quote-new': Plus,
   'start-thread': MessageSquarePlus,
   fork: GitBranch,
   edit: Pencil,
@@ -1378,6 +1379,7 @@ function MessageCard({
 
 /** The desktop's marks for the same status lines. */
 const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
+  folder: FolderInput,
   compaction: Minimize2,
   recovery: RotateCcw,
   stop: OctagonX,

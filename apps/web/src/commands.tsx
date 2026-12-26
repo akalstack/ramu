@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react'
 import { focusKeepsKey } from './shortcutFocus'
 import { notifyError } from './chat/Notifications'
 import { errorText } from './workspace/TaskPane'
+import { clearFiltersOnScreen } from './lib/clearFilters'
 import { isCancelled } from './lib/errors'
 import type { RamuBridge } from '@ramu/shared/api'
 import { newActionOf, SECTIONS, sectionOf, showsThread, type Section } from '@ramu/shared/sections'
@@ -21,7 +22,7 @@ import { reviewStartedThread, showsStartedReview } from './views/agent/reviewCha
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
 import { panelTabs } from './workspace/workspaceModel'
-import { openSourceControl } from './workspace/panelOpen'
+import { openFiles, openSourceControl } from './workspace/panelOpen'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
@@ -613,6 +614,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => taskId && ws.toggleRightPanel(taskId),
       when: isOnScreen,
     },
+    {
+      id: 'view.clear-filters',
+      title: t('Clear filters'),
+      category: t('View'),
+      keys: 'mod+alt+f',
+      run: () => clearFiltersOnScreen(),
+    },
     // ⌘1…⌘6 follow the sidebar's work places from the top, ⌘7 opens Customize at its foot and ⌘8 Usage.
     ...SECTIONS.flatMap((section, index) => {
       const command = SECTION_COMMANDS[section]
@@ -648,7 +656,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Show Files'),
       category: t('View'),
       keys: 'mod+shift+e',
-      run: () => taskId && inFront(() => ws.setSidebar('explorer')),
+      run: () => taskId && inFront(() => openFiles(ws, taskId)),
       when: hasTask,
     },
     {

@@ -122,7 +122,7 @@ describe('isHostInvokeAllowed', () => {
       expect(isHostInvokeAllowed(method)).toBe(true)
   })
   it("lists another host's issues and starts threads from them, for Work → Issues", () => {
-    for (const method of ['issues.list', 'issues.brief', 'issues.attach'])
+    for (const method of ['issues.list', 'issues.read', 'issues.brief', 'issues.attach'])
       expect(isHostInvokeAllowed(method)).toBe(true)
   })
   it('allows managing MCP connectors and plugins on their host, which checks permission itself', () => {

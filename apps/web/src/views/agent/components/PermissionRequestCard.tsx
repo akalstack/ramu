@@ -383,7 +383,7 @@ export function PermissionRequestCard({
         e.hostLink || sensitive || error ? (
           <>
             {e.hostLink && linksHere && (
-              <label className="flex cursor-pointer items-center gap-2 text-control">
+              <label className="flex cursor-default items-center gap-2 text-control">
                 <Checkbox
                   checked={linkBack}
                   disabled={!!linking || busy}

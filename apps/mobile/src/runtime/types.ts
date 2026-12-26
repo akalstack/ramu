@@ -429,7 +429,7 @@ export type TranscriptItem = (
 ) & { at?: number; requestSource?: { sessionId: string; agentId: string; name: string; requestId?: string } }
 
 /** What a status line is about, for its mark. */
-export type NoteIcon = 'compaction' | 'recovery' | 'stop' | 'command' | 'message' | 'answers' | 'card'
+export type NoteIcon = 'compaction' | 'folder' | 'recovery' | 'stop' | 'command' | 'message' | 'answers' | 'card'
 
 export interface Chat extends Task {
   executionState?: import('@ramu/shared/types').AgentSessionState

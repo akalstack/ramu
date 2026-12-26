@@ -118,7 +118,7 @@ function ColorField({
           setText(null)
           onChange(event.target.value)
         }}
-        className="size-6 shrink-0 cursor-pointer p-0 rounded-(--radius-xs)"
+        className="size-6 shrink-0 cursor-default p-0 rounded-(--radius-xs)"
       />
       <span className="flex-1 min-w-0 truncate">{t(label)}</span>
       <Input

@@ -10,11 +10,10 @@ import { TranscriptRow } from '../chat/TranscriptRow'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { errorText } from '../lib/errors'
-import { t, useLanguage, formatLocale } from '../i18n'
+import { currentLanguage, t, useLanguage, formatLocale } from '../i18n'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { Dialog, Dropdown, Menu, timeAgo } from '../Menu'
-import { Checkbox } from '@/components/desktop-checkbox'
 import { Button } from '@/components/desktop-button'
 import {
   ArrowRightLeft,
@@ -61,7 +60,7 @@ import {
   type RoutineStart,
   type WhenKind,
 } from '@ramu/shared/routineStarts'
-import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { ChoiceChip, ChoiceChips, SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { WebhookFields, WebhookPanel } from './WebhookTrigger'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DateTime, Info } from 'luxon'
@@ -104,7 +103,6 @@ import {
   onceIso,
   onceLocalValue,
   ruleForKind,
-  setWeekday,
   shortRunTime,
   scheduleChoices,
 } from './routineForm'
@@ -118,6 +116,8 @@ import {
   type Carried,
   type RoutineKind,
 } from '@ramu/shared/routineKind'
+import { FormBlock, FormCard, FormRow } from './FormCard'
+import { describeTiming } from '@ramu/shared/timingWords'
 import { DestinationField } from './DestinationField'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import {
@@ -377,7 +377,7 @@ export function RoutinesPage({
               >
                 <Plus size={14} />
                 {t('New routine')}
-                <kbd>{formatKeys('mod+n')}</kbd>
+                <kbd className="max-[820px]:hidden">{formatKeys('mod+n')}</kbd>
               </Button>
             )}
           </>
@@ -385,7 +385,13 @@ export function RoutinesPage({
       />
       <ListDetail
         listClassName={alone ? 'hidden' : undefined}
+        label={t('Routines')}
         onClose={editing ? () => setEditing(null) : undefined}
+        onBack={() => {
+          setEditing(null)
+          setPicked(null)
+        }}
+        chosen={!!editing || (!!picked && shown?.id === picked.id && shown.host === picked.host)}
         list={
           <div
             ref={list}
@@ -518,7 +524,8 @@ function RoutineRow({
   const lead = routineLead(s, lastRun)
   const destination = s.destination ?? null
   const flag = destinationFlag(destination)
-  const agent = routineAgent(s)
+  // A message is sent as written, so no agent stands beside it.
+  const agent = routineKind(s) === 'agent' ? routineAgent(s) : null
   const state = lastRun ? (
     lastRun.status === 'running' ? (
       [t('Running'), lastRun.step && runStepText(lastRun.step, t)].filter(Boolean).join(' · ')
@@ -846,7 +853,7 @@ export function RoutineDetail({
       )}
       <section aria-label={t('Schedule')} className="flex flex-col">
         <h2 className="m-0 flex h-[26px] items-center text-caption font-semibold text-(--text-3)">{t('Schedule')}</h2>
-        <dl className="m-0 grid grid-cols-[120px_minmax(0,1fr)] gap-y-0.5">
+        <dl className="m-0 flex flex-col rounded-(--radius-m) bg-fill [&>*:last-child]:border-b-0">
           <Fact label={t('What it does')}>{t(KIND_FACTS[kind])}</Fact>
           <Fact label={t('Runs')}>
             {describeRule(s.rule, t, weekdayName)}
@@ -998,13 +1005,13 @@ export function RoutineDetail({
   )
 }
 
-/** One fact of the schedule: its name in the third text colour, its value beside it. */
+/** One fact of the schedule, a row of its card as in the editor: its name, its value beside it. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <>
-      <dt className="flex min-h-7 items-center text-caption text-(--text-3)">{label}</dt>
-      <dd className="m-0 flex min-h-7 min-w-0 items-center text-control">{children}</dd>
-    </>
+    <div className="grid min-h-10 grid-cols-[112px_minmax(0,1fr)] items-center gap-x-3 border-b border-line px-3.5 py-1.5">
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className="m-0 flex min-w-0 items-center text-control">{children}</dd>
+    </div>
   )
 }
 
@@ -1024,7 +1031,7 @@ function RunLine({ run: r, zone, onOpen }: { run: RoutineRun; zone: string; onOp
         <span className="truncate">{t(RUN_LABELS[r.status])}</span>
       </span>
       <span
-        className="w-[150px] flex-none truncate text-muted-foreground tabular-nums"
+        className="min-w-0 shrink basis-[150px] truncate text-muted-foreground tabular-nums"
         title={formatRoutineTime(r.dueAt, zone)}
       >
         {shortRunTime(r.dueAt, zone, t, formatLocale())}
@@ -1427,7 +1434,7 @@ export function RoutineEditor({
   }
   const problemAt = (field: SaveProblem['field']) =>
     attempted && problem?.field === field && problem.message ? (
-      <p className="routine-wide col-span-full m-0 text-caption text-bad" role="alert">
+      <p className="m-0 text-caption text-bad" role="alert">
         {t(problem.message)}
       </p>
     ) : null
@@ -1461,8 +1468,19 @@ export function RoutineEditor({
       setBusy(false)
     }
   }
+  const repositoryPicker = (
+    <Dropdown
+      label={t('Repository')}
+      value={input.projectId}
+      onChange={(projectId) => setInput({ ...input, projectId, workspaceId: null })}
+      options={[
+        { value: NO_PROJECT, label: t('No repository') },
+        ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
+      ]}
+    />
+  )
   return (
-    <section className="routine-editor p-5 [border:1px_solid_var(--line)] rounded-(--radius-m) mb-4 bg-fill">
+    <section className="routine-editor flex min-w-0 flex-col gap-4">
       <div className="routine-card-title [&_h2]:text-large [&_h2]:font-semibold [&_h2]:m-0 flex items-center gap-2">
         <h2>{routine ? t('Edit routine') : t('New routine')}</h2>
         <span className="grow flex-1 min-w-0 text-left" />
@@ -1485,10 +1503,10 @@ export function RoutineEditor({
           event.preventDefault()
           submit()
         }}
-        className="routine-form [&_label]:flex [&_label]:flex-col [&_label]:gap-[7px] [&_label]:text-caption [&_input]:w-full [&_input]:p-[9px_10px] [&_input]:rounded-(--radius-s) [&_input]:[border:1px_solid_transparent] [&_input]:[background:var(--field)] [&_input]:text-inherit [&_input]:[font:inherit] [&_select]:w-full [&_select]:p-[9px_10px] [&_select]:rounded-(--radius-s) [&_select]:[border:1px_solid_transparent] [&_select]:[background:var(--field)] [&_select]:text-inherit [&_select]:[font:inherit] [&_textarea]:w-full [&_textarea]:p-[9px_10px] [&_textarea]:rounded-(--radius-s) [&_textarea]:[border:1px_solid_transparent] [&_textarea]:[background:var(--field)] [&_textarea]:text-inherit [&_textarea]:[font:inherit] [&_textarea]:resize-y [&_textarea]:leading-[1.5] [&_[data-slot='select-trigger']]:p-[9px_10px] [&_[data-slot='select-trigger']]:[background:var(--field)] [&_[data-slot='select-trigger']]:h-auto [border:0] p-0 mt-4 grid gap-4 min-w-0 grid-cols-1 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_:is(.routine-wide,_.routine-form-row,_.routine-weekdays,_.routine-preview,_p,_.error,_.routine-form-actions)]:col-span-full"
+        className="routine-form m-0 grid min-w-0 grid-cols-1 gap-4 border-0 p-0 [&>*]:min-w-0"
       >
         {moved && routine && (
-          <div className="routine-wide col-span-full flex flex-wrap items-center gap-2 text-caption" role="status">
+          <div className="flex flex-wrap items-center gap-2 text-caption" role="status">
             {t('Saved on {0}. Remove it from {1}?', {
               0: hosts.find((computer) => computer.id === moved)?.name ?? '',
               1: hosts.find((computer) => computer.id === here.id)?.name ?? '',
@@ -1507,7 +1525,7 @@ export function RoutineEditor({
             </Button>
           </div>
         )}
-        <div className="routine-wide col-span-full" role="group" aria-label={t('What it does')}>
+        <div role="group" aria-label={t('What it does')}>
           <SegmentedControl
             className="grid w-full grid-cols-2"
             aria-label={t('What it does')}
@@ -1526,22 +1544,6 @@ export function RoutineEditor({
             ))}
           </SegmentedControl>
         </div>
-        {hosts.length > 1 && (
-          <label className="routine-wide col-span-full">
-            {t('Runs on')}
-            <Dropdown
-              label={t('Runs on')}
-              value={runsOn}
-              onChange={(id) => {
-                setRunsOn(id)
-                // Projects and threads are per host; the new host checks the model when the routine is saved.
-                ownThread.current = {}
-                setInput((current) => ({ ...current, projectId: NO_PROJECT, workspaceId: null, targetTaskId: null }))
-              }}
-              options={hosts.map((computer) => ({ value: computer.id, label: computer.name }))}
-            />
-          </label>
-        )}
         {kind === 'agent' ? (
           <>
             {!routine && !existing && (
@@ -1557,7 +1559,7 @@ export function RoutineEditor({
                   onPick={pickTemplate}
                 />
                 {applied && filledFields(input, applied).length > 0 && (
-                  <div className="routine-wide col-span-full flex items-center gap-1.5 text-caption" role="status">
+                  <div className="flex items-center gap-1.5 text-caption" role="status">
                     <span className="text-muted-foreground">{t('Template applied')} ·</span>
                     <Button size="xs" variant="link" type="button" onClick={undo}>
                       {t('Undo')}
@@ -1566,7 +1568,7 @@ export function RoutineEditor({
                 )}
               </>
             )}
-            <label className={cn('routine-wide col-span-full', filled('prompt'))}>
+            <label className={filled('prompt')}>
               {t('What should the agent do?')}
               <Textarea
                 data-task=""
@@ -1578,89 +1580,7 @@ export function RoutineEditor({
               />
             </label>
             {problemAt('prompt')}
-            <div className="routine-wide col-span-full flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <span className="text-caption">{t('Where it runs')}</span>
-                <SegmentedControl
-                  className="max-w-full"
-                  aria-label={t('Where it runs')}
-                  value={[existing ? 'existing' : 'new']}
-                  onValueChange={(values) => values[0] && setWhere(values[0] === 'existing')}
-                >
-                  <SegmentedItem value="new" className="h-auto min-w-0 shrink whitespace-normal">
-                    {t('New thread')}
-                  </SegmentedItem>
-                  <SegmentedItem value="existing" className="h-auto min-w-0 shrink whitespace-normal">
-                    {t('Existing project or thread')}
-                  </SegmentedItem>
-                </SegmentedControl>
-              </div>
-              {existing ? (
-                <DestinationField
-                  ws={ws}
-                  routine={input}
-                  value={input.targetTaskId ?? ''}
-                  onPick={(task) => setInput((i) => withDestination(i, task))}
-                />
-              ) : (
-                <div className="routine-form-row grid [grid-template-columns:1fr_1fr] gap-4">
-                  <label>
-                    {t('Repository')}
-                    <Dropdown
-                      label={t('Repository')}
-                      value={input.projectId}
-                      onChange={(projectId) => setInput({ ...input, projectId, workspaceId: null })}
-                      options={[
-                        { value: NO_PROJECT, label: t('No repository') },
-                        ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
-                      ]}
-                    />
-                  </label>
-                  {input.projectId !== NO_PROJECT && (
-                    <label>
-                      {t('Checkout')}
-                      <Dropdown
-                        label={t('Checkout')}
-                        value={input.workspaceId ?? ''}
-                        onChange={(workspaceId) => setInput({ ...input, workspaceId: workspaceId || null })}
-                        options={[
-                          { value: '', label: t('Current checkout') },
-                          ...ws.workspaces
-                            .filter((w) => w.projectId === input.projectId)
-                            .map((w) => ({ value: w.id, label: w.branch ? `${w.name} · ${w.branch}` : w.name })),
-                        ]}
-                      />
-                    </label>
-                  )}
-                </div>
-              )}
-              {problemAt('destination')}
-            </div>
-            {!existing && (
-              <div className="routine-wide col-span-full">
-                <AgentControls
-                  settings={input.settings}
-                  onChange={(settings) => setInput({ ...input, settings })}
-                  disabled={busy}
-                  showLogin={false}
-                  trailing={
-                    <LoginPicker
-                      label={t('Login')}
-                      provider={input.settings.provider}
-                      model={input.settings.model}
-                      accountId={input.settings.accountId}
-                      disabled={busy}
-                      onChange={(accountId) => {
-                        const { accountId: _old, ...settings } = input.settings
-                        setInput({ ...input, settings: accountId ? { ...settings, accountId } : settings })
-                      }}
-                      className="w-[230px]"
-                    />
-                  }
-                />
-              </div>
-            )}
-            <label className="routine-wide col-span-full">
+            <label>
               {t('Also send me a message (optional)')}
               <Textarea
                 data-message=""
@@ -1674,7 +1594,7 @@ export function RoutineEditor({
           </>
         ) : (
           <>
-            <label className="routine-wide col-span-full">
+            <label>
               {t('Message')}
               <Textarea
                 data-message=""
@@ -1686,6 +1606,94 @@ export function RoutineEditor({
               />
             </label>
             {problemAt('message')}
+          </>
+        )}
+        <FormCard label={kind === 'agent' ? t('Where it runs') : t('Send to')}>
+          {hosts.length > 1 && (
+            <FormRow label={t('Runs on')}>
+              <Dropdown
+                label={t('Runs on')}
+                value={runsOn}
+                onChange={(id) => {
+                  setRunsOn(id)
+                  // Projects and threads are per host; the new host checks the model when the routine is saved.
+                  ownThread.current = {}
+                  setInput((current) => ({ ...current, projectId: NO_PROJECT, workspaceId: null, targetTaskId: null }))
+                }}
+                options={hosts.map((computer) => ({ value: computer.id, label: computer.name }))}
+              />
+            </FormRow>
+          )}
+          {kind === 'agent' ? (
+            <>
+              <FormRow label={t('Where it runs')}>
+                <SegmentedControl
+                  className="max-w-full"
+                  aria-label={t('Where it runs')}
+                  value={[existing ? 'existing' : 'new']}
+                  onValueChange={(values) => values[0] && setWhere(values[0] === 'existing')}
+                >
+                  <SegmentedItem value="new" className="h-auto min-w-0 shrink whitespace-normal">
+                    {t('New thread')}
+                  </SegmentedItem>
+                  <SegmentedItem value="existing" className="h-auto min-w-0 shrink whitespace-normal">
+                    {t('Existing one')}
+                  </SegmentedItem>
+                </SegmentedControl>
+              </FormRow>
+              {existing ? (
+                <FormBlock>
+                  <DestinationField
+                    ws={ws}
+                    routine={input}
+                    value={input.targetTaskId ?? ''}
+                    onPick={(task) => setInput((i) => withDestination(i, task))}
+                  />
+                </FormBlock>
+              ) : (
+                <>
+                  <FormRow label={t('Repository')}>{repositoryPicker}</FormRow>
+                  {input.projectId !== NO_PROJECT && (
+                    <FormRow label={t('Checkout')}>
+                      <Dropdown
+                        label={t('Checkout')}
+                        value={input.workspaceId ?? ''}
+                        onChange={(workspaceId) => setInput({ ...input, workspaceId: workspaceId || null })}
+                        options={[
+                          { value: '', label: t('Current checkout') },
+                          ...ws.workspaces
+                            .filter((w) => w.projectId === input.projectId)
+                            .map((w) => ({ value: w.id, label: w.branch ? `${w.name} · ${w.branch}` : w.name })),
+                        ]}
+                      />
+                    </FormRow>
+                  )}
+                  <FormBlock className="px-1.5 py-1.5">
+                    <AgentControls
+                      settings={input.settings}
+                      onChange={(settings) => setInput({ ...input, settings })}
+                      disabled={busy}
+                      showLogin={false}
+                      trailing={
+                        <LoginPicker
+                          label={t('Login')}
+                          provider={input.settings.provider}
+                          model={input.settings.model}
+                          accountId={input.settings.accountId}
+                          disabled={busy}
+                          onChange={(accountId) => {
+                            const { accountId: _old, ...settings } = input.settings
+                            setInput({ ...input, settings: accountId ? { ...settings, accountId } : settings })
+                          }}
+                          className="w-[230px]"
+                        />
+                      }
+                    />
+                  </FormBlock>
+                </>
+              )}
+            </>
+          ) : (
             <DeliveryField
               hostId={runsOn}
               value={input.deliver}
@@ -1693,15 +1701,11 @@ export function RoutineEditor({
                 setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
               }
             />
-          </>
-        )}
-        <div
-          className={cn('routine-wide col-span-full grid min-w-0 gap-3 min-[640px]:grid-cols-2', filled('rule'))}
-          role="group"
-          aria-label={t('When')}
-        >
-          <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span className="text-caption">{t('When')}</span>
+          )}
+        </FormCard>
+        {problemAt('destination')}
+        <FormCard label={t('When')} className={filled('rule')}>
+          <FormRow label={t('When')}>
             <SegmentedControl
               className="max-w-full"
               aria-label={t('When')}
@@ -1712,13 +1716,21 @@ export function RoutineEditor({
                 {t('On a schedule')}
               </SegmentedItem>
               <SegmentedItem value="event" className="h-auto min-w-0 shrink whitespace-normal">
-                {t('When something happens')}
+                {t('On an event')}
               </SegmentedItem>
             </SegmentedControl>
-          </div>
+          </FormRow>
           {whenKind(rule) === 'schedule' ? (
-            <label>
-              {t('Frequency')}
+            <FormRow
+              label={t('Repeats')}
+              hint={
+                rule.kind === 'timing'
+                  ? describeTiming(rule, (text, values) => t(text, values), currentLanguage())
+                  : rule.kind === 'monthly'
+                    ? t('Months without this day are skipped.')
+                    : undefined
+              }
+            >
               <Dropdown
                 label={t('Frequency')}
                 value={rule.kind}
@@ -1728,10 +1740,53 @@ export function RoutineEditor({
                 }}
                 options={scheduleChoices(rule).map((choice) => ({ ...choice, label: t(choice.label) }))}
               />
-            </label>
+              {rule.kind === 'once' && (
+                <Input
+                  aria-label={t('Run at')}
+                  className="w-52"
+                  type="datetime-local"
+                  value={onceLocal}
+                  onChange={(e) => {
+                    setOnceLocal(e.target.value)
+                    setRule({ kind: 'once', at: onceIso(e.target.value, input.timezone) })
+                  }}
+                />
+              )}
+              {rule.kind === 'monthly' && (
+                <Input
+                  aria-label={t('Day of month')}
+                  title={t('Day of month')}
+                  className="w-16"
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={rule.day}
+                  onChange={(e) => setRule({ ...rule, day: Number(e.target.value) })}
+                />
+              )}
+              {'time' in rule && (
+                <Input
+                  aria-label={t('Time')}
+                  className="w-28"
+                  type="time"
+                  value={rule.time}
+                  onChange={(e) => setRule({ ...rule, time: e.target.value })}
+                />
+              )}
+              {rule.kind === 'interval' && (
+                <Input
+                  aria-label={t('Every how many minutes?')}
+                  title={t('Every how many minutes?')}
+                  className="w-20"
+                  type="number"
+                  min={5}
+                  value={rule.minutes}
+                  onChange={(e) => setRule({ ...rule, minutes: Number(e.target.value) })}
+                />
+              )}
+            </FormRow>
           ) : (
-            <label className="col-span-full">
-              {t('Event')}
+            <FormRow label={t('Event')}>
               <Dropdown
                 label={t('Event')}
                 value={eventValue(rule)}
@@ -1741,77 +1796,55 @@ export function RoutineEditor({
                   label: t(choice.label),
                 }))}
               />
-            </label>
-          )}
-          {rule.kind === 'once' && (
-            <label>
-              {t('Run at')}
-              <Input
-                type="datetime-local"
-                value={onceLocal}
-                onChange={(e) => {
-                  setOnceLocal(e.target.value)
-                  setRule({ kind: 'once', at: onceIso(e.target.value, input.timezone) })
-                }}
-              />
-            </label>
-          )}
-          {'time' in rule && (
-            <label>
-              {t('Time')}
-              <Input type="time" value={rule.time} onChange={(e) => setRule({ ...rule, time: e.target.value })} />
-            </label>
+            </FormRow>
           )}
           {rule.kind === 'weekly' && (
-            <div
-              className="routine-weekdays [&_label]:flex-row [&_label]:items-center [&_input]:w-auto flex gap-3"
-              aria-label={t('Days of the week')}
-            >
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => (
-                <label key={day}>
-                  <Checkbox
-                    checked={rule.weekdays.includes(i + 1)}
-                    onCheckedChange={(checked) =>
-                      setRule({ ...rule, weekdays: setWeekday(rule.weekdays, i + 1, checked === true) })
-                    }
-                  />
-                  {day}
-                </label>
-              ))}
-            </div>
+            <FormRow label={t('Days of the week')}>
+              <ChoiceChips
+                size="sm"
+                multiple
+                className="gap-1"
+                aria-label={t('Days of the week')}
+                value={rule.weekdays.map(String)}
+                onValueChange={(values) => setRule({ ...rule, weekdays: values.map(Number).sort((a, b) => a - b) })}
+              >
+                {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+                  <ChoiceChip key={day} value={String(day)} className="px-2">
+                    {weekdayName(day)}
+                  </ChoiceChip>
+                ))}
+              </ChoiceChips>
+            </FormRow>
           )}
-          {rule.kind === 'monthly' && (
-            <label>
-              {t('Day of month')}
-              <Input
-                type="number"
-                min={1}
-                max={31}
-                value={rule.day}
-                onChange={(e) => setRule({ ...rule, day: Number(e.target.value) })}
-              />
-              <span className="muted text-muted-foreground small text-caption">
-                {t('Months without this day are skipped.')}
-              </span>
-            </label>
+          {kind === 'message' && whenKind(rule) === 'event' && (
+            <FormRow label={t('Repository')}>{repositoryPicker}</FormRow>
           )}
-          {rule.kind === 'webhook' && <WebhookFields rule={rule} onRule={setRule} />}
+          {rule.kind === 'webhook' && (
+            <FormBlock>
+              <WebhookFields rule={rule} onRule={setRule} />
+            </FormBlock>
+          )}
           {rule.kind === 'forge' && (
-            <ForgeTriggerFields key={rule.event} rule={rule} onRule={setRule} repos={repoSlugs} />
+            <FormBlock>
+              <ForgeTriggerFields key={rule.event} rule={rule} onRule={setRule} repos={repoSlugs} />
+            </FormBlock>
           )}
-          {rule.kind === 'checks' && input.projectId !== NO_PROJECT && (
-            <CheckTriggerFields
-              hostId={runsOn}
-              projectId={input.projectId}
-              rule={rule}
-              onRule={setRule}
-              status={routine?.rule.kind === 'checks' ? routine.checkStatus : undefined}
-            />
-          )}
-          {rule.kind === 'checks' && input.projectId === NO_PROJECT && (
-            <p className="routine-wide col-span-full m-0 small text-caption text-bad" role="alert">
-              {t('Choose a repository on GitHub, GitLab, Bitbucket or Azure DevOps.')}
-            </p>
+          {rule.kind === 'checks' && (
+            <FormBlock>
+              {input.projectId !== NO_PROJECT ? (
+                <CheckTriggerFields
+                  hostId={runsOn}
+                  projectId={input.projectId}
+                  rule={rule}
+                  onRule={setRule}
+                  status={routine?.rule.kind === 'checks' ? routine.checkStatus : undefined}
+                />
+              ) : (
+                <p className="m-0 text-caption text-bad" role="alert">
+                  {t('Choose a repository on GitHub, GitLab, Bitbucket or Azure DevOps.')}
+                </p>
+              )}
+            </FormBlock>
           )}
           {rule.kind === 'connector' && (
             <ConnectorFields hostId={runsOn} rule={rule} states={triggerStates} onRule={setRule} />
@@ -1819,45 +1852,36 @@ export function RoutineEditor({
           {input.message?.trim() && (
             <ReminderTiming rule={rule} timezone={input.timezone} firstTime={preview[0] ?? null} onRule={setRule} />
           )}
-          {rule.kind === 'interval' && (
-            <label>
-              {t('Every how many minutes?')}
-              <Input
-                type="number"
-                min={5}
-                value={rule.minutes}
-                onChange={(e) => setRule({ ...rule, minutes: Number(e.target.value) })}
-              />
-            </label>
+          {!untimed && (
+            <FormRow label={t('Upcoming')} hint={input.timezone === systemTimezone() ? undefined : input.timezone}>
+              {previewLoad.state === 'first-load' && <LoadingLine />}
+              {previewLoad.state === 'empty' && (
+                <span className="text-caption text-muted-foreground">{t('Choose a valid future time.')}</span>
+              )}
+              {preview.slice(0, UPCOMING).map((at) => (
+                <span
+                  key={at}
+                  className="text-caption text-muted-foreground tabular-nums not-last:after:ml-1.5 not-last:after:content-['·']"
+                  title={formatRoutineTime(at, input.timezone)}
+                >
+                  {shortRunTime(at, input.timezone, t, formatLocale())}
+                </span>
+              ))}
+            </FormRow>
           )}
-          {kind === 'message' && whenKind(rule) === 'event' && (
-            <label>
-              {t('Repository')}
-              <Dropdown
-                label={t('Repository')}
-                value={input.projectId}
-                onChange={(projectId) => setInput({ ...input, projectId, workspaceId: null })}
-                options={[
-                  { value: NO_PROJECT, label: t('No repository') },
-                  ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
-                ]}
-              />
-            </label>
-          )}
-          {problemAt('when')}
-        </div>
+        </FormCard>
+        {problemAt('when')}
         {problemAt('steps')}
-        <Collapsible
-          className="routine-wide col-span-full mt-3"
-          defaultOpen={!!(routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}
-        >
-          <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/options" />}>
+        <Collapsible defaultOpen={!!(routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}>
+          <CollapsibleTrigger
+            render={<Button variant="ghost" size="sm" className="group/options -ml-2 aria-expanded:bg-transparent" />}
+          >
             {t('More options')}
-            <ChevronDown size={14} className="transition-transform group-data-[panel-open]/options:rotate-180" />
+            <ChevronDown size={14} className="group-data-[panel-open]/options:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent keepMounted className="pt-2">
-            <div className="grid min-w-0 gap-4 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_.routine-wide]:col-span-full">
-              <label className={cn('routine-wide col-span-full', filled('name'))}>
+            <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
+              <label className={filled('name')}>
                 {t('Name')}
                 <Input
                   value={input.name}
@@ -1873,78 +1897,60 @@ export function RoutineEditor({
               {kind === 'agent' && (
                 <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
               )}
-              {!untimed && (
-                <label className="routine-wide col-span-full">
-                  {t('If the host is asleep or the service is stopped')}
-                  <Dropdown
-                    label={t('Missed runs')}
-                    value={input.missedPolicy}
-                    onChange={(missedPolicy) => setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })}
-                    options={[
-                      { value: 'latest', label: t('Run the latest missed occurrence once') },
-                      { value: 'skip', label: t('Skip missed occurrences') },
-                    ]}
-                  />
-                </label>
-              )}
-              {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
-                <label className="routine-wide col-span-full">
-                  {t('Standby host')}
-                  <Dropdown
+              <FormCard label={t('More options')} className="empty:hidden">
+                {!untimed && (
+                  <FormRow label={t('Missed runs')} hint={t('If the host is asleep or the service is stopped')}>
+                    <Dropdown
+                      label={t('Missed runs')}
+                      value={input.missedPolicy}
+                      onChange={(missedPolicy) =>
+                        setInput({ ...input, missedPolicy: missedPolicy as 'latest' | 'skip' })
+                      }
+                      options={[
+                        { value: 'latest', label: t('Run the latest missed occurrence once') },
+                        { value: 'skip', label: t('Skip missed occurrences') },
+                      ]}
+                    />
+                  </FormRow>
+                )}
+                {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
+                  <FormRow
                     label={t('Standby host')}
-                    value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
-                    onChange={setStandby}
-                    options={[
-                      { value: 'auto', label: t('Automatic') },
-                      { value: 'none', label: t('None') },
-                      ...standbyChoices,
-                    ]}
-                  />
-                  <span className="muted text-muted-foreground small text-caption">
-                    {t(
+                    hint={t(
                       'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
                     )}
-                  </span>
-                </label>
-              )}
-              {kind === 'agent' && (
-                <RoutineScope
-                  input={input}
-                  hostId={runsOn}
-                  routineId={runsOn === here.id ? routine?.id : undefined}
-                  sendsIntoThread={existing}
-                  onChange={setInput}
-                />
-              )}
+                  >
+                    <Dropdown
+                      label={t('Standby host')}
+                      value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
+                      onChange={setStandby}
+                      options={[
+                        { value: 'auto', label: t('Automatic') },
+                        { value: 'none', label: t('None') },
+                        ...standbyChoices,
+                      ]}
+                    />
+                  </FormRow>
+                )}
+                {kind === 'agent' && (
+                  <RoutineScope
+                    input={input}
+                    hostId={runsOn}
+                    routineId={runsOn === here.id ? routine?.id : undefined}
+                    sendsIntoThread={existing}
+                    onChange={setInput}
+                  />
+                )}
+              </FormCard>
             </div>
           </CollapsibleContent>
         </Collapsible>
-        {!untimed && (
-          <div className="routine-preview grid gap-[7px] [background:var(--field)] rounded-(--radius-s) p-3">
-            <strong className="small text-caption">{t('Upcoming runs')}</strong>
-            {preview.map((at) => (
-              <div className="muted text-muted-foreground small text-caption" key={at}>
-                {formatRoutineTime(at, input.timezone)}
-              </div>
-            ))}
-            {previewLoad.state === 'first-load' && <LoadingLine />}
-            {previewLoad.state === 'empty' && (
-              <div className="muted text-muted-foreground small text-caption">{t('Choose a valid future time.')}</div>
-            )}
-          </div>
-        )}
-        <p className="muted text-muted-foreground small text-caption">
-          {t('New routines use your system timezone. Saved routines keep their original timezone.')}
-        </p>
-        <div className="routine-form-actions sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col gap-2 rounded-b-(--radius-m) border-t border-(--line) bg-(--surface) px-5 py-3">
+        <div className="routine-form-actions sticky bottom-0 z-10 flex flex-col gap-2 border-t border-line bg-(--surface) py-3">
           {error && (
             <div className="error text-bad small text-caption" role="alert">
               {error}
             </div>
           )}
-          <p className="m-0 text-caption text-muted-foreground" role="status">
-            {t(KIND_FACTS[kind])}
-          </p>
           {asking ? (
             <div
               className="flex flex-wrap items-center justify-end gap-2 text-caption"

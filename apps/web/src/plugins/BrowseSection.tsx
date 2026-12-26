@@ -24,7 +24,7 @@ import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { ChipMenu } from '@/components/chip-menu'
-import { RefreshButton, ToolbarFilter } from '@/components/page-header'
+import { ClearFilters, RefreshButton, ToolbarFilter } from '@/components/page-header'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostPreferences } from '../connectors/hostLogins'
@@ -312,6 +312,13 @@ export function BrowseSection({
                 onChange={(value) => setCategory(value as PluginCategory | 'all')}
               />
             </ToolbarFilter>
+            <ClearFilters
+              count={[!!query.trim(), category !== 'all'].filter(Boolean).length}
+              onClear={() => {
+                setQuery('')
+                setCategory('all')
+              }}
+            />
             <RefreshButton
               label={t('Check for updates')}
               busy={busy === 'refresh'}

@@ -313,7 +313,7 @@ function CommitForm({ request, onDone }: { request: Request; onDone: (plan: Comm
     'inline-flex flex-none gap-0.5 p-0.5 rounded-(--radius-row) bg-fill [&_button]:h-6 [&_button]:px-2.5 [&_button]:text-caption [&_button]:rounded-[calc(var(--radius-row)-2px)] [&_button]:bg-transparent [&_button]:text-muted-foreground [&_button:hover:not(:disabled)]:text-foreground [&_[aria-pressed=true]]:bg-hover [&_[aria-pressed=true]]:text-foreground [&_button:disabled]:opacity-40'
   const LABEL = 'text-caption font-medium text-muted-foreground'
   const branchToggle = (
-    <label className="flex cursor-pointer items-center gap-2 text-control text-muted-foreground">
+    <label className="flex cursor-default items-center gap-2 text-control text-muted-foreground">
       <Checkbox
         checked={newBranch || (openPr && onDefault)}
         disabled={openPr && onDefault}
@@ -340,7 +340,7 @@ function CommitForm({ request, onDone }: { request: Request; onDone: (plan: Comm
         </DialogHeader>
 
         <div className="flex flex-none items-center gap-2 px-5 pb-2">
-          <label className="flex cursor-pointer items-center gap-2 pl-3">
+          <label className="flex cursor-default items-center gap-2 pl-3">
             <Checkbox
               aria-label={t('Select all')}
               disabled={!shown.length}
@@ -377,7 +377,7 @@ function CommitForm({ request, onDone }: { request: Request; onDone: (plan: Comm
             const slash = entry.path.lastIndexOf('/')
             return (
               <li key={entry.path} className="list-none">
-                <label className="flex h-7 cursor-pointer items-center gap-2 rounded-(--radius-s) px-2 text-control hover:bg-hover">
+                <label className="flex h-7 cursor-default items-center gap-2 rounded-(--radius-s) px-2 text-control hover:bg-hover">
                   <Checkbox checked={isTicked(entry.path)} onCheckedChange={() => toggle(entry.path)} />
                   <span className="min-w-0 flex-1 truncate" title={entry.path}>
                     <span className="text-foreground">{entry.path.slice(slash + 1)}</span>
@@ -467,7 +467,7 @@ function CommitForm({ request, onDone }: { request: Request; onDone: (plan: Comm
             </div>
           )}
           {(canPr || openPr) && (
-            <label className="flex cursor-pointer items-center gap-2 text-control text-muted-foreground">
+            <label className="flex cursor-default items-center gap-2 text-control text-muted-foreground">
               <Checkbox checked={openPr} onCheckedChange={(value) => setOpenPr(!!value)} />
               {t('Create a pull request after pushing')}
             </label>

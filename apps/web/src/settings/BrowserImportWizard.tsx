@@ -232,7 +232,7 @@ export function BrowserImportWizard({
             <ul className="m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0">
               {shown.map((entry) => (
                 <li key={entry.domain}>
-                  <label className="flex cursor-pointer items-center gap-2 text-control">
+                  <label className="flex cursor-default items-center gap-2 text-control">
                     <input
                       type="checkbox"
                       checked={selected.has(entry.domain)}

@@ -102,7 +102,7 @@ export function OrchestrationModels({
                       {providerName(model.provider)}
                     </span>
                   )}
-                  <label className="flex cursor-pointer items-center gap-2.5 rounded-(--radius-s) p-[6px_8px] hover:bg-hover">
+                  <label className="flex cursor-default items-center gap-2.5 rounded-(--radius-s) p-[6px_8px] hover:bg-hover">
                     <Checkbox checked={!excluded.has(key)} onCheckedChange={(on) => toggle(key, on === true)} />
                     <span className="min-w-0 flex-1 truncate text-control">{modelLabel(model).name}</span>
                     <span className="shrink-0 text-caption text-muted-foreground">

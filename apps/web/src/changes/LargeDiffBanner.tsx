@@ -16,14 +16,15 @@ export function LargeDiffBanner({
   onStep: (delta: -1 | 1) => void
   onToggleAll: () => void
 }) {
+  const words = oneAtATime ? t('This diff is large, showing one file at a time') : t('This diff is large')
   return (
     <div
-      className="review-large-banner [&_>_svg:first-child]:text-brand [&_>_svg:first-child]:flex-none flex h-11 items-center gap-2 px-3 [border:1px_solid_transparent] rounded-(--radius-m) bg-raised text-muted-foreground text-control"
+      className="review-large-banner [&_>_svg:first-child]:text-brand [&_>_svg:first-child]:flex-none flex h-9 flex-none items-center gap-2 bg-surface p-[0_8px_0_12px] [border-bottom:1px_solid_var(--line)] text-muted-foreground text-control"
       role="status"
     >
       <Info size={15} />
-      <span className="grow flex-1 min-w-0 text-left">
-        {oneAtATime ? t('This diff is large, showing one file at a time') : t('This diff is large')}
+      <span className="min-w-0 flex-1 truncate text-left" title={words}>
+        {words}
       </span>
       {oneAtATime && (
         <>

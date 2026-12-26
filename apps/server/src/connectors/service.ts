@@ -16,7 +16,7 @@ import {
   type ConnectorSlot,
   type InstalledConnector,
 } from '@ramu/shared/builtInConnectors'
-import type { IssueState } from '@ramu/shared/issues'
+import type { IssueDetail, IssueState } from '@ramu/shared/issues'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { ManagedSkill } from '@ramu/shared/types'
@@ -943,5 +943,12 @@ export class ConnectorService {
     if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
     const issues = await TRACKERS[name].issues(key, this.fetcher, { limit, closed, search })
     return issues.map((issue) => ({ ...issue, id: issue.url, closed: null }))
+  }
+
+  /** One of a signed-in tracker's issues in full. */
+  async trackerIssue(name: BuiltInTracker, issueKey: string): Promise<IssueDetail> {
+    const key = await this.trackerKey(name)
+    if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
+    return TRACKERS[name].issue(key, this.fetcher, issueKey)
   }
 }

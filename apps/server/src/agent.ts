@@ -77,7 +77,7 @@ import { IdleCompaction } from './agent/idleCompaction'
 import { CONTINUATION_EXCHANGES, continuationSummary, freshContinuationDue } from './agent/freshContinuation'
 import { bodiesOf } from './agent/eventBodies'
 import { deleteConversation } from './agent/historyTrim'
-import { followSessionsToFolder } from './agent/folderFollow'
+import { carrySavedSessions, followSessionsToFolder } from './agent/folderFollow'
 import { isConversationThread } from './workspace/channelThreads'
 import type { SubagentHold } from '@ramu/shared/subagents'
 import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
@@ -216,6 +216,8 @@ export class AgentService {
   admission?: Pick<import('./background/admission').AdmissionQueue, 'enter'>
   /** Whether a thread has started threads; set by the host once threads exist. */
   waitsOnOthers?: (taskId: string) => boolean
+  /** Makes the folder change that waits for a thread's turn to end; null when none does. Set once threads exist. */
+  folderDue?: (sessionId: string) => Promise<void> | null
   /** Whether a report a thread waits for is still to come; set by the host once threads exist. */
   awaitsReports?: (taskId: string) => boolean
   /** Set by the server: whether Ramu holds a merge for the thread until its checks pass. */
@@ -402,6 +404,7 @@ export class AgentService {
       queuePaused: (...a) => parts.store.queuePaused(...a),
       stoppedByPerson: (id: string) => this.stoppedByPerson(id),
       stopMark: (id: string) => this.stopMark(id),
+      folderDue: (id: string) => this.folderDue?.(id) ?? null,
       pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
       pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
       markStop: (id: string, mark: StopMark | null) => this.markStop(id, mark),
@@ -1897,31 +1900,94 @@ export class AgentService {
     realFrom: string,
     move: () => T | null,
   ): Promise<T | null> {
-    const { store, process, registry } = this.parts
-    const ids = (
-      this.db.prepare('SELECT id FROM agent_sessions WHERE task_id = ?').all(taskId) as { id: string }[]
-    ).map((row) => row.id)
+    const { store } = this.parts
+    const ids = this.sessionIds(taskId)
     const busy = () =>
-      ids.some(
-        (id) =>
-          WRITING_STATES.includes(this.get(id).state) ||
-          store.hasNativeWork(id) ||
-          store.hasRunningTasks(id) ||
-          store.isRecoveryPending(id) ||
-          this.restarting(id) ||
-          this.parts.dispatcher.steering.has(id) ||
-          (store.queued(id).length > 0 && !store.queuePaused(id)),
-      )
+      this.folderInUse(taskId) || ids.some((id) => store.queued(id).length > 0 && !store.queuePaused(id))
     if (busy()) return null
+    await this.closeResting(ids)
+    if (busy()) return null
+    const moved = move()
+    if (moved) followSessionsToFolder(this.db, taskId, realFrom, moved.realTo)
+    return moved
+  }
+
+  private sessionIds(taskId: string): string[] {
+    return (this.db.prepare('SELECT id FROM agent_sessions WHERE task_id = ?').all(taskId) as { id: string }[]).map(
+      (row) => row.id,
+    )
+  }
+
+  /** Whether an agent of the thread is working in its folder, about to, or being recovered. */
+  folderInUse(taskId: string): boolean {
+    const { store, dispatcher } = this.parts
+    return this.sessionIds(taskId).some(
+      (id) =>
+        WRITING_STATES.includes(this.get(id).state) ||
+        store.hasNativeWork(id) ||
+        store.hasRunningTasks(id) ||
+        store.isRecoveryPending(id) ||
+        this.restarting(id) ||
+        dispatcher.steering.has(id) ||
+        dispatcher.startingSends.has(id),
+    )
+  }
+
+  /** Closes the processes of resting sessions, leaving their goals and queued messages as they were. */
+  private async closeResting(ids: readonly string[]): Promise<void> {
+    const { process, registry } = this.parts
     for (const id of ids) process.halt(id)
     for (const id of ids) {
       await registry.draining.get(id)
       await registry.finalizing.get(id)
     }
-    if (busy()) return null
-    const moved = move()
-    if (moved) followSessionsToFolder(this.db, taskId, realFrom, moved.realTo)
-    return moved
+  }
+
+  /**
+   * Moves a resting thread's agent to the folder `place` gives, which the person chose. Returns false, with nothing
+   * changed, while an agent of the thread is at work. The provider's own session goes along where the provider can
+   * continue it in another folder, and its agent is told that the folder changed; otherwise the next message hands it
+   * the conversation. Goals and queued messages stay as they were and go on in the new folder.
+   */
+  async changeFolder(id: string, place: () => AgentScope): Promise<boolean> {
+    const { taskId, parentId } = this.get(id)
+    if (parentId) throw new Error('Helper threads work in their parent thread’s folder.')
+    const { store, registry } = this.parts
+    if (this.folderInUse(taskId) || registry.transitioning.has(id)) return false
+    registry.transitioning.add(id)
+    try {
+      await this.closeResting(this.sessionIds(taskId))
+      // Nothing is awaited from here on, so no message can start a turn half way.
+      registry.transitioning.delete(id)
+      if (this.folderInUse(taskId)) return false
+      const s = this.get(id)
+      const scope = place()
+      this.db
+        .prepare('UPDATE agent_sessions SET cwd = ?, additional_dirs = ?, covers = ? WHERE id = ?')
+        .run(scope.cwd, JSON.stringify(scope.additionalDirs), JSON.stringify(scope.covers), id)
+      const row = this.db
+        .prepare('SELECT id, provider, provider_session_id, settings FROM agent_sessions WHERE id = ?')
+        .get(id) as Parameters<typeof carrySavedSessions>[1][number]
+      carrySavedSessions(this.db, [row], s.cwd, scope.cwd)
+      const kept = this.db.prepare('SELECT provider_session_id AS id FROM agent_sessions WHERE id = ?').get(id) as {
+        id: string | null
+      }
+      this.record(id, {
+        kind: 'settings',
+        settings: s.settings,
+        reason: `Moved to ${scope.cwd}`,
+        movedTo: scope.cwd,
+        handoff: true,
+        previous: s.settings,
+        handoffInfo: kept.id
+          ? { cause: 'move', mode: 'delta', from: s.provider, fromSeq: store.lastSeq(id) + 1 }
+          : { cause: 'move', mode: 'full', from: s.provider, fromSeq: 1 },
+      })
+      return true
+    } finally {
+      registry.transitioning.delete(id)
+      queueMicrotask(() => void this.dispatchQueued(id))
+    }
   }
 
   /**

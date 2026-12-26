@@ -18,6 +18,7 @@ const KEPT = [
   'forge.pullRequestConversation',
   'forge.pullRequestTimeline',
   'issues.list',
+  'issues.read',
 ] as const
 type KeptMethod = (typeof KEPT)[number]
 const kept = new Set<string>(KEPT)

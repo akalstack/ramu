@@ -1,4 +1,4 @@
-import { PROJECT_NAME } from '../stacks'
+import { PROJECT_NAME } from '@ramu/shared/stacks'
 
 /** A folder on a host, as the folder picker lists it. `repo` marks a Git repository (it holds `.git`). */
 export interface HostFolder {

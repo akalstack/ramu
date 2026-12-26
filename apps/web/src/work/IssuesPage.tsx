@@ -1,4 +1,5 @@
 import {
+  ClearFilters,
   DETAIL_COLUMN_CLASS,
   DetailHeader,
   ListToolbar,
@@ -17,9 +18,11 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empt
 import { ListDetail } from '@/components/list-detail'
 import { Pill } from '@/components/tone'
 import { useEffect, useRef, useState } from 'react'
-import { useQueries, type QueryKey } from '@tanstack/react-query'
+import { useQueries, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import {
   issueProgress,
+  issueProjectWord,
+  issueStatusWord,
   issuesByOwner,
   ISSUE_PAGE_MAX,
   issueListLimit,
@@ -31,6 +34,7 @@ import {
   type IssueList,
   type IssueRow,
   type IssueState,
+  type IssueThreadLink,
   type TrackedIssue,
 } from '@ramu/shared/issues'
 import { forgeBrand } from '@ramu/shared/brands'
@@ -65,8 +69,9 @@ import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage
 import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead, keptReadAt } from '../git/keptPullRequests'
-import { useHostThreads, type HostThreads } from './hostThreads'
-import { IssueRowStart, IssueStart } from './IssueStart'
+import { useHostThreads } from './hostThreads'
+import { IssueBrief, IssueRowStart, IssueStart, useIssuePlaces, useIssueStart, type IssuePlaces } from './IssueStart'
+import { IssueFacts, IssueText, useIssueDetail } from './IssueText'
 import { addConnector } from '../connectors/openToolSettings'
 import { errorText } from '../lib/errors'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
@@ -180,6 +185,7 @@ export function IssuesPage() {
   const [project, setProject] = useState(ALL)
   const [identity, setIdentity] = useState(ALL)
   const [refreshing, setRefreshing] = useState(false)
+  const queries = useQueryClient()
   const [selected, setSelected] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   // Load more reads further for every host at once; another state starts again from its first page.
@@ -188,7 +194,7 @@ export function IssuesPage() {
   const loadingMore = pages > 1 && lists.some(({ query }) => query.isPlaceholderData && query.isFetching)
   const moreError = pages > 1 ? (lists.find(({ query }) => query.isError)?.query.error ?? null) : null
   const moreIssues = lists.some(({ query }) => query.data?.more) && issueListLimit(LIMIT, pages) < ISSUE_PAGE_MAX
-  const sources = useHostThreads(computers)
+  const places = useIssuePlaces(computers, useHostThreads(computers))
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? ''
   const answered = lists.flatMap(({ host, query }) => (query.data ? [{ host: host.id, list: query.data }] : []))
   const remote = useIssueSearch(computers, search, state)
@@ -239,13 +245,13 @@ export function IssuesPage() {
       await Promise.all([
         ...lists.filter(({ host }) => host.status === 'connected').map((entry) => entry.refresh()),
         remote.refresh(),
+        queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === 'issues.read' }),
       ])
     } finally {
       setRefreshing(false)
     }
   }
   const isOnline = (host: string) => computers.find((computer) => computer.id === host)?.status === 'connected'
-  const sourceOf = (host: string) => sources.find((source) => source.host === host)
   const open = rows.find((row) => row.issue.url === selected)
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
   const groups = issuesByOwner(shown)
@@ -276,7 +282,8 @@ export function IssuesPage() {
   }, [])
 
   const row = (entry: IssueRow) => {
-    const progress = issueProgress(entry.issue)
+    const status = issueStatusWord(entry.issue)
+    const project = issueProjectWord(entry.issue.key, entry.projectName)
     return (
       <Row
         key={entry.issue.url}
@@ -289,32 +296,38 @@ export function IssuesPage() {
         }
         lines={2}
         title={entry.issue.title}
-        // The second line reads left to right, the key, where it stands and its project, with only the host mark at
-        // the end under the time, so nothing floats in columns between them.
+        // The second line reads left to right: the key, then the tracker's own status and the repository where they say
+        // more than the mark and the key do. With several hosts, the host's mark is at the end under the time.
         reason={
           <span className="flex min-w-0 items-center gap-1.5">
             <TrackerMark tracker={entry.issue.tracker} />
-            <span className="flex-none text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
+            <span className="min-w-0 truncate text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
               {entry.issue.key}
             </span>
-            <span aria-hidden="true">·</span>
-            <ProgressRing progress={progress} />
-            <span className="flex-none">{entry.issue.status}</span>
-            {entry.projectName && (
+            {status && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="min-w-0 truncate">{entry.projectName}</span>
+                <ProgressRing progress={issueProgress(entry.issue)} />
+                <span className="flex-none">{status}</span>
+              </>
+            )}
+            {project && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0 truncate">{project}</span>
               </>
             )}
           </span>
         }
         aside={
-          <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
-            <DeviceIcon name={hostName(entry.host)} size={13} />
-          </span>
+          computers.length > 1 ? (
+            <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
+              <DeviceIcon name={hostName(entry.host)} size={13} />
+            </span>
+          ) : undefined
         }
         meta={entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
-        action={<IssueRowStart row={entry} source={sourceOf(entry.host)} online={isOnline(entry.host)} />}
+        action={<IssueRowStart row={entry} places={places} />}
         selected={entry.issue.url === selected}
         offline={away.has(entry.host)}
         onClick={() => setSelected(entry.issue.url)}
@@ -424,6 +437,15 @@ export function IssuesPage() {
                     />
                   </ToolbarFilter>
                 )}
+                <ClearFilters
+                  count={[searching, tracker !== ALL, project !== ALL, shownIdentity !== ALL].filter(Boolean).length}
+                  onClear={() => {
+                    setSearch('')
+                    setTracker(ALL)
+                    setProject(ALL)
+                    setIdentity(ALL)
+                  }}
+                />
               </ListToolbar>
             )}
             <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 scroll-fade-y">
@@ -516,7 +538,7 @@ export function IssuesPage() {
               hostName={hostName(open.host)}
               place={computers.length > 1 ? hostPlaceName(open.host, hostName(open.host)) : null}
               online={isOnline(open.host)}
-              source={sourceOf(open.host)}
+              places={places}
             />
           ) : null
         }
@@ -556,7 +578,7 @@ function ProgressRing({ progress }: { progress: ReturnType<typeof issueProgress>
 function ConnectTrackers() {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-(--radius-m) py-2.5 pr-2.5 pl-3 shadow-[inset_0_0_0_1px_var(--line)]">
-      <span className="flex min-w-0 flex-1 flex-col gap-px">
+      <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-px">
         <span className="text-control font-medium text-foreground">{t('Connect Jira or Linear')}</span>
         <span className="text-caption text-(--text-3)">
           {t('Sign in once and the issues assigned to you there are listed here too.')}
@@ -576,7 +598,8 @@ function ConnectTrackers() {
 
 const ISSUE_GROUP_LABEL = {
   yours: () => t('Assigned to you'),
-  others: () => t('Mentioning you or in your repositories'),
+  repositories: () => t('In your repositories'),
+  elsewhere: () => t('Elsewhere, involving you'),
 }
 
 function TrackerMark({ tracker }: { tracker: TrackedIssue['tracker'] }) {
@@ -594,7 +617,7 @@ function IssueView({
   hostName,
   place,
   online,
-  source,
+  places,
 }: {
   row: IssueRow
   trackerName: string
@@ -602,20 +625,23 @@ function IssueView({
   /** The host it is worked on, named only when there are several. */
   place: string | null
   online: boolean
-  source: HostThreads | undefined
+  places: IssuePlaces
 }) {
   useLanguage()
   const ws = useWorkspace()
   const { select } = useHostSelection()
   const pulls = useOpenPullRequestRows()
   const { issue, host } = row
-  const glyphOf = (taskId: string) => {
-    const task = source?.tasks.find((entry) => entry.id === taskId)
+  const starting = useIssueStart(row, places)
+  const read = useIssueDetail(row, online)
+  const detail = read.data
+  const glyphOf = ({ taskId, host: on = host }: IssueThreadLink) => {
+    const task = places.hosts.find((entry) => entry.host === on)?.tasks.find((entry) => entry.id === taskId)
     const status = task ? threadStatus(task, false) : null
     return status ? statusKind(status) : task?.doneAt ? 'done' : 'idle'
   }
   return (
-    <article className={cn(DETAIL_COLUMN_CLASS, 'max-w-[760px] gap-4')} aria-label={issue.title}>
+    <article className={cn(DETAIL_COLUMN_CLASS, 'mx-auto max-w-[860px] gap-4')} aria-label={issue.title}>
       <DetailHeader
         lead={
           <>
@@ -628,7 +654,9 @@ function IssueView({
         actions={
           <>
             {place && <HostLabel name={place} />}
-            <ServiceLink href={issue.url} label={t('Open {0} in the browser', { '0': issue.key })} />
+            <IssueStart row={row} starting={starting}>
+              <ServiceLink href={issue.url} label={t('Open {0} in the browser', { '0': issue.key })} />
+            </IssueStart>
           </>
         }
         title={issue.title}
@@ -644,6 +672,11 @@ function IssueView({
           ) : null,
           issue.assignedToMe ? <YoursTag key="yours" /> : null,
           row.projectName ? <span key="project">{row.projectName}</span> : null,
+          detail?.author && detail.createdAt > 0 ? (
+            <span key="opened" className="tabular-nums" title={new Date(detail.createdAt).toLocaleString()}>
+              {t('Opened by {0} {1}', { '0': detail.author.name, '1': timeAgo(detail.createdAt) })}
+            </span>
+          ) : null,
           issue.updatedAt > 0 ? (
             <span key="updated" className="tabular-nums" title={new Date(issue.updatedAt).toLocaleString()}>
               {t('Updated {0}', { '0': timeAgo(issue.updatedAt) })}
@@ -662,12 +695,8 @@ function IssueView({
               : [item],
           )}
       </DetailHeader>
-      <IssueStart row={row} source={source} online={online} hostName={hostName} />
-      {issue.excerpt ? (
-        <p className="m-0 text-body leading-relaxed whitespace-pre-wrap text-muted-foreground">{issue.excerpt}</p>
-      ) : (
-        <p className="m-0 text-caption text-muted-foreground">{t('No description.')}</p>
-      )}
+      <IssueBrief row={row} starting={starting} />
+      <IssueFacts detail={detail} />
       {(issue.threads.length > 0 || issue.pullRequests.length > 0) && (
         <section className="flex flex-col" aria-label={t('Work on this issue')}>
           <h2 className="m-0 flex h-[26px] items-center text-caption font-semibold text-(--text-3)">
@@ -675,12 +704,12 @@ function IssueView({
           </h2>
           {issue.threads.map((thread) => (
             <Row
-              key={thread.taskId}
+              key={`${thread.host ?? host}:${thread.taskId}`}
               className="-mx-2 w-auto"
-              lead={<StatusGlyph status={glyphOf(thread.taskId)} size={14} />}
+              lead={<StatusGlyph status={glyphOf(thread)} size={14} />}
               title={thread.title}
-              meta={t('thread')}
-              onClick={() => select(host, { kind: 'task', taskId: thread.taskId })}
+              meta={thread.project ? t('project') : t('thread')}
+              onClick={() => select(thread.host ?? host, { kind: 'task', taskId: thread.taskId })}
             />
           ))}
           {issue.pullRequests.map((pr) => {
@@ -704,6 +733,16 @@ function IssueView({
           })}
         </section>
       )}
+      <IssueText
+        row={row}
+        detail={detail}
+        loading={read.isLoading}
+        error={read.error}
+        online={online}
+        trackerName={trackerName}
+        hostName={hostName}
+        onRetry={() => void read.refetch()}
+      />
     </article>
   )
 }

@@ -404,7 +404,7 @@ export function ClaudeCodeDetail({
         )}
 
         <details className="rounded-(--radius-s) bg-fill px-3 py-2">
-          <summary className="cursor-pointer select-none text-caption font-medium text-foreground">
+          <summary className="cursor-default select-none text-caption font-medium text-foreground">
             {t('What it brings')} ({counts.skills + counts.mcp + plugin.parts.claudeOnly.length})
           </summary>
           <ul className="m-0 mt-1.5 flex list-none flex-col p-0">

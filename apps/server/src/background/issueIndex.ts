@@ -9,15 +9,19 @@ import {
   ISSUE_PAGE_DEFAULT,
   ISSUE_PAGE_MAX,
   ISSUE_SEARCH_LIMIT,
+  boundedIssueDetail,
   filterIssues,
   issueBrief,
   issueStateOf,
   issueSubject,
   mentionsIssue,
+  type IssueDetail,
   type IssueFilter,
   type IssueList,
   type IssueListPart,
   type IssueState,
+  type IssueThreadLink,
+  type IssueToLink,
   type IssueTracker,
   type TrackedIssue,
 } from '@ramu/shared/issues'
@@ -29,6 +33,7 @@ import {
   type TaskPullRequest,
 } from '@ramu/shared/types'
 import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
 import type { Workspace } from '../workspace/workspace'
 import type { ConnectorIssueRow } from '../connectors/service'
 import type { TrackerRead } from '../connectors/trackers'
@@ -37,10 +42,11 @@ import { ForgeError, forgeRemoteOf, issueDetails, serviceOf } from '../workspace
 import {
   githubInvolvedIssues,
   githubIssueByNumber,
+  githubIssueDetail,
   githubRepositoryIssues,
   githubSearchIssues,
 } from '../workspace/forge/trackerIssues'
-import { gitlabProjectOf, listTrackerIssues, searchTrackerIssues } from '../workspace/forge/gitlab'
+import { gitlabIssueDetail, gitlabProjectOf, listTrackerIssues, searchTrackerIssues } from '../workspace/forge/gitlab'
 import { subjectKey } from './threads'
 import { startCursor, type ListCursor } from '@ramu/shared/listPages'
 
@@ -93,6 +99,10 @@ export interface IssueSources {
   githubIssue(root: string, number: number): Promise<ForgeTrackerRead | null>
   /** GitLab's search of the checkout's project, with `mine` also of what is assigned to the account. */
   gitlabSearch(root: string, query: string, state: IssueState | 'all', mine: boolean): Promise<ForgeTrackerRead | null>
+  /** One issue in full, of any repository on the service the checkout signs in to; null when it is not signed in. */
+  forgeDetail(root: string, service: ForgeTracker, repository: string, number: number): Promise<IssueDetail | null>
+  /** One of a signed-in connector's issues in full. */
+  connectorDetail(tracker: string, key: string): Promise<IssueDetail>
 }
 
 /** What the index needs of the pull request index: the pull requests it already knows and each thread's own. */
@@ -186,6 +196,7 @@ export function hostIssueSources(
       closed: boolean,
       search?: TrackerRead['search'],
     ): Promise<ConnectorIssueRow[]>
+    trackerIssue(name: BuiltInTracker, key: string): Promise<IssueDetail>
   } | null,
 ): IssueSources {
   return {
@@ -197,7 +208,7 @@ export function hostIssueSources(
       try {
         if (service === 'gitlab') {
           const project = await gitlabProjectOf(root)
-          return { ...(await listTrackerIssues(root, cursor)), name: project?.path ?? null }
+          return { ...(await listTrackerIssues(root, cursor)), name: project?.path ?? null, origin: project?.origin }
         }
         const remote = await forgeRemoteOf(root)
         const read = await githubRepositoryIssues(root, cursor)
@@ -213,6 +224,14 @@ export function hostIssueSources(
     githubSearch: githubSearchIssues,
     githubIssue: githubIssueByNumber,
     gitlabSearch: searchTrackerIssues,
+    forgeDetail: (root, service, repository, number) =>
+      service === 'gitlab' ? gitlabIssueDetail(root, repository, number) : githubIssueDetail(root, repository, number),
+    connectorDetail: (id, key) => {
+      const tracker = connectors?.issueSources().find((source) => source.tracker === id)?.tracker
+      return connectors && tracker
+        ? connectors.trackerIssue(tracker, key)
+        : Promise.reject(new Error(`${id} is not signed in on this host.`))
+    },
     connectorIssues: (id, limit, closed, search) => {
       if (!connectors) return Promise.reject(new Error('Connectors are unavailable.'))
       const tracker = connectors.issueSources().find((source) => source.id === id)?.tracker
@@ -222,6 +241,15 @@ export function hostIssueSources(
     },
   }
 }
+
+/** The most threads a list names for issues it does not hold itself. */
+const LINKED_WORK = 200
+
+const threadLink = (task: Pick<Task, 'id' | 'title' | 'projectId' | 'channel'>): IssueThreadLink => ({
+  taskId: task.id,
+  title: task.title,
+  ...(isInAppChat(task) ? { project: true as const } : {}),
+})
 
 const excerpt = (text: string) =>
   text.length > ISSUE_EXCERPT_CHARS ? `${text.slice(0, ISSUE_EXCERPT_CHARS).trimEnd()}…` : text.trim()
@@ -248,6 +276,13 @@ function mergeIssue(issues: Map<string, ReadIssue>, issue: ReadIssue): void {
   })
 }
 
+/**
+ * A repository by its service, server and path, so two services' `team/app` stay apart. A remote that names its server
+ * by an SSH alias says no server, and counts for its service.
+ */
+const homeKey = (service: ForgeTracker, origin: string | null | undefined, name: string) =>
+  `${service} ${origin?.includes('.') ? origin.replace(/:\d+$/, '') : '*'} ${name}`.toLowerCase()
+
 /** A forge read's issues, each in the project of its repository: `own`'s when read from it, else by name. */
 function forgeIssues(
   read: ForgeTrackerRead,
@@ -257,7 +292,9 @@ function forgeIssues(
 ): ReadIssue[] {
   const me = read.viewer?.toLowerCase()
   return read.issues.slice(0, ISSUES_PER_TRACKER).map((issue) => {
-    const home = homes.get(issue.repository.toLowerCase())
+    const home =
+      homes.get(homeKey(service, new URL(issue.url).hostname, issue.repository)) ??
+      homes.get(homeKey(service, null, issue.repository))
     const mine = own !== null && home?.repoId === own.repoId
     return {
       id: issue.url,
@@ -371,6 +408,7 @@ export class IssueIndex {
     const { issues, total } = filterIssues(snapshot.issues.map(unlinked), filter)
     const linked = this.linker()
     return {
+      linked: this.linkedWork(),
       available: snapshot.trackers.length > 0,
       trackers: snapshot.trackers,
       projects: this.projectsOf(snapshot.issues),
@@ -421,6 +459,7 @@ export class IssueIndex {
     const capped = new Set(read.capped)
     if (total > issues.length) for (const tracker of snapshot.trackers) capped.add(tracker.name)
     return {
+      linked: this.linkedWork(),
       available: snapshot.trackers.length > 0,
       trackers: snapshot.trackers,
       projects: this.projectsOf(read.issues),
@@ -576,6 +615,36 @@ export class IssueIndex {
     return found
   }
 
+  /** One issue in full. */
+  async detail(id: string): Promise<IssueDetail> {
+    return this.readDetail(await this.find(id))
+  }
+
+  private async readDetail(issue: ReadIssue): Promise<IssueDetail> {
+    if (issue.tracker !== 'github' && issue.tracker !== 'gitlab')
+      return boundedIssueDetail(await this.sources.connectorDetail(issue.tracker, issue.key))
+    const service = issue.tracker
+    const repository = issue.key.slice(0, issue.key.lastIndexOf('#'))
+    // Its own checkout first, then one for each account on its server: an issue elsewhere is seen by the account whose
+    // search found it.
+    const host = new URL(issue.url).host
+    const accounts = new Map<string, string>()
+    for (const repo of [...(this.snapshot?.repositories ?? [])].sort(
+      (a, b) => Number(b.repoId === issue.repoId) - Number(a.repoId === issue.repoId),
+    ))
+      if (repo.service === service && !accounts.has(repo.account)) accounts.set(repo.account, repo.root)
+    let failed: unknown = new Error(`${FORGE_NAMES[service]} is not signed in for ${host} on this host.`)
+    for (const root of accounts.values()) {
+      try {
+        const read = await this.sources.forgeDetail(root, service, repository, issue.number!)
+        if (read) return boundedIssueDetail(read)
+      } catch (error) {
+        failed = error
+      }
+    }
+    throw failed
+  }
+
   /** A thread's first message for an issue; a forge issue's full text and comments are read for it. */
   async brief(id: string): Promise<{ prompt: string; projectId: string | null }> {
     const issue = await this.find(id)
@@ -587,16 +656,23 @@ export class IssueIndex {
         // The listed text still makes a brief when the full issue cannot be read.
       }
     }
-    return { prompt: issueBrief(issue), projectId: issue.projectId }
+    // An issue outside every project, or on Jira or Linear, is read in full the same way it is shown.
+    const full = await this.readDetail(issue).catch(() => null)
+    return { prompt: issueBrief(issue, full), projectId: issue.projectId }
   }
 
   /**
    * Links a thread to an issue: its subject becomes the issue's address, so work handed to threads about the same issue
    * continues it, and a forge issue in its project is closed by its pull request.
    */
-  async attach(taskId: string, id: string): Promise<void> {
+  async attach(taskId: string, id: string, known?: IssueToLink): Promise<void> {
     this.workspace.getTask(taskId)
-    const issue = await this.find(id)
+    // Linked at once, so its button opens this work even while a slow tracker is read, or when this host never lists it.
+    if (known) this.workspace.setAppState(subjectKey(taskId), issueSubject(known))
+    const issue = await this.find(id).catch((error: unknown) => {
+      if (!known) throw error
+      return { ...known, title: '', repoId: null, number: null }
+    })
     this.workspace.setAppState(subjectKey(taskId), issueSubject(issue))
     if (issue.repoId && issue.number !== null) {
       const link: IssueLink = { repoId: issue.repoId, number: issue.number, title: issue.title, url: issue.url }
@@ -764,7 +840,8 @@ export class IssueIndex {
             const read = await gates[service](() => this.sources.repository(repo.root, service))
             if (!read) return
             trackers.set(service, forgeTracker(service))
-            if (read.name) homes.set(read.name.toLowerCase(), { projectId: project.id, repoId: repo.id })
+            if (read.name)
+              homes.set(homeKey(service, read.origin, read.name), { projectId: project.id, repoId: repo.id })
             searched.push({
               service,
               root: repo.root,
@@ -801,6 +878,20 @@ export class IssueIndex {
     return read
   }
 
+  /** The latest work here whose subject is an address, for issues another host lists and this one may not. */
+  private linkedWork(): NonNullable<IssueList['linked']> {
+    const work = new Map<string, IssueThreadLink[]>()
+    let left = LINKED_WORK
+    for (const task of this.workspace.listTasks()) {
+      if (task.status === 'archived' || !left) continue
+      const subject = this.workspace.getAppState<string | null>(subjectKey(task.id), null)
+      if (!subject || !/^https?:\/\//.test(subject)) continue
+      left--
+      work.set(subject, [...(work.get(subject) ?? []), threadLink(task)])
+    }
+    return [...work].map(([url, threads]) => ({ url, threads }))
+  }
+
   /** Links each issue to the threads about it and to their pull requests and the pull requests that name it. */
   private linker(): (issue: TrackedIssue) => TrackedIssue {
     const tasks = this.workspace
@@ -835,7 +926,7 @@ export class IssueIndex {
       }
       return {
         ...issue,
-        threads: threads.map(({ task }) => ({ taskId: task.id, title: task.title })),
+        threads: threads.map(({ task }) => threadLink(task)),
         pullRequests: [...pullRequests.values()],
       }
     }

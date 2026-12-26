@@ -203,6 +203,23 @@ describe('the menu with the conversation’s own actions', () => {
     expect(actions(facts, { mergeTarget: 'Source' })[1]).toEqual(['continue', 'continue-host', 'merge-back'])
   })
 
+  it('leaves the folder, host and branch actions to the row under the message box, where that row shows', () => {
+    const own = threadMenuFacts(task({ contextItems: 1 }), owner)
+    const moved = ['copy-branch', 'continue-host', 'context']
+    expect(actions(own).flat()).toEqual(expect.arrayContaining(moved))
+    expect(actions(own, { placeRow: true }).flat()).toEqual(
+      actions(own)
+        .flat()
+        .filter((action) => !moved.includes(action)),
+    )
+    // Without a message box there is no row, so the menu keeps them.
+    for (const facts of [
+      { ...own, viewOnly: true },
+      { ...own, archived: true },
+    ])
+      expect(actions(facts, { placeRow: true })).toEqual(actions(facts))
+  })
+
   it('keeps an archived thread readable, then offers to bring it back or delete it', () => {
     expect(actions(threadMenuFacts(task({ status: 'archived' }), owner))).toEqual([
       ['copy-link', 'copy', 'copy-branch'],

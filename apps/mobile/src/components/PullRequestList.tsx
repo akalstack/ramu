@@ -13,6 +13,7 @@ import {
   Monitor,
   MessageSquare,
   SlidersHorizontal,
+  X,
 } from '../icons'
 import type { ForgeService, PullRequestPageRequest, RepositoryPullRequests } from '@ramu/shared/types'
 import {
@@ -372,6 +373,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     setSearch('')
     setScope({ kind: 'all' })
     setRepo(null)
+    if (identities.only) identities.toggle(identities.only)
     if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
   }
   // Saved views are the first host's that is online (or the one the list was opened for), as kept on that host.
@@ -478,6 +480,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             onPress={() => identities.toggle(identity.id)}
           />
         ))}
+        {hasFilters || identities.only ? <Chip icon={X} label={say('Clear filters')} onPress={clearFilters} /> : null}
         <Chip
           icon={SlidersHorizontal}
           label={say('Customize')}

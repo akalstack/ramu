@@ -106,6 +106,7 @@ import { useThreadFork } from './agent/hooks/useThreadFork'
 import { ContinueOnHostDialog } from './agent/components/ContinueOnHostDialog'
 import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
+import { ThreadPlaceRow } from '../composer/ThreadPlaceRow'
 import { useJsonDraft } from '../composer/useJsonDraft'
 import { sameAgentSettings, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
@@ -2172,6 +2173,9 @@ export const AgentView = memo(function AgentView({
                                     ? 'Queue'
                                     : 'Steer'
                                   : 'Send'
+                          }
+                          footer={
+                            thread && session && !session.parentId && !viewOnly && <ThreadPlaceRow task={thread} />
                           }
                         />
                       </>

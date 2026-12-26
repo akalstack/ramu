@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
-import { ChevronLeft } from '@/icons'
+import { CalendarClock, ChevronLeft } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
@@ -43,7 +43,7 @@ export function RoutineBeside({ id, onBack }: { id: string; onBack: () => void }
         loading ? (
           <LoadingLine label={t('Loading…')} />
         ) : (
-          <QuietNote>{t('This routine no longer exists.')}</QuietNote>
+          <QuietNote icon={CalendarClock}>{t('This routine no longer exists.')}</QuietNote>
         )
       ) : editing ? (
         <RoutineEditor

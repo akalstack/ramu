@@ -1,7 +1,7 @@
 import { useDesktopPresence } from './views/agent/lib/threadViewing'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { ProjectIcon } from './components/project-icon'
-import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
+import { closeResources, ResourcesPage, ResourcesStatus, useResourcesPage } from './chat/ResourcesStatus'
 import { SwitchBranchDialog } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
@@ -46,6 +46,7 @@ import { useHandler } from './lib/steadyProps'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
 import { SidebarPeek } from './navigation/SidebarPeek'
 import { useStartChat } from './chat/newChat'
+import { useInAppChatHosts } from './navigation/SidebarChats'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
@@ -237,6 +238,8 @@ function Shell() {
   const section = sectionOf(ui.sidebar)
   const landing = ui.sidebar === 'projects' && !ui.activeTaskId
   const threadShown = showsThread(ui, !!ws.composing)
+  // Resources covers a thread or a new project: it has a header of its own, and Esc leaves only it.
+  const resourcesShown = useResourcesPage().open
   // An open thread takes the whole pane, so Esc leaves it.
   const threadFillsPane = section === 'threads' && threadShown && !ws.composing && !!ui.activeTaskId
   const pageShown = !threadShown
@@ -255,7 +258,7 @@ function Shell() {
   })
   // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
   // What covers the conversation, or a thread open beside it, closes first.
-  useEscapeLeavesThread(threadFillsPane, () => {
+  useEscapeLeavesThread(threadFillsPane && !resourcesShown, () => {
     if (!closeEscapeCover()) navHistory.backOr(() => ws.showSection('projects', null))
   })
   const { preferences } = useAppSettings()
@@ -746,7 +749,9 @@ function Shell() {
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   // A new chat has no project or pane: it draws on the start screen until its first message makes it.
-  const chatStarting = ws.composing === NEW_CHAT
+  // With nothing open or chosen yet, the window opens on it too, unless this host keeps no projects.
+  const projectsHere = useInAppChatHosts([shownHost])(shownHost)
+  const chatStarting = ws.composing === NEW_CHAT || (landing && !ws.composing && projectsHere !== false)
   const startProject =
     section !== 'threads' || !threadShown || landing || chatStarting
       ? null
@@ -780,17 +785,33 @@ function Shell() {
   const beside = useBesideShown(shownHost, threadsShown ? chatShown : null)
   const onScreenPanes: KeptPane[] = [
     ...(visiblePane && visibleTask
-      ? [{ key: paneKey(shownHost, visiblePane), host: shownHost, taskId: visibleTask, beside: false }]
+      ? [
+          {
+            key: paneKey(shownHost, visiblePane),
+            host: shownHost,
+            workspace: visiblePane,
+            taskId: visibleTask,
+            beside: false,
+          },
+        ]
       : []),
     ...(beside
-      ? [{ key: paneKey(beside.host, beside.workspace), host: beside.host, taskId: beside.taskId, beside: true }]
+      ? [
+          {
+            key: paneKey(beside.host, beside.workspace),
+            host: beside.host,
+            workspace: beside.workspace,
+            taskId: beside.taskId,
+            beside: true,
+          },
+        ]
       : []),
   ]
   const [recentPanes, setRecentPanes] = useState<readonly KeptPane[]>([])
   const holdsEdits = (pane: KeptPane) => {
-    // Edits not saved yet live in the pane's editor.
+    // Edits not saved yet live in the pane's editor, in the checkout it was opened for: its thread may have moved.
     const store = pane.host === shownHost ? ws : publishedStore(pane.host)
-    return !!store?.taskUi[pane.taskId]?.views.some((view) => store.dirty[view.id])
+    return !!store?.taskUi[pane.workspace]?.views.some((view) => store.dirty[view.id])
   }
   const keptPanes = keepPanes(recentPanes, onScreenPanes, holdsEdits)
   if (keptPanes !== recentPanes) setRecentPanes(keptPanes)
@@ -1057,7 +1078,7 @@ function Shell() {
                 // The bar of the chat and of the workspace panel beside it stands level with the window's title bar.
                 style={{ '--pane-bar-h': 'var(--titlebar-h)' } as React.CSSProperties}
               >
-                {!pageShown && !inChatHeader && taskHeader}
+                {!pageShown && !inChatHeader && !resourcesShown && taskHeader}
                 <div className="task-area relative isolate flex-1 min-h-0 flex">
                   <SectionMount section="threads" active={section === 'threads'}>
                     {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.

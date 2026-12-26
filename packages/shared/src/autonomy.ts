@@ -377,25 +377,35 @@ const BY_TOOL = new Map<string, AutonomyGroup>(
 )
 const BY_ID = new Map<AutonomyGroupId, AutonomyGroup>(AUTONOMY_POLICY.map((group) => [group.id, group]))
 
-/** A project's changes to the table, by group. */
+/** The person's changes to the table, by group: for every repository, or for one. */
 export type AutonomyOverrides = Partial<Record<AutonomyGroupId, AutonomyTier>>
 
 const RANK: Record<AutonomyTier, number> = { automatic: 0, undo: 1, ask: 2 }
 
 export const autonomyGroup = (tool: string): AutonomyGroup | undefined => BY_TOOL.get(tool)
 
-/** Whether a project may set this group to this tier: anything may ask more, but what always asks never asks less. */
+/** Whether the person may set this group to this tier: anything may ask more, but what always asks never asks less. */
 export function overrideAllowed(id: AutonomyGroupId, tier: AutonomyTier): boolean {
   const group = BY_ID.get(id)
   return !!group && (group.tier !== 'ask' || tier === 'ask')
 }
 
-/** The tiers a project may choose for a group, its own default first. */
+/** The tiers the person may choose for a group. */
 export const overrideChoices = (id: AutonomyGroupId): AutonomyTier[] =>
   AUTONOMY_TIERS.filter((tier) => overrideAllowed(id, tier))
 
-/** Drops what a project may not set, so stored overrides can never loosen what always asks. */
-export function cleanOverrides(value: unknown): AutonomyOverrides {
+/** Where the choices for every repository sit among those by project id. */
+export const EVERY_REPOSITORY = 'every'
+
+/** The tier a group has where nothing more is chosen: the person's for every repository, else the table's. */
+export const defaultTier = (id: AutonomyGroupId, every: AutonomyOverrides = {}): AutonomyTier =>
+  every[id] ?? BY_ID.get(id)?.tier ?? 'ask'
+
+/**
+ * Drops what may not be set, so stored overrides can never loosen what always asks, and what is the default anyway.
+ * `every` is what the person chose for every repository, which one repository's choices are then compared with.
+ */
+export function cleanOverrides(value: unknown, every: AutonomyOverrides = {}): AutonomyOverrides {
   if (!value || typeof value !== 'object') return {}
   const out: AutonomyOverrides = {}
   for (const [id, tier] of Object.entries(value as Record<string, unknown>))
@@ -403,10 +413,26 @@ export function cleanOverrides(value: unknown): AutonomyOverrides {
       BY_ID.has(id as AutonomyGroupId) &&
       AUTONOMY_TIERS.includes(tier as AutonomyTier) &&
       overrideAllowed(id as AutonomyGroupId, tier as AutonomyTier) &&
-      BY_ID.get(id as AutonomyGroupId)!.tier !== tier
+      defaultTier(id as AutonomyGroupId, every) !== tier
     )
       out[id as AutonomyGroupId] = tier as AutonomyTier
   return out
+}
+
+/** The saved choices for every repository and by project id, each cleaned; a repository with none left out. */
+export function cleanAutonomy(saved: Record<string, unknown>): Record<string, AutonomyOverrides> {
+  const every = cleanOverrides(saved[EVERY_REPOSITORY])
+  return Object.fromEntries(
+    Object.entries(saved)
+      .map(([id, set]) => [id, id === EVERY_REPOSITORY ? every : cleanOverrides(set, every)] as const)
+      .filter(([, set]) => Object.keys(set).length),
+  )
+}
+
+/** What holds in one repository, or with null outside any: its own choices over those for every repository. */
+export function overridesFor(saved: Record<string, unknown> | undefined, projectId: string | null): AutonomyOverrides {
+  const every = cleanOverrides(saved?.[EVERY_REPOSITORY])
+  return projectId ? { ...every, ...cleanOverrides(saved?.[projectId], every) } : every
 }
 
 /**
@@ -422,7 +448,7 @@ export function autonomyTier(tool: string, input?: unknown, overrides: AutonomyO
   return chosen && overrideAllowed(group.id, chosen) ? chosen : group.tier
 }
 
-/** Whether a project's override makes a call wait for the person where the table alone would not. */
+/** Whether the person's choice makes a call wait for the person where the table alone would not. */
 export function stricterThanDefault(tool: string, input: unknown, overrides: AutonomyOverrides): boolean {
   const group = BY_TOOL.get(tool)
   if (!group) return false

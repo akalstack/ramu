@@ -395,7 +395,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-s);
   background: var(--fill);
-  cursor: pointer;
+  cursor: default;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }

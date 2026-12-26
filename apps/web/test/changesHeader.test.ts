@@ -44,7 +44,7 @@ const openMenu = async () => {
 
 it('keeps what is compared, search and Git in the row, and every other action in the menu', async () => {
   const { onSearch, onRefresh } = show(900)
-  expect(screen.getByRole('button', { name: 'Changes shown' }).textContent).toBe('Uncommitted+12')
+  expect(screen.getByRole('button', { name: 'Changes shown' }).textContent).toBe('Uncommitted')
   expect(screen.getByRole('button', { name: 'Git · main' }).textContent).toBe('Gitmain')
   fireEvent.click(screen.getByRole('button', { name: 'Filter files' }))
   expect(onSearch).toHaveBeenCalledOnce()
@@ -102,4 +102,16 @@ it('goes by the commit on a detached HEAD, and asks for a base while none is kno
   const { row } = compare({ branch: null, base: null })
   expect(row.textContent).toContain('Detached at 1234567')
   expect(within(row).getByRole('button', { name: 'Compare with' }).textContent).toBe('Choose a branch')
+})
+
+it('switches the branch from its name in the comparison, and only while it can', () => {
+  const onSwitchBranch = vi.fn()
+  compare({ onSwitchBranch })
+  fireEvent.click(screen.getByRole('button', { name: 'Switch branch · feat/checkout' }))
+  expect(onSwitchBranch).toHaveBeenCalledOnce()
+  cleanup()
+  compare()
+  expect(screen.getByRole('button', { name: 'Switch branch · feat/checkout' }).getAttribute('aria-disabled')).toBe(
+    'true',
+  )
 })

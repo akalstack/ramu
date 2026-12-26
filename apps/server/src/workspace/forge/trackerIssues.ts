@@ -2,7 +2,7 @@
 // pull requests: GitHub's GraphQL API (through `gh` or a saved token) and GitLab's REST API.
 import { forgeRemoteOf, githubAvailability, githubGraphql } from './github'
 import { LIST_PAGE, advanceCursor, startCursor, type ListCursor } from '@ramu/shared/listPages'
-import type { IssueState } from '@ramu/shared/issues'
+import { ISSUE_COMMENTS, type IssueDetail, type IssuePerson, type IssueState } from '@ramu/shared/issues'
 
 /** An issue as a forge gives it, before the host links it to projects, threads and pull requests. */
 export interface ForgeTrackerIssue {
@@ -164,4 +164,81 @@ export async function githubIssueByNumber(cwd: string, number: number): Promise<
     if (error instanceof Error && /Could not resolve to an? (Issue|issue)/.test(error.message)) return null
     throw error
   }
+}
+
+interface RawGithubPerson {
+  login: string
+  avatarUrl?: string
+}
+interface RawGithubDetail {
+  body?: string
+  createdAt?: string
+  author: RawGithubPerson | null
+  assignees?: { nodes: RawGithubPerson[] }
+  labels?: { nodes: { name: string; color?: string }[] } | null
+  milestone?: { title: string } | null
+  comments?: {
+    totalCount: number
+    nodes: {
+      id: string
+      body: string
+      createdAt: string
+      url: string
+      isMinimized?: boolean
+      author: RawGithubPerson | null
+    }[]
+  }
+}
+
+const githubPerson = (person: RawGithubPerson | null): IssuePerson | null =>
+  person ? { name: person.login, ...(person.avatarUrl ? { avatarUrl: person.avatarUrl } : {}) } : null
+
+/** GitHub's answer for one issue. A comment its repository hid (as spam or outdated) stays hidden. */
+export function parseGithubDetail(raw: RawGithubDetail): IssueDetail {
+  const comments = raw.comments?.nodes ?? []
+  return {
+    body: raw.body ?? '',
+    author: githubPerson(raw.author),
+    createdAt: Date.parse(raw.createdAt ?? '') || 0,
+    assignees: (raw.assignees?.nodes ?? []).flatMap((person) => githubPerson(person) ?? []),
+    labels: (raw.labels?.nodes ?? []).map(({ name, color }) => ({ name, ...(color ? { color } : {}) })),
+    milestone: raw.milestone?.title ?? null,
+    priority: null,
+    comments: comments
+      .filter((comment) => !comment.isMinimized)
+      .map((comment) => ({
+        id: comment.id,
+        author: githubPerson(comment.author),
+        body: comment.body,
+        at: Date.parse(comment.createdAt) || 0,
+        url: comment.url,
+      })),
+    more: (raw.comments?.totalCount ?? 0) > comments.length,
+  }
+}
+
+/** One issue of any GitHub repository in full, read with the account this checkout signs in with; null without one. */
+export async function githubIssueDetail(cwd: string, repository: string, number: number): Promise<IssueDetail | null> {
+  if ((await githubAvailability(cwd)) !== 'ready') return null
+  const [owner, repo] = repository.split('/')
+  const raw = await githubGraphql<{ repository: { issue: RawGithubDetail | null } | null }>(
+    cwd,
+    `query($owner: String!, $repo: String!, $number: Int!) {
+      repository(owner: $owner, name: $repo) {
+        issue(number: $number) {
+          body createdAt
+          author { login avatarUrl(size: 48) }
+          assignees(first: 10) { nodes { login avatarUrl(size: 48) } }
+          labels(first: 20) { nodes { name color } }
+          milestone { title }
+          comments(last: ${ISSUE_COMMENTS}) {
+            totalCount
+            nodes { id body createdAt url isMinimized author { login avatarUrl(size: 48) } }
+          }
+        }
+      }
+    }`,
+    { owner, repo, number },
+  )
+  return raw.repository?.issue ? parseGithubDetail(raw.repository.issue) : null
 }

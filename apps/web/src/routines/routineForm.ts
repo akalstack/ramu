@@ -120,12 +120,6 @@ export function ruleForKind(
   }
 }
 
-/** Ticks or unticks an ISO weekday (1 is Monday) without duplicates, in week order. */
-export function setWeekday(weekdays: number[], day: number, on: boolean): number[] {
-  const rest = weekdays.filter((entry) => entry !== day)
-  return (on ? [...rest, day] : rest).sort((a, b) => a - b)
-}
-
 /** What still keeps a routine from being saved, said beside the field it is about. */
 export interface SaveProblem {
   field: 'prompt' | 'message' | 'steps' | 'when' | 'destination'

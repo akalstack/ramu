@@ -16,7 +16,7 @@ import { createProjectFolder } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { z } from 'zod'
 import { projectFinishedWork, setProjectFinishedWork } from '../../workspace/finishedWork'
-import type { FinishedWork } from '@ramu/shared/types'
+import type { FinishedWork, ThreadFolder } from '@ramu/shared/types'
 import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
 import {
   doneOrder,
@@ -355,6 +355,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, agentSettings.optional()]),
       run: (sessionId: string, settings?: AgentSettings) => continuations().continueInWorktree(sessionId, settings),
     },
+    'threads.changeFolder': {
+      args: z.tuple([id, z.object({ projectId: id, workspaceId: id.optional() })]),
+      run: (taskId: string, folder: ThreadFolder) => continuations().changeFolder(taskId, folder),
+    },
     'threads.checkpoints': {
       args: z.tuple([]),
       run: () => threadCheckpoints?.list() ?? [],
@@ -450,8 +454,9 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     },
     'projects.inspect': { args: z.tuple([z.string().max(4096)]), run: (dir: string) => workspace.inspectFolder(dir) },
     'projects.addFolder': {
+      // An older app may send the repositories picked inside the folder; they are no longer added with it.
       args: z.tuple([z.string().max(4096), z.array(z.string().max(4096)).max(500).optional()]),
-      run: (dir: string, repos?: string[]) => workspace.addProjectFromFolder(dir, repos),
+      run: (dir: string) => workspace.addProjectFromFolder(dir),
     },
     'repos.list': { args: z.tuple([id]), run: (projectId: string) => workspace.listRepositories(projectId) },
     'repos.add': {

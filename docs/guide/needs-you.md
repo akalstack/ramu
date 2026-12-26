@@ -21,7 +21,7 @@ The phone has five tabs: **Work** (your projects and threads), **Needs you**, **
 
 The sidebar lists your projects and every host's threads, with or without a repository:
 
-- **Filter** narrows the list to threads that need you or are running, or to a repository, identity or host. Archived threads are never listed here; see [Archived projects and threads](working-with-agents.md#archived-projects-and-threads).
+- **Filter** narrows the list to threads that need you or are running, or to a repository, identity or host. The **×** beside it, or ⌥⌘F (Ctrl+Alt+F), clears the search and every filter. Archived threads are never listed here; see [Archived projects and threads](working-with-agents.md#archived-projects-and-threads).
 - Pinned threads come first, then those that need you, are working, are waiting and are finished. Choose **Sort by dragging** in **Filter** to set your own order. Done threads fold at the bottom and open ten at a time.
 - A project is one row that says how its threads stand. They list [beside the project](channels.md#a-projects-threads).
 - Threads started while their host was away show **Starts when … is back**.
@@ -61,15 +61,26 @@ When it can't tell, it asks, offering **No repository**, **Ask in a project** (y
 
 **Issues** lists issues from every connected tracker on every host, newest change first:
 
-- **GitHub:** open issues in your repositories' repositories, and anywhere that involves you, through the same sign-in as pull requests.
-- **GitLab:** open issues in your repositories' repositories, and those assigned to you.
+- **GitHub:** open issues in your repositories, and anywhere that involves you, through the same sign-in as pull requests.
+- **GitLab:** open issues in your repositories, and those assigned to you.
 - **Jira** and **Linear:** open issues assigned to you (also your teams' on Linear; reported or watched on Jira), once you [sign in](connectors.md#jira-and-linear). Each is matched to a Ramu repository by name, alias or key.
 
-Filter by state, tracker, repository and identity. Each row shows the key, status, **Yours** when assigned to you, the repository and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
+Filter by state, tracker, repository and identity. **Clear filters** (⌥⌘F, or Ctrl+Alt+F) shows everything again, here and on every other page with filters. Issues are grouped into **Assigned to you**, **In your repositories** and **Elsewhere, involving you**. Each row shows the key, status, **Yours** when assigned to you, the repository and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
 
 **Search** (`/` on desktop) filters the loaded issues as you type and, once you pause, asks each service's own search, so it also finds older issues the list has not loaded, within the state shown. A number finds that issue. GitHub and GitLab search the same places the list reads; Jira and Linear search the issues the list covers, with no age limit on closed ones. A host that is offline, or runs an older Ramu, is searched only in the issues already loaded, and the page says so.
 
-Choosing an issue shows its details. **Start thread** (**New thread** on the phone) opens a thread in the issue's repository with the issue as context. The thread stays linked: its pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, after the connector's **Ask** or **Allow**.
+Choosing an issue shows it in full, with its formatting: who opened it, assignees, priority, labels and milestone, its description, and its latest comments, with a link to the rest on the tracker. When the tracker or the host can't be reached, the start of the description still shows.
+
+**Start project**, there and on the issue's row, opens [New project](channels.md) with the issue written in the message box and its full text as context. Nothing is sent until you send it, and the project takes the issue's title. Ramu looks for the issue's repository among your hosts by its Git remote, never by its name:
+
+- **On this host:** it is added to the project as context, so the threads it starts work there.
+- **On another linked host:** the page names that host, and **Start it there** moves the project to it.
+- **On none:** the page offers **Clone repository** and **Use an existing clone**. You can plan in the meantime; nothing is cloned until you ask.
+- **An issue that names no repository**, such as one in Jira or Linear: add a repository as context, or go on without one.
+
+Once a project or thread is on the issue, the button opens it instead (**Open project** or **Open thread**). The **⋯** menu (the issue's sheet on the phone) has the rest: **Start another project**, **Edit brief…**, **Copy prompt**, **Start in another repository** and, for a small issue whose repository is on the host, **Start thread** and **Start with plan first**. A host that runs an older Ramu, or has projects turned off, starts threads only.
+
+Work started from an issue stays linked: a thread's pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, after the connector's **Ask** or **Allow**.
 
 ## Needs you
 

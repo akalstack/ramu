@@ -1,5 +1,6 @@
 import {
   FILTER_CHOSEN,
+  ClearFilters,
   ListToolbar,
   RefreshButton,
   ToolbarButton,
@@ -401,10 +402,16 @@ export function PullRequestsPage() {
   const openCount = openMerged.length
   const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
   const customized = isCustomizedPullRequestListPrefs(prefs)
-  const hasFilters = !!search.trim() || repoKey !== ALL || (state === 'open' && prefs.hideDrafts)
+  const filterCount = [
+    !!search.trim(),
+    repoKey !== ALL,
+    shownIdentity !== ALL,
+    state === 'open' && prefs.hideDrafts,
+  ].filter(Boolean).length
   const clearFilters = () => {
     setSearch('')
     setRepoKey(ALL)
+    setIdentity(ALL)
     if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
   }
 
@@ -676,7 +683,7 @@ export function PullRequestsPage() {
           <EmptyTitle>
             {!reachable.length && !attention.length
               ? t('No repositories with a hosting service')
-              : hasFilters
+              : filterCount > 0
                 ? t('No pull requests match these filters')
                 : state === 'closed'
                   ? t('No merged or closed pull requests')
@@ -687,12 +694,12 @@ export function PullRequestsPage() {
           <EmptyDescription>
             {!reachable.length && !attention.length
               ? t('Publish a repository to GitHub, GitLab, Bitbucket or Azure DevOps to see its pull requests here.')
-              : hasFilters || filter === 'open' || filter === 'closed'
+              : filterCount > 0 || filter === 'open' || filter === 'closed'
                 ? t('Try another repository or search.')
                 : t('Try another tab or repository.')}
           </EmptyDescription>
         </EmptyHeader>
-        {hasFilters && (
+        {filterCount > 0 && (
           <EmptyContent>
             <Button variant="secondary" size="sm" onClick={clearFilters}>
               {t('Clear filters')}
@@ -821,6 +828,7 @@ export function PullRequestsPage() {
                     />
                   </ToolbarFilter>
                 )}
+                <ClearFilters count={filterCount} onClear={clearFilters} />
                 <CustomizePullRequests
                   prefs={prefs}
                   showHideDrafts={state === 'open'}
@@ -1023,7 +1031,7 @@ function CustomizePullRequests({
         <div className="flex flex-col gap-1.5 border-t border-(--line) pt-2.5">
           <span className="px-1 text-caption font-medium text-(--text-3)">{t('Show on rows')}</span>
           {showHideDrafts && (
-            <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+            <label className="flex cursor-default items-center gap-2 px-1 text-caption text-foreground">
               <Checkbox
                 checked={prefs.hideDrafts}
                 onCheckedChange={(checked) => onChange({ hideDrafts: checked === true })}
@@ -1031,14 +1039,14 @@ function CustomizePullRequests({
               {t('Hide drafts')}
             </label>
           )}
-          <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+          <label className="flex cursor-default items-center gap-2 px-1 text-caption text-foreground">
             <Checkbox
               checked={prefs.showAuthor}
               onCheckedChange={(checked) => onChange({ showAuthor: checked === true })}
             />
             {t('Author')}
           </label>
-          <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+          <label className="flex cursor-default items-center gap-2 px-1 text-caption text-foreground">
             <Checkbox
               checked={prefs.showDiffSize}
               onCheckedChange={(checked) => onChange({ showDiffSize: checked === true })}

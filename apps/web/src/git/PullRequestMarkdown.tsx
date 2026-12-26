@@ -46,7 +46,7 @@ const components: Components = {
     </details>
   ),
   summary: ({ children }) => (
-    <summary className="cursor-pointer text-caption font-medium text-muted-foreground hover:text-foreground">
+    <summary className="cursor-default text-caption font-medium text-muted-foreground hover:text-foreground">
       {children}
     </summary>
   ),

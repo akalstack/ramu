@@ -39,7 +39,7 @@ export function WebhookFields({ rule, onRule }: { rule: WebhookTrigger; onRule: 
     onRule({ ...rule, filters: rule.filters.map((entry, i) => (i === index ? filter : entry)) })
   return (
     <>
-      <label className="routine-wide col-span-full">
+      <label>
         {t('Starts when')}
         <Dropdown
           label={t('Starts when')}
@@ -61,15 +61,15 @@ export function WebhookFields({ rule, onRule }: { rule: WebhookTrigger; onRule: 
           {preset ? t(preset.description) : t('Filters you changed by hand.')}
         </span>
       </label>
-      <div className="routine-wide col-span-full flex flex-col gap-2">
-        <span className="text-caption">{t('Only when')}</span>
+      <div className="flex flex-col gap-2">
+        <span className="text-caption text-muted-foreground">{t('Only when')}</span>
         {rule.filters.length === 0 && (
           <span className="muted text-muted-foreground small text-caption">{t('Every request starts a run.')}</span>
         )}
         {rule.filters.map((filter, index) => (
           <div
             key={index}
-            className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2"
+            className="grid grid-cols-2 @[480px]/detail:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2"
           >
             <Input
               aria-label={t('Field')}
@@ -137,7 +137,7 @@ export function WebhookFields({ rule, onRule }: { rule: WebhookTrigger; onRule: 
           </Button>
         )}
       </div>
-      <label className="routine-wide col-span-full">
+      <label>
         {t('What the agent reads from the request')}
         <Textarea
           rows={3}

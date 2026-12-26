@@ -1,31 +1,24 @@
 import { ArrowRight, FileDiff } from '@/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeReview, ReviewComment, ViewDescriptor } from '@ramu/shared/types'
-import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { LoadingLine } from '@/components/loading-line'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Button } from '@/components/desktop-button'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
-import { enterReviewFile } from '../git/ReviewDiff'
 import { useReviews, openReview } from '../git/reviews'
-import { DeferredReviewFile } from './DeferredReviewFile'
+import { DiffStack } from './DiffStack'
 import { ElsewhereChanges } from './ElsewhereChanges'
-import { LargeDiffBanner } from './LargeDiffBanner'
-import { isLargeDiff } from '@ramu/shared/largeDiff'
 import { ReviewBranchContext } from './ReviewBranchContext'
 import { ReviewFileCard } from './ReviewFileCard'
 import { ReviewToolbar } from './ReviewToolbar'
 import { RemovedContents } from './RemovedContents'
 import { useReviewBranches } from './useReviewBranches'
-import { useReviewLayout } from './useReviewLayout'
-import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
 import { useViewedFiles } from './useViewedFiles'
 import { changeViewed, changeViewedKey } from '@ramu/shared/review/viewed'
 import { TEXT_BUTTON_CLASS } from './styles'
 import { useHost } from '../workspace/HostProvider'
-import { fileInView, useDiffSteps, useDiffViewed } from '../git/diffSteps'
 import { scrollMotion } from '../workspace/panelMotion'
 
 export function ChangeReviewTab({
@@ -43,21 +36,8 @@ export function ChangeReviewTab({
   const id = view.reviewId
   const { viewedMarks, markViewed } = useViewedFiles(id)
   const [review, setReview] = useState<ChangeReview | null>(null)
-  const [activeFileId, setActiveFileId] = useState<string | null>(null),
-    [showAll, setShowAll] = useState(false)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null)
-  // The page holds the bars, the tree and the dock; the root is the scrolling column of file cards inside it.
-  const page = useRef<HTMLDivElement>(null),
-    root = useRef<HTMLDivElement>(null)
-  const { split, measure } = useReviewLayout()
-  const attachPage = useCallback(
-    (element: HTMLDivElement | null) => {
-      page.current = element
-      measure(element)
-    },
-    [measure],
-  )
   const currentId = useRef(id)
   currentId.current = id
   useEffect(() => {
@@ -66,29 +46,11 @@ export function ChangeReviewTab({
   }, [id])
   const threadTarget = view.threadId
   useEffect(() => {
-    const activate = (event: Event) => {
-      const fileId = (event as CustomEvent).detail?.fileId
-      if (fileId) setActiveFileId(fileId)
-    }
-    window.addEventListener('ramu:review-file', activate)
-    window.addEventListener('ramu:review-line', activate)
-    return () => {
-      window.removeEventListener('ramu:review-file', activate)
-      window.removeEventListener('ramu:review-line', activate)
-    }
-  }, [])
-  useEffect(() => {
-    if (view.fileId) setActiveFileId(view.fileId)
-  }, [view.fileId, view.requestId])
-  useEffect(() => {
     const fileId = review?.comments.find((c) => c.id === threadTarget)?.fileId
-    if (fileId) setActiveFileId(fileId)
+    // Its file comes in and unfolds, or it alone is shown in a large change.
+    if (fileId) window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId } }))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [threadTarget, review?.id] by design; the values it reads beyond these are current as of that run
   }, [threadTarget, review?.id])
-  useEffect(() => {
-    setActiveFileId(null)
-    setShowAll(false)
-  }, [id])
   const reload = useCallback(async () => {
     if (!id) return
     const r = await invoke('reviews.get', id)
@@ -115,17 +77,6 @@ export function ChangeReviewTab({
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [threadTarget, review?.id] by design; the values it reads beyond these are current as of that run
   }, [threadTarget, review?.id])
-  useEffect(() => {
-    if (review?.id === view.reviewId && view.fileId && !view.threadId) {
-      const frame = requestAnimationFrame(() => {
-        const card = root.current?.querySelector<HTMLElement>(`[data-file-id="${view.fileId}"]`)
-        window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId: view.fileId } }))
-        card?.scrollIntoView({ block: 'start' })
-      })
-      return () => cancelAnimationFrame(frame)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [review?.id, view.requestId] by design; the values it reads beyond these are current as of that run
-  }, [review?.id, view.requestId])
   const act = async (fn: () => Promise<ChangeReview>) => {
     setBusy(true)
     setError(null)
@@ -147,10 +98,6 @@ export function ChangeReviewTab({
     () => new Set(files.filter((file) => changeViewed(viewedMarks, file)).map((file) => file.id)),
     [files, viewedMarks],
   )
-  const changedLines = useMemo(
-    () => files.reduce((sum, file) => sum + (file.addedLines ?? 0) + (file.removedLines ?? 0), 0),
-    [files],
-  )
   const commentsByFile = useMemo(() => {
     const map = new Map<string, ReviewComment[]>()
     for (const comment of review?.comments ?? [])
@@ -161,81 +108,6 @@ export function ChangeReviewTab({
       }
     return map
   }, [review?.comments])
-  const large = isLargeDiff(files.length, changedLines)
-  const oneAtATime = large && !showAll
-  const activeIndex = Math.max(
-    0,
-    files.findIndex((file) => file.id === activeFileId),
-  )
-  const visibleFiles = oneAtATime && files.length ? [files[activeIndex]!] : files
-  // Stepping past a file's last (or first) change continues in the next file with a text diff, wrapping at the ends.
-  const filesRef = useRef(files)
-  filesRef.current = files
-  useEffect(() => {
-    const move = (event: Event) => {
-      const { fileId, direction } = (event as CustomEvent).detail ?? {},
-        all = filesRef.current,
-        from = all.findIndex((file) => file.id === fileId)
-      if (from < 0) return
-      const step = direction === 'next' ? 1 : -1
-      for (let i = 1; i <= all.length; i++) {
-        const target = all[(from + ((step * i) % all.length) + all.length) % all.length]!
-        if (target.binary) continue
-        window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId: target.id } }))
-        enterReviewFile(target.id, direction)
-        return
-      }
-    }
-    window.addEventListener('ramu:review-nav-file', move)
-    return () => window.removeEventListener('ramu:review-nav-file', move)
-  }, [])
-  // The shortcut steps through the file holding focus, else the one at the top of the view; past its last change it
-  // goes on to the next file, as the file's own buttons do.
-  // The card holding focus, else the one at the top of the view: what the step and Viewed shortcuts act on.
-  const currentCard = () => {
-    const scroller = root.current
-    // Past 80px of a card it is the one being read, not the one scrolled away.
-    return scroller ? fileInView(scroller, '[data-file-id]', scroller.getBoundingClientRect().top + 40) : null
-  }
-  useDiffSteps(page, (direction) => {
-    const card = currentCard()
-    const fileId = card?.dataset.fileId
-    if (!card || !fileId) return
-    // Binary and rendered files have no text diff to step through.
-    const event = card.querySelector('.review-diff') ? 'ramu:review-nav' : 'ramu:review-nav-file'
-    window.dispatchEvent(new CustomEvent(event, { detail: { fileId, direction } }))
-  })
-  const pickFile = (fileId: string) => {
-    window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId } }))
-    if (oneAtATime) {
-      setActiveFileId(fileId)
-      root.current?.scrollTo?.({ top: 0 })
-    } else
-      root.current
-        ?.querySelector<HTMLElement>(`[data-file-id="${fileId}"]`)
-        ?.scrollIntoView({ block: 'start', behavior: scrollMotion() })
-  }
-  const setViewed = (fileId: string, viewed: boolean) => {
-    const file = files.find((each) => each.id === fileId)
-    if (!file) return
-    markViewed(changeViewedKey(file), viewed)
-    window.dispatchEvent(new CustomEvent('ramu:review-ticked', { detail: { fileId, viewed } }))
-    const next = viewed ? nextUnviewed(files, viewedFiles, fileId) : null
-    if (!next) return
-    // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.
-    root.current?.focus({ preventScroll: true })
-    if (oneAtATime) return pickFile(next)
-    window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId: next } }))
-    // Once the viewed file has folded: before that its height is still in the way. At once rather than gliding, since
-    // the fold has already moved everything below it.
-    requestAnimationFrame(() =>
-      root.current?.querySelector<HTMLElement>(`[data-file-id="${next}"]`)?.scrollIntoView({ block: 'start' }),
-    )
-  }
-  useDiffViewed(page, () => {
-    const fileId = currentCard()?.dataset.fileId
-    if (fileId) setViewed(fileId, !viewedFiles.has(fileId))
-  })
   const openChat = () => {
     if (review?.sessionId) {
       ws.openTask(review.taskId)
@@ -286,116 +158,80 @@ export function ChangeReviewTab({
       onClaim={(fileIds) => void act(() => invoke('reviews.claimElsewhere', review.id, fileIds))}
     />
   ) : null
+  if (!review) return <div className="review-page flex h-full w-full min-w-0 flex-1 flex-col bg-surface">{empty}</div>
   return (
-    <div
-      ref={attachPage}
-      data-diff-steps
-      className="review-page isolate flex h-full w-full min-w-0 flex-1 flex-col bg-surface [container-type:inline-size]"
-    >
-      {review && (
-        <div className="pair-review-bar flex-none">
-          <ReviewToolbar
-            context={<ReviewBranchContext branches={branches} error={branchError} />}
-            review={review}
-            revisions={revisions}
-            viewedCount={files.filter((file) => viewedFiles.has(file.id)).length}
-            busy={busy}
-            onOpenRevision={(value) => openReview(ws, { id: value }, invoke)}
-            onOpenChat={openChat}
-          />
-        </div>
+    <DiffStack
+      key={review.id}
+      files={files}
+      viewedFiles={viewedFiles}
+      onViewed={(file, viewed) => markViewed(changeViewedKey(file), viewed)}
+      visible={visible}
+      reveal={view.fileId && !view.threadId ? { fileId: view.fileId, request: view.requestId ?? view.fileId } : null}
+      bar={
+        <ReviewToolbar
+          context={<ReviewBranchContext branches={branches} error={branchError} />}
+          review={review}
+          revisions={revisions}
+          viewedCount={viewedFiles.size}
+          busy={busy}
+          onOpenRevision={(value) => openReview(ws, { id: value }, invoke)}
+          onOpenChat={openChat}
+        />
+      }
+      intro={
+        <>
+          {revisions[0] && revisions[0].id !== review.id && (
+            <div className="review-newer flex items-center justify-between gap-3 bg-brand-wash p-[6px_12px] text-caption">
+              <span>{t("You're viewing an earlier revision.")}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className={TEXT_BUTTON_CLASS}
+                onClick={() => openReview(ws, { id: revisions[0]!.id }, invoke)}
+              >
+                {t('View latest changes ')}
+                <ArrowRight size={13} />
+              </Button>
+            </div>
+          )}
+          {(error || review.error) && (
+            <p className="error m-0 px-3 py-2 text-bad small text-caption" role="alert">
+              {error ?? review.error}
+            </p>
+          )}
+          {review.undoneAt && (
+            <p className="muted m-0 px-3 py-2 text-muted-foreground small text-caption">
+              {review.undoFileIds?.length ?? 0} {t(' files undone. This diff shows the original changes.')}
+            </p>
+          )}
+        </>
+      }
+      after={elsewhere}
+      card={(file, state) => (
+        <ReviewFileCard
+          {...state}
+          file={file}
+          review={review}
+          comments={commentsByFile.get(file.id) ?? []}
+          busy={busy}
+          onAct={act}
+        />
       )}
-      <div className="review-split grid min-h-0 flex-1 [grid-template-columns:minmax(0,_1fr)]">
-        <div className="flex min-h-0 min-w-0 flex-col">
-          <OverlayScrollArea
-            className="min-h-0 flex-1"
-            viewportClassName="changes-page pair-review changes-tab h-full"
-            viewportRef={root}
-            viewportProps={{ tabIndex: -1 }}
-            contentClassName="flex flex-col min-h-full"
-          >
-            {empty}
-            {review && (
-              <>
-                {revisions[0] && revisions[0].id !== review.id && (
-                  <div className="review-newer flex items-center justify-between gap-3 bg-brand-wash p-[6px_12px] text-caption">
-                    <span>{t("You're viewing an earlier revision.")}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className={TEXT_BUTTON_CLASS}
-                      onClick={() => openReview(ws, { id: revisions[0]!.id }, invoke)}
-                    >
-                      {t('View latest changes ')}
-                      <ArrowRight size={13} />
-                    </Button>
-                  </div>
-                )}
-                {(error || review.error) && (
-                  <p className="error m-0 px-3 py-2 text-bad small text-caption" role="alert">
-                    {error ?? review.error}
-                  </p>
-                )}
-                {review.undoneAt && (
-                  <p className="muted m-0 px-3 py-2 text-muted-foreground small text-caption">
-                    {review.undoFileIds?.length ?? 0} {t(' files undone. This diff shows the original changes.')}
-                  </p>
-                )}
-                <div
-                  className="review-main min-w-0 flex flex-col"
-                  style={large ? ({ '--review-banner-height': '52px' } as React.CSSProperties) : undefined}
-                >
-                  {large && !review.contentsRemovedAt && (
-                    // Pinned at the top so the file count and Previous/Next stay in reach; file headers pin beneath it.
-                    <div className="sticky top-0 z-12 h-[52px] bg-surface p-[8px_12px] [border-bottom:1px_solid_var(--line)]">
-                      <LargeDiffBanner
-                        oneAtATime={oneAtATime}
-                        activeIndex={activeIndex}
-                        count={files.length}
-                        onStep={(delta) => pickFile(files[activeIndex + delta]!.id)}
-                        onToggleAll={() => setShowAll(!showAll)}
-                      />
-                    </div>
-                  )}
-                  {review.contentsRemovedAt ? (
-                    <RemovedContents
-                      branches={branches}
-                      loading={!branchesLoaded}
-                      onOpenCommit={(branch) =>
-                        ws.openView(review.taskId, {
-                          kind: 'git',
-                          repoId: branch.repoId,
-                          oid: branch.recordedCommit,
-                          title: t('Commit {0}', { '0': branch.recordedCommit.slice(0, 8) }),
-                        })
-                      }
-                    />
-                  ) : (
-                    <div className="review-file-stack flex flex-col">
-                      {visibleFiles.map((file) => (
-                        <DeferredReviewFile key={`${review.id}:${file.id}`} file={file} visible={visible}>
-                          <ReviewFileCard
-                            file={file}
-                            review={review}
-                            viewed={viewedFiles.has(file.id)}
-                            onViewed={(viewed) => setViewed(file.id, viewed)}
-                            comments={commentsByFile.get(file.id) ?? []}
-                            visible={visible}
-                            sideBySide={split}
-                            busy={busy}
-                            onAct={act}
-                          />
-                        </DeferredReviewFile>
-                      ))}
-                    </div>
-                  )}
-                  {elsewhere}
-                </div>
-              </>
-            )}
-          </OverlayScrollArea>
-        </div>
-      </div>
-    </div>
+    >
+      {review.contentsRemovedAt ? (
+        <RemovedContents
+          branches={branches}
+          loading={!branchesLoaded}
+          onOpenCommit={(branch) =>
+            ws.openView(review.taskId, {
+              kind: 'git',
+              repoId: branch.repoId,
+              oid: branch.recordedCommit,
+              title: t('Commit {0}', { '0': branch.recordedCommit.slice(0, 8) }),
+            })
+          }
+        />
+      ) : null}
+    </DiffStack>
   )
 }

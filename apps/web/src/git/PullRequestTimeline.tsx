@@ -35,8 +35,14 @@ import { queryInvokerFor } from './hostQuery'
 import { LoadingLine } from '@/components/loading-line'
 import { useKeptState } from '../lib/folds'
 
+/** As tall as a line of the row, so the icon stands in the middle of the first line whatever the text size. */
+const ICON = 'h-[1lh] flex-none'
+/** A row's button is its text: no height or edge of its own, so it stays level with the icon and with other rows. */
+const TEXT_BUTTON =
+  'h-auto min-h-0 border-0 bg-transparent p-0 text-caption leading-[inherit] font-normal hover:bg-transparent'
+
 function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
-  const props = { size: 13, className: 'mt-0.5 flex-none', 'aria-hidden': true }
+  const props = { size: 13, className: ICON, 'aria-hidden': true }
   if (event.kind === 'review')
     return event.verdict === 'approved' ? (
       <CircleCheck {...props} className={cn(props.className, 'text-ok')} />
@@ -71,7 +77,7 @@ function When({ event }: { event: PullRequestTimelineEvent }) {
     <Button
       variant="ghost"
       size="sm"
-      className="h-auto flex-none bg-transparent p-0 text-caption font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
+      className={cn(TEXT_BUTTON, 'flex-none text-muted-foreground hover:text-foreground')}
       title={t('Open on the hosting service')}
       onClick={() => void openOnThisComputer('app.openExternal', event.url!)}
     >
@@ -113,12 +119,12 @@ function CommitsRow({ entry }: { entry: Extract<Entry, { kind: 'commits' }> }) {
   return (
     <li className="flex min-w-0 flex-col border-l border-line py-1.5 pr-1 pl-3 text-caption">
       <div className="flex min-w-0 items-start gap-2.5">
-        <GitCommitHorizontal size={13} className="mt-0.5 flex-none text-muted-foreground" aria-hidden />
+        <GitCommitHorizontal size={13} className={cn(ICON, 'text-muted-foreground')} aria-hidden />
         <Button
           variant="ghost"
           size="sm"
           aria-expanded={open}
-          className="h-auto min-w-0 flex-1 justify-start gap-1 bg-transparent p-0 text-left text-caption font-normal hover:bg-transparent"
+          className={cn(TEXT_BUTTON, 'min-w-0 flex-1 justify-start gap-1 text-left')}
           onClick={() => setOpen((value) => !value)}
         >
           <span className="text-foreground">{entry.actor ?? t('Someone')}</span>

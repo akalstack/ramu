@@ -410,7 +410,7 @@ export function ChatStep({
       <Textarea
         aria-label={t('First message')}
         value={thread ? threadPrompt : chatPrompt}
-        placeholder={thread ? undefined : t('Ask Ramu anything')}
+        placeholder={thread ? undefined : t('Describe the work, or ask a question')}
         rows={3}
         onChange={(event) => (thread ? onThreadPrompt : onChatPrompt)(event.target.value)}
       />

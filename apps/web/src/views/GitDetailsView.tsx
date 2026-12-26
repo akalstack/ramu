@@ -1,38 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, ExternalLink } from '@/icons'
+import { useEffect, useMemo } from 'react'
+import { QuietNote } from '@/components/quiet-note'
+import { ExternalLink, FileDiff } from '@/icons'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
-import { Checkbox } from '@/components/desktop-checkbox'
-import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { cn } from 'cn'
-import { useDiffOptions } from '../git/diffLayout'
-import { FileIcon } from '../editor/FileIcon'
-import { FileDiff, FilePath, NearFileDiff, STATUS_LABEL } from '../git/PullRequestFiles'
-import { viewedKey } from '@ramu/shared/review/viewed'
-import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
-import { VIEWED_KEYS, fileInView, useDiffViewed } from '../git/diffSteps'
-import { formatKeys } from '../commands'
+import { ipcQueryKeyOn, queryClient } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
+import { STATUS_LABEL } from '../git/PullRequestFiles'
 import type { ChangesChoice } from '../changes/changesChoice'
+import { DiffStack } from '../changes/DiffStack'
+import { DiffSummary } from '../changes/DiffSummary'
+import { GitFileCard, gitFileQuery, type GitStackFile } from '../changes/GitFileCard'
+import { patchStack } from '../changes/gitStack'
 import { patchTotals, useGitPatch } from '../changes/useComparison'
 import { useViewedFiles } from '../changes/useViewedFiles'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-
-/** Past this many files or changed lines a comparison opens with its files closed, so it shows at once. */
-const OPEN_FILES = 25
-const OPEN_LINES = 3000
-const never = async () => false
+import { useHost } from '../workspace/HostProvider'
 
 /**
- * One commit in full, or what a branch has that its upstream does not: the files that changed, each with its diff as
- * the pull request view draws it, under the commit's message. Read-only: nothing here can be commented on or staged.
+ * One commit in full, or what a branch has that its upstream does not: the files that changed, each with its diff, under
+ * the commit's message. Read-only: nothing here can be commented on or staged.
  */
 export function GitDetailsView({
   taskId,
   view,
   binding,
   base,
+  visible = true,
   embedded = false,
   onTotals,
   reveal,
@@ -42,6 +37,7 @@ export function GitDetailsView({
   binding: RepositoryBinding
   /** A comparison's other side; the branch's upstream when absent. */
   base?: string
+  visible?: boolean
   /** Inside the Changes tab, whose toolbar says what is shown and, for a comparison, its size. */
   embedded?: boolean
   onTotals?: (totals: { added: number; removed: number } | null) => void
@@ -49,71 +45,39 @@ export function GitDetailsView({
   reveal?: ChangesChoice['comparedFile']
 }) {
   useLanguage()
-  const [options] = useDiffOptions()
-  // The same ticks the Changes tab keeps, per review.
-  const { viewedMarks, markViewed } = useViewedFiles(view.oid ? `commit:${view.oid}` : `compare:${binding.repoId}`)
-  const isViewed = (file: (typeof files)[number]) => viewedMarks.has(viewedKey(file))
+  const { id: host } = useHost()
+  const { repoId, cwd } = binding
+  // The same ticks the phone keeps, per commit and per repository compared.
+  const list = view.oid ? `commit:${view.oid}` : `compare:${repoId}`
+  const { viewedMarks, markViewed } = useViewedFiles(list)
   const { patch, error } = useGitPatch(taskId, binding, view.oid ? { oid: view.oid } : { base })
-  // Which files the person opened or closed by hand; the rest follow the default for the size of the change.
-  const [toggled, setToggled] = useState<Map<string, boolean>>(new Map())
-  const shown = view.oid ?? base
-  useEffect(() => setToggled(new Map()), [taskId, binding.repoId, shown])
-
-  const files = useMemo(() => patch?.files ?? [], [patch])
-  const totals = useMemo(() => patchTotals(files), [files])
+  const files = useMemo(
+    () =>
+      patchStack(list, patch?.files ?? []).map((file): GitStackFile => {
+        const label = STATUS_LABEL[file.patch.status]
+        const from = file.patch.previousPath
+        return {
+          ...file,
+          ...(from ? { note: t('Renamed from {0}', { 0: from }) } : label ? { note: t(label) } : {}),
+          // A comparison's file is read again once its own diff changes.
+          read: ipcQueryKeyOn(host, 'git.compareFileDiff', repoId, cwd, view.oid ?? base ?? null, file.mark),
+        }
+      }),
+    [list, patch, host, repoId, cwd, view.oid, base],
+  )
+  const totals = useMemo(() => patchTotals(patch?.files ?? []), [patch])
   useEffect(() => onTotals?.(patch ? totals : null), [onTotals, patch, totals])
-  const openByDefault = files.length <= OPEN_FILES && totals.added + totals.removed <= OPEN_LINES
-  // A file ticked as viewed folds away, as it does on the hosting services, unless it was opened again by hand.
-  const isOpen = (file: (typeof files)[number]) => toggled.get(file.path) ?? (openByDefault && !isViewed(file))
-  const viewedCount = files.filter(isViewed).length
-  const page = useRef<HTMLDivElement>(null)
-  // A tick folds the file away and goes on to the next one not viewed yet.
-  const tickViewed = (file: (typeof files)[number], viewed: boolean) => {
-    markViewed(viewedKey(file), viewed)
-    const next = viewed
-      ? nextUnviewed(
-          files.map((each) => ({ id: each.path })),
-          new Set(files.filter(isViewed).map((each) => each.path)),
-          file.path,
-        )
-      : null
-    setToggled((current) => {
-      const folded = new Map(current)
-      folded.delete(file.path)
-      if (next !== null) folded.set(next, true)
-      return folded
-    })
-    if (next === null) return
-    page.current?.focus({ preventScroll: true })
-    // Once the viewed file has folded: before that its height is still in the way.
-    requestAnimationFrame(() =>
-      page.current?.querySelector(`[data-review-path="${CSS.escape(next)}"]`)?.scrollIntoView({ block: 'start' }),
-    )
-  }
-  // A file picked in the list beside this opens and comes to the top, also when it was picked before.
-  const revealed = useRef<string | null>(null)
-  useEffect(() => {
-    if (!reveal || !patch || revealed.current === reveal.request) return
-    revealed.current = reveal.request
-    setToggled((current) => new Map(current).set(reveal.path, true))
-    const frame = requestAnimationFrame(() =>
-      page.current
-        ?.querySelector(`[data-review-path="${CSS.escape(reveal.path)}"]`)
-        ?.scrollIntoView({ block: 'start' }),
-    )
-    return () => cancelAnimationFrame(frame)
-  }, [reveal, patch])
-  useDiffViewed(page, () => {
-    const scroller = page.current?.closest('[data-slot="scroll-area-viewport"]') ?? page.current
-    if (!page.current || !scroller) return
-    const shown = fileInView(page.current, '[data-review-path]', scroller.getBoundingClientRect().top)
-    const file = files.find((each) => each.path === shown?.dataset.reviewPath)
-    if (file) tickViewed(file, !isViewed(file))
-  })
-  const setAll = (open: boolean) => setToggled(new Map(files.map((file) => [file.path, open])))
-  const anyOpen = files.some((file) => isOpen(file))
-  const count = (value: number) => value.toLocaleString(formatLocale())
+  const viewed = useMemo(
+    () => new Set(files.filter((file) => viewedMarks.has(file.mark!)).map((file) => file.id)),
+    [files, viewedMarks],
+  )
   const commit = patch?.commit
+  const load = (file: GitStackFile) => {
+    const call = queryInvokerFor(host)
+    return view.oid
+      ? call('git.commitFileDiff', taskId, repoId, view.oid, file.path, { images: true })
+      : call('git.compareFileDiff', taskId, repoId, file.path, base, { images: true })
+  }
 
   return (
     <div className="file-view flex min-h-0 min-w-0 flex-1 flex-col">
@@ -132,132 +96,56 @@ export function GitDetailsView({
         </div>
       )}
       {error && <div className="flex-none p-[7px_12px] text-control text-bad">{errorText(error)}</div>}
-      {!patch && !error ? (
-        <LoadingLine className="flex-1" />
-      ) : (
-        patch && (
-          <OverlayScrollArea className="min-h-0 flex-1">
-            <div
-              ref={page}
-              tabIndex={-1}
-              className="outline-none mx-auto flex max-w-[1100px] flex-col gap-3 px-4 pt-2 pb-8"
-            >
-              {commit && (
-                <header className="flex flex-col gap-1.5">
-                  <h2 className="m-0 text-[length:var(--font-title,18px)] font-semibold leading-snug [overflow-wrap:anywhere] select-text">
-                    {commit.subject}
-                  </h2>
-                  {commit.body && (
-                    <p className="m-0 text-control whitespace-pre-wrap text-muted-foreground select-text">
-                      {commit.body}
-                    </p>
-                  )}
-                  <p className="m-0 text-caption text-muted-foreground">
-                    {[
-                      commit.author,
-                      Number.isNaN(Date.parse(commit.date))
-                        ? commit.date
-                        : new Date(commit.date).toLocaleString(formatLocale()),
-                      commit.oid.slice(0, 7),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+      {!patch && !error && <LoadingLine className="flex-1" />}
+      {patch && (
+        <DiffStack
+          key={`${list}:${base ?? ''}`}
+          files={files}
+          viewedFiles={viewed}
+          onViewed={(file, now) => markViewed(file.mark!, now)}
+          reveal={reveal ? { fileId: `${list}:${reveal.path}`, request: reveal.request } : null}
+          prepare={(file) => void queryClient.prefetchQuery(gitFileQuery(file, load))}
+          visible={visible}
+          bar={files.length > 0 && <DiffSummary list={list} files={files} viewedCount={viewed.size} />}
+          intro={
+            commit && (
+              <header className="flex flex-col gap-1.5 px-3 py-3 [border-bottom:1px_solid_var(--line)]">
+                <h2 className="m-0 text-[length:var(--font-title,18px)] font-semibold leading-snug [overflow-wrap:anywhere] select-text">
+                  {commit.subject}
+                </h2>
+                {commit.body && (
+                  <p className="m-0 text-control whitespace-pre-wrap text-muted-foreground select-text">
+                    {commit.body}
                   </p>
-                </header>
-              )}
-              {files.length ? (
-                <div className="flex items-center gap-2 text-caption text-muted-foreground">
-                  <span>
-                    {files.length === 1 ? t('1 file changed') : t('{count} files changed', { count: files.length })}
-                  </span>
-                  {!(embedded && base) && (
-                    <span className="tabular-nums">
-                      <span className="text-ok">+{count(totals.added)}</span>{' '}
-                      <span className="text-bad">−{count(totals.removed)}</span>
-                    </span>
-                  )}
-                  {viewedCount > 0 && <span>{t('{0} of {1} viewed', { 0: viewedCount, 1: files.length })}</span>}
-                  <span className="flex-1" />
-                  <Button variant="ghost" size="sm" onClick={() => setAll(!anyOpen)}>
-                    {anyOpen ? t('Collapse all') : t('Expand all')}
-                  </Button>
-                </div>
-              ) : (
-                <p className="m-0 text-control text-muted-foreground">
-                  {view.oid
-                    ? t('This commit changes no files.')
-                    : base
-                      ? t('No differences with {0}.', { '0': base })
-                      : t('No differences with upstream.')}
+                )}
+                <p className="m-0 text-caption text-muted-foreground">
+                  {[
+                    commit.author,
+                    Number.isNaN(Date.parse(commit.date))
+                      ? commit.date
+                      : new Date(commit.date).toLocaleString(formatLocale()),
+                    commit.oid.slice(0, 7),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
-              )}
-              {files.map((file) => {
-                const open = isOpen(file)
-                const seen = isViewed(file)
-                const status = STATUS_LABEL[file.status]
-                return (
-                  // No overflow clipping here: it would stop the file's header from staying pinned while its diff scrolls.
-                  <section key={file.path} data-review-path={file.path}>
-                    <div
-                      className={cn(
-                        'sticky top-0 z-10 flex items-stretch border border-line bg-card',
-                        open ? 'rounded-t-(--radius-m)' : 'rounded-(--radius-m)',
-                      )}
-                    >
-                      <Button
-                        variant="ghost"
-                        className={cn(
-                          'h-auto min-w-0 flex-1 justify-start gap-2 rounded-none border-0 bg-transparent px-3 py-2 text-left font-normal hover:bg-hover',
-                          open ? 'rounded-tl-(--radius-m)' : 'rounded-l-(--radius-m)',
-                          seen && 'opacity-70',
-                        )}
-                        aria-expanded={open}
-                        onClick={() => setToggled((current) => new Map(current).set(file.path, !open))}
-                      >
-                        <ChevronRight size={13} className={cn('flex-none transition-transform', open && 'rotate-90')} />
-                        <FileIcon path={file.path} size={14} className="flex-none" />
-                        <FilePath file={file} />
-                        {status && <span className="flex-none text-caption text-muted-foreground">{t(status)}</span>}
-                        <span className="flex-none text-caption tabular-nums">
-                          <span className="text-ok">+{count(file.additions)}</span>{' '}
-                          <span className="text-bad">−{count(file.deletions)}</span>
-                        </span>
-                      </Button>
-                      <label className="flex flex-none cursor-pointer items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
-                        <Checkbox
-                          checked={seen}
-                          title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
-                          onCheckedChange={(checked) => tickViewed(file, checked === true)}
-                        />
-                        {t('Viewed')}
-                      </label>
-                    </div>
-                    {open &&
-                      (file.patch ? (
-                        <NearFileDiff lines={file.additions + file.deletions}>
-                          <FileDiff
-                            file={file}
-                            threads={[]}
-                            pending={[]}
-                            canComment={false}
-                            wrap={options.wordWrap}
-                            highlight=""
-                            onAdd={() => {}}
-                            onRemove={() => {}}
-                            onWrite={never}
-                          />
-                        </NearFileDiff>
-                      ) : (
-                        <p className="m-0 rounded-b-(--radius-m) border-x border-b border-line px-3 py-2 text-caption text-muted-foreground">
-                          {t('No text changes to show: a binary file, a rename or a mode change.')}
-                        </p>
-                      ))}
-                  </section>
-                )
-              })}
-            </div>
-          </OverlayScrollArea>
-        )
+              </header>
+            )
+          }
+          card={(file, state) => (
+            <GitFileCard {...state} list={list} file={file} taskId={taskId} binding={binding} load={load} />
+          )}
+        >
+          {files.length ? null : (
+            <QuietNote icon={FileDiff}>
+              {view.oid
+                ? t('This commit changes no files.')
+                : base
+                  ? t('No differences with {0}.', { '0': base })
+                  : t('No differences with upstream.')}
+            </QuietNote>
+          )}
+        </DiffStack>
       )}
     </div>
   )

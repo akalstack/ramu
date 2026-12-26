@@ -49,11 +49,13 @@ export function ChangesHeader({
   onScope,
   branch,
   head,
+  onSwitchBranch,
   base,
   bases,
   onBase,
   more,
   git,
+  action,
   onSearch,
   onRefresh,
   inlineOnly,
@@ -68,6 +70,8 @@ export function ChangesHeader({
   branch: string | null
   /** The commit checked out, which stands for the branch while there is none. */
   head: string | null
+  /** Opens the branch picker; none while the branch can't be switched. */
+  onSwitchBranch?: () => void
   /** What the Branch scope compares with; null while none is known. */
   base: string | null
   bases: string[]
@@ -75,6 +79,8 @@ export function ChangesHeader({
   /** Entries of the "…" menu, after how the diff reads. */
   more: MenuEntry[]
   git: MenuEntry[]
+  /** The next step for the branch, before the Git menu. */
+  action?: ReactNode
   onSearch: () => void
   onRefresh: () => void
   /** The diff has no room for two columns. */
@@ -114,7 +120,6 @@ export function ChangesHeader({
           <>
             <span className="min-w-0 truncate">{current?.label}</span>
             <ChevronDown size={13} className="text-muted-foreground" />
-            <Counts value={current?.counts} />
           </>
         }
         items={scopes.map((entry) => ({
@@ -139,10 +144,17 @@ export function ChangesHeader({
           role="group"
           aria-label={t('Branches compared')}
         >
-          <span className="min-w-0 pl-2.5" title={left}>
+          <Button
+            variant="ghost"
+            className="ghost h-7 min-w-0 rounded-(--radius-s) border-transparent bg-transparent px-2.5 text-control text-foreground hover:bg-fill-hover data-disabled:opacity-100"
+            aria-label={`${t('Switch branch')} · ${left}`}
+            title={`${t('Switch branch')} · ${left}`}
+            disabled={!onSwitchBranch}
+            onClick={onSwitchBranch}
+          >
             <MiddleCut text={left} />
-          </span>
-          <ArrowRight size={13} className="mx-1.5 flex-none text-muted-foreground" aria-hidden="true" />
+          </Button>
+          <ArrowRight size={13} className="mx-0.5 flex-none text-muted-foreground" aria-hidden="true" />
           <Combobox
             bare
             label={t('Compare with')}
@@ -162,7 +174,13 @@ export function ChangesHeader({
           />
         </span>
       )}
-      <div className={cn('flex min-w-0 items-center gap-1', twoRows ? 'basis-full' : 'ml-auto')}>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-1',
+          // Takes the rest of the row, so only a branch name that has no room there is cut.
+          twoRows ? 'basis-full' : comparing ? 'ml-auto' : 'grow basis-40 justify-end',
+        )}
+      >
         {!folds.search && (
           <Button
             variant="ghost"
@@ -198,9 +216,10 @@ export function ChangesHeader({
             ...more,
           ]}
         />
+        {action}
         <Menu
           label={branch ? `${t('Git')} · ${branch}` : t('Git')}
-          className={`${QUIET_CHIP} max-w-[45%] shrink-[99]`}
+          className={`${QUIET_CHIP} shrink-[99]`}
           align="end"
           icon={
             <>

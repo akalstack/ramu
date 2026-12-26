@@ -245,7 +245,7 @@ export function PluginReviewDialog({
 
         {review && (
           <details className="text-caption text-muted-foreground">
-            <summary className="cursor-pointer select-none font-medium text-(--text-3)">{t('Source')}</summary>
+            <summary className="cursor-default select-none font-medium text-(--text-3)">{t('Source')}</summary>
             <p
               className="m-0 mt-1 break-all font-mono text-caption text-muted-foreground"
               title={`${review.source.location}${review.source.commit ? `@${review.source.commit}` : ''}`}
@@ -300,7 +300,7 @@ export function PluginReviewDialog({
 
         {claudeCommands.length > 0 && (
           <details className="rounded-(--radius-s) bg-fill px-3 py-2 text-caption text-muted-foreground">
-            <summary className="cursor-pointer select-none font-medium text-foreground">
+            <summary className="cursor-default select-none font-medium text-foreground">
               {t('Commands to run')} ({claudeCommands.length})
             </summary>
             <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 font-mono text-caption text-foreground">
@@ -417,7 +417,7 @@ function Permissions({ review }: { review: PluginReview }) {
                   return (
                     <li key={kind} className="py-1.5">
                       <details>
-                        <summary className="flex cursor-pointer select-none items-center justify-between gap-2 text-control text-foreground">
+                        <summary className="flex cursor-default select-none items-center justify-between gap-2 text-control text-foreground">
                           <span className={cn(ACTING_KINDS.includes(kind) && 'font-medium')}>
                             {t(PERMISSION_LABEL[kind])}
                           </span>

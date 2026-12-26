@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AUTONOMY_POLICY,
-  cleanOverrides,
+  EVERY_REPOSITORY,
+  cleanAutonomy,
+  defaultTier,
   overrideChoices,
+  overridesFor,
   type AutonomyGroupId,
-  type AutonomyOverrides,
   type AutonomyTier,
 } from '@ramu/shared/autonomy'
 import type { AutonomyActivityEntry } from '@ramu/shared/autonomyActivity'
@@ -29,20 +31,21 @@ const TIER_LABEL: Record<AutonomyTier, string> = {
 const SHOWN = 8
 
 /**
- * What agents do by themselves, with Undo, or only after asking: the shared policy table, a project's own choices
- * (ask more, or drop Undo; what always asks stays that way) and what agents did lately, with Undo.
+ * What agents do by themselves, with Undo, or only after asking: the shared policy table, the person's choices for
+ * every repository or one (ask more, or drop Undo; what always asks stays that way) and what agents did lately, with Undo.
  */
 export function AutonomySettings({ draft, onChange, busy }: DraftProps) {
   const ws = useWorkspace()
   const projects = ws.projects
   const [projectId, setProjectId] = useState('')
-  const overrides: AutonomyOverrides = projectId ? cleanOverrides(draft.autonomy?.[projectId]) : {}
+  const every = overridesFor(draft.autonomy, null)
+  const chosen = overridesFor(draft.autonomy, projectId || null)
   const choose = (id: AutonomyGroupId, tier: AutonomyTier) => {
-    const next = cleanOverrides({ ...overrides, [id]: tier })
-    const all = { ...draft.autonomy }
-    if (Object.keys(next).length) all[projectId] = next
-    else delete all[projectId]
-    onChange({ ...draft, autonomy: all })
+    const key = projectId || EVERY_REPOSITORY
+    onChange({
+      ...draft,
+      autonomy: cleanAutonomy({ ...draft.autonomy, [key]: { ...draft.autonomy?.[key], [id]: tier } }),
+    })
   }
   return (
     <>
@@ -51,7 +54,7 @@ export function AutonomySettings({ draft, onChange, busy }: DraftProps) {
         <SettingsLabel
           title={t('Autonomy')}
           help={t(
-            'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A repository can ask more.',
+            'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. Change what you like for every repository, or choose one that differs; what always asks stays that way.',
           )}
         />
         <Dropdown
@@ -65,25 +68,25 @@ export function AutonomySettings({ draft, onChange, busy }: DraftProps) {
         />
       </SettingsRow>
       {AUTONOMY_POLICY.map((group) => {
-        const tier = overrides[group.id] ?? group.tier
+        const tier = chosen[group.id] ?? group.tier
+        const standing = defaultTier(group.id, projectId ? every : {})
         const choices = overrideChoices(group.id)
         return (
           <SettingsRow key={group.id}>
             <SettingsLabel title={t(group.label)} help={t(group.detail)} />
-            {projectId && choices.length > 1 ? (
+            {choices.length > 1 ? (
               <Dropdown
                 label={t(group.label)}
                 value={tier}
                 disabled={busy}
                 options={choices.map((choice) => ({
                   value: choice,
-                  label:
-                    choice === group.tier ? t('{0} (default)', { 0: t(TIER_LABEL[choice]) }) : t(TIER_LABEL[choice]),
+                  label: choice === standing ? t('{0} (default)', { 0: t(TIER_LABEL[choice]) }) : t(TIER_LABEL[choice]),
                 }))}
                 onChange={(value) => choose(group.id, value as AutonomyTier)}
               />
             ) : (
-              <span className="text-caption text-muted-foreground">{t(TIER_LABEL[tier])}</span>
+              <span className="text-caption text-muted-foreground">{t('Always asks')}</span>
             )}
           </SettingsRow>
         )

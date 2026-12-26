@@ -137,6 +137,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1">
       <ListDetail
+        label={t('Needs you')}
         onClose={() => setChosen(null)}
         list={
           <div

@@ -1,31 +1,21 @@
 import { byKeyboard, motionOff, offsetNow, settle, springFrom, springOut } from '../lib/spring'
 
 /**
- * The one way panes open and close: the layout lands in one step, then the pane slides over from its edge while the
- * chat's reading column glides to its new middle. Both only move on the compositor, so a long transcript, a terminal
- * and an editor lay out once per toggle instead of once per frame.
+ * How the sidebar opens and closes: the layout lands in one step, then it slides over from its edge while the chat's
+ * reading column glides to its new middle. Both only move on the compositor, so a long transcript, a terminal and an
+ * editor lay out once per toggle instead of once per frame. The workspace panel opens and closes at once.
  */
 type Slide = { axis: 'x' | 'y'; distance: number }
 
 const still = () => motionOff() || byKeyboard()
 const along = (axis: 'x' | 'y', distance: number) => (axis === 'x' ? { x: distance } : { y: distance })
 
-/** Slides panes in from `distance` away, or on from where a slide out had taken them, then runs `done`. */
-export function slideIn(
-  elements: readonly (Element | null | undefined)[],
-  { axis, distance }: Slide,
-  done?: () => void,
-) {
-  if (still()) done?.()
+/** Slides panes in from `distance` away, or on from where a slide out had taken them. */
+export function slideIn(elements: readonly (Element | null | undefined)[], { axis, distance }: Slide) {
   for (const element of elements) {
     if (!element) continue
     if (still()) settle(element)
-    else
-      springFrom(
-        element,
-        along(axis, offsetNow(element)[axis] || distance),
-        element === elements.at(-1) ? done : undefined,
-      )
+    else springFrom(element, along(axis, offsetNow(element)[axis] || distance))
   }
 }
 

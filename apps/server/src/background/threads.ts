@@ -64,6 +64,7 @@ import {
   type PausedMessages,
   type ReportDelivery,
   Attachment,
+  ThreadFolder,
 } from '@ramu/shared/types'
 import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
@@ -139,7 +140,7 @@ import {
   withoutMention,
   type HelperSkill,
 } from './skillHelpers'
-import { autonomyTier, cleanOverrides } from '@ramu/shared/autonomy'
+import { autonomyTier, overridesFor } from '@ramu/shared/autonomy'
 import {
   BURST_WINDOW_MS,
   RUNAWAY_MESSAGES,
@@ -403,10 +404,13 @@ type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 const THREAD_MOVES = 'thread-moves'
 
 /** A No project thread waiting to move into the project its agent created, and what it does there. */
-interface ThreadMove {
+interface ProjectMove {
   projectId: string
   brief: string
 }
+/** The folder the person chose for a thread that is still working. */
+type FolderMove = ThreadFolder & { chosen: true }
+type ThreadMove = ProjectMove | FolderMove
 
 interface LinkRow {
   id: string
@@ -1126,6 +1130,8 @@ export class ThreadService {
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'waitOf' | 'move'>
   /** Pause and Resume of chats; absent in tests. */
   pause?: Pick<ChatPause, 'pending' | 'pause' | 'resume'>
+  /** Told when a thread went on in another folder, so what watches or shows the old one lets go of it. */
+  folderChanged?: (taskId: string) => void
   /** Whether helpers may start; absent in tests. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
@@ -4935,32 +4941,15 @@ With continue (the default), a thread with no repository moves into this reposit
         repoName,
         input.url,
       ])) as string
-      const holder = await this.joinHoldingProject(path)
-      if (holder) return holder
       const { project } = (await this.invoke('folders.addProject', [path])) as { project: { id: string; name: string } }
       return { projectId: project.id, name: project.name, added: true }
     }
     const existing = this.workspace.listProjects().find((project) => project.root === input.path)
     if (existing) return { projectId: existing.id, name: existing.name, added: false }
-    const holder = await this.joinHoldingProject(input.path!)
-    if (holder) return holder
     const { project } = (await this.invoke('folders.addProject', [input.path])) as {
       project: { id: string; name: string }
     }
     return { projectId: project.id, name: project.name, added: true }
-  }
-
-  /** A repository placed directly in a project's folder joins that project instead of becoming one of its own. */
-  private async joinHoldingProject(path: string) {
-    const project = this.workspace.projectHolding(path)
-    if (!project || !existsSync(join(path, '.git'))) return null
-    const known = this.workspace.listRepositories(project.id).length
-    await this.workspace.addRepository(project.id, path)
-    return {
-      projectId: project.id,
-      name: project.name,
-      added: this.workspace.listRepositories(project.id).length > known,
-    }
   }
 
   /** Creates an empty project and continues the person's request there. */
@@ -5075,6 +5064,10 @@ With continue (the default), a thread with no repository moves into this reposit
   private async moveThreads(): Promise<void> {
     for (const [sessionId, move] of Object.entries(this.moves())) {
       if (this.stopping) return
+      if ('chosen' in move) {
+        await this.applyFolder(sessionId)
+        continue
+      }
       let session: AgentSessionInfo
       try {
         session = this.agents.get(sessionId)
@@ -5094,7 +5087,60 @@ With continue (the default), a thread with no repository moves into this reposit
     }
   }
 
-  private async moveThread(session: AgentSessionInfo, move: ThreadMove): Promise<void> {
+  /**
+   * **Change folder**: the thread goes on in another repository or worktree with its conversation. While its agent
+   * works, the change waits for the turn to end; choosing where it already is takes a waiting change back.
+   */
+  async changeFolder(taskId: string, folder: ThreadFolder): Promise<{ waits: boolean }> {
+    const task = this.workspace.getTask(taskId)
+    if (isConversationThread(this.db, taskId)) throw new Error(CHAT_PROJECT_REFUSAL)
+    if (task.status === 'archived') throw new Error('That thread is archived.')
+    const main = this.agents.list(taskId).findLast((session) => !session.parentId)
+    if (!main) throw new Error('This thread has not started yet.')
+    if (task.projectId === folder.projectId && (task.workspaceId ?? null) === (folder.workspaceId ?? null)) {
+      this.saveMove(main.id, null)
+      return { waits: false }
+    }
+    await this.workspace.checkPlace(folder)
+    this.saveMove(main.id, { ...folder, chosen: true })
+    await this.applyFolder(main.id, true)
+    return { waits: !!this.moves()[main.id] }
+  }
+
+  /** Makes the folder change that waits for this thread, before its next queued message; null when none does. */
+  folderDue(sessionId: string): Promise<void> | null {
+    const move = this.moves()[sessionId]
+    return move && 'chosen' in move ? this.applyFolder(sessionId) : null
+  }
+
+  /** Makes a chosen folder change once the thread's agent rests. One that fails later is told in the thread, once. */
+  private async applyFolder(sessionId: string, asking = false): Promise<void> {
+    const move = this.moves()[sessionId]
+    if (!move || !('chosen' in move)) return
+    let taskId: string
+    try {
+      taskId = this.agents.get(sessionId).taskId
+    } catch {
+      this.saveMove(sessionId, null)
+      return
+    }
+    if (this.agents.folderInUse(taskId)) return
+    this.saveMove(sessionId, null)
+    try {
+      if (!asking) await this.workspace.checkPlace(move)
+      if (await this.agents.changeFolder(sessionId, () => this.workspace.placeTask(taskId, move))) {
+        this.folderChanged?.(taskId)
+        this.changed()
+      }
+      // Its agent started again meanwhile, so the change waits on, unless the person chose anew.
+      else if (!this.moves()[sessionId]) this.saveMove(sessionId, move)
+    } catch (error) {
+      if (asking) throw error
+      this.agents.reportProblem(sessionId, `The folder was not changed: ${messageOf(error)}`)
+    }
+  }
+
+  private async moveThread(session: AgentSessionInfo, move: ProjectMove): Promise<void> {
     const project = this.workspace.listProjects().find((entry) => entry.id === move.projectId)
     if (!project || this.workspace.getTask(session.taskId).projectId !== NO_PROJECT) return
     const before = session.cwd
@@ -6448,21 +6494,18 @@ With continue (the default), a thread with no repository moves into this reposit
     )
   }
 
-  /** A Full-access thread starting one thread in its own project needs no approval; anything wider asks once. */
   /**
    * Starting threads is automatic under the autonomy policy: they start at once, in the line for room, and the card that
-   * lists them offers Stop and Undo. A project whose Start threads is set to Ask me (its threads group set to ask) is
+   * lists them offers Stop and Undo. Where Start threads is set to Ask me, for one project or for all, the person is
    * asked first, for the thread's own project and the caller's alike.
    */
   private preApproved(caller: AgentSessionInfo, planned: Planned[]): boolean {
-    const all = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy ?? {}
+    const all = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy
     const projects = new Set([
       this.workspace.getTask(caller.taskId).projectId,
       ...planned.map((entry) => entry.projectId),
     ])
-    return [...projects].every(
-      (projectId) => autonomyTier('thread_start', {}, cleanOverrides(all[projectId])) !== 'ask',
-    )
+    return [...projects].every((projectId) => autonomyTier('thread_start', {}, overridesFor(all, projectId)) !== 'ask')
   }
 
   /** Creates, prepares and starts each planned thread. One failure never undoes the threads that started. */

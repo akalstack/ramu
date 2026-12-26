@@ -399,9 +399,10 @@ export function McpSection({
       />
       {error?.id === 'page' && <Quiet alert>{error.text}</Quiet>}
       {status && !status.loginChoice && <OlderRamuNote hostId={hostId} />}
-      {/* A server's details open beside the list, so its tools are set without losing the list. */}
-      <div className={cn('grid min-w-0 border-t border-line', open && 'grid-cols-[minmax(0,1fr)_340px]')}>
-        <div className={cn('flex min-w-0 flex-col pb-2', open && 'border-r border-line pr-4')}>
+      {/* A server's details open beside the list, so its tools are set without losing the list; a narrow page shows them in its
+          place, and closing them brings it back. */}
+      <div className={cn('grid min-w-0 border-t border-line', open && '@[640px]:grid-cols-[minmax(0,1fr)_340px]')}>
+        <div className={cn('flex min-w-0 flex-col pb-2', open && 'border-r border-line pr-4 @max-[640px]:hidden')}>
           {!status ? (
             <LoadingLine label={t('Loading MCP servers…')} />
           ) : (

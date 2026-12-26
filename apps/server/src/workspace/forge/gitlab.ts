@@ -75,7 +75,7 @@ import {
   startCursor,
   type ListCursor,
 } from '@ramu/shared/listPages'
-import type { IssueState } from '@ramu/shared/issues'
+import type { IssueDetail, IssuePerson, IssueState } from '@ramu/shared/issues'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
@@ -915,6 +915,65 @@ const trackerIssue = (raw: RawTrackerIssue, fallback: string): ForgeTrackerIssue
   updatedAt: raw.updated_at ? Date.parse(raw.updated_at) || 0 : 0,
   body: raw.description ?? '',
 })
+
+interface RawIssuePerson {
+  username: string
+  avatar_url?: string | null
+}
+interface RawIssueDetail extends RawIssue {
+  author?: RawIssuePerson | null
+  created_at?: string
+  assignees?: RawIssuePerson[]
+  milestone?: { title: string } | null
+}
+interface RawIssueNote {
+  id: number
+  body: string
+  system?: boolean
+  created_at?: string
+  author?: RawIssuePerson | null
+}
+
+const issuePerson = (person: RawIssuePerson | null | undefined): IssuePerson | null =>
+  person ? { name: person.username, ...(person.avatar_url ? { avatarUrl: person.avatar_url } : {}) } : null
+
+/** GitLab's answer for one issue and its latest notes; the ones GitLab wrote itself are left out. */
+export function parseGitlabDetail(raw: RawIssueDetail, notes: readonly RawIssueNote[]): IssueDetail {
+  return {
+    body: raw.description ?? '',
+    author: issuePerson(raw.author),
+    createdAt: Date.parse(raw.created_at ?? '') || 0,
+    assignees: (raw.assignees ?? []).flatMap((person) => issuePerson(person) ?? []),
+    labels: (raw.labels ?? []).map((name) => ({ name })),
+    milestone: raw.milestone?.title ?? null,
+    priority: null,
+    comments: notes
+      .filter((note) => !note.system)
+      .map((note) => ({
+        id: String(note.id),
+        author: issuePerson(note.author),
+        body: note.body,
+        at: Date.parse(note.created_at ?? '') || 0,
+        url: `${raw.web_url}#note_${note.id}`,
+      })),
+    more: notes.length >= ISSUE_NOTES,
+  }
+}
+
+/** Notes read with an issue: GitLab's own ones are among them, so more are asked for than comments are shown. */
+const ISSUE_NOTES = 100
+
+/** One issue of any project on this checkout's GitLab server in full. */
+export async function gitlabIssueDetail(cwd: string, project: string, number: number): Promise<IssueDetail> {
+  const a = await access(cwd)
+  const server = { ...a, origin: a.project.origin }
+  const issue = `/projects/${encode(project)}/issues/${number}`
+  const [raw, notes] = await Promise.all([
+    gitlabApi<RawIssueDetail>(server, issue),
+    gitlabApi<RawIssueNote[]>(server, `${issue}/notes?sort=desc&order_by=created_at&per_page=${ISSUE_NOTES}`),
+  ])
+  return parseGitlabDetail(raw, notes)
+}
 
 /**
  * Work → Issues for a GitLab checkout: the project's open issues, newest change first from `cursor` (from the start

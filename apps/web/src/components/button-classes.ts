@@ -51,3 +51,7 @@ export const GHOST_TEXT_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} small text-caption
  */
 export const PRIMARY_ACTION_CLASS =
   'primary bg-primary text-primary-foreground border-transparent font-medium justify-center hover:bg-primary-hover hover:text-primary-foreground aria-expanded:bg-primary-hover aria-expanded:text-primary-foreground disabled:bg-raised disabled:text-muted-foreground disabled:opacity-100'
+
+/** A named group in a searchable list, its heading staying in view while its rows scroll. */
+export const COMMAND_GROUP_CLASS =
+  '[&_[cmdk-group-heading]]:sticky [&_[cmdk-group-heading]]:top-0 [&_[cmdk-group-heading]]:z-1 [&_[cmdk-group-heading]]:truncate [&_[cmdk-group-heading]]:bg-popover [&_[cmdk-group-heading]]:px-1.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground'

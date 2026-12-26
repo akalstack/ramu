@@ -29,7 +29,7 @@ import {
   FolderSearch,
   Pencil,
   Plus,
-  SquarePen,
+  MessageSquarePlus,
   WifiOff,
   X,
 } from '../icons'
@@ -1047,7 +1047,7 @@ export function FileViewer({
           overSystemBar
           extended
           collapsed={scrolled}
-          icon={thread || composer ? Plus : SquarePen}
+          icon={thread || composer ? Plus : MessageSquarePlus}
           label={thread || composer ? t.addToMessage : t.newThreadWithFile}
           disabled={adding}
           onPress={addFile}

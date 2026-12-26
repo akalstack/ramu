@@ -2,9 +2,10 @@ import { useState } from 'react'
 import type { GitBranchInfo } from '@ramu/shared/types'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Check, Plus } from '@/icons'
+import { Plus } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { filterComboboxOptions } from '@/components/combobox-options'
+import { ComboboxRows } from '@/components/combobox'
 import { branchOptions } from './GitControls'
 
 /** Find a branch to switch to, or type a new name to create one. */
@@ -27,7 +28,6 @@ export function SwitchBranchPicker({
   const [query, setQuery] = useState('')
   const options = branchOptions(branches, current, cwd)
   const { groups } = filterComboboxOptions(options, query, { keep: current ?? '' })
-  const shown = groups.flatMap((group) => group.options)
   const name = query.trim().replace(/\s+/g, '-')
   const creatable = !!name && !branches.some((branch) => branch.name === name)
   return (
@@ -43,27 +43,16 @@ export function SwitchBranchPicker({
             value={query}
             onValueChange={setQuery}
           />
-          <CommandList className="max-h-80">
+          <CommandList className="max-h-80 px-1 pb-1">
             {!creatable && <CommandEmpty>{t('No matches')}</CommandEmpty>}
-            {shown.map((option) => (
-              <CommandItem
-                key={option.value}
-                value={`branch:${option.value}`}
-                disabled={option.disabled}
-                title={option.title}
-                onSelect={() => {
-                  onClose()
-                  if (option.value !== current) onSwitch(option.value)
-                }}
-              >
-                {option.icon}
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                {option.detail && (
-                  <span className="min-w-0 truncate text-caption text-muted-foreground">{option.detail}</span>
-                )}
-                {option.value === current && <Check size={14} aria-label={t('Current branch')} />}
-              </CommandItem>
-            ))}
+            <ComboboxRows
+              groups={groups}
+              value={current ?? ''}
+              pick={(branch) => {
+                onClose()
+                if (branch !== current) onSwitch(branch)
+              }}
+            />
             {creatable && (
               <CommandItem
                 value="create"

@@ -52,6 +52,7 @@ import {
   Smartphone,
   SquareTerminal,
   X,
+  FolderGit2,
 } from '@/icons'
 import {
   memo,
@@ -95,6 +96,8 @@ import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { useListPlace } from '../lib/listDetail'
 import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
@@ -121,7 +124,7 @@ import { useWorkContents } from './useWorkContents'
 import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
 import { fileTabContextLabel, isDifferentTabSource, setSavedPanelTarget, useChatPanelTarget } from './panelTarget'
-import { openSourceControl, openSources } from './panelOpen'
+import { openFiles, openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
 import { ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
 import { BesideHeader, type BesideActions } from './ThreadTitle'
@@ -417,21 +420,47 @@ export const TaskPane = memo(function TaskPane({
   }, [visible, threadAsked, workspaceId])
   const [columnFits, measurePanel] = useRoom(besideColumn(drawn) + listRange('files').min)
   const narrowPanel = !columnFits
-  // Over the tab the column starts closed, as the file or diff is what the tab is for; Files starts with it open.
-  const [drawer, setDrawer] = useState({ view: drawn?.id, open: drawn?.kind === 'explorer' })
-  if (drawer.view !== drawn?.id) setDrawer({ view: drawn?.id, open: drawn?.kind === 'explorer' })
-  const openDrawer = (open: boolean) => setDrawer((now) => (now.open === open ? now : { ...now, open }))
-  const drawerColumn = useAppear<HTMLDivElement>(!!column && drawer.open, narrowPanel)
-  const columnOpen = narrowPanel ? drawer.open : !treeHidden
-  const columnDrawn = !!column && (narrowPanel ? drawerColumn.shown : !treeHidden)
-  const setColumnOpen = (open: boolean) => (narrowPanel ? openDrawer(open) : setTreeHidden(!open))
+  // In a narrow panel one of the two takes all of it: a file or diff is what its tab is for, and Files starts at the list.
+  const listFirst = drawn?.kind === 'explorer'
+  const list = useListPlace(drawn?.id, listFirst)
+  const columnOpen = narrowPanel ? list.open : !treeHidden
+  const columnDrawn = !!column && columnOpen
+  const listCovers = narrowPanel && columnDrawn
+  const setColumnOpen = (open: boolean) => (narrowPanel ? list.show(open) : setTreeHidden(!open))
   const columnRoot = useRef<HTMLDivElement>(null)
+  const tabArea = useRef<HTMLDivElement>(null)
+  const showList = useHandler((open: boolean) => list.show(open))
   useEffect(() => {
     if (!visible) return
-    const show = () => setDrawer((now) => ({ ...now, open: true }))
+    const show = () => showList(true)
     window.addEventListener(SHOW_FILE_COLUMN, show)
     return () => window.removeEventListener(SHOW_FILE_COLUMN, show)
-  }, [visible])
+  }, [visible, showList])
+  // Resizing past the limit keeps the keyboard: someone typing in the list goes on there, else the file has the panel.
+  const drawnId = drawn?.id
+  const wasNarrow = useRef({ narrowPanel, drawnId })
+  useLayoutEffect(() => {
+    const was = wasNarrow.current
+    wasNarrow.current = { narrowPanel, drawnId }
+    // Another tab may need another width: a row just picked goes to what it opened.
+    if (was.narrowPanel === narrowPanel || was.drawnId !== drawnId) return
+    const active = document.activeElement
+    if (!columnRoot.current?.contains(active)) return
+    if (!active?.matches('input, textarea')) {
+      if (narrowPanel) tabArea.current?.focus({ preventScroll: true })
+    } else if (narrowPanel) showList(true)
+    else setTreeHidden(false)
+  }, [narrowPanel, drawnId, showList, setTreeHidden])
+  // The list and the tab trade the keyboard with the place, so Escape and the arrow keys work in the one on screen.
+  const lastCovers = useRef(listCovers)
+  useLayoutEffect(() => {
+    if (lastCovers.current === listCovers) return
+    lastCovers.current = listCovers
+    if (!visible || !narrowPanel) return
+    const active = document.activeElement
+    const [from, to] = listCovers ? [tabArea.current, columnRoot.current] : [columnRoot.current, tabArea.current]
+    if (active === document.body || from?.contains(active)) to?.focus({ preventScroll: true })
+  }, [listCovers, visible, narrowPanel])
   const beside: BesideColumn = {
     shown: columnOpen,
     show: () => setColumnOpen(true),
@@ -461,6 +490,8 @@ export const TaskPane = memo(function TaskPane({
   useLayoutEffect(() => {
     if (inWindow) setChatCovered(chatAway)
   }, [inWindow, chatAway])
+  const conversation = ws.task(taskId)
+  const backLabel = conversation && isConversation(conversation) ? t('Show project') : t('Show thread')
   const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
   // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
   const headerSlot = useRef<HTMLDivElement>(null)
@@ -480,6 +511,9 @@ export const TaskPane = memo(function TaskPane({
   // Where the panel covers the conversation, Esc puts it away before it leaves the thread. Beside a chat, Esc in the
   // thread goes back to the list.
   const cover = useHandler(() => {
+    const active = document.activeElement
+    const inPanel = active === document.body || editorHost.contains(active)
+    if (narrowPanel && column && inPanel && list.escape()) return true
     if (coversChat && !projectAlone) {
       ws.toggleRightPanel(taskId)
       return true
@@ -537,7 +571,7 @@ export const TaskPane = memo(function TaskPane({
     else if (place === 'threads' || isContentView(place)) ws.openView(taskId, { kind: place })
     else if (place === 'agents') {
       if (focusedChat) openAgentsTab(ws, taskId, focusedChat.sessionId, '*')
-    } else if (place === 'files') ws.setSidebar('explorer')
+    } else if (place === 'files') openFiles(ws, taskId)
     else if (place === 'changes') openSourceControl(ws, taskId)
     else if (place === 'sources') openSources(ws, taskId)
     else if (place === 'aside') {
@@ -864,13 +898,13 @@ export const TaskPane = memo(function TaskPane({
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
                       className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
-                      aria-label={chatAway ? t('Show thread') : t('Maximize workspace')}
+                      aria-label={chatAway ? backLabel : t('Maximize workspace')}
                       aria-pressed={chatAway}
-                      title={`${chatAway ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
+                      title={`${chatAway ? backLabel : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
                       onClick={toggleChat}
                     >
                       {chatAway ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
-                      {chatAway && <span>{t('Show thread')}</span>}
+                      {chatAway && <span>{backLabel}</span>}
                       {chatAway && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
                         <span
                           role="status"
@@ -887,7 +921,13 @@ export const TaskPane = memo(function TaskPane({
                   {(!coversChat || projectAlone) && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
                 </div>
                 <div ref={measurePanel} className="relative flex flex-1 min-h-0 min-w-0 overflow-clip">
-                  <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
+                  <div
+                    ref={tabArea}
+                    tabIndex={-1}
+                    // It keeps its size and state under a list that takes the panel, out of reach of the keyboard.
+                    inert={listCovers}
+                    className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip outline-none"
+                  >
                     <div
                       className="terminal-area flex-1 min-h-0 min-w-0 flex"
                       {...keptView(drawn?.kind === 'terminal')}
@@ -921,9 +961,7 @@ export const TaskPane = memo(function TaskPane({
                               {...keptView(drawn?.id === v.id)}
                             >
                               {!ready ? (
-                                <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
-                                  {t("This repository isn't ready yet.")}
-                                </div>
+                                <QuietNote icon={FolderGit2}>{t("This repository isn't ready yet.")}</QuietNote>
                               ) : (
                                 <TabContents visible={shown}>
                                   <ErrorBoundary resetKey={v.id}>
@@ -975,7 +1013,7 @@ export const TaskPane = memo(function TaskPane({
                                         <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
                                       )}
                                       {v.kind === 'git' && binding && (
-                                        <GitDetailsView taskId={ownerId} view={v} binding={binding} />
+                                        <GitDetailsView taskId={ownerId} view={v} binding={binding} visible={shown} />
                                       )}
                                       {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} inTab />}
                                       {v.kind === 'artifact' && (
@@ -996,18 +1034,12 @@ export const TaskPane = memo(function TaskPane({
                         })}
                     </div>
                   </div>
-                  {narrowPanel && column && drawer.open && (
-                    <div className="absolute inset-0 z-20" aria-hidden onClick={() => openDrawer(false)} />
-                  )}
-                  <ColumnRail
-                    over={narrowPanel}
-                    whole={drawn?.kind === 'explorer'}
-                    beside={besideColumn(drawn)}
-                    shown={columnDrawn}
-                    appear={drawerColumn.props}
-                    onClose={narrowPanel ? () => openDrawer(false) : undefined}
-                  >
-                    <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
+                  <ColumnRail whole={narrowPanel} beside={besideColumn(drawn)} shown={columnDrawn}>
+                    <div
+                      ref={columnRoot}
+                      tabIndex={-1}
+                      className="relative isolate flex min-h-0 flex-1 flex-col outline-none"
+                    >
                       {columns.map((entry) => (
                         <div key={entry.key} className="min-h-0 flex-1 flex-col" {...keptView(entry.shown)}>
                           <VisitedView visible={visible && entry.shown && columnDrawn}>
@@ -1016,7 +1048,7 @@ export const TaskPane = memo(function TaskPane({
                               target={entry.target}
                               shown={drawn}
                               visible={visible && entry.shown}
-                              onPicked={() => openDrawer(false)}
+                              onPicked={list.pick}
                             />
                           </VisitedView>
                         </div>
@@ -1153,7 +1185,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
             onChange={setPrompt}
             onSubmit={start}
             disabled={busy || !ready}
-            placeholder={chat ? t('Ask Ramu anything') : t('What should the agent do?')}
+            placeholder={chat ? t('Describe the work, or ask a question') : t('What should the agent do?')}
             submitLabel="Start session"
           />
         </ComposerStack>
@@ -1162,6 +1194,10 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
     </div>
   )
 }
+
+/** The end of a tab's name fades where its close button comes over it. A tab that can't be closed keeps its whole name. */
+const NAME_UNDER_CLOSE =
+  '[&:not(.active):hover_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&:not(.active):has(.tab-close:focus-visible)_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)]'
 
 function FileTab({
   taskId,
@@ -1321,7 +1357,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&:not(.active)_.tab-close]:absolute [&:not(.active)_.tab-close]:right-[3px] [&:not(.active):hover_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&:not(.active):has(.tab-close:focus-visible)_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || !active ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&:not(.active)_.tab-close]:absolute [&:not(.active)_.tab-close]:right-[3px] [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || !active ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${fixed ? '' : NAME_UNDER_CLOSE} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
@@ -1621,6 +1657,7 @@ function NoFileOpen({ column }: { column: BesideColumn }) {
   useLanguage()
   return (
     <QuietNote
+      icon={Files}
       action={
         !column.shown && (
           <Button variant="secondary" size="sm" onClick={column.show}>

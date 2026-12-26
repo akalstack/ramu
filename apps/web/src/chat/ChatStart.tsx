@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
-import { chatGreeting } from '@ramu/shared/chat/chatStart'
+import { issueForHost, issueHome, withIssueLine, withIssueRepository, type ProjectIssue } from '@ramu/shared/issueStart'
+import { withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { flushSync } from 'react-dom'
 import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
 import type { AgentSettings, Attachment, FileContext } from '@ramu/shared/types'
 import { START_CHIP_CLASS } from '@/components/button-classes'
+import { Button } from '@/components/desktop-button'
+import { CircleDot, X } from '@/icons'
 import { StartMark } from '@/components/start-mark'
 import { Composer } from '../composer/Composer'
 import { ComposerStack } from '../composer/ComposerStack'
@@ -13,7 +16,9 @@ import { withRecalled } from '../composer/pendingThreads'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useModelSets } from '../models/ModelSets'
-import { useInAppChatHosts } from '../navigation/SidebarChats'
+import { newThreadFromIssue } from '../NewThread'
+import { useHostThreads } from '../work/hostThreads'
+import { useInAppChatHosts, useIssueProjectHosts } from '../navigation/SidebarChats'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
@@ -25,6 +30,8 @@ import { StartNotice } from '../composer/StartNotice'
 import { reducedMotion } from '../workspace/panelMotion'
 import type { StartingThread } from '../workspace/startingThreads'
 import { beginChat } from './beginChat'
+import { IssueNotice } from './IssueNotice'
+import { projectIssues, useProjectIssue } from './issueProject'
 import { chatSentOn, pickChatHost, useOpenedChat } from './newChat'
 import { useWorkspace } from '../workspace/workspace'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -55,16 +62,19 @@ function moveComposer(update: () => void) {
   void finished.then(settled, settled)
 }
 
-/** Above an empty chat's message box: Ramu's mark, a greeting for the time of day and what a chat can do. */
+/** Above a new project's message box: Ramu's mark, what to write and what Ramu does with it. */
 export function ChatGreeting() {
   useLanguage()
-  const [hour] = useState(() => new Date().getHours())
   return (
     <div className="flex flex-col items-center gap-1.5 text-center">
       <StartMark mark={{ kind: 'ramu' }} size={44} />
-      <h1 className="m-0 text-hero leading-[1.3] font-semibold tracking-[-0.022em]">{chatGreeting(hour, t)}</h1>
+      <h1 className="m-0 text-hero leading-[1.3] font-semibold tracking-[-0.022em]">
+        {t('What do you want to get done?')}
+      </h1>
       <p className="m-0 max-w-[540px] text-control text-muted-foreground">
-        {t('Ask a question, start work in a repository, review pull requests or check on your threads.')}
+        {t(
+          'Ramu plans the work, starts threads in your repositories and keeps track of them. You can also just ask a question.',
+        )}
       </p>
     </div>
   )
@@ -103,10 +113,55 @@ export function ChatStart() {
   const wanted = computers.find((computer) => computer.id === missed)
   const missing = wanted && chatHostBlock(wanted.status === 'connected', inAppOn(wanted.id))
 
+  const issue = useProjectIssue(host.id)
+  const others = useHostThreads(computers.filter((computer) => computer.id !== host.id))
+  const takesIssues = useIssueProjectHosts(computers.map((computer) => computer.id))
+  const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? t('This host')
+  const home =
+    issue &&
+    issueHome(issue.row, host.id, [
+      { host: host.id, online: true, projects: ws.projects },
+      ...others.map((entry) => ({
+        host: entry.host,
+        online: computers.find((computer) => computer.id === entry.host)?.status === 'connected',
+        projects: entry.projects,
+      })),
+    ])
+  const pick = (next: ChatContextItem[]) => {
+    picked.set(host.id, next)
+    setWorks(next)
+  }
+  const place = (current: ProjectIssue, repositoryId: string) => {
+    pick(withIssueRepository(works, current, repositoryId))
+    projectIssues.set(host.id, { ...current, placed: repositoryId, replaces: null })
+  }
+  const found = home?.kind === 'here' ? home.project.id : null
+  useEffect(() => {
+    if (!issue) return
+    if (!issue.filled) {
+      setPrompt((current) => withIssueLine(current, issue))
+      pick(withIssueRepository(works, issue, found))
+      projectIssues.set(host.id, { ...issue, filled: true, placed: found, replaces: null })
+    } else if (found && !issue.placed) place(issue, found)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- acts once per issue and once its repository is known here
+  }, [issue, found])
+  /** Goes on without the issue: its untouched line and the repository added for it leave with it. */
+  const dropIssue = () => {
+    if (!issue) return
+    if (prompt === issue.typed) setPrompt('')
+    pick(withIssueRepository(works, { replaces: issue }, null))
+    projectIssues.set(host.id, null)
+  }
+
   /** Starts the chat on another host instead: its screen opens there with the message being written. */
   const runOn = (target: string) => {
     pickChatHost(target)
     if (target === host.id) return
+    if (issue) {
+      projectIssues.set(target, issueForHost(issue, !!prompt.trim()))
+      pick(withIssueRepository(works, { replaces: issue }, null))
+      projectIssues.set(host.id, null)
+    }
     if (prompt.trim()) {
       consumeDraft()
       const store = draftStore(target)
@@ -131,8 +186,10 @@ export function ChatStart() {
       await beginChat(ws, host.invoke, opening, {
         context,
         works,
+        issue,
         onSent: () => {
           consumeDraft()
+          projectIssues.set(host.id, null)
           picked.delete(host.id)
         },
       })
@@ -165,6 +222,27 @@ export function ChatStart() {
                       : t('Projects are off on {0}', { 0: wanted.name })}
                   </StartNotice>
                 )}
+                {issue && home && !issue.placed && (home.kind !== 'unknown' || !works.length) && (
+                  <IssueNotice
+                    issue={issue}
+                    home={home}
+                    hostId={host.id}
+                    hostName={hostName}
+                    onPlace={(id) => place(issue, id)}
+                    onStartThere={(target, projectId) => {
+                      if (takesIssues(target) !== false) return runOn(target)
+                      const { id, url, key, tracker } = issue.row.issue
+                      newThreadFromIssue({
+                        id,
+                        prompt: withHiddenContext(prompt, issue.hidden),
+                        host: target,
+                        projectId,
+                        ...(target === issue.row.host ? {} : { known: { url, key, tracker } }),
+                      })
+                      select(target, { kind: 'new', projectId })
+                    }}
+                  />
+                )}
                 <StartBar>
                   {/* The same bar New thread has above its box: the host the chat runs on, offline hosts and those with chats turned off greyed. */}
                   <RunOnMenu
@@ -175,14 +253,18 @@ export function ChatStart() {
                       return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Projects off') : null
                     }}
                   />
-                  <ChatContextChip
-                    hostId={host.id}
-                    items={works}
-                    onChange={(next) => {
-                      picked.set(host.id, next)
-                      setWorks(next)
-                    }}
-                  />
+                  <ChatContextChip hostId={host.id} items={works} onChange={pick} />
+                  {issue && (
+                    <Button
+                      variant="ghost"
+                      className={START_CHIP_CLASS}
+                      title={issue.row.issue.title}
+                      aria-label={t('Remove {0}', { 0: issue.row.issue.key })}
+                      onClick={dropIssue}
+                    >
+                      <CircleDot size={13} /> <span className="chip-label">{issue.row.issue.key}</span> <X size={12} />
+                    </Button>
+                  )}
                 </StartBar>
               </ComposerTray>
               <Composer
@@ -201,7 +283,7 @@ export function ChatStart() {
                   />
                 }
                 onSubmit={send}
-                placeholder={t('Ask Ramu anything')}
+                placeholder={t('Describe the work, or ask a question')}
                 submitLabel="Send"
               />
             </ComposerStack>

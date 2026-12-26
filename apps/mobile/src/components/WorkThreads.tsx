@@ -35,8 +35,8 @@ import {
   ArrowUpDown,
   MessagesSquare,
   Search,
+  MessageSquarePlus,
   Plus,
-  SquarePen,
   WifiOff,
   Hourglass,
   Unlink,
@@ -910,7 +910,13 @@ export function WorkThreads() {
         </SheetGroup>
       </Sheet>
 
-      {selection.on ? null : <FloatingActionButton icon={SquarePen} label={newWork.label} onPress={newWork.press} />}
+      {selection.on ? null : (
+        <FloatingActionButton
+          icon={newWork.chats ? Plus : MessageSquarePlus}
+          label={newWork.label}
+          onPress={newWork.press}
+        />
+      )}
       {newWork.sheet}
       <BulkModelSheet
         target={bulkModelChats ? { kind: 'selection', chats: bulkModelChats } : null}

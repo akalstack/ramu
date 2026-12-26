@@ -17,15 +17,12 @@ import { Button } from '@/components/desktop-button'
 import { Dropdown } from '../../Menu'
 import { forgeProblemText, problemOf } from '@ramu/shared/forgeScopes'
 import { t } from '../../i18n'
-import { keptPullRequestRead } from '../../git/keptPullRequests'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { useModelSets } from '../../models/ModelSets'
 import { errorText } from '../../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../../workspace/workspace'
-import { CreatePullRequestDialog } from './CreatePullRequestDialog'
-import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { PullRequestCreationRow } from '../../git/PullRequestCreationRow'
-import { usePullRequestCreations } from '../../git/pullRequestCreations'
+import { useBranchPullRequest } from './useBranchPullRequest'
 import { ForgeAccessPanel } from './ForgeAccessPanel'
 import { startCheckoutChat } from './startCheckoutChat'
 import { useHost } from '../../workspace/HostProvider'
@@ -67,14 +64,12 @@ export function PullRequestSection({
   taskId,
   binding,
   status,
-  busy,
   settings,
   reportError,
 }: {
   taskId: string
   binding: RepositoryBinding
   status: GitStatus | null
-  busy: boolean
   settings: AgentSettings
   reportError: (message: string) => void
 }) {
@@ -84,30 +79,11 @@ export function PullRequestSection({
   const call = queryInvokerFor(host.id)
   const { on } = useHostRuntime()
   const { initialSettings } = useModelSets()
-  const [creating, setCreating] = useState(false)
   const [starting, setStarting] = useState<PullRequestFeedbackKind | null>(null)
   const [watching, setWatching] = useState(false)
   // Closed until the person opens it, for each repository; its heading says when checks fail or changes are asked for.
   const [choice, toggle] = useFoldChoice(`pull-request-card:${binding.repoId}`)
-  // Opens on what this device last saw for the branch, then reads it again. While open and the window is in front it is
-  // read every 30 seconds and on coming back to the window; the host shares one read between views and announces
-  // pushes and `gh pr` commands itself (forge:changed). A merged or closed one is not polled.
-  const query = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequest', taskId, binding.repoId, status?.branch ?? null),
-    queryFn: () => call('forge.pullRequest', taskId, binding.repoId),
-    ...keptPullRequestRead(host.id, 'forge.pullRequest', taskId, binding.repoId, status?.branch ?? null),
-    enabled: !!status?.remote,
-    refetchOnWindowFocus: true,
-    refetchInterval: (current) =>
-      current.state.data?.pullRequest?.state === 'open' && document.hasFocus() ? 30_000 : false,
-  })
-  const branchInfo = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'git.commitBranchInfo', taskId, binding.repoId, status?.branch ?? null),
-    queryFn: () => call('git.commitBranchInfo', taskId, binding.repoId),
-    enabled: !!status?.remote,
-  })
-  const pr = query.data?.pullRequest ?? null
-  const creation = creationFor(usePullRequestCreations(), taskId, binding.repoId)
+  const { query, pr, canCreate, creation } = useBranchPullRequest(taskId, binding.repoId, status)
   const watchQuery = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.watchStatus', taskId, binding.repoId, pr?.url ?? ''),
     queryFn: () => call('forge.watchStatus', taskId, binding.repoId, pr!.url),
@@ -234,11 +210,9 @@ export function PullRequestSection({
       ? t('Couldn’t load checks')
       : t(forgeProblemText(checksProblem).title, forgeProblemText(checksProblem).values)
     : ''
-  // On the default branch only commits the remote lacks can be proposed; they move to a new branch.
-  // A merged pull request is finished.
-  const onBase = !!branchInfo.data && status.branch === branchInfo.data.defaultBranch
-  const canCreate = !!branchInfo.data && (!pr || pr.state === 'closed') && !onBase
-  if (!pr && !canCreate) return null
+  // Creating one is a button in the toolbar; here it only shows once it is under way.
+  const underway = canCreate && creation && creation.state !== 'done' ? creation : null
+  if (!pr && !underway) return null
   // The title opens the pull request here; only the service mark leaves the app.
   const openInApp = () =>
     pr &&
@@ -269,16 +243,6 @@ export function PullRequestSection({
         pr && 'p-2 rounded-(--radius-s) bg-fill',
       )}
     >
-      {creating && (
-        <CreatePullRequestDialog
-          taskId={taskId}
-          repoId={binding.repoId}
-          onDone={(created) => {
-            setCreating(false)
-            if (created) void refetch()
-          }}
-        />
-      )}
       {!pr || pr.state !== 'open' ? (
         <>
           {pr && (
@@ -298,20 +262,7 @@ export function PullRequestSection({
               {serviceLink}
             </span>
           )}
-          {creation && creation.state !== 'done' && <PullRequestCreationRow creation={creation} />}
-          {canCreate && creation?.state !== 'running' && creation?.state !== 'failed' && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-(--action-size) min-h-(--action-size) w-full justify-center gap-2 border border-line bg-transparent! text-control text-foreground hover:bg-hover! disabled:opacity-50"
-              disabled={busy || !!status.operation}
-              title={status.operation ? t('Finish the {0} in progress first', { '0': status.operation }) : undefined}
-              onClick={() => setCreating(true)}
-            >
-              <GitPullRequest size={13} />
-              {t('Create pull request')}
-            </Button>
-          )}
+          {underway && <PullRequestCreationRow creation={underway} />}
         </>
       ) : (
         <>
@@ -408,7 +359,7 @@ export function PullRequestSection({
                   {t('Waiting: {0}', { 0: pullRequestWaitingLine(waiting, t) })}
                 </p>
               )}
-              <div className="flex flex-wrap gap-1.5 empty:hidden [&_button]:flex-1 [&_button]:justify-center [&_button]:whitespace-nowrap">
+              <div className="flex flex-wrap gap-1.5 empty:hidden [&_button]:whitespace-nowrap">
                 {failing && (
                   <Button
                     variant="secondary"

@@ -533,7 +533,7 @@ export function HostBrowserView({
           </div>
         )}
         <form
-          className="flex items-center gap-1 border-b border-(--line) p-2"
+          className="@container/bar flex items-center gap-1 border-b border-(--line) p-2"
           onSubmit={(event) => {
             event.preventDefault()
             void open(address)
@@ -621,6 +621,7 @@ export function HostBrowserView({
               size="sm"
               variant="secondary"
               disabled={busy}
+              title={controlled ? t('Give control to agent') : t('Take control')}
               onClick={() =>
                 void act(async () => {
                   const next = await host.invoke(
@@ -638,7 +639,9 @@ export function HostBrowserView({
                 className={controlled ? 'text-primary' : undefined}
                 fill={controlled ? 'currentColor' : 'none'}
               />
-              {controlled ? t('Give control to agent') : t('Take control')}
+              <span className="@max-[520px]/bar:sr-only">
+                {controlled ? t('Give control to agent') : t('Take control')}
+              </span>
             </Button>
           )}
           {tabs.length <= 1 && newTabButton}

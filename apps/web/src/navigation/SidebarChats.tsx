@@ -40,6 +40,23 @@ const channelsKey = (host: string) => ipcQueryKeyOn(host, 'channels.list')
  * while unknown or offline, and false on a host too old to have them.
  */
 export function useInAppChatHosts(hosts: readonly string[]): (host: string) => boolean | undefined {
+  const summaryOf = useChannelSummaries(hosts)
+  return (host) => {
+    const summary = summaryOf(host)
+    return summary ? summary.inAppChat === true : undefined
+  }
+}
+
+/** The same, counting only hosts whose projects can start from an issue. */
+export function useIssueProjectHosts(hosts: readonly string[]): (host: string) => boolean | undefined {
+  const summaryOf = useChannelSummaries(hosts)
+  return (host) => {
+    const summary = summaryOf(host)
+    return summary ? summary.inAppChat === true && summary.issueProjects === true : undefined
+  }
+}
+
+function useChannelSummaries(hosts: readonly string[]) {
   const computers = useComputers()?.computers ?? []
   const queries = useQueryClient()
   const results = useQueries({
@@ -61,10 +78,7 @@ export function useInAppChatHosts(hosts: readonly string[]): (host: string) => b
     return () => offs.forEach((off) => off())
   }, [shown, queries])
   const on = new Map(hosts.map((host, index) => [host, results[index]?.data]))
-  return (host) => {
-    const summary = on.get(host)
-    return summary ? summary.inAppChat === true : undefined
-  }
+  return (host: string) => on.get(host)
 }
 
 /**

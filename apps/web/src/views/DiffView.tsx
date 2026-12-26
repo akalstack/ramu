@@ -21,7 +21,7 @@ import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/them
 import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { DiffBinaryView } from '../git/DiffBinary'
-import { ChevronDown, ChevronUp, FileText } from '@/icons'
+import { ChevronDown, ChevronUp } from '@/icons'
 import { DIFF_STEP_KEYS, useDiffSteps, type DiffStep } from '../git/diffSteps'
 import { formatKeys } from '../commands'
 import { SIDE_BY_SIDE_ROOM } from '../workspace/paneSizes'
@@ -33,13 +33,10 @@ export function DiffView({
   taskId,
   view,
   binding,
-  embedded = false,
 }: {
   taskId: string
   view: DiffViewDesc
   binding: RepositoryBinding
-  /** Inside the Changes tab, whose header has the layout and option controls. */
-  embedded?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -109,7 +106,8 @@ export function DiffView({
     })
     editor.setModel({ original, modified })
     // The strip beside the scrollbar shows where the changes are in the whole file; a click there scrolls to it.
-    editor.updateOptions({ renderOverviewRuler: true })
+    // It does what the scrollbar does, so there is no second bar beside it.
+    editor.updateOptions({ renderOverviewRuler: true, scrollbar: { vertical: 'hidden' } })
     const updated = editor.onDidUpdateDiff(() => setChangeCount(editor.getLineChanges()?.length ?? 0))
 
     editorRef.current = editor
@@ -186,19 +184,15 @@ export function DiffView({
 
   return (
     <div ref={attach} data-diff-steps className="file-view flex flex-col flex-1 min-h-0 min-w-0">
-      <div
-        className={cn(
-          "view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex flex-wrap gap-x-2.5 items-center min-h-8 p-[2px_12px] flex-none min-w-0 text-control text-muted-foreground",
-          // Its path starts under the toolbar's text.
-          embedded && 'gap-x-1 pr-2 pl-[18px]',
-        )}
-      >
-        {!embedded && <span className="strong font-semibold">{binding.repoName}</span>}
-        <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
+      <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex flex-wrap gap-x-2.5 items-center min-h-8 p-[2px_12px] flex-none min-w-0 text-control text-muted-foreground">
+        <span className="strong font-semibold">{binding.repoName}</span>
+        <span
+          className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-32"
+          title={view.path}
+        >
           {view.path}
         </span>
-        {/* In the Changes tab the list's Staged and Unstaged groups say which this is, and the path needs the room. */}
-        <span className={cn('muted text-muted-foreground small text-caption', embedded && !view.oid && 'sr-only')}>
+        <span className="muted text-muted-foreground small text-caption">
           {view.oid
             ? t(view.stash ? '{0} · Base → stash' : '{0} · Parent → commit', { '0': view.oid.slice(0, 7) })
             : view.staged === 'all'
@@ -225,16 +219,13 @@ export function DiffView({
             {direction === 'next' ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </Button>
         ))}
-        {!embedded && <DiffOptionToggles options={options} onChange={setOptions} />}
-        {!embedded && <DiffLayoutToggle split={split} narrow={!splitFits} onChange={setSplit} />}
+        <DiffOptionToggles options={options} onChange={setOptions} />
+        <DiffLayoutToggle split={split} narrow={!splitFits} onChange={setSplit} />
         <Button
-          variant={embedded ? 'ghost' : 'secondary'}
-          size={embedded ? 'icon-xs' : undefined}
-          aria-label={t('Open file')}
-          title={t('Open file')}
+          variant="secondary"
           onClick={() => ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: view.path })}
         >
-          {embedded ? <FileText size={14} /> : t('Open file')}
+          {t('Open file')}
         </Button>
       </div>
       {error && <PaneBanner tone="bad">{error}</PaneBanner>}

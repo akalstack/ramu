@@ -60,6 +60,7 @@ const staysHere = (method: string) =>
 /** Calls through a host's invoker that the screen only makes when that host is this one. */
 const OWN_HOST_ONLY = new Set([
   // "Reveal in Finder" is offered for this computer's folders only.
+  'composer/ThreadPlaceRow.tsx files.reveal',
   'sidebar/explorer/HostFolderTree.tsx files.reveal',
   'sidebar/explorer/ScratchpadTree.tsx files.reveal',
   'views/MediaFileView.tsx files.reveal',

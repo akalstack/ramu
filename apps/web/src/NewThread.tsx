@@ -1,3 +1,4 @@
+import type { IssueToLink } from '@ramu/shared/issues'
 import { pendingThreads, withRecalled, type PendingThread } from './composer/pendingThreads'
 import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from './components/project-icon'
@@ -120,6 +121,7 @@ const CARRY_MS = 20_000
  */
 let threadRequest: {
   issueId: string | null
+  known?: IssueToLink
   prompt: string
   host: string
   projectId: string | null
@@ -127,14 +129,33 @@ let threadRequest: {
 } | null = null
 const REQUEST_EVENT = 'ramu:new-thread-request'
 
-function askForThread(request: { issueId: string | null; prompt: string; host: string; projectId: string | null }) {
+function askForThread(request: {
+  issueId: string | null
+  known?: IssueToLink
+  prompt: string
+  host: string
+  projectId: string | null
+}) {
   threadRequest = { ...request, at: Date.now() }
   window.dispatchEvent(new Event(REQUEST_EVENT))
 }
 
 /** Opens on a new thread whose box holds the issue's brief; the thread is linked to the issue once it starts. */
-export function newThreadFromIssue(request: { id: string; prompt: string; host: string; projectId: string }) {
-  askForThread({ issueId: request.id, prompt: request.prompt, host: request.host, projectId: request.projectId })
+export function newThreadFromIssue(request: {
+  id: string
+  prompt: string
+  host: string
+  projectId: string
+  /** For a host that did not list the issue itself. */
+  known?: IssueToLink
+}) {
+  askForThread({
+    issueId: request.id,
+    known: request.known,
+    prompt: request.prompt,
+    host: request.host,
+    projectId: request.projectId,
+  })
 }
 
 /** Opens on a new thread with a link's prompt in the box, above anything being written there. It never sends itself. */
@@ -150,8 +171,8 @@ function takeThreadRequest(host: string, projectId: string, composing: string | 
   // An issue's brief carries context for the agent alone. Everything a link holds shows in the box, so nobody can send
   // text the person did not see.
   return asked.issueId
-    ? { ...splitHiddenContext(asked.prompt), id: asked.issueId }
-    : { typed: asked.prompt, hidden: '', id: null }
+    ? { ...splitHiddenContext(asked.prompt), id: asked.issueId, known: asked.known }
+    : { typed: asked.prompt, hidden: '', id: null, known: undefined }
 }
 
 /** A task's title is the first line of what you asked for. */
@@ -513,7 +534,7 @@ export function NewThread({
   // writes; it goes away with the issue.
   const [issueText, setIssueText] = useState('')
   // An issue from Work → Issues, by its address; the host links the thread to it once it starts.
-  const [trackedIssue, setTrackedIssue] = useState<string | null>(null)
+  const [trackedIssue, setTrackedIssue] = useState<{ id: string; known?: IssueToLink } | null>(null)
   const outgoing = withHiddenContext(prompt, issue || trackedIssue ? issueText : '')
   const [renamingWorkspace, setRenamingWorkspace] = useState<{
     host: string
@@ -562,7 +583,7 @@ export function NewThread({
     setError(failure && Date.now() - failure.at < CARRY_MS ? failure.text : null)
     setIssue(null)
     const asked = takeThreadRequest(host.id, projectId, ws.composing)
-    setTrackedIssue(asked?.id ?? null)
+    setTrackedIssue(asked?.id ? { id: asked.id, known: asked.known } : null)
     // An issue's brief replaces the box; a link's prompt goes above what is being written, so that draft is kept.
     if (asked?.id) {
       setPrompt(asked.typed)
@@ -576,7 +597,7 @@ export function NewThread({
       if (!asked) return
       if (!asked.id) return setPrompt((current) => prefillPrompt(current, asked.typed))
       setIssue(null)
-      setTrackedIssue(asked.id)
+      setTrackedIssue({ id: asked.id, known: asked.known })
       setPrompt(asked.typed)
       setIssueText(asked.hidden)
     }
@@ -968,7 +989,14 @@ export function NewThread({
       // The link lets this chat's pull request close the issue; losing it only loses that line.
       if (issue) void host.invoke('forge.linkIssue', task.id, issue).catch(() => {})
       // Its subject and pull request point at the issue it was started from; losing it only loses the link.
-      if (trackedIssue) void host.invoke('issues.attach', task.id, trackedIssue).catch(() => {})
+      if (trackedIssue) {
+        const { id, known } = trackedIssue
+        // An older host takes no details of an issue it does not list, so they go only where they are needed.
+        const link = known
+          ? host.invoke('issues.attach', task.id, id, known)
+          : host.invoke('issues.attach', task.id, id)
+        void link.catch(() => {})
+      }
       setIssue(null)
       setTrackedIssue(null)
       const consumed = consumeMessage()

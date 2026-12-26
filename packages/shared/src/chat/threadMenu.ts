@@ -91,6 +91,11 @@ export interface ConversationFacts {
   mergeTarget?: string | null
   /** The branch its work lands on. */
   branch?: string | null
+  /**
+   * The open thread names its folder, host and branch under its message box, each with a menu of its own. What those
+   * offer (its context, another host, its branch) is left out here wherever that row shows.
+   */
+  placeRow?: boolean
 }
 
 /** The icon each platform draws for an action, by name. */
@@ -267,6 +272,8 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
   const thread = facts.kind === 'thread'
   const act = !viewOnly && !archived
   const pausable = facts.kind === 'chat' && facts.paused !== undefined
+  // The row belongs to the message box, which a device that only reads and an archived thread do not have.
+  const placed = act && !!conversation?.placeRow
   return [
     when(act && facts.list, 'select'),
     [
@@ -278,17 +285,19 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
       'copy-link',
       // On the phone an archived one is brought back before anything else is done with it.
       ...when(conversation || !archived || viewOnly, 'copy' as const),
-      ...when(conversation?.branch, 'copy-branch' as const),
+      ...when(conversation?.branch && !placed, 'copy-branch' as const),
     ],
     viewOnly
       ? []
       : [
           ...when(conversation?.started, 'continue' as const),
-          ...when(conversation?.started && conversation.hosts.length, 'continue-host' as const),
+          ...when(conversation?.started && conversation.hosts.length && !placed, 'continue-host' as const),
           ...when(conversation?.mergeTarget, 'merge-back' as const),
         ],
     when(conversation, 'find', 'tool-calls', 'agents', 'aside'),
-    viewOnly ? [] : [...when(facts.instructions, 'instructions' as const), ...when(facts.context, 'context' as const)],
+    viewOnly
+      ? []
+      : [...when(facts.instructions, 'instructions' as const), ...when(facts.context && !placed, 'context' as const)],
     act
       ? [
           ...when(!thread && facts.changeModel !== false, 'change-model' as const),

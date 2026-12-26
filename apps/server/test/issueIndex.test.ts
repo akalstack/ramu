@@ -2,12 +2,20 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Project, PullRequestSummary, Repository, Task, TaskPullRequest } from '@ramu/shared/types'
+import {
+  NO_PROJECT,
+  type Project,
+  type PullRequestSummary,
+  type Repository,
+  type Task,
+  type TaskPullRequest,
+} from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { IssueIndex, trackerIssueOf, type IssuePullRequests, type IssueSources } from '../src/background/issueIndex'
 import type { ForgeTrackerIssue } from '../src/workspace/forge/trackerIssues'
 import { issueDetails } from '../src/workspace/forge'
+import type { IssueDetail } from '@ramu/shared/issues'
 import { startCursor, type ListCursor } from '@ramu/shared/listPages'
 
 vi.mock('../src/workspace/forge', async (actual) => ({
@@ -35,6 +43,19 @@ const githubIssue = (overrides: Partial<ForgeTrackerIssue>): ForgeTrackerIssue =
   assignees: [],
   updatedAt: 100,
   body: 'It crashes.',
+  ...overrides,
+})
+
+const detail = (overrides: Partial<IssueDetail> = {}): IssueDetail => ({
+  body: '## Steps',
+  author: { name: 'ada' },
+  createdAt: 1,
+  assignees: [],
+  labels: [],
+  milestone: null,
+  priority: null,
+  comments: [],
+  more: false,
   ...overrides,
 })
 
@@ -99,6 +120,8 @@ beforeEach(() => {
     githubSearch: vi.fn(async () => ({ viewer: 'ada', issues: [] })),
     githubIssue: vi.fn(async () => null),
     gitlabSearch: vi.fn(async () => ({ viewer: 'ada', issues: [] })),
+    forgeDetail: vi.fn(async () => null),
+    connectorDetail: vi.fn(async () => detail({ body: 'Builds are slow.' })),
     connectorIssues: vi.fn(async () => [
       {
         id: 'lin-1',
@@ -326,6 +349,58 @@ describe('Work → Issues', () => {
     })
     await expect(issues.attach('t2', 'https://linear.test/acme/issue/ENG-99')).rejects.toThrow(/no longer listed/)
     await expect(issues.attach('gone', 'https://linear.test/acme/issue/ENG-4')).rejects.toThrow()
+  })
+
+  it('links a project to an issue only another host lists, and tells every client about it', async () => {
+    const url = 'https://linear.test/other/issue/OPS-9'
+    tasks = [
+      { ...task('p1', 'Rotate keys', NO_PROJECT), channel: { id: 'in-app', name: 'Chat', inApp: true } } as Task,
+      task('t1', 'Crash'),
+    ]
+    const issues = index()
+    await issues.attach('p1', url, { url, key: 'OPS-9', tracker: 'linear' })
+    await issues.attach('t1', 'https://github.com/acme/api/issues/12')
+    const list = await issues.list({})
+    expect(list.linked).toEqual([
+      { url, threads: [{ taskId: 'p1', title: 'Rotate keys', project: true }] },
+      { url: 'https://github.com/acme/api/issues/12', threads: [{ taskId: 't1', title: 'Crash' }] },
+    ])
+    expect(list.issues.find((issue) => issue.key === 'acme/api#12')!.threads).toEqual([
+      { taskId: 't1', title: 'Crash' },
+    ])
+  })
+
+  it('never takes a repository of the same path on another server for an issue’s own', async () => {
+    vi.mocked(sources.service).mockResolvedValue('github')
+    sources.repository.mockResolvedValue({ viewer: 'ada', name: 'acme/api', origin: 'git.acme.test', issues: [] })
+    const list = await index().list({})
+    expect(list.issues.find((issue) => issue.key === 'acme/api#12')!.projectId).toBeNull()
+  })
+})
+
+describe('an opened issue', () => {
+  it('is read in full from its own tracker, through a checkout on the service that has it', async () => {
+    const issues = index()
+    vi.mocked(sources.forgeDetail).mockResolvedValue(detail())
+    // An issue in no repository here is read through a checkout signed in to the same service.
+    expect((await issues.detail('https://github.com/other/lib/issues/7')).body).toBe('## Steps')
+    expect(sources.forgeDetail).toHaveBeenCalledWith(root, 'github', 'other/lib', 7)
+    expect((await issues.detail('https://linear.test/acme/issue/ENG-4')).body).toBe('Builds are slow.')
+    expect(sources.connectorDetail).toHaveBeenCalledWith('linear', 'ENG-4')
+    await expect(issues.detail('https://linear.test/acme/issue/ENG-99')).rejects.toThrow(/no longer listed/)
+  })
+
+  it('says why it could not be read, and still briefs a thread with what the list has', async () => {
+    const issues = index()
+    vi.mocked(sources.forgeDetail).mockRejectedValue(new Error('GitHub is away.'))
+    await expect(issues.detail('https://github.com/other/lib/issues/7')).rejects.toThrow('GitHub is away.')
+    expect((await issues.brief('https://github.com/other/lib/issues/7')).prompt).toContain('It crashes.')
+    vi.mocked(sources.forgeDetail).mockResolvedValue(
+      detail({ comments: [{ id: '1', author: { name: 'bo' }, body: 'Same here.', at: 2, url: null }] }),
+    )
+    const { prompt } = await issues.brief('https://github.com/other/lib/issues/7')
+    expect(prompt).toContain('## Steps')
+    expect(prompt).toContain('bo: Same here.')
   })
 })
 

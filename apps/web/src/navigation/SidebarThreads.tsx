@@ -8,7 +8,8 @@ import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { LIST_FILTER_INPUT, SearchField } from '@/components/search-field'
-import { ListFilter } from '@/icons'
+import { ListFilter, X } from '@/icons'
+import { Button } from '@/components/desktop-button'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
@@ -16,6 +17,7 @@ import { openThread } from './openThread'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { TaskRow } from '../sidebar/projects/TaskRow'
 import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
+import { CLEARS_FILTERS } from '../lib/clearFilters'
 import { useHandler } from '../lib/steadyProps'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useComputers } from '../workspace/computers'
@@ -47,7 +49,7 @@ import { errorText, isOlderServiceError } from '../lib/errors'
 import { invokerFor } from '../ipc'
 import { threadBoard, threadBoardStatus, type ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { SidebarThreadsSection } from './SidebarThreadsSection'
-import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
+import { clearThreadFilters, setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
@@ -212,6 +214,22 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           // As tall and round as the rows around it.
           inputClassName={cn(LIST_FILTER_INPUT, 'h-(--row-nav)! min-h-(--row-nav)! rounded-(--radius-row)!')}
         />
+        {filtered && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="size-(--row-nav)! flex-none rounded-(--radius-row)! text-muted-foreground"
+            aria-label={t('Clear filters')}
+            title={t('Clear filters')}
+            {...CLEARS_FILTERS}
+            onClick={() => {
+              setQuery('')
+              clearThreadFilters()
+            }}
+          >
+            <X size={14} aria-hidden="true" />
+          </Button>
+        )}
         <Menu
           standard
           label={

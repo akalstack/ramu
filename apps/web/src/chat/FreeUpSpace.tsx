@@ -245,7 +245,7 @@ export function FreeUpSpace({
               </RowButton>
             ) : (
               <span
-                className="min-w-0 flex-[0_1_auto] cursor-pointer truncate text-control text-foreground select-none"
+                className="min-w-0 flex-[0_1_auto] cursor-default truncate text-control text-foreground select-none"
                 title={single.path}
                 onClick={(event) => press(row, event)}
               >
@@ -275,7 +275,7 @@ export function FreeUpSpace({
               const id = `storage-free-${item.id}`
               return (
                 <li key={item.id}>
-                  <label htmlFor={id} className="block cursor-pointer">
+                  <label htmlFor={id} className="block cursor-default">
                     {line(
                       <Checkbox
                         id={id}

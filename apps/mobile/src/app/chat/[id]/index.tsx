@@ -2931,7 +2931,7 @@ function ChatView({
                                   : parked.data
                                     ? tr('Message this thread. It reads it after the first message when it starts.')
                                     : emptyChat
-                                      ? tr('Ask Ramu anything')
+                                      ? tr('Describe the work, or ask a question')
                                       : undefined
                             }
                           />

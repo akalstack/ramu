@@ -120,7 +120,7 @@ export function EditFromHereDialog({
           )}
         </blockquote>
         {ready.length > 0 && (
-          <label className="mx-5 mb-3 flex cursor-pointer items-start gap-2.5 rounded-(--radius-m) px-3 py-2.5 text-control [border:1px_solid_var(--line)] has-[:checked]:[border-color:var(--bad)]">
+          <label className="mx-5 mb-3 flex cursor-default items-start gap-2.5 rounded-(--radius-m) px-3 py-2.5 text-control [border:1px_solid_var(--line)] has-[:checked]:[border-color:var(--bad)]">
             <Checkbox
               className="mt-0.5"
               checked={undoFiles}

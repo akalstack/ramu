@@ -469,7 +469,7 @@ export function FileDiff({
                   <td
                     className={cn(
                       'relative w-[1%] px-2.5 text-right align-top text-muted-foreground/70 tabular-nums select-none',
-                      canComment && row.new !== undefined && 'cursor-pointer hover:text-foreground',
+                      canComment && row.new !== undefined && 'cursor-default hover:text-foreground',
                       inRange(row.new) && 'text-foreground',
                     )}
                     onPointerDown={row.new === undefined ? undefined : (event) => press(row.new!, event)}
@@ -764,11 +764,11 @@ export function PullRequestFiles({
     })
   return (
     <div ref={page} tabIndex={-1} className="flex flex-col gap-3 outline-none">
-      {/* Pinned under the tabs (36px) at a fixed 48px, so the totals and Finish review stay in reach through a long diff
+      {/* Pinned under the tabs (`--review-tabs`, as tall as they stand) at a fixed 48px, so the totals and Finish review stay in reach through a long diff
           and the file headers pin flush beneath it. */}
       <div
         ref={toolbar}
-        className="sticky top-9 z-15 -mx-1 flex h-12 items-center gap-2 overflow-x-auto bg-surface px-1"
+        className="sticky top-(--review-tabs) z-15 -mx-1 flex h-12 items-center gap-2 overflow-x-auto bg-surface px-1"
       >
         <span
           className={cn(
@@ -786,10 +786,7 @@ export function PullRequestFiles({
           value={query}
           onChange={setQuery}
           label={t('Search files and changes')}
-          className={cn(
-            'w-56 min-w-36 flex-initial',
-            commits.moved && '@max-[640px]:min-w-9 @max-[640px]:shrink-[1000]',
-          )}
+          className="w-56 min-w-36 flex-initial @max-[640px]:min-w-9 @max-[640px]:shrink-[1000]"
           size="sm"
         />
         <div className="ml-auto flex flex-none items-center gap-1">
@@ -862,8 +859,11 @@ export function PullRequestFiles({
             )}
             {large && list.length > 0 && (
               // Pinned under the toolbar while the diff scrolls, so the file count and Previous/Next stay in reach; file
-              // headers pin beneath it (84px + its 52px).
-              <div ref={banner} className="sticky top-[84px] z-12 h-[52px] scroll-mt-[84px] bg-surface pb-2">
+              // headers pin beneath it (48px + its 52px).
+              <div
+                ref={banner}
+                className="sticky top-[calc(var(--review-tabs)+48px)] z-12 h-[52px] scroll-mt-[calc(var(--review-tabs)+48px)] bg-surface pb-2"
+              >
                 <LargeDiffBanner
                   oneAtATime={oneAtATime}
                   activeIndex={activeIndex}
@@ -891,14 +891,16 @@ export function PullRequestFiles({
                   id={`pull-request-file-${encodeURIComponent(file.path)}`}
                   data-review-path={file.path}
                   hidden={!shown}
-                  className={large ? 'scroll-mt-[136px]' : 'scroll-mt-[84px]'}
+                  className={
+                    large ? 'scroll-mt-[calc(var(--review-tabs)+100px)]' : 'scroll-mt-[calc(var(--review-tabs)+48px)]'
+                  }
                 >
-                  {/* Pinned under the tabs and the toolbar (36px + 48px), on the page's own colour so the diff never shows
+                  {/* Pinned under the tabs and the toolbar, on the page's own colour so the diff never shows
                 through the header's tint. */}
                   <div
                     className={cn(
                       'sticky z-10 flex items-stretch border border-line bg-card',
-                      large ? 'top-[136px]' : 'top-[84px]',
+                      large ? 'top-[calc(var(--review-tabs)+100px)]' : 'top-[calc(var(--review-tabs)+48px)]',
                       open ? 'rounded-t-(--radius-m)' : 'rounded-(--radius-m)',
                     )}
                   >
@@ -927,13 +929,13 @@ export function PullRequestFiles({
                         <span className="text-bad">−{file.deletions}</span>
                       </span>
                     </Button>
-                    <label className="flex flex-none cursor-pointer items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
+                    <label className="flex flex-none cursor-default items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
                       <Checkbox
                         checked={isViewed(file)}
                         title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
                         onCheckedChange={(checked) => tickViewed(file, checked === true)}
                       />
-                      {t('Viewed')}
+                      <span className="@max-[440px]/detail:sr-only">{t('Viewed')}</span>
                     </label>
                   </div>
                   {open && (
@@ -1044,7 +1046,11 @@ export function FinishReview({
           </Button>
         }
       />
-      <PopoverContent align="end" sideOffset={6} className="w-[min(420px,calc(100vw-16px))] gap-2.5 p-3">
+      <PopoverContent
+        align="end"
+        sideOffset={6}
+        className="max-h-(--available-height) w-[min(420px,calc(100vw-16px))] gap-2.5 overflow-y-auto p-3"
+      >
         <Textarea
           value={body}
           onChange={(event) => setBody(event.target.value)}
@@ -1055,7 +1061,7 @@ export function FinishReview({
             }
           }}
           placeholder={t('Leave a comment')}
-          className="min-h-20!"
+          className="max-h-48 min-h-20!"
           autoFocus
         />
         <div role="radiogroup" aria-label={t('Review')} className="flex flex-col gap-1">

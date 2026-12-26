@@ -361,6 +361,45 @@ describe('Binary diffs', () => {
     expect((await working('new.png', true)).binary).toEqual({ original: null, modified: { size: 44 } })
   })
 
+  it('sizes each uncommitted change, staged and unstaged apart, and tells when it changed again', async () => {
+    writeFileSync(join(repo, 'both.txt'), 'one\n')
+    sh(repo, 'add', 'both.txt')
+    writeFileSync(join(repo, 'both.txt'), 'one\ntwo\nthree\n')
+    writeFileSync(join(repo, 'new file.txt'), 'a\nb')
+    writeFileSync(join(repo, 'shot.png'), png(1))
+    const files = await git.workingFiles(repo)
+    const of = (path: string, staged = false) => files.find((file) => file.path === path && file.staged === staged)
+    expect(of('both.txt', true)).toMatchObject({ added: 1, removed: 0 })
+    expect(of('both.txt')).toMatchObject({ added: 2, removed: 0 })
+    expect(of('new file.txt')).toMatchObject({ added: 2, removed: 0 })
+    expect(of('shot.png')).toMatchObject({ binary: true })
+    expect(await git.workingFiles(repo)).toEqual(files)
+    writeFileSync(join(repo, 'both.txt'), 'one\ntwo\nthree\nfour\n')
+    const later = await git.workingFiles(repo)
+    const signature = (list: typeof files, staged: boolean) =>
+      list.find((file) => file.path === 'both.txt' && file.staged === staged)!.signature
+    expect(signature(later, true)).toBe(signature(files, true))
+    expect(signature(later, false)).not.toBe(signature(files, false))
+  })
+
+  it('reads one file of a branch comparison from where the two parted', async () => {
+    writeFileSync(join(repo, 'moved.txt'), 'one\ntwo\nthree\nfour\n')
+    sh(repo, 'add', '.')
+    sh(repo, 'commit', '-q', '-m', 'Start')
+    const start = sh(repo, 'rev-parse', '--abbrev-ref', 'HEAD').toString().trim()
+    sh(repo, 'checkout', '-q', '-b', 'topic')
+    sh(repo, 'mv', 'moved.txt', 'renamed.txt')
+    writeFileSync(join(repo, 'renamed.txt'), 'one\ntwo\nthree\nfour\nfive\n')
+    sh(repo, 'add', '.')
+    sh(repo, 'commit', '-q', '-m', 'Rename')
+    expect(await git.compareFileDiff(repo, 'renamed.txt', start)).toEqual({
+      original: 'one\ntwo\nthree\nfour\n',
+      modified: 'one\ntwo\nthree\nfour\nfive\n',
+    })
+    await expect(git.compareFileDiff(repo, 'absent.txt', start)).rejects.toThrow(/not part/)
+    await expect(git.compareFileDiff(repo, 'renamed.txt', '--output=x')).rejects.toThrow()
+  })
+
   it('reads a committed picture and a deleted one from the commit and its parent', async () => {
     writeFileSync(join(repo, 'shot.png'), png(1))
     sh(repo, 'add', 'shot.png')

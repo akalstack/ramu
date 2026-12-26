@@ -29,7 +29,6 @@ import {
   Boxes as BaseBoxes,
   Braces as BaseBraces,
   Brain as BaseBrain,
-  Briefcase as BaseBriefcase,
   Bug as BaseBug,
   Calendar as BaseCalendar,
   CalendarClock as BaseCalendarClock,
@@ -105,6 +104,7 @@ import {
   FolderClosed as BaseFolderClosed,
   FolderDown as BaseFolderDown,
   FolderGit2 as BaseFolderGit2,
+  FolderInput as BaseFolderInput,
   FolderOpen as BaseFolderOpen,
   FolderPlus as BaseFolderPlus,
   FolderSearch as BaseFolderSearch,
@@ -143,6 +143,7 @@ import {
   ListChecks as BaseListChecks,
   ListCollapse as BaseListCollapse,
   ListEnd as BaseListEnd,
+  FunnelX as BaseFilterX,
   ListFilter as BaseListFilter,
   ListOrdered as BaseListOrdered,
   ListTodo as BaseListTodo,
@@ -319,7 +320,6 @@ export const Box = themed('Box', BaseBox)
 export const Boxes = themed('Boxes', BaseBoxes)
 export const Braces = themed('Braces', BaseBraces)
 export const Brain = themed('Brain', BaseBrain)
-export const Briefcase = themed('Briefcase', BaseBriefcase)
 export const Bug = themed('Bug', BaseBug)
 export const Calendar = themed('Calendar', BaseCalendar)
 export const CalendarClock = themed('CalendarClock', BaseCalendarClock)
@@ -395,6 +395,7 @@ export const Folder = themed('Folder', BaseFolder)
 export const FolderClosed = themed('FolderClosed', BaseFolderClosed)
 export const FolderDown = themed('FolderDown', BaseFolderDown)
 export const FolderGit2 = themed('FolderGit2', BaseFolderGit2)
+export const FolderInput = themed('FolderInput', BaseFolderInput)
 export const FolderOpen = themed('FolderOpen', BaseFolderOpen)
 export const FolderPlus = themed('FolderPlus', BaseFolderPlus)
 export const FolderSearch = themed('FolderSearch', BaseFolderSearch)
@@ -433,6 +434,7 @@ export const List = themed('List', BaseList)
 export const ListChecks = themed('ListChecks', BaseListChecks)
 export const ListCollapse = themed('ListCollapse', BaseListCollapse)
 export const ListEnd = themed('ListEnd', BaseListEnd)
+export const FilterX = themed('FilterX', BaseFilterX)
 export const ListFilter = themed('ListFilter', BaseListFilter)
 export const ListOrdered = themed('ListOrdered', BaseListOrdered)
 export const ListTodo = themed('ListTodo', BaseListTodo)

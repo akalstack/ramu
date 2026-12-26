@@ -2,28 +2,29 @@ import { useCallback, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
-import { ArrowLeft } from '@/icons'
+import { ArrowLeft, FileDiff, FolderGit2, GitBranch } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
 import { useElementWidth } from '../lib/useElementWidth'
 import { InitializeRepository } from '../sidebar/scm/InitializeRepository'
+import { CreatePullRequestButton } from '../sidebar/scm/CreatePullRequestButton'
 import { PullRequestSection } from '../sidebar/scm/PullRequestSection'
 import { useAgentSettings } from '../sidebar/scm/useAgentSettings'
 import { useRepositoryData } from '../sidebar/scm/useRepositoryData'
-import { DiffView } from '../deferredViews'
 import { GitDetailsView } from '../views/GitDetailsView'
 import { BorrowedCheckout } from '../workspace/BorrowedCheckout'
 import { useWorkspace } from '../workspace/workspace'
 import { ChangeReviewTab } from './ChangeReviewTab'
-import { FULL_HEADER_PX } from './headerLayout'
+import { actionLabelFits, FULL_HEADER_PX } from './headerLayout'
 import { ChangesHeader, type ScopeChoice } from './ChangesHeader'
 import { CommitList } from './CommitList'
 import { ConflictSection } from './ConflictSection'
 import { RepositoryPicker } from './RepositoryPicker'
 import { SIDE_BY_SIDE_ROOM } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
+import { UncommittedChanges } from './UncommittedChanges'
 import { useChangesGit } from './useChangesGit'
 import { useCompareBase, useGitPatch } from './useComparison'
 import {
@@ -68,6 +69,7 @@ export function ChangesTab({
     if (picked?.kind === 'chat')
       return (
         <QuietNote
+          icon={FolderGit2}
           action={
             !column.shown && (
               <Button variant="secondary" size="sm" onClick={column.show}>
@@ -115,7 +117,7 @@ export function ChangesTab({
           ))}
         </div>
       )
-    return <p className="m-0 p-4 text-control text-muted-foreground">{t('No repository available.')}</p>
+    return <QuietNote icon={FolderGit2}>{t('No repository available.')}</QuietNote>
   }
   return (
     <WorkspaceAccessBoundary>
@@ -218,13 +220,14 @@ function RepositoryChanges({
       )
     if (current === 'branch') {
       if (!status || findingBase) return <LoadingLine className="flex-1" />
-      if (!comparedWith) return <QuietNote>{t('Pick a branch above to compare with.')}</QuietNote>
+      if (!comparedWith) return <QuietNote icon={GitBranch}>{t('Pick a branch above to compare with.')}</QuietNote>
       return (
         <GitDetailsView
           key={comparedWith}
           taskId={taskId}
           binding={binding}
           base={comparedWith}
+          visible={visible}
           embedded
           onTotals={setBranchTotals}
           reveal={choice.comparedFile}
@@ -250,6 +253,7 @@ function RepositoryChanges({
             key={commit.oid}
             taskId={taskId}
             binding={binding}
+            visible={visible}
             embedded
             reveal={choice.comparedFile}
             view={{ kind: 'git', id: 'changes-commit', repoId: binding.repoId, oid: commit.oid, title: commit.title }}
@@ -266,9 +270,12 @@ function RepositoryChanges({
         />
       )
     if (!status) return <LoadingLine className="flex-1" />
+    // Conflicted files are listed above, to be settled there.
+    if (!shownRow && status.entries.length) return null
     if (!shownRow)
       return (
         <QuietNote
+          icon={FileDiff}
           action={
             comparedWith &&
             differs && (
@@ -282,19 +289,7 @@ function RepositoryChanges({
         </QuietNote>
       )
     return (
-      <DiffView
-        embedded
-        key={shownRow.key}
-        taskId={taskId}
-        binding={binding}
-        view={{
-          kind: 'diff',
-          id: `changes:${shownRow.key}`,
-          repoId: binding.repoId,
-          path: shownRow.entry.path,
-          staged: shownRow.staged,
-        }}
-      />
+      <UncommittedChanges taskId={taskId} binding={binding} status={status} picked={choice.file} visible={visible} />
     )
   }
 
@@ -318,11 +313,21 @@ function RepositoryChanges({
         onScope={(next) => choose({ scope: next, commit: null, comparedFile: null, review: null, reviewFile: null })}
         branch={status?.branch ?? null}
         head={status?.oid ?? null}
+        onSwitchBranch={git.switchBranch}
         base={comparedWith}
         bases={bases}
         onBase={(name) => choose({ base: { name, branch: status?.branch ?? null }, comparedFile: null })}
         more={git.more}
         git={git.git}
+        action={
+          <CreatePullRequestButton
+            taskId={taskId}
+            repoId={binding.repoId}
+            status={status}
+            busy={git.busy}
+            iconOnly={!actionLabelFits(width, current === 'branch')}
+          />
+        }
         onSearch={column.filter}
         width={width}
         inlineOnly={!splitFits}
@@ -346,7 +351,6 @@ function RepositoryChanges({
             taskId={taskId}
             binding={binding}
             status={status}
-            busy={git.busy}
             settings={settings}
             reportError={reportError}
           />

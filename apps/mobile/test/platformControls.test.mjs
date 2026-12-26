@@ -18358,12 +18358,11 @@ test('the start screen of a chat draws its greeting and no shortcut buttons', ()
   const { ChatStartView } = load('components/ChatStartView.tsx', 'ios', {
     react: { ...require('react'), useState: (value) => [typeof value === 'function' ? value() : value, () => {}] },
     '../i18n': { useSay: () => (text) => text },
-    '@ramu/shared/chat/chatStart': { chatGreeting: () => 'Good morning' },
     './StartMark': { StartMark: 'StartMark' },
     './ui': { Button: 'Button', T: 'T' },
   })
   const drawn = JSON.stringify(ChatStartView())
-  assert.match(drawn, /Good morning/)
+  assert.match(drawn, /What do you want to get done\?/)
   assert.doesNotMatch(drawn, /onPress/)
 })
 

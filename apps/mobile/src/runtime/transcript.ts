@@ -42,6 +42,7 @@ import { CHOICE_REASONS, chosenByPerson, foldSettingsChanges, settingsReason } f
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
+import { folderName } from '@ramu/shared/workspace/hostFolders'
 
 /**
  * The line for a thread at a provider's usage limit. It names the cause and says the thread continues; "Paused" stays
@@ -594,6 +595,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     } else if (e.kind === 'settings' && e.handoffInfo?.cause === 'continued')
       // The thread's session started over instead of compacting again: one line, as a compaction reads.
       items.push({ kind: 'note', id, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
+    else if (e.kind === 'settings' && e.movedTo)
+      items.push({
+        kind: 'note',
+        id,
+        icon: 'folder',
+        ...noteTitle('Moved to {0}', { 0: folderName(e.movedTo) }),
+        detail: e.movedTo,
+      })
     else if (e.kind === 'settings')
       items.push({
         kind: 'note',

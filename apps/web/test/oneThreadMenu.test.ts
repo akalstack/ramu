@@ -174,14 +174,16 @@ for (const [name, task] of Object.entries(cases))
       expect(read(row(task))).toEqual(read(title(task)))
     })
 
-it('orders a thread’s menu by use, with Copy and Continue folded once they hold three', () => {
+it('orders a thread’s menu by use, without what the row under the message box offers', () => {
   expect(words(read(title({ ...cases['a fork']!, status: 'running' })))).toEqual([
     'Rename…',
     'Rename workspace…',
     'Pin',
-    ['Copy', ['Copy link', 'Copy conversation as text', 'Copy branch name']],
+    'Copy link',
+    'Copy conversation as text',
     '—',
-    ['Continue', ['Continue in new thread', 'Continue on Mini', 'Merge back into Water the beds']],
+    'Continue in new thread',
+    'Merge back into Water the beds',
     '—',
     'Find in conversation mod+f',
     'Hide tool calls',

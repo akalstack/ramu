@@ -290,7 +290,7 @@ function RuleEditor({
       {rule?.projectId === null && <RuleOnHosts rule={rule} hostId={hostKey || host.id} readOnly={readOnly} />}
       {rule && (history.data?.length ?? 0) > 1 && (
         <details className={CAPTION}>
-          <summary className="cursor-pointer select-none">{t('History')}</summary>
+          <summary className="cursor-default select-none">{t('History')}</summary>
           <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
             {history.data!.map((entry) => (
               <li key={entry.revision} className="flex items-center gap-2">

@@ -394,6 +394,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
           .map((computer) => computer.name),
         mergeTarget: mergeTarget(task, (id) => tasks.find((other) => other.id === id)?.title)?.title,
         branch: task.branch,
+        placeRow: !!task.executionState,
       },
     )
     return groups.flatMap((group, index) => [
