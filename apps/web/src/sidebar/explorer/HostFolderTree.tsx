@@ -12,6 +12,7 @@ import { notifyError } from '../../chat/Notifications'
 import { errorText } from '../../workspace/TaskPane'
 import { useHost } from '../../workspace/HostProvider'
 import { useWorkspace } from '../../workspace/workspace'
+import { useListPicked } from '../../lib/listDetail'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { ICON_BUTTON_CLASS, REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLASS } from './constants'
@@ -123,6 +124,11 @@ export function HostFolderTree({
       else next.add(dir)
       return next
     })
+  const listPicked = useListPicked()
+  const openFile = (path: string, preview: boolean) => {
+    ws.openView(taskId, { kind: 'file', repoId: HOST_FILES_REPO, path, preview })
+    listPicked()
+  }
   const copy = (path: string) =>
     void copyText(absolute(path)).catch((reason) => notifyError(errorText(reason), 'Files'))
   const context = useContextMenu('File actions', [
@@ -173,13 +179,12 @@ export function HostFolderTree({
     onDragEnd: ignore,
     onDragStart: (event) => event.preventDefault(),
     onOpenPinned: (entry) => {
-      if (entry.kind === 'file')
-        ws.openView(taskId, { kind: 'file', repoId: HOST_FILES_REPO, path: entry.path, preview: false })
+      if (entry.kind === 'file') openFile(entry.path, false)
     },
     onClick: (_event, entry) => {
       setPicked(entry.kind === 'dir' ? entry.path : null)
       if (entry.kind === 'dir') toggle(entry.path)
-      else ws.openView(taskId, { kind: 'file', repoId: HOST_FILES_REPO, path: entry.path, preview: true })
+      else openFile(entry.path, true)
     },
   }
 

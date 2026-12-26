@@ -2,7 +2,7 @@ import { SIDEBAR_WIDTH_RANGE, type ViewDescriptor } from '@ramu/shared/types'
 
 /**
  * How wide every pane is until the person drags it, and how the panes share a window that is too small for all of
- * them. The order they give way in: the file column opens over the tab, the sidebar narrows, the sidebar folds, and
+ * them. The order they give way in: the file column takes the tab's place, the sidebar narrows, the sidebar folds, and
  * the panel takes the work area. Every number is in CSS pixels, so a small window on a large screen, interface zoom
  * and full screen all follow one rule.
  */
@@ -50,11 +50,13 @@ export const PANEL_MIN = 380
 const WIDE_PANEL_MIN = 560
 /** What a file or diff keeps beside the file column. */
 const DIFF_MIN = 600
+/** What an open file keeps: its text wraps, so it reads in less than a diff. */
+const FILE_MIN = 420
 /** What the Files tab keeps beside it while no file is open, for the line that says so. */
 const NO_FILE_MIN = 340
-/** What the tab beside the file column keeps. With no room for both, the column opens over the tab. */
+/** What the tab beside the file column keeps. With no room for both, one of the two takes the panel (`useListPlace`). */
 export const besideColumn = (view: Pick<ViewDescriptor, 'kind'> | null) =>
-  view?.kind === 'explorer' ? NO_FILE_MIN : DIFF_MIN
+  view?.kind === 'explorer' ? NO_FILE_MIN : view?.kind === 'file' ? FILE_MIN : DIFF_MIN
 /** Two readable columns of a diff. */
 export const SIDE_BY_SIDE_ROOM = 880
 /** The divider between the chat and the panel. */

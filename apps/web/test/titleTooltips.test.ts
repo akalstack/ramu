@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Button } from '../src/components/desktop-button'
 import { Row } from '../src/components/list-row'
-import { isTruncated, popupRow, tipText } from '../src/lib/titleTip'
+import { isTruncated, popupRow, tipSide, tipText } from '../src/lib/titleTip'
 
 interface Box {
   scrollWidth: number
@@ -113,5 +113,25 @@ describe('one tooltip per control', () => {
       createElement(Row, { title: 'Fix login', tooltip: 'Claude · running', onClick: () => {} }),
     )
     expect(titles(html)).toEqual([' title="Claude · running"'])
+  })
+})
+
+describe('where a tip hangs', () => {
+  const free = { bottom: 'free', right: 'free', left: 'free', top: 'free' } as const
+
+  it('hangs below, also over a row of buttons', () => {
+    expect(tipSide(free, true)).toBe('bottom')
+    expect(tipSide({ ...free, bottom: 'control' }, true)).toBe('bottom')
+  })
+
+  it('goes to a side with nothing in use when a field is below', () => {
+    expect(tipSide({ ...free, bottom: 'field' }, true)).toBe('right')
+    expect(tipSide({ ...free, bottom: 'field', right: 'control' }, false)).toBe('left')
+  })
+
+  it('stays away with no such side, unless it is the only name the control has', () => {
+    const none = { bottom: 'field', right: 'control', left: 'control', top: 'control' } as const
+    expect(tipSide(none, true)).toBeNull()
+    expect(tipSide(none, false)).toBe('bottom')
   })
 })

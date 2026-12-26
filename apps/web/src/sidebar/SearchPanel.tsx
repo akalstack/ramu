@@ -16,6 +16,7 @@ import { Dialog, Dropdown } from '../Menu'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
+import { useListPicked } from '../lib/listDetail'
 import { VirtualList } from '../lib/VirtualList'
 import { useAppSettings } from '../settings/AppSettings'
 import { deviceStorage } from '../deviceStorage'
@@ -185,8 +186,9 @@ export function SearchPanel({ taskId }: { taskId: string }) {
       setReplaceBusy(false)
     }
   }
-  const openMatch = (match: SearchMatch, preview: boolean) =>
-    taskId &&
+  const listPicked = useListPicked()
+  const openMatch = (match: SearchMatch, preview: boolean) => {
+    if (!taskId) return
     ws.openView(taskId, {
       kind: 'file',
       repoId: match.repoId,
@@ -199,6 +201,8 @@ export function SearchPanel({ taskId }: { taskId: string }) {
         requestId: crypto.randomUUID(),
       },
     })
+    listPicked()
+  }
   const toggle = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current)

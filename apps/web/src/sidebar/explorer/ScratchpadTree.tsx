@@ -23,6 +23,7 @@ import { useHost } from '../../workspace/HostProvider'
 import { usePaneLive } from '../../lib/paneLive'
 import { shareRead } from '../../lib/shareValues'
 import { useWorkspace } from '../../workspace/workspace'
+import { useListPicked } from '../../lib/listDetail'
 import { isWorkspaceCtx } from '../../workspace/workspaceModel'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
@@ -94,9 +95,12 @@ export function ScratchpadSection({
   const folders = bindings.filter((binding) => binding.setupState === 'ready')
   const absolute = (file: ScratchpadFile | null) => (file ? `${listing.path}/${file.path}` : listing.path)
   const fail = (reason: unknown) => notifyError(errorText(reason), 'Files')
-  const openFile = (file: ScratchpadFile, preview: boolean) =>
+  const listPicked = useListPicked()
+  const openFile = (file: ScratchpadFile, preview: boolean) => {
     // The thread's checkout may share its file tabs with other threads, so the tab names whose scratchpad it shows.
     ws.openView(taskId, { kind: 'file', repoId: scratchpadRepoId(taskId), path: file.path, preview })
+    listPicked()
+  }
   const reveal = (file: ScratchpadFile | null) =>
     void host.invoke('files.reveal', taskId, SCRATCHPAD_REPO, file?.path ?? '').catch(fail)
   const askMove = (file: ScratchpadFile) =>

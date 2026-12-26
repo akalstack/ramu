@@ -95,6 +95,7 @@ import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
+import { useListPlace } from '../lib/listDetail'
 import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
@@ -417,21 +418,41 @@ export const TaskPane = memo(function TaskPane({
   }, [visible, threadAsked, workspaceId])
   const [columnFits, measurePanel] = useRoom(besideColumn(drawn) + listRange('files').min)
   const narrowPanel = !columnFits
-  // Over the tab the column starts closed, as the file or diff is what the tab is for; Files starts with it open.
-  const [drawer, setDrawer] = useState({ view: drawn?.id, open: drawn?.kind === 'explorer' })
-  if (drawer.view !== drawn?.id) setDrawer({ view: drawn?.id, open: drawn?.kind === 'explorer' })
-  const openDrawer = (open: boolean) => setDrawer((now) => (now.open === open ? now : { ...now, open }))
-  const drawerColumn = useAppear<HTMLDivElement>(!!column && drawer.open, narrowPanel)
-  const columnOpen = narrowPanel ? drawer.open : !treeHidden
-  const columnDrawn = !!column && (narrowPanel ? drawerColumn.shown : !treeHidden)
-  const setColumnOpen = (open: boolean) => (narrowPanel ? openDrawer(open) : setTreeHidden(!open))
+  // In a narrow panel one of the two takes all of it: a file or diff is what its tab is for, and Files starts at the list.
+  const listFirst = drawn?.kind === 'explorer'
+  const list = useListPlace(drawn?.id, listFirst)
+  const columnOpen = narrowPanel ? list.open : !treeHidden
+  const columnDrawn = !!column && columnOpen
+  const listCovers = narrowPanel && columnDrawn
+  const setColumnOpen = (open: boolean) => (narrowPanel ? list.show(open) : setTreeHidden(!open))
   const columnRoot = useRef<HTMLDivElement>(null)
+  const showList = useHandler((open: boolean) => list.show(open))
   useEffect(() => {
     if (!visible) return
-    const show = () => setDrawer((now) => ({ ...now, open: true }))
+    const show = () => showList(true)
     window.addEventListener(SHOW_FILE_COLUMN, show)
     return () => window.removeEventListener(SHOW_FILE_COLUMN, show)
-  }, [visible])
+  }, [visible, showList])
+  // Resizing past the limit keeps the keyboard where it is: a list in use stays, at the width there is now.
+  const wasNarrow = useRef(narrowPanel)
+  useLayoutEffect(() => {
+    if (wasNarrow.current === narrowPanel) return
+    wasNarrow.current = narrowPanel
+    if (!columnRoot.current?.contains(document.activeElement)) return
+    if (narrowPanel) showList(true)
+    else setTreeHidden(false)
+  }, [narrowPanel, showList, setTreeHidden])
+  // The list and the tab trade the keyboard with the place, so Escape and the arrow keys work in the one on screen.
+  const tabArea = useRef<HTMLDivElement>(null)
+  const lastCovers = useRef(listCovers)
+  useLayoutEffect(() => {
+    if (lastCovers.current === listCovers) return
+    lastCovers.current = listCovers
+    if (!visible || !narrowPanel) return
+    const active = document.activeElement
+    const [from, to] = listCovers ? [tabArea.current, columnRoot.current] : [columnRoot.current, tabArea.current]
+    if (active === document.body || from?.contains(active)) to?.focus({ preventScroll: true })
+  }, [listCovers, visible, narrowPanel])
   const beside: BesideColumn = {
     shown: columnOpen,
     show: () => setColumnOpen(true),
@@ -480,6 +501,9 @@ export const TaskPane = memo(function TaskPane({
   // Where the panel covers the conversation, Esc puts it away before it leaves the thread. Beside a chat, Esc in the
   // thread goes back to the list.
   const cover = useHandler(() => {
+    const active = document.activeElement
+    const inPanel = active === document.body || editorHost.contains(active)
+    if (narrowPanel && column && inPanel && list.escape()) return true
     if (coversChat && !projectAlone) {
       ws.toggleRightPanel(taskId)
       return true
@@ -887,7 +911,13 @@ export const TaskPane = memo(function TaskPane({
                   {(!coversChat || projectAlone) && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
                 </div>
                 <div ref={measurePanel} className="relative flex flex-1 min-h-0 min-w-0 overflow-clip">
-                  <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
+                  <div
+                    ref={tabArea}
+                    tabIndex={-1}
+                    // It keeps its size and state under a list that takes the panel, out of reach of the keyboard.
+                    inert={listCovers}
+                    className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip outline-none"
+                  >
                     <div
                       className="terminal-area flex-1 min-h-0 min-w-0 flex"
                       {...keptView(drawn?.kind === 'terminal')}
@@ -996,18 +1026,12 @@ export const TaskPane = memo(function TaskPane({
                         })}
                     </div>
                   </div>
-                  {narrowPanel && column && drawer.open && (
-                    <div className="absolute inset-0 z-20" aria-hidden onClick={() => openDrawer(false)} />
-                  )}
-                  <ColumnRail
-                    over={narrowPanel}
-                    whole={drawn?.kind === 'explorer'}
-                    beside={besideColumn(drawn)}
-                    shown={columnDrawn}
-                    appear={drawerColumn.props}
-                    onClose={narrowPanel ? () => openDrawer(false) : undefined}
-                  >
-                    <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
+                  <ColumnRail whole={narrowPanel} beside={besideColumn(drawn)} shown={columnDrawn}>
+                    <div
+                      ref={columnRoot}
+                      tabIndex={-1}
+                      className="relative isolate flex min-h-0 flex-1 flex-col outline-none"
+                    >
                       {columns.map((entry) => (
                         <div key={entry.key} className="min-h-0 flex-1 flex-col" {...keptView(entry.shown)}>
                           <VisitedView visible={visible && entry.shown && columnDrawn}>
@@ -1016,7 +1040,7 @@ export const TaskPane = memo(function TaskPane({
                               target={entry.target}
                               shown={drawn}
                               visible={visible && entry.shown}
-                              onPicked={() => openDrawer(false)}
+                              onPicked={list.pick}
                             />
                           </VisitedView>
                         </div>

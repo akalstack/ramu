@@ -14,6 +14,7 @@ import { useComputers } from '../../workspace/computers'
 import { FILE_DRAG_TYPE } from '../../composer/ComposerSuggestions'
 import { changesKey, chooseChanges } from '../../changes/changesChoice'
 import { useWorkspace } from '../../workspace/workspace'
+import { useListPicked } from '../../lib/listDetail'
 import { ActionDialog } from './ActionDialog'
 import { REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLASS } from './constants'
 import { explorerMenuEntries } from './menuEntries'
@@ -58,7 +59,8 @@ export function RepoTree({
   nested: Set<string>
 }) {
   const borrowed = viewTaskId !== taskId
-  const openFile = (path: string, preview?: boolean) =>
+  const listPicked = useListPicked()
+  const openFile = (path: string, preview?: boolean) => {
     ws.openView(viewTaskId, {
       kind: 'file',
       repoId: binding.repoId,
@@ -66,6 +68,8 @@ export function RepoTree({
       ...(borrowed ? { taskId } : {}),
       ...(preview !== undefined ? { preview } : {}),
     })
+    listPicked()
+  }
   useLanguage()
   const marks = useGitMarks(taskId, binding)
   const ws = useWorkspace()

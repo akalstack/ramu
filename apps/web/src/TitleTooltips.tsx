@@ -2,18 +2,21 @@ import { useEffect, useId, useState } from 'react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { AnchoredTooltip } from '@/components/anchored-tooltip'
 import { HOVER_OPEN_DELAY_MS, HOVER_WARM_MS } from '@/lib/hoverIntent'
-import { popupRow, tipText } from '@/lib/titleTip'
+import { popupRow, tipCovers, tipSide, tipText, type TipSide } from '@/lib/titleTip'
 import { cn } from 'cn'
 
 interface Tip {
   text: string
   anchor: HTMLElement
-  side: 'bottom' | 'right'
+  side: TipSide
   /** A picker or menu row, whose tip is a card beside the list. */
   row: boolean
   /** Shown straight after another tip: no delay and no entrance, so moving along a toolbar reads at once. */
   instant: boolean
 }
+
+/** How far a tip stands off its control. */
+const OFFSET = 6
 
 /** A titled element while the pointer is on it keeps its text here, so the system never draws its own tooltip too. */
 const HELD = 'data-tip-title'
@@ -90,12 +93,16 @@ export function TitleTooltips() {
       if (element.closest('[data-slot="tooltip-trigger"]')) return
       current = element
       description = element.getAttribute('aria-describedby')
-      const side = row || element.closest('.rail') ? 'right' : 'bottom'
       timer = window.setTimeout(() => {
         if (!element.isConnected || current !== element) return
         // Measured when it would show, so a title that has since been cut off (or no longer is) decides correctly.
         const text = tipText(element, titleOf(source) ?? (row ? element.innerText : null))
         if (!text) return
+        const side =
+          row || element.closest('.rail')
+            ? 'right'
+            : tipSide(tipCovers(element, text, OFFSET), !!element.innerText?.trim())
+        if (!side) return
         element.setAttribute('aria-describedby', [description, id].filter(Boolean).join(' '))
         shown = true
         setTip({ text, anchor: element, side, row, instant })
@@ -181,7 +188,7 @@ export function TitleTooltips() {
           id={id}
           anchor={tip.anchor}
           side={tip.side}
-          sideOffset={tip.row ? 10 : 6}
+          sideOffset={tip.row ? 10 : OFFSET}
           data-row-tip={tip.row || undefined}
           className={cn(
             'ramu-tooltip [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [&_>_svg]:hidden relative z-1300 max-w-[320px] p-[5px_9px] [border:0] rounded-(--radius-s) [background:color-mix(in_srgb,_var(--raised)_80%,_transparent)] [-webkit-backdrop-filter:blur(24px)_saturate(1.6)] [backdrop-filter:blur(24px)_saturate(1.6)] [box-shadow:var(--shadow-tip),_var(--float-highlight)] text-foreground text-caption leading-[16px] whitespace-pre-line pointer-events-none',
