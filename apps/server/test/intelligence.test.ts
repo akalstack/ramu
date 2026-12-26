@@ -22,6 +22,7 @@ it('lists managed skills for a new-thread project context before a task exists',
         return 'alpha'
       },
       agentScope: () => ({ cwd: '/nonexistent-ramu-fixture', additionalDirs: [], covers: [] }),
+      readScope: () => ({ cwd: '/nonexistent-ramu-fixture', additionalDirs: [], covers: [] }),
     },
     learning: {
       catalog: (projectId: string) => [

@@ -604,6 +604,7 @@ function load(file, os, given = {}, globals = {}) {
       // Thread and pull request chips, and the pull request stages `#` names, are plain rules, used as they are.
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
       if (id === '@ramu/shared/workspace/followTargets') return sharedModule('workspace/followTargets')
+      if (id === '@ramu/shared/workspace/terminalPlaces') return sharedModule('workspace/terminalPlaces')
       if (id === '@ramu/shared/routineWaits') return sharedModule('routineWaits')
       // What kind of file a name or type is a plain rule, used as it is; the media viewers are drawn on their own.
       if (id === '@ramu/shared/mediaFile') return sharedModule('mediaFile')
@@ -2827,6 +2828,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [{ id: 'remote:p', computerId: 'remote', name: 'Project' }],
+      chats: [],
       computers: [{ id: 'remote', name: 'Server' }],
       isOnline: () => true,
       mayUse: () => true,
@@ -3370,6 +3372,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [],
+      chats: [],
       computers: [
         { id: 'a', name: 'Laptop' },
         { id: 'b', name: 'Server' },
@@ -3536,6 +3539,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [],
+      chats: [],
       computers: [{ id: 'a', name: 'Laptop' }],
       isOnline: () => true,
       mayUse: () => true,
@@ -6027,6 +6031,7 @@ for (const os of ['ios', 'android']) {
       drafts: {},
       rememberExplorer() {},
       projects: [],
+      chats: [],
       computers: [
         { id: 'a', name: 'Laptop' },
         { id: 'b', name: 'Server' },

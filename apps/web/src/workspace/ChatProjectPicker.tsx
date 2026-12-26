@@ -19,7 +19,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
       if (target.kind === 'chat') {
         return {
           value: target.value,
-          label: t('This project'),
+          label: t('Project folder'),
           icon: <MessageSquare size={14} className="text-muted-foreground" />,
         }
       }

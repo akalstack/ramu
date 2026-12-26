@@ -404,6 +404,8 @@ export function threadOps({
   }
   /** A turn still running may yet write into the folder it works in, so its folder waits for the next sweep. */
   const dropEmptyFolder = (taskId: string) => {
+    // A shell still open there would be left standing in a folder that is gone.
+    if (terminals?.list(taskId).some((terminal) => !terminal.exited)) return
     if (agents.list(taskId).some((session) => WRITING_STATES.includes(session.state))) return
     try {
       workspace.removeEmptyThreadFolder(taskId)

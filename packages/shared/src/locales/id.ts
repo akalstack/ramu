@@ -12831,4 +12831,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Thread folder': 'Folder thread',
   'Choose where the terminal opens': 'Pilih tempat terminal dibuka',
   'Where to open the terminal': 'Tempat membuka terminal',
+  'No files yet. This folder is made when a file or terminal needs it.':
+    'Belum ada file. Folder ini dibuat saat ada file atau terminal yang membutuhkannya.',
 }

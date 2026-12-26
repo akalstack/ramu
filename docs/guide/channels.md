@@ -58,7 +58,6 @@ Write once how a project should work, up to 16,000 characters: **Instructions…
 - They are exact and always sent, unlike [memory](memory-and-learning.md) notes, which an agent looks up when they matter.
 - [Continuing the project on another host](working-with-agents.md) takes them along. A host running an older Ramu does not offer them; a thread it runs for a project gets the text in its first message.
 
-
 ## Pausing a project
 
 **Pause project**, in the project's menu and above its [threads](#a-projects-threads), stops the turn of the project and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the project, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The project and its threads read **Paused**, also after a restart.
@@ -99,7 +98,6 @@ WhatsApp has no buttons for linked devices, so choices arrive as numbered lines;
 ## Who may talk
 
 An app's settings start with **Who can write to it**: you, the people you allowed, the groups, and who wrote without being allowed, each with what they get.
-
 
 | Sender      | What happens                                                                                                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

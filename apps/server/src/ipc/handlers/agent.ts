@@ -401,7 +401,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().min(1).max(500), z.string().url().max(8192)]),
       run: (s: string, name: string, callbackUrl: string) => agents.finishMcpSignIn(s, name, callbackUrl),
     },
-    'agent.scope': { args: z.tuple([id]), run: (taskId: string) => workspace.agentScope(taskId) },
+    'agent.scope': { args: z.tuple([id]), run: (taskId: string) => workspace.readScope(taskId) },
     'agent.catalog': { args: z.tuple([z.boolean().optional()]), run: (refresh?: boolean) => agents.catalog(refresh) },
     'agent.configure': {
       args: z.tuple([id, agentSettings, z.enum(['now', 'next']).optional()]),

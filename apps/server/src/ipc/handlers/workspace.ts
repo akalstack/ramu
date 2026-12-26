@@ -886,7 +886,8 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'tasks.bindings': {
       args: z.tuple([id]),
       run: async (taskId: string) => {
-        const bindings = workspace.fileBindings(taskId)
+        // Opening a finished thread must not bring back the empty folder it gave up.
+        const bindings = workspace.explorerBindings(taskId)
         for (const b of bindings) if (b.setupState === 'ready') watchers.ensure(b.cwd, taskId)
         // A current-checkout thread has no branch of its own; the one checked out is where its work lands.
         return Promise.all(

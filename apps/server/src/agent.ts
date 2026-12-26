@@ -269,6 +269,7 @@ export class AgentService {
       analyze: (...a) => this.analyze(...a),
       recordOwnWork: (...a) => this.recordOwnWork(...a),
       applyWaiting: (...a) => parts.router.applyWaiting(...a),
+      alreadyAllowed: (...a) => parts.requests.alreadyAllowed(...a),
       applySavedPermission: (...a) => parts.requests.applySavedPermission(...a),
       get attempted() {
         return parts.router.attempted
