@@ -144,6 +144,7 @@ import {
   ListChecks as BaseListChecks,
   ListCollapse as BaseListCollapse,
   ListEnd as BaseListEnd,
+  FunnelX as BaseFilterX,
   ListFilter as BaseListFilter,
   ListOrdered as BaseListOrdered,
   ListTodo as BaseListTodo,
@@ -435,6 +436,7 @@ export const List = themed('List', BaseList)
 export const ListChecks = themed('ListChecks', BaseListChecks)
 export const ListCollapse = themed('ListCollapse', BaseListCollapse)
 export const ListEnd = themed('ListEnd', BaseListEnd)
+export const FilterX = themed('FilterX', BaseFilterX)
 export const ListFilter = themed('ListFilter', BaseListFilter)
 export const ListOrdered = themed('ListOrdered', BaseListOrdered)
 export const ListTodo = themed('ListTodo', BaseListTodo)

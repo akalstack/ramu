@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react'
 import { focusKeepsKey } from './shortcutFocus'
 import { notifyError } from './chat/Notifications'
 import { errorText } from './workspace/TaskPane'
+import { clearFiltersOnScreen } from './lib/clearFilters'
 import { isCancelled } from './lib/errors'
 import type { RamuBridge } from '@ramu/shared/api'
 import { newActionOf, SECTIONS, sectionOf, showsThread, type Section } from '@ramu/shared/sections'
@@ -612,6 +613,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       keys: 'mod+alt+b',
       run: () => taskId && ws.toggleRightPanel(taskId),
       when: isOnScreen,
+    },
+    {
+      id: 'view.clear-filters',
+      title: t('Clear filters'),
+      category: t('View'),
+      keys: 'mod+alt+f',
+      run: () => clearFiltersOnScreen(),
     },
     // ⌘1…⌘6 follow the sidebar's work places from the top, ⌘7 opens Customize at its foot and ⌘8 Usage.
     ...SECTIONS.flatMap((section, index) => {

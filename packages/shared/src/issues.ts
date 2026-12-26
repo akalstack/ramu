@@ -56,6 +56,37 @@ export interface TrackedIssue {
   pullRequests: IssuePullRequestLink[]
 }
 
+export interface IssuePerson {
+  name: string
+  avatarUrl?: string
+}
+
+export interface IssueComment {
+  id: string
+  author: IssuePerson | null
+  /** Markdown, whatever the tracker keeps it as. */
+  body: string
+  at: number
+  /** Its address on the tracker, when it has one. */
+  url: string | null
+}
+
+/** One issue as its tracker shows it, read when it is opened. Its texts are Markdown. */
+export interface IssueDetail {
+  body: string
+  author: IssuePerson | null
+  createdAt: number
+  assignees: IssuePerson[]
+  /** `color` is six hex digits, when the tracker gives one. */
+  labels: { name: string; color?: string }[]
+  milestone: string | null
+  priority: string | null
+  /** The latest comments, oldest first. */
+  comments: IssueComment[]
+  /** The tracker has more than this holds: earlier comments, or the rest of a very long text. */
+  more: boolean
+}
+
 export interface IssueList {
   /** Whether any tracker is connected here; Work shows its Issues tab only then. */
   available: boolean
@@ -101,6 +132,38 @@ export const issueListLimit = (page: number, pages: number) => Math.min(ISSUE_PA
 /** Issues a host keeps per tracker read, so one busy tracker cannot crowd out the rest or the answer. */
 export const ISSUES_PER_TRACKER = 200
 export const ISSUE_EXCERPT_CHARS = 1_000
+
+/** Comments read with an opened issue, and how much of a very long text is. */
+export const ISSUE_COMMENTS = 50
+const ISSUE_BODY_CHARS = 60_000
+const ISSUE_COMMENT_CHARS = 20_000
+/** An issue's text and comments in the first message of its thread. */
+const ISSUE_BRIEF_CHARS = 20_000
+
+/** An issue as read, with its texts cut to what a page can hold and its comments oldest first. */
+export function boundedIssueDetail(detail: IssueDetail): IssueDetail {
+  const comments = [...detail.comments].sort((a, b) => a.at - b.at)
+  const latest = comments.slice(-ISSUE_COMMENTS)
+  const cut = (text: string, limit: number) => (text.length > limit ? `${text.slice(0, limit).trimEnd()}…` : text)
+  return {
+    ...detail,
+    body: cut(detail.body, ISSUE_BODY_CHARS),
+    comments: latest.map((comment) => ({ ...comment, body: cut(comment.body, ISSUE_COMMENT_CHARS) })),
+    more:
+      detail.more ||
+      comments.length > latest.length ||
+      detail.body.length > ISSUE_BODY_CHARS ||
+      latest.some((comment) => comment.body.length > ISSUE_COMMENT_CHARS),
+  }
+}
+
+/** A tracker's status, unless it only repeats whether the issue is open or closed. */
+export const issueStatusWord = (issue: Pick<TrackedIssue, 'state' | 'status'>): string =>
+  issue.status.trim().toLowerCase() === issue.state ? '' : issue.status
+
+/** The issue's repository on this host, unless its key already names it (`akalstack/ramu#28` in ramu). */
+export const issueProjectWord = (key: string, projectName: string | null): string =>
+  projectName && key.split('#')[0]!.split('/').at(-1)!.toLowerCase() !== projectName.toLowerCase() ? projectName : ''
 
 /** A search shorter than this filters what is loaded without asking the trackers, unless it is an issue number. */
 const ISSUE_SEARCH_MIN = 2
@@ -177,8 +240,19 @@ export const issueSubject = (issue: Pick<TrackedIssue, 'url'>) => issue.url
  * The first message of a thread started from an issue: a line the person can edit, and the issue's text as context the
  * agent reads as data.
  */
-export function issueBrief(issue: Pick<TrackedIssue, 'key' | 'title' | 'url' | 'status' | 'excerpt'>): string {
-  const body = issue.excerpt.trim()
+export function issueBrief(
+  issue: Pick<TrackedIssue, 'key' | 'title' | 'url' | 'status' | 'excerpt'>,
+  /** The issue in full, when it could be read; its start stands in otherwise. */
+  full: IssueDetail | null = null,
+): string {
+  const text = [
+    full?.body.trim() || issue.excerpt.trim(),
+    ...(full?.comments.length ? ['Comments:'] : []),
+    ...(full?.comments ?? []).map((comment) => `${comment.author?.name ?? 'Someone'}: ${comment.body.trim()}`),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  const body = text.length > ISSUE_BRIEF_CHARS ? `${text.slice(0, ISSUE_BRIEF_CHARS).trimEnd()}…` : text
   return withHiddenContext(
     `Work on ${issue.key}: ${issue.title}`,
     [
@@ -257,13 +331,16 @@ export function issueProgress(issue: Pick<TrackedIssue, 'state' | 'status'>): 't
 
 /**
  * Issues from every tracker in one list, grouped by what they mean for the person as pull requests are: the ones
- * assigned to them first, then the rest (mentioning them or in their projects). Empty groups are left out.
+ * assigned to them first, then the rest of their repositories, then what involves them elsewhere. Empty groups are
+ * left out.
  */
-export function issuesByOwner<T extends { issue: Pick<TrackedIssue, 'assignedToMe'> }>(
+export function issuesByOwner<T extends { issue: Pick<TrackedIssue, 'assignedToMe'>; projectId: string | null }>(
   rows: readonly T[],
-): { group: 'yours' | 'others'; rows: T[] }[] {
+): { group: 'yours' | 'repositories' | 'elsewhere'; rows: T[] }[] {
+  const others = rows.filter((row) => !row.issue.assignedToMe)
   return [
     { group: 'yours' as const, rows: rows.filter((row) => row.issue.assignedToMe) },
-    { group: 'others' as const, rows: rows.filter((row) => !row.issue.assignedToMe) },
+    { group: 'repositories' as const, rows: others.filter((row) => row.projectId) },
+    { group: 'elsewhere' as const, rows: others.filter((row) => !row.projectId) },
   ].filter((entry) => entry.rows.length > 0)
 }

@@ -1,4 +1,5 @@
 import {
+  ClearFilters,
   DETAIL_COLUMN_CLASS,
   DetailHeader,
   ListToolbar,
@@ -17,9 +18,11 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empt
 import { ListDetail } from '@/components/list-detail'
 import { Pill } from '@/components/tone'
 import { useEffect, useRef, useState } from 'react'
-import { useQueries, type QueryKey } from '@tanstack/react-query'
+import { useQueries, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import {
   issueProgress,
+  issueProjectWord,
+  issueStatusWord,
   issuesByOwner,
   ISSUE_PAGE_MAX,
   issueListLimit,
@@ -67,6 +70,7 @@ import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead, keptReadAt } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
 import { IssueRowStart, IssueStart } from './IssueStart'
+import { IssueFacts, IssueText, useIssueDetail } from './IssueText'
 import { addConnector } from '../connectors/openToolSettings'
 import { errorText } from '../lib/errors'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
@@ -180,6 +184,7 @@ export function IssuesPage() {
   const [project, setProject] = useState(ALL)
   const [identity, setIdentity] = useState(ALL)
   const [refreshing, setRefreshing] = useState(false)
+  const queries = useQueryClient()
   const [selected, setSelected] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   // Load more reads further for every host at once; another state starts again from its first page.
@@ -239,6 +244,7 @@ export function IssuesPage() {
       await Promise.all([
         ...lists.filter(({ host }) => host.status === 'connected').map((entry) => entry.refresh()),
         remote.refresh(),
+        queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === 'issues.read' }),
       ])
     } finally {
       setRefreshing(false)
@@ -276,7 +282,8 @@ export function IssuesPage() {
   }, [])
 
   const row = (entry: IssueRow) => {
-    const progress = issueProgress(entry.issue)
+    const status = issueStatusWord(entry.issue)
+    const project = issueProjectWord(entry.issue.key, entry.projectName)
     return (
       <Row
         key={entry.issue.url}
@@ -289,29 +296,35 @@ export function IssuesPage() {
         }
         lines={2}
         title={entry.issue.title}
-        // The second line reads left to right, the key, where it stands and its project, with only the host mark at
-        // the end under the time, so nothing floats in columns between them.
+        // The second line reads left to right: the key, then the tracker's own status and the repository where they say
+        // more than the mark and the key do. With several hosts, the host's mark is at the end under the time.
         reason={
           <span className="flex min-w-0 items-center gap-1.5">
             <TrackerMark tracker={entry.issue.tracker} />
-            <span className="flex-none text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
+            <span className="min-w-0 truncate text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
               {entry.issue.key}
             </span>
-            <span aria-hidden="true">·</span>
-            <ProgressRing progress={progress} />
-            <span className="flex-none">{entry.issue.status}</span>
-            {entry.projectName && (
+            {status && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="min-w-0 truncate">{entry.projectName}</span>
+                <ProgressRing progress={issueProgress(entry.issue)} />
+                <span className="flex-none">{status}</span>
+              </>
+            )}
+            {project && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="min-w-0 truncate">{project}</span>
               </>
             )}
           </span>
         }
         aside={
-          <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
-            <DeviceIcon name={hostName(entry.host)} size={13} />
-          </span>
+          computers.length > 1 ? (
+            <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
+              <DeviceIcon name={hostName(entry.host)} size={13} />
+            </span>
+          ) : undefined
         }
         meta={entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
         action={<IssueRowStart row={entry} source={sourceOf(entry.host)} online={isOnline(entry.host)} />}
@@ -424,6 +437,15 @@ export function IssuesPage() {
                     />
                   </ToolbarFilter>
                 )}
+                <ClearFilters
+                  count={[searching, tracker !== ALL, project !== ALL, shownIdentity !== ALL].filter(Boolean).length}
+                  onClear={() => {
+                    setSearch('')
+                    setTracker(ALL)
+                    setProject(ALL)
+                    setIdentity(ALL)
+                  }}
+                />
               </ListToolbar>
             )}
             <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 scroll-fade-y">
@@ -576,7 +598,8 @@ function ConnectTrackers() {
 
 const ISSUE_GROUP_LABEL = {
   yours: () => t('Assigned to you'),
-  others: () => t('Mentioning you or in your repositories'),
+  repositories: () => t('In your repositories'),
+  elsewhere: () => t('Elsewhere, involving you'),
 }
 
 function TrackerMark({ tracker }: { tracker: TrackedIssue['tracker'] }) {
@@ -609,13 +632,15 @@ function IssueView({
   const { select } = useHostSelection()
   const pulls = useOpenPullRequestRows()
   const { issue, host } = row
+  const read = useIssueDetail(row, online)
+  const detail = read.data
   const glyphOf = (taskId: string) => {
     const task = source?.tasks.find((entry) => entry.id === taskId)
     const status = task ? threadStatus(task, false) : null
     return status ? statusKind(status) : task?.doneAt ? 'done' : 'idle'
   }
   return (
-    <article className={cn(DETAIL_COLUMN_CLASS, 'max-w-[760px] gap-4')} aria-label={issue.title}>
+    <article className={cn(DETAIL_COLUMN_CLASS, 'mx-auto max-w-[860px] gap-4')} aria-label={issue.title}>
       <DetailHeader
         lead={
           <>
@@ -644,6 +669,11 @@ function IssueView({
           ) : null,
           issue.assignedToMe ? <YoursTag key="yours" /> : null,
           row.projectName ? <span key="project">{row.projectName}</span> : null,
+          detail?.author && detail.createdAt > 0 ? (
+            <span key="opened" className="tabular-nums" title={new Date(detail.createdAt).toLocaleString()}>
+              {t('Opened by {0} {1}', { '0': detail.author.name, '1': timeAgo(detail.createdAt) })}
+            </span>
+          ) : null,
           issue.updatedAt > 0 ? (
             <span key="updated" className="tabular-nums" title={new Date(issue.updatedAt).toLocaleString()}>
               {t('Updated {0}', { '0': timeAgo(issue.updatedAt) })}
@@ -663,11 +693,7 @@ function IssueView({
           )}
       </DetailHeader>
       <IssueStart row={row} source={source} online={online} hostName={hostName} />
-      {issue.excerpt ? (
-        <p className="m-0 text-body leading-relaxed whitespace-pre-wrap text-muted-foreground">{issue.excerpt}</p>
-      ) : (
-        <p className="m-0 text-caption text-muted-foreground">{t('No description.')}</p>
-      )}
+      <IssueFacts detail={detail} />
       {(issue.threads.length > 0 || issue.pullRequests.length > 0) && (
         <section className="flex flex-col" aria-label={t('Work on this issue')}>
           <h2 className="m-0 flex h-[26px] items-center text-caption font-semibold text-(--text-3)">
@@ -704,6 +730,16 @@ function IssueView({
           })}
         </section>
       )}
+      <IssueText
+        row={row}
+        detail={detail}
+        loading={read.isLoading}
+        error={read.error}
+        online={online}
+        trackerName={trackerName}
+        hostName={hostName}
+        onRetry={() => void read.refetch()}
+      />
     </article>
   )
 }

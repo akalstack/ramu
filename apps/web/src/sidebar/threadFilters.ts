@@ -64,6 +64,9 @@ export function setThreadFilters(change: Partial<ThreadFilters>): void {
   for (const listener of listeners) listener()
 }
 
+/** Lists every thread again, on every host. */
+export const clearThreadFilters = () => setThreadFilters(DEFAULTS)
+
 // Another window choosing a host narrows this one's list too.
 deviceStorage.subscribe((key) => {
   if (key !== HOST_KEY || writing) return

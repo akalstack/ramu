@@ -2574,6 +2574,8 @@ export interface RamuMethods extends ArtifactMethods {
     state: import('./issues').IssueState | 'all',
     force?: boolean,
   ): import('./issues').IssueList
+  /** One listed issue in full: its description and comments as Markdown, and who and what it is marked with. */
+  'issues.read'(id: string): import('./issues').IssueDetail
   /** The first message of a thread started from an issue, and the project it opens in when one matches. */
   'issues.brief'(id: string): { prompt: string; projectId: string | null }
   /** Links a thread to the issue it was started from: its subject, and its pull request's reference to the issue. */

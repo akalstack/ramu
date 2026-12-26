@@ -10495,7 +10495,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   // Phone polish (simpler lists, goal chip, composer).
   // Issues grouped like pull requests.
   'Assigned to you': 'Ditugaskan ke kamu',
-  'Mentioning you or in your repositories': 'Menyebut kamu atau di repositorimu',
   // Host switcher: what waits on other hosts.
   '{0} on {1} hosts': '{0} di {1} host',
   'Restart service…': 'Mulai ulang layanan…',
@@ -12853,4 +12852,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This thread changes folder when the agent finishes': 'Thread ini berganti folder setelah agen selesai',
   'The conversation goes on there. The folder it leaves, with its files, stays as it is.':
     'Percakapan berlanjut di sana. Folder yang ditinggalkan, beserta filenya, tetap seperti semula.',
+  'In your repositories': 'Di repositori Anda',
+  'Elsewhere, involving you': 'Di tempat lain, melibatkan Anda',
+  'Opened by {0} {1}': 'Dibuka oleh {0} {1}',
+  'Read the rest on {0}': 'Baca selengkapnya di {0}',
+  'Could not read the whole issue.': 'Tidak dapat membaca seluruh issue.',
+  'Update Ramu on {0} to read the whole issue here.': 'Perbarui Ramu di {0} untuk membaca seluruh issue di sini.',
+  '{0} is offline, so this is only the start of the issue.': '{0} sedang offline, jadi ini hanya awal issue-nya.',
+  'Priority': 'Prioritas',
+  'The rest of this issue is on its own page in the browser.': 'Selengkapnya ada di halaman issue ini di browser.',
 }

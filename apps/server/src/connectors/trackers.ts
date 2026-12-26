@@ -3,7 +3,8 @@
 // model.
 import { createHash } from 'node:crypto'
 import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
-import type { IssueState } from '@ramu/shared/issues'
+import { ISSUE_COMMENTS, type IssueDetail, type IssuePerson, type IssueState } from '@ramu/shared/issues'
+import { adfMarkdown } from './adfMarkdown'
 import { readBounded } from './bounded'
 import type { ConnectorDefinition } from './definition'
 
@@ -48,6 +49,8 @@ interface Tracker extends ConnectorDefinition {
   /** Who the key belongs to; a key the service refuses throws a sentence the person can act on. */
   check(key: TrackerKey, fetcher: typeof fetch): Promise<string>
   issues(key: TrackerKey, fetcher: typeof fetch, read: TrackerRead): Promise<TrackerIssue[]>
+  /** One issue in full, by its key. */
+  issue(key: TrackerKey, fetcher: typeof fetch, issueKey: string): Promise<IssueDetail>
   /** Puts a pull request's link on an issue, once: linking the same address again changes nothing. */
   linkPullRequest(
     key: TrackerKey,
@@ -132,6 +135,20 @@ const LINEAR_ISSUES = `query RamuIssues($first: Int!, $filter: IssueFilter) {
   }
 }`
 
+const LINEAR_ISSUE = `query RamuIssue($id: String!, $comments: Int!) {
+  issue(id: $id) {
+    description createdAt priority priorityLabel
+    creator { displayName avatarUrl }
+    assignee { displayName avatarUrl }
+    labels { nodes { name color } }
+    projectMilestone { name }
+    comments(first: $comments, orderBy: createdAt) {
+      nodes { id body createdAt url user { displayName avatarUrl } }
+      pageInfo { hasNextPage }
+    }
+  }
+}`
+
 const LINEAR_LINK = `mutation RamuLink($issue: String!, $url: String!, $title: String) {
   attachmentLinkURL(issueId: $issue, url: $url, title: $title) { success }
 }`
@@ -212,6 +229,43 @@ export function parseLinearIssues(data: Record<string, unknown>): TrackerIssue[]
   })
 }
 
+const linearPerson = (value: unknown): IssuePerson | null => {
+  const name = string(record(value).displayName)
+  const avatarUrl = string(record(value).avatarUrl)
+  return name ? { name, ...(avatarUrl ? { avatarUrl } : {}) } : null
+}
+const nodesOf = (value: unknown) => {
+  const { nodes } = record(value)
+  return Array.isArray(nodes) ? nodes.map(record) : []
+}
+
+/** Linear's answer for one issue, whose texts are Markdown already. */
+export function parseLinearDetail(data: Record<string, unknown>): IssueDetail {
+  const issue = record(data.issue)
+  const assignee = linearPerson(issue.assignee)
+  return {
+    body: string(issue.description),
+    author: linearPerson(issue.creator),
+    createdAt: time(issue.createdAt),
+    assignees: assignee ? [assignee] : [],
+    labels: nodesOf(issue.labels).map((label) => ({
+      name: string(label.name),
+      ...(string(label.color) ? { color: string(label.color).replace(/^#/, '') } : {}),
+    })),
+    milestone: string(record(issue.projectMilestone).name) || null,
+    // Linear calls an issue without one "No priority".
+    priority: issue.priority ? string(issue.priorityLabel) || null : null,
+    comments: nodesOf(issue.comments).map((comment) => ({
+      id: string(comment.id),
+      author: linearPerson(comment.user),
+      body: string(comment.body),
+      at: time(comment.createdAt),
+      url: string(comment.url) || null,
+    })),
+    more: record(record(issue.comments).pageInfo).hasNextPage === true,
+  }
+}
+
 const linear: Tracker = {
   label: 'Linear',
   description: 'Your Linear issues in Issues, pull requests linked on them, and Linear’s tools for threads.',
@@ -255,6 +309,9 @@ const linear: Tracker = {
         : null,
     ])
     return [...parseLinearIssues(open), ...(closed ? parseLinearIssues(closed) : [])]
+  },
+  async issue(key, fetcher, issueKey) {
+    return parseLinearDetail(await linearQuery(key, fetcher, LINEAR_ISSUE, { id: issueKey, comments: ISSUE_COMMENTS }))
   },
   async linkPullRequest(key, fetcher, issueKey, pr) {
     const data = await linearQuery(key, fetcher, LINEAR_LINK, {
@@ -407,6 +464,43 @@ async function jiraSearchIssues(
   return [...keyed, ...found.filter((issue) => !keyed.some((entry) => entry.key === issue.key))]
 }
 
+const jiraPerson = (value: unknown): IssuePerson | null => {
+  const name = string(record(value).displayName)
+  return name ? { name } : null
+}
+
+/** Jira's answers for one issue and its latest comments. */
+export function parseJiraDetail(answer: unknown, commentAnswer: unknown, address: string): IssueDetail {
+  const fields = record(record(answer).fields)
+  const assignee = jiraPerson(fields.assignee)
+  const found = record(commentAnswer)
+  const comments = Array.isArray(found.comments) ? found.comments.map(record) : []
+  const versions = Array.isArray(fields.fixVersions)
+    ? fields.fixVersions.map((entry) => string(record(entry).name))
+    : []
+  return {
+    body: adfMarkdown(fields.description),
+    author: jiraPerson(fields.reporter),
+    createdAt: time(fields.created),
+    assignees: assignee ? [assignee] : [],
+    labels: (Array.isArray(fields.labels) ? fields.labels : [])
+      .filter((name) => string(name))
+      .map((name) => ({ name })),
+    milestone: versions.filter(Boolean).join(', ') || null,
+    priority: string(record(fields.priority).name) || null,
+    comments: comments.map((comment) => ({
+      id: string(comment.id),
+      author: jiraPerson(comment.author),
+      body: adfMarkdown(comment.body),
+      at: time(comment.created),
+      url: `${address}?focusedCommentId=${encodeURIComponent(string(comment.id))}`,
+    })),
+    more: Number(found.total) > comments.length,
+  }
+}
+
+const JIRA_DETAIL_FIELDS = 'description,reporter,created,assignee,labels,priority,fixVersions'
+
 const jira: Tracker = {
   label: 'Jira',
   description: 'Your Jira issues in Issues, pull requests linked on them, and Atlassian’s tools for threads.',
@@ -449,6 +543,14 @@ const jira: Tracker = {
         : [],
     ])
     return [...open, ...closed]
+  },
+  async issue(key, fetcher, issueKey) {
+    const id = encodeURIComponent(issueKey)
+    const [issue, comments] = await Promise.all([
+      jiraCall(key, fetcher, `/rest/api/3/issue/${id}?fields=${JIRA_DETAIL_FIELDS}`),
+      jiraCall(key, fetcher, `/rest/api/3/issue/${id}/comment?orderBy=-created&maxResults=${ISSUE_COMMENTS}`),
+    ])
+    return parseJiraDetail(issue, comments, `${jiraSite(key).origin}/browse/${id}`)
   },
   async linkPullRequest(key, fetcher, issueKey, pr) {
     // A remote link keyed by the pull request's address: posting it again updates the same link.

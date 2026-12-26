@@ -34,6 +34,10 @@ export const registerIssueHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([query, state, z.boolean().optional()]),
       run: (text: string, wanted: IssueState | 'all', force?: boolean) => index().search(text, wanted, force === true),
     },
+    'issues.read': {
+      args: z.tuple([issueId]),
+      run: (issue: string) => index().detail(issue),
+    },
     'issues.brief': {
       args: z.tuple([issueId]),
       run: (issue: string) => index().brief(issue),

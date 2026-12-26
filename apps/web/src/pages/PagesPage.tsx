@@ -1,4 +1,4 @@
-import { ListToolbar, ToolbarButton, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
+import { ClearFilters, ListToolbar, ToolbarButton, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { ListDetail } from '@/components/list-detail'
@@ -373,6 +373,13 @@ export function PagesPage() {
                     />
                   </ToolbarFilter>
                 )}
+                <ClearFilters
+                  count={[!!query.trim(), kind !== 'all'].filter(Boolean).length}
+                  onClear={() => {
+                    setQuery('')
+                    setKind('all')
+                  }}
+                />
               </ListToolbar>
             )}
             <div

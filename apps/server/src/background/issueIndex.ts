@@ -9,11 +9,13 @@ import {
   ISSUE_PAGE_DEFAULT,
   ISSUE_PAGE_MAX,
   ISSUE_SEARCH_LIMIT,
+  boundedIssueDetail,
   filterIssues,
   issueBrief,
   issueStateOf,
   issueSubject,
   mentionsIssue,
+  type IssueDetail,
   type IssueFilter,
   type IssueList,
   type IssueListPart,
@@ -37,10 +39,11 @@ import { ForgeError, forgeRemoteOf, issueDetails, serviceOf } from '../workspace
 import {
   githubInvolvedIssues,
   githubIssueByNumber,
+  githubIssueDetail,
   githubRepositoryIssues,
   githubSearchIssues,
 } from '../workspace/forge/trackerIssues'
-import { gitlabProjectOf, listTrackerIssues, searchTrackerIssues } from '../workspace/forge/gitlab'
+import { gitlabIssueDetail, gitlabProjectOf, listTrackerIssues, searchTrackerIssues } from '../workspace/forge/gitlab'
 import { subjectKey } from './threads'
 import { startCursor, type ListCursor } from '@ramu/shared/listPages'
 
@@ -93,6 +96,10 @@ export interface IssueSources {
   githubIssue(root: string, number: number): Promise<ForgeTrackerRead | null>
   /** GitLab's search of the checkout's project, with `mine` also of what is assigned to the account. */
   gitlabSearch(root: string, query: string, state: IssueState | 'all', mine: boolean): Promise<ForgeTrackerRead | null>
+  /** One issue in full, of any repository on the service the checkout signs in to; null when it is not signed in. */
+  forgeDetail(root: string, service: ForgeTracker, repository: string, number: number): Promise<IssueDetail | null>
+  /** One of a signed-in connector's issues in full. */
+  connectorDetail(tracker: string, key: string): Promise<IssueDetail>
 }
 
 /** What the index needs of the pull request index: the pull requests it already knows and each thread's own. */
@@ -186,6 +193,7 @@ export function hostIssueSources(
       closed: boolean,
       search?: TrackerRead['search'],
     ): Promise<ConnectorIssueRow[]>
+    trackerIssue(name: BuiltInTracker, key: string): Promise<IssueDetail>
   } | null,
 ): IssueSources {
   return {
@@ -213,6 +221,14 @@ export function hostIssueSources(
     githubSearch: githubSearchIssues,
     githubIssue: githubIssueByNumber,
     gitlabSearch: searchTrackerIssues,
+    forgeDetail: (root, service, repository, number) =>
+      service === 'gitlab' ? gitlabIssueDetail(root, repository, number) : githubIssueDetail(root, repository, number),
+    connectorDetail: (id, key) => {
+      const tracker = connectors?.issueSources().find((source) => source.tracker === id)?.tracker
+      return connectors && tracker
+        ? connectors.trackerIssue(tracker, key)
+        : Promise.reject(new Error(`${id} is not signed in on this host.`))
+    },
     connectorIssues: (id, limit, closed, search) => {
       if (!connectors) return Promise.reject(new Error('Connectors are unavailable.'))
       const tracker = connectors.issueSources().find((source) => source.id === id)?.tracker
@@ -576,6 +592,36 @@ export class IssueIndex {
     return found
   }
 
+  /** One issue in full. */
+  async detail(id: string): Promise<IssueDetail> {
+    return this.readDetail(await this.find(id))
+  }
+
+  private async readDetail(issue: ReadIssue): Promise<IssueDetail> {
+    if (issue.tracker !== 'github' && issue.tracker !== 'gitlab')
+      return boundedIssueDetail(await this.sources.connectorDetail(issue.tracker, issue.key))
+    const service = issue.tracker
+    const repository = issue.key.slice(0, issue.key.lastIndexOf('#'))
+    // Its own checkout first, then one for each account on its server: an issue elsewhere is seen by the account whose
+    // search found it.
+    const host = new URL(issue.url).host
+    const accounts = new Map<string, string>()
+    for (const repo of [...(this.snapshot?.repositories ?? [])].sort(
+      (a, b) => Number(b.repoId === issue.repoId) - Number(a.repoId === issue.repoId),
+    ))
+      if (repo.service === service && !accounts.has(repo.account)) accounts.set(repo.account, repo.root)
+    let failed: unknown = new Error(`${FORGE_NAMES[service]} is not signed in for ${host} on this host.`)
+    for (const root of accounts.values()) {
+      try {
+        const read = await this.sources.forgeDetail(root, service, repository, issue.number!)
+        if (read) return boundedIssueDetail(read)
+      } catch (error) {
+        failed = error
+      }
+    }
+    throw failed
+  }
+
   /** A thread's first message for an issue; a forge issue's full text and comments are read for it. */
   async brief(id: string): Promise<{ prompt: string; projectId: string | null }> {
     const issue = await this.find(id)
@@ -587,7 +633,9 @@ export class IssueIndex {
         // The listed text still makes a brief when the full issue cannot be read.
       }
     }
-    return { prompt: issueBrief(issue), projectId: issue.projectId }
+    // An issue outside every project, or on Jira or Linear, is read in full the same way it is shown.
+    const full = await this.readDetail(issue).catch(() => null)
+    return { prompt: issueBrief(issue, full), projectId: issue.projectId }
   }
 
   /**

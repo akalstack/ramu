@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { LIST_SEARCH_MIN, listEmptyState, matchesWords, searchWords } from '@ramu/shared/listView'
 import { Button } from '@/components/desktop-button'
 import { ChipMenu } from '@/components/chip-menu'
-import { TOOLBAR_ROW_CLASS, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
+import { ClearFilters, TOOLBAR_ROW_CLASS, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
 import { SearchField } from '@/components/search-field'
 import { t } from '../i18n'
 import { usePaged } from './cards'
@@ -79,6 +79,15 @@ export function ListToolbar({
           <ChipMenu label={filter.label} value={filter.value} options={filter.options} onChange={filter.onChange} />
         </ToolbarFilter>
       ))}
+      <ClearFilters
+        count={
+          filters.filter((filter) => filter.value !== filter.options[0]?.value).length + (view.query.trim() ? 1 : 0)
+        }
+        onClear={() => {
+          view.setQuery('')
+          for (const filter of filters) filter.onChange(filter.options[0]?.value ?? '')
+        }}
+      />
       {actions}
     </div>
   )

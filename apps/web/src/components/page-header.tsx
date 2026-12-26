@@ -1,8 +1,9 @@
 import type { ComponentProps, ComponentType, ReactNode, Ref } from 'react'
 import { cn } from 'cn'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
-import { ExternalLink, RefreshCw, X } from '@/icons'
+import { ExternalLink, FilterX, RefreshCw, X } from '@/icons'
 import { formatLocale, t } from '../i18n'
+import { CLEARS_FILTERS } from '../lib/clearFilters'
 import { timeAgo } from '../Menu'
 import { TOOLBAR_CONTROL_CLASS } from './button-classes'
 import { Button } from './desktop-button'
@@ -164,6 +165,7 @@ export function ToolbarFilter({
           size="icon-xs"
           className="absolute inset-y-0 right-1 my-auto size-5 min-h-5 rounded-(--radius-xs) text-muted-foreground"
           aria-label={clearLabel}
+          {...CLEARS_FILTERS}
           onClick={(event) => {
             // The button goes away with the value; its filter keeps the keyboard's place.
             event.currentTarget.parentElement?.querySelector<HTMLElement>('.chip')?.focus()
@@ -174,6 +176,22 @@ export function ToolbarFilter({
         </Button>
       )}
     </div>
+  )
+}
+
+/** Clears a list's search and filters in one press, once `count` of them narrow it: one alone has its own clear button. */
+export function ClearFilters({ count, onClear }: { count: number; onClear: () => void }) {
+  if (count < 2) return null
+  return (
+    <ToolbarButton
+      square
+      aria-label={t('Clear filters')}
+      title={t('Clear filters')}
+      {...CLEARS_FILTERS}
+      onClick={onClear}
+    >
+      <FilterX size={14} aria-hidden="true" />
+    </ToolbarButton>
   )
 }
 

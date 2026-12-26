@@ -3,10 +3,12 @@ import { LoadingLine } from './LoadingLine'
 import { useMemo, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { CircleDot, ExternalLink, MessageSquare, SquarePen } from '../icons'
+import { CircleDot, ExternalLink, MessageSquare, SquarePen, X } from '../icons'
 import {
   issueSearchUnsupported,
+  issueProjectWord,
   issuesByOwner,
+  issueStatusWord,
   mergedIssueRows,
   searchedIssueRows,
   type IssueRow,
@@ -26,6 +28,7 @@ import { useTabActions } from './Overlays'
 import { Chip, GroupLabel, Row, Sheet, T } from './ui'
 import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { IssueText } from './IssueText'
 import { LoadMoreRow } from './LoadMoreRow'
 import { StillReading } from './StillReading'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
@@ -41,7 +44,7 @@ const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
 
 /**
  * The Issues tab: issues from every connected tracker on the paired hosts in one list, grouped as pull requests are
- * (assigned to you, then mentioning you or in your projects), each with its tracker's mark and New thread on each.
+ * (assigned to you, in your repositories, then elsewhere), each with its tracker's mark and New thread on each.
  */
 export function WorkIssues() {
   const say = useSay()
@@ -209,6 +212,18 @@ export function WorkIssues() {
               onPress={() => identities.toggle(identity.id)}
             />
           ))}
+          {tracker !== ALL || project !== ALL || identities.only ? (
+            <Chip
+              icon={X}
+              label={say('Clear filters')}
+              onPress={() => {
+                setSearch('')
+                setTracker(ALL)
+                setProject(ALL)
+                if (identities.only) identities.toggle(identities.only)
+              }}
+            />
+          ) : null}
         </View>
         {errors.map((error) => (
           <T
@@ -257,8 +272,8 @@ export function WorkIssues() {
                           {/* Who it is for, its pull requests and threads are in its sheet; the row says what and where. */}
                           {[
                             row.issue.key,
-                            row.issue.status,
-                            row.projectName,
+                            issueStatusWord(row.issue),
+                            issueProjectWord(row.issue.key, row.projectName),
                             multi ? shortHostName(store.computers.find((pc) => pc.id === row.host)?.name ?? '') : null,
                           ]
                             .filter(Boolean)
@@ -354,16 +369,6 @@ export function WorkIssues() {
               .join(' · ')}
           </T>
         ) : null}
-        {menu?.issue.excerpt ? (
-          // The start of its description, as the desktop's issue pane opens with, so the sheet says what it is about.
-          <T
-            size={font.control}
-            numberOfLines={6}
-            style={{ paddingHorizontal: space.l, paddingBottom: space.s, lineHeight: font.control * 1.45 }}
-          >
-            {menu.issue.excerpt}
-          </T>
-        ) : null}
         {menu ? (
           <SheetGroup>
             <SheetOption
@@ -395,6 +400,7 @@ export function WorkIssues() {
             />
           </SheetGroup>
         ) : null}
+        {menu ? <IssueText key={menu.issue.url} row={menu} online={!away.has(menu.host)} /> : null}
       </Sheet>
       <Sheet open={picking !== null} onClose={() => setPicking(null)} title={say('Issues')}>
         <SheetGroup>
@@ -443,8 +449,12 @@ export function WorkIssues() {
   )
 }
 
-/** English copy keys for the two groups, translated where they are drawn. */
-const ISSUE_GROUP_LABEL = { yours: 'Assigned to you', others: 'Mentioning you or in your repositories' } as const
+/** English copy keys for the groups, translated where they are drawn. */
+const ISSUE_GROUP_LABEL = {
+  yours: 'Assigned to you',
+  repositories: 'In your repositories',
+  elsewhere: 'Elsewhere, involving you',
+} as const
 
 /** The tracker's own mark before an issue's key: GitHub, GitLab, Jira or Linear; another connector's is a plain issue dot. */
 function TrackerMark({ tracker }: { tracker: string }) {

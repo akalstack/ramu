@@ -115,6 +115,7 @@ export const THEMEABLE_ICONS = [
   'FileVideo',
   'FileWarning',
   'Files',
+  'FilterX',
   'Flag',
   'FlaskConical',
   'Folder',
