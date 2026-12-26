@@ -505,7 +505,7 @@ export class PullRequestWatchService {
     if (!pr || pr.state !== 'open' || this.stopping) return
     // Project/worktree views have no originating thread. Do not guess among other threads in the checkout.
     try {
-      if (this.workspace.getTask(taskId).status === 'archived') return
+      if (this.workspace.taskStatus(taskId) === 'archived') return
     } catch {
       return
     }
@@ -595,7 +595,7 @@ export class PullRequestWatchService {
       return (
         session.state !== 'stopped' &&
         coversPath(session.covers, push.cwd) &&
-        this.workspace.getTask(session.taskId).status !== 'archived'
+        this.workspace.taskStatus(session.taskId) !== 'archived'
       )
     } catch {
       return false
@@ -713,7 +713,7 @@ export class PullRequestWatchService {
         !session.parentId &&
         session.state !== 'stopped' &&
         coversPath(session.covers, watch.cwd) &&
-        this.workspace.getTask(session.taskId).status !== 'archived' &&
+        this.workspace.taskStatus(session.taskId) !== 'archived' &&
         this.workspace.getBinding(session.taskId, watch.repoId).cwd === watch.cwd
       )
     } catch {

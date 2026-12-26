@@ -22,7 +22,6 @@ vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' 
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
 vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))
-vi.mock('../src/views/agent/components/NoteRow', () => ({ NoteRow: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
 vi.mock('../src/Changes', () => ({ TurnChanges: () => createElement('p', {}, 'Edited files') }))
 vi.mock('../src/views/agent/components/AgentGroup', () => ({ AgentGroup: () => null }))

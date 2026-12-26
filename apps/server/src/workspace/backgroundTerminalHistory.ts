@@ -1,3 +1,4 @@
+import { uptime } from 'node:os'
 import { z } from 'zod'
 import type { Db } from '../db'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
@@ -24,9 +25,26 @@ const recordSchema = z.object({
   output: z.string().max(64_000),
 })
 
+/** Room for the clock being set after the computer started, so a command is never called ended too early. */
+const CLOCK_SLACK_MS = 60_000
+
 /** Process IDs and environment are deliberately absent: persisted history cannot authorize process control. */
 export class SqliteBackgroundTerminalHistory implements BackgroundTerminalHistory {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    /** When this computer started. */
+    private readonly bootedAt = Date.now() - uptime() * 1000,
+  ) {}
+  /**
+   * A command still recorded as running may have outlived the service, so what became of it is unknown and its thread
+   * counts as busy. None outlives a restart of the computer.
+   */
+  private settled(record: Pick<BackgroundTerminalRecord, 'state' | 'startedAt' | 'endedAt'>) {
+    if (record.state === 'exited' || record.state === 'failed') return {}
+    return record.startedAt < this.bootedAt - CLOCK_SLACK_MS
+      ? { state: 'failed' as const, endedAt: record.endedAt ?? this.bootedAt }
+      : { state: 'unknown' as const }
+  }
   load(): BackgroundTerminalRecord[] {
     return (
       this.db.prepare('SELECT id, task_id, data FROM background_terminals WHERE length(data) <= 1000000').all() as {
@@ -41,7 +59,7 @@ export class SqliteBackgroundTerminalHistory implements BackgroundTerminalHistor
         return [
           {
             ...record,
-            state: record.state === 'running' || record.state === 'stopping' ? ('unknown' as const) : record.state,
+            ...this.settled(record),
             capabilities: { inspect: true as const, stop: false, forceStop: false, input: false },
           },
         ]

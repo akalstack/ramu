@@ -8,6 +8,10 @@ import { launchCompatibility } from '../src/providers/launchCompatibility'
 // executables installed on a developer's machine, so the shared checker reads no version (Unverified, never blocked).
 beforeEach(() => launchCompatibility.useProbe(async () => null))
 
+/** A shell or agent a test started may write its last file while its folder goes, so the delete is tried again. */
+const removeLater = (folder: string) =>
+  afterAll(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+
 // Ramu keeps worktrees, scratchpads and accounts under the home folder, and a run started from inside Ramu inherits
 // where that Ramu lives. Tests get a home of their own and none of it.
 const home = mkdtempSync(join(tmpdir(), 'ramu-home-'))
@@ -30,16 +34,16 @@ for (const name of [
   'GIT_COMMITTER_EMAIL',
 ])
   delete process.env[name]
-afterAll(() => rmSync(home, { recursive: true, force: true }))
+removeLater(home)
 
 // Threads with no project work in the Ramu folder; tests must never write to the person's real ~/Ramu.
 const ramu = mkdtempSync(join(tmpdir(), 'ramu-folder-'))
 process.env.RAMU_FOLDER = ramu
-afterAll(() => rmSync(ramu, { recursive: true, force: true }))
+removeLater(ramu)
 
 // Terminals start the person's login shell with this environment, and tests type fake secrets into them. An empty
 // ZDOTDIR keeps their ~/.zshrc from pointing HISTFILE back at ~/.zsh_history; HISTFILE covers bash and /etc/zshrc.
 const shellHome = mkdtempSync(join(tmpdir(), 'ramu-shell-'))
 process.env.ZDOTDIR = shellHome
 process.env.HISTFILE = join(shellHome, 'history')
-afterAll(() => rmSync(shellHome, { recursive: true, force: true }))
+removeLater(shellHome)

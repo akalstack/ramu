@@ -10,6 +10,7 @@ import {
   type BackgroundTerminalRecord,
 } from '../src/workspace/backgroundTerminalHistory'
 import { TerminalService } from '../src/workspace/pty'
+import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -50,7 +51,7 @@ const record = (over: Partial<BackgroundTerminalRecord> = {}): BackgroundTermina
   cwd: tmpdir(),
   command: 'pnpm dev',
   state: 'running',
-  startedAt: 1,
+  startedAt: Date.now(),
   endedAt: null,
   exitCode: null,
   cursor: 5,
@@ -77,6 +78,26 @@ it('restores only host-owned metadata and a bounded output tail, with no process
   })
 })
 
+it('ends the commands a restart of the computer cut off, and leaves those of a restarted service unknown', () => {
+  const { db } = database()
+  const bootedAt = Date.now() - 10 * 60_000
+  const before = record({ startedAt: bootedAt - 5 * 60_000 })
+  const stopping = record({ startedAt: bootedAt - 5 * 60_000, state: 'stopping' })
+  const marked = record({ startedAt: bootedAt - 5 * 60_000, state: 'unknown' })
+  const after = record({ startedAt: bootedAt + 5 * 60_000 })
+  const done = record({ startedAt: bootedAt - 5 * 60_000, state: 'exited', endedAt: bootedAt - 60_000, exitCode: 0 })
+  const store = new SqliteBackgroundTerminalHistory(db, bootedAt)
+  for (const entry of [before, stopping, marked, after, done]) store.save(entry)
+  const loaded = store.load()
+  const of = (id: string) => loaded.find((entry) => entry.id === id)
+  for (const { id } of [before, stopping, marked])
+    expect(of(id)).toMatchObject({ state: 'failed', endedAt: bootedAt, exitCode: null })
+  expect(of(after.id)).toMatchObject({ state: 'unknown', endedAt: null })
+  expect(of(done.id)).toMatchObject({ state: 'exited', endedAt: bootedAt - 60_000, exitCode: 0 })
+  // What still runs in the thread is what keeps its worktree from being cleaned up.
+  expect(removalCommands(loaded).map((entry) => entry.id)).toEqual([after.id])
+})
+
 it('ignores corrupted or misbound records instead of trusting their command identity', () => {
   const fixture = database()
   const original = record()
@@ -95,7 +116,7 @@ it('ignores corrupted or misbound records instead of trusting their command iden
 
 it('bounds settled history without evicting uncertain commands and cascades thread removal', () => {
   const fixture = database()
-  const store = new SqliteBackgroundTerminalHistory(fixture.db)
+  const store = new SqliteBackgroundTerminalHistory(fixture.db, 0)
   const uncertain = record({ state: 'unknown', startedAt: 0 })
   store.save(uncertain)
   for (let i = 1; i <= 110; i++) store.save(record({ state: 'exited', endedAt: i, exitCode: 0, startedAt: i }))

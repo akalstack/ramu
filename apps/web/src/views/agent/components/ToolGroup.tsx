@@ -17,7 +17,7 @@ import { FoldPanel } from '../../../chat/FoldPanel'
 import { BackgroundButton } from './BackgroundButton'
 import { blockOpenKeys, EventSequences, runNames, useFold, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
-import { Check, ChevronRight, Lightbulb, MessageSquare, X } from '@/icons'
+import { Check, ChevronRight, Lightbulb, X } from '@/icons'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
@@ -30,7 +30,6 @@ import { describeTools, toolFallbackTitle } from '../lib/toolSummary'
 import { useScrollFade } from '../hooks/useScrollFade'
 import { ToolAsked, ToolPrinted, ToolSays } from '../../../chat/ToolText'
 import { ToolIcon } from './ToolIcon'
-import { NoteRow } from './NoteRow'
 import { ThinkingRow } from './ThinkingRow'
 import { isMovableCall, mergeThoughts, rowSubjectIsCode, toolWorkRow, workRowParts } from '@ramu/shared/chat/workRow'
 import type { ToolEntry } from '../lib/toolThinking'
@@ -204,11 +203,9 @@ export const ToolGroup = memo(function ToolGroup({
   // The live group's newest step may be a thought, so its headline reads what the agent is considering now.
   const latest = entries.at(-1)
   const thought = live && !running && latest?.kind === 'thinking' ? latest : undefined
-  // Until the live group settles, its latest thought or note stays under the headline, between calls too, instead of hiding in
+  // Until the live group settles, its latest thought stays under the headline, between calls too, instead of hiding in
   // the closed group the moment a call finishes.
-  const lastThought =
-    live && !thought ? entries.findLast((entry) => entry.kind === 'thinking' || entry.kind === 'text') : undefined
-  const LastMark = lastThought?.kind === 'text' ? MessageSquare : Lightbulb
+  const lastThought = live && !thought ? entries.findLast((entry) => entry.kind === 'thinking') : undefined
   const waitingHeadline =
     running && toolIsRunning(results.get(primaryTool.toolUseId), active)
       ? queuedHeadline(hold, primaryTool.toolUseId)
@@ -276,7 +273,7 @@ export const ToolGroup = memo(function ToolGroup({
           <div className="flex min-h-[1lh] min-w-0 items-center gap-2 pb-1 text-caption text-muted-foreground">
             {lastThought && thoughtEnding(lastThought.text) ? (
               <>
-                <LastMark size={12} className="flex-none opacity-70" aria-hidden="true" />
+                <Lightbulb size={12} className="flex-none opacity-70" />
                 <span ref={thoughtFade} className="min-w-0 truncate">
                   {thoughtEnding(lastThought.text)}
                 </span>
@@ -352,7 +349,6 @@ function ToolGroupBody({
           return (
             <ThinkingRow key={`thinking-${index}`} text={text ?? t.text} event={t} active={live ?? t === thought} />
           )
-        if (t.kind === 'text') return <NoteRow key={`note-${index}`} event={t} />
         if (t.kind === 'background-command-end')
           return <CommandNote key={`command-${index}`} command={t.command} commandId={t.commandId} state="finished" />
         return <ToolCall key={t.toolUseId} tool={t} {...call} />

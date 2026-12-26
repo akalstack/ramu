@@ -1,4 +1,3 @@
-import { noteRow } from '@ramu/shared/chat/turnNotes'
 import type { TranscriptItem } from './types'
 
 type Row = TranscriptItem | { kind: string; id: string }
@@ -14,12 +13,8 @@ function rowParts(row: Row): Part[] {
     rows.flatMap(rowParts).map((part) => ({ ...part, folds: [fold, ...part.folds] }))
   switch (item.kind) {
     case 'user':
-      return shown(item.text)
     case 'text':
-      // A long note among the calls opens to its words.
-      return item.step && noteRow(item.text).opening !== null
-        ? [{ item: item.id, text: item.text, folds: [`said:${item.id}`] }]
-        : shown(item.text)
+      return shown(item.text)
     case 'thinking':
       return [{ item: item.id, text: item.text, folds: [`thinking:${item.id}`] }]
     case 'report': {
