@@ -625,12 +625,51 @@ kbd,
 .review-comment-line {
   @apply [background:var(--accent-wash)];
 }
-/* The lines a comment is being written on: one block, as a pull request's Files changed marks them. */
 /* Monaco's strip of changes is 30px wide, a slab beside the code. Drawn slim, it leaves the rest as room for the code. */
 .monaco-diff-editor .diffOverview {
   transform: scaleX(0.4);
   transform-origin: right;
 }
+/* Inline, a diff has one column of numbers: the old pane, which holds nothing but its numbers, is laid over the new
+   one's and shows only the removed lines'. The room it had goes past the clipped left edge. */
+.review-diff[data-inline] {
+  width: calc(100% + var(--old-numbers, 0px));
+  margin-left: calc(-1 * var(--old-numbers, 0px));
+}
+.review-diff[data-inline] .editor.original {
+  transform: translateX(100%);
+  @apply z-1;
+  @apply pointer-events-none;
+}
+.review-diff[data-inline] .editor.original :is(.monaco-editor, .monaco-editor-background, .margin) {
+  @apply bg-transparent!;
+}
+.review-diff[data-inline] .editor.original .line-numbers:not(.review-removed-number),
+.review-diff[data-inline] .editor.original :is(.view-zones, .margin-view-zones, .diff-hidden-lines-widget) {
+  @apply invisible;
+}
+.review-diff .line-numbers.review-removed-number {
+  @apply pointer-events-auto;
+  @apply text-bad;
+}
+.review-diff .line-numbers.review-added-number {
+  @apply text-ok;
+}
+.review-diff .line-numbers:is(.review-removed-number, .review-added-number)::before {
+  @apply [content:''];
+  @apply absolute;
+  @apply inset-y-0;
+  @apply left-0;
+  @apply w-[3px];
+  @apply bg-current;
+}
+/* The number and its bar say it; the sign stays for people who ask for more contrast or their own colours. */
+@media not ((prefers-contrast: more) or (forced-colors: active)) {
+  .review-diff :is(.insert-sign, .delete-sign) {
+    @apply invisible;
+  }
+}
+/* The lines a comment is being written on: one block, as a pull request's Files changed marks them. */
 .review-pick-line {
   @apply [background:var(--accent-wash)];
 }
@@ -639,11 +678,9 @@ kbd,
   width: 3px !important;
   margin-left: 3px;
 }
-.review-comment-glyph::after {
-  @apply [content:'●'];
+.review-diff .line-numbers.review-commented-number {
   @apply text-brand;
-  @apply text-[length:11px];
-  @apply pl-1.5;
+  @apply font-semibold;
 }
 
 /* Review Needs you remains readable at the minimum window size. */
@@ -1278,16 +1315,23 @@ body {
   @apply text-foreground;
   @apply whitespace-normal;
 }
-.review-add-glyph::after {
+.review-add-mark {
+  @apply z-1;
+}
+.review-add-mark::after {
   @apply [content:'+'];
-  @apply block;
-  @apply w-[18px];
-  @apply h-[18px];
+  @apply absolute;
+  @apply top-px;
+  @apply -left-0.5;
+  @apply w-4;
+  @apply h-[calc(100%-2px)];
+  @apply flex;
+  @apply items-center;
+  @apply justify-center;
   @apply rounded-(--radius-xs);
-  @apply text-center;
   @apply [color:var(--primary-ink)];
   @apply [background:var(--primary)];
-  @apply [font:16px/18px_var(--sans)];
+  @apply [font:14px/1_var(--sans)];
   @apply cursor-default;
 }
 /* Monaco zones are forms, with wrapping independent of long code lines. */

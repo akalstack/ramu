@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskUiState, ViewDescriptor } from '@ramu/shared/types'
-import { openSourceControl, openSources } from '../src/workspace/panelOpen'
+import { openFiles, openSourceControl, openSources } from '../src/workspace/panelOpen'
 import {
   focus,
   panelTabs,
@@ -114,6 +114,35 @@ describe('a file picked from the file column', () => {
 
   it('shows the tab it is already open in', () => {
     expect(placed([files, doc('a')], 'files', doc('a'))).toEqual(['files', 'a'])
+  })
+})
+
+describe('Files and Changes', () => {
+  it('turn into each other in place, keeping the other tabs', () => {
+    expect(placed([shell, changes, doc('a')], 'changes', files)).toEqual(['shell', 'files', 'a'])
+    expect(placed([shell, files, doc('a')], 'files', changes)).toEqual(['shell', 'changes', 'a'])
+  })
+
+  it('open beside any other tab, and show the tab that is there already', () => {
+    expect(placed([changes, shell], 'shell', files)).toEqual(['changes', 'shell', 'files'])
+    expect(placed([changes, files], 'changes', files)).toEqual(['changes', 'files'])
+  })
+
+  it('open Files from Changes, while beside a file only its list comes back', () => {
+    const opened = (views: ViewDescriptor[], activeViewId: string) => {
+      const calls: string[] = []
+      openFiles(
+        {
+          taskUi: { t: { views, activeViewId } },
+          setSidebar: (sidebar) => calls.push(sidebar),
+          openView: (_taskId, view) => calls.push(`open ${view.kind}`),
+        },
+        't',
+      )
+      return calls
+    }
+    expect(opened([changes], 'changes')).toEqual(['explorer', 'open explorer'])
+    expect(opened([doc('a'), changes], 'a')).toEqual(['explorer'])
   })
 })
 

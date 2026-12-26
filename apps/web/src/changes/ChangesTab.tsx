@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
-import { ArrowLeft } from '@/icons'
+import { ArrowLeft, FileDiff, FolderGit2, GitBranch } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
 import { useGitChanges } from '../git/useGitChangeCount'
@@ -69,6 +69,7 @@ export function ChangesTab({
     if (picked?.kind === 'chat')
       return (
         <QuietNote
+          icon={FolderGit2}
           action={
             !column.shown && (
               <Button variant="secondary" size="sm" onClick={column.show}>
@@ -116,7 +117,7 @@ export function ChangesTab({
           ))}
         </div>
       )
-    return <p className="m-0 p-4 text-control text-muted-foreground">{t('No repository available.')}</p>
+    return <QuietNote icon={FolderGit2}>{t('No repository available.')}</QuietNote>
   }
   return (
     <WorkspaceAccessBoundary>
@@ -219,7 +220,7 @@ function RepositoryChanges({
       )
     if (current === 'branch') {
       if (!status || findingBase) return <LoadingLine className="flex-1" />
-      if (!comparedWith) return <QuietNote>{t('Pick a branch above to compare with.')}</QuietNote>
+      if (!comparedWith) return <QuietNote icon={GitBranch}>{t('Pick a branch above to compare with.')}</QuietNote>
       return (
         <GitDetailsView
           key={comparedWith}
@@ -274,6 +275,7 @@ function RepositoryChanges({
     if (!shownRow)
       return (
         <QuietNote
+          icon={FileDiff}
           action={
             comparedWith &&
             differs && (
@@ -311,6 +313,7 @@ function RepositoryChanges({
         onScope={(next) => choose({ scope: next, commit: null, comparedFile: null, review: null, reviewFile: null })}
         branch={status?.branch ?? null}
         head={status?.oid ?? null}
+        onSwitchBranch={git.switchBranch}
         base={comparedWith}
         bases={bases}
         onBase={(name) => choose({ base: { name, branch: status?.branch ?? null }, comparedFile: null })}

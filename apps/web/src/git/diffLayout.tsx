@@ -108,7 +108,7 @@ export interface DiffOptions {
   wordWrap: boolean
 }
 
-export const DEFAULT_DIFF_OPTIONS: DiffOptions = { hideWhitespace: true, collapseUnchanged: false, wordWrap: false }
+export const DEFAULT_DIFF_OPTIONS: DiffOptions = { hideWhitespace: true, collapseUnchanged: true, wordWrap: false }
 
 /** The saved options, with anything missing or unreadable at its default. */
 export function readDiffOptions(raw: string | null): DiffOptions {
@@ -130,7 +130,12 @@ export function readDiffOptions(raw: string | null): DiffOptions {
 export function diffEditorOptions(options: DiffOptions) {
   return {
     ignoreTrimWhitespace: options.hideWhitespace,
-    hideUnchangedRegions: { enabled: options.collapseUnchanged },
+    hideUnchangedRegions: {
+      enabled: options.collapseUnchanged,
+      contextLineCount: 4,
+      minimumLineCount: 4,
+      revealLineCount: 20,
+    },
     diffWordWrap: options.wordWrap ? ('on' as const) : ('off' as const),
     wordWrap: options.wordWrap ? ('on' as const) : ('off' as const),
   }

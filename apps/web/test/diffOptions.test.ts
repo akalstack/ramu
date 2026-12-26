@@ -12,19 +12,19 @@ const { DEFAULT_DIFF_OPTIONS, diffEditorOptions, readDiffOptions, refreshUnchang
   await import('../src/git/diffLayout')
 
 describe('diff options', () => {
-  it('start as Monaco reads diffs, with whitespace-only changes hidden and every line shown', () => {
+  it('start with whitespace-only changes hidden and long unchanged runs folded', () => {
     expect(readDiffOptions(null)).toEqual(DEFAULT_DIFF_OPTIONS)
     expect(diffEditorOptions(DEFAULT_DIFF_OPTIONS)).toMatchObject({
       ignoreTrimWhitespace: true,
-      hideUnchangedRegions: { enabled: false },
+      hideUnchangedRegions: { enabled: true },
     })
   })
 
   it('keep what the person chose, and fall back to the default for anything unreadable', () => {
-    const chosen = readDiffOptions(JSON.stringify({ hideWhitespace: false, collapseUnchanged: true }))
+    const chosen = readDiffOptions(JSON.stringify({ hideWhitespace: false, collapseUnchanged: false }))
     expect(diffEditorOptions(chosen)).toMatchObject({
       ignoreTrimWhitespace: false,
-      hideUnchangedRegions: { enabled: true },
+      hideUnchangedRegions: { enabled: false },
     })
     expect(readDiffOptions('{"hideWhitespace":"no"}')).toEqual(DEFAULT_DIFF_OPTIONS)
     expect(readDiffOptions('not json')).toEqual(DEFAULT_DIFF_OPTIONS)

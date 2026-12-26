@@ -34,7 +34,6 @@ export const THEMEABLE_ICONS = [
   'Boxes',
   'Braces',
   'Brain',
-  'Briefcase',
   'Bug',
   'Calendar',
   'CalendarClock',

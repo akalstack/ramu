@@ -15,7 +15,7 @@ import {
   type ChangesTarget,
   type PanelCheckout,
 } from '../changes/useCheckoutChanges'
-import { patchTotals, useCompareBase, useGitPatch } from '../changes/useComparison'
+import { useCompareBase, useGitPatch } from '../changes/useComparison'
 import { notifyError } from '../chat/Notifications'
 import { LineStats } from '../git/LineStats'
 import { useGitChanges } from '../git/useGitChangeCount'
@@ -125,7 +125,6 @@ export function FileTree({
   unchanged,
   changed,
   changedMeta,
-  changedTotal,
   changedActions,
 }: {
   /** What is typed over the list: it shows the matching files instead of the sections. */
@@ -142,8 +141,6 @@ export function FileTree({
   changed: ReactNode
   /** Which changes they are, beside the heading, and what picks others. */
   changedMeta?: ReactNode
-  /** How many lines they are, at the heading's end. */
-  changedTotal?: ReactNode
   changedActions?: ReactNode
 }) {
   useLanguage()
@@ -221,12 +218,7 @@ export function FileTree({
                           {t('No changes')}
                         </SectionLine>
                       ) : (
-                        <SectionFrame
-                          label={t('Changed files')}
-                          meta={changedMeta}
-                          total={changedTotal}
-                          actions={changedActions}
-                        >
+                        <SectionFrame label={t('Changed files')} meta={changedMeta} actions={changedActions}>
                           {changed}
                         </SectionFrame>
                       ),
@@ -378,21 +370,6 @@ function ComparedFiles({
   )
 }
 
-/** The changed lines, at the end of the Changed files heading. */
-function LineTotals({ added, removed }: { added: number; removed: number }) {
-  if (!added && !removed) return null
-  return (
-    <span
-      className="flex flex-none items-center gap-1 pr-2 text-caption tabular-nums"
-      role="note"
-      aria-label={t('{0} lines added, {1} lines removed', { 0: added, 1: removed })}
-    >
-      {added > 0 && <span className="text-ok">+{formatCount(added)}</span>}
-      {removed > 0 && <span className="text-bad">−{formatCount(removed)}</span>}
-    </span>
-  )
-}
-
 /** The files of a checkout, with the changes chosen in it. Picking one of those shows it in the Changes tab. */
 function CheckoutTree({
   filter,
@@ -427,7 +404,6 @@ function CheckoutTree({
   const { base, loading } = useCompareBase({ taskId, binding, status, picked: choice.base, enabled: comparing })
   const { patch } = useGitPatch(taskId, binding, commit ? { oid: commit.oid } : comparing && base ? { base } : null)
   const compared = comparing || commit ? (patch?.files ?? null) : null
-  const comparedTotals = compared && patchTotals(compared)
   // A diff an older version left open as its own tab still shows which file it is of.
   const diffTab =
     shown?.kind === 'diff' && !shown.oid && shown.repoId === binding?.repoId
@@ -454,30 +430,11 @@ function CheckoutTree({
               ? !status.entries.length
               : undefined
       }
+      // The list's width goes to its name: which changes these are and their lines are in the Changes toolbar.
       changedMeta={
-        <>
-          <span className="font-normal text-caption tabular-nums">
-            {formatCount(turn ? turn.files.length : comparing || commit ? (compared?.length ?? 0) : lines.count)}
-          </span>
-          {(turn || comparing || commit) && (
-            <span className="truncate font-normal text-caption">
-              {turn ? t('Last turn') : commit ? commit.oid.slice(0, 7) : t('Branch')}
-            </span>
-          )}
-        </>
-      }
-      changedTotal={
-        turn ? (
-          <LineTotals
-            added={turn.files.reduce((sum, file) => sum + (file.addedLines ?? 0), 0)}
-            removed={turn.files.reduce((sum, file) => sum + (file.removedLines ?? 0), 0)}
-          />
-        ) : (
-          // With several repositories the picker takes this room; the Changes toolbar has the lines.
-          bindings.length < 2 && (
-            <LineTotals {...(comparing || commit ? (comparedTotals ?? { added: 0, removed: 0 }) : lines)} />
-          )
-        )
+        <span className="font-normal text-caption tabular-nums">
+          {formatCount(turn ? turn.files.length : comparing || commit ? (compared?.length ?? 0) : lines.count)}
+        </span>
       }
       changedActions={
         bindings.length > 1 && !turn ? (

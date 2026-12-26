@@ -3,7 +3,18 @@ import type { WorkspaceApi } from './workspace'
 
 type PanelApi = Pick<WorkspaceApi, 'openView'>
 
-/** Changes: its own tab beside Files or an open file, added once per workspace and shown again after that. */
+/**
+ * Files. Beside an open file its list is enough, so only the list comes back; Changes turns into Files, as Files turns
+ * into Changes.
+ */
+export function openFiles(ws: Pick<WorkspaceApi, 'openView' | 'setSidebar' | 'taskUi'>, taskId: string) {
+  const state = ws.taskUi[taskId]
+  const inChanges = state?.views.find((view) => view.id === state.activeViewId)?.kind === 'scm'
+  ws.setSidebar('explorer')
+  if (inChanges) ws.openView(taskId, { kind: 'explorer' })
+}
+
+/** Changes: Files turns into it, and beside anything else it is a tab of its own, once per workspace. */
 export function openSourceControl(ws: PanelApi, taskId: string) {
   ws.openView(taskId, { kind: 'scm' })
 }

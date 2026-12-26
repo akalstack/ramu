@@ -3200,8 +3200,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Marked done': 'Ditandai selesai',
   'Mark done': 'Tandai selesai',
   Report: 'Laporan',
-  'New routines use your system timezone. Saved routines keep their original timezone.':
-    'Rutinitas baru memakai zona waktu sistem. Rutinitas tersimpan tetap memakai zona waktu aslinya.',
+  Repeats: 'Berulang',
+  'On an event': 'Saat ada kejadian',
+  'Existing one': 'Yang sudah ada',
+  'Until I mark it done': 'Sampai saya tandai selesai',
+  'Every 30 minutes, 24 hours at most': 'Setiap 30 menit, paling lama 24 jam',
   'Isolated workspace': 'Workspace terpisah',
   'Isolated worktree': 'Worktree terpisah',
   'Isolated worktrees': 'Worktree terpisah',

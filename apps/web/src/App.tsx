@@ -1,7 +1,7 @@
 import { useDesktopPresence } from './views/agent/lib/threadViewing'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { ProjectIcon } from './components/project-icon'
-import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
+import { closeResources, ResourcesPage, ResourcesStatus, useResourcesPage } from './chat/ResourcesStatus'
 import { SwitchBranchDialog } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
@@ -238,6 +238,8 @@ function Shell() {
   const section = sectionOf(ui.sidebar)
   const landing = ui.sidebar === 'projects' && !ui.activeTaskId
   const threadShown = showsThread(ui, !!ws.composing)
+  // Resources covers a thread or a new project: it has a header of its own, and Esc leaves only it.
+  const resourcesShown = useResourcesPage().open
   // An open thread takes the whole pane, so Esc leaves it.
   const threadFillsPane = section === 'threads' && threadShown && !ws.composing && !!ui.activeTaskId
   const pageShown = !threadShown
@@ -256,7 +258,7 @@ function Shell() {
   })
   // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
   // What covers the conversation, or a thread open beside it, closes first.
-  useEscapeLeavesThread(threadFillsPane, () => {
+  useEscapeLeavesThread(threadFillsPane && !resourcesShown, () => {
     if (!closeEscapeCover()) navHistory.backOr(() => ws.showSection('projects', null))
   })
   const { preferences } = useAppSettings()
@@ -1076,7 +1078,7 @@ function Shell() {
                 // The bar of the chat and of the workspace panel beside it stands level with the window's title bar.
                 style={{ '--pane-bar-h': 'var(--titlebar-h)' } as React.CSSProperties}
               >
-                {!pageShown && !inChatHeader && taskHeader}
+                {!pageShown && !inChatHeader && !resourcesShown && taskHeader}
                 <div className="task-area relative isolate flex-1 min-h-0 flex">
                   <SectionMount section="threads" active={section === 'threads'}>
                     {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.

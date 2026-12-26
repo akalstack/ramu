@@ -69,7 +69,7 @@
 .monaco-editor .find-widget .monaco-inputbox.synthetic-focus,
 .monaco-editor .find-widget .monaco-inputbox:focus-within {
   outline: none !important;
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent) !important;
+  border-color: var(--line-2) !important;
 }
 .monaco-editor .find-widget .monaco-inputbox .input::placeholder {
   color: var(--text-3);
@@ -100,6 +100,30 @@
   outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent) !important;
   outline-offset: -1px;
 }
+/* Every button is one 22px square with one size of icon, the closing one too, which Monaco places by itself. */
+.monaco-editor .find-widget .button:not(.toggle) {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0;
+  font-size: 14px;
+}
+.monaco-editor .find-widget > .button.codicon-widget-close {
+  top: 4.5px;
+  right: 5px;
+}
+/* A file that can't be edited has no replace, so the field starts where that button would have been. */
+.monaco-editor .find-widget:has(> .button.toggle.disabled) {
+  padding-left: 4px;
+}
+.monaco-editor .find-widget:has(> .button.toggle.disabled) > .find-part {
+  margin-left: 0;
+}
+/* Nothing is searched for yet, so nothing is said about results. */
+.monaco-editor .find-widget:has(> .find-part textarea:placeholder-shown) .matchesCount {
+  visibility: hidden;
+}
 .monaco-editor .find-widget .button.toggle {
   border-radius: var(--radius-s);
 }
@@ -121,18 +145,55 @@
   color: var(--accent) !important;
 }
 
-/* "N hidden lines" in review diffs: a quiet strip in Ramu's caption type instead of Monaco's bar. These rules weigh the
-   same as Monaco's own, so they belong here, in the stylesheet that loads after it. */
-.monaco-editor .diff-hidden-lines .center {
-  font-size: var(--font-caption);
+/* Folded lines in a diff are one quiet row in the app's own fill and chevrons, all of it a button, between the lines
+   around it. These rules weigh the same as Monaco's own, so they belong here, in the stylesheet that loads after it. */
+.monaco-editor .diff-hidden-lines {
+  transform: translateY(-6px);
   font-family: var(--sans);
-  border-block: 1px solid var(--line);
+  font-size: var(--font-caption);
 }
-.monaco-editor .diff-hidden-lines .center .codicon {
+.monaco-editor .diff-hidden-lines .center {
+  position: relative;
+  background: var(--fill);
+  box-shadow: none;
   color: var(--text-2);
 }
-.monaco-editor .diff-hidden-lines .center a:hover {
+.monaco-editor .diff-hidden-lines .center:hover {
+  background: var(--fill-hover);
   color: var(--text);
+}
+.monaco-editor .diff-hidden-lines .content-row {
+  justify-content: flex-start !important;
+}
+.monaco-editor .diff-hidden-lines .default-control,
+.monaco-editor .diff-hidden-lines .center a:hover {
+  color: inherit;
+}
+.monaco-editor .diff-hidden-lines .default-control::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.monaco-editor .diff-hidden-lines .default-control:focus-visible::after {
+  outline: 2px solid var(--line-strong);
+  outline-offset: -2px;
+}
+.monaco-editor .diff-hidden-lines .default-control .codicon {
+  color: inherit !important;
+}
+.monaco-editor .diff-hidden-lines .default-control .codicon::before {
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: currentcolor;
+  content: '';
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+/* Dragging an edge of the row shows more lines; the edge marks itself quietly. */
+.monaco-editor .diff-hidden-lines:not(.dragging) :is(.top, .bottom):hover,
+.monaco-editor .diff-hidden-lines :is(.top, .bottom).dragging {
+  background-color: var(--line-2);
 }
 .review-diff .monaco-editor .cursors-layer .cursor {
   display: none;

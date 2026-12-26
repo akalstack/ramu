@@ -19,7 +19,7 @@ import { ReviewRichDiff } from './ReviewRichDiff'
 export interface GitStackFile extends StackFile {
   /** What a Viewed tick is kept under; null where the file can't be told from an earlier version of it. */
   mark: string | null
-  /** Said after its size, such as "Staged". */
+  /** Said after its path, such as "Staged". */
   note?: string
   /** What its text is cached under: another key reads it again. */
   read: readonly unknown[]

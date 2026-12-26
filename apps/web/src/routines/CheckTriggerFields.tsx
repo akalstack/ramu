@@ -63,8 +63,8 @@ export function CheckTriggerFields({
     setBranch('')
   }
   return (
-    <div className="routine-wide col-span-full grid gap-2" role="group" aria-label={t('Branches to watch')}>
-      <span className="text-caption">{t('Branches to watch')}</span>
+    <div className="grid gap-2" role="group" aria-label={t('Branches to watch')}>
+      <span className="text-caption text-muted-foreground">{t('Branches to watch')}</span>
       {load.slow && <LoadingLine />}
       {load.state === 'error' && (
         <InlineNote

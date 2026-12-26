@@ -33,6 +33,9 @@ const LEAD = 72
 // Last measured height per file, so an editor that is remounted after scrolling away does not jump the page.
 const flowHeights = new Map<string, number>()
 
+/** The tallest a file's diff grows before it scrolls in its own box: every line it shows is drawn, so not without end. */
+const tallest = () => Math.round((typeof window === 'undefined' ? 900 : window.innerHeight) * 3)
+
 /**
  * About how tall a file's diff will be once its unchanged regions fold away, from its changed lines. The box takes
  * this height from the first frame, so the files under it are roughly in place before the diff has been worked out.
@@ -41,8 +44,7 @@ export function estimatedDiffHeight(file: Pick<ChangeFile, 'addedLines' | 'remov
   const changed = (file.addedLines ?? 0) + (file.removedLines ?? 0)
   // Changes come in runs of a few lines, each shown with the lines around it and a bar for what is folded between.
   const lines = changed + Math.ceil(changed / 3) * 7 + 2
-  const cap = Math.max(320, Math.round((typeof window === 'undefined' ? 900 : window.innerHeight) * 0.8))
-  return Math.min(cap, Math.max(100, Math.round(lines * lineHeight)))
+  return Math.min(tallest(), Math.max(100, Math.round(lines * lineHeight)))
 }
 /** How the lines a comment is being written on are drawn: tinted edge to edge, with a bar in the margin. */
 const PICKED_LINES: monaco.editor.IModelDecorationOptions = {
@@ -50,6 +52,12 @@ const PICKED_LINES: monaco.editor.IModelDecorationOptions = {
   className: 'review-pick-line',
   linesDecorationsClassName: 'review-pick-bar',
 }
+
+/** Changed lines have their number in their colour and a bar at the edge, in place of a sign beside the code. */
+const CHANGED_NUMBERS = {
+  old: { isWholeLine: true, lineNumberClassName: 'review-removed-number' },
+  new: { isWholeLine: true, lineNumberClassName: 'review-added-number' },
+} satisfies Record<string, monaco.editor.IModelDecorationOptions>
 
 /** The change last stepped to: a bar in the margin, leaving its added and removed colors alone. */
 const STEPPED_LINES: monaco.editor.IModelDecorationOptions = {
@@ -153,7 +161,7 @@ export function ReviewDiff({
         diff.getOriginalEditor().getContentHeight(),
         diff.getModifiedEditor().getContentHeight(),
       ),
-      next = Math.min(content, Math.max(320, Math.round(window.innerHeight * 0.8)))
+      next = Math.min(content, tallest())
     flowHeights.set(file.id, next)
     setHeight(next)
     setCapped(content > next)
@@ -170,13 +178,16 @@ export function ReviewDiff({
     const diff = monaco.editor.createDiffEditor(host.current!, {
       theme: editorThemeName(),
       readOnly: true,
+      // Its mark would cover the line's number, and nothing here can be edited.
+      lightbulb: { enabled: monaco.editor.ShowLightbulbIconMode.Off },
       originalEditable: false,
       automaticLayout: true,
       renderSideBySide: sideBySide,
       ...diffEditorOptions(options),
       useInlineViewWhenSpaceIsLimited: false,
-      glyphMargin: true,
-      // One more than the longest number takes, so the numbers keep off the pane's edge.
+      // Comment marks sit beside the code instead, so the old and new numbers stand close together.
+      glyphMargin: false,
+      // One more than the longest number takes, so the numbers keep off the bar at the pane's edge.
       lineNumbersMinChars: Math.max(3, String(Math.max(original.getLineCount(), modified.getLineCount())).length) + 1,
       lineDecorationsWidth: 12,
       folding: false,
@@ -187,7 +198,7 @@ export function ReviewDiff({
       // A review is read-only: no caret, bracket boxes or current-line band competing with the changes.
       renderLineHighlight: 'none',
       matchBrackets: 'never',
-      guides: { indentation: false, bracketPairs: false },
+      guides: { indentation: true, highlightActiveIndentation: false, bracketPairs: false },
       cursorStyle: 'line-thin',
       cursorBlinking: 'solid',
       occurrencesHighlight: 'off',
@@ -196,7 +207,6 @@ export function ReviewDiff({
       scrollBeyondLastLine: false,
       ...(flow
         ? {
-            hideUnchangedRegions: { enabled: true, contextLineCount: 4, minimumLineCount: 10, revealLineCount: 20 },
             scrollbar: { vertical: 'hidden', alwaysConsumeMouseWheel: false },
           }
         : {}),
@@ -206,13 +216,26 @@ export function ReviewDiff({
     setComputed(false)
     const viewModel = diff.createViewModel({ original, modified })
     diff.setModel(viewModel)
-    // A diff in its own box shows where its changes are beside the scrollbar; a flowing one only once it is capped.
-    // The strip of changes does what the scrollbar does, so there is no second bar beside it.
+    // No strip of changes: unchanged lines are folded, so the changes are close together, and a file in a stack has the
+    // page's own scrollbar beside it.
     diff.updateOptions({
-      renderOverviewRuler: !flow,
-      scrollbar: { vertical: 'hidden', alwaysConsumeMouseWheel: !flow },
+      renderOverviewRuler: false,
+      scrollbar: { vertical: flow ? 'hidden' : 'auto', alwaysConsumeMouseWheel: !flow },
     })
     editor.current = diff
+    // Inline, the old numbers are laid over the new ones (styles.css), so both versions share one column.
+    const oldPane = diff.getOriginalEditor()
+    const share = () =>
+      host.current?.style.setProperty('--old-numbers', `${Math.max(5, oldPane.getLayoutInfo().decorationsLeft)}px`)
+    share()
+    const shared = oldPane.onDidLayoutChange(share)
+    // Monaco gives the old side of a split its marker margin back whenever the options change.
+    const { glyphMargin } = monaco.editor.EditorOption
+    const even = () => {
+      if (oldPane.getOption(glyphMargin)) oldPane.updateOptions({ glyphMargin: false })
+    }
+    even()
+    const evened = oldPane.onDidChangeConfiguration((event) => event.hasChanged(glyphMargin) && even())
     if (viewState.current) diff.restoreViewState(viewState.current)
     const updated = diff.onDidUpdateDiff(() => {
       const changes = diff.getLineChanges() ?? []
@@ -266,7 +289,7 @@ export function ReviewDiff({
           activeSide.current = side
           if (!onComment || event.event.browserEvent.button !== 0 || !event.target.position) return
           if (
-            event.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN ||
+            event.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_DECORATIONS ||
             event.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS
           ) {
             event.event.preventDefault()
@@ -288,8 +311,8 @@ export function ReviewDiff({
               {
                 range: new monaco.Range(line, 1, line, 1),
                 options: {
-                  glyphMarginClassName: 'review-add-glyph',
-                  glyphMarginHoverMessage: { value: t('Click or drag to comment on lines') },
+                  linesDecorationsClassName: 'review-add-mark',
+                  linesDecorationsTooltip: t('Click or drag to comment on lines'),
                 },
               },
             ])
@@ -311,6 +334,8 @@ export function ReviewDiff({
       clearZones.current?.()
       clearZones.current = null
       updated.dispose()
+      shared.dispose()
+      evened.dispose()
       disposables.forEach((d) => d.dispose())
       // Cancel the owning view model before releasing text models. Monaco's implicit
       // model release can defer cancellation past a rapid viewport/tab teardown.
@@ -356,12 +381,6 @@ export function ReviewDiff({
     size()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sideBySide, options, preferences.editorFontSize, mounted] by design; the values it reads beyond these are current as of that run
   }, [sideBySide, options, preferences.editorFontSize, mounted])
-  useLayoutEffect(() => {
-    if (flow)
-      editor.current?.updateOptions({
-        renderOverviewRuler: capped,
-      })
-  }, [capped, flow, mounted])
   const zoneSpec = inlineBlocks.map((block) => `${block.key}:${block.side}:${block.line}`).join('|')
   useLayoutEffect(() => {
     const diff = editor.current
@@ -503,14 +522,41 @@ export function ReviewDiff({
               options: {
                 isWholeLine: true,
                 className: 'review-comment-line',
-                glyphMarginClassName: 'review-comment-glyph',
-                glyphMarginHoverMessage: { value: `${c.author === 'ai' ? 'AI' : 'You'}: ${c.text}` },
+                lineNumberClassName: 'review-commented-number',
+                lineNumberHoverMessage: { value: `${c.author === 'ai' ? 'AI' : 'You'}: ${c.text}` },
               },
             })),
         ),
     )
     return () => collections.forEach((c) => c.clear())
   }, [comments, mounted])
+  useEffect(() => {
+    const diff = editor.current
+    if (!diff) return
+    const mark = (pane: monaco.editor.ICodeEditor, side: 'old' | 'new', lines: [number, number][]) =>
+      pane.createDecorationsCollection(
+        lines
+          // A change with nothing on this side ends at line 0.
+          .filter(([, end]) => end > 0)
+          .map(([start, end]) => ({
+            range: { startLineNumber: start, startColumn: 1, endLineNumber: end, endColumn: 1 },
+            options: CHANGED_NUMBERS[side],
+          })),
+      )
+    const marks = [
+      mark(
+        diff.getOriginalEditor(),
+        'old',
+        lineChanges.map((change) => [change.originalStartLineNumber, change.originalEndLineNumber]),
+      ),
+      mark(
+        diff.getModifiedEditor(),
+        'new',
+        lineChanges.map((change) => [change.modifiedStartLineNumber, change.modifiedEndLineNumber]),
+      ),
+    ]
+    return () => marks.forEach((each) => each.clear())
+  }, [lineChanges, mounted])
   const pickedSide = picked?.side,
     pickedLine = picked?.line,
     pickedEnd = picked?.endLine
@@ -701,9 +747,10 @@ export function ReviewDiff({
           <ChevronDown size={14} />
         </Button>
       </div>
-      <div className="relative">
+      <div className="relative overflow-x-clip">
         <div
           ref={host}
+          data-inline={!sideBySide || undefined}
           className="review-diff [.pair-review_&]:h-[clamp(280px,_45vh,_600px)] [.pair-review_.flowing-diff_&]:min-h-[100px] h-[410px] w-full"
           // Shown once the diff is worked out, in one step, rather than as the whole file that then folds.
           style={flow ? { height, opacity: computed ? 1 : 0 } : undefined}

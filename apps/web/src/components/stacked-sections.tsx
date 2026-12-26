@@ -203,7 +203,6 @@ export function SectionFrame({
   label,
   icon,
   meta,
-  total,
   actions,
   hoverActions,
   title,
@@ -214,8 +213,6 @@ export function SectionFrame({
   icon?: ReactNode
   /** Counts or sizes beside the label. */
   meta?: ReactNode
-  /** Totals at the heading's end. */
-  total?: ReactNode
   /** Buttons at the heading's end that stay while it is folded. */
   actions?: ReactNode
   /** Buttons that show while the open section is pointed at or has the keyboard. */
@@ -249,7 +246,6 @@ export function SectionFrame({
             {hoverActions}
           </div>
         )}
-        {total}
       </div>
       {!folded && <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>}
     </section>

@@ -281,7 +281,8 @@ export function columnFor(view: ViewDescriptor | null | undefined): 'own' | 'oth
 /**
  * The tabs once `shown` is among them. A tab already open stays where it is. A file picked from the file column takes
  * the place of the Files tab it was picked in, else of the last file only looked at, so browsing adds no tabs. A file
- * with unsaved edits or one that was kept is never replaced. `standIns` are tabs an older version opened for what
+ * with unsaved edits or one that was kept is never replaced. Files and Changes turn into each other in place, as two
+ * states of one tab. `standIns` are tabs an older version opened for what
  * `shown` is now.
  */
 export function placeView(
@@ -303,8 +304,14 @@ export function placeView(
   )
   const files = browsing ? state.views.find((view) => view.kind === 'explorer')?.id : undefined
   const active = state.activeViewId ?? ''
+  const other = shown.kind === 'scm' ? 'explorer' : shown.kind === 'explorer' ? 'scm' : null
+  const turned = other && state.views.find((view) => view.id === active && view.kind === other)?.id
   const slot =
-    standIns[0] ?? (files === active ? files : undefined) ?? (spare.has(active) ? active : [...spare][0]) ?? files
+    standIns[0] ??
+    turned ??
+    (files === active ? files : undefined) ??
+    (spare.has(active) ? active : [...spare][0]) ??
+    files
   if (!slot) return [...state.views, shown]
   return state.views.flatMap((view) =>
     view.id === slot ? [shown] : spare.has(view.id) || old.has(view.id) ? [] : [view],

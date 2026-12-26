@@ -52,6 +52,7 @@ import {
   Smartphone,
   SquareTerminal,
   X,
+  FolderGit2,
 } from '@/icons'
 import {
   memo,
@@ -123,7 +124,7 @@ import { useWorkContents } from './useWorkContents'
 import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
 import { fileTabContextLabel, isDifferentTabSource, setSavedPanelTarget, useChatPanelTarget } from './panelTarget'
-import { openSourceControl, openSources } from './panelOpen'
+import { openFiles, openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
 import { ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
 import { BesideHeader, type BesideActions } from './ThreadTitle'
@@ -570,7 +571,7 @@ export const TaskPane = memo(function TaskPane({
     else if (place === 'threads' || isContentView(place)) ws.openView(taskId, { kind: place })
     else if (place === 'agents') {
       if (focusedChat) openAgentsTab(ws, taskId, focusedChat.sessionId, '*')
-    } else if (place === 'files') ws.setSidebar('explorer')
+    } else if (place === 'files') openFiles(ws, taskId)
     else if (place === 'changes') openSourceControl(ws, taskId)
     else if (place === 'sources') openSources(ws, taskId)
     else if (place === 'aside') {
@@ -960,9 +961,7 @@ export const TaskPane = memo(function TaskPane({
                               {...keptView(drawn?.id === v.id)}
                             >
                               {!ready ? (
-                                <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
-                                  {t("This repository isn't ready yet.")}
-                                </div>
+                                <QuietNote icon={FolderGit2}>{t("This repository isn't ready yet.")}</QuietNote>
                               ) : (
                                 <TabContents visible={shown}>
                                   <ErrorBoundary resetKey={v.id}>
@@ -1654,6 +1653,7 @@ function NoFileOpen({ column }: { column: BesideColumn }) {
   useLanguage()
   return (
     <QuietNote
+      icon={Files}
       action={
         !column.shown && (
           <Button variant="secondary" size="sm" onClick={column.show}>

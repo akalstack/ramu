@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react'
 import { Input } from '@/components/desktop-input'
 import { DateTime } from 'luxon'
 import { Button } from '@/components/desktop-button'
-import { Checkbox } from '@/components/desktop-checkbox'
+import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { Dropdown } from '../Menu'
-import { currentLanguage, t } from '../i18n'
+import { t } from '../i18n'
 import { openToolSettings } from '../connectors/openToolSettings'
 import { useIdentities } from '../workspace/identities'
 import { invokerFor } from '../ipc'
-import { describeTiming } from '@ramu/shared/timingWords'
+import { FormRow, FormSwitch } from './FormCard'
 import {
   HEADS_UP_CHOICES,
   NEED_LABELS,
@@ -85,8 +85,7 @@ export function ConnectorFields({
   return (
     <>
       {rule.event === 'issue-assigned' && trackers.length > 0 && (
-        <label>
-          {t('Tracker')}
+        <FormRow label={t('Tracker')}>
           <Dropdown
             label={t('Tracker')}
             value={rule.tracker ?? ''}
@@ -97,44 +96,47 @@ export function ConnectorFields({
             }}
             options={trackers.map((choice) => ({ ...choice, label: choice.value ? choice.label : t(choice.label) }))}
           />
-        </label>
+        </FormRow>
       )}
       {rule.event === 'mail-received' && (
-        <label>
-          {t('From or subject contains')}
+        <FormRow label={t('From or subject contains')}>
           <Input
+            aria-label={t('From or subject contains')}
+            className="w-56"
             value={rule.match ?? ''}
             maxLength={200}
             placeholder={t('Any mail')}
             onChange={(e) => onRule({ ...rule, match: e.target.value })}
           />
-        </label>
+        </FormRow>
       )}
       {rule.event === 'meeting-soon' && (
-        <label>
-          {t('Minutes before it starts')}
+        <FormRow label={t('Minutes before it starts')}>
           <Input
+            aria-label={t('Minutes before it starts')}
+            className="w-24"
             type="number"
             min={1}
             max={1440}
             value={rule.minutesBefore ?? 15}
             onChange={(e) => onRule({ ...rule, minutesBefore: Number(e.target.value) })}
           />
-        </label>
+        </FormRow>
       )}
       {rule.event === 'slack-reaction' && (
-        <label>
-          {t('Emoji')}
+        <FormRow label={t('Emoji')}>
           <Input
+            aria-label={t('Emoji')}
+            className="w-40"
             value={rule.emoji ?? ''}
             maxLength={100}
             placeholder="robot_face"
             onChange={(e) => onRule({ ...rule, emoji: e.target.value.replace(/:/g, '').trim() })}
           />
-        </label>
+        </FormRow>
       )}
       {need && state !== 'ready' && (
-        <div className="routine-wide col-span-full flex flex-wrap items-center gap-2 text-caption" role="status">
+        <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 text-caption" role="status">
           <span className="min-w-0 flex-1">
             {state === 'not-watched'
               ? t('Connected, but this host cannot watch it yet. Nothing runs until it can.')
@@ -174,45 +176,47 @@ export function ReminderTiming({
   if (!timing) return null
   const heads = timing.headsUp ?? []
   return (
-    <div className="routine-wide col-span-full grid gap-2">
-      {rule.kind === 'timing' && (
-        <span className="text-caption text-muted-foreground">
-          {describeTiming(rule, (text, values) => t(text, values), currentLanguage())}
-        </span>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-caption" role="group" aria-label={t('Heads-up')}>
-        <span>{t('Heads-up')}</span>
-        {HEADS_UP_CHOICES.map((minutes) => {
-          const words = headsUpWords(minutes)
-          return (
-            <label key={minutes} className="flex-row! items-center">
-              <Checkbox
-                checked={heads.includes(minutes)}
-                onCheckedChange={(checked) => onRule(setHeadsUp(timing, minutes, checked === true))}
-              />
-              {t(words.text, { count: words.count })}
-            </label>
-          )
-        })}
-      </div>
-      <label className="flex-row! items-center text-caption">
-        <Checkbox
-          checked={!!timing.untilDone}
-          disabled={!timing.untilDone && firstTime === null}
-          onCheckedChange={(checked) => {
-            if (checked === true && firstTime !== null) {
-              setBefore(rule)
-              onRule(untilDone(timing, DateTime.fromMillis(firstTime, { zone: timezone }).toISO()!))
-            } else if (checked !== true) {
-              const { untilDone: _done, ...rest } = timing
-              onRule(before ?? rest)
-              setBefore(null)
-            }
+    <>
+      <FormRow label={t('Heads-up')}>
+        <ChoiceChips
+          size="sm"
+          multiple
+          aria-label={t('Heads-up')}
+          value={heads.map(String)}
+          onValueChange={(values) => {
+            const pressed = HEADS_UP_CHOICES.find(
+              (minutes) => values.includes(String(minutes)) !== heads.includes(minutes),
+            )
+            if (pressed !== undefined) onRule(setHeadsUp(timing, pressed, !heads.includes(pressed)))
           }}
-        />
-        {t('Every 30 minutes until I mark it done (24 hours at most)')}
-      </label>
-    </div>
+        >
+          {HEADS_UP_CHOICES.map((minutes) => {
+            const words = headsUpWords(minutes)
+            return (
+              <ChoiceChip key={minutes} value={String(minutes)}>
+                {t(words.text, { count: words.count })}
+              </ChoiceChip>
+            )
+          })}
+        </ChoiceChips>
+      </FormRow>
+      <FormSwitch
+        label={t('Until I mark it done')}
+        hint={t('Every 30 minutes, 24 hours at most')}
+        checked={!!timing.untilDone}
+        disabled={!timing.untilDone && firstTime === null}
+        onChange={(checked) => {
+          if (checked && firstTime !== null) {
+            setBefore(rule)
+            onRule(untilDone(timing, DateTime.fromMillis(firstTime, { zone: timezone }).toISO()!))
+          } else if (!checked) {
+            const { untilDone: _done, ...rest } = timing
+            onRule(before ?? rest)
+            setBefore(null)
+          }
+        }}
+      />
+    </>
   )
 }
 
@@ -251,36 +255,29 @@ export function RoutineScope({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on what the estimate reads, gathered in `key`
   }, [key, hostId])
   const billed = estimate?.billed ?? false
+  const limitLabel =
+    limitUnit(billed) === 'usd' ? t('Monthly limit (US$)') : t("Monthly limit (% of the plan's weekly limit)")
   return (
     <>
-      <div className="routine-wide col-span-full flex flex-wrap gap-x-5 gap-y-2 text-caption">
-        <label
-          className="flex-row! items-center"
-          title={t('Its threads can read but not change files or run commands that write.')}
-        >
-          <Checkbox
-            checked={!!input.readOnly}
-            disabled={sendsIntoThread}
-            onCheckedChange={(checked) => onChange({ ...input, readOnly: checked === true })}
-          />
-          {t('Read only')}
-        </label>
-        {!sendsIntoThread && (
-          <label className="flex-row! items-center">
-            <Checkbox
-              checked={input.thread === 'new'}
-              onCheckedChange={(checked) => {
-                const { thread: _thread, ...rest } = input
-                onChange(checked === true ? { ...rest, thread: 'new' } : rest)
-              }}
-            />
-            {t('New thread every run')}
-          </label>
-        )}
-      </div>
+      <FormSwitch
+        label={t('Read only')}
+        hint={t('Its threads can read but not change files or run commands that write.')}
+        checked={!!input.readOnly}
+        disabled={sendsIntoThread}
+        onChange={(readOnly) => onChange({ ...input, readOnly })}
+      />
+      {!sendsIntoThread && (
+        <FormSwitch
+          label={t('New thread every run')}
+          checked={input.thread === 'new'}
+          onChange={(checked) => {
+            const { thread: _thread, ...rest } = input
+            onChange(checked ? { ...rest, thread: 'new' } : rest)
+          }}
+        />
+      )}
       {identities.length > 1 && (
-        <label>
-          {t('Identity')}
+        <FormRow label={t('Identity')}>
           <Dropdown
             label={t('Identity')}
             value={input.identityId ?? ''}
@@ -293,11 +290,12 @@ export function RoutineScope({
               ...identities.map((identity) => ({ value: identity.id, label: identity.name })),
             ]}
           />
-        </label>
+        </FormRow>
       )}
-      <label>
-        {limitUnit(billed) === 'usd' ? t('Monthly limit (US$)') : t("Monthly limit (% of the plan's weekly limit)")}
+      <FormRow label={limitLabel} hint={estimate && estimateWords(estimate, (text, values) => t(text, values))}>
         <Input
+          aria-label={limitLabel}
+          className="w-28"
           type="number"
           min={limitUnit(billed) === 'usd' ? 0.01 : 0.1}
           max={limitUnit(billed) === 'usd' ? 100000 : 100}
@@ -306,12 +304,7 @@ export function RoutineScope({
           value={limitText(input, billed)}
           onChange={(e) => onChange(withLimit(input, e.target.value, billed))}
         />
-        {estimate && (
-          <span className="muted text-muted-foreground small text-caption">
-            {estimateWords(estimate, (text, values) => t(text, values))}
-          </span>
-        )}
-      </label>
+      </FormRow>
     </>
   )
 }

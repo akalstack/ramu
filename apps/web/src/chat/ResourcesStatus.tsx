@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useQueries, useQuery } from '@tanstack/react-query'
 import {
   Bot,
-  Briefcase,
   ChevronDown,
   ChevronRight,
   ExternalLink,
@@ -77,7 +76,7 @@ const POLL_MS = 5000
 const MB = 1024 * 1024
 
 /**
- * Resources is a page of Work drawn over the pane: whether it is open, the host a link named (empty when none did), and
+ * Resources is a page of its own, drawn over the pane: whether it is open, the host a link named (empty when none did), and
  * a count so the same host can be asked again, which scrolls to Storage. Kept on this device only.
  */
 let page: { open: boolean; hostId: string; count: number } = { open: false, hostId: '', count: 0 }
@@ -101,7 +100,7 @@ export function closeResources() {
   if (page.open) publishPage({ ...page, open: false })
 }
 
-const useResourcesPage = () => useSyncExternalStore(subscribePage, () => page)
+export const useResourcesPage = () => useSyncExternalStore(subscribePage, () => page)
 
 /** One host's resource figures, under the key every reader of them shares, so two views never read `ps` twice. */
 export const resourcesQuery = (hostId: string) => ({
@@ -613,7 +612,8 @@ export function ResourcesPage() {
   useEscapeLeavesThread(state.open, closeResources)
   if (!state.open) return null
   return (
-    <div className="absolute inset-0 z-20 flex flex-col overflow-hidden rounded-[inherit] bg-surface">
+    // Above the dividers of the pane it covers, which stand at 90 and 100.
+    <div className="absolute inset-0 z-110 flex flex-col overflow-hidden rounded-[inherit] bg-surface">
       <ResourcesPanel asked={state} />
     </div>
   )
@@ -637,22 +637,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
   const active = resources.snapshots[activeIndex]
   const header = (
     <PageHeader
-      before={
-        <>
-          <Button
-            variant="ghost"
-            className="-ml-2 gap-1.5 px-2 font-normal text-(--text-2)"
-            onClick={() => {
-              closeResources()
-              window.dispatchEvent(new CustomEvent('ramu:section', { detail: 'threads' }))
-            }}
-          >
-            <Briefcase size={15} aria-hidden="true" />
-            {t('Threads')}
-          </Button>
-          <ChevronRight size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
-        </>
-      }
+      icon={MemoryStick}
       title={t('Resources')}
       after={
         resources.snapshots.length > 1 &&

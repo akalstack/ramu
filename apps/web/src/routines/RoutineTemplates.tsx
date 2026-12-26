@@ -98,8 +98,8 @@ export function TemplatePicker({
     setQuery('')
   }
   return (
-    <div className="routine-wide col-span-full grid min-w-0 gap-2" role="group" aria-label={t('Start from a template')}>
-      <span className="text-caption">{t('Start from a template')}</span>
+    <div className="grid min-w-0 gap-2" role="group" aria-label={t('Start from a template')}>
+      <span className="text-caption text-muted-foreground">{t('Start from a template')}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <ChoiceChips
           size="sm"

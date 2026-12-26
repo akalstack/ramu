@@ -195,4 +195,4 @@ New branches are named in one of three ways. A new install starts with **By type
 
 For one thread, open the new worktree's details in the message box: pick another kind of branch, or type the whole name. A typed name that is already taken is refused, and a generated one gets a number. Agents that start threads can choose the same.
 
-**Switch branch…** in the **Git** menu of **Changes** switches branches. Branches checked out in another worktree are listed under **In other worktrees** and can't be chosen, since Git checks out a branch in one worktree at a time.
+**Switch branch…** in the **Git** menu of **Changes** switches branches, and so does a click on the branch's name while **Branch** compares it. Branches checked out in another worktree are listed under **In other worktrees** and can't be chosen, since Git checks out a branch in one worktree at a time.

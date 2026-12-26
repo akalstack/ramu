@@ -24,7 +24,7 @@ export function ForgeTriggerFields({
     <>
       {repos !== null && (
         <p
-          className={`routine-wide col-span-full m-0 small text-caption ${repos.length ? 'muted text-muted-foreground' : 'text-bad'}`}
+          className={`m-0 small text-caption ${repos.length ? 'muted text-muted-foreground' : 'text-bad'}`}
           role={repos.length ? undefined : 'alert'}
         >
           {repos.length
@@ -34,7 +34,7 @@ export function ForgeTriggerFields({
             : t('This repository is not on GitHub, so nothing can start this routine.')}
         </p>
       )}
-      <label className="routine-wide col-span-full">
+      <label>
         {t('Only with one of these labels')}
         <Input
           value={labels}
@@ -49,7 +49,7 @@ export function ForgeTriggerFields({
           {t('Separate labels with commas. A label added after the item was opened does not count.')}
         </span>
       </label>
-      <div className="routine-wide col-span-full flex flex-wrap gap-x-4 gap-y-2 [&_label]:flex-row [&_label]:items-center">
+      <div className="flex flex-wrap gap-x-4 gap-y-2 [&_label]:flex-row [&_label]:items-center">
         <label>
           <Checkbox
             checked={rule.skipOwn}

@@ -16,15 +16,13 @@ import { WindowDragArea } from './window-drag-area'
 export function PageHeader({
   icon: Icon,
   title,
-  before,
   after,
   tabs,
   actions,
 }: {
-  /** The page's own mark, as in the sidebar. A page reached from another names that one in `before` instead. */
+  /** The page's own mark, as in the sidebar. */
   icon?: ComponentType<{ size?: number; className?: string }>
   title: string
-  before?: ReactNode
   /** What the whole page is about, such as the host it shows. */
   after?: ReactNode
   tabs?: ReactNode
@@ -37,7 +35,6 @@ export function PageHeader({
       <div className="relative flex min-w-0 flex-1 items-center gap-3 px-5 in-[.no-sidebar]:ml-(--collapsed-lead) in-[.no-sidebar]:pl-0 [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_a]:[-webkit-app-region:no-drag] [&_[role=tab]]:[-webkit-app-region:no-drag]">
         <WindowDragArea />
         <div className="flex min-w-0 items-center gap-2">
-          {before}
           <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold text-foreground">
             {Icon && <Icon size={16} className="flex-none text-muted-foreground" aria-hidden="true" />}
             {title}

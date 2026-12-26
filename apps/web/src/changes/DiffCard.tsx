@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { ChevronDown, ChevronRight, ChevronUp, ExternalLink } from '@/icons'
 import { formatKeys } from '../commands'
 import { DIFF_STEP_KEYS, VIEWED_KEYS } from '../git/diffSteps'
+import { FileIcon } from '../editor/FileIcon'
 import { LineStats } from '../git/LineStats'
 import { t, useLanguage } from '../i18n'
 import { useKeptState } from '../lib/folds'
@@ -84,7 +85,7 @@ export function DiffCard({
   onViewed?: (viewed: boolean) => void
   collapsed: boolean
   onFold: (open: boolean) => void
-  /** What is worth knowing of the file, after its size. */
+  /** What is worth knowing of the file, after its path. */
   notes?: ReactNode
   actions?: ReactNode
   onOpen: () => void
@@ -103,23 +104,26 @@ export function DiffCard({
       aria-label={t('Changes to {0}', { '0': file.path })}
     >
       <header
-        className={`review-file-heading [&_>_*]:flex-none [&_.review-file-path]:[flex:0_1_auto] [&_.review-file-path]:min-w-[96px] [&_.review-file-path]:mr-1 [&_.review-file-title]:block [&_.review-file-title]:overflow-hidden [&_.review-file-title]:text-ellipsis [&_.review-file-title]:whitespace-nowrap [&_.review-file-title]:[overflow-wrap:normal] [&_.review-file-title]:text-caption [&_.small]:whitespace-nowrap [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_.review-file-comment]:text-muted-foreground [&_.review-file-comment]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_.review-file-title.file-path]:flex [&_>_button.small:not(.icon)]:flex-initial [&_>_button.small:not(.icon)]:min-w-0 [&_>_button.small:not(.icon)]:overflow-hidden [&_>_button.small:not(.icon)]:text-ellipsis [&_>_button.small:not(.icon)]:whitespace-nowrap sticky top-0 z-10 flex items-center flex-nowrap gap-1.5 h-[34px] [box-sizing:border-box] p-[0_8px_0_12px] overflow-hidden rounded-none bg-sunken text-caption [border-bottom:1px_solid_var(--line)]`}
+        className={`review-file-heading [&_>_*]:flex-none [&_.review-file-path]:[flex:0_1_auto] [&_.review-file-path]:mr-1 [&_.review-file-title]:block [&_.review-file-title]:overflow-hidden [&_.review-file-title]:text-ellipsis [&_.review-file-title]:whitespace-nowrap [&_.review-file-title]:[overflow-wrap:normal] [&_.review-file-title]:text-caption [&_.small]:whitespace-nowrap [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_.review-file-comment]:text-muted-foreground [&_.review-file-comment]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_.review-file-title.file-path]:flex [&_>_button.small:not(.icon)]:flex-initial [&_>_button.small:not(.icon)]:min-w-0 [&_>_button.small:not(.icon)]:overflow-hidden [&_>_button.small:not(.icon)]:text-ellipsis [&_>_button.small:not(.icon)]:whitespace-nowrap sticky top-0 z-10 flex items-center flex-nowrap gap-1.5 h-[34px] [box-sizing:border-box] p-[0_8px_0_12px] overflow-hidden rounded-none bg-sunken text-caption [border-bottom:1px_solid_var(--line)]`}
       >
+        <FileIcon path={file.path} />
         <div
-          className="review-file-path flex flex-col min-w-0 gap-0.5 [overflow-wrap:anywhere]"
+          className="review-file-path flex font-mono text-caption flex-col min-w-0 gap-0.5 [overflow-wrap:anywhere]"
           title={title ?? file.path}
+          // A long path gives way down to a readable part of its name; a short one takes only what it needs.
+          style={{ minWidth: `min(96px, ${file.path.length - file.path.lastIndexOf('/')}ch)` }}
         >
           <FilePath
             className="review-file-title font-mono text-caption leading-[18px] [overflow-wrap:anywhere] [&_.file-path-dir]:text-text-3 [&_.file-path-name]:font-semibold"
             path={file.path}
           />
         </div>
-        <span className="[&_.line-stats]:font-mono">
-          <LineStats files={[file]} />
-        </span>
         {notes}
         {/* Over the header's own flex-none, so every file's buttons line up at its right end. */}
         <span className="min-w-0 flex-1!" />
+        <span className="mr-1 [&_.line-stats]:font-mono">
+          <LineStats files={[file]} />
+        </span>
         {!file.binary &&
           (['previous', 'next'] as const).map((direction) => (
             <Button

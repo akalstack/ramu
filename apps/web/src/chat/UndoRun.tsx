@@ -236,6 +236,7 @@ function UndoFiles({
                   </>
                 ) : (
                   <div className="undo-empty [&_p]:max-w-[380px] [&_p]:m-0 flex flex-col items-center justify-center gap-2.5 h-full p-6 text-center text-muted-foreground">
+                    <FileText size={20} aria-hidden="true" />
                     {t('Select a file to preview its changes')}
                   </div>
                 )}

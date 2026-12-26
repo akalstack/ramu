@@ -29,7 +29,6 @@ import {
   Boxes as BaseBoxes,
   Braces as BaseBraces,
   Brain as BaseBrain,
-  Briefcase as BaseBriefcase,
   Bug as BaseBug,
   Calendar as BaseCalendar,
   CalendarClock as BaseCalendarClock,
@@ -321,7 +320,6 @@ export const Box = themed('Box', BaseBox)
 export const Boxes = themed('Boxes', BaseBoxes)
 export const Braces = themed('Braces', BaseBraces)
 export const Brain = themed('Brain', BaseBrain)
-export const Briefcase = themed('Briefcase', BaseBriefcase)
 export const Bug = themed('Bug', BaseBug)
 export const Calendar = themed('Calendar', BaseCalendar)
 export const CalendarClock = themed('CalendarClock', BaseCalendarClock)

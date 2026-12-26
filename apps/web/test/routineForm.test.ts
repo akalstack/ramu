@@ -17,7 +17,6 @@ import {
   routineLead,
   routineNextLabel,
   ruleForKind,
-  setWeekday,
   shortRunTime,
   splitList,
   scheduleChoices,
@@ -71,15 +70,6 @@ describe('changing the frequency', () => {
     const interval = ruleForKind('interval', '', zone, now)
     expect(interval).toMatchObject({ kind: 'interval', minutes: 60 })
     expect(DateTime.fromISO((interval as { anchor: string }).anchor).toMillis()).toBe(now.plus({ hours: 1 }).toMillis())
-  })
-})
-
-describe('weekdays', () => {
-  it('adds and removes days in week order without duplicates', () => {
-    expect(setWeekday([1, 3], 2, true)).toEqual([1, 2, 3])
-    expect(setWeekday([1, 2, 3], 2, true)).toEqual([1, 2, 3])
-    expect(setWeekday([1, 2, 3], 2, false)).toEqual([1, 3])
-    expect(setWeekday([1], 1, false)).toEqual([])
   })
 })
 

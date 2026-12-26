@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
-import { ExternalLink } from '@/icons'
+import { QuietNote } from '@/components/quiet-note'
+import { ExternalLink, FileDiff } from '@/icons'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
@@ -136,13 +137,13 @@ export function GitDetailsView({
           )}
         >
           {files.length ? null : (
-            <p className="m-0 p-4 text-control text-muted-foreground">
+            <QuietNote icon={FileDiff}>
               {view.oid
                 ? t('This commit changes no files.')
                 : base
                   ? t('No differences with {0}.', { '0': base })
                   : t('No differences with upstream.')}
-            </p>
+            </QuietNote>
           )}
         </DiffStack>
       )}

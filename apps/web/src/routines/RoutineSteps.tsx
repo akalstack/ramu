@@ -33,7 +33,7 @@ export function RoutineStepsEditor({
   const [choosing, setChoosing] = useState(false)
   const replace = (index: number, step: RoutineStep) => onChange(steps.map((entry, i) => (i === index ? step : entry)))
   return (
-    <div className="routine-wide col-span-full flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {steps.map((step, index) => {
         const label = t('Step {0}: {1}', { 0: index + 2, 1: stepKindLabel(step.kind, t) })
         return (
@@ -93,7 +93,13 @@ export function RoutineStepsEditor({
         </div>
       ) : (
         steps.length < MAX_ROUTINE_STEPS && (
-          <Button type="button" size="sm" variant="ghost" className="self-start" onClick={() => setChoosing(true)}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="-ml-2 self-start"
+            onClick={() => setChoosing(true)}
+          >
             <Plus size={14} />
             {t('Add step')}
           </Button>

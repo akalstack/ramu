@@ -4,7 +4,7 @@ import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRe
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { QuietNote } from '@/components/quiet-note'
-import { CalendarClock } from '@/icons'
+import { CalendarClock, GitPullRequest, Paperclip } from '@/icons'
 import { Attachments } from '../composer/Attachments'
 import { ChecksChip, PullRequestStateMark, StateWord } from '../git/PullRequestIcon'
 import { openWorkPullRequest } from '../git/openThreadPullRequest'
@@ -69,7 +69,7 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
   useLanguage()
   const ws = useWorkspace()
   const { id: host } = useHost()
-  if (!items.length) return <QuietNote>{t('No pull requests yet')}</QuietNote>
+  if (!items.length) return <QuietNote icon={GitPullRequest}>{t('No pull requests yet')}</QuietNote>
   return (
     <Page label={t('Pull requests')}>
       {items.map(({ pullRequest, thread }) => {
@@ -106,7 +106,7 @@ export function OutputsTab({
   const ws = useWorkspace()
   const files = useMemo(() => added.map(({ taskId: _taskId, at: _at, ...file }) => file), [added])
   if (!artifacts.length && !files.length)
-    return <QuietNote>{t('Files you add and artifacts made here show in this list.')}</QuietNote>
+    return <QuietNote icon={Paperclip}>{t('Files you add and artifacts made here show in this list.')}</QuietNote>
   return (
     <Page label={t('Attachments & artifacts')}>
       {artifacts.length > 0 && <Head>{t('Artifacts')}</Head>}
@@ -138,7 +138,7 @@ export function RoutinesTab({ taskId, routines }: { taskId: string; routines: Wo
         <RoutineBeside key={open} id={open} onBack={() => setRoutineBeside(taskId, null)} />
       </Page>
     )
-  if (!routines.length) return <QuietNote>{t('No routines here yet')}</QuietNote>
+  if (!routines.length) return <QuietNote icon={CalendarClock}>{t('No routines here yet')}</QuietNote>
   return (
     <Page label={t('Routines')}>
       {routines.map((routine) => (
