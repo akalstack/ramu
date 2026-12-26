@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
-import { endedOnError, foldTurns, formatDuration, groupTools } from '../src/runtime/turns.ts'
+import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
+import { endingError, foldTurns, formatDuration, groupTools } from '../src/runtime/turns.ts'
 
 const tool = (id, at, isError = false) => [
   { kind: 'tool-use', toolUseId: id, name: 'Bash', title: `run ${id}`, summary: id, toolKind: 'execute', at },
@@ -384,12 +385,12 @@ test('a thread that stopped on an error can continue from it, past its end marke
   ])
   const error = rows.find((row) => row.kind === 'error')
   assert.equal(error.message, 'boom')
-  assert.equal(endedOnError(rows, error.id), true)
+  assert.equal(endingError(rows), error.id)
   const later = transcript([
     { kind: 'error', message: 'boom', at: 1_000 },
     { kind: 'user', text: 'again', at: 2_000 },
   ])
-  assert.equal(endedOnError(later, later.find((row) => row.kind === 'error').id), false)
+  assert.equal(endingError(later), undefined)
 })
 
 test("the agent's background commands are processes, so the phone lists them with background terminals, not agents", async () => {
@@ -555,6 +556,34 @@ test('the same error or notice back to back reads once with its count, as on the
   )
   // The first keeps its id, so the row on screen and its place in the list stay put.
   assert.equal(shown[1].id, 'event-1')
+})
+
+test('Try again that failed the same way counts on one row, and only the error the thread ended on offers it', () => {
+  const failed = (text, at) => [
+    { kind: 'result', isError: true, text, costUsd: null, at },
+    { kind: 'state', state: 'failed', at },
+  ]
+  const retry = (at) => ({ kind: 'user', text: RESUME_PROMPT, at })
+  const once = [{ kind: 'user', text: 'go', at: 1_000 }, ...failed('Location not found', 2_000)]
+  const thrice = transcript([
+    ...once,
+    retry(3_000),
+    ...failed('Location not found', 4_000),
+    retry(5_000),
+    ...failed('Location not found', 6_000),
+  ])
+  const shown = foldTurns(thrice, false, false).filter((item) => item.kind !== 'end')
+  assert.deepEqual(
+    shown.map((item) => [item.kind, item.repeats ?? 1]),
+    [
+      ['user', 1],
+      ['error', 3],
+    ],
+  )
+  assert.equal(endingError(thrice), shown[1].id)
+  const moved = transcript([...once, { kind: 'user', text: 'again', at: 3_000 }, ...failed('Another reason', 4_000)])
+  assert.equal(endingError(moved), moved.findLast((item) => item.kind === 'error').id)
+  assert.equal(endingError(transcript([...once, { kind: 'user', text: 'again', at: 3_000 }])), undefined)
 })
 
 test('goal notes with no work between read as their net change', () => {

@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentTask, ThreadInputSummary } from '@ramu/shared/types'
+import { isResumePrompt } from '@ramu/shared/chat/visibleMessage'
 import { turnStartedAt, turnSteps, type TurnStep } from '@ramu/shared/chat/agentActivity'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { awaitedCommands, runningCommands } from '@ramu/shared/chat/helperPresentation'
@@ -233,6 +234,8 @@ function standsAlone(
     const id = toolIdsOf(event)
     if (id !== undefined && (before.toolIds.has(id) || also?.toolIds.has(id))) return false
     if (event.kind === 'tool-use' && previewsDocument(event)) return false
+    // `fruitlessRetries` compares what Try again led to with the failure before it.
+    if (event.kind === 'user' && isResumePrompt(event.text)) return false
     if (event.kind === 'user' || event.kind === 'text') replied = true
     else if (!replied && failedResult(event)) return false
   }

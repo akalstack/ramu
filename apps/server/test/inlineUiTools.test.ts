@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -38,7 +39,7 @@ beforeEach(async () => {
       replyQuestion: () => {},
     }),
   )
-  sessionId = agents.start('t', { cwd: '/workspace', additionalDirs: [], covers: ['/workspace'] }, 'Do the work', {
+  sessionId = agents.start('t', { cwd: tmpdir(), additionalDirs: [], covers: ['/workspace'] }, 'Do the work', {
     ...DEFAULT_AGENT_SETTINGS,
     provider: 'codex',
     access: 'full',

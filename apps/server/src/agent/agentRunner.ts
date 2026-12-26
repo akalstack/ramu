@@ -13,6 +13,15 @@ import type { SelectionTransition } from '../providers/selectionTransition'
 /** The provider cannot continue the saved session (no resume support, or it no longer has it). The chat goes on from its transcript. */
 export class ResumeUnavailable extends Error {}
 
+/** The folder a thread works in is not on disk, so no provider can start there. Said before one fails in its own words. */
+export class FolderGone extends Error {
+  constructor(folder: string) {
+    super(
+      `The folder this thread works in is gone: ${folder}. Put it back where it was and send your message again, or continue in a new thread.`,
+    )
+  }
+}
+
 /**
  * Another client holds the saved session (the Codex app or CLI has the same conversation open). Starting a new one
  * would quietly split the conversation, so the thread says so and waits for the person instead.

@@ -14,8 +14,8 @@ type CarrySession = (
 
 /**
  * Whether the provider resumes a session of `from` in `to`. One that keeps its sessions by folder (Claude Code) is
- * asked to carry the session along; one that finds a session by its id alone (Codex, OpenCode, Cursor, ACP agents)
- * resumes it with the new folder, and says so if it cannot, which hands it the conversation instead.
+ * asked to carry the session along; the others are told the new folder as they resume (OpenCode moves its session
+ * there), and say so if they cannot, as Grok Build does, which hands them the conversation instead.
  */
 const carryByAdapter: CarrySession = (provider, sessionId, from, to, env) => {
   const follow = providerAdapter(provider).followFolder

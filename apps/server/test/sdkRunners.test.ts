@@ -1,4 +1,13 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -1133,5 +1142,70 @@ describe('subagent control', () => {
       expect((resume ? calls.resumeOptions : calls.create).disallowedTools).toEqual(disallowed)
       await runner.stop()
     }
+  })
+})
+
+describe('OpenCode after the thread folder got a new name', () => {
+  /** OpenCode as it behaves: a session keeps its folder, and takes no message once that folder is not there. */
+  const openCode = (saved: { directory: string }, canMove = true) => {
+    const { client } = fakeOpenCode('bash')
+    const prompt = client.session.prompt
+    const prompted: string[] = []
+    Object.assign(client.session, {
+      get: async () => ({ id: 'session-1', location: { directory: saved.directory } }),
+      move: async ({ directory }: { directory: string }) => {
+        if (!canMove || !existsSync(directory)) throw new Error(`Directory does not exist: ${directory}`)
+        saved.directory = directory
+      },
+      prompt: async () => {
+        if (!existsSync(saved.directory)) throw new Error(`Location not found: ${saved.directory}`)
+        prompted.push(saved.directory)
+        await prompt()
+      },
+    })
+    return { client, prompted }
+  }
+  const session = (cwd: string, client: unknown) =>
+    new OpenCodeSession(
+      { cwd, additionalDirs: [], covers: [cwd] },
+      { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'full' },
+      () => {},
+      false,
+      async () => client as never,
+    )
+  const folders = () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-opencode-')))
+    const [old, now] = [join(root, 'New chat 2'), join(root, 'Plan the trip')]
+    mkdirSync(now)
+    return { root, old, now }
+  }
+
+  it('goes on in the folder where the thread is now, also when messages already failed on the old one', async () => {
+    const { root, old, now } = folders()
+    const { client, prompted } = openCode({ directory: old })
+    const runner = session(now, client)
+    await runner.start('second message', 'session-1')
+    await runner.stop()
+    expect(prompted).toEqual([now])
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('never works in another chat that took the old name since', async () => {
+    const { root, old, now } = folders()
+    mkdirSync(old)
+    const { client, prompted } = openCode({ directory: old })
+    const runner = session(now, client)
+    await runner.start('second message', 'session-1')
+    await runner.stop()
+    expect(prompted).toEqual([now])
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('has the conversation handed over when OpenCode cannot move the session', async () => {
+    const { root, old, now } = folders()
+    const runner = session(now, openCode({ directory: old }, false).client)
+    await expect(runner.start('second message', 'session-1')).rejects.toBeInstanceOf(ResumeUnavailable)
+    await runner.stop()
+    rmSync(root, { recursive: true, force: true })
   })
 })

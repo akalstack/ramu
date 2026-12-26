@@ -1,6 +1,8 @@
 import { taskAccountId } from '../providers/providerBinaries'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { FolderGone } from './agentRunner'
 import {
   DEFAULT_AGENT_SETTINGS,
   type AgentScope,
@@ -324,6 +326,12 @@ export class SessionStarter {
     this.host.attempted.set(id, new Set([stepKey(s.settings)]))
     this.host.attemptedAccounts.delete(id)
     this.host.lowConfidenceRetried.delete(id)
+    // A process still open from the last turn would fail in its provider's own words.
+    if (!existsSync(s.cwd)) {
+      if (recordUser) this.host.recordSent(id, text, attachments, from)
+      this.host.fail(id, new FolderGone(s.cwd))
+      return
+    }
     const codex = this.host.runners.get(id)
     if (codex) {
       if (recordUser) this.host.recordSent(id, text, attachments, from)

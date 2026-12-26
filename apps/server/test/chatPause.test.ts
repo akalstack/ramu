@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -21,6 +21,11 @@ let chat: string, child: string, other: string
 let room: { full: boolean; line: string[] }
 let invoke: ReturnType<typeof vi.fn<NonNullable<ChatPauseHost['invoke']>>>
 
+/** A thread's own folder under this test's root. */
+const workFolder = (name: string) => {
+  mkdirSync(join(root, name), { recursive: true })
+  return join(root, name)
+}
 const factory: AgentRunnerFactory = (scope, _settings, emit) => {
   const runner = runners.get(scope.cwd) ?? { prompts: [] as string[], interrupted: 0, emit }
   runner.emit = emit
@@ -96,7 +101,7 @@ const boot = () => {
 
 const tick = (ms = 100) => vi.advanceTimersByTimeAsync(ms)
 const settings: AgentSettings = { ...DEFAULT_AGENT_SETTINGS, provider: 'codex', autoFallback: false }
-const prompts = (name: string) => runners.get(`/tmp/${name}`)!.prompts
+const prompts = (name: string) => runners.get(join(root, name))!.prompts
 const session = (id: string) => agents.get(id)
 const say = async (id: string, text: string) => {
   const outcome = await agents.submit(id, text, 'queue', undefined, undefined, true)
@@ -104,7 +109,7 @@ const say = async (id: string, text: string) => {
   return outcome
 }
 const finish = async (name: string) => {
-  runners.get(`/tmp/${name}`)!.emit({ kind: 'result', isError: false, text: 'Done', costUsd: null })
+  runners.get(join(root, name))!.emit({ kind: 'result', isError: false, text: 'Done', costUsd: null })
   await tick()
 }
 
@@ -122,7 +127,7 @@ beforeEach(async () => {
     db.prepare(
       "INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES (?, 'p', ?, 'current', 'idle', 0)",
     ).run(name, name)
-    return agents.start(name, { cwd: `/tmp/${name}`, covers: [], additionalDirs: [] }, `Work as ${name}`, settings).id
+    return agents.start(name, { cwd: workFolder(name), covers: [], additionalDirs: [] }, `Work as ${name}`, settings).id
   }
   chat = start('Chat')
   markInAppChat(db, 'Chat', 'Chat')
@@ -145,9 +150,9 @@ afterEach(async () => {
 it('stops the chat and its threads, leaves others alone, and continues them on Resume', async () => {
   await pause.pauseChat('Chat')
   await tick()
-  expect(runners.get('/tmp/Chat')!.interrupted).toBe(1)
-  expect(runners.get('/tmp/Child')!.interrupted).toBe(1)
-  expect(runners.get('/tmp/Other')!.interrupted).toBe(0)
+  expect(runners.get(join(root, 'Chat'))!.interrupted).toBe(1)
+  expect(runners.get(join(root, 'Child'))!.interrupted).toBe(1)
+  expect(runners.get(join(root, 'Other'))!.interrupted).toBe(0)
   expect(session(other).state).toBe('running')
   expect(ws.findTask('Chat')!.paused).toBe(true)
   expect(ws.findTask('Child')!.paused).toBe(true)

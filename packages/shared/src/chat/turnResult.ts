@@ -1,4 +1,5 @@
 import type { AgentEvent } from '../types'
+import { isResumePrompt } from '@ramu/shared/chat/visibleMessage'
 
 type Result = Extract<AgentEvent, { kind: 'result' }>
 
@@ -201,4 +202,34 @@ export function turnShown<T>(
       after: later.filter((item) => !is.folds(item)),
     }
   })
+}
+
+/** What a turn may record without anything to read, so a retry holding only these and its failure did nothing. */
+const UNSEEN: ReadonlySet<AgentEvent['kind']> = new Set(['queue', 'state', 'init', 'provider-wait'])
+
+/**
+ * The hidden "continue" messages of Try again whose turn did nothing but fail with the same words as the turn before.
+ * Left out of the transcript, the failures stand back to back and read as one with its count, instead of a new
+ * identical row for each press.
+ */
+export function fruitlessRetries(events: readonly AgentEvent[]): Set<AgentEvent> {
+  const found = new Set<AgentEvent>()
+  let failure: string | null = null
+  let retry: AgentEvent | null = null
+  for (const event of events) {
+    if (event.agentId || UNSEEN.has(event.kind)) continue
+    const failed =
+      event.kind === 'error' ? event.message : failedResult(event) ? (event as { text: string }).text : null
+    if (failed !== null) {
+      if (retry && failed === failure) found.add(retry)
+      failure = failed
+      retry = null
+    } else {
+      const again = event.kind === 'user' && !event.from && !event.attachments?.length && isResumePrompt(event.text)
+      // Anything else that happened stands between the two failures.
+      if (!again) failure = null
+      retry = again && failure !== null ? event : null
+    }
+  }
+  return found
 }

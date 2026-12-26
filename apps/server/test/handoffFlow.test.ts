@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -713,6 +713,25 @@ describe('following a renamed chat folder', () => {
     const sent = await say(svc, s.id, 'BRAVO book the hotel')
     expect(sent).toMatchObject({ cwd: realTo, resume: null })
     expect(sent.prompt).toContain('ALPHA plan the trip')
+  })
+})
+
+describe('a thread whose folder is gone', () => {
+  it('says so in plain words, whether its agent rests or closed, and goes on once the folder is back', async () => {
+    const svc = make()
+    const folder = realpathSync(mkdtempSync(join(tmp, 'work ')))
+    const s = svc.start('t', scopeOf(folder), 'ALPHA', codex)
+    await until(() => idle(svc, s.id))
+    rmSync(folder, { recursive: true })
+    const errors = () => svc.events(s.id).flatMap((event) => (event.kind === 'error' ? [event.message] : []))
+    await svc.send(s.id, 'BRAVO')
+    expect(svc.get(s.id).state).toBe('failed')
+    await svc.stopAndWait(s.id)
+    await svc.send(s.id, 'CHARLIE')
+    expect(errors()).toHaveLength(2)
+    for (const message of errors()) expect(message).toContain(`The folder this thread works in is gone: ${folder}.`)
+    mkdirSync(folder)
+    expect(await say(svc, s.id, 'DELTA')).toMatchObject({ cwd: folder })
   })
 })
 

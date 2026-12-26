@@ -76,6 +76,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Summarize the conversation to free up context': 'Ringkas percakapan untuk mengosongkan konteks',
   'Sign-in needed': 'Perlu masuk',
   'A login is turned off': 'Akun masuk dimatikan',
+  'The folder is gone': 'Foldernya sudah tidak ada',
   'Auto model only': 'Hanya model Auto',
   'Included with Ramu': 'Termasuk dalam Ramu',
   'This plan doesn’t include this': 'Paket ini tidak mencakup ini',
