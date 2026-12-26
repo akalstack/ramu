@@ -176,8 +176,9 @@ export function ReviewDiff({
       ...diffEditorOptions(options),
       useInlineViewWhenSpaceIsLimited: false,
       glyphMargin: true,
-      lineNumbersMinChars: 3,
-      lineDecorationsWidth: 4,
+      // One more than the longest number takes, so the numbers keep off the pane's edge.
+      lineNumbersMinChars: Math.max(3, String(Math.max(original.getLineCount(), modified.getLineCount())).length) + 1,
+      lineDecorationsWidth: 12,
       folding: false,
       overviewRulerLanes: 0,
       minimap: { enabled: false },
@@ -703,7 +704,7 @@ export function ReviewDiff({
       <div className="relative">
         <div
           ref={host}
-          className="review-diff [.pair-review_&]:h-[clamp(280px,_45vh,_600px)] [.pair-review_.flowing-diff_&]:min-h-[100px] h-[410px] w-full transition-opacity duration-150"
+          className="review-diff [.pair-review_&]:h-[clamp(280px,_45vh,_600px)] [.pair-review_.flowing-diff_&]:min-h-[100px] h-[410px] w-full"
           // Shown once the diff is worked out, in one step, rather than as the whole file that then folds.
           style={flow ? { height, opacity: computed ? 1 : 0 } : undefined}
           aria-label={t('Changes to {0}', { '0': file.path })}

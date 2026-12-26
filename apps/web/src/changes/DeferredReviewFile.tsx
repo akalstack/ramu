@@ -12,15 +12,18 @@ const revealFile = (event: Event) => {
 export function DeferredReviewFile({
   file,
   visible,
+  now = false,
   children,
 }: {
   file: StackFile
   visible: boolean
+  /** The only file shown: drawn at once, without a placeholder first. */
+  now?: boolean
   children: React.ReactNode
 }) {
   const root = useRef<HTMLDivElement>(null),
     near = useNearViewport(root, visible)
-  const [visited, setVisited] = useState(false),
+  const [visited, setVisited] = useState(now),
     [request, setRequest] = useState<CustomEvent | null>(null)
   useEffect(() => {
     if (near) setVisited(true)
@@ -54,11 +57,7 @@ export function DeferredReviewFile({
     }
   }, [visited, request])
   return (
-    <div
-      ref={root}
-      data-file-id={file.id}
-      className="review-file-slot min-w-0 [scroll-margin-top:calc(var(--review-banner-height,_0px)_+_12px)]"
-    >
+    <div ref={root} data-file-id={file.id} className="review-file-slot min-w-0 ">
       {near || visited ? (
         children
       ) : (

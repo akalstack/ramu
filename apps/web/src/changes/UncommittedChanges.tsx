@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { GitStatus, RepositoryBinding } from '@ramu/shared/types'
-import { ipcQueryKeyOn } from '../dataQueries'
+import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
@@ -10,7 +10,7 @@ import { changeRows } from './changeRows'
 import type { ChangesChoice } from './changesChoice'
 import { DiffStack } from './DiffStack'
 import { DiffSummary } from './DiffSummary'
-import { GitFileCard, type GitStackFile } from './GitFileCard'
+import { GitFileCard, gitFileQuery, type GitStackFile } from './GitFileCard'
 import { workingStack } from './gitStack'
 import { useViewedFiles } from './useViewedFiles'
 
@@ -92,6 +92,8 @@ export function UncommittedChanges({
       (file) => file.path === picked.path && file.id.startsWith(`${list}:${picked.staged === true ? 's' : 'u'}:`),
     ) ??
       files.find((file) => file.path === picked.path))
+  const load = (file: GitStackFile) =>
+    queryInvokerFor(host)('git.diff', taskId, repoId, file.path, file.id.startsWith(`${list}:s:`), { images: true })
   return (
     <DiffStack
       key={list}
@@ -99,21 +101,11 @@ export function UncommittedChanges({
       viewedFiles={viewed}
       onViewed={(file, now) => file.mark && markViewed(file.mark, now)}
       reveal={reveal ? { fileId: reveal.id, request: picked } : null}
+      prepare={(file) => void queryClient.prefetchQuery(gitFileQuery(file, load))}
       visible={visible}
       bar={<DiffSummary list={list} files={files} viewedCount={viewed.size} />}
       card={(file, state) => (
-        <GitFileCard
-          {...state}
-          list={list}
-          file={file}
-          taskId={taskId}
-          binding={binding}
-          load={() =>
-            queryInvokerFor(host)('git.diff', taskId, repoId, file.path, file.id.startsWith(`${list}:s:`), {
-              images: true,
-            })
-          }
-        />
+        <GitFileCard {...state} list={list} file={file} taskId={taskId} binding={binding} load={load} />
       )}
     />
   )

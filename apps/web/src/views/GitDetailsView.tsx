@@ -3,13 +3,13 @@ import { ExternalLink } from '@/icons'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
-import { ipcQueryKeyOn } from '../dataQueries'
+import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { STATUS_LABEL } from '../git/PullRequestFiles'
 import type { ChangesChoice } from '../changes/changesChoice'
 import { DiffStack } from '../changes/DiffStack'
 import { DiffSummary } from '../changes/DiffSummary'
-import { GitFileCard, type GitStackFile } from '../changes/GitFileCard'
+import { GitFileCard, gitFileQuery, type GitStackFile } from '../changes/GitFileCard'
 import { patchStack } from '../changes/gitStack'
 import { patchTotals, useGitPatch } from '../changes/useComparison'
 import { useViewedFiles } from '../changes/useViewedFiles'
@@ -71,6 +71,12 @@ export function GitDetailsView({
     [files, viewedMarks],
   )
   const commit = patch?.commit
+  const load = (file: GitStackFile) => {
+    const call = queryInvokerFor(host)
+    return view.oid
+      ? call('git.commitFileDiff', taskId, repoId, view.oid, file.path, { images: true })
+      : call('git.compareFileDiff', taskId, repoId, file.path, base, { images: true })
+  }
 
   return (
     <div className="file-view flex min-h-0 min-w-0 flex-1 flex-col">
@@ -97,6 +103,7 @@ export function GitDetailsView({
           viewedFiles={viewed}
           onViewed={(file, now) => markViewed(file.mark!, now)}
           reveal={reveal ? { fileId: `${list}:${reveal.path}`, request: reveal.request } : null}
+          prepare={(file) => void queryClient.prefetchQuery(gitFileQuery(file, load))}
           visible={visible}
           bar={files.length > 0 && <DiffSummary list={list} files={files} viewedCount={viewed.size} />}
           intro={
@@ -125,19 +132,7 @@ export function GitDetailsView({
             )
           }
           card={(file, state) => (
-            <GitFileCard
-              {...state}
-              list={list}
-              file={file}
-              taskId={taskId}
-              binding={binding}
-              load={() => {
-                const call = queryInvokerFor(host)
-                return view.oid
-                  ? call('git.commitFileDiff', taskId, repoId, view.oid, file.path, { images: true })
-                  : call('git.compareFileDiff', taskId, repoId, file.path, base, { images: true })
-              }}
-            />
+            <GitFileCard {...state} list={list} file={file} taskId={taskId} binding={binding} load={load} />
           )}
         >
           {files.length ? null : (

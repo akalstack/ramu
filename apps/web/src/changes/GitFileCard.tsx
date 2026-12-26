@@ -30,6 +30,14 @@ export interface GitStackFile extends StackFile {
 const never = async () => false
 const nothing = () => {}
 
+/** How a file's two sides are read, by its card and ahead of it. */
+export const gitFileQuery = (file: GitStackFile, load: (file: GitStackFile) => Promise<DiffContents>) => ({
+  queryKey: file.read,
+  queryFn: () => load(file),
+  staleTime: Infinity,
+  gcTime: 60_000,
+})
+
 export function GitFileCard({
   list,
   file,
@@ -57,10 +65,7 @@ export function GitFileCard({
   const [collapsed, setOpen] = useDiffFold(list, file.id, { viewed })
   const { data, error, refetch } = useQuery({
     enabled: !collapsed && visible,
-    queryKey: file.read,
-    queryFn: () => load(file),
-    staleTime: Infinity,
-    gcTime: 60_000,
+    ...gitFileQuery(file, load),
     // While a file is being edited, what was read last stays until its new text is in.
     placeholderData: (previous) => previous,
   })

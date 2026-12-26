@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { notify } from '@/components/app-toaster'
 import { isLargeDiff } from '@ramu/shared/largeDiff'
@@ -23,6 +24,7 @@ export function DiffStack<F extends StackFile>({
   files,
   viewedFiles,
   onViewed,
+  prepare,
   reveal,
   visible,
   bar,
@@ -34,6 +36,8 @@ export function DiffStack<F extends StackFile>({
   files: readonly F[]
   viewedFiles: ReadonlySet<string>
   onViewed?: (file: F, viewed: boolean) => void
+  /** Reads the file likely to be shown next, so it is there at once. */
+  prepare?: (file: F) => void
   /** The file picked in the list beside this; a new `request` brings it into view again. */
   reveal?: { fileId: string; request: unknown } | null
   visible: boolean
@@ -90,8 +94,9 @@ export function DiffStack<F extends StackFile>({
   /** Opens a file and, once it is there, brings its header to the top. */
   const show = (fileId: string) => {
     send('ramu:review-file', { fileId })
-    return requestAnimationFrame(() => cardOf(fileId)?.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    bringUp(fileId)
   }
+  const bringUp = (fileId: string) => cardOf(fileId)?.scrollIntoView({ block: 'start', behavior: 'instant' })
 
   const revealed = useRef<unknown>(null)
   const revealId = reveal && files.some((file) => file.id === reveal.fileId) ? reveal.fileId : null
@@ -99,7 +104,9 @@ export function DiffStack<F extends StackFile>({
   useEffect(() => {
     if (!revealId || revealed.current === request) return
     revealed.current = request
-    show(revealId)
+    send('ramu:review-file', { fileId: revealId })
+    const frame = requestAnimationFrame(() => bringUp(revealId))
+    return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request, when its file is listed
   }, [revealId, request])
 
@@ -169,18 +176,32 @@ export function DiffStack<F extends StackFile>({
 
   const setViewed = (file: F, viewed: boolean) => {
     if (!onViewed) return
-    onViewed(file, viewed)
-    send('ramu:review-ticked', { fileId: file.id, viewed })
     const next = viewed ? nextUnviewed(files, viewedFiles, file.id) : null
+    // Folding this file and going to the next one is drawn in one step: a frame between them read as a flicker.
+    flushSync(() => {
+      onViewed(file, viewed)
+      send('ramu:review-ticked', { fileId: file.id, viewed })
+      if (next) send('ramu:review-file', { fileId: next })
+    })
     if (!next) return
     // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.
     root.current?.focus({ preventScroll: true })
-    show(next)
+    bringUp(next)
   }
   useDiffViewed(page, () => {
     const file = currentFile()
     if (file) setViewed(file, !viewedFiles.has(file.id))
   })
+
+  const upNext = oneAtATime
+    ? (files.find((file) => file.id === nextUnviewed(files, viewedFiles, files[activeIndex]!.id)) ??
+      files[activeIndex + 1])
+    : undefined
+  const preparing = useRef(prepare)
+  preparing.current = prepare
+  useEffect(() => {
+    if (visible && upNext) preparing.current?.(upNext)
+  }, [visible, upNext])
 
   return (
     <div
@@ -189,6 +210,16 @@ export function DiffStack<F extends StackFile>({
       className="review-page isolate flex h-full min-h-0 w-full min-w-0 flex-1 flex-col bg-surface [container-type:inline-size]"
     >
       {bar}
+      {/* Apart from what scrolls, so it stays still whichever file comes in under it. */}
+      {large && !children && (
+        <LargeDiffBanner
+          oneAtATime={oneAtATime}
+          activeIndex={activeIndex}
+          count={files.length}
+          onStep={(delta) => show(files[activeIndex + delta]!.id)}
+          onToggleAll={() => setShowAll(!showAll)}
+        />
+      )}
       <OverlayScrollArea
         className="min-h-0 flex-1"
         viewportClassName="changes-page pair-review changes-tab h-full"
@@ -197,37 +228,20 @@ export function DiffStack<F extends StackFile>({
         contentClassName="flex flex-col min-h-full"
       >
         {intro}
-        <div
-          className="review-main min-w-0 flex flex-col"
-          style={large ? ({ '--review-banner-height': '52px' } as CSSProperties) : undefined}
-        >
+        <div className="review-main min-w-0 flex flex-col">
           {children ?? (
-            <>
-              {large && (
-                // Pinned at the top so the file count and Previous/Next stay in reach; file headers pin beneath it.
-                <div className="sticky top-0 z-12 h-[52px] bg-surface p-[8px_12px] [border-bottom:1px_solid_var(--line)]">
-                  <LargeDiffBanner
-                    oneAtATime={oneAtATime}
-                    activeIndex={activeIndex}
-                    count={files.length}
-                    onStep={(delta) => show(files[activeIndex + delta]!.id)}
-                    onToggleAll={() => setShowAll(!showAll)}
-                  />
-                </div>
-              )}
-              <div className="review-file-stack flex flex-col">
-                {shown.map((file) => (
-                  <DeferredReviewFile key={file.id} file={file} visible={visible}>
-                    {card(file, {
-                      viewed: viewedFiles.has(file.id),
-                      onViewed: onViewed && ((viewed) => setViewed(file, viewed)),
-                      sideBySide: split,
-                      visible,
-                    })}
-                  </DeferredReviewFile>
-                ))}
-              </div>
-            </>
+            <div className="review-file-stack flex flex-col">
+              {shown.map((file) => (
+                <DeferredReviewFile key={file.id} file={file} visible={visible} now={oneAtATime}>
+                  {card(file, {
+                    viewed: viewedFiles.has(file.id),
+                    onViewed: onViewed && ((viewed) => setViewed(file, viewed)),
+                    sideBySide: split,
+                    visible,
+                  })}
+                </DeferredReviewFile>
+              ))}
+            </div>
           )}
           {after}
         </div>

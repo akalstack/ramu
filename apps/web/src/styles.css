@@ -626,6 +626,11 @@ kbd,
   @apply [background:var(--accent-wash)];
 }
 /* The lines a comment is being written on: one block, as a pull request's Files changed marks them. */
+/* Monaco's strip of changes is 30px wide, a slab beside the code. Drawn slim, it leaves the rest as room for the code. */
+.monaco-diff-editor .diffOverview {
+  transform: scaleX(0.4);
+  transform-origin: right;
+}
 .review-pick-line {
   @apply [background:var(--accent-wash)];
 }
