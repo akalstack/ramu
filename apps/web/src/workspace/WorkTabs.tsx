@@ -10,7 +10,8 @@ import { ChecksChip, PullRequestStateMark, StateWord } from '../git/PullRequestI
 import { openWorkPullRequest } from '../git/openThreadPullRequest'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { describeRule, routineNextLabel } from '../routines/routineForm'
-import { showRoutine } from '../routines/routineLinks'
+import { RoutineBeside } from '../routines/RoutineBeside'
+import { setRoutineBeside, useRoutineBeside } from '../routines/routineLinks'
 import { threadPullRequestMark } from '@ramu/shared/chat/threadStates'
 import { useHost } from './HostProvider'
 import type { WorkContents } from './useWorkContents'
@@ -127,10 +128,16 @@ export function OutputsTab({
   )
 }
 
-/** The routines made here or running here; each opens on the Routines page, which edits and runs it. */
-export function RoutinesTab({ routines }: { routines: WorkContents['routines'] }) {
+/** The routines made here or running here; each opens in this same tab, which edits and runs it. */
+export function RoutinesTab({ taskId, routines }: { taskId: string; routines: WorkContents['routines'] }) {
   useLanguage()
-  const ws = useWorkspace()
+  const open = useRoutineBeside(taskId)
+  if (open)
+    return (
+      <Page label={t('Routines')}>
+        <RoutineBeside key={open} id={open} onBack={() => setRoutineBeside(taskId, null)} />
+      </Page>
+    )
   if (!routines.length) return <QuietNote>{t('No routines here yet')}</QuietNote>
   return (
     <Page label={t('Routines')}>
@@ -141,7 +148,7 @@ export function RoutinesTab({ routines }: { routines: WorkContents['routines'] }
           title={routine.name}
           note={describeRule(routine.rule, t, weekdayName)}
           value={<span className="text-muted-foreground">{routineNextLabel(routine, t, formatLocale())}</span>}
-          onClick={() => showRoutine(ws, routine.id)}
+          onClick={() => setRoutineBeside(taskId, routine.id)}
         />
       ))}
     </Page>

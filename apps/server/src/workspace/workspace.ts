@@ -15,6 +15,7 @@ import {
   keptThreadKey,
 } from './channelThreads'
 import { heldTasks, pauseExemptKey, pauseKey } from './chatPause'
+import { chatContextKey } from './chatContext'
 import { chatInstructionsKey, threadInstructionsKey, toldInstructionsKey } from './chatInstructions'
 import { ChoreTrash } from '../background/choreTrash'
 import { Scratchpads } from './scratchpad'
@@ -116,6 +117,10 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
         AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
       THEN CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'chat-instructions:' || t.id) THEN 'set' ELSE 'none' END
   END AS instructions,
+  CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-conversation-thread:' || t.id
+      AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
+    THEN COALESCE((SELECT json_array_length(value) FROM app_state WHERE key = 'chat-context:' || t.id), 0)
+  END AS contextItems,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id
@@ -155,10 +160,22 @@ function taskOf(
     startedElsewhere?: unknown
     archivedBy?: unknown
     instructions?: unknown
+    contextItems?: unknown
     branchFromTitle?: unknown
   },
 ): Task {
-  const { startedFrom, channel, kept, followedBy, reportsTo, startedElsewhere, archivedBy, instructions, ...rest } = row
+  const {
+    startedFrom,
+    channel,
+    kept,
+    followedBy,
+    reportsTo,
+    startedElsewhere,
+    archivedBy,
+    instructions,
+    contextItems,
+    ...rest
+  } = row
   const elsewhere = typeof startedElsewhere === 'string' ? (JSON.parse(startedElsewhere) as string[]) : []
   const followers = typeof followedBy === 'string' ? (JSON.parse(followedBy) as Task['followedBy']) : undefined
   const task: Task = {
@@ -167,6 +184,7 @@ function taskOf(
     // SQLite has no booleans, and an app refuses the whole thread list over a 1 in place of true.
     branchNamingFallback: !!row.branchNamingFallback,
     ...(typeof instructions === 'string' ? { instructions: instructions as Task['instructions'] } : {}),
+    ...(typeof contextItems === 'number' ? { contextItems } : {}),
     // Only a chat in the app is paused as a whole, so only it says that it is not.
     ...(instructions === 'none' || instructions === 'set' ? { paused: false } : {}),
     ...(followers?.length ? { followedBy: followers } : {}),
@@ -1158,7 +1176,7 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
@@ -1169,6 +1187,7 @@ export class Workspace {
         channelThreadKey(id),
         conversationThreadKey(id),
         chatInstructionsKey(id),
+        chatContextKey(id),
         threadInstructionsKey(id),
         toldInstructionsKey(id),
         pauseKey(id),

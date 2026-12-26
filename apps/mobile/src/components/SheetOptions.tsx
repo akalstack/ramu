@@ -119,6 +119,7 @@ export function SheetOption({
   danger,
   disabled,
   trailing,
+  multiple,
   onPress,
 }: {
   icon?: Icon
@@ -127,6 +128,8 @@ export function SheetOption({
   title: string
   help?: string
   selected?: boolean
+  /** Any number of the options can be on, so each is announced as a tick of its own. */
+  multiple?: boolean
   danger?: boolean
   disabled?: boolean
   trailing?: ReactNode
@@ -135,8 +138,11 @@ export function SheetOption({
   const { c } = useTheme()
   return (
     <Row
-      accessibilityRole={selected === undefined ? 'button' : 'radio'}
-      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+      accessibilityRole={selected === undefined ? 'button' : multiple ? 'checkbox' : 'radio'}
+      accessibilityState={{
+        ...(multiple ? { checked: !!selected } : { selected: !!selected }),
+        disabled: !!disabled,
+      }}
       disabled={disabled}
       onPress={
         onPress

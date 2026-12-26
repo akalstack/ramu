@@ -2228,6 +2228,13 @@ export interface RamuMethods extends ArtifactMethods {
   'chats.instructions'(taskId: string): import('./chat/chatInstructions').InstructionsView
   /** Replaces a chat's standing instructions; empty text removes them. */
   'chats.setInstructions'(taskId: string, text: string): import('./chat/chatInstructions').InstructionsView
+  /** The repositories and folders the person gave a chat to work with. */
+  'chats.context'(taskId: string): import('./chat/chatContext').ChatContextEntry[]
+  /** Replaces a chat's context; an empty list removes it. */
+  'chats.setContext'(
+    taskId: string,
+    items: import('./chat/chatContext').ChatContextItem[],
+  ): import('./chat/chatContext').ChatContextEntry[]
   'forge.bitbucket'(check: boolean): BitbucketSummary
   /**
    * Checks and saves a Bitbucket API token (with its account email) or access token as the first saved Bitbucket

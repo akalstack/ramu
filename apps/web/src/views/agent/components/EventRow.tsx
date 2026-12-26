@@ -185,7 +185,7 @@ export function EventRow({
       )
     }
     case 'routine':
-      return <RoutineChatCard routine={e.routine} />
+      return <RoutineChatCard routine={e.routine} taskId={taskId} />
     case 'threads-started':
       return (
         <ThreadsStartedCard

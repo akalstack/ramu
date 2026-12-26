@@ -33,6 +33,7 @@ import {
   GitMerge,
   GitPullRequest,
   Link2,
+  Layers,
   ListChecks,
   MessageCircleDashed,
   MessageSquareShare,
@@ -56,7 +57,7 @@ import { readToolCallDisplay, setToolCallDisplay } from '../chat/toolCallDisplay
 import { notify } from '@/components/app-toaster'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { clearAfterUndo } from '../chat/clearChat'
-import { openInstructions } from '../chat/openInstructions'
+import { openChatContext, openInstructions } from '../chat/openInstructions'
 import { BulkModelDialog } from '../chat/LazyBulkModelDialog'
 import { DeleteThreadDialog } from '../chat/DeleteThreadDialog'
 import { finishThreads } from '../chat/FinishThreadDialog'
@@ -108,6 +109,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
   continue: GitFork,
   host: ArrowUpRight,
   instructions: ListChecks,
+  context: Layers,
   merge: GitMerge,
   find: Search,
   'show-tool-calls': Eye,
@@ -308,6 +310,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
       afterMenuCloses(() =>
         openInstructions({ hostId: host.id, taskId: task.id, readOnly: task.instructions === 'started' }),
       ),
+    context: () => afterMenuCloses(() => openChatContext({ hostId: host.id, taskId: task.id })),
     'clear-chat': later(() => {
       if (canWrite()) setClearing(true)
     }),

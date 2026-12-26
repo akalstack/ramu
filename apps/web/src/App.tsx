@@ -65,6 +65,7 @@ import { PairBackDialog } from './settings/PairBackDialog'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
 import { ProblemReporter } from './problems/ReportProblemDialog'
 import { openReportProblem } from './problems/reportProblem'
+import { ChatContextHost } from './chat/ChatContextDialog'
 import { InstructionsHost } from './chat/InstructionsDialog'
 import { Notifications, notifyError } from './chat/Notifications'
 import { WindowViewerLayer } from './chat/WindowViewerLayer'
@@ -1165,6 +1166,7 @@ function Shell() {
         <PairBackDialog />
         <IdentityMismatchDialog />
         <InstructionsHost />
+        <ChatContextHost />
         <ProblemReporter />
         <TitleTooltips />
         <Fragment key={`dialogs:${shownHost}`}>

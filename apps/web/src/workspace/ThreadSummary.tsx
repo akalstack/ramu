@@ -14,8 +14,8 @@ import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { StatusGlyph } from '@/components/status-glyph'
-import { GitBranch, GitPullRequest, ListChecks, Plug, Workflow } from '@/icons'
-import { openInstructions } from '../chat/openInstructions'
+import { GitBranch, GitPullRequest, Layers, ListChecks, Plug, Workflow } from '@/icons'
+import { openChatContext, openInstructions } from '../chat/openInstructions'
 import { useHostId } from './HostProvider'
 import type { Task } from '@ramu/shared/types'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -145,7 +145,12 @@ function SummaryRows({ taskId }: { taskId: string }) {
     changes: <ChangesRow taskId={taskId} />,
     'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
     commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
-    instructions: task?.instructions && !viewOnly && <InstructionsRow taskId={taskId} kind={task.instructions} />,
+    instructions: task?.instructions && !viewOnly && (
+      <>
+        <InstructionsRow taskId={taskId} kind={task.instructions} />
+        {task.contextItems !== undefined && <ContextRow taskId={taskId} count={task.contextItems} />}
+      </>
+    ),
     // A chat's threads have their own tab in the panel.
     threads: !task || isConversation(task) ? null : <StartedThreadRows taskId={taskId} />,
     sources: <SourceRows taskId={taskId} />,
@@ -328,6 +333,22 @@ function InstructionsRow({ taskId, kind }: { taskId: string; kind: NonNullable<T
       onClick={() => openInstructions({ hostId, taskId, readOnly: kind === 'started' })}
     >
       {kind === 'none' ? t('Add instructions') : kind === 'started' ? t('Set by its project') : t('View and edit')}
+    </Row>
+  )
+}
+
+/** The repositories and folders the person gave a chat. */
+function ContextRow({ taskId, count }: { taskId: string; count: number }) {
+  useLanguage()
+  const hostId = useHostId()
+  return (
+    <Row
+      quiet={!count}
+      icon={<Layers aria-hidden="true" />}
+      onClick={() => openChatContext({ hostId, taskId })}
+      value={count || undefined}
+    >
+      {count ? t('Context') : t('Add context')}
     </Row>
   )
 }

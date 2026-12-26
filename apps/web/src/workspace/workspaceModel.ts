@@ -112,6 +112,10 @@ export const CONTENT_VIEWS = ['pulls', 'outputs', 'routines'] as const
 export type ContentView = (typeof CONTENT_VIEWS)[number]
 export const isContentView = (kind: string): kind is ContentView => (CONTENT_VIEWS as readonly string[]).includes(kind)
 
+/** The tabs drawn from a repository's checkout, which wait until it is set up. Every other kind opens without one. */
+const CHECKOUT_VIEWS: ReadonlySet<ViewDescriptor['kind']> = new Set(['file', 'diff', 'git', 'conflict', 'pull-request'])
+export const needsCheckout = (kind: ViewDescriptor['kind']): boolean => CHECKOUT_VIEWS.has(kind)
+
 /** A chat's strip: Threads, then its contents that hold something or are open, then the other tabs in opening order. */
 export function chatTabs(tabs: readonly ViewDescriptor[], filled: ReadonlySet<ContentView>): ViewDescriptor[] {
   return [

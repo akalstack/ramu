@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { contextLabel } from '@ramu/shared/chat/chatContext'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { prefillPrompt } from '@ramu/shared/promptLink'
@@ -19,10 +20,11 @@ import { ChatDateLabel } from '../components/Transcript'
 import { TrayButton } from '../components/TrayButton'
 import { Sheet, T } from '../components/ui'
 import { useSay, useT } from '../i18n'
-import { Monitor } from '../icons'
+import { Layers, Monitor } from '../icons'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
 import { choiceSettings, draftChoice } from '../runtime/modelPick'
 import { chatSentOn, newChatDraftKey, noteOpenedChat, openedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
+import { newChatContext, setNewChatContext, useNewChatContext } from '../runtime/newChatContext'
 import { startChat } from '../runtime/startChat'
 import { useLatestStore, useStore } from '../runtime/store'
 import { useAgentDraft } from '../runtime/useAgentDraft'
@@ -73,6 +75,7 @@ export default function NewChatScreen() {
   const preset = store.defaults[host]
   const agentDraft = useAgentDraft(host, null, draftKey, preset ?? DEFAULT_AGENT_SETTINGS, !!preset)
   const model = draftChoice(agentDraft.settings)
+  const works = useNewChatContext(host)
   const [picking, setPicking] = useState(false)
   const [sent, setSent] = useState<{ text: string; attachments?: string[]; sentAt: number } | null>(null)
   // Leaving while the message goes keeps the person where they went.
@@ -141,9 +144,21 @@ export default function NewChatScreen() {
               offline ? say('{0} is not reachable', { 0: computer?.name ?? say('the host') }) : say('Ask Ramu anything')
             }
             header={
-              computers.length > 1 ? (
+              host ? (
                 <>
-                  <TrayButton icon={Monitor} label={computer?.name ?? t.computers} onPress={() => setPicking(true)} />
+                  {computers.length > 1 ? (
+                    <TrayButton icon={Monitor} label={computer?.name ?? t.computers} onPress={() => setPicking(true)} />
+                  ) : null}
+                  <TrayButton
+                    icon={Layers}
+                    label={
+                      contextLabel(
+                        works,
+                        store.projects.filter((project) => project.computerId === host),
+                      ) || say('Add context')
+                    }
+                    onPress={() => router.push({ pathname: '/chat-context', params: { host } })}
+                  />
                   {wanted && missing ? (
                     <T size={font.caption} tone="text2" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
                       {missing === 'offline'
@@ -161,7 +176,14 @@ export default function NewChatScreen() {
               const chosen = draftChoice(await agentDraft.verify())
               setSent({ text, attachments, sentAt: Date.now() })
               try {
-                const id = await startChat(latest, host, { text, attachments, context, model: chosen })
+                const id = await startChat(latest, host, {
+                  text,
+                  attachments,
+                  context,
+                  works: newChatContext(host),
+                  model: chosen,
+                })
+                setNewChatContext(host, [])
                 agentDraft.consume()
                 chatSentOn(latest(), { host, standIn })
                 if (shown.current) router.replace({ pathname: '/chat/[id]', params: { id, started: 'rise' } })

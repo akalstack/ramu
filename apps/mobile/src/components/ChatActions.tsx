@@ -12,7 +12,7 @@ import {
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadMarkdown } from '@ramu/shared/chat/threadMarkdown'
 import { chatToolCallDisplayOf, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
-import { openInstructions } from '../runtime/openInstructions'
+import { openChatContext, openInstructions } from '../runtime/openInstructions'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../runtime/toolCallRows'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
@@ -33,6 +33,7 @@ import {
   ArchiveRestore,
   Copy,
   FolderSearch,
+  Layers,
   ListChecks,
   Pencil,
   Pin,
@@ -338,6 +339,7 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   resume: Play,
   clear: MessageCircleDashed,
   instructions: ListChecks,
+  context: Layers,
   done: Check,
   reopen: RotateCcw,
   archive: Archive,
@@ -360,6 +362,7 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   follow: 'bubble.left.and.bubble.right',
   clear: 'eraser',
   instructions: 'list.bullet.clipboard',
+  context: 'square.stack.3d.up',
   done: 'checkmark.circle',
   reopen: 'arrow.uturn.backward',
   archive: 'archivebox',
@@ -507,6 +510,10 @@ export function useChatMenu(
     instructions: () => {
       close()
       afterDismissals(() => openInstructions(router, chat))
+    },
+    context: () => {
+      close()
+      afterDismissals(() => openChatContext(router, chat))
     },
     'clear-chat': () => {
       close()

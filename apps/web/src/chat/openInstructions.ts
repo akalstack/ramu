@@ -6,6 +6,10 @@ export interface InstructionsTarget {
   readOnly: boolean
 }
 
+/** Opens the repositories and folders a chat works with, to change them. */
+export const openChatContext = (target: { hostId: string; taskId: string }) =>
+  window.dispatchEvent(new CustomEvent('ramu:chat-context', { detail: target }))
+
 export function openInstructions(target: InstructionsTarget) {
   window.dispatchEvent(new CustomEvent<InstructionsTarget>('ramu:instructions', { detail: target }))
 }

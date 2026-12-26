@@ -37,6 +37,17 @@ test('the chat is made and then gets its first message, on the model picked', as
   ])
 })
 
+test('the repositories and folders picked are set before the first message', async () => {
+  const calls = []
+  const works = [{ kind: 'folder', path: '/notes' }]
+  await startChat(fakeStore(calls), 'a', { text: 'Hello', works, model })
+  assert.deepEqual(
+    calls.map(([name]) => name),
+    ['chats.start', 'chats.setContext', 'refresh', 'setModel', 'send'],
+  )
+  assert.deepEqual(calls[1], ['chats.setContext', 'a', 'task', works])
+})
+
 test('a chat whose first message could not be taken is deleted again, so no empty chat stays', async () => {
   const calls = []
   await assert.rejects(startChat(fakeStore(calls, 'send'), 'a', { text: 'Hello', model }), /send failed/)
