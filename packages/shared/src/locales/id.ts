@@ -3468,6 +3468,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   folder: 'folder',
   limited: 'dibatasi',
   memory: 'memori',
+  project: 'proyek',
   repository: 'repository',
   '⌘↵ to save': '⌘↵ untuk simpan',
   'Notify when an agent finishes, needs input, or fails. Click a notification to open the thread.':
