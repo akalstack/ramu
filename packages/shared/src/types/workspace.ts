@@ -211,6 +211,12 @@ export interface QueuedCommand {
   description?: string
 }
 
+/** Where a thread works: a repository's own checkout, or one of its worktrees. */
+export interface ThreadFolder {
+  projectId: string
+  workspaceId?: string
+}
+
 export interface Task {
   id: string
   projectId: string

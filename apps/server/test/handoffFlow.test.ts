@@ -42,6 +42,8 @@ let nativeContext: { used: number; max: number } | null
 let answer = ''
 /** Compactions the provider reports in each turn. */
 let compactions = 0
+/** Keeps the next turn running until it resolves. */
+let hold: Promise<void> | null = null
 
 const catalog: ProviderCatalog[] = (['codex', 'cursor'] as const).map((provider) => ({
   provider,
@@ -81,6 +83,7 @@ const factory: AgentRunnerFactory = (scope, settings, emit) => {
     if (nativeIds)
       emit({ kind: 'init', providerSessionId: `${settings.provider}-${starts.length}`, model: 'fake', cwd })
     emit({ kind: 'state', state: 'running' })
+    if (hold) await hold
     if (nativeContext) emit({ kind: 'context', ...nativeContext })
     for (let n = 0; n < compactions; n++) emit({ kind: 'compaction', state: 'completed' })
     emit({ kind: 'thinking', text: 'PRIVATE-THOUGHT', messageId: `t${starts.length}` })
@@ -157,6 +160,7 @@ beforeEach(() => {
   nativeContext = null
   answer = ''
   compactions = 0
+  hold = null
   services = []
   tmp = mkdtempSync(join(tmpdir(), 'ramu-handoff-'))
   cwd = realpathSync(tmp)
@@ -650,6 +654,73 @@ describe('moving a thread into another folder', () => {
     expect(sent.resume).toBeNull()
     expect(sent.prompt).toContain('ALPHA plan the work')
     expect(sent.prompt).toContain('moved into a new repository folder')
+  })
+})
+
+describe('changing the folder of a thread', () => {
+  const folder = (name: string) => realpathSync(mkdtempSync(join(tmp, name)))
+
+  it('goes on in the new folder on the same provider session, which is told where it works now', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA plan the work', codex)
+    await until(() => idle(svc, s.id))
+    const to = folder('other-')
+    expect(await svc.changeFolder(s.id, () => scopeOf(to))).toBe(true)
+    expect(svc.get(s.id)).toMatchObject({ cwd: to, covers: [to], state: 'idle' })
+    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({ movedTo: to, handoffInfo: { cause: 'move' } })
+    const sent = await say(svc, s.id, 'BRAVO go on here')
+    expect(sent).toMatchObject({ cwd: to, resume: 'codex-1' })
+    expect(sent.prompt).toContain('which is now your working directory')
+    // It has the conversation already, so none of it is sent again.
+    expect(sent.prompt).toContain('everything before that is already in your session')
+    // Told once, and the line in the conversation still names the folder.
+    expect((await say(svc, s.id, 'CHARLIE and on')).prompt).not.toContain('<ramu-handoff>')
+    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({ movedTo: to })
+  })
+
+  it('hands the conversation over when the provider has no session to go on with there', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA plan the work', codex)
+    await until(() => idle(svc, s.id))
+    unresumable.add('codex-1')
+    const to = folder('other-')
+    await svc.changeFolder(s.id, () => scopeOf(to))
+    const sent = await say(svc, s.id, 'BRAVO go on here')
+    expect(sent).toMatchObject({ cwd: to, resume: null })
+    expect(sent.prompt).toContain('ALPHA plan the work')
+  })
+
+  it('changes nothing while its agent works, or when the folder cannot be used', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA', codex)
+    await until(() => idle(svc, s.id))
+    const place = vi.fn(() => scopeOf(folder('other-')))
+    db.prepare("UPDATE agent_sessions SET state = 'running' WHERE id = ?").run(s.id)
+    expect(await svc.changeFolder(s.id, place)).toBe(false)
+    expect(place).not.toHaveBeenCalled()
+    db.prepare("UPDATE agent_sessions SET state = 'idle' WHERE id = ?").run(s.id)
+    await expect(
+      svc.changeFolder(s.id, () => {
+        throw new Error('gone')
+      }),
+    ).rejects.toThrow('gone')
+    expect(svc.get(s.id).cwd).toBe(cwd)
+    expect(await say(svc, s.id, 'BRAVO still here')).toMatchObject({ cwd, resume: 'codex-1' })
+  })
+
+  it('moves before a message queued behind the turn goes out', async () => {
+    const svc = make()
+    let finish = () => {}
+    hold = new Promise((resolve) => (finish = resolve))
+    const s = svc.start('t', scopeOf(cwd), 'ALPHA', codex)
+    await until(() => svc.get(s.id).state === 'running')
+    const to = folder('other-')
+    svc.folderDue = (id) =>
+      svc.get(id).cwd === to ? null : svc.changeFolder(id, () => scopeOf(to)).then(() => undefined)
+    expect(await svc.submit(s.id, 'BRAVO in the new folder', 'queue')).toBe('queued')
+    finish()
+    await until(() => starts.some((start) => start.prompt.includes('BRAVO')) && idle(svc, s.id))
+    expect(starts.find((start) => start.prompt.includes('BRAVO'))!.cwd).toBe(to)
   })
 })
 

@@ -3015,6 +3015,12 @@ agents.continueNativeTask = (sessionId, work, settings) => threads.continueNativ
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
 agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
 threads.admission = admission
+agents.folderDue = (sessionId) => threads.folderDue(sessionId)
+threads.folderChanged = (taskId) => {
+  dispatcher.releaseWatchers(taskId)
+  send('workspace:changed', {})
+  send('term:changed', { taskId })
+}
 threads.resolveAttachments = (ids) => attachmentStore.resolve(ids)
 threads.subagents = subagentGate
 threads.hostResources = () => resources.host()

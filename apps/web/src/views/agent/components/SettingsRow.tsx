@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { CHOICE_REASONS, sameAgentSettings, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import type { AgentEvent } from '@ramu/shared/types'
+import { folderName } from '@ramu/shared/workspace/hostFolders'
 import { Button } from '@/components/desktop-button'
-import { ArrowRightLeft, Minimize2, Settings2 } from '@/icons'
+import { ArrowRightLeft, FolderInput, Minimize2, Settings2 } from '@/icons'
 import { notifyError } from '../../../chat/Notifications'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { t, useLanguage } from '../../../i18n'
@@ -48,6 +49,16 @@ export function SettingsRow({
         icon={<Minimize2 />}
         title={t('Continued in a fresh session')}
         data-compaction=""
+      />
+    )
+  if (e.movedTo)
+    return (
+      <TranscriptRow
+        label={t('Moved to {0}', { 0: folderName(e.movedTo) })}
+        role="status"
+        icon={<FolderInput />}
+        title={t('Moved to {0}', { 0: folderName(e.movedTo) })}
+        note={e.movedTo}
       />
     )
   const given = settingsReason(e.reason)

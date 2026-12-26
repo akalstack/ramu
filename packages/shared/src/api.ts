@@ -1497,6 +1497,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
   'threads.continueInWorktree'(sessionId: string, settings?: AgentSettings): StartedThread
   /**
+   * The thread goes on in another repository or worktree with its conversation; the folder it leaves stays as it is.
+   * `waits`: its agent is working, so it moves once the turn ends.
+   */
+  'threads.changeFolder'(taskId: string, folder: import('./types').ThreadFolder): { waits: boolean }
+  /**
    * **Fork from here**: a new thread in the same checkout, on the same model, that knows the conversation up to and
    * including the reply at `replySeq` (the provider's own fork of its session where it can, a brief otherwise).
    */

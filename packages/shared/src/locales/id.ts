@@ -12841,4 +12841,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Where to open the terminal': 'Tempat membuka terminal',
   'No files yet. This folder is made when a file or terminal needs it.':
     'Belum ada file. Folder ini dibuat saat ada file atau terminal yang membutuhkannya.',
+  'Moved to {0}': 'Pindah ke {0}',
+  'Change folder…': 'Ganti folder…',
+  'Change folder': 'Ganti folder',
+  'Open terminal here': 'Buka terminal di sini',
+  'New thread on': 'Thread baru di',
+  'Switch branch in {0}…': 'Ganti branch di {0}…',
+  'Worktrees of {0}': 'Worktree {0}',
+  'Choose another folder…': 'Pilih folder lain…',
+  'Current folder': 'Folder saat ini',
+  'This thread changes folder when the agent finishes': 'Thread ini berganti folder setelah agen selesai',
+  'The conversation goes on there. The folder it leaves, with its files, stays as it is.':
+    'Percakapan berlanjut di sana. Folder yang ditinggalkan, beserta filenya, tetap seperti semula.',
 }

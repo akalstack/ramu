@@ -45,7 +45,7 @@ import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
 import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
-import { NO_PROJECT } from '@ramu/shared/types'
+import { NO_PROJECT, type ThreadFolder } from '@ramu/shared/types'
 import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
 import { bodiesOf } from '../agent/eventBodies'
 import type {
@@ -463,6 +463,45 @@ export class Workspace {
     if (!this.listRepositories(projectId).length) throw new Error('This repository has no folder')
     this.db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run(projectId, taskId)
     return this.getTask(taskId)
+  }
+
+  /**
+   * Checks that a thread can work in `place`: a repository's own checkout, or one of its worktrees that is ready and
+   * still on disk.
+   */
+  async checkPlace(place: ThreadFolder): Promise<void> {
+    if (place.projectId === NO_PROJECT) throw new Error('Choose a repository or a folder.')
+    this.getProject(place.projectId)
+    let ctx = `${PROJECT_PREFIX}${place.projectId}`
+    if (place.workspaceId) {
+      if (this.getWorktreeWorkspace(place.workspaceId).projectId !== place.projectId)
+        throw new Error('That worktree is not in this repository.')
+      ctx = `${WORKTREE_PREFIX}${place.workspaceId}`
+    }
+    const bindings = this.listBindings(ctx)
+    if (
+      !bindings.length ||
+      bindings.some((binding) => binding.setupState !== 'ready') ||
+      (await onDisk(bindings)).length !== bindings.length
+    )
+      throw new Error('That folder is not there now.')
+  }
+
+  /**
+   * Puts a thread in another folder and returns what its agent may reach there. Only the thread's own row changes: the
+   * folder it leaves, a worktree included, stays as it is. The caller moves the agent's session.
+   */
+  placeTask(taskId: string, { projectId, workspaceId }: ThreadFolder): AgentScope {
+    if (isConversationThread(this.db, taskId)) throw new Error(CHAT_PROJECT_REFUSAL)
+    const before = this.getTask(taskId)
+    const update = this.db.prepare('UPDATE tasks SET project_id = ?, workspace_id = ?, mode = ? WHERE id = ?')
+    update.run(projectId, workspaceId ?? null, workspaceId ? 'worktree' : 'current', taskId)
+    try {
+      return this.agentScope(taskId)
+    } catch (error) {
+      update.run(before.projectId, before.workspaceId, before.mode, taskId)
+      throw error
+    }
   }
 
   /**

@@ -144,7 +144,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
   const settled = foldSettingsChanges(
     blocks,
     (block) =>
-      block.kind === 'event' && block.event.kind === 'settings'
+      block.kind === 'event' && block.event.kind === 'settings' && !block.event.movedTo
         ? { settings: block.event.settings, previous: block.event.previous }
         : null,
     (first, last) =>

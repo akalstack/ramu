@@ -64,6 +64,7 @@ import {
   type PausedMessages,
   type ReportDelivery,
   Attachment,
+  ThreadFolder,
 } from '@ramu/shared/types'
 import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
@@ -403,10 +404,13 @@ type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 const THREAD_MOVES = 'thread-moves'
 
 /** A No project thread waiting to move into the project its agent created, and what it does there. */
-interface ThreadMove {
+interface ProjectMove {
   projectId: string
   brief: string
 }
+/** The folder the person chose for a thread that is still working. */
+type FolderMove = ThreadFolder & { chosen: true }
+type ThreadMove = ProjectMove | FolderMove
 
 interface LinkRow {
   id: string
@@ -1126,6 +1130,8 @@ export class ThreadService {
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'waitOf' | 'move'>
   /** Pause and Resume of chats; absent in tests. */
   pause?: Pick<ChatPause, 'pending' | 'pause' | 'resume'>
+  /** Told when a thread went on in another folder, so what watches or shows the old one lets go of it. */
+  folderChanged?: (taskId: string) => void
   /** Whether helpers may start; absent in tests. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
@@ -5075,6 +5081,10 @@ With continue (the default), a thread with no repository moves into this reposit
   private async moveThreads(): Promise<void> {
     for (const [sessionId, move] of Object.entries(this.moves())) {
       if (this.stopping) return
+      if ('chosen' in move) {
+        await this.applyFolder(sessionId)
+        continue
+      }
       let session: AgentSessionInfo
       try {
         session = this.agents.get(sessionId)
@@ -5094,7 +5104,60 @@ With continue (the default), a thread with no repository moves into this reposit
     }
   }
 
-  private async moveThread(session: AgentSessionInfo, move: ThreadMove): Promise<void> {
+  /**
+   * **Change folder**: the thread goes on in another repository or worktree with its conversation. While its agent
+   * works, the change waits for the turn to end; choosing where it already is takes a waiting change back.
+   */
+  async changeFolder(taskId: string, folder: ThreadFolder): Promise<{ waits: boolean }> {
+    const task = this.workspace.getTask(taskId)
+    if (isConversationThread(this.db, taskId)) throw new Error(CHAT_PROJECT_REFUSAL)
+    if (task.status === 'archived') throw new Error('That thread is archived.')
+    const main = this.agents.list(taskId).findLast((session) => !session.parentId)
+    if (!main) throw new Error('This thread has not started yet.')
+    if (task.projectId === folder.projectId && (task.workspaceId ?? null) === (folder.workspaceId ?? null)) {
+      this.saveMove(main.id, null)
+      return { waits: false }
+    }
+    await this.workspace.checkPlace(folder)
+    this.saveMove(main.id, { ...folder, chosen: true })
+    await this.applyFolder(main.id, true)
+    return { waits: !!this.moves()[main.id] }
+  }
+
+  /** Makes the folder change that waits for this thread, before its next queued message; null when none does. */
+  folderDue(sessionId: string): Promise<void> | null {
+    const move = this.moves()[sessionId]
+    return move && 'chosen' in move ? this.applyFolder(sessionId) : null
+  }
+
+  /** Makes a chosen folder change once the thread's agent rests. One that fails later is told in the thread, once. */
+  private async applyFolder(sessionId: string, asking = false): Promise<void> {
+    const move = this.moves()[sessionId]
+    if (!move || !('chosen' in move)) return
+    let taskId: string
+    try {
+      taskId = this.agents.get(sessionId).taskId
+    } catch {
+      this.saveMove(sessionId, null)
+      return
+    }
+    if (this.agents.folderInUse(taskId)) return
+    this.saveMove(sessionId, null)
+    try {
+      if (!asking) await this.workspace.checkPlace(move)
+      if (await this.agents.changeFolder(sessionId, () => this.workspace.placeTask(taskId, move))) {
+        this.folderChanged?.(taskId)
+        this.changed()
+      }
+      // Its agent started again meanwhile, so the change waits on, unless the person chose anew.
+      else if (!this.moves()[sessionId]) this.saveMove(sessionId, move)
+    } catch (error) {
+      if (asking) throw error
+      this.agents.reportProblem(sessionId, `The folder was not changed: ${messageOf(error)}`)
+    }
+  }
+
+  private async moveThread(session: AgentSessionInfo, move: ProjectMove): Promise<void> {
     const project = this.workspace.listProjects().find((entry) => entry.id === move.projectId)
     if (!project || this.workspace.getTask(session.taskId).projectId !== NO_PROJECT) return
     const before = session.cwd

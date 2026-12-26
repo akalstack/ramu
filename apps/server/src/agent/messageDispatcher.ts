@@ -103,6 +103,8 @@ export interface MessageDispatcherHost
   threadArchived?(id: string): boolean
   /** A paused chat holds the session's thread: its messages wait, and nothing starts a turn there. */
   pauseHeld?(id: string): boolean
+  /** Makes a folder change that waits for the thread to rest; null when none does. */
+  folderDue?(id: string): Promise<void> | null
   /** The person acted in a held thread, so it runs; false for the paused chat itself. */
   pauseExempt?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
@@ -981,7 +983,7 @@ export class MessageDispatcher {
     if (!this.host.shutdown() && this.host.queued(id).length) void this.dispatchQueued(id)
   }
 
-  async dispatchQueued(id: string, resumeStopped = false): Promise<void> {
+  async dispatchQueued(id: string, resumeStopped = false, folderSettled = false): Promise<void> {
     if (this.host.shutdown()) return
     // A thread stays idle while its next turn starts (limits are checked and its files read first), so its state alone would let a second
     // message out into the same turn.
@@ -1004,6 +1006,12 @@ export class MessageDispatcher {
       (state !== 'idle' && (!resumeStopped || WRITING_STATES.includes(state)))
     )
       return
+    // A folder chosen during the turn comes first, so what was queued behind it already runs there.
+    const folder = folderSettled ? null : this.host.folderDue?.(id)
+    if (folder) {
+      await folder
+      return this.dispatchQueued(id, resumeStopped, true)
+    }
     // An earlier version queued notes for one turn only; one still stored never starts a turn of its own.
     const stale = this.host
       .queued(id)

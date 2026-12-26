@@ -105,6 +105,7 @@ import {
   FolderClosed as BaseFolderClosed,
   FolderDown as BaseFolderDown,
   FolderGit2 as BaseFolderGit2,
+  FolderInput as BaseFolderInput,
   FolderOpen as BaseFolderOpen,
   FolderPlus as BaseFolderPlus,
   FolderSearch as BaseFolderSearch,
@@ -395,6 +396,7 @@ export const Folder = themed('Folder', BaseFolder)
 export const FolderClosed = themed('FolderClosed', BaseFolderClosed)
 export const FolderDown = themed('FolderDown', BaseFolderDown)
 export const FolderGit2 = themed('FolderGit2', BaseFolderGit2)
+export const FolderInput = themed('FolderInput', BaseFolderInput)
 export const FolderOpen = themed('FolderOpen', BaseFolderOpen)
 export const FolderPlus = themed('FolderPlus', BaseFolderPlus)
 export const FolderSearch = themed('FolderSearch', BaseFolderSearch)

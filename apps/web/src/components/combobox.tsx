@@ -3,6 +3,7 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { ChevronDown } from '@/icons'
 import { cn } from 'cn'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { COMMAND_GROUP_CLASS } from '@/components/button-classes'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { t, useLanguage } from '../i18n'
 import { useSettingsField } from '../settings/settingsField'
@@ -115,11 +116,7 @@ export function Combobox({
                   ))}
                 </div>
               ) : (
-                <CommandPrimitive.Group
-                  key={group.name}
-                  heading={group.name}
-                  className="[&_[cmdk-group-heading]]:sticky [&_[cmdk-group-heading]]:top-0 [&_[cmdk-group-heading]]:z-1 [&_[cmdk-group-heading]]:truncate [&_[cmdk-group-heading]]:bg-popover [&_[cmdk-group-heading]]:px-1.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
-                >
+                <CommandPrimitive.Group key={group.name} heading={group.name} className={COMMAND_GROUP_CLASS}>
                   {group.options.map((option) => (
                     <Row key={option.value} option={option} chosen={option.value === value} pick={pick} />
                   ))}

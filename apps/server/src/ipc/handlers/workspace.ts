@@ -16,7 +16,7 @@ import { createProjectFolder } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { z } from 'zod'
 import { projectFinishedWork, setProjectFinishedWork } from '../../workspace/finishedWork'
-import type { FinishedWork } from '@ramu/shared/types'
+import type { FinishedWork, ThreadFolder } from '@ramu/shared/types'
 import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
 import {
   doneOrder,
@@ -354,6 +354,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'threads.continueInWorktree': {
       args: z.tuple([id, agentSettings.optional()]),
       run: (sessionId: string, settings?: AgentSettings) => continuations().continueInWorktree(sessionId, settings),
+    },
+    'threads.changeFolder': {
+      args: z.tuple([id, z.object({ projectId: id, workspaceId: id.optional() })]),
+      run: (taskId: string, folder: ThreadFolder) => continuations().changeFolder(taskId, folder),
     },
     'threads.checkpoints': {
       args: z.tuple([]),
