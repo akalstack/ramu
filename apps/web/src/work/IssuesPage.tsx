@@ -69,7 +69,7 @@ import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullReq
 import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead, keptReadAt } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
-import { IssueRowStart, IssueStart } from './IssueStart'
+import { IssueBrief, IssueRowStart, IssueStart, useIssueStart } from './IssueStart'
 import { IssueFacts, IssueText, useIssueDetail } from './IssueText'
 import { addConnector } from '../connectors/openToolSettings'
 import { errorText } from '../lib/errors'
@@ -632,6 +632,7 @@ function IssueView({
   const { select } = useHostSelection()
   const pulls = useOpenPullRequestRows()
   const { issue, host } = row
+  const starting = useIssueStart(row, source, online)
   const read = useIssueDetail(row, online)
   const detail = read.data
   const glyphOf = (taskId: string) => {
@@ -653,7 +654,9 @@ function IssueView({
         actions={
           <>
             {place && <HostLabel name={place} />}
-            <ServiceLink href={issue.url} label={t('Open {0} in the browser', { '0': issue.key })} />
+            <IssueStart row={row} source={source} online={online} hostName={hostName} starting={starting}>
+              <ServiceLink href={issue.url} label={t('Open {0} in the browser', { '0': issue.key })} />
+            </IssueStart>
           </>
         }
         title={issue.title}
@@ -692,7 +695,7 @@ function IssueView({
               : [item],
           )}
       </DetailHeader>
-      <IssueStart row={row} source={source} online={online} hostName={hostName} />
+      <IssueBrief row={row} online={online} starting={starting} />
       <IssueFacts detail={detail} />
       {(issue.threads.length > 0 || issue.pullRequests.length > 0) && (
         <section className="flex flex-col" aria-label={t('Work on this issue')}>

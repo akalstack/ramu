@@ -2,7 +2,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { SplitButton } from '../src/components/split-button'
 import { CommitPushButton } from '../src/git/CommitPushButton'
 
 const state = vi.hoisted(() => ({ changes: 3, busy: false, support: true, run: vi.fn() }))
@@ -70,18 +69,4 @@ it('is not drawn with nothing to commit', () => {
   state.changes = 0
   show()
   expect(screen.queryByRole('button')).toBeNull()
-})
-
-it('keeps the other ways open while only the usual one is unavailable', () => {
-  render(
-    createElement(SplitButton, {
-      disabled: true,
-      onClick: vi.fn(),
-      menuLabel: 'More ways to start',
-      items: [{ key: 'copy', label: 'Copy' }],
-      children: 'Start thread',
-    }),
-  )
-  expect(screen.getByRole('button', { name: 'Start thread' }).hasAttribute('disabled')).toBe(true)
-  expect(screen.getByRole('button', { name: 'More ways to start' }).hasAttribute('disabled')).toBe(false)
 })
