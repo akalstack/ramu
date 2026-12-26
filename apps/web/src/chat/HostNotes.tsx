@@ -11,6 +11,7 @@ import { errorText } from '../lib/errors'
 import { StateLine } from '../needs-you/StateLine'
 import { useHost } from '../workspace/HostProvider'
 import { notifyError } from './Notifications'
+import { openResources } from './ResourcesStatus'
 import { Menu, type MenuEntry } from '../Menu'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 
@@ -109,22 +110,8 @@ export function RoomLine({ task, readOnly }: { task: Task | undefined; readOnly:
   const items: MenuEntry[] = [
     // Heavy commands keep the order their agents started them in.
     ...(commands ? [] : moves),
-    {
-      key: 'settings',
-      label: commands ? t('Heavy commands at once…') : t('Agents at once…'),
-      title: commands ? t('Change how many heavy commands run at once') : t('Change how many agents run at once'),
-      // How many may run at once is the one thing the person can change about why it waits.
-      onSelect: () =>
-        window.dispatchEvent(
-          new CustomEvent('ramu:settings', {
-            detail: {
-              section: 'system',
-              target: commands ? 'Heavy commands at once' : 'Agents running at once',
-              host: hostId,
-            },
-          }),
-        ),
-    },
+    // What takes the memory or processor it waits for, and what can be freed on a full disk.
+    { key: 'resources', label: t('Show Resources'), onSelect: () => openResources(hostId) },
     ...(idle.length > 0
       ? ([
           {
@@ -164,7 +151,7 @@ export function RoomLine({ task, readOnly }: { task: Task | undefined; readOnly:
             label={t('Waiting options')}
             icon={<Ellipsis size={14} />}
             align="end"
-            items={readOnly ? items.filter((item) => item.key === 'settings') : items}
+            items={readOnly ? items.filter((item) => item.key === 'resources') : items}
           />
         </>
       }

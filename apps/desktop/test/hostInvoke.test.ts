@@ -268,7 +268,7 @@ describe('isSettingsActionAllowed', () => {
     for (const operation of ['forge.createPullRequest', 'computer.grant', 'computer.input'])
       expect(isSettingsActionAllowed(operation)).toBe(false)
   })
-  it('lets Settings read the chosen host’s resources for Agents running at once, and nothing else there', () => {
+  it('lets Settings read the chosen host’s summary, and nothing else there', () => {
     expect(isSettingsActionAllowed('resources.host')).toBe(true)
     for (const operation of ['resources.snapshot', 'resources.stopIdle', 'resources.hostx'])
       expect(isSettingsActionAllowed(operation)).toBe(false)

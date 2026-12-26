@@ -2,14 +2,14 @@
 
 ## Report a problem
 
-When you have to work around Ramu (a stuck thread, a wrong agent limit, an approval you didn't expect, disk filling up, a lost report, a crash or slowness), report it in a few seconds:
+When you have to work around Ramu (a stuck thread, a wait that doesn't end, an approval you didn't expect, disk filling up, a lost report, a crash or slowness), report it in a few seconds:
 
 - On the desktop: the command palette (**Report a problem…**), **Help → Report a problem…**, or a thread's **⋯** menu, which attaches that thread.
 - On the phone: a thread's action sheet, or **Settings → Diagnostics → Report a problem**.
 
 Write one line, pick a category and press Enter. The desktop attaches a picture of the window; the phone offers your last screenshot from the past half hour.
 
-The host adds what it knew at that moment: the app, host and phone versions, the end of `background.log` and the service's recent errors, resources (memory, CPU, swap, the agent limit and why, queued commands), disk use of Ramu's folders and worktrees, the attached thread's state, goal and last turn, the running threads and each repository's line to land on main. Secrets are removed the way they are from terminal output an agent reads. Everything stays on that host in `problems/` inside Ramu's folder; nothing is uploaded.
+The host adds what it knew at that moment: the app, host and phone versions, the end of `background.log` and the service's recent errors, resources (memory, CPU, swap, what waits and why, queued commands), disk use of Ramu's folders and worktrees, the attached thread's state, goal and last turn, the running threads and each repository's line to land on main. Secrets are removed the way they are from terminal output an agent reads. Everything stays on that host in `problems/` inside Ramu's folder; nothing is uploaded.
 
 Uncaught errors in the background service, the desktop window and the phone, and a desktop window that crashes, add a **Crash** entry by themselves. The same crash again counts on its open entry instead of adding another.
 

@@ -37,9 +37,9 @@ const table: {
   { name: 'nothing sent yet', task: { status: 'idle' }, state: 'queued', chip: 'Queued' },
   {
     name: 'its start waits for room',
-    task: { status: 'idle', hold: { kind: 'room', host: 'mac', position: 3, why: 'agents', running: 4, limit: 4 } },
+    task: { status: 'idle', hold: { kind: 'room', host: 'mac', position: 3, why: 'memory' } },
     state: 'queued',
-    chip: 'Waiting for room · {2}',
+    chip: 'Waiting: low on memory',
   },
   {
     name: 'its agent works',

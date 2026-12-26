@@ -101,6 +101,8 @@ export interface StorageSnapshot {
 
 /** What the host reports with its memory reading while its disk is low, for Needs you. */
 export interface LowDisk {
+  /** The disk's name, when it is not the one the system is on. */
+  name?: string
   freeBytes: number
   totalBytes: number
   /** What Free up space would remove without asking about anyone's work. */
@@ -120,12 +122,14 @@ export function isLowDisk(disk: StorageDisk | null): boolean {
 }
 
 /**
- * Under 3 GB, or 2% of the disk up to 10 GB: one more install could fill it, so work nobody asked for just now waits.
+ * How little may be free before a disk counts as nearly full: 2% of it, at least 3 GB (a tenth of a disk under 30 GB)
+ * and at most 10 GB. One more install could fill it then, so work that would write to it waits.
  */
-export function isCriticalDisk(disk: StorageDisk | null): boolean {
-  if (!disk || disk.totalBytes <= 0) return false
-  return disk.freeBytes < Math.max(3 * GB, Math.min(disk.totalBytes * 0.02, 10 * GB))
-}
+export const diskFullLine = ({ totalBytes }: StorageDisk): number =>
+  Math.min(10 * GB, Math.max(totalBytes * 0.02, Math.min(3 * GB, totalBytes * 0.1)))
+
+export const isCriticalDisk = (disk: StorageDisk | null): boolean =>
+  !!disk && disk.totalBytes > 0 && disk.freeBytes < diskFullLine(disk)
 
 /** Changes that are not committed, or commits on no remote and not on the default branch. */
 export const hasUnsavedWork = (item: Pick<StorageItem, 'category' | 'work'>) =>
@@ -428,7 +432,14 @@ export function freedSummary(
 /** The Needs you line under "disk almost full". Copy to translate where it is shown. */
 export function lowDiskDetail(low: LowDisk): { text: string; values: Record<string, string | number> }[] {
   const lines: { text: string; values: Record<string, string | number> }[] = [
-    { text: '{0} free of {1}', values: { 0: memorySize(low.freeBytes), 1: memorySize(low.totalBytes) } },
+    {
+      text: low.name ? '{2}: {0} free of {1}' : '{0} free of {1}',
+      values: {
+        0: memorySize(low.freeBytes),
+        1: memorySize(low.totalBytes),
+        ...(low.name ? { 2: low.name } : {}),
+      },
+    },
   ]
   if (low.safeBytes > 0) lines.push({ text: '{0} can be freed safely', values: { 0: memorySize(low.safeBytes) } })
   return lines

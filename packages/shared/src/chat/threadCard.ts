@@ -160,7 +160,7 @@ function holdReason(hold: ThreadHold, say: Translate): string {
   if (hold.why === 'memory') return say('Waiting for free memory')
   if (hold.why === 'processor') return say('Waiting for the processor')
   if (hold.why === 'disk') return say('Waiting for disk space')
-  return say('Waiting for a free slot')
+  return say('Waiting for room')
 }
 
 /**

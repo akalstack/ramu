@@ -31,29 +31,21 @@ import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import {
   ResourceService,
   readHostMemory,
-  readHostPower,
   readMemoryPressure,
   readProcesses,
   readPrograms,
 } from './background/resources'
-import { RoomLimiter } from './background/roomLimiter'
-import { suggestAutomatic, type PeakStat } from '@ramu/shared/roomLimit'
-import type { AgentStep } from '@ramu/shared/chat/agentActivity'
+import { diskOf } from './background/disks'
+import { RoomWatch } from './background/roomWatch'
 import { commandTrees, PressurePauser } from './background/pressurePause'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
-import { stopRestingAgents, type IdleStop } from './agent/idleAgents'
+import { CLOSE_RESTED_MS, stopRestingAgents, type IdleStop } from './agent/idleAgents'
 import { CommandQueue, IDLE_HOLD_GRACE_MS } from './background/commandQueue'
 import { HeavyRecognition, type LearnedCommands } from './background/heavyRecognition'
 import { CommandWatch } from './background/commandWatch'
 import { processReader } from './background/processUse'
-import {
-  appLaunchLimit,
-  automaticHeavyLimit,
-  commandsHeld,
-  heavyCommand,
-  longRunningCommand,
-} from '@ramu/shared/heavyCommands'
+import { commandsHeld, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
 import {
   installedRuntime as installedAppRuntime,
@@ -61,14 +53,7 @@ import {
   type PreparedRestart,
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
-import {
-  automaticAgentLimit,
-  memorySize,
-  roomInUse,
-  type HostRoom,
-  type ProcessRoot,
-  type RoomCounts,
-} from '@ramu/shared/resources'
+import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatPause } from './background/chatPause'
@@ -112,7 +97,6 @@ import {
   DEFAULT_FALLBACK_PREFERENCES,
   type AppPreferences,
   type ModelPreferences,
-  type RoomHolders,
 } from '@ramu/shared/types'
 import { InteractiveStore } from './interactive/store'
 import { HeldFiles } from './agent/heldFiles'
@@ -1014,20 +998,43 @@ function releaseDoneAgent(taskId: string) {
 let admissionReady = false
 /** Measures the commands agents run; made once the agents and terminals it reads exist. */
 const measuring: { commands?: CommandWatch } = {}
-// Heavy commands agents start wait here for room; the person changes how many run at once in Settings → System.
-const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce
-// The limit keeper is made below, once the resources it reads exist.
-const room: { limiter?: RoomLimiter } = {}
-const commandQueue = new CommandQueue(
-  () => room.limiter?.heavy().limit ?? chosenHeavyLimit() ?? automaticHeavyLimit(availableParallelism()),
-  threadRowsChanged,
-  Date.now,
-  () => appLaunchLimit(totalmem()),
-  {
-    isChat: (taskId) => isConversationThread(db, taskId),
-    lowMemory: () => !!resources.pressure()?.memory,
+/** The folder a thread's agent works in, or null while there is none. */
+const folderOfThread = (taskId: string): string | null => {
+  try {
+    return workspace.agentScope(taskId).cwd
+  } catch {
+    return null
+  }
+}
+/** Whether this host has room for one more start or heavy command; both lines below ask it. */
+const roomWatch = new RoomWatch({
+  memory: () => readHostMemory(),
+  memoryLevel: () => readMemoryPressure(),
+  cpu: () => resources.cpuNow(),
+  disk: (folder) => diskOf(folder ?? userData),
+  folders: () => [
+    ...workspace.worktreeRoots(),
+    ...new Set(
+      [...agents.atWork().map((session) => session.taskId), ...admission.queued()].flatMap(
+        (taskId) => folderOfThread(taskId) ?? [],
+      ),
+    ),
+  ],
+  busy: () => agents.atWork().length > 0 || admission.queued().length > 0 || commandQueue.waiting().length > 0,
+  // What is safe to remove goes at once, so work held for a full disk may not need the person at all.
+  diskFull: () =>
+    void storage.reclaim().catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
+  changed: () => {
+    commandQueue.pump()
+    if (admissionReady) admission.pump()
+    send('workspace:changed', {})
   },
-)
+})
+// Heavy commands agents start wait here while the host is short of something.
+const commandQueue = new CommandQueue(roomWatch, threadRowsChanged, Date.now, {
+  isChat: (taskId) => isConversationThread(db, taskId),
+  folderOf: folderOfThread,
+})
 const recognition = new HeavyRecognition({
   projectOf: (taskId) => {
     try {
@@ -1494,18 +1501,19 @@ const pausedThreads = () =>
     }
     return [{ taskId, title, commands: hold.commands, why: hold.why }]
   })
+/** How long ago a thread last moved, in milliseconds; 0 for one that is gone. */
+const threadIdleFor = (taskId: string): number => {
+  try {
+    return Date.now() - workspace.getTask(taskId).lastActiveAt
+  } catch {
+    return 0
+  }
+}
 const resources: ResourceService = new ResourceService({
   roots: threadRoots,
-  room: () => {
-    const counts = roomCounts()
+  waits: (): HostWaits => {
     return {
-      ...counts,
-      used: roomInUse(counts),
-      limit: agentLimit(),
-      automatic: chosenAgentLimit() === null,
-      ...roomReasons(),
-      startedByPerson: admission.startedByPerson(workingThreads()),
-      apps: commandQueue.apps(),
+      running: runningWork(),
       ...(pausedThreads().length ? { paused: pausedThreads() } : {}),
       unheld: [
         ...new Set(
@@ -1530,6 +1538,7 @@ const resources: ResourceService = new ResourceService({
               title: workspace.getTask(taskId).title,
               position: wait.position,
               why: wait.why,
+              ...(wait.disk ? { disk: wait.disk } : {}),
               since: wait.since,
             },
           ]
@@ -1554,13 +1563,7 @@ const resources: ResourceService = new ResourceService({
     )
     return new Set(sessions.map(({ taskId }) => taskId).filter((taskId) => !busy.has(taskId)))
   },
-  idleFor: (taskId) => {
-    try {
-      return Date.now() - workspace.getTask(taskId).lastActiveAt
-    } catch {
-      return 0
-    }
-  },
+  idleFor: (taskId) => threadIdleFor(taskId),
   stopAgents: async (taskIds) => (await stopIdleAgents(taskIds)).stopped,
   // A long-idle thread's dev server or bundler keeps a saturated processor busy for everyone; its agent may start it
   // again. A person's own terminals are never touched.
@@ -1571,33 +1574,8 @@ const resources: ResourceService = new ResourceService({
           terminals.stopBackground(taskId, command.id)
   },
 })
-/**
- * Turns nobody started just now wait here while the host is under pressure or runs as many agents as it may. Booted
- * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
- * use.
- */
-/**
- * Threads whose turn stands on a call that only waits on work elsewhere (CI, a cloud build, a deploy): they hold no
- * agent slot. Read from each working session's newest calls, and kept a moment since the line asks often.
- */
-let remoteRead: { at: number; value: Map<string, NonNullable<AgentStep['remote']>> } | null = null
-const remoteWaits = () => {
-  if (remoteRead && Date.now() - remoteRead.at < 2000) return remoteRead.value
-  const value = new Map<string, NonNullable<AgentStep['remote']>>()
-  for (const session of agents.atWork()) {
-    if (session.state !== 'running') continue
-    const remote = agents.currentStep(session.id, session.state)?.remote
-    if (remote) value.set(session.taskId, remote)
-  }
-  remoteRead = { at: Date.now(), value }
-  return value
-}
-const workingThreads = () => {
-  const remote = remoteWaits()
-  return threadsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId)).filter(
-    (taskId) => !remote.has(taskId),
-  )
-}
+/** The threads whose own agent works now. */
+const workingThreads = () => threadsAtWork(agents.atWork(), (taskId) => isConversationThread(db, taskId))
 /**
  * When `taskId` became idle, stopped or waiting on a usage limit, or null while it is actively working (or waiting on
  * its own background checks). Used so abandoned Electron apps, heavy commands and dev servers stop blocking the host
@@ -1647,41 +1625,8 @@ const activeBackgroundServers = () => {
     return idleAt === null || now - idleAt < IDLE_HOLD_GRACE_MS
   })
 }
-const taskTitle = (taskId: string) => {
-  try {
-    return workspace.getTask(taskId).title
-  } catch {
-    return 'Thread'
-  }
-}
-const roomHolders = (kind: 'room' | 'command', app?: boolean): RoomHolders => {
-  const commands = commandQueue
-    .runningCommands()
-    .filter((entry) => (kind === 'command' ? entry.app === !!app : true))
-    .map(({ taskId, command, description }) => ({
-      taskId,
-      title: taskTitle(taskId),
-      command,
-      ...(description ? { description } : {}),
-    }))
-  if (kind === 'command') return { agents: [], commands }
-  const agentsList = workingThreads().map((taskId) => ({ taskId, title: taskTitle(taskId) }))
-  const serversList = activeBackgroundServers().map((entry) => ({
-    taskId: entry.taskId,
-    title: taskTitle(entry.taskId),
-  }))
-  const deviceTasks = new Map<string, string>()
-  for (const device of testDevices.processes())
-    if (!deviceTasks.has(device.id)) deviceTasks.set(device.id, device.taskId)
-  const devicesList = [...deviceTasks.values()].map((taskId) => ({ taskId, title: taskTitle(taskId) }))
-  return {
-    agents: agentsList,
-    commands,
-    ...(serversList.length ? { servers: serversList } : {}),
-    ...(devicesList.length ? { devices: devicesList } : {}),
-  }
-}
-const roomCounts = (): RoomCounts => {
+/** What runs on this host now, for Resources. */
+const runningWork = (): RunningWork => {
   const working = workingThreads()
   const helpers = working.filter((taskId) => isHelperThread(db, taskId)).length
   return {
@@ -1689,53 +1634,10 @@ const roomCounts = (): RoomCounts => {
     subagents: helpers + agents.runningSubagents().length,
     devices: new Set(testDevices.processes().map((device) => device.id)).size,
     heavyCommands: commandQueue.runningCount(),
-    // Heavy ones are already counted by the queue; dev servers of threads idle past grace stop holding room.
+    // Heavy ones are already counted by the queue.
     servers: activeBackgroundServers().length,
   }
 }
-/** Why the limits stand where they do, the threads waiting on remote work, and what the limit plans with. */
-const roomReasons = (): Partial<HostRoom> => {
-  const roomLimiter = room.limiter
-  if (!roomLimiter) return {}
-  const chosen = chosenAgentLimit()
-  const limit = roomLimiter.agents()
-  const remote = [...remoteWaits()].flatMap(([taskId, wait]) => {
-    try {
-      return [{ taskId, title: workspace.getTask(taskId).title, ...wait }]
-    } catch {
-      return []
-    }
-  })
-  const automatic = roomLimiter.automaticAgents().limit
-  const suggest = suggestAutomatic({
-    chosen,
-    automatic,
-    startNowAt: admission.startNowTimes(),
-    strained: roomLimiter.strainedNow(),
-    dismissed: workspace.getAppState<boolean>(AUTOMATIC_TIP_DISMISSED, false),
-    now: Date.now(),
-  })
-  return {
-    reason: limit.reason,
-    ...(chosen != null && limit.limit < chosen ? { chosen } : {}),
-    ...(limit.moved ? { moved: limit.moved } : {}),
-    ...(limit.agentBytes ? { measuredAgentBytes: limit.agentBytes } : {}),
-    ...(suggest ? { suggestAutomatic: { automatic } } : {}),
-    heavyLimit: roomLimiter.heavy(),
-    peaks: roomLimiter.expected(),
-    ...(remote.length ? { remote } : {}),
-  }
-}
-/** App state saying the person dismissed the suggestion to use Automatic, so it is not offered again. */
-const AUTOMATIC_TIP_DISMISSED = 'automatic-limit-tip-dismissed'
-resources.dismissAutomaticTip = () => workspace.setAppState(AUTOMATIC_TIP_DISMISSED, true)
-/** The person's own number, or null on Automatic, also where the setting was never written. */
-const chosenAgentLimit = () =>
-  workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce ?? null
-const agentLimit = () =>
-  room.limiter?.agents().limit ??
-  chosenAgentLimit() ??
-  automaticAgentLimit(totalmem(), availableParallelism(), resources.busyLoadPerCore())
 /** Removes a worktree whose changes are already kept in Git, keeping its branch and the commits on it. */
 const removeKeptWorktree = (repoRoot: string, cwd: string) => workspace.removeCheckout(repoRoot, cwd, true)
 const removeCleanWorktree = (root: string, cwd: string) => workspace.removeCheckout(root, cwd)
@@ -1767,6 +1669,7 @@ const storage = new StorageService({
   userData,
   worktreesRoot: root,
   worktreeRoots: () => workspace.worktreeRoots(),
+  fullDisk: () => roomWatch.fullDisk(),
   trashRoot: join(ramuFolder(), '.trash'),
   otherCaches: () => workspace.landerRoots(),
   threads: () => {
@@ -1864,49 +1767,11 @@ const storage = new StorageService({
   changed: () => send('workspace:changed', {}),
 })
 resources.lowDisk = () => storage.lowDisk()
-const roomLimiter = (room.limiter = new RoomLimiter({
-  memory: () => readHostMemory(),
-  memoryPressure: () => readMemoryPressure(),
-  power: () => readHostPower(),
-  totalBytes: totalmem,
-  cores: availableParallelism,
-  pressure: () => resources.pressure(),
-  pauseMs: () => resources.responsiveness()?.maxMs ?? 0,
-  threads: async () => (await resources.snapshot()).threads,
-  working: () =>
-    workingThreads().flatMap((taskId) => {
-      try {
-        return [{ taskId, projectId: workspace.getTask(taskId).projectId }]
-      } catch {
-        return []
-      }
-    }),
-  waiting: () => admission.queued().length > 0,
-  inUse: () => roomInUse(roomCounts()),
-  heavy: () => commandQueue.runningCommands(),
-  chosenAgents: chosenAgentLimit,
-  chosenHeavy: chosenHeavyLimit,
-  load: () => workspace.getAppState<Record<string, PeakStat>>('room-peaks', {}),
-  save: (peaks) => workspace.setAppState('room-peaks', peaks),
-  changed: () => {
-    commandQueue.pump()
-    if (admissionReady) admission.pump()
-  },
-}))
-resources.automaticLimits = () => ({
-  agents: roomLimiter.automaticAgents().limit,
-  heavyCommands: roomLimiter.automaticHeavy().limit,
-})
+/** Turns nobody started just now wait here while the host is short of memory, processor or disk. */
 const admission: AdmissionQueue = new AdmissionQueue(
   {
-    pressure: () => {
-      const pressure = resources.pressure()
-      if (!storage.critical()) return pressure
-      return { memory: pressure?.memory ?? false, cpu: pressure?.cpu ?? false, disk: true }
-    },
-    running: () => roomInUse(roomCounts()),
-    limit: agentLimit,
-    loadPerCore: () => resources.busyLoadPerCore(),
+    room: roomWatch,
+    folderOf: folderOfThread,
     makeRoom: () => void resources.makeRoom(),
     working: workingThreads,
   },
@@ -1935,7 +1800,7 @@ const subagentGate = new SubagentGate({
       settings.provider,
       settings.model,
     )?.usedPercent ?? null,
-  full: () => roomInUse(roomCounts()) + 0.5 > agentLimit(),
+  busy: () => !!roomWatch.short(),
   held: (sessionId, why) => agents.subagentHeld(sessionId, why),
 })
 agents.subagents = subagentGate
@@ -2012,9 +1877,16 @@ resources.checked = () => {
   admission.pump()
   void pauser?.check().catch((error: unknown) => console.error('Pausing commands under pressure:', error))
   hostBrowser.setLowMemory(resources.pressure()?.memory === true)
+  // A thread on some device's screen keeps its agent: the person may be about to write.
+  agents.closeRested(
+    (session) =>
+      threadIdleFor(session.taskId) >= CLOSE_RESTED_MS &&
+      !mobilePush.onScreen(session.id) &&
+      !admission.waiting(session.taskId),
+  )
 }
 resources.start()
-roomLimiter.start()
+roomWatch.start()
 storage.start()
 // Cut tool outputs of threads idle for a week; a deleted thread's go with it.
 setTimeout(() => toolOutputFiles().prune(), 60_000).unref()
@@ -2117,7 +1989,6 @@ const problems = new ProblemLog({
     queuedCommands: () => ({
       running: commandQueue.runningCommands(),
       waiting: commandQueue.waiting(),
-      apps: commandQueue.apps(),
     }),
   },
 })
@@ -3151,8 +3022,7 @@ threads.skillNamed = (taskId, name) => {
 threads.lifecycleFacts = lifecycleFacts
 threads.quiet.waits = {
   held: (taskId) =>
-    admission.waiting(taskId) ||
-    !!threadHolds({ computer, admission, agents, commandQueue, pauser, roomHolders })(taskId),
+    admission.waiting(taskId) || !!threadHolds({ computer, admission, agents, commandQueue, pauser })(taskId),
   runningHeavy: (taskId) => commandQueue.runningTasks().has(taskId),
   commands: (taskId) => terminals.listBackground(taskId),
 }
@@ -3279,7 +3149,7 @@ agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
 agents.scratchpadFull = (taskId) => workspace.scratchpads.fullMessage(taskId)
 agents.turnNote = (session) => {
   if (!isConversationThread(db, session.taskId)) return null
-  const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser, roomHolders })
+  const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser })
   return workNote(
     workspace.chatWork(session.taskId, workspace.getAppState<number>(chatClearedKey(session.taskId), 0)).map((task) => {
       const main = agents
@@ -3573,7 +3443,6 @@ const dispatcher = createDispatcher(
     storage,
     admission,
     commandQueue,
-    roomHolders,
     servers,
     testDevices,
     simlockUpdates,

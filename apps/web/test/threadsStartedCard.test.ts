@@ -69,22 +69,9 @@ const tasks = [
     hold: {
       kind: 'room' as const,
       host: 'mac' as const,
-      why: 'agents' as const,
+      why: 'memory' as const,
       position: 1,
-      running: 3,
-      limit: 2,
       since: Date.now() - 12 * 60_000,
-      holders: {
-        agents: [
-          { taskId: 'a1', title: 'Fix login' },
-          { taskId: 'a2', title: 'Update docs' },
-          { taskId: 'a3', title: 'Refactor API' },
-        ],
-        commands: [
-          { taskId: 'a1', title: 'Fix login', command: 'pnpm test' },
-          { taskId: 'c2', title: 'Release build', command: 'pnpm build' },
-        ],
-      },
     },
   },
 ]
@@ -173,7 +160,7 @@ it('lists a thread on another host without an open button, with its host and wai
   expect(html).toContain('data-status="failed"')
 })
 
-it('says why a thread waits in plain words, keeping what holds the room for a press', () => {
+it('says why a thread waits in plain words, with no count of what else runs', () => {
   fold.open = false
   const html = renderToStaticMarkup(
     createElement(ThreadsStartedCard, {
@@ -181,9 +168,8 @@ it('says why a thread waits in plain words, keeping what holds the room for a pr
     }),
   )
   expect(html).toMatch(/data-row-state[^>]*>Waiting</)
-  expect(html).toContain('Waiting for a free slot')
-  expect(html).toContain('aria-expanded="false"')
-  expect(html).not.toContain('3 agents working')
+  expect(html).toContain('Waiting for free memory')
+  expect(html).not.toContain('agents working')
 })
 
 const row = () =>

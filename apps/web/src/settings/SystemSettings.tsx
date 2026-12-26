@@ -22,69 +22,15 @@ export function SystemSettings({
   const invoke = useSettingsInvoke()
   const toggleProps = { draft, onChange, busy }
   const [awakeSupported, setAwakeSupported] = useState(true)
-  const [automaticAgents, setAutomaticAgents] = useState<number | null>(null)
-  const [automaticHeavy, setAutomaticHeavy] = useState<number | null>(null)
   useEffect(() => {
     void invoke('background.keepAwake')
       .then((status) => setAwakeSupported(status.supported))
-      .catch(() => {})
-    void invoke('resources.host')
-      .then((host) => {
-        setAutomaticAgents(host.automaticAgents ?? null)
-        setAutomaticHeavy(host.automaticHeavyCommands ?? null)
-      })
       .catch(() => {})
   }, [invoke])
   return (
     <div className={SETTINGS_FORM_CLASS}>
       <BackgroundControls onInstalled={() => onChange((current) => ({ ...current, keepAwake: true }))} />
       <KeepAwakeSettings {...toggleProps} supported={awakeSupported} />
-      <SettingsRow setting="agentsAtOnce">
-        <SettingsLabel
-          title={t('Agents running at once')}
-          help={t(
-            'Limits how many agents run in the background. Threads you start, and threads picking up their own reports or finished commands, start right away, so more can run for a while. Automatic fits this computer’s memory and moves with how busy it is.',
-          )}
-        />
-        <Dropdown
-          label={t('Agents running at once')}
-          value={draft.agentsAtOnce === null ? 'auto' : String(draft.agentsAtOnce)}
-          disabled={busy}
-          options={[
-            {
-              value: 'auto',
-              label:
-                automaticAgents === null
-                  ? t('Automatic')
-                  : t('Automatic ({0} on this computer)', { 0: automaticAgents }),
-            },
-            ...[1, 2, 3, 4, 6, 8, 12, 16].map((count) => ({ value: String(count), label: String(count) })),
-          ]}
-          onChange={(value) => onChange({ ...draft, agentsAtOnce: value === 'auto' ? null : Number(value) })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="heavyCommandsAtOnce">
-        <SettingsLabel
-          title={t('Heavy commands at once')}
-          help={t(
-            'Builds, installs, full test runs and whole-repository typechecks take turns so the computer stays responsive. Your own commands never wait.',
-          )}
-        />
-        <Dropdown
-          label={t('Heavy commands at once')}
-          value={draft.heavyCommandsAtOnce === null ? 'auto' : String(draft.heavyCommandsAtOnce)}
-          disabled={busy}
-          options={[
-            {
-              value: 'auto',
-              label:
-                automaticHeavy === null ? t('Automatic') : t('Automatic ({0} on this computer)', { 0: automaticHeavy }),
-            },
-            ...[1, 2, 3, 4, 6, 8].map((count) => ({ value: String(count), label: String(count) })),
-          ]}
-          onChange={(value) => onChange({ ...draft, heavyCommandsAtOnce: value === 'auto' ? null : Number(value) })}
-        />
-      </SettingsRow>
       <SettingsRow setting="subagents">
         <SettingsLabel
           title={t('Subagents')}

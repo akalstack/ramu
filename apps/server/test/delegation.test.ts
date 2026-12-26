@@ -422,7 +422,7 @@ describe('Subagents setting and shortage', () => {
       helpers: (taskId) => helpersAtWork(db, agents, taskId).length,
       lowMemory: () => lowMemory,
       planUsed: () => plan,
-      full: () => false,
+      busy: () => false,
       held,
     })
     service.subagents = gate

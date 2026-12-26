@@ -13,7 +13,7 @@ export { GHOST_BUTTON_CLASS, GHOST_ICON_BUTTON_CLASS } from '@/components/button
 // Preferences each section's "Reset this page" restores.
 export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[]>> = {
   devices: ['testDevices'],
-  system: ['keepAwake', 'agentsAtOnce', 'heavyCommandsAtOnce', 'subagents', 'reportsTogetherSeconds'],
+  system: ['keepAwake', 'subagents', 'reportsTogetherSeconds'],
   about: ['appUpdateChecks', 'updateWait', 'appAutoUpdate', 'localCrashReports', 'shareUsage'],
   providers: ['providerBinaries', 'providerUpdateChecks'],
   appearance: [

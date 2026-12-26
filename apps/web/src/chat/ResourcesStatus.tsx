@@ -1,7 +1,7 @@
 import { hostPlaceName } from '@/components/host-picker'
 import { LoadingLine } from '@/components/loading-line'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import {
   Bot,
   Briefcase,
@@ -28,19 +28,16 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  hostWaits,
   PAUSED_REASONS,
-  ROOM_WAIT_REASONS,
-  roomBreakdown,
-  roomLineValues,
-  roomLines,
-  roomSummary,
+  waitReason,
   stopItemCall,
   stopThreadResources,
   threadActivity,
   threadServerGroups,
   NOTICEABLE_PAUSE_MS,
   type HostMemory,
-  type HostRoom,
+  type HostWaits,
   type ResourceItem,
   type ServiceResponsiveness,
   type ThreadResources,
@@ -224,124 +221,22 @@ function ResourceMeter({
 }
 
 /**
- * The person keeps pushing past their own limit with Start now on a calm host: Automatic would allow as many now and
- * rises while the host stays calm. Opens the setting rather than changing it, and is not offered again once dismissed.
+ * What waits because the host is short of something, first in line first, each with why and Start now, and the threads
+ * whose commands stand still. Nothing while nothing waits.
  */
-function AutomaticTip({ hostId, automatic }: { hostId: string; automatic: number }) {
-  const queries = useQueryClient()
-  const dismiss = () =>
-    void invokeOn(hostId, 'resources.dismissAutomaticTip')
-      .then(() => queries.invalidateQueries({ queryKey: resourcesQuery(hostId).queryKey }))
-      .catch((reason: unknown) => notifyError(errorText(reason), t('Resources')))
-  const open = () =>
-    window.dispatchEvent(
-      new CustomEvent('ramu:settings', {
-        detail: { section: 'system', target: 'Agents running at once', host: hostId },
-      }),
-    )
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-(--line) px-2.5 py-1.5">
-      <p className="m-0 min-w-0 flex-1 text-caption text-(--text-2)">
-        {t(
-          'You keep using Start now while this host has room. Automatic would run {0} now and more while the host stays calm.',
-          { 0: automatic },
-        )}
-      </p>
-      <Button variant="secondary" size="xs" onClick={open}>
-        {t('Open settings')}
-      </Button>
-      <Button variant="ghost" size="xs" onClick={dismiss}>
-        {t('Dismiss')}
-      </Button>
-    </div>
-  )
-}
-
-/**
- * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
- * limit, which follows its memory, cores and load unless the person chose one. The threads waiting for room follow,
- * first in line first, each with why it waits and Start now.
- */
-function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; tasks: readonly Task[] }) {
-  const breakdown = roomBreakdown(room)
-  const summary = roomSummary(room)
+function WaitingWork({ hostId, waits, tasks }: { hostId: string; waits?: HostWaits; tasks: readonly Task[] }) {
+  if (!waits?.waiting.length && !waits?.paused?.length) return null
   return (
     <div className="flex flex-col gap-1.5">
-      <ResourceMeter
-        icon={<Layers />}
-        title={t('Room for agents')}
-        total={breakdown.total}
-        headline={t(summary.headline, summary.values)}
-        note={t(summary.note)}
-        {...(room.waiting.length ? { warning: t('{0} waiting', { 0: room.waiting.length }) } : {})}
-        parts={[
-          {
-            key: 'agents',
-            label: t('Agents'),
-            value: breakdown.agents,
-            text: String(breakdown.agents),
-            className: 'bg-(--run)',
-          },
-          ...(room.subagents
-            ? [
-                {
-                  key: 'subagents',
-                  label: t('Subagents'),
-                  value: breakdown.subagents,
-                  text: String(breakdown.subagents),
-                  className: 'bg-(--run)/85',
-                },
-              ]
-            : []),
-          {
-            key: 'devices',
-            label: t('Test devices'),
-            value: breakdown.devices,
-            text: String(breakdown.devices),
-            className: 'bg-(--run)/70',
-          },
-          {
-            key: 'heavy',
-            label: t('Builds and tests'),
-            value: breakdown.heavy,
-            text: String(breakdown.heavy),
-            className: 'bg-(--run)/45',
-          },
-          {
-            key: 'servers',
-            label: t('Dev servers'),
-            value: breakdown.servers,
-            text: String(breakdown.servers),
-            className: 'bg-(--line-2)',
-          },
-        ]}
-      />
-      {roomLines(room).map((line) => (
-        <p key={line.key} className="m-0 text-caption text-(--text-3)">
-          {t(line.text, roomLineValues(line, t))}
-        </p>
-      ))}
-      {room.suggestAutomatic && <AutomaticTip hostId={hostId} automatic={room.suggestAutomatic.automatic} />}
-      {room.apps && room.apps.running + room.apps.waiting > 0 && (
+      {!!waits.unheld?.length && (
         <p className="m-0 text-caption text-(--text-3)">
-          {room.apps.waiting
-            ? t('Apps and browsers: {0} of {1} open · {2} waiting', {
-                0: room.apps.running,
-                1: room.apps.limit,
-                2: room.apps.waiting,
-              })
-            : t('Apps and browsers: {0} of {1} open', { 0: room.apps.running, 1: room.apps.limit })}
+          {t('{0} commands aren’t held: builds and tests they start run at once.', { 0: waits.unheld.join(', ') })}
         </p>
       )}
-      {!!room.unheld?.length && (
-        <p className="m-0 text-caption text-(--text-3)">
-          {t('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
-        </p>
-      )}
-      {!!room.paused?.length && (
+      {!!waits.paused?.length && (
         <HostProvider hostId={hostId}>
           <ul className="m-0 flex list-none flex-col p-0">
-            {room.paused.map((entry) => (
+            {waits.paused.map((entry) => (
               <li key={entry.taskId} className="flex h-7 items-center gap-2 text-caption text-(--text-3)">
                 <StatusGlyph status="idle" size={12} label={null} />
                 <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
@@ -352,18 +247,19 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
           </ul>
         </HostProvider>
       )}
-      {room.waiting.length > 0 && (
+      {waits.waiting.length > 0 && (
         <HostProvider hostId={hostId}>
           <ol className="m-0 flex list-none flex-col p-0">
-            {room.waiting.slice(0, 5).map((entry) => {
+            {waits.waiting.slice(0, 5).map((entry) => {
               const task = tasks.find((candidate) => candidate.id === entry.taskId)
+              const reason = waitReason(entry)
               return (
                 <li key={entry.taskId} className="flex h-7 items-center gap-2 text-caption text-(--text-3)">
                   <span className="tabular-nums">{entry.position}.</span>
                   <StatusGlyph status="idle" size={12} label={null} />
                   <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
                   <span className="min-w-0 flex-none truncate">
-                    {t(ROOM_WAIT_REASONS[entry.why])}
+                    {t(reason.text, reason.values)}
                     {waitDuration(entry.since) ? ` · ${waitDuration(entry.since)}` : ''}
                   </span>
                   <StartNowButton taskId={entry.taskId} action={roomAction(task) ?? 'start'} />
@@ -944,7 +840,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
             cores={cores}
           />
           {active.data.responsiveness && <ServiceLine value={active.data.responsiveness} />}
-          {active.data.room && <RoomMeter hostId={active.id} room={active.data.room} tasks={tasks} />}
+          <WaitingWork hostId={active.id} waits={hostWaits(active.data)} tasks={tasks} />
           <div className="flex flex-col">
             <div className="mb-0.5 flex h-7 items-center gap-1.5">
               <h3 className="m-0 flex flex-1 items-baseline gap-1.5 text-caption font-semibold text-(--text-3)">

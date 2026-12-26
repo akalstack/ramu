@@ -19,5 +19,5 @@ export type SubagentHold = 'memory' | 'plan' | 'room'
 export const SUBAGENT_HOLD_LINES: Record<SubagentHold, string> = {
   memory: 'Low on memory, so subagents run one at a time here',
   plan: 'Plan almost used up, so subagents run one at a time here',
-  room: 'Every agent slot is in use, so helpers run one at a time here',
+  room: 'This computer is busy, so helpers run one at a time here',
 }

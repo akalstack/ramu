@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
-import { lstat, readFile, readdir, rm, statfs } from 'node:fs/promises'
+import { lstat, readFile, readdir, rm } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import {
@@ -25,6 +25,7 @@ import {
   type StorageThreadState,
   type StorageWork,
 } from '@ramu/shared/storage'
+import { readDisk } from './disks'
 import { checkpointCommit, snapshotTree } from '../workspace/checkpointRefs'
 import { git } from '../workspace/git'
 import * as gitCli from '../workspace/git'
@@ -72,6 +73,8 @@ export interface StorageHost {
   userData: string
   /** The default worktrees folder, on the disk whose free space is watched. */
   worktreesRoot: string
+  /** A disk nearly full right now, whichever one of those work is written to. */
+  fullDisk?(): { name?: string; space: StorageDisk } | null
   /** Every worktrees folder, the default one and those on other volumes; the default alone when not given. */
   worktreeRoots?(): string[]
   trashRoot: string
@@ -160,11 +163,6 @@ async function sizes(paths: string[]): Promise<Map<string, number>> {
     if (info) out.set(path, info.isDirectory() ? await folderBytes(path) : info.size)
   }
   return out
-}
-
-async function readDisk(path: string): Promise<StorageDisk | null> {
-  const disk = await statfs(path).catch(() => null)
-  return disk ? { freeBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize } : null
 }
 
 /** Whether HEAD is already on the default branch, here or on the remote. */
@@ -315,7 +313,7 @@ export class StorageService {
   private async checkDisk() {
     const before = this.lowDisk()
     const disk = await this.readDiskNow()
-    const low = isLowDisk(disk)
+    const low = isLowDisk(disk) || !!this.host.fullDisk?.()
     if (this.now() - this.reclaimedAt >= (low ? LOW_RECLAIM_EVERY_MS : RECLAIM_EVERY_MS))
       void this.reclaim().catch((error: unknown) => console.error('Freeing finished threads’ disk use:', error))
     else if (low && this.now() - this.last.measuredAt >= LOW_REMEASURE_MS) void this.measure()
@@ -338,20 +336,18 @@ export class StorageService {
     return this.disk?.value ?? null
   }
 
-  /** Whether work nobody asked for just now should wait: the disk is nearly full. */
-  critical(): boolean {
-    return isCriticalDisk(this.diskNow())
-  }
-
   /** Set while the disk is low, for Needs you. */
   lowDisk(): LowDisk | null {
-    const disk = this.diskNow()
+    // Of several disks, one that already holds work back is the one to say.
+    const full = this.host.fullDisk?.()
+    const disk = full?.space ?? this.diskNow()
     if (!disk || !isLowDisk(disk)) return null
     return {
       freeBytes: disk.freeBytes,
       totalBytes: disk.totalBytes,
       safeBytes: selectedBytes(this.last.items, preselected(this.last.items)),
       critical: isCriticalDisk(disk),
+      ...(full?.name ? { name: full.name } : {}),
     }
   }
 
@@ -961,7 +957,7 @@ export class StorageService {
     const ids = reclaimable(
       this.last.items,
       threads,
-      isLowDisk(await this.currentDisk()),
+      isLowDisk(await this.currentDisk()) || !!this.host.fullDisk?.(),
       this.now(),
       this.host.limits(),
     )

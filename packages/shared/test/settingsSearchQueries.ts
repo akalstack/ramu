@@ -117,8 +117,6 @@ export const SEARCH_CASES: SearchCase[] = [
   q('screen lock', 'Keep working while the screen is locked'),
   q('drag with mouse', 'Let app drags use your real pointer'),
   q('iphone simulator', 'iPhone or iPad', 'Let threads use test devices', 'Slim iOS Simulators'),
-  q('how many agents at once', 'Agents running at once'),
-  q('too many builds', 'Heavy commands at once'),
   q('delete branches', 'Delete merged branches'),
   q('old screenshots', 'Delete old screenshots and recordings after'),
   q('next message suggestion', 'Suggest next message'),

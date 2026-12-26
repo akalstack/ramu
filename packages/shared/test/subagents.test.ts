@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { asksForSubagents, messageAsksForSubagents } from '../src/subagentRequests'
-import { roomInUse } from '../src/resources'
 
 describe('asking for subagents', () => {
   it.each([
@@ -35,10 +34,4 @@ describe('asking for subagents', () => {
     expect(messageAsksForSubagents(text, chat)).toBeNull()
     expect(messageAsksForSubagents(text, { kind: 'ramu' } as never)).toBeNull()
   })
-})
-
-it('counts a subagent as half an agent, and none for a host that does not report them', () => {
-  const counts = { agents: 2, devices: 0, heavyCommands: 1, servers: 0 }
-  expect(roomInUse({ ...counts, subagents: 3 })).toBe(4)
-  expect(roomInUse(counts)).toBe(2.5)
 })

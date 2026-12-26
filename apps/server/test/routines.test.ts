@@ -25,6 +25,7 @@ vi.mock('../src/agent/permissions', async (original) => ({
   readsInWorkspace: () => false,
 }))
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
+import { crowdedRoom } from './testRoom'
 
 const at = (s: string) => Date.parse(s)
 describe('timezone-aware recurrence', () => {
@@ -171,20 +172,20 @@ describe('durable dispatch', () => {
     expect(submit).toHaveBeenCalledTimes(1)
   })
   it('holds a run while the host has no room, keeping its thread, and starts it once there is room', async () => {
-    let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }
-    const admission = new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
+    const room = crowdedRoom()
+    const admission = new AdmissionQueue({ room })
     service.admission = admission
     const s = service.save(input({ kind: 'daily', time: '09:00' }), undefined, at('2026-10-09T00:00:00Z'))
     await service.tick(at('2026-10-10T03:00:00Z'))
     expect(start).not.toHaveBeenCalled()
     const [run] = service.runs(s.id)
     expect(run).toMatchObject({ status: 'queued', taskId: expect.any(String) })
-    expect(admission.queued()).toEqual([run!.taskId])
+    expect(admission.waitOf(run!.taskId!)).toEqual({ position: 1, why: 'memory', since: expect.any(Number) })
     // A later tick neither starts it nor makes a second thread or a second place in line.
     await service.tick(at('2026-10-10T03:05:00Z'))
     expect(start).not.toHaveBeenCalled()
     expect(admission.queued()).toEqual([run!.taskId])
-    pressure = null
+    room.now = null
     admission.pump()
     await service.tick(at('2026-10-10T03:06:00Z'))
     expect(start).toHaveBeenCalledTimes(1)
@@ -192,27 +193,6 @@ describe('durable dispatch', () => {
     // The thread opens with the routine's message, not one the person typed.
     expect(start.mock.calls[0]![5]).toMatchObject({ kind: 'ramu', title: 'Routine: {0}', values: { 0: s.name } })
     expect(service.runs(s.id)[0]).toMatchObject({ status: 'running', taskId: run!.taskId })
-    admission.stop()
-  })
-  it('holds a run while as many agents run as may, even with the processor free, until one ends', async () => {
-    let running = 4
-    const admission = new AdmissionQueue({ pressure: () => null, running: () => running, limit: () => 4 })
-    service.admission = admission
-    const s = service.save(input({ kind: 'daily', time: '09:00' }), undefined, at('2026-10-09T00:00:00Z'))
-    await service.tick(at('2026-10-10T03:00:00Z'))
-    expect(start).not.toHaveBeenCalled()
-    const [run] = service.runs(s.id)
-    expect(admission.waitOf(run!.taskId!)).toEqual({
-      position: 1,
-      why: 'agents',
-      running: 4,
-      limit: 4,
-      since: expect.any(Number),
-    })
-    running = 3
-    admission.pump()
-    await service.tick(at('2026-10-10T03:01:00Z'))
-    expect(start).toHaveBeenCalledTimes(1)
     admission.stop()
   })
   it('refuses a thread from another project', () => {

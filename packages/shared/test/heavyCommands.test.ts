@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   appLaunch,
-  appLaunchLimit,
-  automaticHeavyLimit,
   commandForms,
   commandsHeld,
   heavyCommand,
@@ -166,16 +164,6 @@ describe('app launches', () => {
     expect(appLaunch('pnpm test:desktop-smoke')).toBe(true)
     expect(appLaunch('pnpm test')).toBe(false)
     expect(appLaunch('node scripts/report.mjs')).toBe(false)
-    expect(appLaunchLimit(16 * 1024 ** 3)).toBe(1)
-    expect(appLaunchLimit(32 * 1024 ** 3)).toBe(2)
-  })
-})
-
-describe('automaticHeavyLimit', () => {
-  it('is a quarter of the cores, at least one', () => {
-    expect(automaticHeavyLimit(10)).toBe(2)
-    expect(automaticHeavyLimit(16)).toBe(4)
-    expect(automaticHeavyLimit(2)).toBe(1)
   })
 })
 

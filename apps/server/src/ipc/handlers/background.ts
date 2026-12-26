@@ -50,13 +50,10 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
       return servers.stopLeftover(pid, container)
     },
   },
-  // The suggestion in Room for agents to use Automatic: dismissed once, it is not offered again on this host.
+  // Apps before 1.1.0 ask for it; there is nothing left to dismiss.
   'resources.dismissAutomaticTip': {
     args: z.tuple([]),
-    run: () => {
-      resources?.dismissAutomaticTip()
-      return true
-    },
+    run: () => true,
   },
   'resources.host': { args: z.tuple([]), run: () => resources?.host() ?? { memory: null, low: null } },
   'storage.snapshot': {

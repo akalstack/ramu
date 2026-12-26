@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import { useRouter } from 'expo-router'
 import { ChevronRight, MessageSquare, Square } from '../icons'
 import {
   cpuBreakdown,
@@ -12,18 +11,15 @@ import {
   memorySize,
   ramuTotalUsage,
   resourceThreadName,
+  hostWaits,
   PAUSED_REASONS,
-  ROOM_WAIT_REASONS,
-  roomBreakdown,
-  roomLineValues,
-  roomLines,
-  roomSummary,
+  waitReason,
   stopItemCall,
   stopThreadResources,
   threadActivity,
   threadServerGroups,
   NOTICEABLE_PAUSE_MS,
-  type HostRoom,
+  type HostWaits,
   type ResourceItem,
   type ResourceSnapshot,
   type ThreadActivity,
@@ -45,7 +41,6 @@ import { StatusGlyph } from './StatusGlyph'
 import { HostStorage } from './WorkHosts'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { useKeptState } from '../runtime/keptState'
-import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
@@ -312,151 +307,34 @@ function ServiceLine({ value }: { value: NonNullable<ResourceSnapshot['responsiv
 }
 
 /**
- * The person keeps pushing past their own limit with Start now on a calm host: Automatic would allow as many now and
- * rises while the host stays calm. Opens the setting rather than changing it, and is not offered again once dismissed.
+ * What waits because the host is short of something, first in line first, each with why and Start now, and the threads
+ * whose commands stand still. Nothing while nothing waits.
  */
-function AutomaticTip({
+function WaitingWork({
   hostId,
-  automatic,
-  onDismissed,
-}: {
-  hostId: string
-  automatic: number
-  onDismissed: () => void
-}) {
-  const say = useSay()
-  const store = useStore()
-  const router = useRouter()
-  return (
-    <View style={{ gap: space.xs }}>
-      <T size={font.caption} tone="text2">
-        {say(
-          'You keep using Start now while this host has room. Automatic would run {0} now and more while the host stays calm.',
-          { 0: automatic },
-        )}
-      </T>
-      <View style={{ flexDirection: 'row', gap: space.s }}>
-        <Button
-          kind="secondary"
-          size="sm"
-          title={say('Open settings')}
-          onPress={() => {
-            tap()
-            router.push(hostSettingsLink(store, hostId, 'system', 'Agents running at once'))
-          }}
-        />
-        <Button
-          kind="secondary"
-          size="sm"
-          title={say('Dismiss')}
-          onPress={() => {
-            tap()
-            void store.invoke(hostId, 'resources.dismissAutomaticTip').then(onDismissed, failed)
-          }}
-        />
-      </View>
-    </View>
-  )
-}
-
-/**
- * Room for agents: agents and test devices count one each, heavy commands and dev servers half, against the host's
- * limit, followed by who waits in line for room with why and Start now.
- */
-function RoomMeter({
-  hostId,
-  room,
+  waits,
   canAct,
   onStarted,
 }: {
   hostId: string
-  room: HostRoom
+  waits?: HostWaits
   canAct: boolean
   onStarted: () => void
 }) {
-  const { c } = useTheme()
   const say = useSay()
   const store = useStore()
   const [startingId, setStartingId] = useState<string | null>(null)
-  const breakdown = roomBreakdown(room)
-  const summary = roomSummary(room)
+  if (!waits?.waiting.length && !waits?.paused?.length) return null
   return (
     <View style={{ gap: space.s }}>
-      <Meter
-        title={say('Room for agents')}
-        headline={say(summary.headline, summary.values)}
-        warning={room.waiting.length ? say('{0} waiting', { 0: room.waiting.length }) : undefined}
-        note={say(summary.note)}
-        total={breakdown.total}
-        parts={[
-          {
-            key: 'agents',
-            label: say('Agents'),
-            value: breakdown.agents,
-            text: String(breakdown.agents),
-            color: c.accent,
-          },
-          ...(room.subagents
-            ? [
-                {
-                  key: 'subagents',
-                  label: say('Subagents'),
-                  value: breakdown.subagents,
-                  text: String(breakdown.subagents),
-                  color: c.accent,
-                },
-              ]
-            : []),
-          {
-            key: 'devices',
-            label: say('Test devices'),
-            value: breakdown.devices,
-            text: String(breakdown.devices),
-            color: c.primary,
-          },
-          {
-            key: 'heavy',
-            label: say('Builds and tests'),
-            value: breakdown.heavy,
-            text: String(breakdown.heavy),
-            color: c.need,
-          },
-          {
-            key: 'servers',
-            label: say('Dev servers'),
-            value: breakdown.servers,
-            text: String(breakdown.servers),
-            color: c.text3,
-          },
-        ]}
-      />
-      {roomLines(room).map((line) => (
-        <T key={line.key} size={font.caption} tone="text2">
-          {say(line.text, roomLineValues(line, say))}
-        </T>
-      ))}
-      {room.suggestAutomatic && canAct ? (
-        <AutomaticTip hostId={hostId} automatic={room.suggestAutomatic.automatic} onDismissed={onStarted} />
-      ) : null}
-      {room.apps && room.apps.running + room.apps.waiting > 0 ? (
+      {waits.unheld?.length ? (
         <T size={font.caption} tone="text2">
-          {room.apps.waiting
-            ? say('Apps and browsers: {0} of {1} open · {2} waiting', {
-                0: room.apps.running,
-                1: room.apps.limit,
-                2: room.apps.waiting,
-              })
-            : say('Apps and browsers: {0} of {1} open', { 0: room.apps.running, 1: room.apps.limit })}
+          {say('{0} commands aren’t held: builds and tests they start run at once.', { 0: waits.unheld.join(', ') })}
         </T>
       ) : null}
-      {room.unheld?.length ? (
-        <T size={font.caption} tone="text2">
-          {say('{0} commands aren’t held: builds and tests they start run at once.', { 0: room.unheld.join(', ') })}
-        </T>
-      ) : null}
-      {room.paused?.length ? (
+      {waits.paused?.length ? (
         <View style={{ gap: space.xs }}>
-          {room.paused.map((entry) => (
+          {waits.paused.map((entry) => (
             <View
               key={entry.taskId}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
@@ -491,12 +369,13 @@ function RoomMeter({
           ))}
         </View>
       ) : null}
-      {room.waiting.length ? (
+      {waits.waiting.length ? (
         <View style={{ gap: space.xs }}>
-          {room.waiting.slice(0, 5).map((entry) => {
+          {waits.waiting.slice(0, 5).map((entry) => {
             const chat = store.chats.find(
               (candidate) => candidate.computerId === hostId && candidate.taskId === entry.taskId,
             )
+            const reason = waitReason(entry)
             const action = roomAction(chat) ?? 'start'
             const label = say(roomActionLabel(action))
             const busy = startingId === entry.taskId
@@ -514,7 +393,7 @@ function RoomMeter({
                     {entry.title}
                   </T>
                   <T size={font.caption} tone="text2" numberOfLines={1}>
-                    {say(ROOM_WAIT_REASONS[entry.why])}
+                    {say(reason.text, reason.values)}
                     {waitDuration(entry.since) ? ` · ${waitDuration(entry.since)}` : ''}
                   </T>
                 </View>
@@ -996,7 +875,7 @@ export function HostResources({
           </View>
         </View>
         <HostMeters data={data} />
-        {data.room ? <RoomMeter hostId={id} room={data.room} canAct={canAct} onStarted={refresh} /> : null}
+        <WaitingWork hostId={id} waits={hostWaits(data)} canAct={canAct} onStarted={refresh} />
         <HostStorage hostId={id} canAct={canAct} refreshKey={refreshKey} />
       </View>
       <View

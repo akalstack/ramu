@@ -76,7 +76,7 @@ it('leaves unread to the title: a finished result not yet viewed draws no icon',
 })
 
 it('draws a thread waiting its turn in the running colour, softened, and one that ended in grey', () => {
-  const held = end(task({ hold: { kind: 'room', host: 'mac', why: 'agents', position: 1, running: 2, limit: 2 } }))
+  const held = end(task({ hold: { kind: 'room', host: 'mac', why: 'memory', position: 1 } }))
   expect(held).toMatch(/task-time[^"]*text-\(--run\) opacity-70[^>]*>Waiting · \{2\}</)
   const stopped = end(task({ executionState: 'stopped' }))
   expect(stopped).toMatch(/task-time[^"]*text-muted-foreground/)

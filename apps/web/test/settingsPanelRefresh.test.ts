@@ -39,7 +39,7 @@ vi.mock('../src/settings/SettingsScope', async () => {
     targets: [
       {
         id: '',
-        snapshot: { settings: [{ path: 'cleanupArchivedDays' }, { path: 'agentsAtOnce' }] },
+        snapshot: { settings: [{ path: 'cleanupArchivedDays' }, { path: 'reportsTogetherSeconds' }] },
       },
     ],
     peers: [],
@@ -80,7 +80,7 @@ vi.mock('../src/settings/NotificationSettings', () => ({
     createElement(
       'button',
       { onClick: () => onChange({ ...draft, cleanupArchivedDays: 7 }) },
-      `Keep ${draft.cleanupArchivedDays} days, ${draft.agentsAtOnce} agents`,
+      `Keep ${draft.cleanupArchivedDays} days, ${draft.reportsTogetherSeconds} seconds`,
     ),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ tasks: [] }) }))
@@ -98,23 +98,23 @@ const saved = (patch: Partial<AppPreferences>) => ({ ...structuredClone(DEFAULT_
 const dialog = () => screen.queryByRole('alertdialog')
 
 beforeEach(() => {
-  state.saved = saved({ cleanupArchivedDays: 30, agentsAtOnce: 4 })
+  state.saved = saved({ cleanupArchivedDays: 30, reportsTogetherSeconds: 4 })
   state.saves = []
 })
 afterEach(cleanup)
 
 /** The saved settings change while the page stays on the same host, then the page draws again. */
 async function refresh(view: ReturnType<typeof render>, patch: Partial<AppPreferences>) {
-  state.saved = saved({ cleanupArchivedDays: 30, agentsAtOnce: 4, ...patch })
+  state.saved = saved({ cleanupArchivedDays: 30, reportsTogetherSeconds: 4, ...patch })
   await act(async () => view.rerender(panel()))
 }
 
 it('takes a value changed elsewhere without asking or writing the old one back', async () => {
   const view = render(panel())
   for (const days of [90, 14, 0]) {
-    await refresh(view, { cleanupArchivedDays: days, agentsAtOnce: 8 })
+    await refresh(view, { cleanupArchivedDays: days, reportsTogetherSeconds: 8 })
     expect(dialog()).toBeNull()
-    expect(screen.getByRole('button', { name: /^Keep/ }).textContent).toBe(`Keep ${days} days, 8 agents`)
+    expect(screen.getByRole('button', { name: /^Keep/ }).textContent).toBe(`Keep ${days} days, 8 seconds`)
   }
   expect(state.saves).toEqual([])
 })
@@ -123,10 +123,10 @@ it('asks before deleting sooner only for the person’s own change, which a refr
   const view = render(panel())
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Keep/ })))
   expect(dialog()).not.toBeNull()
-  await refresh(view, { agentsAtOnce: 8 })
+  await refresh(view, { reportsTogetherSeconds: 8 })
   expect(dialog()).not.toBeNull()
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Delete sooner' })))
-  expect(state.saves.at(-1)).toMatchObject({ cleanupArchivedDays: 7, agentsAtOnce: 8 })
+  expect(state.saves.at(-1)).toMatchObject({ cleanupArchivedDays: 7, reportsTogetherSeconds: 8 })
 })
 
 it('closes the question when the window was already shortened elsewhere', async () => {
