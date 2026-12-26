@@ -3,13 +3,14 @@
 // speaks to this host only inside the sealed channel (docs/security-model.md, Ramu in a browser).
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-/** Answers `/` at the host's public address. False when the request is for something else. */
+/** Answers `/` at the host's public address. False when the request is for something else or no page is offered. */
 export function sendToBrowserPage(
   req: IncomingMessage,
   res: ServerResponse,
-  { page, address }: { page: string; address: string | undefined },
+  { page, address }: { page: string | undefined; address: string | undefined },
 ): boolean {
-  if (req.method !== 'GET' || (req.url ?? '').split('?')[0] !== '/' || !address?.startsWith('https://')) return false
+  if (!page || req.method !== 'GET' || (req.url ?? '').split('?')[0] !== '/' || !address?.startsWith('https://'))
+    return false
   // The address goes after `#`, which the browser does not send to the page's server. It names no code and no key: those
   // come only from the host's own screen.
   res

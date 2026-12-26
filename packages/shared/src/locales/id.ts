@@ -12728,8 +12728,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} updates': '{0} pembaruan',
   'Suggested work': 'Menyarankan pekerjaan',
   'Suggesting work': 'Sedang menyarankan pekerjaan',
-  'Chats are now called Projects, and your code folders are called Repositories.':
-    'Obrolan kini disebut Proyek, dan folder kodemu disebut Repositori.',
   'Add the bot to a server you are in, then send it this code in a direct message from your own Discord account ({0}):': 'Tambahkan bot ke server yang kamu ikuti, lalu kirim kode ini lewat pesan langsung dari akun Discord-mu sendiri ({0}):',
   'Allow {0}': 'Izinkan {0}',
   'Allow {0}?': 'Izinkan {0}?',

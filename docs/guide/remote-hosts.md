@@ -202,14 +202,14 @@ When both sides are current, the encryption is also made to hold against a quant
 
 ### In a browser
 
-Without the app, open your computer from any browser at `https://ramu.akalstack.com`, on a phone or a computer. It is the phone app as a page, encrypted end to end. The host needs an `https://` address: [Ramu Link](#ramu-link), [your own tunnel](#your-own-tunnel) or Tailscale with HTTPS. The page can't reach plain `http://` addresses on your network, because browsers don't allow it; use the apps there.
+Without the app, a browser on a phone or a computer can open your computer through a page [you publish yourself](#publish-the-page-yourself). Ramu does not offer a ready-made one yet. It is the phone app as a page, encrypted end to end. The host needs an `https://` address: [Ramu Link](#ramu-link), [your own tunnel](#your-own-tunnel) or Tailscale with HTTPS. The page can't reach plain `http://` addresses on your network, because browsers don't allow it; use the apps there.
 
-1. On the computer, open **Connect a device** and choose **Copy browser link** (`ramu pair` prints it too).
+1. On the computer, open **Connect a device** and choose **Copy browser link** (`ramu pair` prints it too). It appears once the host knows your page's address.
 2. Open the link in the browser and choose **Pair**.
 
-On a phone, scan the code under **Connect a device** and choose **Use Ramu in this browser**. Once paired, open `https://ramu.akalstack.com`, or the host's own address, which leads there. Paste a pairing link only when the address bar shows exactly `ramu.akalstack.com`, or the address where you [publish the page yourself](#publish-the-page-yourself). An address like `ramu-3f9c2a1b0d.akalstack.com` is someone's computer, not this page.
+Once paired, open your page's address, or the host's own address, which leads there. Paste a pairing link only when the address bar shows exactly the address where you publish the page. An address like `ramu-3f9c2a1b0d.akalstack.com` is someone's computer, not this page.
 
-The browser stays paired after a reload and is listed with your devices, such as **Safari on iOS**; remove it there, or choose **Forget** on the page to delete what the browser keeps. In a private window the pairing ends with the window. Notifications, dictation, live video of the computer's screen, the Ramu account and reading threads offline need an app. After an update, reloading the page brings the new version. [What it protects and what you trust](../security-model.md#ramu-in-a-browser).
+The browser stays paired after a reload and is listed with your devices, such as **Safari on iOS**; remove it there, or choose **Forget** on the page to delete what the browser keeps. In a private window the pairing ends with the window. Notifications, dictation, live video of the computer's screen, the Ramu account and reading threads offline need an app. After an update, publish the new version's files and reload the page. [What it protects and what you trust](../security-model.md#ramu-in-a-browser).
 
 #### Publish the page yourself
 

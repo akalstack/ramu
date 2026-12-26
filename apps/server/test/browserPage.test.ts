@@ -35,3 +35,9 @@ it('answers nothing else, and nothing where no browser page could reach the host
   expect(open('/', undefined).answered).toBe(false)
   expect(open('/', 'http://203.0.113.4:7788').answered).toBe(false)
 })
+
+it('leaves the public address alone while no browser page is offered', () => {
+  const req = { url: '/', method: 'GET' } as IncomingMessage
+  const options = { page: undefined, address: 'https://ramu-abc.akalstack.com' }
+  expect(sendToBrowserPage(req, {} as ServerResponse, options)).toBe(false)
+})

@@ -348,6 +348,13 @@ export const PAIR_PAGE = 'https://getramu.dev/pair'
 export const BROWSER_PAGE = 'https://ramu.akalstack.com'
 
 /**
+ * Whether this version offers that page: hosts give links to it and send browsers there, the website names it, and a
+ * stable release waits until it serves the same version. While false, only a page a person publishes themselves is
+ * offered. Browsers already paired through the published page keep connecting either way.
+ */
+export const BROWSER_PAGE_OFFERED: boolean = false
+
+/**
  * A pairing QR any camera can read: getramu.dev/pair with the offer after `#`, which a browser never sends to the site,
  * so the host's address and code stay between the two devices. The app reads the same link when it scans it.
  */

@@ -37,7 +37,6 @@ import {
 } from '@ramu/shared/chat/threadFold'
 import { movedTo, placesByHost, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { useThreadSort } from './threadSort'
-import { RenamedWordsNote } from './RenamedWordsNote'
 import { RowGlide } from './RowGlide'
 import { useFoldChoice } from '../lib/folds'
 import { Arrived, useRevealOnArrival } from './folds'
@@ -226,7 +225,6 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           icon={<ListFilter size={15} />}
         />
       </div>
-      <RenamedWordsNote threads={sources.flatMap((source) => source.tasks)} />
       {load.state === 'first-load' && <LoadingLine label={t('Loading threads…')} />}
       <ThreadSelectionScope>
         <ThreadList

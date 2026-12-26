@@ -3,7 +3,7 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runtimeSocket } from '@ramu/client-runtime'
-import { BROWSER_PAGE, isLoopbackHost } from '@ramu/contracts'
+import { BROWSER_PAGE, BROWSER_PAGE_OFFERED, isLoopbackHost } from '@ramu/contracts'
 import { parsePublicUrl } from './remote/network'
 
 export interface ListenAddress {
@@ -15,8 +15,8 @@ export interface ServerConfig {
   deviceLifetimeMs: number | null
   /** The browser pages that may connect: the published one and those a person publishes themselves. */
   browserOrigins: string[]
-  /** Where a browser that opens this host's public address is sent. */
-  browserPage: string
+  /** The page browser links open and this host's public address leads to. Absent while no page is offered. */
+  browserPage?: string
   socketPath: string
   /** Optional authenticated TCP listener for clients on other machines. */
   listen: ListenAddress | null
@@ -99,7 +99,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, development = f
     userData,
     deviceLifetimeMs,
     browserOrigins: [...new Set([BROWSER_PAGE, ...browserOrigins])],
-    browserPage: browserOrigins[0] ?? BROWSER_PAGE,
+    browserPage: browserOrigins[0] ?? (BROWSER_PAGE_OFFERED ? BROWSER_PAGE : undefined),
     socketPath: env.RAMU_SOCKET || runtimeSocket(userData),
     listen,
     tls,
