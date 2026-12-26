@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  answered,
-  earlierStepsLabel,
-  isNote,
-  noteRow,
-  noteRows,
-  runningNotes,
-  stepCount,
-  type StepKinds,
-} from '../src/chat/turnNotes'
+import { answered, earlierStepsLabel, runningNotes, stepCount, type StepKinds } from '../src/chat/turnNotes'
 import { outcomeHeadline, turnOutcome } from '../src/chat/turnHeadline'
 import { translate } from '../src/i18n'
 
@@ -41,40 +32,6 @@ describe('runningNotes', () => {
     expect(runningNotes([...long, 'f', '#1'], is, 0).from).toBe(0)
     expect(runningNotes([...long, 'f', '#1'], is, long.indexOf('c')).from).toBe(long.indexOf('c'))
     expect(runningNotes([...long, 'f', '#1'], is).from).toBe(long.indexOf('d'))
-  })
-})
-
-describe('noteRows', () => {
-  it('makes a row only of a note a call followed', () => {
-    expect([...noteRows(['a', '#1', 'b'], is)]).toEqual(['a'])
-    expect([...noteRows(['a', '.thought', 'b', '#1'], is)]).toEqual(['a', 'b'])
-    expect([...noteRows(['a'], is)]).toEqual([])
-  })
-
-  it('keeps what is for the person a reply', () => {
-    const full = [
-      'Which branch?',
-      '| a | b |\n|---|---|\n| 1 | 2 |',
-      'Here:\n```ts\nx\n```',
-      '![shot](/tmp/a.png)',
-      'See https://example.com/pull/3',
-      'Report: [report.html](/tmp/report.html)',
-      '[Thread](ramu-thread:abc)',
-    ]
-    for (const text of full) expect(isNote(text, is), text).toBe(false)
-    for (const text of ['Reading `a.ts` now.', 'Fixing [a.ts](/p/a.ts:12) first.', '- one\n- two'])
-      expect(isNote(text, is), text).toBe(true)
-  })
-
-  it('makes no other note a row while the reader is away', () => {
-    expect([...noteRows(['a', '#1', 'b', '#1'], is, (item) => item === 'a')]).toEqual(['a'])
-  })
-
-  it('shows a short note whole and the opening of a long one', () => {
-    expect(noteRow(' Checking. ')).toEqual({ text: 'Checking.', opening: null })
-    const long = noteRow(`First **line**.\n\n${'word '.repeat(200)}`)
-    expect(long.opening).toMatch(/^First line\. word/)
-    expect(long.opening!.length).toBeLessThan(long.text.length)
   })
 })
 

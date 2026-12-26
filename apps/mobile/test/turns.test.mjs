@@ -91,12 +91,7 @@ test('the running turn is not folded and shows its steps as they come', () => {
   // It counts at its top, on the row its summary will take, saying what it is doing, with nothing folded into it yet.
   assert.deepEqual(
     rows.map((r) => r.kind),
-    ['user', 'summary', 'tools'],
-  )
-  // What it said before its call is a step beside it.
-  assert.deepEqual(
-    rows[2].entries.map((r) => r.kind),
-    ['text', 'tool'],
+    ['user', 'summary', 'text', 'tool'],
   )
   assert.equal(rows[1].running.text, 'Working for {0}')
   assert.deepEqual(rows[1].items, [])
@@ -435,7 +430,7 @@ test('a goal note stays where it happened instead of trailing every new step', (
   const at = items.findIndex((item) => item.kind === 'tool') + 1
   const withGoal = [...items.slice(0, at), goal, ...items.slice(at)]
   const kinds = (rows) => rows.map((row) => (row.kind === 'note' ? row.id : row.kind))
-  assert.deepEqual(kinds(foldTurns(withGoal, true, false)), ['user', 'summary', 'tools', 'goal-set', 'tool'])
+  assert.deepEqual(kinds(foldTurns(withGoal, true, false)), ['user', 'summary', 'text', 'tool', 'goal-set', 'tool'])
   // Finished, it stays above the answer with what was not folded; a note after the last step still closes the turn.
   const stop = { kind: 'note', id: 'stopped', title: 'Stopped' }
   const done = [...withGoal, ...transcript([{ kind: 'text', text: 'done!', at: 65_000 }]), stop]

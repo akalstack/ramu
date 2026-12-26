@@ -1,6 +1,4 @@
 import { asksPerson } from '@ramu/shared/chat/hiddenTurnFold'
-import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
-import { replyPreview } from '@ramu/shared/chat/replyPreview'
 
 /**
  * What the agent writes between its calls ("The bottom of the sidebar is free. Drawing it now.") is a note on work in
@@ -21,42 +19,8 @@ const OPEN_NOTES = 3
 /** Fewer older notes than this stay open too: a line saying one step is folded takes the room the step would. */
 const FOLD_NOTES = 2
 
-/**
- * A reply that shows something to read or open: a table, a code block, a picture, or a link to a page, a thread or a
- * file. A link to a line of code only says where the agent is working.
- */
-const holdsResult = (text: string): boolean =>
-  /^\s*(```|~~~)/m.test(text) ||
-  /^\s*\|?[ :-]*-{3,}[ :-]*\|[ :|-]*$/m.test(text) ||
-  /!\[[^\]]*\]\(/.test(text) ||
-  /https?:\/\/|\bramu-[a-z]+:/.test(text) ||
-  [...text.matchAll(/\[[^\]]*\]\(<?([^)>]+)>?\)/g)].some(
-    ([, target]) => !/(:\d+(:\d+)?|#L\d+\S*)$/.test(target!.trim()),
-  )
-
-/** A reply that asks the person something or shows them a result is for them, so it is never quieted, folded or made a row. */
-export const isNote = <T>(item: T, is: StepKinds<T>): boolean =>
-  is.reply(item) && !asksPerson(is.text(item)) && !holdsResult(is.text(item))
-
-/**
- * With tool calls shown, the notes among the items of one part of a turn that read as rows of the work: those a call
- * followed. A reply still being written has none after it, so it stands as a reply until then. `held` are the rows
- * drawn when the reader left the end of the chat: until they are back no other note becomes one under them.
- */
-export function noteRows<T>(items: readonly T[], is: StepKinds<T>, held?: (item: T) => boolean): Set<T> {
-  const last = items.findLastIndex((item) => is.calls(item) > 0)
-  return new Set(items.slice(0, Math.max(0, last)).filter((item) => isNote(item, is) && (!held || held(item))))
-}
-
-/** Longer than this, a note's row shows its opening and opens to the rest. */
-const SHORT_NOTE = 180
-
-/** A note as its row draws it: whole when it is short, else its opening, which opens to all of it. */
-export function noteRow(text: string): { text: string; opening: string | null } {
-  const words = stripMemoryMarks(text).trim()
-  const long = words.length > SHORT_NOTE || words.includes('\n')
-  return { text: words, opening: long ? replyPreview(words, 2 * SHORT_NOTE) : null }
-}
+/** A reply that asks the person something is for them, so it is never quieted or folded as a note. */
+export const isNote = <T>(item: T, is: StepKinds<T>): boolean => is.reply(item) && !asksPerson(is.text(item))
 
 /**
  * How a running turn's items read. A reply is known to be a note only once a call follows it, and the newest one stays

@@ -205,15 +205,14 @@ export type TranscriptItem = (
   | { kind: 'turn-diff'; id: string; diff: string }
   /** `seq` is the host's event number of a main agent's reply, which Fork from here names. */
   /** `quiet` marks a note the agent has moved on from, drawn in the quieter text colour (see `runningNotes`). */
-  /** `step`: a note the work went on from, a row among its calls (`noteRows`). `unfinished`: what a turn cut short ended on. */
-  | { kind: 'text'; id: string; text: string; seq?: number; quiet?: true; step?: true; unfinished?: true }
+  | { kind: 'text'; id: string; text: string; seq?: number; quiet?: true }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
   /** Work from earlier in a long thread, read from its host when opened. */
   | ({ id: string } & EarlierWorkMarker)
   | TranscriptTool
   /**
-   * Consecutive tools, with the reasoning, notes and finished background commands between them; `entries` keeps arrival
+   * Consecutive tools, with the reasoning and finished background commands between them; `entries` keeps arrival
    * order, `tools` only the calls.
    */
   | {
@@ -223,7 +222,6 @@ export type TranscriptItem = (
       entries: (
         | TranscriptTool
         | { kind: 'thinking'; id: string; text: string; at?: number }
-        | Extract<TranscriptItem, { kind: 'text' }>
         | Extract<TranscriptItem, { kind: 'note' }>
       )[]
     }

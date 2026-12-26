@@ -10,13 +10,7 @@ function said(row: TranscriptItem, top: string, index: number, folds: string[]):
   const message = (text: string) => [{ id: row.id, row: top, index, text, folds }]
   switch (row.kind) {
     case 'text':
-      return row.step
-        ? [{ id: row.id, row: top, index, text: row.text, folds: [...folds, `said:${row.id}`] }]
-        : message(row.text)
-    case 'tools':
-      return row.entries.flatMap((entry) =>
-        entry.kind === 'text' ? said(entry, top, index, [...folds, `tools:${row.tools[0]?.id ?? row.id}`]) : [],
-      )
+      return message(row.text)
     case 'report':
       return message(row.body)
     case 'user':

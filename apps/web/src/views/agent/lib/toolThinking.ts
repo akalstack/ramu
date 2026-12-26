@@ -3,20 +3,11 @@ import { mergeThoughts } from '@ramu/shared/chat/workRow'
 import type { AgentEvent } from '@ramu/shared/types'
 
 type CommandEnd = Extract<AgentEvent, { kind: 'background-command-end' }>
-type Note = Extract<AgentEvent, { kind: 'text' }>
-export type ToolEntry = ToolUse | Extract<AgentEvent, { kind: 'thinking' }> | CommandEnd | Note
+export type ToolEntry = ToolUse | Extract<AgentEvent, { kind: 'thinking' }> | CommandEnd
 
-/**
- * A step that joins the calls around it: reasoning, a background command that ended well, or a note the work went on
- * from (`notes`, see `noteRows`). A failure stands alone.
- */
-const joins = (
-  event: AgentEvent,
-  notes: ReadonlySet<AgentEvent>,
-): event is Extract<AgentEvent, { kind: 'thinking' }> | CommandEnd | Note =>
-  event.kind === 'thinking' ||
-  (event.kind === 'background-command-end' && !event.failed) ||
-  (event.kind === 'text' && notes.has(event))
+/** A step that joins the calls around it: reasoning, or a background command that ended well. A failure stands alone. */
+const joins = (event: AgentEvent): event is Extract<AgentEvent, { kind: 'thinking' }> | CommandEnd =>
+  event.kind === 'thinking' || (event.kind === 'background-command-end' && !event.failed)
 
 /** `first` is the run's first block, thinking or tools, so the run keeps one place as calls and thoughts arrive. */
 export type WorkRun = { kind: 'work'; block: ChatBlock; entries: ToolEntry[]; first: ChatBlock }
@@ -30,15 +21,12 @@ export type ThoughtRun = { kind: 'thoughts'; block: ChatBlock; text: string; blo
 const thoughtOf = (block: ChatBlock) =>
   block.kind === 'event' && block.event.kind === 'thinking' ? block.event.text : null
 
-const NO_NOTES: ReadonlySet<AgentEvent> = new Set()
-
 /**
- * Reasoning, notes and finished background commands between calls belong to the same tool disclosure, in arrival order.
+ * Reasoning and finished background commands between calls belong to the same tool disclosure, in arrival order.
  * Where no call joins them, thoughts back to back become one `ThoughtRun`.
  */
 export function groupToolThinking(
   items: (ChatBlock | ChatBlock[])[],
-  notes: ReadonlySet<AgentEvent> = NO_NOTES,
 ): (ChatBlock | ChatBlock[] | WorkRun | ThoughtRun)[] {
   const result: (ChatBlock | ChatBlock[] | WorkRun | ThoughtRun)[] = []
   let run: ChatBlock[] = []
@@ -46,7 +34,7 @@ export function groupToolThinking(
     const tools = run.flatMap((block) => (block.kind === 'tools' ? block.tools : []))
     if (tools.length) {
       const entries = run.flatMap<ToolEntry>((block) =>
-        block.kind === 'tools' ? block.tools : joins(block.event, notes) ? [block.event] : [],
+        block.kind === 'tools' ? block.tools : joins(block.event) ? [block.event] : [],
       )
       result.push({ kind: 'work', block: { kind: 'tools', tools }, entries, first: run[0]! })
     } else
@@ -65,7 +53,7 @@ export function groupToolThinking(
     run = []
   }
   for (const item of items) {
-    if (!Array.isArray(item) && (item.kind === 'tools' || joins(item.event, notes))) run.push(item)
+    if (!Array.isArray(item) && (item.kind === 'tools' || joins(item.event))) run.push(item)
     else {
       flush()
       result.push(item)
