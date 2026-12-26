@@ -96,9 +96,8 @@ function GetRepository({
       onPlace(connected.project.id)
     } catch (error) {
       Alert.alert(say('Use an existing clone'), error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   const later = (run: () => void) => {
     setChoosing(false)

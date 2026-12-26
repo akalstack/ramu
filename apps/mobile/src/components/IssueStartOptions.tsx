@@ -47,9 +47,8 @@ export function IssueStartOptions({ row, later }: { row: IssueRow; later: (run: 
       run((await store.invoke(row.host, 'issues.brief', issue.id)).prompt)
     } catch (error) {
       showError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   /** `whole` puts all of the brief in the message box, to be changed there. */
   const startProject = (whole = false) =>

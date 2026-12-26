@@ -44,6 +44,12 @@ import { font, space } from '../theme'
  * A new chat before its first message, as on the desktop: the greeting over the message box.
  * Nothing exists on the host until the message is sent, so leaving leaves no empty chat behind.
  */
+/** Puts an issue's project in the repository chosen or found for it. */
+function placeIssue(host: string, current: ProjectIssue, repositoryId: string) {
+  setNewChatContext(host, withIssueRepository(newChatContext(host), current, repositoryId))
+  projectIssues.set(host, { ...current, placed: repositoryId, replaces: null })
+}
+
 export default function NewChatScreen() {
   const say = useSay()
   const t = useT()
@@ -95,10 +101,6 @@ export default function NewChatScreen() {
   const issue = useProjectIssue(host)
   const takesIssues = useIssueProjects(store, inAppOn)
   const home = issue && issueHome(issue.row, host, issueHosts(store))
-  const place = (current: ProjectIssue, repositoryId: string) => {
-    setNewChatContext(host, withIssueRepository(newChatContext(host), current, repositoryId))
-    projectIssues.set(host, { ...current, placed: repositoryId, replaces: null })
-  }
   const found = home?.kind === 'here' ? home.project.id : null
   useEffect(() => {
     if (!issue) return
@@ -106,9 +108,9 @@ export default function NewChatScreen() {
       latest().setDraft(draftKey, withIssueLine(latest().drafts[draftKey] ?? '', issue))
       setNewChatContext(host, withIssueRepository(newChatContext(host), issue, found))
       projectIssues.set(host, { ...issue, filled: true, placed: found, replaces: null })
-    } else if (found && !issue.placed) place(issue, found)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- acts once per issue and once its repository is known here
-  }, [issue, found, host])
+    } else if (found && !issue.placed) placeIssue(host, issue, found)
+    // `filled` and `placed` keep it to once per issue, and once its repository is known here.
+  }, [issue, found, host, latest, draftKey])
   /** The issue leaves this host's page with the repository added for it. */
   const releaseIssue = () => {
     if (!issue) return
@@ -180,7 +182,7 @@ export default function NewChatScreen() {
               issue={issue}
               home={home}
               host={host}
-              onPlace={(id) => place(issue, id)}
+              onPlace={(id) => placeIssue(host, issue, id)}
               onStartThere={(target, projectId) => {
                 if (takesIssues(target) !== false) return runOn(target)
                 router.push({
