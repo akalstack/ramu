@@ -14,6 +14,7 @@ import { permissionKey } from '../agent/permissionApprovals'
 import { TOOL_OUTPUT_CEILING } from '../agent/toolOutputCap'
 import { openCodeMcpServers, sessionMcpServers, configuredMcpStatus } from './discoveredMcp'
 import { spawn, type ChildProcess } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
@@ -275,6 +276,16 @@ const freePort = (): Promise<number> =>
     })
   })
 
+/** Whether OpenCode's saved folder is `cwd`, links followed. An answer that names no folder has nothing to move. */
+const sameFolder = (saved: unknown, cwd: string): boolean => {
+  if (typeof saved !== 'string' || saved === cwd) return true
+  try {
+    return realpathSync(saved) === realpathSync(cwd)
+  } catch {
+    return false
+  }
+}
+
 /** Starts `opencode serve` for one chat and waits until it prints its address. */
 async function startServer(
   cwd: string,
@@ -434,9 +445,14 @@ export class OpenCodeSession implements AgentRunner {
     )
     if (resume) {
       try {
-        await client.session.get({ sessionID: resume })
+        const saved = await client.session.get({ sessionID: resume })
+        // OpenCode keeps the folder with the session and refuses every message once it is gone. The thread's folder may
+        // have a new name since (a chat takes its title), and another chat may have the old one by now, so the session
+        // always works where the thread does.
+        if (!sameFolder((saved as Wire).location?.directory, this.scope.cwd))
+          await client.session.move({ sessionID: resume, directory: this.scope.cwd } as never)
       } catch (e) {
-        throw new ResumeUnavailable(`OpenCode no longer has this session: ${(e as Error).message}`)
+        throw new ResumeUnavailable(`OpenCode cannot continue this session: ${(e as Error).message}`)
       }
       this.sessionId = resume
       // They replace the saved ones, so none clears a rule of an earlier access or Subagents setting.

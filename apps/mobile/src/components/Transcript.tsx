@@ -159,7 +159,7 @@ import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
 import { earlierWorkRow } from '@ramu/shared/chat/earlierWork'
 import { LoadingLine } from './LoadingLine'
-import { endedOnError } from '../runtime/turns'
+import { endingError } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
@@ -1138,7 +1138,12 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'error':
       return (
-        <ErrorCard message={item.message} last={endedOnError(chat.items, item.id)} chat={chat} repeats={item.repeats} />
+        <ErrorCard
+          message={item.message}
+          last={endingError(chat.items) === item.id}
+          chat={chat}
+          repeats={item.repeats}
+        />
       )
     case 'text':
       return (

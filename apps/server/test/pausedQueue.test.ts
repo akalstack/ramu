@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +22,11 @@ const task = (session: string) => agents.get(session).taskId
 /** Set to make the host full: the thread waits in line at this place. */
 let room: { full: boolean; line: string[] }
 
+/** A thread's own folder under this test's root. */
+const workFolder = (name: string) => {
+  mkdirSync(join(root, name), { recursive: true })
+  return join(root, name)
+}
 const factory: AgentRunnerFactory = (scope, _settings, emit) => {
   const runner = runners.get(scope.cwd) ?? { prompts: [] as string[], emit }
   runner.emit = emit
@@ -111,7 +116,7 @@ beforeEach(async () => {
     db.prepare(
       "INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES (?, 'p', ?, 'current', 'idle', 0)",
     ).run(name, name)
-    return agents.start(name, { cwd: `/tmp/${name}`, covers: [], additionalDirs: [] }, `Work as ${name}`, settings).id
+    return agents.start(name, { cwd: workFolder(name), covers: [], additionalDirs: [] }, `Work as ${name}`, settings).id
   }
   caller = start('Chat')
   child = start('Child')
@@ -143,10 +148,10 @@ const call = async (session: string, name: string, input: Record<string, unknown
 }
 
 const finish = async (name: string) => {
-  runners.get(`/tmp/${name}`)!.emit({ kind: 'result', isError: false, text: 'Done', costUsd: null })
+  runners.get(join(root, name))!.emit({ kind: 'result', isError: false, text: 'Done', costUsd: null })
   await tick()
 }
-const prompts = () => runners.get('/tmp/Child')!.prompts
+const prompts = () => runners.get(join(root, 'Child'))!.prompts
 const message = (text: string, from = caller) => call(from, 'thread_message', { threadId: task(child), text })
 const resume = async (from = caller) =>
   (await call(from, 'thread_update', { messages: 'resume', threadId: 'Child' })).results[0]
@@ -190,7 +195,9 @@ describe.each(['interrupt', 'close'] as const)('a thread the person stopped (%s)
     await message('Carry on')
     await restart()
     await message('And this')
-    agents.enqueueBackground(child, 'Checks failed', { cwd: '/tmp/Child', branch: 'x' }, { kind: 'ramu' } as never)
+    agents.enqueueBackground(child, 'Checks failed', { cwd: join(root, 'Child'), branch: 'x' }, {
+      kind: 'ramu',
+    } as never)
     await tick(60_000)
     expect(prompts()).toHaveLength(1)
     expect(await status()).toMatchObject({ state: 'paused', paused: { messages: 3, why: 'stopped' } })
@@ -264,7 +271,7 @@ describe.each(['interrupt', 'close'] as const)('a thread the person stopped (%s)
 
 it('leaves the database alone when the host closes during a look at a waiting branch', async () => {
   await stop()
-  agents.enqueueBackground(child, 'Checks failed', { cwd: '/tmp/Child', branch: 'x' }, { kind: 'ramu' } as never)
+  agents.enqueueBackground(child, 'Checks failed', { cwd: join(root, 'Child'), branch: 'x' }, { kind: 'ramu' } as never)
   await tick()
   // The next look starts, and the host goes down before it ends.
   vi.advanceTimersByTime(15_000)

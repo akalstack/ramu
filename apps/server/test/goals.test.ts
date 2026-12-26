@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog, UsageReading } from '@ramu/shared/types'
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
@@ -230,7 +230,7 @@ describe('Ramu goals', () => {
 
   it("keeps the settings that shape a chat's tools and instructions until it launches again", async () => {
     service.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
-    const fresh = service.start('t', { cwd: '/tmp-pinned', covers: [], additionalDirs: [] }, 'Explain login', {
+    const fresh = service.start('t', { cwd: homedir(), covers: [], additionalDirs: [] }, 'Explain login', {
       ...DEFAULT_AGENT_SETTINGS,
       provider: 'codex',
       autoFallback: false,

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule, sharedModule } from './tsModule.mjs'
+import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 
 const { transcript } = appModule('runtime/transcript.ts')
 const { buildTranscript, threadFacts, withItems } = appModule('runtime/transcriptBuild.ts')
@@ -369,6 +370,24 @@ test('a failed result that repeats a reply from before the rebuilt turns still h
   t.add({ kind: 'result', isError: true, text: 'Your plan does not include this model.', at: at() })
   const failed = assertSame(t, true, 'failed')
   assert.equal(failed.items.filter((item) => item.text === 'Your plan does not include this model.').length, 0)
+})
+
+test('Try again after a failure builds the same rows a piece at a time', () => {
+  let now = 0
+  const at = () => (now += 1_000)
+  const t = thread()
+  for (let n = 0; n < 3; n++) plainTurn(t, at, n)
+  t.add({ kind: 'user', text: 'go', at: at() })
+  for (let n = 0; n < 3; n++) {
+    t.add({ kind: 'result', isError: true, text: 'Location not found', costUsd: null, at: at() })
+    assertSame(t, true, `failed ${n}`)
+    t.add({ kind: 'state', state: 'failed', at: at() })
+    assertSame(t, true, `state ${n}`)
+    t.add({ kind: 'user', text: RESUME_PROMPT, at: at() })
+    assertSame(t, true, `retry ${n}`)
+  }
+  plainTurn(t, at, 9)
+  assertSame(t, true, 'went on')
 })
 
 test('a helper that ended after the last message keeps the work it reported on in the same turn', () => {

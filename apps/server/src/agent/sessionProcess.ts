@@ -2,6 +2,7 @@ import type { StopMark } from './constants'
 import { asProcessOwner, claudeSpawn } from './processOwners'
 import { HELPER_DENIED, READ_ONLY_DENIED } from './permissions'
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { claimSpare, spareKey, spareOptions, type ClaudeSpare } from './claudeSpare'
 import { WarmSpares } from './warmSpares'
@@ -10,7 +11,7 @@ import { ruleDelivery } from '@ramu/shared/rules'
 import { UPDATE_EVENT_SQL } from './eventRevision'
 import { providerName } from '@ramu/shared/providers/providers'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
-import { ResumeUnavailable, SessionInUse, type AgentRunner, type AgentRunnerFactory } from './agentRunner'
+import { FolderGone, ResumeUnavailable, SessionInUse, type AgentRunner, type AgentRunnerFactory } from './agentRunner'
 import type {
   AppPreferences,
   GoalPreferences,
@@ -677,6 +678,11 @@ export class SessionProcess {
     const explicitGoal =
       this.host.offersGoals(id) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal && !unsent) this.host.setGoal(id, explicitGoal[1]!, true)
+    if (!existsSync(s.cwd)) {
+      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
+      this.fail(id, new FolderGone(s.cwd))
+      return
+    }
     const connection = this.connectionFor(s)
     // The thread's own scratch folder, told to its agent and writable in every access mode. Helpers and read-only
     // threads write nothing of their own.

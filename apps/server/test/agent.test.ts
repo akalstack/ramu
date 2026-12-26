@@ -1478,7 +1478,7 @@ describe('AgentService', () => {
 
   it('treats a workspace-scoped agent as a writer in every repository it covers', () => {
     const svc = new AgentService(db, () => {}, fakeQuery([]))
-    const ws = svc.start('t', { cwd: '/ws', additionalDirs: [], covers: ['/ws/web', '/ws/api'] }, 'all repos')
+    const ws = svc.start('t', { cwd, additionalDirs: [], covers: ['/ws/web', '/ws/api'] }, 'all repos')
     expect(svc.activeWriter(['/ws/api'])?.id).toBe(ws.id)
     expect(svc.activeWriter(['/elsewhere'])).toBeNull()
     svc.stop(ws.id)
@@ -4098,8 +4098,10 @@ describe('thread continuation after restart', () => {
     })
     const original = new AgentService(db, () => {}, fakeQuery([]), factory)
     const a = original.start('t', scopeOf(cwd), 'first', { ...full, provider: 'codex' })
-    const b = original.start('t2', scopeOf('/another-checkout'), 'second', { ...full, provider: 'codex' })
+    const other = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-other-checkout-')))
+    const b = original.start('t2', scopeOf(other), 'second', { ...full, provider: 'codex' })
     await until(() => outputs.length === 2)
+    rmSync(other, { recursive: true, force: true })
     original.prepareForRestart()
     original.stopAll(true)
     db.prepare('UPDATE agent_sessions SET cwd = ?, covers = ? WHERE id = ?').run(cwd, JSON.stringify([cwd]), b.id)
