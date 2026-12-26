@@ -578,7 +578,7 @@ function ProgressRing({ progress }: { progress: ReturnType<typeof issueProgress>
 function ConnectTrackers() {
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 rounded-(--radius-m) py-2.5 pr-2.5 pl-3 shadow-[inset_0_0_0_1px_var(--line)]">
-      <span className="flex min-w-0 flex-1 flex-col gap-px">
+      <span className="flex min-w-0 flex-[1_1_260px] flex-col gap-px">
         <span className="text-control font-medium text-foreground">{t('Connect Jira or Linear')}</span>
         <span className="text-caption text-(--text-3)">
           {t('Sign in once and the issues assigned to you there are listed here too.')}

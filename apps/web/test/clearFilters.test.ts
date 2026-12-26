@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ClearFilters, ToolbarFilter } from '../src/components/page-header'
+import { SearchField } from '../src/components/search-field'
 import { clearFiltersOnScreen } from '../src/lib/clearFilters'
 
 afterEach(cleanup)
@@ -28,4 +29,14 @@ it('clears by shortcut the filters on screen, not those of a page kept behind it
   clearFiltersOnScreen()
   expect(shown).toHaveBeenCalledOnce()
   expect(hidden).not.toHaveBeenCalled()
+})
+
+it('clears a search by shortcut too, and keeps the keyboard in its field', () => {
+  const onChange = vi.fn()
+  render(createElement(SearchField, { value: 'pump', onChange, label: 'Search' }))
+  screen.getByRole('button').checkVisibility = () => true
+  screen.getByRole('textbox').focus()
+  clearFiltersOnScreen()
+  expect(onChange).toHaveBeenCalledWith('')
+  expect(document.activeElement).toBe(screen.getByRole('textbox'))
 })
