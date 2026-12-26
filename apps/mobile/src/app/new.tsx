@@ -36,6 +36,8 @@ import { newComposerKey } from '../runtime/composerDrafts'
 import { routingChoiceLabels } from '../runtime/routingChoices'
 import { openingHost } from '../runtime/newChatHost'
 import { choiceSettings, draftChoice } from '../runtime/modelPick'
+import type { IssueToLink } from '@ramu/shared/issues'
+import { planFirstPrompt } from '@ramu/shared/issueStart'
 import { prefillPrompt, promptLinkFrom, promptLinkProject } from '@ramu/shared/promptLink'
 import {
   encodeRouteChoice,
@@ -116,6 +118,12 @@ export default function NewChat() {
     model?: string
     /** An issue from Work → Issues, by its address: its brief fills the box and the thread is linked to it. */
     issue?: string
+    /** The host that lists the issue, when the thread starts on another. */
+    issueHost?: string
+    /** What that other host tells about it (`IssueToLink`), so the thread is linked to it all the same. */
+    issueLink?: string
+    /** Whether its brief asks for a plan before any change. */
+    plan?: string
     /** A `ramu://new` link's prompt: it goes into the box and is never sent by itself. */
     prompt?: string
   }>()
@@ -405,16 +413,22 @@ export default function NewChat() {
     setIssues(lists.flatMap((list) => list.issues))
   }
   const [trackedIssue, setTrackedIssue] = useState<string | null>(null)
+  const [issueToLink, setIssueToLink] = useState<IssueToLink | null>(null)
   useEffect(() => {
     const asked = params.issue
     if (!asked) return
-    router.setParams({ issue: undefined })
+    const planFirst = params.plan === '1'
+    router.setParams({ issue: undefined, issueHost: undefined, issueLink: undefined, plan: undefined })
+    const link = params.issueLink ? (JSON.parse(params.issueLink) as IssueToLink) : null
     void storeRef.current
-      .invoke(selected, 'issues.brief', asked)
+      .invoke(params.issueHost ?? selected, 'issues.brief', asked)
       .then((brief) => {
         setIssue(null)
         setTrackedIssue(asked)
-        setQuoted((current) => ({ text: brief.prompt, n: (current?.n ?? 0) + 1 }))
+        setIssueToLink(link)
+        setQuoted((current) => ({
+          text: planFirst ? planFirstPrompt(brief.prompt) : brief.prompt,
+          n: (current?.n ?? 0) + 1 }))
       })
       .catch((error: unknown) =>
         Alert.alert(say('Start from an issue'), error instanceof Error ? error.message : String(error)),
@@ -1107,6 +1121,7 @@ export default function NewChat() {
                 context,
                 ...(issue ? { issue } : {}),
                 ...(trackedIssue ? { trackedIssue } : {}),
+                ...(trackedIssue && issueToLink ? { issueToLink } : {}),
                 ...sendModel,
               })
               // The compose tab keeps this screen: the issue belongs to the thread just started, not the next one.

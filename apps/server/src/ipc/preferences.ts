@@ -1,6 +1,6 @@
 import { DEFAULT_WORKSPACE_PREFERENCES } from '@ramu/shared/workspaceDefaults'
 import { z } from 'zod'
-import { cleanOverrides } from '@ramu/shared/autonomy'
+import { cleanAutonomy } from '@ramu/shared/autonomy'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { DEFAULT_STARTED_THREAD_RULES } from '@ramu/shared/startedThreads'
 import { SUBAGENT_MODES } from '@ramu/shared/subagents'
@@ -208,9 +208,7 @@ export const appPreferences = z.object({
   neverPaidOverage: z.boolean().default(true).meta(personOnly),
   autonomy: z
     .record(id, z.record(z.string().max(40), z.string().max(20)))
-    .transform((value) =>
-      Object.fromEntries(Object.entries(value).map(([project, set]) => [project, cleanOverrides(set)])),
-    )
+    .transform(cleanAutonomy)
     .default({})
     .meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),

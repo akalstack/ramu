@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Platform, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { CHAT_CONTEXT_MAX, contextKey, toggleContext, type ChatContextItem } from '@ramu/shared/chat/chatContext'
-import { folderName } from '@ramu/shared/workspace/hostFolders'
+import {
+  CHAT_CONTEXT_MAX,
+  CONTEXT_SEARCH_FROM,
+  contextKey,
+  contextRows,
+  toggleContext,
+  type ChatContextItem,
+} from '@ramu/shared/chat/chatContext'
 import { ListSearch } from '../components/ListSearch'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
@@ -11,11 +17,9 @@ import { useSay } from '../i18n'
 import { Folder, FolderGit2, FolderPlus } from '../icons'
 import { pickFolder } from '../runtime/folderPick'
 import { newChatContext, setNewChatContext } from '../runtime/newChatContext'
+import { hostRepositories } from '../runtime/issueProject'
 import { useStoreFields } from '../runtime/store'
 import { space } from '../theme'
-
-/** Rows from which finding one by name is quicker than looking. */
-const SEARCH_FROM = 8
 
 /**
  * The repositories and folders a chat works with, as on the desktop: a chat's own with `thread`, or without it those of
@@ -33,12 +37,13 @@ export default function ChatContextScreen() {
     refresh: store.refresh,
   }))
   const online = computers.find((pc) => pc.id === params.host)?.status === 'online'
-  const repositories = projects.filter((project) => project.computerId === params.host)
+  const repositories = hostRepositories(projects, params.host)
   const [chosen, setChosen] = useState<readonly ChatContextItem[] | null>(
     params.thread ? null : newChatContext(params.host),
   )
   // Folders stay listed after they are turned off, so a slip is one tap to undo.
   const [folders, setFolders] = useState<string[]>(() => foldersOf(params.thread ? [] : newChatContext(params.host)))
+  const [opened, setOpened] = useState<readonly ChatContextItem[]>(chosen ?? [])
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,6 +57,7 @@ export default function ChatContextScreen() {
         if (!live) return
         setError(null)
         setChosen(entries)
+        setOpened(entries)
         setFolders(foldersOf(entries))
       },
       (reason: unknown) => live && setError(reason instanceof Error ? reason.message : String(reason)),
@@ -94,21 +100,7 @@ export default function ChatContextScreen() {
 
   const ticked = new Set(chosen?.map(contextKey))
   const full = ticked.size >= CHAT_CONTEXT_MAX
-  const wanted = query.trim().toLowerCase()
-  const rows = [
-    ...folders.map((path) => ({
-      item: { kind: 'folder', path } satisfies ChatContextItem,
-      name: folderName(path),
-      path,
-      icon: Folder,
-    })),
-    ...repositories.map((project) => ({
-      item: { kind: 'repository', id: project.id } satisfies ChatContextItem,
-      name: project.name,
-      path: project.root,
-      icon: FolderGit2,
-    })),
-  ].filter((row) => !wanted || row.name.toLowerCase().includes(wanted))
+  const rows = contextRows(folders, repositories, opened, query)
 
   return (
     <Screen>
@@ -125,16 +117,16 @@ export default function ChatContextScreen() {
           {say('Ramu looks here first. Optional, and you can change it any time.')}
         </T>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          {folders.length + repositories.length >= SEARCH_FROM ? (
+          {folders.length + repositories.length >= CONTEXT_SEARCH_FROM ? (
             <ListSearch value={query} onChangeText={setQuery} label={say('Search repositories and folders…')} />
           ) : null}
           <SheetGroup>
-            {rows.map(({ item, name, path, icon }) => {
+            {rows.map(({ item, name, path }) => {
               const on = ticked.has(contextKey(item))
               return (
                 <SheetOption
                   key={contextKey(item)}
-                  icon={icon}
+                  icon={item.kind === 'folder' ? Folder : FolderGit2}
                   title={name}
                   {...(path ? { help: path } : {})}
                   selected={on}

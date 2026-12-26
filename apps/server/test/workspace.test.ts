@@ -514,13 +514,13 @@ describe('git porcelain v2 parsing', () => {
 })
 
 describe('projects from folders', () => {
-  it('adds only the chosen child repositories of a plain folder', async () => {
-    const { repositories } = await ws.addProjectFromFolder(join(tmp, 'code'), [realpathSync(api)])
-    expect(repositories.map((r) => r.name)).toEqual(['api'])
-  })
+  /** An entry made when adding a folder still took in the repositories inside it. */
+  const grouped = () => ws.createProject('code', realpathSync(join(tmp, 'code')))
 
-  it('refuses an empty choice of child repositories', async () => {
-    await expect(ws.addProjectFromFolder(join(tmp, 'code'), [])).rejects.toThrow('Choose at least one repository.')
+  it('adds a folder alone, never the repositories inside it', async () => {
+    const { project, repositories } = await ws.addProjectFromFolder(join(tmp, 'code'))
+    expect(repositories.map((r) => r.root)).toEqual([realpathSync(join(tmp, 'code'))])
+    expect(ws.listRepositories(project.id)).toHaveLength(1)
   })
 
   it.skipIf(process.platform === 'win32')('refuses the filesystem root as a project', async () => {
@@ -528,12 +528,13 @@ describe('projects from folders', () => {
     expect(ws.listProjects().some((project) => project.root === '/')).toBe(false)
   })
 
-  it('groups child repositories of a plain folder as a workspace and runs agents at its root', async () => {
+  it('keeps an entry that already groups several repositories working at its root', async () => {
     const before = { web: fingerprint(web), api: fingerprint(api) }
     mkdirSync(join(tmp, 'code', 'notes')) // not a repository
-    const { project, repositories } = await ws.addProjectFromFolder(join(tmp, 'code'))
-    expect(project.root).toBe(realpathSync(join(tmp, 'code')))
-    expect(repositories.map((r) => r.name).sort()).toEqual(['api', 'web app'])
+    const project = grouped()
+    await ws.addRepository(project.id, web)
+    await ws.addRepository(project.id, api)
+    expect(ws.listRepositories(project.id).map((r) => r.name).sort()).toEqual(['api', 'web app'])
 
     const task = await ws.createTask({ projectId: project.id, title: 'Both', mode: 'current' })
     const scope = ws.agentScope(task.id)
@@ -542,8 +543,9 @@ describe('projects from folders', () => {
     expect(scope.covers.sort()).toEqual([realpathSync(api), realpathSync(web)].sort())
     expect({ web: fingerprint(web), api: fingerprint(api) }).toEqual(before)
 
-    // Adding the same folder again returns the existing project.
+    // Adding the same folder again returns the existing entry, its repositories untouched.
     expect((await ws.addProjectFromFolder(join(tmp, 'code'))).project.id).toBe(project.id)
+    expect(ws.listRepositories(project.id)).toHaveLength(2)
   })
 
   it('adds a repository folder as a single-repo project that can connect other repositories', async () => {
@@ -558,7 +560,9 @@ describe('projects from folders', () => {
   })
 
   it('runs worktree-task agents in the task folder that holds every worktree', async () => {
-    const { project } = await ws.addProjectFromFolder(join(tmp, 'code'))
+    const project = grouped()
+    await ws.addRepository(project.id, web)
+    await ws.addRepository(project.id, api)
     const task = await ws.createTask({ projectId: project.id, title: 'Iso', mode: 'worktree' })
     await ws.setupTask(task.id)
     const scope = ws.agentScope(task.id)

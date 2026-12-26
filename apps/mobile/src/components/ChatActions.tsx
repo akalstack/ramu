@@ -40,7 +40,7 @@ import {
   PinOff,
   Play,
   Square,
-  SquarePen,
+  MessageSquarePlus,
   SquareTerminal,
   SlidersHorizontal,
   Sparkles,
@@ -891,7 +891,7 @@ export function ProjectActionsSheet({
     {
       key: 'new',
       group: 'work',
-      icon: SquarePen,
+      icon: MessageSquarePlus,
       label: say('New thread'),
       viewer: true,
       onPress: () => later(() => router.push({ pathname: '/new', params: { project: project.id } }), false),

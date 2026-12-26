@@ -53,17 +53,10 @@ function play(element: Element, frames: Keyframe[], options: KeyframeAnimationOp
 }
 
 /** Moves an element from an offset into its place, then runs `done` unless another move took over. */
-export function springFrom(element: Element, from: Offset, done?: () => void) {
-  if (motionOff()) {
-    settle(element)
-    return done?.()
-  }
+export function springFrom(element: Element, from: Offset) {
+  if (motionOff()) return settle(element)
   // No opacity to end on: it fades to the element's own, which a dimmed row keeps.
-  const animation = play(element, [frameOf(from), frameOf({})], spring())
-  if (done)
-    animation.addEventListener('finish', () => {
-      if (!running.has(element)) done()
-    })
+  play(element, [frameOf(from), frameOf({})], spring())
 }
 
 /** Moves an element out to an offset, then runs `done`. The element holds there until `done` has hidden it. */

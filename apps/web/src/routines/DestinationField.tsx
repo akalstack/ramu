@@ -3,7 +3,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { NO_PROJECT, type Routine, type Task } from '@ramu/shared/types'
 import { Combobox, type ComboboxOption } from '@/components/combobox'
 import { ProjectIcon } from '@/components/project-icon'
-import { MessageSquare, SquarePen } from '@/icons'
+import { MessageSquare, MessagesSquare } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import type { WorkspaceApi } from '../workspace/workspace'
 
@@ -41,7 +41,7 @@ export function DestinationField({
       ) : project ? (
         <ProjectIcon project={project} size={16} />
       ) : (
-        <SquarePen size={15} />
+        <MessagesSquare size={15} />
       ),
     }
   }

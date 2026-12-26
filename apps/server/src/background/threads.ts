@@ -140,7 +140,7 @@ import {
   withoutMention,
   type HelperSkill,
 } from './skillHelpers'
-import { autonomyTier, cleanOverrides } from '@ramu/shared/autonomy'
+import { autonomyTier, overridesFor } from '@ramu/shared/autonomy'
 import {
   BURST_WINDOW_MS,
   RUNAWAY_MESSAGES,
@@ -4941,32 +4941,15 @@ With continue (the default), a thread with no repository moves into this reposit
         repoName,
         input.url,
       ])) as string
-      const holder = await this.joinHoldingProject(path)
-      if (holder) return holder
       const { project } = (await this.invoke('folders.addProject', [path])) as { project: { id: string; name: string } }
       return { projectId: project.id, name: project.name, added: true }
     }
     const existing = this.workspace.listProjects().find((project) => project.root === input.path)
     if (existing) return { projectId: existing.id, name: existing.name, added: false }
-    const holder = await this.joinHoldingProject(input.path!)
-    if (holder) return holder
     const { project } = (await this.invoke('folders.addProject', [input.path])) as {
       project: { id: string; name: string }
     }
     return { projectId: project.id, name: project.name, added: true }
-  }
-
-  /** A repository placed directly in a project's folder joins that project instead of becoming one of its own. */
-  private async joinHoldingProject(path: string) {
-    const project = this.workspace.projectHolding(path)
-    if (!project || !existsSync(join(path, '.git'))) return null
-    const known = this.workspace.listRepositories(project.id).length
-    await this.workspace.addRepository(project.id, path)
-    return {
-      projectId: project.id,
-      name: project.name,
-      added: this.workspace.listRepositories(project.id).length > known,
-    }
   }
 
   /** Creates an empty project and continues the person's request there. */
@@ -6511,20 +6494,19 @@ With continue (the default), a thread with no repository moves into this reposit
     )
   }
 
-  /** A Full-access thread starting one thread in its own project needs no approval; anything wider asks once. */
   /**
    * Starting threads is automatic under the autonomy policy: they start at once, in the line for room, and the card that
-   * lists them offers Stop and Undo. A project whose Start threads is set to Ask me (its threads group set to ask) is
+   * lists them offers Stop and Undo. Where Start threads is set to Ask me, for one project or for all, the person is
    * asked first, for the thread's own project and the caller's alike.
    */
   private preApproved(caller: AgentSessionInfo, planned: Planned[]): boolean {
-    const all = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy ?? {}
+    const all = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy
     const projects = new Set([
       this.workspace.getTask(caller.taskId).projectId,
       ...planned.map((entry) => entry.projectId),
     ])
     return [...projects].every(
-      (projectId) => autonomyTier('thread_start', {}, cleanOverrides(all[projectId])) !== 'ask',
+      (projectId) => autonomyTier('thread_start', {}, overridesFor(all, projectId)) !== 'ask',
     )
   }
 

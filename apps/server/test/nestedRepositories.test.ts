@@ -16,34 +16,19 @@ function repo(path: string) {
   execFileSync('git', ['init', '-q'], { cwd: path })
 }
 
-it('finds repositories cloned into a project folder and lets them join it', async () => {
+it('adds a repository inside an added folder as its own, leaving the folder as it was', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-nested-')))
   dirs.push(dir)
-  const root = join(dir, 'albea-hr')
-  mkdirSync(root)
-  writeFileSync(join(root, 'AGENTS.md'), '# notes\n')
-  const workspace = new Workspace(openDb(':memory:'), join(dir, 'worktrees'))
-  const { project } = await workspace.addProjectFromFolder(root)
-  expect(workspace.unregisteredChildRepositories(project.id)).toEqual([])
-
+  const root = join(dir, 'garden')
   repo(join(root, 'backend'))
   repo(join(root, 'frontend'))
-  mkdirSync(join(root, 'docs'))
-  expect(workspace.unregisteredChildRepositories(project.id)).toEqual([join(root, 'backend'), join(root, 'frontend')])
-  expect(workspace.projectHolding(join(root, 'backend'))?.id).toBe(project.id)
-
-  await workspace.addRepository(project.id, join(root, 'backend'))
-  expect(workspace.unregisteredChildRepositories(project.id)).toEqual([join(root, 'frontend')])
-})
-
-it('leaves clones inside a repository project alone', async () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-nested-')))
-  dirs.push(dir)
-  const root = join(dir, 'app')
-  repo(root)
+  writeFileSync(join(root, 'AGENTS.md'), '# notes\n')
   const workspace = new Workspace(openDb(':memory:'), join(dir, 'worktrees'))
-  const { project } = await workspace.addProjectFromFolder(root)
-  repo(join(root, 'vendor-lib'))
-  expect(workspace.unregisteredChildRepositories(project.id)).toEqual([])
-  expect(workspace.projectHolding(join(root, 'vendor-lib'))).toBeUndefined()
+  const folder = await workspace.addProjectFromFolder(root)
+  expect(folder.repositories.map((entry) => entry.root)).toEqual([root])
+
+  const backend = await workspace.addProjectFromFolder(join(root, 'backend'))
+  expect(backend.project.id).not.toBe(folder.project.id)
+  expect(backend.repositories.map((entry) => entry.root)).toEqual([join(root, 'backend')])
+  expect(workspace.listRepositories(folder.project.id).map((entry) => entry.root)).toEqual([root])
 })

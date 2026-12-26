@@ -130,21 +130,6 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
     }
   }
 
-  const connect = () => {
-    if (block) return
-    void pickFolder(() =>
-      router.push({
-        pathname: '/folders',
-        params: { purpose: 'parent', ...(project.root ? { start: project.root } : {}), computer: project.computerId },
-      }),
-    ).then((dir) => {
-      if (dir)
-        void write('Connect a repository…', () => store.invoke(project.computerId, 'repos.add', raw, dir)).then(
-          (done) => done && readRepos(),
-        )
-    })
-  }
-
   const disconnect = async (repo: Repository) => {
     if (latest.current.block) return
     const invoke = latest.current.store.invoke
@@ -254,7 +239,6 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
             onPress={() => void disconnect(repo)}
           />
         ))}
-        <SheetOption icon={Link2} title={say('Connect a repository…')} disabled={block !== null} onPress={connect} />
       </>
     ),
     archive: archivable.length ? (

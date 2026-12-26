@@ -21,7 +21,14 @@ export type IssueState = 'open' | 'closed'
 export interface IssueThreadLink {
   taskId: string
   title: string
+  /** A project rather than a thread. */
+  project?: true
+  /** The host it is on, when lists of several hosts are merged and it is not the row's own. */
+  host?: string
 }
+
+/** What a host starting work on an issue it may not list is told about it. */
+export type IssueToLink = Pick<TrackedIssue, 'url' | 'key' | 'tracker'>
 export interface IssuePullRequestLink {
   url: string
   number: number
@@ -88,6 +95,8 @@ export interface IssueDetail {
 }
 
 export interface IssueList {
+  /** Work on this host by its issue's address, also of issues only another host lists. */
+  linked?: { url: string; threads: IssueThreadLink[] }[]
   /** Whether any tracker is connected here; Work shows its Issues tab only then. */
   available: boolean
   trackers: IssueTracker[]
@@ -294,7 +303,27 @@ export function mergedIssueRows(lists: readonly { host: string; list: IssueList 
       const listed = rows.get(issue.url)
       if (!listed || (!listed.projectId && row.projectId)) rows.set(issue.url, row)
     }
-  return [...rows.values()].sort((a, b) => b.issue.updatedAt - a.issue.updatedAt)
+  const work = new Map<string, IssueThreadLink[]>()
+  const add = (host: string, url: string, threads: readonly IssueThreadLink[]) => {
+    if (threads.length) work.set(url, [...(work.get(url) ?? []), ...threads.map((thread) => ({ ...thread, host }))])
+  }
+  for (const { host, list } of lists) {
+    for (const issue of list.issues) add(host, issue.url, issue.threads)
+    for (const entry of list.linked ?? []) add(host, entry.url, entry.threads)
+  }
+  return [...rows.values()]
+    .map((row) => withWork(row, work.get(row.issue.url) ?? []))
+    .sort((a, b) => b.issue.updatedAt - a.issue.updatedAt)
+}
+
+/** The row with the work every host has on its issue: its own host's first, each once, naming only another host. */
+function withWork(row: IssueRow, work: readonly IssueThreadLink[]): IssueRow {
+  if (!work.some((thread) => thread.host !== row.host) && work.length <= row.issue.threads.length) return row
+  const threads = new Map<string, IssueThreadLink>()
+  for (const { host, ...thread } of [...work].sort((a, b) => +(a.host !== row.host) - +(b.host !== row.host)))
+    if (!threads.has(`${host}:${thread.taskId}`))
+      threads.set(`${host}:${thread.taskId}`, host === row.host ? thread : { ...thread, host })
+  return { ...row, issue: { ...row.issue, threads: [...threads.values()] } }
 }
 
 /** Whether a loaded issue has every word of a search, in what its row and pane say about it. */

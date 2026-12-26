@@ -1186,7 +1186,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
             onChange={setPrompt}
             onSubmit={start}
             disabled={busy || !ready}
-            placeholder={chat ? t('Ask Ramu anything') : t('What should the agent do?')}
+            placeholder={chat ? t('Describe the work, or ask a question') : t('What should the agent do?')}
             submitLabel="Start session"
           />
         </ComposerStack>

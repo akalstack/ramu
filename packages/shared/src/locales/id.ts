@@ -10067,15 +10067,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Actions for {0}': 'Aksi untuk {0}',
   'Show its threads': 'Tampilkan thread-nya',
   'Manage repositories': 'Kelola repositori',
-  'Shared by every repository': 'Berlaku untuk setiap repositori',
-  'Checkout and branches': 'Checkout dan branch',
-  'New threads use the defaults in Git. A repository’s ramu.json can set its own checkout, branch names and commit style, and its test and build commands.':
-    'Thread baru memakai default di Git. ramu.json milik repositori bisa menetapkan checkout, nama branch, gaya commit, serta perintah test dan build-nya sendiri.',
-  'Open Git': 'Buka Git',
   'Repository rules': 'Aturan repositori',
-  'Rules that apply to one repository, and environment variables, are in Permissions.':
-    'Aturan yang berlaku untuk satu repositori, juga variabel lingkungan, ada di Izin.',
-  'Open rules': 'Buka aturan',
   'Ramu makes the folder with the stack’s starter files, a ramu.json and a first commit.':
     'Ramu membuat foldernya dengan file awal dari stack, ramu.json, dan commit pertama.',
   'Remove “{0}” from Ramu?': 'Hapus “{0}” dari Ramu?',
@@ -10291,8 +10283,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Aplikasi milik orang itu sendiri; setiap aplikasi diizinkan orang itu di kartunya sendiri.',
   'What agents do by themselves': 'Yang dikerjakan agent sendiri',
   Autonomy: 'Otonomi',
-  'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. A repository can ask more.':
-    'Agent mengerjakan pekerjaan thread itu sendiri, menampilkan Undo untuk perubahan yang bertahan, dan selalu bertanya sebelum menjangkau orang lain, mengeluarkan uang, memublikasikan, atau menghapus yang tidak bisa kembali. Sebuah repositori bisa meminta lebih sering bertanya.',
+  'Agents do the thread’s own work by themselves, show an Undo for lasting changes, and always ask before reaching other people, spending money, publishing or deleting what cannot come back. Change what you like for every repository, or choose one that differs; what always asks stays that way.':
+    'Agent mengerjakan pekerjaan thread itu sendiri, menampilkan Undo untuk perubahan yang bertahan, dan selalu bertanya sebelum menjangkau orang lain, mengeluarkan uang, memublikasikan, atau menghapus yang tidak bisa kembali. Ubah sesukamu untuk setiap repositori, atau pilih satu yang berbeda; yang selalu bertanya tetap begitu.',
+  'Always asks': 'Selalu bertanya',
   'By itself': 'Sendiri',
   'By itself, with Undo': 'Sendiri, dengan Undo',
   'Ask me': 'Tanya saya',

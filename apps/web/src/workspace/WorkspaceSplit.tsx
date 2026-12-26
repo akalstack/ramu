@@ -5,7 +5,6 @@ import { formerSize, readPaneSize, useLayoutEpoch, useSizeClass, writePaneSize }
 import { DIVIDER, panelLimits, panelWidth, type PanelContent } from './paneSizes'
 import { useHost } from './HostProvider'
 import { useHandler } from '../lib/steadyProps'
-import { glideColumn, slideIn, slideOut } from './paneMotion'
 
 /** What a double-click on the divider saved before the width was automatic, in percent. */
 const FORMER_DEFAULT = 55
@@ -30,7 +29,7 @@ export function WorkspaceSplit({
   content: PanelContent
   /** Hides the primary pane and gives the secondary pane the full track while open. */
   primaryCollapsed?: boolean
-  /** The secondary pane is out of sight, once it has slid away. */
+  /** The secondary pane is out of sight. */
   onClosed?: () => void
   primary: ReactNode
   secondary: ReactNode
@@ -48,9 +47,7 @@ export function WorkspaceSplit({
   if (saved.key !== key) setSaved({ key, share })
   const [dragging, setDragging] = useState(false)
   const root = useRef<HTMLDivElement>(null)
-  const surface = useRef<HTMLDivElement>(null)
   const sash = useRef<HTMLDivElement>(null)
-  const settled = useRef({ open, collapsed: primaryCollapsed })
   const drag = useRef<{ right: number; room: number; share: number; moved: boolean } | null>(null)
   // Pointer events can arrive several times per frame; the layout is updated once per frame with the latest position.
   const frame = useRef(0)
@@ -62,8 +59,6 @@ export function WorkspaceSplit({
   const minimum = percent(limits.min)
   const maximum = percent(limits.max)
   const clamp = (value: number) => Math.max(minimum, Math.min(maximum, value))
-  // The width the panel had last, which it slides away with.
-  const pixels = useRef(0)
 
   useLayoutEffect(() => {
     if (open) return
@@ -71,45 +66,12 @@ export function WorkspaceSplit({
     setDragging(false)
   }, [open])
   const closed = useHandler(() => onClosed?.())
-  // Runs in the commit that changes the tracks, before paint. The tracks land in one step, so what is inside lays out
-  // once; the pane then slides in from its edge, or out over the primary pane at the size it had (see paneMotion).
+  const wasOpen = useRef(open)
+  // The panel opens and closes at once: the tracks change in one commit, and nothing slides.
   useLayoutEffect(() => {
-    if (open && !primaryCollapsed) pixels.current = width
-    const pane = surface.current
-    const was = settled.current
-    if (!root.current || !pane || (was.open === open && was.collapsed === primaryCollapsed)) return
-    settled.current = { open, collapsed: primaryCollapsed }
-    const distance = pixels.current
-    pane.removeAttribute('style')
-    pane.style.visibility = open ? 'visible' : 'hidden'
-    const split = root.current
-    split.removeAttribute('data-pane-arriving')
-    // The primary pane alone was hidden or shown; the secondary one only grows or shrinks.
-    if (was.open === open || was.collapsed || primaryCollapsed || !distance) {
-      if (!open) closed()
-      return
-    }
-    glideColumn(open ? distance / 2 : -distance / 2)
-    if (open) {
-      // Until the pane has arrived, the chat's column still reaches past its new edge and shows there.
-      split.setAttribute('data-pane-arriving', '')
-      return slideIn([sash.current, pane], { axis: 'x', distance }, () => split.removeAttribute('data-pane-arriving'))
-    }
-    Object.assign(pane.style, {
-      visibility: 'visible',
-      position: 'absolute',
-      zIndex: '11',
-      background: 'var(--surface)',
-      insetBlock: '0',
-      right: '0',
-      width: `${distance}px`,
-    })
-    slideOut(pane, { axis: 'x', distance }, () => {
-      pane.removeAttribute('style')
-      pane.style.visibility = 'hidden'
-      closed()
-    })
-  }, [open, primaryCollapsed, width, closed])
+    if (wasOpen.current && !open) closed()
+    wasOpen.current = open
+  }, [open, closed])
   useLayoutEffect(() => {
     const element = root.current
     if (!element) return
@@ -159,7 +121,7 @@ export function WorkspaceSplit({
       }}
     >
       <div
-        className="min-w-0 min-h-0 overflow-clip in-data-pane-arriving:overflow-visible in-data-pane-arriving:[&_.chat-slot]:overflow-visible"
+        className="min-w-0 min-h-0 overflow-clip"
         inert={collapsed}
         aria-hidden={collapsed || undefined}
         style={{ visibility: collapsed ? 'hidden' : 'visible' }}
@@ -225,9 +187,8 @@ export function WorkspaceSplit({
         }}
       />
       <div
-        ref={surface}
         data-panel-surface
-        className="min-w-0 min-h-0 overflow-clip in-data-pane-arriving:relative in-data-pane-arriving:z-11 in-data-pane-arriving:bg-surface"
+        className="min-w-0 min-h-0 overflow-clip"
         inert={!open}
         aria-hidden={!open}
         style={{ visibility: open ? 'visible' : 'hidden' }}

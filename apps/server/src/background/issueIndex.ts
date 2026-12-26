@@ -20,6 +20,8 @@ import {
   type IssueList,
   type IssueListPart,
   type IssueState,
+  type IssueThreadLink,
+  type IssueToLink,
   type IssueTracker,
   type TrackedIssue,
 } from '@ramu/shared/issues'
@@ -31,6 +33,7 @@ import {
   type TaskPullRequest,
 } from '@ramu/shared/types'
 import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
 import type { Workspace } from '../workspace/workspace'
 import type { ConnectorIssueRow } from '../connectors/service'
 import type { TrackerRead } from '../connectors/trackers'
@@ -205,7 +208,7 @@ export function hostIssueSources(
       try {
         if (service === 'gitlab') {
           const project = await gitlabProjectOf(root)
-          return { ...(await listTrackerIssues(root, cursor)), name: project?.path ?? null }
+          return { ...(await listTrackerIssues(root, cursor)), name: project?.path ?? null, origin: project?.origin }
         }
         const remote = await forgeRemoteOf(root)
         const read = await githubRepositoryIssues(root, cursor)
@@ -239,6 +242,15 @@ export function hostIssueSources(
   }
 }
 
+/** The most threads a list names for issues it does not hold itself. */
+const LINKED_WORK = 200
+
+const threadLink = (task: Pick<Task, 'id' | 'title' | 'projectId' | 'channel'>): IssueThreadLink => ({
+  taskId: task.id,
+  title: task.title,
+  ...(isInAppChat(task) ? { project: true as const } : {}),
+})
+
 const excerpt = (text: string) =>
   text.length > ISSUE_EXCERPT_CHARS ? `${text.slice(0, ISSUE_EXCERPT_CHARS).trimEnd()}…` : text.trim()
 
@@ -264,6 +276,13 @@ function mergeIssue(issues: Map<string, ReadIssue>, issue: ReadIssue): void {
   })
 }
 
+/**
+ * A repository by its service, server and path, so two services' `team/app` stay apart. A remote that names its server
+ * by an SSH alias says no server, and counts for its service.
+ */
+const homeKey = (service: ForgeTracker, origin: string | null | undefined, name: string) =>
+  `${service} ${origin?.includes('.') ? origin.replace(/:\d+$/, '') : '*'} ${name}`.toLowerCase()
+
 /** A forge read's issues, each in the project of its repository: `own`'s when read from it, else by name. */
 function forgeIssues(
   read: ForgeTrackerRead,
@@ -273,7 +292,9 @@ function forgeIssues(
 ): ReadIssue[] {
   const me = read.viewer?.toLowerCase()
   return read.issues.slice(0, ISSUES_PER_TRACKER).map((issue) => {
-    const home = homes.get(issue.repository.toLowerCase())
+    const home =
+      homes.get(homeKey(service, new URL(issue.url).hostname, issue.repository)) ??
+      homes.get(homeKey(service, null, issue.repository))
     const mine = own !== null && home?.repoId === own.repoId
     return {
       id: issue.url,
@@ -387,6 +408,7 @@ export class IssueIndex {
     const { issues, total } = filterIssues(snapshot.issues.map(unlinked), filter)
     const linked = this.linker()
     return {
+      linked: this.linkedWork(),
       available: snapshot.trackers.length > 0,
       trackers: snapshot.trackers,
       projects: this.projectsOf(snapshot.issues),
@@ -437,6 +459,7 @@ export class IssueIndex {
     const capped = new Set(read.capped)
     if (total > issues.length) for (const tracker of snapshot.trackers) capped.add(tracker.name)
     return {
+      linked: this.linkedWork(),
       available: snapshot.trackers.length > 0,
       trackers: snapshot.trackers,
       projects: this.projectsOf(read.issues),
@@ -642,9 +665,14 @@ export class IssueIndex {
    * Links a thread to an issue: its subject becomes the issue's address, so work handed to threads about the same issue
    * continues it, and a forge issue in its project is closed by its pull request.
    */
-  async attach(taskId: string, id: string): Promise<void> {
+  async attach(taskId: string, id: string, known?: IssueToLink): Promise<void> {
     this.workspace.getTask(taskId)
-    const issue = await this.find(id)
+    // Linked at once, so its button opens this work even while a slow tracker is read, or when this host never lists it.
+    if (known) this.workspace.setAppState(subjectKey(taskId), issueSubject(known))
+    const issue = await this.find(id).catch((error: unknown) => {
+      if (!known) throw error
+      return { ...known, title: '', repoId: null, number: null }
+    })
     this.workspace.setAppState(subjectKey(taskId), issueSubject(issue))
     if (issue.repoId && issue.number !== null) {
       const link: IssueLink = { repoId: issue.repoId, number: issue.number, title: issue.title, url: issue.url }
@@ -812,7 +840,8 @@ export class IssueIndex {
             const read = await gates[service](() => this.sources.repository(repo.root, service))
             if (!read) return
             trackers.set(service, forgeTracker(service))
-            if (read.name) homes.set(read.name.toLowerCase(), { projectId: project.id, repoId: repo.id })
+            if (read.name)
+              homes.set(homeKey(service, read.origin, read.name), { projectId: project.id, repoId: repo.id })
             searched.push({
               service,
               root: repo.root,
@@ -849,6 +878,20 @@ export class IssueIndex {
     return read
   }
 
+  /** The latest work here whose subject is an address, for issues another host lists and this one may not. */
+  private linkedWork(): NonNullable<IssueList['linked']> {
+    const work = new Map<string, IssueThreadLink[]>()
+    let left = LINKED_WORK
+    for (const task of this.workspace.listTasks()) {
+      if (task.status === 'archived' || !left) continue
+      const subject = this.workspace.getAppState<string | null>(subjectKey(task.id), null)
+      if (!subject || !/^https?:\/\//.test(subject)) continue
+      left--
+      work.set(subject, [...(work.get(subject) ?? []), threadLink(task)])
+    }
+    return [...work].map(([url, threads]) => ({ url, threads }))
+  }
+
   /** Links each issue to the threads about it and to their pull requests and the pull requests that name it. */
   private linker(): (issue: TrackedIssue) => TrackedIssue {
     const tasks = this.workspace
@@ -883,7 +926,7 @@ export class IssueIndex {
       }
       return {
         ...issue,
-        threads: threads.map(({ task }) => ({ taskId: task.id, title: task.title })),
+        threads: threads.map(({ task }) => threadLink(task)),
         pullRequests: [...pullRequests.values()],
       }
     }

@@ -559,7 +559,7 @@ export function SettingsPanel({
                   {page === 'browser' && <BrowserSettings {...draftProps} />}
                   {page === 'computer' && <ComputerUseSettings />}
                   {page === 'devices' && <TestDevicesPage onLeave={close} />}
-                  {page === 'projects' && <ProjectSettings onLeave={close} onOpen={openAt} />}
+                  {page === 'projects' && <ProjectSettings onLeave={close} />}
                   {page === 'memory' && (
                     <>
                       <MemorySettings

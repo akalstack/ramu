@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FlatList, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { MessagesSquare, Search, SquarePen } from '../icons'
+import { MessageSquarePlus, MessagesSquare, Plus, Search } from '../icons'
 import { Nothing } from './NeedsYouParts'
 import { translate } from '@ramu/shared/i18n'
 import { space, useTheme } from '../theme'
@@ -107,7 +107,7 @@ function ThreadListPane({ openId }: { openId: string }) {
             tone="text"
             onPress={() => router.push('/search')}
           />
-          <IconButton icon={SquarePen} label={newWork.label} tone="text" onPress={newWork.press} />
+          <IconButton icon={newWork.chats ? Plus : MessageSquarePlus} label={newWork.label} tone="text" onPress={newWork.press} />
           {newWork.sheet}
         </>
       }

@@ -14,7 +14,7 @@ import {
   Pencil,
   Play,
   Route,
-  SquarePen,
+  MessagesSquarePlus,
   UsersRound,
   X,
 } from '@/icons'
@@ -105,19 +105,6 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
   const [disconnecting, setDisconnecting] = useState<{ repo: Repository; uses: RepositoryUse[] } | null>(null)
   const [commands, setCommands] = useState(false)
 
-  const connect = async () => {
-    if (!canWrite()) return
-    try {
-      // The native folder picker runs on this machine; another host's folders are picked from that host.
-      const dir = host.isLocal ? await invoke('repos.pick', 'repository') : await pickHostFolder(host.id)
-      if (!dir || !canWrite()) return
-      await host.invoke('repos.add', project.id, dir)
-      await ws.refresh()
-    } catch (e) {
-      notifyError(errorText(e), t('Connect a repository…'))
-    }
-  }
-
   const act = async (fn: () => Promise<unknown>, title: string): Promise<boolean> => {
     if (!canWrite()) return false
     try {
@@ -176,7 +163,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
       key: 'new',
       label: (
         <>
-          <SquarePen size={14} /> {t('New thread')}
+          <MessagesSquarePlus size={14} /> {t('New thread')}
         </>
       ),
       onSelect: () => go(() => ws.newTask(project.id)),
@@ -303,15 +290,6 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
         ]
       : []),
     { key: 'sep1', separator: true },
-    {
-      key: 'connect',
-      label: (
-        <>
-          <Link2 size={14} /> {t(' Connect a repository…')}
-        </>
-      ),
-      onSelect: () => void connect(),
-    },
     // Finder shows only this computer's disk; Show in Explorer shows the project's folder on any host.
     ...(host.isLocal
       ? [

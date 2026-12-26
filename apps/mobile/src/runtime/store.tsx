@@ -1,3 +1,4 @@
+import type { IssueToLink } from '@ramu/shared/issues'
 import {
   attemptStatus,
   connectionGate,
@@ -224,6 +225,8 @@ export interface OutboxItem {
   issue?: import('@ramu/shared/types').IssueLink
   /** An issue from Work → Issues, by its address: the host links the new thread to it once it is made. */
   trackedIssue?: string
+  /** Its details, for a host that does not list the issue itself. */
+  issueToLink?: IssueToLink
   mode: 'send' | 'queue' | 'steer'
   createdAt: number
   state?: 'waiting' | 'sending' | 'accepted' | 'uncertain' | 'refused' | 'review'
@@ -382,6 +385,7 @@ export interface Store extends State {
     context?: FileContext[]
     issue?: import('@ramu/shared/types').IssueLink
     trackedIssue?: string
+    issueToLink?: IssueToLink
   }): Promise<string>
   previewOutbox(id: string): Promise<WorktreePlanEntry[]>
   resumeOutbox(id: string, plan: WorktreePlanEntry[]): Promise<void>
@@ -1651,7 +1655,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // The link lets this thread's pull request close the issue; losing it only loses that line.
         if (item.issue) void invoke(item.computerId, 'forge.linkIssue', result.task.id, item.issue).catch(() => {})
         if (item.trackedIssue)
-          void invoke(item.computerId, 'issues.attach', result.task.id, item.trackedIssue).catch(() => {})
+          // An older host takes no details of an issue it does not list, so they go only where they are needed.
+          void (
+            item.issueToLink
+              ? invoke(item.computerId, 'issues.attach', result.task.id, item.trackedIssue, item.issueToLink)
+              : invoke(item.computerId, 'issues.attach', result.task.id, item.trackedIssue)
+          ).catch(() => {})
         if (result.error || !result.session) throw new Error(result.error ?? 'The agent did not start.')
         taskId = result.task.id
         sessionId = result.session.id
@@ -3154,6 +3163,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...(input.later ? { later: input.later } : {}),
         ...(input.issue ? { issue: input.issue } : {}),
         ...(input.trackedIssue ? { trackedIssue: input.trackedIssue } : {}),
+        ...(input.issueToLink ? { issueToLink: input.issueToLink } : {}),
         workspaceId: input.workspaceId,
         branchNaming:
           input.mode === 'worktree' && !input.workspaceId

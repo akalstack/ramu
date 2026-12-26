@@ -454,8 +454,9 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     },
     'projects.inspect': { args: z.tuple([z.string().max(4096)]), run: (dir: string) => workspace.inspectFolder(dir) },
     'projects.addFolder': {
+      // An older app may send the repositories picked inside the folder; they are no longer added with it.
       args: z.tuple([z.string().max(4096), z.array(z.string().max(4096)).max(500).optional()]),
-      run: (dir: string, repos?: string[]) => workspace.addProjectFromFolder(dir, repos),
+      run: (dir: string) => workspace.addProjectFromFolder(dir),
     },
     'repos.list': { args: z.tuple([id]), run: (projectId: string) => workspace.listRepositories(projectId) },
     'repos.add': {

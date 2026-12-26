@@ -31,16 +31,14 @@ async function isCheckoutOf(root: string, wanted: WantedRepository): Promise<boo
   )
 }
 
-/** The project with this repository, or the one whose folder holds it, which a checkout there joins. */
+/** The project that has this repository. */
 function projectFor(workspace: Workspace, root: string): Project | undefined {
-  return (
-    workspace
-      .listProjects()
-      .find(
-        (project) =>
-          project.id !== NO_PROJECT && workspace.listRepositories(project.id).some((repo) => repo.root === root),
-      ) ?? workspace.projectHolding(root)
-  )
+  return workspace
+    .listProjects()
+    .find(
+      (project) =>
+        project.id !== NO_PROJECT && workspace.listRepositories(project.id).some((repo) => repo.root === root),
+    )
 }
 
 /**
@@ -75,8 +73,7 @@ export async function findCheckouts(
 }
 
 /**
- * Connects a checkout to the project that has it, the project whose folder holds it, or a project of its own. Refused
- * when it is not a checkout of the repository asked for, so a pull request is never tied to the wrong one.
+ * Connects a checkout to the project that has it, or makes it a project of its own. Refused when it is not a checkout of the repository asked for, so a pull request is never tied to the wrong one.
  */
 export async function connectCheckout(
   workspace: Workspace,

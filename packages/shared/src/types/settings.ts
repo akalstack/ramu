@@ -177,8 +177,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** Balancing never moves a thread onto a provider whose login pays per token. */
   neverPaidOverage: boolean
   /**
-   * A project's changes to the autonomy policy (`autonomy.ts`), by project id: a group may ask more or drop its Undo,
-   * never loosen what always asks. Only the person changes it.
+   * The person's changes to the autonomy policy (`autonomy.ts`), by project id and for every repository under
+   * `EVERY_REPOSITORY`: a group may ask more or drop its Undo, never loosen what always asks. Only the person changes it.
    */
   autonomy: Record<string, import('../autonomy').AutonomyOverrides>
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
