@@ -152,8 +152,20 @@ export class ComputerSession {
   }
 
   private interrupted: { generation: number } | null = null
-  /** When a person last used the session from a device; an agent waits this out before taking it back. */
+  /** When a person last used the session; an agent waits this out before taking it back. */
   private humanAt = 0
+  /** Whether the app on this computer is open: without it, `local` has no viewer to hand control back from. */
+  localViewer: () => boolean = () => true
+
+  /**
+   * Whether a person is using the session, so an agent has to wait. The person at the computer keeps it while the app is
+   * open there, a device until it is left alone or goes away.
+   */
+  get personUsing(): boolean {
+    const owner = this.lease.controller
+    if (owner.kind !== 'human' || this.lease.paused) return false
+    return (owner.deviceId === 'local' && this.localViewer()) || this.now() - this.humanAt < HUMAN_IDLE_MS
+  }
   private handoff: { deviceId: string; generation: number; at: number } | null = null
 
   /** Control was taken by local mouse or keyboard use at the current generation. Cleared by the next change of owner. */
@@ -188,6 +200,7 @@ export class ComputerSession {
     const result = takeControl(this.lease, 'local')
     if (!result.ok) return
     this.lease = result.state
+    this.humanAt = this.now()
     this.latest = null
     this.backend.releaseInput(this.grant.target)
     this.pointer.clear()
@@ -242,8 +255,7 @@ export class ComputerSession {
     if (this.lease.controller.kind === 'agent' && this.lease.controller.runId === runId) return
     const owner = this.lease.controller
     if (owner.kind === 'human') {
-      const idle = this.lease.paused || (owner.deviceId !== 'local' && this.now() - this.humanAt >= HUMAN_IDLE_MS)
-      if (!idle)
+      if (this.personUsing)
         refuse(
           `The person is using this ${this.grant.target.kind === 'app' ? 'app' : 'computer'} right now. It comes back to you by itself about ${HUMAN_IDLE_MS / 1000} seconds after they stop: do something else meanwhile, or try again then.`,
         )

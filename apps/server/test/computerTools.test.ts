@@ -7,6 +7,7 @@ import type { AgentSessionInfo } from '@ramu/shared/types'
 import { ComputerService } from '../src/computer/service'
 import { registerComputerTools } from '../src/computer/tools'
 import { ComputerRouter } from '../src/computer/router'
+import { HUMAN_IDLE_MS } from '../src/computer/session'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -168,6 +169,61 @@ it('does not replace a human-controlled target when another app is requested', a
   expect((await s.client.callTool({ name: 'computer_open', arguments: { app: 'Calculator' } })).isError).toBe(true)
   expect(s.computer.session('thread')?.target.name).toBe('Notes')
   expect(s.grant).toHaveBeenCalledTimes(1)
+})
+
+it('goes on after the app closes while the person at the computer has control', async () => {
+  let now = 0
+  let appOpen = true
+  const perform = vi.fn(async () => undefined)
+  const computer = new ComputerService(
+    {
+      status: () => ({ available: true, computer: { id: 'local', name: 'Mac' } }),
+      capture: async () => ({ data: 'aGk=', mimeType: 'image/png', width: 800, height: 600, scale: 1 }),
+      perform,
+      releaseInput: vi.fn(),
+    },
+    () => now,
+  )
+  computer.localViewer = () => appOpen
+  const s = await setup(async () => true, computer)
+  const open = async () => (await s.client.callTool({ name: 'computer_open', arguments: {} })).isError === true
+  expect(await open()).toBe(false)
+  computer.session('thread')!.takeControl('local')
+  now += HUMAN_IDLE_MS
+  // The app is there to hand control back from, however long the person takes.
+  expect(await open()).toBe(true)
+
+  appOpen = false
+  expect(await open()).toBe(false)
+  await s.client.callTool({ name: 'computer_observe', arguments: {} })
+  expect((await s.client.callTool({ name: 'computer_click', arguments: { x: 1, y: 1 } })).isError).not.toBe(true)
+  expect(perform).toHaveBeenCalledOnce()
+  // The person approved this target once; the app closing asks nothing again.
+  expect(s.request).toHaveBeenCalledOnce()
+})
+
+it('takes the screen back from a phone that was left alone or went away, not from one in use', async () => {
+  let now = 0
+  const computer = new ComputerService(
+    {
+      status: () => ({ available: true, computer: { id: 'local', name: 'Mac' } }),
+      capture: vi.fn(),
+      perform: vi.fn(),
+      releaseInput: vi.fn(),
+    },
+    () => now,
+  )
+  const s = await setup(async () => true, computer)
+  const open = async () => (await s.client.callTool({ name: 'computer_open', arguments: {} })).isError === true
+  await open()
+  const session = computer.session('thread')!
+  session.takeControl('phone')
+  expect(await open()).toBe(true)
+  now += HUMAN_IDLE_MS
+  expect(await open()).toBe(false)
+  session.takeControl('phone')
+  session.controllerDisconnected('phone')
+  expect(await open()).toBe(false)
 })
 
 it('does not give helpers automatic computer access', async () => {

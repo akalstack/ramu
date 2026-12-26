@@ -291,18 +291,27 @@ export async function installOcu(
   return version
 }
 
-const versions = new Map<string, string | null>()
+/** How long a copy that gave no version is left before it is asked again: a broken one blocks the service each time. */
+const VERSION_RETRY_MS = 60_000
 
-/** The version a copy reports, remembered per path: an old copy has a different tool set and must not be used. */
+const versions = new Map<string, { version: string } | { failedAt: number; path: string | undefined }>()
+
+/**
+ * The version a copy reports, remembered per path: an old copy has a different tool set and must not be used. A failure
+ * is not kept: the copy runs on the person's Node, which a service started at login finds only once their shell answered.
+ */
 function versionOf(path: string): string | null {
-  if (!versions.has(path)) {
-    try {
-      versions.set(path, execFileSync(path, ['--version'], { timeout: 8000, encoding: 'utf8' }).trim())
-    } catch {
-      versions.set(path, null)
-    }
+  const known = versions.get(path)
+  if (known && 'version' in known) return known.version
+  if (known && known.path === process.env.PATH && Date.now() - known.failedAt < VERSION_RETRY_MS) return null
+  try {
+    const version = execFileSync(path, ['--version'], { timeout: 8000, encoding: 'utf8' }).trim()
+    versions.set(path, { version })
+    return version
+  } catch {
+    versions.set(path, { failedAt: Date.now(), path: process.env.PATH })
+    return null
   }
-  return versions.get(path) ?? null
 }
 
 /**

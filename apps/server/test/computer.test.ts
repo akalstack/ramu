@@ -1033,6 +1033,51 @@ describe('locked screen', () => {
     expect(inputCommand({ kind: 'key', key: 'F13' }, 2)).toBeNull()
   })
 
+  it('stops repeating a lock or a missing permission that may have been settled since', async () => {
+    const { MacosComputerBackend } = await import('../src/computer/macos')
+    const { SCREEN_ERRORS } = await import('@ramu/shared/screenViewerProblem')
+    let registry = ''
+    let refused: string | null = 'could not create image from display'
+    const mac = new MacosComputerBackend(
+      async (file) => {
+        if (file.endsWith('ioreg')) return registry
+        if (refused) throw new Error(refused)
+        return ''
+      },
+      'darwin',
+      () => 'Mac',
+      async () => null,
+    )
+    const display = { id: 'display:main', kind: 'display' as const, name: 'Main' }
+    const now = vi.spyOn(Date, 'now')
+    let clock = 1_000_000
+    now.mockImplementation(() => clock)
+    try {
+      await expect(mac.capture(display)).rejects.toThrow(SCREEN_ERRORS.screenRecording)
+      expect(mac.status()).toMatchObject({ reason: 'permission-denied', detail: SCREEN_ERRORS.screenRecording })
+      // A new grant asks the status first, so a refusal kept for good would turn every later one away.
+      clock += 11_000
+      expect(mac.status().available).toBe(true)
+
+      registry = '<key>CGSSessionScreenIsLocked</key><true/>'
+      await expect(mac.capture(display)).rejects.toThrow(/locked/)
+      expect(mac.status()).toMatchObject({ reason: 'locked' })
+      clock += 11_000
+      expect(mac.status().available).toBe(true)
+
+      // Only macOS's own refusal is about the permission.
+      registry = ''
+      refused = 'osascript was stopped'
+      await expect(mac.perform(display, { kind: 'key', key: 'a' })).rejects.toThrow(/stopped/)
+      expect(mac.status().available).toBe(true)
+      refused = 'osascript is not allowed assistive access. (-1719)'
+      await expect(mac.perform(display, { kind: 'key', key: 'a' })).rejects.toThrow(SCREEN_ERRORS.accessibility)
+      expect(mac.status()).toMatchObject({ detail: SCREEN_ERRORS.accessibility })
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it('lets the person in control reach the lock screen to unlock it, but never an agent', async () => {
     const { MacosComputerBackend } = await import('../src/computer/macos')
     const ran: string[] = []

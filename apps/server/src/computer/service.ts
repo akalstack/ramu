@@ -42,6 +42,8 @@ export class ComputerService {
   }
   /** Told when a thread joins, leaves or moves up a line for its target, so its card can show its place. */
   waitingChanged: () => void = () => {}
+  /** Whether the app on this computer is open, where the person at it takes and gives back control. */
+  localViewer: () => boolean = () => true
   /** Told where a thread's agent acts on its screen, and null once its pointer goes away. */
   pointerChanged: (threadId: string, pointer: AgentPointer | null) => void = () => {}
 
@@ -95,6 +97,7 @@ export class ComputerService {
         )
       : new ComputerSession(grant, this.backend, this.now, undefined, this.claims, generation)
     session.pointerChanged = (pointer) => this.pointerChanged(threadId, pointer)
+    session.localViewer = () => this.localViewer()
     this.sessions.set(threadId, session)
     return session
   }
