@@ -8,7 +8,7 @@ import {
   serviceBehindInstalledApp,
   type HostUpdateSummary,
 } from '@ramu/shared/updates'
-import { followedUpdateText, remoteUpdateBlockText } from '@ramu/shared/updateView'
+import { followedUpdateText, remoteUpdateBlockText, updateErrorText } from '@ramu/shared/updateView'
 import { providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Dialog as ConfirmDialog } from '../Menu'
@@ -129,7 +129,7 @@ export function HostUpdateLine({
       } else
         await reportRamu(computer.id, computer.name, await invokeUncachedOn(computer.id, 'updates.apply', outdated))
     } catch (reason) {
-      notifyError(errorText(reason), computer.name)
+      notifyError(t(updateErrorText(errorText(reason))), computer.name)
     } finally {
       setBusy(null)
       load()
@@ -214,14 +214,14 @@ export function UpdateAllHosts({ computers }: { computers: Computer[] }) {
         if (summary.nextVersion && !computer.local)
           await reportRamu(computer.id, computer.name, await invokeUncachedOn(computer.id, 'updates.apply'))
       } catch (reason) {
-        notifyError(errorText(reason), computer.name)
+        notifyError(t(updateErrorText(errorText(reason))), computer.name)
       }
     }
     const here = pending.find((row) => row.computer.local && row.summary.nextVersion)
     if (here)
       await invokeUncachedOn(here.computer.id, 'updates.apply')
         .then((result) => reportRamu(here.computer.id, here.computer.name, result))
-        .catch((reason) => notifyError(errorText(reason), here.computer.name))
+        .catch((reason) => notifyError(t(updateErrorText(errorText(reason))), here.computer.name))
     setBusy(false)
     setPending([])
   }

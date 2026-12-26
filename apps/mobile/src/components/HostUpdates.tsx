@@ -11,7 +11,7 @@ import {
 } from '@ramu/shared/updates'
 import { restartAndWait, workingThreadTitles } from '@ramu/shared/hostRestart'
 import { providerName } from '@ramu/shared/providers/providers'
-import { followedUpdateText, remoteUpdateBlockText } from '@ramu/shared/updateView'
+import { followedUpdateText, remoteUpdateBlockText, updateErrorText } from '@ramu/shared/updateView'
 import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -141,7 +141,9 @@ export function HostUpdates({
             store
               .invoke(hostId, 'updates.apply', outdated)
               .then(report)
-              .catch((error) => Alert.alert(name, error instanceof Error ? error.message : String(error)))
+              .catch((error) =>
+                Alert.alert(name, say(updateErrorText(error instanceof Error ? error.message : String(error)))),
+              )
               .finally(() => {
                 setBusy(null)
                 load()
@@ -259,7 +261,9 @@ export function HostUpdates({
                 ? store.invoke(hostId, 'updates.apply', true).then(report)
                 : store.invoke(hostId, 'providers.update', provider, true).then(() => {})
             run
-              .catch((error) => Alert.alert(name, error instanceof Error ? error.message : String(error)))
+              .catch((error) =>
+                Alert.alert(name, say(updateErrorText(error instanceof Error ? error.message : String(error)))),
+              )
               .finally(() => {
                 setBusy(null)
                 load()
