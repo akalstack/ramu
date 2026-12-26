@@ -126,7 +126,7 @@ function AllowedProviders({
           return (
             <label
               key={provider}
-              className="flex min-h-9 w-full flex-row! cursor-pointer items-center gap-2 rounded-(--radius-row) bg-hover px-3 py-1.5 text-control"
+              className="flex min-h-9 w-full flex-row! cursor-default items-center gap-2 rounded-(--radius-row) bg-hover px-3 py-1.5 text-control"
             >
               <ProviderIcon provider={provider} size={15} />
               <span className="min-w-0 flex-1 truncate">{providerName(provider)}</span>

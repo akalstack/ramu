@@ -159,7 +159,7 @@ export function ChannelSettings({
       )}
       {canAdminister && (
         <details className="mb-4">
-          <summary className="mb-2.5 cursor-pointer text-caption font-medium text-muted-foreground">
+          <summary className="mb-2.5 cursor-default text-caption font-medium text-muted-foreground">
             {t('Advanced')}
           </summary>
           <SpendingLimit channel={channel} disabled={disabled} onSave={(limitUsd) => change({ limitUsd })} />

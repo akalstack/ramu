@@ -14,7 +14,7 @@ export type ReviewTreeFile = Pick<ChangeFile, 'id' | 'path'> &
   Partial<Pick<ChangeFile, 'binary' | 'addedLines' | 'removedLines'>>
 
 const ROW_CLASS =
-  'review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-(--selected) [&_svg]:flex-none [&_svg]:text-text-3 [&_.review-tree-viewed]:text-ok flex items-center gap-1.5 w-full min-h-7 p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-caption text-left cursor-pointer'
+  'review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-(--selected) [&_svg]:flex-none [&_svg]:text-text-3 [&_.review-tree-viewed]:text-ok flex items-center gap-1.5 w-full min-h-7 p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-caption text-left cursor-default'
 
 const NONE: ReadonlySet<string> = new Set()
 

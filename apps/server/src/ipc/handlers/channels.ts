@@ -74,6 +74,7 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         canAdminister: administrator(),
         ...administerBlockField(ctx.host),
         inAppChat: ctx.loadPreferences().inAppChat,
+        issueProjects: true as const,
       }),
     },
     // Any owner device may start a chat or turn chats off: a chat is a thread like any other, sending nothing outside.

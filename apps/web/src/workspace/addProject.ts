@@ -7,21 +7,6 @@ import { useWorkspace, useWorkspaceOf } from './workspace'
 import { useHost } from './HostProvider'
 import { useHostSelection } from './HostSelection'
 
-export type RepoChoice = { name: string; repos: string[]; resolve: (repos: string[] | null) => void }
-const choiceListeners = new Set<(choice: RepoChoice) => void>()
-/** The dialog subscribes here; it answers with the repositories to keep, or null when the user cancels. */
-export function onRepoChoice(listener: (choice: RepoChoice) => void) {
-  choiceListeners.add(listener)
-  return () => {
-    choiceListeners.delete(listener)
-  }
-}
-const chooseRepos = (name: string, repos: string[]) =>
-  new Promise<string[] | null>((resolve) => {
-    if (!choiceListeners.size) return resolve(repos)
-    choiceListeners.forEach((listener) => listener({ name, repos, resolve }))
-  })
-
 /**
  * What the folder browser is for. `add`: a folder to add as a project, where `clone` names a repository (`owner/repo`
  * on GitHub) to clone into it with its search filled in, from `cloneUrl` when the host's search does not find it.
@@ -69,18 +54,7 @@ export function useAddProject(
     let last: string | null = null
     for (const dir of dirs) {
       try {
-        const found = await call('projects.inspect', dir)
-        let repos: string[] | undefined
-        if (
-          found.kind === 'workspace' &&
-          found.repos.length > 1 &&
-          !ws?.projects.some((project) => project.root === found.root)
-        ) {
-          const chosen = await chooseRepos(found.name, found.repos)
-          if (!chosen) continue
-          repos = chosen
-        }
-        last = (await call('projects.addFolder', dir, repos)).project.id
+        last = (await call('projects.addFolder', dir)).project.id
       } catch (e) {
         notifyError(errorText(e), 'Add repository')
       }

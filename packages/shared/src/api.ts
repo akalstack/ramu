@@ -116,6 +116,7 @@ import type {
   GitStatus,
   GitCommit,
   GitCommitFile,
+  GitWorkingFile,
   GitStash,
   GitBranchInfo,
   CommitDraft,
@@ -1581,8 +1582,10 @@ export interface RamuMethods extends ArtifactMethods {
   /** Where a new project's folder goes when the person does not choose: beside their other repositories. */
   'projects.defaultParent'(): string
   'projects.inspect'(dir: string): FolderInspection
-  'projects.addFolder'(dir: string, repos?: string[]): { project: Project; repositories: Repository[] }
+  /** Adds the Git repository a folder is in, or the plain folder itself; repositories inside it are not added with it. */
+  'projects.addFolder'(dir: string): { project: Project; repositories: Repository[] }
   'repos.list'(projectId: string): Repository[]
+  /** Only older apps call this: one entry now holds one repository, and a project works across several. */
   'repos.add'(projectId: string, dir: string): Repository
   'repos.pick'(purpose?: 'project' | 'repository'): string | null
   'workspaces.list'(): WorktreeWorkspace[]
@@ -2029,6 +2032,8 @@ export interface RamuMethods extends ArtifactMethods {
   'files.chunk'(taskId: string, repoId: string, path: string, offset: number): MediaChunk
   'files.write'(taskId: string, repoId: string, path: string, content: string, baseHash: string | null): SaveResult
   'git.status'(taskId: string, repoId: string): GitStatus
+  /** Each uncommitted change's size and fingerprint, its staged and unstaged part apart. */
+  'git.workingFiles'(taskId: string, repoId: string): GitWorkingFile[]
   'git.lineStats'(taskId: string, repoId: string): { added: number; removed: number }
   'git.diff'(taskId: string, repoId: string, path: string, staged: boolean | 'all', options?: DiffOptions): DiffContents
   'git.stage'(taskId: string, repoId: string, paths: string[]): void
@@ -2101,6 +2106,14 @@ export interface RamuMethods extends ArtifactMethods {
   'git.commitFileDiff'(taskId: string, repoId: string, oid: string, path: string, options?: DiffOptions): DiffContents
   'git.commitDetails'(taskId: string, repoId: string, oid: string): string
   'git.compareUpstream'(taskId: string, repoId: string, base?: string): string
+  /** One file of that comparison, whole on both sides. */
+  'git.compareFileDiff'(
+    taskId: string,
+    repoId: string,
+    path: string,
+    base?: string,
+    options?: DiffOptions,
+  ): DiffContents
   'git.generateCommit'(taskId: string, repoId: string, settings: AgentSettings, includeBranch?: boolean): CommitDraft
   /** Live pull request updates: on or off, whether GitHub can reach this host, and each repository's webhook. */
   'forge.livePullRequests'(): LivePullRequestStatus
@@ -2579,7 +2592,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** The first message of a thread started from an issue, and the project it opens in when one matches. */
   'issues.brief'(id: string): { prompt: string; projectId: string | null }
   /** Links a thread to the issue it was started from: its subject, and its pull request's reference to the issue. */
-  'issues.attach'(taskId: string, id: string): void
+  /** `known` links a project to an issue this host does not list itself. */
+  'issues.attach'(taskId: string, id: string, known?: import('./issues').IssueToLink): void
   'term.open'(taskId: string, repoId: string | null, cols: number, rows: number): TerminalInfo
   'term.openSetup'(cols: number, rows: number): TerminalInfo
   'term.write'(termId: string, data: string): void

@@ -2,8 +2,7 @@ import { useLoadState } from '../runtime/useLoadState'
 import { LoadingLine } from './LoadingLine'
 import { useMemo, useState } from 'react'
 import { Linking, View } from 'react-native'
-import { useRouter } from 'expo-router'
-import { CircleDot, ExternalLink, MessageSquare, SquarePen, X } from '../icons'
+import { CircleDot, ExternalLink, X } from '../icons'
 import {
   issueSearchUnsupported,
   issueProjectWord,
@@ -28,6 +27,7 @@ import { useTabActions } from './Overlays'
 import { Chip, GroupLabel, Row, Sheet, T } from './ui'
 import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { IssueStartOptions } from './IssueStartOptions'
 import { IssueText } from './IssueText'
 import { LoadMoreRow } from './LoadMoreRow'
 import { StillReading } from './StillReading'
@@ -40,15 +40,13 @@ import { Spinner } from './Spinner'
 import { afterDismissals } from '../runtime/presentation'
 
 const ALL = ''
-const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
 
 /**
  * The Issues tab: issues from every connected tracker on the paired hosts in one list, grouped as pull requests are
- * (assigned to you, in your repositories, then elsewhere), each with its tracker's mark and New thread on each.
+ * (assigned to you, in your repositories, then elsewhere), each with its tracker's mark; its sheet starts a project or thread on it.
  */
 export function WorkIssues() {
   const say = useSay()
-  const router = useRouter()
   const store = useStore()
   const edge = useScrolledUnderBar(40)
   const [state, setState] = useState<IssueState | 'all'>('open')
@@ -122,27 +120,6 @@ export function WorkIssues() {
     // iOS presents what comes next only once this sheet has gone.
     afterDismissals(run)
   }
-  /** The project a thread from this issue opens in: the one it matched, or any project on its host. */
-  // An issue outside every project opens New thread without one, whose own project list (searchable, however many
-  // there are) picks it, instead of a row here for each project.
-  const newThread = (row: IssueRow, projectId?: string) =>
-    later(() =>
-      router.push({
-        pathname: '/new',
-        params: {
-          computer: row.host,
-          ...(projectId
-            ? {
-                project:
-                  store.projects.find((entry) => entry.computerId === row.host && rawId(entry.id) === projectId)?.id ??
-                  projectId,
-              }
-            : {}),
-          issue: row.issue.id,
-        },
-      }),
-    )
-
   return (
     <Screen>
       <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Issues')} right={actions} />
@@ -371,28 +348,7 @@ export function WorkIssues() {
         ) : null}
         {menu ? (
           <SheetGroup>
-            <SheetOption
-              icon={SquarePen}
-              title={say('New thread')}
-              help={menu.projectId ? undefined : say('Choose its repository next')}
-              onPress={() => newThread(menu, menu.projectId ?? undefined)}
-            />
-            {menu.issue.threads.map((thread) => (
-              <SheetOption
-                key={thread.taskId}
-                icon={MessageSquare}
-                title={say('Open thread')}
-                help={thread.title}
-                onPress={() =>
-                  later(() =>
-                    router.push({
-                      pathname: '/chat/[id]',
-                      params: { id: store.resolveChat(menu.host, thread.taskId) },
-                    }),
-                  )
-                }
-              />
-            ))}
+            <IssueStartOptions row={menu} later={later} />
             <SheetOption
               icon={ExternalLink}
               title={say('Open {0} in the browser', { 0: menu.issue.key })}

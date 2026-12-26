@@ -469,7 +469,7 @@ export function FileDiff({
                   <td
                     className={cn(
                       'relative w-[1%] px-2.5 text-right align-top text-muted-foreground/70 tabular-nums select-none',
-                      canComment && row.new !== undefined && 'cursor-pointer hover:text-foreground',
+                      canComment && row.new !== undefined && 'cursor-default hover:text-foreground',
                       inRange(row.new) && 'text-foreground',
                     )}
                     onPointerDown={row.new === undefined ? undefined : (event) => press(row.new!, event)}
@@ -929,7 +929,7 @@ export function PullRequestFiles({
                         <span className="text-bad">−{file.deletions}</span>
                       </span>
                     </Button>
-                    <label className="flex flex-none cursor-pointer items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
+                    <label className="flex flex-none cursor-default items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
                       <Checkbox
                         checked={isViewed(file)}
                         title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}

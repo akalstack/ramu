@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Alert, ScrollView, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { contextLabel } from '@ramu/shared/chat/chatContext'
@@ -7,9 +7,11 @@ import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { prefillPrompt } from '@ramu/shared/promptLink'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
+import { issueForHost, issueHome, withIssueLine, withIssueRepository, type ProjectIssue } from '@ramu/shared/issueStart'
 import { ChatStartView } from '../components/ChatStartView'
 import { useInAppChat } from '../components/ChatsSection'
 import { Composer } from '../components/Composer'
+import { IssueNotice } from '../components/IssueNotice'
 import { KeyboardPadding } from '../components/Keyboard'
 import { SentArrive, Shimmer } from '../components/Motion'
 import { SENT_ROW, SentBubble } from '../components/Outbox'
@@ -20,13 +22,21 @@ import { ChatDateLabel } from '../components/Transcript'
 import { TrayButton } from '../components/TrayButton'
 import { Sheet, T } from '../components/ui'
 import { useSay, useT } from '../i18n'
-import { Layers, Monitor } from '../icons'
+import { CircleDot, Layers, Monitor } from '../icons'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
 import { choiceSettings, draftChoice } from '../runtime/modelPick'
 import { chatSentOn, newChatDraftKey, noteOpenedChat, openedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
 import { newChatContext, setNewChatContext, useNewChatContext } from '../runtime/newChatContext'
+import {
+  hostRepositories,
+  issueHosts,
+  projectIssues,
+  useIssueProjects,
+  issueFrom,
+  useProjectIssue,
+} from '../runtime/issueProject'
 import { startChat } from '../runtime/startChat'
-import { useLatestStore, useStore } from '../runtime/store'
+import { scoped, useLatestStore, useStore } from '../runtime/store'
 import { useAgentDraft } from '../runtime/useAgentDraft'
 import { font, space } from '../theme'
 
@@ -82,6 +92,34 @@ export default function NewChatScreen() {
   const shown = useRef(true)
   useEffect(() => () => void (shown.current = false), [])
 
+  const issue = useProjectIssue(host)
+  const takesIssues = useIssueProjects(store, inAppOn)
+  const home = issue && issueHome(issue.row, host, issueHosts(store))
+  const place = (current: ProjectIssue, repositoryId: string) => {
+    setNewChatContext(host, withIssueRepository(newChatContext(host), current, repositoryId))
+    projectIssues.set(host, { ...current, placed: repositoryId, replaces: null })
+  }
+  const found = home?.kind === 'here' ? home.project.id : null
+  useEffect(() => {
+    if (!issue) return
+    if (!issue.filled) {
+      latest().setDraft(draftKey, withIssueLine(latest().drafts[draftKey] ?? '', issue))
+      setNewChatContext(host, withIssueRepository(newChatContext(host), issue, found))
+      projectIssues.set(host, { ...issue, filled: true, placed: found, replaces: null })
+    } else if (found && !issue.placed) place(issue, found)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- acts once per issue and once its repository is known here
+  }, [issue, found, host])
+  /** The issue leaves this host's page with the repository added for it. */
+  const releaseIssue = () => {
+    if (!issue) return
+    setNewChatContext(host, withIssueRepository(newChatContext(host), { replaces: issue }, null))
+    projectIssues.set(host, null)
+  }
+  const dropIssue = () => {
+    if (issue && latest().drafts[draftKey] === issue.typed) latest().setDraft(draftKey, '')
+    releaseIssue()
+  }
+
   /** The message being written goes along to the other host, above anything already waiting there. */
   const runOn = (next: string) => {
     setPicking(false)
@@ -89,6 +127,10 @@ export default function NewChatScreen() {
     setSettled({ host: next, missed: null, standIn: false })
     if (next === host) return
     const text = latest().drafts[draftKey] ?? ''
+    if (issue) {
+      projectIssues.set(next, issueForHost(issue, !!text.trim()))
+      releaseIssue()
+    }
     if (text.trim()) {
       const target = newChatDraftKey(next)
       latest().setDraft(target, prefillPrompt(latest().drafts[target] ?? '', text))
@@ -133,6 +175,25 @@ export default function NewChatScreen() {
           </ScrollView>
         )}
         <ReadableColumn style={{ paddingBottom: Math.max(insets.bottom, space.s) }}>
+          {issue && home && !sent && !issue.placed && (home.kind !== 'unknown' || !works.length) ? (
+            <IssueNotice
+              issue={issue}
+              home={home}
+              host={host}
+              onPlace={(id) => place(issue, id)}
+              onStartThere={(target, projectId) => {
+                if (takesIssues(target) !== false) return runOn(target)
+                router.push({
+                  pathname: '/new',
+                  params: {
+                    computer: target,
+                    project: scoped(target, projectId),
+                    ...issueFrom(issue.row, target),
+                  },
+                })
+              }}
+            />
+          ) : null}
           <Composer
             key={draftKey}
             running={false}
@@ -141,7 +202,9 @@ export default function NewChatScreen() {
             computerId={host}
             offline={offline}
             placeholder={
-              offline ? say('{0} is not reachable', { 0: computer?.name ?? say('the host') }) : say('Ask Ramu anything')
+              offline
+                ? say('{0} is not reachable', { 0: computer?.name ?? say('the host') })
+                : say('Describe the work, or ask a question')
             }
             header={
               host ? (
@@ -151,14 +214,21 @@ export default function NewChatScreen() {
                   ) : null}
                   <TrayButton
                     icon={Layers}
-                    label={
-                      contextLabel(
-                        works,
-                        store.projects.filter((project) => project.computerId === host),
-                      ) || say('Add context')
-                    }
+                    label={contextLabel(works, hostRepositories(store.projects, host)) || say('Add context')}
                     onPress={() => router.push({ pathname: '/chat-context', params: { host } })}
                   />
+                  {issue ? (
+                    <TrayButton
+                      icon={CircleDot}
+                      label={issue.row.issue.key}
+                      onPress={() =>
+                        Alert.alert(issue.row.issue.key, issue.row.issue.title, [
+                          { text: say('Cancel'), style: 'cancel' },
+                          { text: say('Start without it'), onPress: dropIssue },
+                        ])
+                      }
+                    />
+                  ) : null}
                   {wanted && missing ? (
                     <T size={font.caption} tone="text2" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
                       {missing === 'offline'
@@ -181,9 +251,11 @@ export default function NewChatScreen() {
                   attachments,
                   context,
                   works: newChatContext(host),
+                  issue: projectIssues.get(host),
                   model: chosen,
                 })
                 setNewChatContext(host, [])
+                projectIssues.set(host, null)
                 agentDraft.consume()
                 chatSentOn(latest(), { host, standIn })
                 if (shown.current) router.replace({ pathname: '/chat/[id]', params: { id, started: 'rise' } })

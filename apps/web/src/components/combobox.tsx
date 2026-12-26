@@ -7,7 +7,7 @@ import { COMMAND_GROUP_CLASS } from '@/components/button-classes'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { t, useLanguage } from '../i18n'
 import { useSettingsField } from '../settings/settingsField'
-import { filterComboboxOptions, type ComboboxOption } from './combobox-options'
+import { filterComboboxOptions, type ComboboxGroup, type ComboboxOption } from './combobox-options'
 import { MiddleCut } from './middle-cut'
 
 export type { ComboboxOption }
@@ -108,21 +108,7 @@ export function Combobox({
           <CommandInput placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
           <CommandList ref={list} className="max-h-80 px-1 pb-1">
             <CommandEmpty>{emptyText}</CommandEmpty>
-            {groups.map((group) =>
-              group.name === null ? (
-                <div key="" className="pt-1">
-                  {group.options.map((option) => (
-                    <Row key={option.value} option={option} chosen={option.value === value} pick={pick} />
-                  ))}
-                </div>
-              ) : (
-                <CommandPrimitive.Group key={group.name} heading={group.name} className={COMMAND_GROUP_CLASS}>
-                  {group.options.map((option) => (
-                    <Row key={option.value} option={option} chosen={option.value === value} pick={pick} />
-                  ))}
-                </CommandPrimitive.Group>
-              ),
-            )}
+            <ComboboxRows groups={groups} value={value} pick={pick} />
             {hidden > 0 && (
               <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground" role="status">
                 {t('{0} more. Type to narrow the list.', { '0': hidden })}
@@ -134,6 +120,32 @@ export function Combobox({
       </PopoverContent>
     </Popover>
   )
+}
+
+/** The rows of a searchable list, under their groups' headings, wherever the list is drawn. */
+export function ComboboxRows({
+  groups,
+  value,
+  pick,
+}: {
+  groups: readonly ComboboxGroup[]
+  value: string
+  pick: (value: string) => void
+}) {
+  return groups.map((group) => {
+    const rows = group.options.map((option) => (
+      <Row key={option.value} option={option} chosen={option.value === value} pick={pick} />
+    ))
+    return group.name === null ? (
+      <div key="" className="pt-1">
+        {rows}
+      </div>
+    ) : (
+      <CommandPrimitive.Group key={group.name} heading={group.name} className={COMMAND_GROUP_CLASS}>
+        {rows}
+      </CommandPrimitive.Group>
+    )
+  })
 }
 
 function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean; pick: (value: string) => void }) {

@@ -237,7 +237,7 @@ export function InstalledSkills() {
             >
               {skill.bundle && Object.keys(skill.bundle.files).some((path) => path !== 'SKILL.md') && (
                 <details className="text-caption text-muted-foreground">
-                  <summary className="cursor-pointer">{t('Supporting files')}</summary>
+                  <summary className="cursor-default">{t('Supporting files')}</summary>
                   <p>{t('Approved files stay in this copy. Source updates never replace them.')}</p>
                   <ul className="max-h-32 overflow-auto font-mono">
                     {Object.keys(skill.bundle.files)

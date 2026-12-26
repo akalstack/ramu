@@ -13,7 +13,6 @@ import { CreatePullRequestButton } from '../sidebar/scm/CreatePullRequestButton'
 import { PullRequestSection } from '../sidebar/scm/PullRequestSection'
 import { useAgentSettings } from '../sidebar/scm/useAgentSettings'
 import { useRepositoryData } from '../sidebar/scm/useRepositoryData'
-import { DiffView } from '../deferredViews'
 import { GitDetailsView } from '../views/GitDetailsView'
 import { BorrowedCheckout } from '../workspace/BorrowedCheckout'
 import { useWorkspace } from '../workspace/workspace'
@@ -25,6 +24,7 @@ import { ConflictSection } from './ConflictSection'
 import { RepositoryPicker } from './RepositoryPicker'
 import { SIDE_BY_SIDE_ROOM } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
+import { UncommittedChanges } from './UncommittedChanges'
 import { useChangesGit } from './useChangesGit'
 import { useCompareBase, useGitPatch } from './useComparison'
 import {
@@ -226,6 +226,7 @@ function RepositoryChanges({
           taskId={taskId}
           binding={binding}
           base={comparedWith}
+          visible={visible}
           embedded
           onTotals={setBranchTotals}
           reveal={choice.comparedFile}
@@ -251,6 +252,7 @@ function RepositoryChanges({
             key={commit.oid}
             taskId={taskId}
             binding={binding}
+            visible={visible}
             embedded
             reveal={choice.comparedFile}
             view={{ kind: 'git', id: 'changes-commit', repoId: binding.repoId, oid: commit.oid, title: commit.title }}
@@ -267,6 +269,8 @@ function RepositoryChanges({
         />
       )
     if (!status) return <LoadingLine className="flex-1" />
+    // Conflicted files are listed above, to be settled there.
+    if (!shownRow && status.entries.length) return null
     if (!shownRow)
       return (
         <QuietNote
@@ -283,19 +287,7 @@ function RepositoryChanges({
         </QuietNote>
       )
     return (
-      <DiffView
-        embedded
-        key={shownRow.key}
-        taskId={taskId}
-        binding={binding}
-        view={{
-          kind: 'diff',
-          id: `changes:${shownRow.key}`,
-          repoId: binding.repoId,
-          path: shownRow.entry.path,
-          staged: shownRow.staged,
-        }}
-      />
+      <UncommittedChanges taskId={taskId} binding={binding} status={status} picked={choice.file} visible={visible} />
     )
   }
 

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import {
   contextKey,
   contextLabel,
+  contextRows,
   toggleContext,
   CHAT_CONTEXT_MAX,
+  CONTEXT_SEARCH_FROM,
   type ChatContextItem,
 } from '@ramu/shared/chat/chatContext'
-import { folderName } from '@ramu/shared/workspace/hostFolders'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -19,9 +20,6 @@ import { errorText } from '../lib/errors'
 import { Dialog } from '../Menu'
 import { pickHostFolder } from '../workspace/addProject'
 import { useWorkspaceOf } from '../workspace/workspace'
-
-/** Rows from which finding one by name is quicker than looking. */
-const SEARCH_FROM = 8
 
 /** Changes a chat's context wherever its menu or details ask for it (see openChatContext). */
 export function ChatContextHost() {
@@ -148,21 +146,7 @@ function ChatContextDialog({
       setBusy(false)
     }
   }
-  const wanted = query.trim().toLowerCase()
-  const rows = [
-    ...folders.map((path) => ({
-      item: { kind: 'folder', path } satisfies ChatContextItem,
-      name: folderName(path),
-      path,
-      Icon: FolderClosed,
-    })),
-    ...repositories.map((project) => ({
-      item: { kind: 'repository', id: project.id } satisfies ChatContextItem,
-      name: project.name,
-      path: project.root ?? '',
-      Icon: FolderGit2,
-    })),
-  ].filter((row) => !wanted || row.name.toLowerCase().includes(wanted))
+  const rows = contextRows(folders, repositories, items ?? [], query)
 
   return (
     <Dialog
@@ -186,12 +170,13 @@ function ChatContextDialog({
       onCancel={onClose}
     >
       <p className="m-0">{t('Ramu looks here first. Optional, and you can change it any time.')}</p>
-      {folders.length + repositories.length >= SEARCH_FROM && (
+      {folders.length + repositories.length >= CONTEXT_SEARCH_FROM && (
         <SearchField value={query} onChange={setQuery} label={t('Search repositories and folders…')} />
       )}
       <div className="flex max-h-[min(50vh,420px)] flex-col gap-0.5 overflow-y-auto overscroll-contain">
-        {rows.map(({ item, name, path, Icon }) => {
+        {rows.map(({ item, name, path }) => {
           const on = ticked.has(contextKey(item))
+          const Icon = item.kind === 'folder' ? FolderClosed : FolderGit2
           return (
             <label
               key={contextKey(item)}
@@ -212,7 +197,7 @@ function ChatContextDialog({
         })}
         {!rows.length && (
           <p className="m-0 p-[6px] text-muted-foreground">
-            {wanted ? t('No matches') : t('No repositories yet. Add a folder.')}
+            {query.trim() ? t('No matches') : t('No repositories yet. Add a folder.')}
           </p>
         )}
       </div>

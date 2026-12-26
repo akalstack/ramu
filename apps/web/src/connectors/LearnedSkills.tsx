@@ -44,7 +44,7 @@ export function SkillHistory({ skill, busy, act }: { skill: ManagedSkill; busy: 
     <div className="flex flex-col gap-1.5 text-caption">
       {revisions.map((revision) => (
         <details key={revision.revision}>
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+          <summary className="cursor-default text-muted-foreground hover:text-foreground">
             {t('Revision {0}', { 0: revision.revision })}
           </summary>
           <pre className="m-0 mt-1 whitespace-pre-wrap text-caption">{revision.content}</pre>

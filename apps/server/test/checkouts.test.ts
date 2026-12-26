@@ -52,14 +52,14 @@ it('makes a clone a project once, and connects the same project again after that
   expect(await findCheckouts(workspace, folders, wanted)).toEqual([{ path, project: 'site' }])
 })
 
-it('adds a clone inside a project folder to that project instead of making another', async () => {
+it('adds a clone inside an added folder on its own, leaving the folder as it was', async () => {
   checkout('group/api', 'https://github.com/acme/api.git')
   const { project } = await workspace.addProjectFromFolder(join(root, 'group'))
   const path = checkout('group/site', 'https://github.com/acme/site.git')
-  expect(await findCheckouts(workspace, folders, wanted)).toEqual([{ path, project: 'group' }])
   const connected = await connectCheckout(workspace, folders, path, wanted)
-  expect(connected.project.id).toBe(project.id)
-  expect(workspace.listRepositories(project.id).map((repo) => repo.name)).toContain('site')
+  expect(connected.project.id).not.toBe(project.id)
+  expect(connected.repository.root).toBe(path)
+  expect(workspace.listRepositories(project.id).map((repo) => repo.root)).toEqual([join(root, 'group')])
 })
 
 it('refuses another repository, a fork of it and a plain folder, and adds nothing', async () => {

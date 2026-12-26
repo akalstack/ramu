@@ -60,6 +60,8 @@ const extraDataQueries = new Set<string>([
   'git.commitFileDiff',
   'git.commitDetails',
   'git.compareUpstream',
+  'git.compareFileDiff',
+  'git.workingFiles',
   'forge.pullRequest',
   'forge.watchStatus',
   'skills.availability',

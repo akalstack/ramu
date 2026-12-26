@@ -1,13 +1,11 @@
 import { LoadingLine } from '@/components/loading-line'
 import { useState, type ReactNode } from 'react'
 import { ProjectIcon } from '../components/project-icon'
-import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { PROJECT_NAME } from '@ramu/shared/stacks'
 import { Ellipsis, FolderPlus, Plus } from '@/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Menu } from '../Menu'
 import { ownHostId } from '../hosts'
@@ -32,13 +30,7 @@ import { projectHosts, projectRows, type ProjectHost, type ProjectRow } from './
  * repositories and open threads and the same menu as the project's own. A host that is not connected shows its last
  * known projects, read only. `onLeave` closes Settings before an entry that moves to a project or its threads.
  */
-export function ProjectSettings({
-  onLeave,
-  onOpen,
-}: {
-  onLeave?: () => void
-  onOpen: (section: SettingsMenuId, title: string) => void
-}) {
+export function ProjectSettings({ onLeave }: { onLeave?: () => void }) {
   useLanguage()
   const computers = useComputers()
   const hosts = computers
@@ -69,27 +61,6 @@ export function ProjectSettings({
           </HostContent>
         ),
       )}
-      <SettingsSectionHead title={t('Shared by every repository')} />
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Checkout and branches')}
-          help={t(
-            'New threads use the defaults in Git. A repository’s ramu.json can set its own checkout, branch names and commit style, and its test and build commands.',
-          )}
-        />
-        <Button variant="secondary" size="sm" onClick={() => onOpen('git', 'Default workspace for new threads')}>
-          {t('Open Git')}
-        </Button>
-      </SettingsRow>
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Repository rules')}
-          help={t('Rules that apply to one repository, and environment variables, are in Permissions.')}
-        />
-        <Button variant="secondary" size="sm" onClick={() => onOpen('agent-setup', 'Rules')}>
-          {t('Open rules')}
-        </Button>
-      </SettingsRow>
     </div>
   )
 }

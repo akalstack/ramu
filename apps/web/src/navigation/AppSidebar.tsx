@@ -17,7 +17,7 @@ import {
   Inbox,
   MessagesSquarePlus,
   Search,
-  SquarePen,
+  Plus,
 } from '@/icons'
 import { RamuLogo } from '../Brand'
 import { formatKeys, NEW_CHAT_KEYS } from '../commands'
@@ -145,7 +145,7 @@ export function AppSidebar({
           <Row
             height="nav"
             className={cn(ROW_CLASS, 'sidebar-new-thread', onNewChat && 'pr-9')}
-            lead={<SquarePen size={15} strokeWidth={1.6} />}
+            lead={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <MessagesSquarePlus size={15} strokeWidth={1.6} />}
             title={onNewChat ? t('New project') : t('New thread')}
             selected={onNewChat ? starting === 'chat' : !!starting}
             choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected) hover:bg-(--row-selected)' }}
@@ -225,7 +225,7 @@ export function TitleNav({
             onNewThread={onNewThread}
             onNewChat={onNewChat}
             className={cn(TITLE_BUTTON_CLASS, 'sidebar-new-thread')}
-            icon={<SquarePen size={15} strokeWidth={1.6} />}
+            icon={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <MessagesSquarePlus size={15} strokeWidth={1.6} />}
           />
           <TitleButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
             <Search size={15} strokeWidth={1.6} />

@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { GitBranch, MessageCircleDashed, MessageSquarePlus, Quote, SquarePen } from '@/icons'
+import { GitBranch, MessageCircleDashed, MessageSquarePlus, MessagesSquarePlus, Plus, Quote } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { ICON_BUTTON_CLASS } from '../styles'
 
@@ -46,7 +46,7 @@ export function MessageQuoteActions({
     },
     {
       action: 'quote-new',
-      icon: SquarePen,
+      icon: chat ? Plus : MessagesSquarePlus,
       label: chat ? translate('Quote in new project') : translate('Quote in new thread'),
     },
   ] as const

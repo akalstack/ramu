@@ -67,6 +67,10 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
   return {
     'git.status': cached('status', git.status),
     'git.lineStats': cached('lineStats', git.lineStats),
+    'git.workingFiles': {
+      args: z.tuple([id, id]),
+      run: (taskId: string, repoId: string) => git.workingFiles(gitCwdOf(taskId, repoId)),
+    },
     'git.refreshState': {
       args: z.tuple([id, id]),
       run: (taskId: string, repoId: string) => watchers.git.invalidate(gitCwdOf(taskId, repoId)),
@@ -312,6 +316,11 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
     'git.compareUpstream': {
       args: z.tuple([id, id, branchName.optional()]),
       run: (t: string, r: string, base?: string) => git.compareUpstream(gitCwdOf(t, r), base),
+    },
+    'git.compareFileDiff': {
+      args: z.tuple([id, id, relPath, branchName.optional(), diffOptions]),
+      run: (t: string, r: string, path: string, base?: string, options?: DiffOptions) =>
+        git.compareFileDiff(gitCwdOf(t, r), path, base, options?.images),
     },
     'git.generateCommit': {
       args: z.tuple([id, id, agentSettings, z.boolean().optional()]),

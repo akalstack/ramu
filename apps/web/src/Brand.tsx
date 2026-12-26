@@ -14,7 +14,7 @@ export function AnimatedMark({ size, className = '' }: { size: number; className
   return (
     <Button
       variant="secondary"
-      className="animated-mark-button [&:is(button):hover:not(:disabled)]:bg-transparent [&:is(button):hover:not(:disabled)]:[border:0] [&:is(button):hover:not(:disabled)]:[box-shadow:none] [&:is(button):active]:bg-transparent [&:is(button):active]:[border:0] [&:is(button):active]:[box-shadow:none] [&:focus-visible]:[outline:2px_solid_var(--line-2)] [&:focus-visible]:[outline-offset:6px] inline-flex self-center shrink-0 p-0 [border:0] rounded-(--radius-m) bg-transparent cursor-pointer leading-[0]"
+      className="animated-mark-button [&:is(button):hover:not(:disabled)]:bg-transparent [&:is(button):hover:not(:disabled)]:[border:0] [&:is(button):hover:not(:disabled)]:[box-shadow:none] [&:is(button):active]:bg-transparent [&:is(button):active]:[border:0] [&:is(button):active]:[box-shadow:none] [&:focus-visible]:[outline:2px_solid_var(--line-2)] [&:focus-visible]:[outline-offset:6px] inline-flex self-center shrink-0 p-0 [border:0] rounded-(--radius-m) bg-transparent cursor-default leading-[0]"
       type="button"
       aria-label={t('Animate Ramu logo')}
       onClick={() => {

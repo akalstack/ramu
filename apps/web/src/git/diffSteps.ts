@@ -63,10 +63,50 @@ export function useDiffViewed(node: RefObject<HTMLElement | null>, onToggle: () 
   })
 }
 
-/** The file of a stacked review to act on: the one holding focus, else the first one still showing below `top`. */
+/**
+ * The change a step goes to, from where the reader is: the neighbour of the one last stepped to while that is still in
+ * view, else the first one below or above the top of what is being read. Null when the file has none left that way.
+ * `tops` are the changes' distances below that line, in order, and `room` how far below it still shows.
+ */
+export function changeToStep(tops: readonly number[], last: number, room: number, direction: DiffStep): number | null {
+  const lastTop = tops[last]
+  // A pixel of rounding must not make the change just stepped to count as scrolled past.
+  const inView = lastTop !== undefined && lastTop >= -1 && lastTop < room
+  const next =
+    direction === 'next'
+      ? inView
+        ? last + 1
+        : tops.findIndex((top) => top >= -1)
+      : inView
+        ? last - 1
+        : tops.findLastIndex((top) => top < -1)
+  return next >= 0 && next < tops.length ? next : null
+}
+
+/**
+ * The file a step past a file's last (or first) change goes on to, or null at the end of the list. Files already ticked
+ * as viewed are passed over, unless the reader is in one and nothing unread is left that way.
+ */
+export function fileToStep(
+  files: readonly { id: string }[],
+  viewed: ReadonlySet<string>,
+  from: string,
+  direction: DiffStep,
+): string | null {
+  const at = files.findIndex((file) => file.id === from)
+  if (at < 0) return null
+  const ahead = direction === 'next' ? files.slice(at + 1) : files.slice(0, at).reverse()
+  return (ahead.find((file) => !viewed.has(file.id)) ?? (viewed.has(from) ? ahead[0] : undefined))?.id ?? null
+}
+
+/** The file of a stacked review to act on: the one holding focus while it shows, else the first one below `top`. */
 export function fileInView(root: HTMLElement, selector: string, top: number): HTMLElement | null {
   const focused = document.activeElement?.closest<HTMLElement>(selector)
-  if (focused && root.contains(focused)) return focused
+  if (focused && root.contains(focused)) {
+    // Scrolled away, the file with focus is no longer the one being read.
+    const { top: start, bottom } = focused.getBoundingClientRect()
+    if (bottom > top + 40 && start < window.innerHeight) return focused
+  }
   return (
     [...root.querySelectorAll<HTMLElement>(selector)].find(
       (node) => node.checkVisibility() && node.getBoundingClientRect().bottom > top + 40,

@@ -34,6 +34,7 @@ import {
   type IssueList,
   type IssueRow,
   type IssueState,
+  type IssueThreadLink,
   type TrackedIssue,
 } from '@ramu/shared/issues'
 import { forgeBrand } from '@ramu/shared/brands'
@@ -68,8 +69,8 @@ import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage
 import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead, keptReadAt } from '../git/keptPullRequests'
-import { useHostThreads, type HostThreads } from './hostThreads'
-import { IssueBrief, IssueRowStart, IssueStart, useIssueStart } from './IssueStart'
+import { useHostThreads } from './hostThreads'
+import { IssueBrief, IssueRowStart, IssueStart, useIssuePlaces, useIssueStart, type IssuePlaces } from './IssueStart'
 import { IssueFacts, IssueText, useIssueDetail } from './IssueText'
 import { addConnector } from '../connectors/openToolSettings'
 import { errorText } from '../lib/errors'
@@ -193,7 +194,7 @@ export function IssuesPage() {
   const loadingMore = pages > 1 && lists.some(({ query }) => query.isPlaceholderData && query.isFetching)
   const moreError = pages > 1 ? (lists.find(({ query }) => query.isError)?.query.error ?? null) : null
   const moreIssues = lists.some(({ query }) => query.data?.more) && issueListLimit(LIMIT, pages) < ISSUE_PAGE_MAX
-  const sources = useHostThreads(computers)
+  const places = useIssuePlaces(computers, useHostThreads(computers))
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? ''
   const answered = lists.flatMap(({ host, query }) => (query.data ? [{ host: host.id, list: query.data }] : []))
   const remote = useIssueSearch(computers, search, state)
@@ -251,7 +252,6 @@ export function IssuesPage() {
     }
   }
   const isOnline = (host: string) => computers.find((computer) => computer.id === host)?.status === 'connected'
-  const sourceOf = (host: string) => sources.find((source) => source.host === host)
   const open = rows.find((row) => row.issue.url === selected)
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
   const groups = issuesByOwner(shown)
@@ -327,7 +327,7 @@ export function IssuesPage() {
           ) : undefined
         }
         meta={entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
-        action={<IssueRowStart row={entry} source={sourceOf(entry.host)} online={isOnline(entry.host)} />}
+        action={<IssueRowStart row={entry} places={places} />}
         selected={entry.issue.url === selected}
         offline={away.has(entry.host)}
         onClick={() => setSelected(entry.issue.url)}
@@ -538,7 +538,7 @@ export function IssuesPage() {
               hostName={hostName(open.host)}
               place={computers.length > 1 ? hostPlaceName(open.host, hostName(open.host)) : null}
               online={isOnline(open.host)}
-              source={sourceOf(open.host)}
+              places={places}
             />
           ) : null
         }
@@ -617,7 +617,7 @@ function IssueView({
   hostName,
   place,
   online,
-  source,
+  places,
 }: {
   row: IssueRow
   trackerName: string
@@ -625,18 +625,18 @@ function IssueView({
   /** The host it is worked on, named only when there are several. */
   place: string | null
   online: boolean
-  source: HostThreads | undefined
+  places: IssuePlaces
 }) {
   useLanguage()
   const ws = useWorkspace()
   const { select } = useHostSelection()
   const pulls = useOpenPullRequestRows()
   const { issue, host } = row
-  const starting = useIssueStart(row, source, online)
+  const starting = useIssueStart(row, places)
   const read = useIssueDetail(row, online)
   const detail = read.data
-  const glyphOf = (taskId: string) => {
-    const task = source?.tasks.find((entry) => entry.id === taskId)
+  const glyphOf = ({ taskId, host: on = host }: IssueThreadLink) => {
+    const task = places.hosts.find((entry) => entry.host === on)?.tasks.find((entry) => entry.id === taskId)
     const status = task ? threadStatus(task, false) : null
     return status ? statusKind(status) : task?.doneAt ? 'done' : 'idle'
   }
@@ -654,7 +654,7 @@ function IssueView({
         actions={
           <>
             {place && <HostLabel name={place} />}
-            <IssueStart row={row} source={source} online={online} hostName={hostName} starting={starting}>
+            <IssueStart row={row} starting={starting}>
               <ServiceLink href={issue.url} label={t('Open {0} in the browser', { '0': issue.key })} />
             </IssueStart>
           </>
@@ -695,7 +695,7 @@ function IssueView({
               : [item],
           )}
       </DetailHeader>
-      <IssueBrief row={row} online={online} starting={starting} />
+      <IssueBrief row={row} starting={starting} />
       <IssueFacts detail={detail} />
       {(issue.threads.length > 0 || issue.pullRequests.length > 0) && (
         <section className="flex flex-col" aria-label={t('Work on this issue')}>
@@ -704,12 +704,12 @@ function IssueView({
           </h2>
           {issue.threads.map((thread) => (
             <Row
-              key={thread.taskId}
+              key={`${thread.host ?? host}:${thread.taskId}`}
               className="-mx-2 w-auto"
-              lead={<StatusGlyph status={glyphOf(thread.taskId)} size={14} />}
+              lead={<StatusGlyph status={glyphOf(thread)} size={14} />}
               title={thread.title}
-              meta={t('thread')}
-              onClick={() => select(host, { kind: 'task', taskId: thread.taskId })}
+              meta={thread.project ? t('project') : t('thread')}
+              onClick={() => select(thread.host ?? host, { kind: 'task', taskId: thread.taskId })}
             />
           ))}
           {issue.pullRequests.map((pr) => {

@@ -15,7 +15,7 @@ export function SummaryDisclosureButton({ className, ...props }: ComponentProps<
       variant="ghost"
       className={cn(
         className,
-        'h-auto min-h-0 w-full cursor-pointer justify-start gap-1.5 rounded-none border-0 border-b border-line bg-transparent px-0 pt-1.5 pb-2 text-left text-[length:var(--font-chat)] font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent aria-expanded:bg-transparent active:translate-y-0 disabled:cursor-default',
+        'h-auto min-h-0 w-full cursor-default justify-start gap-1.5 rounded-none border-0 border-b border-line bg-transparent px-0 pt-1.5 pb-2 text-left text-[length:var(--font-chat)] font-normal text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent aria-expanded:bg-transparent active:translate-y-0 disabled:cursor-default',
       )}
     />
   )

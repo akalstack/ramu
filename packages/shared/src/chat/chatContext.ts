@@ -36,3 +36,37 @@ export function contextLabel(
   })
   return names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? '')
 }
+
+/** Rows from which finding one by name is quicker than looking. */
+export const CONTEXT_SEARCH_FROM = 8
+
+export interface ContextRow {
+  item: ChatContextItem
+  name: string
+  path: string
+}
+
+/**
+ * What can be chosen, as a client lists it: what the list was opened with first, so a long one shows what is in use,
+ * then the rest in the host's order. A search finds words in the name or the path.
+ */
+export function contextRows(
+  folders: readonly string[],
+  repositories: readonly { id: string; name: string; root: string | null }[],
+  opened: readonly ChatContextItem[],
+  search: string,
+): ContextRow[] {
+  const first = new Set(opened.map(contextKey))
+  const rows: ContextRow[] = [
+    ...folders.map((path) => ({ item: { kind: 'folder' as const, path }, name: folderName(path), path })),
+    ...repositories.map(({ id, name, root }) => ({
+      item: { kind: 'repository' as const, id },
+      name,
+      path: root ?? '',
+    })),
+  ]
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  return rows
+    .filter((row) => words.every((word) => `${row.name} ${row.path}`.toLowerCase().includes(word)))
+    .sort((a, b) => +first.has(contextKey(b.item)) - +first.has(contextKey(a.item)))
+}

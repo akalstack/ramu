@@ -46,6 +46,7 @@ import { useHandler } from './lib/steadyProps'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
 import { SidebarPeek } from './navigation/SidebarPeek'
 import { useStartChat } from './chat/newChat'
+import { useInAppChatHosts } from './navigation/SidebarChats'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
@@ -746,7 +747,9 @@ function Shell() {
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   // A new chat has no project or pane: it draws on the start screen until its first message makes it.
-  const chatStarting = ws.composing === NEW_CHAT
+  // With nothing open or chosen yet, the window opens on it too, unless this host keeps no projects.
+  const projectsHere = useInAppChatHosts([shownHost])(shownHost)
+  const chatStarting = ws.composing === NEW_CHAT || (landing && !ws.composing && projectsHere !== false)
   const startProject =
     section !== 'threads' || !threadShown || landing || chatStarting
       ? null

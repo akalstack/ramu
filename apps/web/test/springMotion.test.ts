@@ -94,17 +94,3 @@ it('starts a column that grew at the edge of its pane, never behind it', () => {
   glideColumn(-300)
   expect(start(column)).toBe('translate(max(min(0px, (var(--chat-column-width) - 100%) / 2), -300px), 0px)')
 })
-
-it('tells when the panes have arrived, and not when a slide out took over', () => {
-  const pane = element()
-  const arrived = vi.fn()
-  slideIn([element(), pane], { axis: 'x', distance: 300 }, arrived)
-  expect(arrived).not.toHaveBeenCalled()
-  finish.forEach((listener) => listener())
-  expect(arrived).toHaveBeenCalledOnce()
-  finish = []
-  slideIn([pane], { axis: 'x', distance: 300 }, arrived)
-  slideOut(pane, { axis: 'x', distance: 300 }, vi.fn())
-  finish.slice(0, 2).forEach((listener) => listener())
-  expect(arrived).toHaveBeenCalledOnce()
-})

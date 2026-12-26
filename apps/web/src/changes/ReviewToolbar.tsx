@@ -5,7 +5,7 @@ import { Button } from '@/components/desktop-button'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { t, formatLocale, currentLanguage } from '../i18n'
 import { Dropdown } from '../Menu'
-import { LineStats } from '../git/LineStats'
+import { DiffSummary } from './DiffSummary'
 import { DROPDOWN_CHIP_CLASS, ICON_BUTTON_CLASS } from './styles'
 
 /** The strip under the Changes toolbar while it shows a run's changes: its size, revision, snapshot branches and progress. */
@@ -28,13 +28,25 @@ export function ReviewToolbar({
   onOpenChat: () => void
 }) {
   return (
-    <div className="review-toolbar flex h-8 min-w-0 flex-none items-center gap-2 overflow-hidden whitespace-nowrap bg-surface p-[0_8px_0_12px] [border-bottom:1px_solid_var(--line)] [&_>_*]:flex-none [&_>_.review-branch-context]:flex-[0_1_auto]!">
-      <span className="review-bar-summary inline-flex items-center gap-2 text-control [&_.line-stats]:font-mono">
-        <strong className="font-semibold">
-          {review.files.length === 1 ? t('1 file') : t('{0} files', { '0': review.files.length })}
-        </strong>
-        <LineStats files={review.files} />
-      </span>
+    <DiffSummary
+      list={review.id}
+      files={review.files}
+      viewedCount={viewedCount}
+      end={
+        review.sessionId && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={ICON_BUTTON_CLASS}
+            aria-label={t('Open thread')}
+            title={t('Open thread')}
+            onClick={onOpenChat}
+          >
+            <MessagesSquare size={14} />
+          </Button>
+        )
+      }
+    >
       {revisions.length > 1 ? (
         <Dropdown
           label={t('Review revision')}
@@ -61,25 +73,6 @@ export function ReviewToolbar({
         </time>
       )}
       {context}
-      <span className="min-w-0 flex-1!" />
-      <span className="review-viewed-progress text-caption text-text-3 tabular-nums" role="status">
-        {t('{0} / {1} viewed', {
-          '0': viewedCount,
-          '1': review.files.length,
-        })}
-      </span>
-      {review.sessionId && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-label={t('Open thread')}
-          title={t('Open thread')}
-          onClick={onOpenChat}
-        >
-          <MessagesSquare size={14} />
-        </Button>
-      )}
-    </div>
+    </DiffSummary>
   )
 }

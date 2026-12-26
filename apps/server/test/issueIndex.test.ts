@@ -2,7 +2,14 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Project, PullRequestSummary, Repository, Task, TaskPullRequest } from '@ramu/shared/types'
+import {
+  NO_PROJECT,
+  type Project,
+  type PullRequestSummary,
+  type Repository,
+  type Task,
+  type TaskPullRequest,
+} from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { IssueIndex, trackerIssueOf, type IssuePullRequests, type IssueSources } from '../src/background/issueIndex'
@@ -342,6 +349,32 @@ describe('Work → Issues', () => {
     })
     await expect(issues.attach('t2', 'https://linear.test/acme/issue/ENG-99')).rejects.toThrow(/no longer listed/)
     await expect(issues.attach('gone', 'https://linear.test/acme/issue/ENG-4')).rejects.toThrow()
+  })
+
+  it('links a project to an issue only another host lists, and tells every client about it', async () => {
+    const url = 'https://linear.test/other/issue/OPS-9'
+    tasks = [
+      { ...task('p1', 'Rotate keys', NO_PROJECT), channel: { id: 'in-app', name: 'Chat', inApp: true } } as Task,
+      task('t1', 'Crash'),
+    ]
+    const issues = index()
+    await issues.attach('p1', url, { url, key: 'OPS-9', tracker: 'linear' })
+    await issues.attach('t1', 'https://github.com/acme/api/issues/12')
+    const list = await issues.list({})
+    expect(list.linked).toEqual([
+      { url, threads: [{ taskId: 'p1', title: 'Rotate keys', project: true }] },
+      { url: 'https://github.com/acme/api/issues/12', threads: [{ taskId: 't1', title: 'Crash' }] },
+    ])
+    expect(list.issues.find((issue) => issue.key === 'acme/api#12')!.threads).toEqual([
+      { taskId: 't1', title: 'Crash' },
+    ])
+  })
+
+  it('never takes a repository of the same path on another server for an issue’s own', async () => {
+    vi.mocked(sources.service).mockResolvedValue('github')
+    sources.repository.mockResolvedValue({ viewer: 'ada', name: 'acme/api', origin: 'git.acme.test', issues: [] })
+    const list = await index().list({})
+    expect(list.issues.find((issue) => issue.key === 'acme/api#12')!.projectId).toBeNull()
   })
 })
 

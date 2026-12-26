@@ -14,6 +14,18 @@ export interface GitStatusEntry {
   resolved?: boolean
 }
 
+/** One uncommitted change of a file; a file staged and then edited again has two. */
+export interface GitWorkingFile {
+  path: string
+  staged: boolean
+  /** Lines; absent for a binary file, or a new one too large to count. */
+  added?: number
+  removed?: number
+  binary?: true
+  /** Differs once either side of the change does. */
+  signature: string
+}
+
 export interface GitStatus {
   branch: string | null
   detached: boolean

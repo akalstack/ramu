@@ -185,6 +185,8 @@ export interface ChannelsSummary {
   administerBlock?: AdministerBlock
   /** Whether the host keeps chats inside the app (Chat in Ramu); absent on a host too old to have them. */
   inAppChat?: boolean
+  /** Set by a host whose projects can start from an issue; an older one starts only threads from it. */
+  issueProjects?: true
 }
 
 /** What a person can change on a linked channel. A null `owner` unlinks it and makes a new link code. */

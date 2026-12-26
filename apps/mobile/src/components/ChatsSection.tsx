@@ -6,7 +6,7 @@ import type { NewChatHost } from '@ramu/shared/chat/newChatHost'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay, useT } from '../i18n'
-import { MessagesSquare, Monitor, Plus, Power, SquarePen } from '../icons'
+import { MessagesSquare, Monitor, Plus, Power, MessageSquarePlus } from '../icons'
 import { noteOpenedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -147,7 +147,7 @@ export function useNewWork(
                 title={say('New project')}
                 onPress={pick(() => start(picked ? { host: picked, missed: null, standIn: false } : at))}
               />
-              <SheetOption icon={SquarePen} title={say('New thread')} onPress={pick(thread)} />
+              <SheetOption icon={MessageSquarePlus} title={say('New thread')} onPress={pick(thread)} />
             </SheetGroup>
             {choices.length > 1 && (
               <SheetGroup title={say('Project runs on')}>

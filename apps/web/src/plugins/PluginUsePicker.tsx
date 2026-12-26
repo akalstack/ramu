@@ -91,7 +91,7 @@ export function PluginUsePicker({
       {/* Providers and their logins */}
       <div className="flex flex-col gap-1 rounded-(--radius-s) bg-fill px-3 py-2">
         <div className="flex min-h-7 items-center justify-between gap-2 border-b border-(--line) pb-1.5">
-          <label className="flex min-w-0 cursor-pointer items-center gap-2 text-control font-medium text-foreground">
+          <label className="flex min-w-0 cursor-default items-center gap-2 text-control font-medium text-foreground">
             <Checkbox
               checked={allProviders === 'all'}
               indeterminate={allProviders === 'mixed'}
@@ -129,7 +129,7 @@ export function PluginUsePicker({
             return (
               <div key={provider} className="flex flex-col gap-0.5 py-1">
                 <div className="flex min-h-6 items-center justify-between gap-2">
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-control text-foreground">
+                  <label className="flex min-w-0 flex-1 cursor-default items-center gap-2 text-control text-foreground">
                     <Checkbox
                       checked={state === 'all'}
                       indeterminate={state === 'mixed'}
@@ -187,7 +187,7 @@ export function PluginUsePicker({
                         return (
                           <label
                             key={login.id}
-                            className="flex min-w-0 cursor-pointer items-center gap-1.5 text-caption text-foreground"
+                            className="flex min-w-0 cursor-default items-center gap-1.5 text-caption text-foreground"
                           >
                             <Checkbox
                               checked={checked}
@@ -220,7 +220,7 @@ export function PluginUsePicker({
       {projects.length > 0 && (
         <div className="flex flex-col gap-1.5 rounded-(--radius-s) bg-fill px-3 py-2">
           <div className="flex min-h-7 items-center justify-between gap-2">
-            <label className="flex min-w-0 cursor-pointer items-center gap-2 text-control font-medium text-foreground">
+            <label className="flex min-w-0 cursor-default items-center gap-2 text-control font-medium text-foreground">
               <Checkbox
                 checked={allProjects === 'all'}
                 indeterminate={allProjects === 'mixed'}
@@ -274,7 +274,7 @@ export function PluginUsePicker({
                 return (
                   <label
                     key={project.id}
-                    className="flex min-h-7 cursor-pointer items-center gap-2 rounded-(--radius-xs) px-1 text-control text-foreground hover:bg-hover"
+                    className="flex min-h-7 cursor-default items-center gap-2 rounded-(--radius-xs) px-1 text-control text-foreground hover:bg-hover"
                   >
                     <Checkbox
                       checked={checked}

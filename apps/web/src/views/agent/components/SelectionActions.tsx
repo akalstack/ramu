@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { SquarePen, MessageCircleDashed, Quote } from '@/icons'
+import { MessageCircleDashed, MessagesSquarePlus, Plus, Quote } from '@/icons'
 import { useEffect, useState } from 'react'
 import { formatKeys } from '../../../commands'
 import { createPortal } from 'react-dom'
@@ -180,7 +180,7 @@ export function SelectionActions({
         }
         onClick={quoteNew}
       >
-        <SquarePen size={13} />
+        {chat ? <Plus size={13} /> : <MessagesSquarePlus size={13} />}
         {chat ? translate('Quote in new project') : translate('Quote in new thread')}
       </Button>
       <span className="selection-divider w-px h-4 [background:var(--line-2)] flex-none" aria-hidden="true" />

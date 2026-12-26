@@ -59,6 +59,28 @@ export function useOpenedChat(host: string, begun: boolean): string | null {
   return current?.host === host ? current.missed : null
 }
 
+/**
+ * The host a project started from an issue opens on: where a new one opens, whatever another draft waits on, among the
+ * hosts `takes` says can. Null while none can.
+ */
+export function useIssueProjectHost(takes: (host: string) => boolean | undefined): string | null {
+  const computers = useComputers()
+  const own = ownHostId()
+  const paired = computers?.computers ?? []
+  const filter = useThreadFilters().host
+  const listed = ramuHosts(paired, own).map((computer) => computer.id)
+  const hosts = listed.length ? listed : [own]
+  const place = newChatHost({
+    hosts,
+    online: (host) => host === own || paired.find((computer) => computer.id === host)?.status === 'connected',
+    inAppOn: takes,
+    asked: computers?.scope ?? (filter && hosts.includes(filter) ? filter : null),
+    remembered: deviceStorage.getItem(HOST_KEY),
+    here: own,
+  })
+  return place && takes(place.host) !== false ? place.host : null
+}
+
 /** Opens New chat where a new chat starts (`newChatHost`); undefined while no host keeps chats in the app. */
 export function useStartChat(): (() => void) | undefined {
   const computers = useComputers()

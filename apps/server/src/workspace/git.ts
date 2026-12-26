@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { parseConflicts } from '@ramu/shared/conflicts'
 import { isProtectedBranch, syncConfirmationMessage, type SyncApproval } from '@ramu/shared/protectedBranch'
 import { existsSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { reviewImageType } from '@ramu/shared/review/reviewImages'
@@ -13,6 +13,7 @@ import { pushRunningHooks } from './pushHooks'
 import type {
   DiffContents,
   GitCommitFile,
+  GitWorkingFile,
   GitBranchInfo,
   GitCommit,
   GitFileState,
@@ -335,6 +336,11 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 /** New files larger than this, or past the first few hundred, are left out of the line count. */
 const COUNT_LIMIT = { bytes: 1_000_000, files: 300 }
 
+const lineCount = (text: Buffer) => {
+  const lines = text.toString('utf8').split('\n').length
+  return text.at(-1) === 10 ? lines - 1 : lines
+}
+
 /** Lines added and removed across every uncommitted change, staged or not, including new files. Binary files count as none. */
 export async function lineStats(cwd: string): Promise<{ added: number; removed: number }> {
   const base = (await headOid(cwd)) ?? EMPTY_TREE
@@ -355,11 +361,79 @@ export async function lineStats(cwd: string): Promise<{ added: number; removed: 
       if ((await stat(file)).size > COUNT_LIMIT.bytes) continue
       const text = await readFile(file)
       if (text.includes(0)) continue
-      const lines = text.toString('utf8').split('\n').length
-      added += text.at(-1) === 10 ? lines - 1 : lines
+      added += lineCount(text)
     } catch {}
   }
   return { added, removed }
+}
+
+/** `git diff --numstat -z --no-renames`, by path: null for a binary file. */
+function numstat(out: string): Map<string, { added: number; removed: number } | null> {
+  const files = new Map<string, { added: number; removed: number } | null>()
+  for (const line of out.split('\0').filter(Boolean)) {
+    const [plus, minus, ...path] = line.split('\t')
+    files.set(path.join('\t'), plus === '-' ? null : { added: Number(plus) || 0, removed: Number(minus) || 0 })
+  }
+  return files
+}
+
+/**
+ * The size of each uncommitted change, its staged and unstaged part apart, with a fingerprint that differs once either
+ * side of it changes, so a Viewed tick stays only on what was read. A new file too large to count has no lines.
+ */
+export async function workingFiles(cwd: string): Promise<GitWorkingFile[]> {
+  const head = (await headOid(cwd)) ?? EMPTY_TREE
+  const raw = ['--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '-z']
+  const counts = ['--numstat', '--no-renames', '--no-ext-diff', '-z']
+  const [stagedRaw, stagedCounts, unstagedRaw, unstagedCounts, untracked] = await Promise.all([
+    git(cwd, ['diff', '--cached', ...raw, head]),
+    git(cwd, ['diff', '--cached', ...counts, head]),
+    git(cwd, ['diff', ...raw]),
+    git(cwd, ['diff', ...counts]),
+    git(cwd, ['ls-files', '--others', '--exclude-standard', '-z']),
+  ])
+  const onDisk = async (path: string) => {
+    const info = await lstat(resolve(cwd, path)).catch(() => null)
+    return info ? `${info.size}:${info.mtimeMs}` : 'gone'
+  }
+  const side = async (list: string, lines: ReturnType<typeof numstat>, staged: boolean) => {
+    const fields = list.split('\0').filter(Boolean)
+    const files: Promise<GitWorkingFile>[] = []
+    for (let index = 0; index + 1 < fields.length; index += 2) {
+      // `:<mode> <mode> <object> <object> <state>`; the working file has no object, so its size and time stand in.
+      const [, , from, to] = fields[index]!.split(' ')
+      const path = fields[index + 1]!
+      const count = lines.get(path)
+      files.push(
+        (async () => ({
+          path,
+          staged,
+          ...(count ?? {}),
+          ...(count === null ? { binary: true as const } : {}),
+          signature: `${from}:${staged ? to : await onDisk(path)}`,
+        }))(),
+      )
+    }
+    return Promise.all(files)
+  }
+  const fresh = async (path: string, index: number): Promise<GitWorkingFile> => {
+    const file: GitWorkingFile = { path, staged: false, signature: await onDisk(path) }
+    try {
+      const at = resolve(cwd, path)
+      const info = await lstat(at)
+      if (index >= COUNT_LIMIT.files || !info.isFile() || info.size > COUNT_LIMIT.bytes) return file
+      const text = await readFile(at)
+      return text.includes(0) ? { ...file, binary: true } : { ...file, added: lineCount(text), removed: 0 }
+    } catch {
+      return file
+    }
+  }
+  const [staged, unstaged, added] = await Promise.all([
+    side(stagedRaw, numstat(stagedCounts), true),
+    side(unstagedRaw, numstat(unstagedCounts), false),
+    Promise.all(untracked.split('\0').filter(Boolean).map(fresh)),
+  ])
+  return [...staged, ...unstaged, ...added]
 }
 
 /** A rebase or merge in progress. --git-path resolves per-worktree state, where `.git` may be a file. */
@@ -1161,16 +1235,28 @@ export async function commitDetails(cwd: string, oid: string): Promise<string> {
 }
 /** What the branch adds to `base`, another branch or remote branch; its upstream by default. */
 export async function compareUpstream(cwd: string, base?: string): Promise<string> {
+  const range = (await comparedSides(cwd, base)).join('...')
+  return git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--stat', '--patch', range, '--'])
+}
+/** One file of what `compareUpstream` shows, whole on both sides. */
+export async function compareFileDiff(cwd: string, path: string, base?: string, images = false): Promise<DiffContents> {
+  const [from, to] = await comparedSides(cwd, base)
+  const parted = (await git(cwd, ['merge-base', from, to])).trim()
+  const entry = (await filesBetween(cwd, parted, to)).find((file) => file.path === path)
+  if (!entry) throw new Error('This file is not part of the comparison')
+  return changedFileDiff(cwd, entry, parted, to, images)
+}
+/** The two commits a comparison is between, the one it starts from first. */
+async function comparedSides(cwd: string, base?: string): Promise<[from: string, to: string]> {
   if (base) {
     await git(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${base}^{commit}`])
-    return git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--stat', '--patch', `${base}...HEAD`, '--'])
+    return [base, 'HEAD']
   }
   const s = await status(cwd)
   if (!s.upstream) throw new Error('This branch has no upstream. Set one in your terminal before comparing.')
   // From where the two parted: what this branch adds, not the upstream's own new commits undone. A branch that is
   // only behind has nothing of its own to show, so it shows what a pull would bring.
-  const range = s.ahead === 0 && s.behind > 0 ? 'HEAD...@{upstream}' : '@{upstream}...HEAD'
-  return git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--stat', '--patch', range, '--'])
+  return s.ahead === 0 && s.behind > 0 ? ['HEAD', '@{upstream}'] : ['@{upstream}', 'HEAD']
 }
 export async function stagedPatch(cwd: string): Promise<{ patch: string; fingerprint: string }> {
   const patch = await git(cwd, ['diff', '--cached', '--no-ext-diff', '--no-textconv', '--'])
@@ -1188,12 +1274,16 @@ async function commitParent(cwd: string, oid: string): Promise<string | null> {
 
 /** Merge commits compare with their first parent, matching the history file tree. */
 export async function commitFiles(cwd: string, oid: string): Promise<GitCommitFile[]> {
-  const parent = await commitParent(cwd, oid)
+  return filesBetween(cwd, await commitParent(cwd, oid), oid)
+}
+
+/** The files that differ between two commits; without a parent, every file of a repository's first commit. */
+async function filesBetween(cwd: string, from: string | null, to: string): Promise<GitCommitFile[]> {
   const raw = await git(
     cwd,
-    parent
-      ? ['diff', '--no-ext-diff', '--name-status', '-z', '-M', parent, oid, '--']
-      : ['diff-tree', '--root', '--no-commit-id', '-r', '--name-status', '-z', '-M', oid, '--'],
+    from
+      ? ['diff', '--no-ext-diff', '--name-status', '-z', '-M', from, to, '--']
+      : ['diff-tree', '--root', '--no-commit-id', '-r', '--name-status', '-z', '-M', to, '--'],
   )
   const fields = raw.split('\0').filter(Boolean)
   const result: GitCommitFile[] = []
@@ -1210,12 +1300,14 @@ export async function commitFiles(cwd: string, oid: string): Promise<GitCommitFi
 export async function commitFileDiff(cwd: string, oid: string, path: string, images = false): Promise<DiffContents> {
   const entry = (await commitFiles(cwd, oid)).find((file) => file.path === path)
   if (!entry) throw new Error('This file is not part of the selected commit')
-  const parent = await commitParent(cwd, oid)
-  return diffContents(
+  return changedFileDiff(cwd, entry, await commitParent(cwd, oid), oid, images)
+}
+
+const changedFileDiff = (cwd: string, entry: GitCommitFile, from: string | null, to: string, images: boolean) =>
+  diffContents(
     cwd,
-    path,
-    !parent || entry.status === 'A' ? null : { object: `${parent}:${entry.origPath ?? path}` },
-    entry.status === 'D' ? null : { object: `${oid}:${path}` },
+    entry.path,
+    !from || entry.status === 'A' ? null : { object: `${from}:${entry.origPath ?? entry.path}` },
+    entry.status === 'D' ? null : { object: `${to}:${entry.path}` },
     images,
   )
-}

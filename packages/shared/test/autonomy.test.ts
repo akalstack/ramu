@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { AUTONOMY_POLICY, autonomyTier, cleanOverrides, overrideChoices, stricterThanDefault } from '../src/autonomy'
+import {
+  AUTONOMY_POLICY,
+  EVERY_REPOSITORY,
+  autonomyTier,
+  cleanAutonomy,
+  cleanOverrides,
+  overrideChoices,
+  overridesFor,
+  stricterThanDefault,
+} from '../src/autonomy'
 
 describe('autonomy policy', () => {
   it('lists each tool once', () => {
@@ -52,5 +61,20 @@ describe('autonomy policy', () => {
       threads: 'ask',
     })
     expect(cleanOverrides(null)).toEqual({})
+  })
+
+  it('takes the choices for every repository, and one repository’s own over them', () => {
+    const saved = cleanAutonomy({
+      [EVERY_REPOSITORY]: { threads: 'ask', memory: 'ask', merges: 'automatic' },
+      web: { threads: 'automatic', memory: 'ask' },
+      api: { memory: 'ask' },
+    })
+    // Going back to the table's own tier is a choice while the default differs; repeating the default is none.
+    expect(saved).toEqual({ [EVERY_REPOSITORY]: { threads: 'ask', memory: 'ask' }, web: { threads: 'automatic' } })
+    expect(autonomyTier('thread_start', {}, overridesFor(saved, 'web'))).toBe('automatic')
+    expect(autonomyTier('thread_start', {}, overridesFor(saved, 'api'))).toBe('ask')
+    expect(autonomyTier('thread_start', {}, overridesFor(saved, null))).toBe('ask')
+    expect(autonomyTier('pull_request_merge', {}, overridesFor(saved, 'web'))).toBe('ask')
+    expect(overridesFor(undefined, 'web')).toEqual({})
   })
 })

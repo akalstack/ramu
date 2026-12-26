@@ -283,7 +283,7 @@ export default function FirstRun() {
           <TextField
             label={say('First message')}
             multiline
-            placeholder={thread ? undefined : say('Ask Ramu anything')}
+            placeholder={thread ? undefined : say('Describe the work, or ask a question')}
             value={thread ? threadPrompt : chatPrompt}
             onChangeText={thread ? setThreadPrompt : setTyped}
           />

@@ -460,7 +460,7 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
                 {t('Export records')}
               </Button>
               {Object.keys(page.capabilities.records).map((collection) => (
-                <label key={collection} className="inline-flex cursor-pointer items-center">
+                <label key={collection} className="inline-flex cursor-default items-center">
                   <span className="rounded-md border border-border px-3 py-1 text-body">
                     {t('Import CSV into {collection}', { collection })}
                   </span>

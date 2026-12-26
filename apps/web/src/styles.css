@@ -276,7 +276,12 @@ label input {
     @apply [border:1px_solid_transparent];
     @apply rounded-(--radius-s);
     @apply p-[3px_10px];
-    @apply cursor-pointer;
+    @apply cursor-default;
+  }
+  /* The arrow everywhere, as in a desktop app: hover fills and underlines say what can be clicked. */
+  a,
+  summary {
+    @apply cursor-default;
   }
   button:hover:not(:disabled) {
     @apply [background:var(--fill-hover)];
@@ -288,7 +293,6 @@ label input {
   }
   button:disabled {
     @apply [opacity:0.4];
-    @apply cursor-default;
   }
   button:focus-visible,
   input:focus-visible,
@@ -347,7 +351,7 @@ label input {
     @apply gap-2;
     @apply items-start;
     @apply p-[3px_0];
-    @apply cursor-pointer;
+    @apply cursor-default;
   }
 }
 
@@ -1248,7 +1252,7 @@ body {
 
 /* Pair review keeps the diff first and feedback in one persistent send bar. */
 .review-resolved > [data-slot='collapsible-trigger'] {
-  @apply cursor-pointer;
+  @apply cursor-default;
   @apply text-muted-foreground;
   @apply text-caption;
   @apply p-[8px_0];
@@ -1279,7 +1283,7 @@ body {
   @apply [color:var(--primary-ink)];
   @apply [background:var(--primary)];
   @apply [font:16px/18px_var(--sans)];
-  @apply cursor-pointer;
+  @apply cursor-default;
 }
 /* Monaco zones are forms, with wrapping independent of long code lines. */
 .review-inline-zone,
@@ -1730,6 +1734,10 @@ button.ghost.danger-text {
 [data-slot='command-item']:not([data-checked]) > svg:last-child {
   @apply hidden;
 }
+/* Its highlight is the dialog's own color, so in a dialog the row under the pointer looked like every other row. */
+[data-slot='dialog-content'] [data-slot='command-item'][data-selected='true'] {
+  background: var(--hover);
+}
 
 /* Close and clear icons share one size and weight wherever they appear. */
 :is(
@@ -1781,9 +1789,6 @@ button.ghost.danger-text {
     @apply max-h-[240px];
     @apply [border-right:0];
     @apply [border-bottom:1px_solid_var(--line)];
-  }
-  .review-file-heading .review-nav {
-    @apply hidden;
   }
 }
 @container (max-width: 520px) {

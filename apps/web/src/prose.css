@@ -265,7 +265,7 @@
     color: var(--text-2);
   }
   .ramu-prose .md-frontmatter summary {
-    cursor: pointer;
+    cursor: default;
     font-size: var(--font-control);
   }
   .ramu-prose .md-frontmatter pre {

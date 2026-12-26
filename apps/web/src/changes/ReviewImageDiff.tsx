@@ -45,9 +45,22 @@ function Caption({ label, tone, detail }: { label: string; tone: 'bad' | 'ok'; d
  * Onion skin (fade between them), on a checkerboard so transparency reads. An added or deleted image shows its one side.
  */
 export function ReviewImageDiff({ reviewId, file }: { reviewId: string; file: ChangeFile }) {
-  useLanguage()
   const before = useReviewImage(reviewId, file.id, 'old', file.status !== 'added')
   const after = useReviewImage(reviewId, file.id, 'new', file.status !== 'deleted')
+  return <ImageDiff file={file} before={before} after={after} />
+}
+
+/** The same for two pictures at hand; one is undefined while it loads and null when there is none. */
+export function ImageDiff({
+  file,
+  before,
+  after,
+}: {
+  file: ChangeFile
+  before: string | null | undefined
+  after: string | null | undefined
+}) {
+  useLanguage()
   const [mode, setMode] = useState<ImageMode>('2-up')
   const [amount, setAmount] = useState(50)
   const [sizes, setSizes] = useState<Record<Side, string | null>>({ old: null, new: null })

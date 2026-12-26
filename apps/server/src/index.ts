@@ -141,7 +141,7 @@ import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalH
 import { ToolRegistry, type ToolCallHooks } from './agent/toolRegistry'
 import { capToolResult, toolOutputFiles } from './agent/toolOutputCap'
 import { AutonomyActivity } from './agent/autonomyActivity'
-import { autonomyTier, cleanOverrides, stricterThanDefault } from '@ramu/shared/autonomy'
+import { autonomyTier, overridesFor, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
 import { crossedSwitchAt, LearningService } from './memory/learning'
 import { folderHelperSkill, helperFields } from './memory/skillFiles'
@@ -1178,7 +1178,6 @@ const agents = new AgentService(
       } catch {}
     suggestions.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
-    if (event.kind === 'state') void adoptClones(sessionId, event.state)
     queueMicrotask(() => {
       try {
         const session = agents.get(sessionId)
@@ -1203,33 +1202,6 @@ workspace.repositoryAdded = (repo) => {
 // Threads that were already open when one of their project's repositories was added catch up once at startup.
 for (const project of workspace.listProjects())
   for (const repo of workspace.listRepositories(project.id)) workspace.repositoryAdded(repo)
-/**
- * A repository an agent clones straight into its project's folder joins the project when the turn ends. Repositories
- * already there when the turn began stay as the person arranged them, so one they removed is not added back.
- */
-const cloneBaselines = new Map<string, Set<string>>()
-async function adoptClones(sessionId: string, state: string) {
-  try {
-    const session = agents.get(sessionId)
-    if (session.parentId) return
-    const projectId = workspace.projectIdOf(session.taskId)
-    if (projectId === NO_PROJECT) return
-    if (state === 'starting' || state === 'running') {
-      if (!cloneBaselines.has(sessionId))
-        cloneBaselines.set(sessionId, new Set(workspace.unregisteredChildRepositories(projectId)))
-      return
-    }
-    if (state === 'needs-input') return
-    const before = cloneBaselines.get(sessionId)
-    cloneBaselines.delete(sessionId)
-    if (!before) return
-    const cloned = workspace.unregisteredChildRepositories(projectId).filter((root) => !before.has(root))
-    for (const root of cloned) await workspace.addRepository(projectId, root)
-    if (cloned.length) send('workspace:changed', {})
-  } catch {
-    // A thread or project removed mid-turn has nothing to join.
-  }
-}
 // A `git push` an agent runs itself is followed from the checkout it ran in, as Source Control's push is; after it, or
 // after a `gh pr` command, the checkout's pull request is read again and every client shows the change at once. A pull
 // request the agent opened is followed by its thread, as one created in Source Control is.
@@ -2396,7 +2368,7 @@ autonomyActivity.undoable('routine_update', ({ id, before }) => {
   routines.pause(id, (before as Routine).state === 'paused')
 })
 /**
- * The autonomy policy around every Ramu tool call of one session: a project that set a group to ask waits for the
+ * The autonomy policy around every Ramu tool call of one session: a group the person set to ask waits for the
  * person before what the table would run by itself, and what the Undo tier did is kept in the activity list.
  */
 function autonomyHooks(source: AgentSessionInfo): ToolCallHooks {
@@ -2404,19 +2376,16 @@ function autonomyHooks(source: AgentSessionInfo): ToolCallHooks {
     const projectId = workspace.getTask(source.taskId).projectId
     return projectId === NO_PROJECT ? null : projectId
   }
-  const overrides = () => {
-    const projectId = projectOf()
-    const all = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy ?? {}
-    return projectId ? cleanOverrides(all[projectId]) : {}
-  }
+  const overrides = () =>
+    overridesFor(workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autonomy, projectOf())
   const snapshots = new Map<string, Routine>()
   return {
     before: async (name, args, signal) => {
       if (stricterThanDefault(name, args, overrides())) {
         const allowed = await agents.requestPermission(
           source.id,
-          'Ask first in this repository',
-          `This repository asks before ${name}. Run it now?`,
+          'Ask first',
+          `Your permissions ask before ${name}. Run it now?`,
           signal,
         )
         if (!allowed) throw new Error('The person declined this call. Do not retry it without a new request.')

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeFile } from '@ramu/shared/types'
 import { useNearViewport } from '../lib/useNearViewport'
 import { estimatedDiffHeight } from '../git/ReviewDiff'
+import type { StackFile } from './DiffCard'
 
 const revealListeners = new Map<string, Set<(event: CustomEvent) => void>>()
 const revealFile = (event: Event) => {
@@ -14,7 +14,7 @@ export function DeferredReviewFile({
   visible,
   children,
 }: {
-  file: ChangeFile
+  file: StackFile
   visible: boolean
   children: React.ReactNode
 }) {

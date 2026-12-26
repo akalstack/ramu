@@ -65,10 +65,7 @@ export interface ChatSearchHit {
 }
 
 /** What a folder chosen as a new project turned out to be. */
-export type FolderInspection =
-  | { kind: 'repo'; root: string; name: string }
-  | { kind: 'workspace'; root: string; name: string; repos: string[] }
-  | { kind: 'none'; root: string }
+export type FolderInspection = { kind: 'repo'; root: string; name: string } | { kind: 'none'; root: string }
 
 /** Where an agent for a task runs: a working directory plus any directories outside it. */
 export interface AgentScope {

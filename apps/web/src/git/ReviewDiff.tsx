@@ -13,16 +13,23 @@ import { useMonaco } from '../editor/loadMonaco'
 import { reviewCommentMenu } from '../editor/monacoMenu'
 import { useNearViewport } from '../lib/useNearViewport'
 import { editorThemeName } from '../editor/editorTheme'
-import { DIFF_STEP_KEYS, useDiffSteps } from './diffSteps'
+import { DIFF_STEP_KEYS, changeToStep, useDiffSteps, type DiffStep } from './diffSteps'
 import { formatKeys } from '../commands'
-import { scrollMotion } from '../workspace/panelMotion'
 
 // Set when stepping past the last change of a file: the next file's diff takes it and lands on its first (or last) change.
-const reviewEntry: { current: { fileId: string; direction: 'next' | 'previous' } | null } = { current: null }
-export function enterReviewFile(fileId: string, direction: 'next' | 'previous') {
-  reviewEntry.current = { fileId, direction }
+const reviewEntry: { current: { fileId: string; direction: DiffStep; at: number } | null } = { current: null }
+/** How long a file has to come in and take the step: later, landing would pull the reader away from something else. */
+const ENTRY_MS = 8000
+/** Goes on into another file. False while its diff is not drawn yet; it takes the step once it is. */
+export function enterReviewFile(fileId: string, direction: DiffStep): boolean {
+  reviewEntry.current = { fileId, direction, at: performance.now() }
   window.dispatchEvent(new CustomEvent('ramu:review-enter', { detail: { fileId } }))
+  return !reviewEntry.current
 }
+/** The change last stepped to is marked, in one diff at a time. */
+const marked: { current: (() => void) | null } = { current: null }
+/** How far below the pinned headers a change lands, so the lines before it show too. */
+const LEAD = 72
 // Last measured height per file, so an editor that is remounted after scrolling away does not jump the page.
 const flowHeights = new Map<string, number>()
 
@@ -41,6 +48,12 @@ export function estimatedDiffHeight(file: Pick<ChangeFile, 'addedLines' | 'remov
 const PICKED_LINES: monaco.editor.IModelDecorationOptions = {
   isWholeLine: true,
   className: 'review-pick-line',
+  linesDecorationsClassName: 'review-pick-bar',
+}
+
+/** The change last stepped to: a bar in the margin, leaving its added and removed colors alone. */
+const STEPPED_LINES: monaco.editor.IModelDecorationOptions = {
+  isWholeLine: true,
   linesDecorationsClassName: 'review-pick-bar',
 }
 
@@ -98,13 +111,13 @@ export function ReviewDiff({
   const monaco = useMonaco(visible && visited.current)
   const mounted = visible && visited.current && !!monaco
   const pendingLine = useRef<{ side: 'old' | 'new'; line: number; endLine: number } | null>(null)
-  const pendingNavigation = useRef<'next' | 'previous' | null>(null)
+  const pendingNavigation = useRef<DiffStep | null>(null)
   useEffect(() => {
     if (near) setRequested(false)
   }, [near])
   const clearZones = useRef<(() => void) | null>(null)
   const activeSide = useRef<'old' | 'new'>('new')
-  const navigateRef = useRef<(direction: 'next' | 'previous') => void>(() => {})
+  const navigateRef = useRef<(direction: DiffStep) => void>(() => {})
   const wrap = useRef<HTMLDivElement>(null)
   // A flowing diff is stepped through by the Changes page, which picks the file in view.
   useDiffSteps(wrap, (direction) => navigateRef.current(direction))
@@ -193,7 +206,11 @@ export function ReviewDiff({
     const viewModel = diff.createViewModel({ original, modified })
     diff.setModel(viewModel)
     // A diff in its own box shows where its changes are beside the scrollbar; a flowing one only once it is capped.
-    diff.updateOptions({ renderOverviewRuler: !flow })
+    // The strip of changes does what the scrollbar does, so there is no second bar beside it.
+    diff.updateOptions({
+      renderOverviewRuler: !flow,
+      scrollbar: { vertical: 'hidden', alwaysConsumeMouseWheel: !flow },
+    })
     editor.current = diff
     if (viewState.current) diff.restoreViewState(viewState.current)
     const updated = diff.onDidUpdateDiff(() => {
@@ -311,6 +328,14 @@ export function ReviewDiff({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, flow, mounted] by design; the values it reads beyond these are current as of that run
   }, [file.id, flow, mounted])
+  // An uncommitted file keeps changing while it is read: its new text goes into the diff already drawn.
+  const { oldContent, newContent } = file
+  useEffect(() => {
+    const model = editor.current?.getModel()
+    if (!model) return
+    if (model.original.getValue() !== oldContent) model.original.setValue(oldContent)
+    if (model.modified.getValue() !== newContent) model.modified.setValue(newContent)
+  }, [oldContent, newContent])
   useLayoutEffect(() => {
     // Cached off-screen editors retain their models and rendered surface,
     // but need not observe every intermediate pane width while resizing.
@@ -333,7 +358,6 @@ export function ReviewDiff({
   useLayoutEffect(() => {
     if (flow)
       editor.current?.updateOptions({
-        scrollbar: { vertical: capped ? 'auto' : 'hidden', alwaysConsumeMouseWheel: false },
         renderOverviewRuler: capped,
       })
   }, [capped, flow, mounted])
@@ -422,20 +446,39 @@ export function ReviewDiff({
       endLineNumber: target.endLine,
       endColumn: pane.getModel()!.getLineMaxColumn(target.endLine),
     })
-    pane.revealLineInCenter(target.line)
     pane.focus()
-    if (flow && host.current) {
-      const root = host.current.closest('.changes-page')
-      if (root)
-        root.scrollBy({
-          top:
-            host.current.getBoundingClientRect().top -
-            root.getBoundingClientRect().top +
-            pane.getTopForLineNumber(target.line) -
-            100,
-          behavior: scrollMotion(),
-        })
+    if (flow) showAt(pane, pane.getTopForLineNumber(target.line, true))
+    else pane.revealLineInCenter(target.line)
+  }
+  /** Where reading starts: just under the headers pinned above this diff. Null when it is not in a stack of files. */
+  const reading = () => {
+    const root = host.current?.closest<HTMLElement>('.changes-page')
+    const card = host.current?.closest<HTMLElement>('.review-file-card')
+    const header = card?.querySelector<HTMLElement>('.review-file-heading')
+    if (!root || !card || !header) return null
+    const page = root.getBoundingClientRect()
+    const pinned = page.top + (parseFloat(getComputedStyle(header).top) || 0)
+    return { root, card, pinned, top: pinned + header.offsetHeight, bottom: page.bottom }
+  }
+  /**
+   * Brings a line of the diff (`top` is its place in the pane) to the same spot under the pinned headers every time, at
+   * once: a glide would still be under way at the next press. The file's header stays pinned, so its buttons stay put.
+   */
+  const showAt = (pane: monaco.editor.ICodeEditor, top: number) => {
+    const place = () => {
+      const at = reading()
+      if (!host.current || !at) return
+      // A tall diff scrolls in its own box first, then the page brings the box into place.
+      pane.setScrollTop(top - LEAD, 1)
+      const line = host.current.getBoundingClientRect().top + top - pane.getScrollTop() - at.top
+      const pin = at.card.getBoundingClientRect().top - at.pinned
+      const roomy = capped && line - pin < (at.bottom - at.top) * 0.7
+      at.root.scrollBy({ top: roomy || line - pin <= LEAD ? pin : line - LEAD, behavior: 'instant' })
     }
+    editor.current?.layout()
+    place()
+    // Files above may take their height as the page reaches them.
+    requestAnimationFrame(place)
   }
   useEffect(() => {
     const reveal = (event: Event) => {
@@ -500,17 +543,41 @@ export function ReviewDiff({
       window.removeEventListener('ramu:review-nav', onNav)
     }
   }, [file.id])
+  /** Where a change starts in the new version's pane; inline, that is where its removed lines are drawn. */
+  const changeTop = (pane: monaco.editor.ICodeEditor, change: monaco.editor.ILineChange) =>
+    change.modifiedEndLineNumber > 0
+      ? pane.getTopForLineNumber(change.modifiedStartLineNumber, true)
+      : change.modifiedStartLineNumber > 0
+        ? pane.getBottomForLineNumber(change.modifiedStartLineNumber)
+        : 0
   const goToChange = (index: number) => {
+    const diff = editor.current
+    if (!diff) return
     changeIndex.current = index
-    const line = Math.max(1, lineChanges[index]!.modifiedStartLineNumber)
-    window.dispatchEvent(
-      new CustomEvent('ramu:review-line', { detail: { fileId: file.id, side: 'new', line, endLine: line } }),
-    )
+    const change = lineChanges[index]!
+    const [old, pane] = [diff.getOriginalEditor(), diff.getModifiedEditor()]
+    const mark = (on: monaco.editor.ICodeEditor, start: number, end: number) =>
+      on.createDecorationsCollection([
+        {
+          range: { startLineNumber: Math.max(1, start), startColumn: 1, endLineNumber: Math.max(1, end), endColumn: 1 },
+          options: STEPPED_LINES,
+        },
+      ])
+    marked.current?.()
+    const marks = [
+      // Lines only removed have no line of their own here: the one they came after stands for them.
+      mark(pane, change.modifiedStartLineNumber, change.modifiedEndLineNumber || change.modifiedStartLineNumber),
+      ...(change.originalEndLineNumber
+        ? [mark(old, change.originalStartLineNumber, change.originalEndLineNumber)]
+        : []),
+    ]
+    marked.current = () => marks.forEach((each) => each.clear())
+    showAt(pane, changeTop(pane, change))
   }
-  // Past the last change of a file, keep going in the next one; ReviewFileCards in Changes.tsx pick the neighbouring file.
-  const leaveFile = (direction: 'next' | 'previous') =>
+  // Past the last change of a file, keep going in the next one; DiffStack picks the neighbouring file.
+  const leaveFile = (direction: DiffStep) =>
     window.dispatchEvent(new CustomEvent('ramu:review-nav-file', { detail: { fileId: file.id, direction } }))
-  const navigate = (direction: 'next' | 'previous') => {
+  const navigate = (direction: DiffStep) => {
     if (!editor.current?.getLineChanges()) {
       pendingNavigation.current = direction
       setRequested(true)
@@ -520,29 +587,27 @@ export function ReviewDiff({
       editor.current?.goToDiff(direction)
       return
     }
-    if (!lineChanges.length) {
-      leaveFile(direction)
-      return
-    }
-    const last = lineChanges.length - 1,
-      next =
-        changeIndex.current < 0
-          ? direction === 'next'
-            ? 0
-            : last
-          : changeIndex.current + (direction === 'next' ? 1 : -1)
-    if (next < 0 || next > last) leaveFile(direction)
+    const pane = editor.current.getModifiedEditor()
+    const at = reading()
+    const box = host.current!.getBoundingClientRect()
+    const tops = lineChanges.map((change) => box.top + changeTop(pane, change) - pane.getScrollTop() - (at?.top ?? 0))
+    const room = Math.min(at?.bottom ?? Infinity, box.bottom) - (at?.top ?? 0)
+    const next = changeToStep(tops, changeIndex.current, room, direction)
+    if (next === null) leaveFile(direction)
     else goToChange(next)
   }
   const enter = () => {
     const entry = reviewEntry.current
     if (!entry || entry.fileId !== file.id || !computed) return
     reviewEntry.current = null
+    if (performance.now() - entry.at > ENTRY_MS) return
     if (lineChanges.length) goToChange(entry.direction === 'next' ? 0 : lineChanges.length - 1)
   }
   const enterRef = useRef(enter)
   enterRef.current = enter
   useEffect(() => {
+    // Other changes than the ones counted before, so the last step names none of them.
+    changeIndex.current = -1
     if (!editor.current) return
     if (pendingLine.current) {
       const target = pendingLine.current

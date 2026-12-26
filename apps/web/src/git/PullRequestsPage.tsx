@@ -1031,7 +1031,7 @@ function CustomizePullRequests({
         <div className="flex flex-col gap-1.5 border-t border-(--line) pt-2.5">
           <span className="px-1 text-caption font-medium text-(--text-3)">{t('Show on rows')}</span>
           {showHideDrafts && (
-            <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+            <label className="flex cursor-default items-center gap-2 px-1 text-caption text-foreground">
               <Checkbox
                 checked={prefs.hideDrafts}
                 onCheckedChange={(checked) => onChange({ hideDrafts: checked === true })}
@@ -1039,14 +1039,14 @@ function CustomizePullRequests({
               {t('Hide drafts')}
             </label>
           )}
-          <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+          <label className="flex cursor-default items-center gap-2 px-1 text-caption text-foreground">
             <Checkbox
               checked={prefs.showAuthor}
               onCheckedChange={(checked) => onChange({ showAuthor: checked === true })}
             />
             {t('Author')}
           </label>
-          <label className="flex cursor-pointer items-center gap-2 px-1 text-caption text-foreground">
+          <label className="flex cursor-default items-center gap-2 px-1 text-caption text-foreground">
             <Checkbox
               checked={prefs.showDiffSize}
               onCheckedChange={(checked) => onChange({ showDiffSize: checked === true })}
