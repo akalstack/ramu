@@ -2,7 +2,13 @@ import { expect, it } from 'vitest'
 import { keepPanes, KEPT_PANES, type KeptPane } from '../src/workspace/keptPanes'
 
 const nothing = () => false
-const pane = (key: string, beside = false): KeptPane => ({ key, host: 'local', taskId: key, beside })
+const pane = (key: string, beside = false): KeptPane => ({
+  key,
+  host: 'local',
+  workspace: key,
+  taskId: key,
+  beside,
+})
 const visit = (names: string[], holds: (pane: KeptPane) => boolean = nothing) =>
   names.reduce<readonly KeptPane[]>((kept, name) => keepPanes(kept, [pane(name)], holds), [])
 const keys = (panes: readonly KeptPane[]) => panes.map((entry) => entry.key)
@@ -34,4 +40,12 @@ it('keeps a chat and the thread open beside it, and moves that thread rather tha
   const full = keepPanes(kept, [pane('b')], nothing)
   expect(keys(full)).toEqual(['b', 'chat', 'a'])
   expect(full[0]!.beside).toBe(false)
+})
+
+it('drops the pane a thread left when it changed folder, unless a file there has unsaved edits', () => {
+  const before = { ...pane('garden'), taskId: 'thread' }
+  const after = { ...pane('kitchen'), taskId: 'thread' }
+  const kept = keepPanes([], [before], nothing)
+  expect(keys(keepPanes(kept, [after], nothing))).toEqual(['kitchen'])
+  expect(keys(keepPanes(kept, [after], (entry) => entry.workspace === 'garden'))).toEqual(['kitchen', 'garden'])
 })

@@ -780,17 +780,33 @@ function Shell() {
   const beside = useBesideShown(shownHost, threadsShown ? chatShown : null)
   const onScreenPanes: KeptPane[] = [
     ...(visiblePane && visibleTask
-      ? [{ key: paneKey(shownHost, visiblePane), host: shownHost, taskId: visibleTask, beside: false }]
+      ? [
+          {
+            key: paneKey(shownHost, visiblePane),
+            host: shownHost,
+            workspace: visiblePane,
+            taskId: visibleTask,
+            beside: false,
+          },
+        ]
       : []),
     ...(beside
-      ? [{ key: paneKey(beside.host, beside.workspace), host: beside.host, taskId: beside.taskId, beside: true }]
+      ? [
+          {
+            key: paneKey(beside.host, beside.workspace),
+            host: beside.host,
+            workspace: beside.workspace,
+            taskId: beside.taskId,
+            beside: true,
+          },
+        ]
       : []),
   ]
   const [recentPanes, setRecentPanes] = useState<readonly KeptPane[]>([])
   const holdsEdits = (pane: KeptPane) => {
-    // Edits not saved yet live in the pane's editor.
+    // Edits not saved yet live in the pane's editor, in the checkout it was opened for: its thread may have moved.
     const store = pane.host === shownHost ? ws : publishedStore(pane.host)
-    return !!store?.taskUi[pane.taskId]?.views.some((view) => store.dirty[view.id])
+    return !!store?.taskUi[pane.workspace]?.views.some((view) => store.dirty[view.id])
   }
   const keptPanes = keepPanes(recentPanes, onScreenPanes, holdsEdits)
   if (keptPanes !== recentPanes) setRecentPanes(keptPanes)

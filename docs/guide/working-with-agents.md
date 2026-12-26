@@ -296,8 +296,8 @@ While its queue is paused, a thread reads **Paused** on its row, in its details 
 
 A project's or thread's menu is the same wherever you open it: on the desktop, right-click its row, use the row's **⋯**, press the context-menu key or Shift+F10 on it, or click its title; on the phone, long-press it or use **⋯** in its header. From top to bottom:
 
-- **Rename…**, **Rename workspace…** (a thread in its own worktree, on the desktop), **Pin** and **Copy** (the conversation, a link to it, its branch name).
-- **Continue** in a new project or thread or on another host, and **Merge back** for a fork.
+- **Rename…**, **Rename workspace…** (a thread in its own worktree, on the desktop), **Pin** and **Copy** (the conversation or a link to it; on the phone, also its branch name).
+- **Continue** in a new project or thread (on the phone, also on another host), and **Merge back** for a fork.
 - **Find in conversation**, **Show tool calls** or **Hide tool calls**, **Agents** and **Aside**. From a row, these open the thread first.
 - **Change model for this project and its threads…** (a project), **Pull requests…** (a thread that works in a repository), **Schedule a message…**, **Follow in project…** and **Report a problem…** (a thread).
 - **Mark done** (**Reopen** once done; a thread), **Archive**, **Stop thread** and **Stop all started threads** (**Pause project** on a project), and on the desktop **Close workspace** or **Close tab** while it is open in a tab.
@@ -419,15 +419,25 @@ The fork nests under its thread in the list and its header says **From ‹title�
 
 **Merge back into ‹title›** (the fork's **More actions** menu; on the phone, the thread's menu) sends the original thread one message with the fork's latest reply and a link to it; that thread's agent reads it and continues from it. **Mark this fork done** is on by default. A fork shares its thread's checkout, so its file changes are already there. When a fork works in a worktree of its own instead, the message names the fork's branch, and the agent there can merge it or combine it with its other threads' branches when you ask.
 
+## Folder, host and branch
+
+On the desktop, a row under an open thread's message box names the folder, the host and the branch it works on. Each opens a menu:
+
+- **Folder:** **Reveal in Finder** and **Copy path**, **Open terminal here**, **Change folder…**, and **Context…** for a project.
+- **Host:** **New thread**, and with other hosts connected **New thread on** one of them and **Continue on another host…**.
+- **Branch:** **Switch branch…**, with search and a new branch from the name you type, and **Copy branch name**.
+
+**Change folder…** moves the thread to another repository, to a worktree of its repository, or to any folder you choose. The conversation goes on there, and it says where it moved. Nothing in the folder it leaves is moved or deleted: its files, uncommitted changes and worktree stay as they are. While the agent works, the change waits for the turn to end, and messages waiting to be sent go out from the new folder. A project keeps its own folder.
+
 ## Continue on another host
 
-**Continue on ‹host›** (thread menu) copies a stopped thread to another connected host, or to up to four you tick under **Hosts**. The sheet shows the branch it starts from, what stays behind (uncommitted files, unpushed commits), the repository there, and the model and access it runs with, starting from that host's own default model and **Default access** (**Settings → Permissions** there); the access menu beside the model picks another for this thread. The model picker under each host (**Change model** on the phone) offers that host's own models, as the message box does, and the sheet takes a message with files or images attached for the thread's first message. It matches the repository by Git remote, or clones it there. **Change…** picks the folder the clone goes in. The conversation travels with secrets removed, and the checkout's files never do; only files you attach go with it. Connectors, skills and MCP servers the thread used (servers it called, skills it opened) that the other host lacks are listed as **Not on ‹host›**, and **Install there** sends them for review on that host ([On your other hosts](connectors.md#on-your-other-hosts)). Both threads stay linked, and **Bring back result** queues the other thread's latest reply in the original.
+**Continue on another host…** (the [host's menu](#folder-host-and-branch) under the message box; on the phone, the thread's menu) copies a stopped thread to another connected host, or to up to four you tick under **Hosts**. The sheet shows the branch it starts from, what stays behind (uncommitted files, unpushed commits), the repository there, and the model and access it runs with, starting from that host's own default model and **Default access** (**Settings → Permissions** there); the access menu beside the model picks another for this thread. The model picker under each host (**Change model** on the phone) offers that host's own models, as the message box does, and the sheet takes a message with files or images attached for the thread's first message. It matches the repository by Git remote, or clones it there. **Change…** picks the folder the clone goes in. The conversation travels with secrets removed, and the checkout's files never do; only files you attach go with it. Connectors, skills and MCP servers the thread used (servers it called, skills it opened) that the other host lacks are listed as **Not on ‹host›**, and **Install there** sends them for review on that host ([On your other hosts](connectors.md#on-your-other-hosts)). Both threads stay linked, and **Bring back result** queues the other thread's latest reply in the original.
 
 Hosts whose platform or name the request mentions (such as "mac" or "gpu" for a host named GPU box) are listed first.
 
 ### Continue a project
 
-A project's menu has the same entry, and the project arrives as a project, listed under **Projects** on the other host. A project has no repository, so there is no branch or clone to choose. The sheet shows the model and access it runs with there, takes a first message with attachments, and says what stays on this host:
+The same entry continues a project, which arrives as a project, listed under **Projects** on the other host. A project has no repository, so there is no branch or clone to choose. The sheet shows the model and access it runs with there, takes a first message with attachments, and says what stays on this host:
 
 - **Threads it started** stay and keep reporting to the original project. When some are still running, the sheet says how many. Continuing never stops or moves them.
 - **Files** in the project's own folder stay. Attach the ones the project needs there.
