@@ -755,6 +755,7 @@ const send = (channel: string, payload: unknown) => {
 const changed = () => send('background:changed', {})
 /** Something a thread's own row shows changed: clients read the thread list again, not every project and repository. */
 const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
+const newInstall = !existsSync(join(userData, 'ramu.db'))
 const db = (() => {
   const failure = startFailurePath(userData)
   rmSync(failure, { force: true })
@@ -848,7 +849,7 @@ setFolderEnvironment((cwd) => {
   const projectId = places.projectOf(cwd)
   return projectId ? identities.environment(projectId) : {}
 })
-workspace.settingsStore = new SettingsStore(userData)
+workspace.settingsStore = new SettingsStore(userData, undefined, newInstall)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
 /** A thread whose outcome goes to the chat that started or follows it; that chat's reply is what tells the person. */
