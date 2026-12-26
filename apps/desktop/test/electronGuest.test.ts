@@ -6,6 +6,7 @@ const mock = vi.hoisted(() => ({
   execute: vi.fn(),
   permission: vi.fn(),
   check: vi.fn(),
+  command: vi.fn(),
   userAgent: vi.fn(),
   sessionListeners: new Map<string, (...args: any[]) => void>(),
   preferences: {} as Record<string, unknown>,
@@ -30,6 +31,7 @@ vi.mock('electron', () => ({
       setWindowOpenHandler() {},
       on: (event: string, listener: (...args: any[]) => void) => mock.listeners.set(event, listener),
       executeJavaScriptInIsolatedWorld: mock.execute,
+      debugger: { on() {}, isAttached: () => true, sendCommand: mock.command },
     }
   },
 }))
@@ -81,18 +83,61 @@ it('keeps the page sandboxed without a preload and denies permissions and downlo
 it('takes this computer’s mouse and keyboard only while this computer controls the page, and revokes them at once', () => {
   const page = create()
   const event = { preventDefault: vi.fn() }
-  for (const name of ['before-input-event', 'before-mouse-event']) mock.listeners.get(name)!(event)
+  for (const name of ['before-input-event', 'before-mouse-event']) mock.listeners.get(name)!(event, {})
   expect(event.preventDefault).toHaveBeenCalledTimes(2)
   page.setHumanInput(true, true)
-  mock.listeners.get('before-mouse-event')!(event)
+  mock.listeners.get('before-mouse-event')!(event, {})
   expect(event.preventDefault).toHaveBeenCalledTimes(2)
   // Another of the person's devices controls it: the page takes that device's input, not this computer's.
   page.setHumanInput(true, false)
-  mock.listeners.get('before-mouse-event')!(event)
+  mock.listeners.get('before-mouse-event')!(event, {})
   expect(event.preventDefault).toHaveBeenCalledTimes(3)
   page.setHumanInput(false)
-  mock.listeners.get('before-input-event')!(event)
+  mock.listeners.get('before-input-event')!(event, {})
   expect(event.preventDefault).toHaveBeenCalledTimes(4)
+})
+
+it('lets a phone’s tap and keys reach the page while this computer’s own stay out', async () => {
+  const onBlockedInput = vi.fn()
+  const page = new ElectronGuestFactory(() => null).create('persist:ramu-browser:default', {
+    onNavigate: () => true,
+    onOpenWindow() {},
+    onCrash() {},
+    onBlockedInput,
+  })
+  page.setHumanInput(true, false)
+  const reached: string[] = []
+  const report = (name: string, type: string) => {
+    let stopped = false
+    mock.listeners.get(name)!({ preventDefault: () => (stopped = true) }, { type, key: 'a' })
+    if (!stopped) reached.push(type)
+  }
+  const names: Record<string, string> = { mouseMoved: 'mouseMove', mousePressed: 'mouseDown', mouseReleased: 'mouseUp' }
+  // Electron reports what the debugger sends just as it reports this computer's mouse and keyboard.
+  mock.command.mockImplementation(async (method: string, params: { type: string }) => {
+    if (method === 'Page.getLayoutMetrics') return { cssLayoutViewport: { clientWidth: 400, clientHeight: 800 } }
+    if (method === 'Input.dispatchMouseEvent') {
+      report('before-mouse-event', names[params.type]!)
+      // A press by the person at this computer, while the phone's own is still being handled.
+      report('before-mouse-event', 'mouseDown')
+    }
+    if (method === 'Input.dispatchKeyEvent') report('before-input-event', params.type)
+    return {}
+  })
+  await page.input!({ kind: 'click', x: 0.5, y: 0.5, button: 'left', clickCount: 1 })
+  expect(reached).toEqual(['mouseMove', 'mouseDown', 'mouseUp'])
+  expect(onBlockedInput).toHaveBeenCalledTimes(3)
+  await page.input!({ kind: 'key', key: 'Enter' })
+  expect(reached.slice(3)).toEqual(['keyDown', 'keyUp'])
+  // Nothing stays open once the phone's input has ended.
+  report('before-mouse-event', 'mouseDown')
+  report('before-input-event', 'keyDown')
+  expect(reached).toHaveLength(5)
+  // The agent's click takes the same way while it holds the page.
+  page.setHumanInput(false)
+  mock.execute.mockResolvedValue({ ok: true, points: [{ x: 10, y: 20 }] })
+  await page.act({ kind: 'click', ref: 1, snapshot: 1, button: 'left', clickCount: 1 })
+  expect(reached.slice(5)).toEqual(['mouseMove', 'mouseDown', 'mouseUp'])
 })
 
 it('reports a press in the page, so a tab nobody drives becomes the person’s, but not a mouse move', () => {
@@ -108,7 +153,7 @@ it('reports a press in the page, so a tab nobody drives becomes the person’s, 
   mock.listeners.get('before-mouse-event')!(event, { type: 'mouseMove' })
   expect(onHumanInput).not.toHaveBeenCalled()
   mock.listeners.get('before-mouse-event')!(event, { type: 'mouseDown' })
-  mock.listeners.get('before-input-event')!(event, { type: 'keyDown' })
+  mock.listeners.get('before-input-event')!(event, { type: 'keyDown', key: 'a' })
   expect(onHumanInput).toHaveBeenCalledTimes(2)
   // Kept out of the page, a press reports nothing.
   page.setHumanInput(false)

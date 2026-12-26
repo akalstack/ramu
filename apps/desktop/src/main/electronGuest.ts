@@ -139,7 +139,7 @@ export class ElectronGuestFactory implements GuestFactory {
     })
     // The page is its own native view, so while it has focus the app's shortcuts never reach the renderer. Hand the
     // layout shortcuts back to the app window; everything else, including copy and paste, stays with the page.
-    contents.on('before-input-event', (event, input) => {
+    const passShortcut = (event: { preventDefault(): void }, input: Electron.Input) => {
       if (input.type !== 'keyDown' || !appShortcut(input)) return
       const host = window()
       if (!host || host.isDestroyed()) return
@@ -148,7 +148,7 @@ export class ElectronGuestFactory implements GuestFactory {
       const modifiers = (['control', 'meta', 'alt', 'shift'] as const).filter((name) => input[name])
       host.webContents.sendInputEvent({ type: 'keyDown', keyCode: input.key, modifiers })
       host.webContents.sendInputEvent({ type: 'keyUp', keyCode: input.key, modifiers })
-    })
+    }
     const inputGuard = (event: { preventDefault(): void }, input?: { type?: string }) => {
       if (!localInput) {
         event.preventDefault()
@@ -158,8 +158,15 @@ export class ElectronGuestFactory implements GuestFactory {
       // A press takes a tab nobody drives, and keeps one the person holds from going back to an agent mid-use.
       if (input?.type === 'keyDown' || input?.type === 'mouseDown') handlers.onHumanInput?.()
     }
-    contents.on('before-input-event', inputGuard)
-    contents.on('before-mouse-event', inputGuard)
+    // What the agent or a paired device sends arrives here too, and was already checked against who has control.
+    contents.on('before-input-event', (event, input) => {
+      if (driver?.sentHere(input.type)) return
+      passShortcut(event, input)
+      inputGuard(event, input)
+    })
+    contents.on('before-mouse-event', (event, input) => {
+      if (!driver?.sentHere(input.type)) inputGuard(event, input)
+    })
     contents.setWindowOpenHandler(({ url }) => {
       handlers.onOpenWindow(url)
       return { action: 'deny' }

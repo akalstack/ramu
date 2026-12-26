@@ -44,6 +44,17 @@ const originOf = (value: unknown) => {
   }
 }
 
+/** What Electron calls each event sent through the debugger. */
+const SENT_AS: Record<string, string | undefined> = {
+  mouseMoved: 'mouseMove',
+  mousePressed: 'mouseDown',
+  mouseReleased: 'mouseUp',
+  mouseWheel: 'mouseWheel',
+  keyDown: 'keyDown',
+  rawKeyDown: 'keyDown',
+  keyUp: 'keyUp',
+}
+
 /** Private fixed CDP operations only: no public debug port, arbitrary evaluation, cookies, request bodies or headers. */
 export class BrowserDebugger {
   private frames?: BrowserFrames
@@ -169,6 +180,31 @@ export class BrowserDebugger {
   dialog(): BrowserDialog | null {
     return this.pendingDialog ? { ...this.pendingDialog } : null
   }
+  /** Pointer and key events sent and not yet seen by `sentHere`, by the name Electron gives them. */
+  private readonly sent: string[] = []
+  private async dispatch(
+    method: 'Input.dispatchKeyEvent' | 'Input.dispatchMouseEvent',
+    params: Record<string, unknown>,
+  ): Promise<void> {
+    const name = SENT_AS[String(params.type)]
+    if (name) this.sent.push(name)
+    try {
+      await this.contents.debugger.sendCommand(method, params)
+    } finally {
+      const left = name ? this.sent.indexOf(name) : -1
+      if (left >= 0) this.sent.splice(left, 1)
+    }
+  }
+  /**
+   * Whether this event is one sent here for the agent or a paired device. Electron reports those like the mouse and
+   * keyboard of this computer, so the guard that keeps this computer out would swallow them. Each lets one event
+   * through, so a press that waits on a dialog opens nothing for this computer.
+   */
+  sentHere(type: string | undefined): boolean {
+    const at = type ? this.sent.indexOf(type) : -1
+    if (at >= 0) this.sent.splice(at, 1)
+    return at >= 0
+  }
   /** Presses one key through Chromium input: a named key, one printable character or F1–F12, with modifiers held. */
   async key(name: BrowserKey, shift: boolean, modifiers: readonly BrowserModifier[] = []): Promise<void> {
     const named = Object.hasOwn(keys, name) ? keys[name] : undefined
@@ -203,14 +239,14 @@ export class BrowserDebugger {
     const event = { key: key.key, code: key.code, windowsVirtualKeyCode: key.virtual, modifiers: mask }
     const text = key.text && !chord ? (held.has('Shift') ? key.text.toUpperCase() : key.text) : undefined
     try {
-      await this.contents.debugger.sendCommand('Input.dispatchKeyEvent', {
+      await this.dispatch('Input.dispatchKeyEvent', {
         ...event,
         type: text ? 'keyDown' : 'rawKeyDown',
         ...(text ? { text } : {}),
         ...(commands ? { commands } : {}),
       })
     } finally {
-      await this.contents.debugger.sendCommand('Input.dispatchKeyEvent', { ...event, type: 'keyUp' }).catch(() => {})
+      await this.dispatch('Input.dispatchKeyEvent', { ...event, type: 'keyUp' }).catch(() => {})
     }
   }
   /** Real pointer input at viewport coordinates: moves first so hover menus open, then presses and releases. */
@@ -220,7 +256,7 @@ export class BrowserDebugger {
   ): Promise<void> {
     await this.ensure()
     const send = (params: Record<string, unknown>) =>
-      this.contents.debugger.sendCommand('Input.dispatchMouseEvent', { pointerType: 'mouse', ...params })
+      this.dispatch('Input.dispatchMouseEvent', { pointerType: 'mouse', ...params })
     const [from, to] = [points[0]!, points[1] ?? points[0]!]
     const button = action.button ?? 'left'
     const buttons = button === 'left' ? 1 : button === 'right' ? 2 : 4
@@ -248,7 +284,7 @@ export class BrowserDebugger {
   /** Scrolls the page at viewport CSS coordinates with real Chromium wheel input. */
   async wheel(x: number, y: number, deltaX: number, deltaY: number): Promise<void> {
     await this.ensure()
-    await this.contents.debugger.sendCommand('Input.dispatchMouseEvent', {
+    await this.dispatch('Input.dispatchMouseEvent', {
       type: 'mouseWheel',
       x,
       y,
@@ -282,7 +318,7 @@ export class BrowserDebugger {
     }
     const { clientWidth: width, clientHeight: height } = metrics.cssLayoutViewport
     if (input.kind === 'scroll') {
-      await this.contents.debugger.sendCommand('Input.dispatchMouseEvent', {
+      await this.dispatch('Input.dispatchMouseEvent', {
         type: 'mouseWheel',
         x: (input.at?.x ?? 0.5) * width,
         y: (input.at?.y ?? 0.5) * height,
