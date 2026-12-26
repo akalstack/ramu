@@ -21,3 +21,6 @@ test('the gutter adds to whichever padding the screen already set', () => {
   assert.deepEqual(withGutter(undefined, 20), { paddingLeft: 20, paddingRight: 20 })
   assert.deepEqual(withGutter({ paddingStart: 12 }, 20), { paddingLeft: 32, paddingRight: 20, paddingStart: 32 })
 })
+test('a page across the whole screen clears the notch on whichever side it is', () => {
+  assert.deepEqual(withGutter({ paddingHorizontal: 16 }, 59, 0), { paddingLeft: 75, paddingRight: 16 })
+})

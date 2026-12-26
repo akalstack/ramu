@@ -95,6 +95,7 @@ import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { useListPlace } from '../lib/listDetail'
 import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
 import { useRoom } from './useRoom'
@@ -488,6 +489,8 @@ export const TaskPane = memo(function TaskPane({
   useLayoutEffect(() => {
     if (inWindow) setChatCovered(chatAway)
   }, [inWindow, chatAway])
+  const conversation = ws.task(taskId)
+  const backLabel = conversation && isConversation(conversation) ? t('Show project') : t('Show thread')
   const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
   // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
   const headerSlot = useRef<HTMLDivElement>(null)
@@ -894,13 +897,13 @@ export const TaskPane = memo(function TaskPane({
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
                       className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
-                      aria-label={chatAway ? t('Show thread') : t('Maximize workspace')}
+                      aria-label={chatAway ? backLabel : t('Maximize workspace')}
                       aria-pressed={chatAway}
-                      title={`${chatAway ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
+                      title={`${chatAway ? backLabel : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
                       onClick={toggleChat}
                     >
                       {chatAway ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
-                      {chatAway && <span>{t('Show thread')}</span>}
+                      {chatAway && <span>{backLabel}</span>}
                       {chatAway && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
                         <span
                           role="status"

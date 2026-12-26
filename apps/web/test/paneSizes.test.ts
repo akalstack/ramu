@@ -112,6 +112,12 @@ it('adds up in every window, whatever was dragged', () => {
       }
 })
 
+it('narrows a dragged sidebar for a page or a chat without a panel, and never folds it for one', () => {
+  expect(sidebarWidth(1400, null, 540)).toMatchObject({ width: 540, fits: true })
+  expect(sidebarWidth(900, null, 540)).toMatchObject({ width: 336, fits: true })
+  expect(sidebarWidth(750, null, 540)).toMatchObject({ width: 240, fits: true })
+})
+
 it('narrows a dragged sidebar before it folds it, and leaves it alone with no panel open', () => {
   expect(sidebarWidth(1400, null, 480)).toMatchObject({ width: 480, fits: true })
   expect(sidebarWidth(1400, 'wide', 480)).toMatchObject({ width: 416, fits: true })

@@ -608,7 +608,7 @@ export function LocalBrowserView({
         </div>
       )}
       <form
-        className="flex flex-none items-center gap-1 border-b border-(--line) px-2 py-1.5"
+        className="@container/bar flex flex-none items-center gap-1 border-b border-(--line) px-2 py-1.5"
         onSubmit={(event) => {
           event.preventDefault()
           if (tab && !usable(tab)) return
@@ -677,16 +677,30 @@ export function LocalBrowserView({
         )}
         {/* A free tab needs no step: using it makes it yours. Taking over is for a page the agent or another device holds. */}
         {tab && !tab.free && (!mine(tab) || tab.paused) && (
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void take()}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            title={t('Take over')}
+            onClick={() => void take()}
+          >
             <Hand size={14} />
-            {t('Take over')}
+            <span className="@max-[520px]/bar:sr-only">{t('Take over')}</span>
           </Button>
         )}
         {mine(tab) && tab?.inputReady && (
           // Shown while this person holds the page: the filled hand says so, beside the step that hands it back.
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void release()}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            title={t('Let the agent continue')}
+            onClick={() => void release()}
+          >
             <Hand size={14} className="text-primary" fill="currentColor" aria-hidden />
-            {t('Let the agent continue')}
+            <span className="@max-[520px]/bar:sr-only">{t('Let the agent continue')}</span>
           </Button>
         )}
         {tab && (

@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
+import { cn } from 'cn'
 import { RefreshCw } from '@/icons'
 import { Button } from '../components/desktop-button'
 import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
 import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
+
+/** Words beside an icon in an artifact's bar, which a narrow one leaves to screen readers. */
+export const BAR_LABEL_CLASS = '@max-[560px]/detail:sr-only'
 
 /** When a page or card last read its data, kept current while it is on screen. */
 export function updatedText(at: number): string {
@@ -26,7 +30,7 @@ export function RefreshStatus({ at, running, onRefresh }: { at: number; running:
   useMinuteTick()
   return (
     <span className="flex flex-none items-center gap-0.5">
-      <span className="text-caption text-muted-foreground tabular-nums" aria-live="polite">
+      <span className={cn('text-caption text-muted-foreground tabular-nums', BAR_LABEL_CLASS)} aria-live="polite">
         {running ? t('Updating…') : updatedText(at)}
       </span>
       <Button

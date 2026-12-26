@@ -854,7 +854,7 @@ function ServiceAccountsRow<S extends ServiceSummary>({
     <>
       <SettingsRow>
         <SettingsLabel title={title} icon={<BrandIcon brand={brand} />} help={headline(summary, failed)} />
-        <span className="flex items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           {summary && connected(summary) && (
             <Button
               variant="secondary"

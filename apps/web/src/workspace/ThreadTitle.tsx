@@ -2,7 +2,7 @@ import type { MouseEvent, ReactNode } from 'react'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { ArrowLeft, ChevronDown, Maximize2, PanelRight } from '@/icons'
+import { ArrowLeft, ArrowUpRight, ChevronDown, PanelRight } from '@/icons'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { t, useLanguage } from '../i18n'
 import { Menu, useContextMenu, type MenuEntry } from '../Menu'
@@ -119,11 +119,11 @@ export function BesideHeader({ taskId, actions }: { taskId: string; actions: Bes
             variant="ghost"
             size="icon-sm"
             className={icon}
-            aria-label={t('Open full size')}
-            title={t('Open full size')}
+            aria-label={t('Open in the main view')}
+            title={t('Open in the main view')}
             onClick={actions.full}
           >
-            <Maximize2 size={16} />
+            <ArrowUpRight size={16} />
           </Button>
         </div>
       )}

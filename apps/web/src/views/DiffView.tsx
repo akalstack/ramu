@@ -194,7 +194,10 @@ export function DiffView({
         )}
       >
         {!embedded && <span className="strong font-semibold">{binding.repoName}</span>}
-        <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
+        <span
+          className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-32"
+          title={view.path}
+        >
           {view.path}
         </span>
         {/* In the Changes tab the list's Staged and Unstaged groups say which this is, and the path needs the room. */}

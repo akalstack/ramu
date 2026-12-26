@@ -4,6 +4,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -216,6 +217,7 @@ export function ViewerMenu({
   header?: { title: string; detail?: string }
 }) {
   const { c } = useTheme()
+  const { height } = useWindowDimensions()
   const dismissed = usePresentation('screen', !!at, onClose)
   return (
     <Modal
@@ -233,7 +235,12 @@ export function ViewerMenu({
             radius={radius.xl}
             style={{ position: 'absolute', top: at.top, right: at.right, minWidth: 236, maxWidth: 300 }}
           >
-            <View accessibilityRole="menu" style={{ paddingVertical: space.s }}>
+            <ScrollView
+              accessibilityRole="menu"
+              bounces={false}
+              style={{ maxHeight: Math.max(TOUCH_TARGET * 2, height - at.top - space.l) }}
+              contentContainerStyle={{ paddingVertical: space.s }}
+            >
               {header ? (
                 <View
                   style={{
@@ -287,7 +294,7 @@ export function ViewerMenu({
                   </Pressable>
                 )
               })}
-            </View>
+            </ScrollView>
           </Glass>
         ) : null}
       </Pressable>

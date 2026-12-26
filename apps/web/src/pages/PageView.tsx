@@ -43,7 +43,7 @@ import { ArtifactKindMark, hostExportEntries, kindExportEntries } from './Artifa
 import { DocOutline, docOutline } from './DocOutline'
 import { DocRichEditor } from '../deferredViews'
 import { richTextFits } from './richTextFits'
-import { RefreshStatus } from './RefreshStatus'
+import { BAR_LABEL_CLASS, RefreshStatus } from './RefreshStatus'
 import { observeContentVisibility } from '../interactive/contentVisibility'
 import { onHostChanges } from '../workspace/hostChanges'
 
@@ -61,7 +61,6 @@ const message = (error: unknown) =>
 /** One page, full window: its frame, toolbar, runs, questions about its records and everything the person can do with it. */
 
 /** A narrow pane keeps the bar's icons and drops their words, so the title and the menu stay in view. */
-const BAR_LABEL_CLASS = '@max-[560px]/detail:sr-only'
 
 export function PageView({
   artifactId,
@@ -365,7 +364,7 @@ export function PageView({
                 void invoke('artifacts.runFlow', artifactId, name).catch((e) => notifyError(message(e), page.title))
               }
             >
-              <Play size={14} /> {run.label}
+              <Play size={14} /> <span className={BAR_LABEL_CLASS}>{run.label}</span>
             </Button>
           ))}
           <Button
@@ -445,7 +444,7 @@ export function PageView({
           className="flex min-h-[34px] flex-none items-center gap-2 border-b border-(--line) bg-(--sunken) py-1 pr-2.5 pl-5 text-caption text-muted-foreground"
         >
           <Globe size={13} className="flex-none" aria-hidden />
-          <span className="flex-none">
+          <span className="min-w-0">
             {t('The live site shows v{live}; this artifact is at v{version}.', {
               live: page.published.version,
               version: page.version,

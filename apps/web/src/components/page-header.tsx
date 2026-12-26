@@ -43,7 +43,12 @@ export function PageHeader({
           </h1>
           {after}
         </div>
-        {tabs && <div className="flex h-full flex-none items-center">{tabs}</div>}
+        {tabs && (
+          // Tabs scroll in a page too narrow for them, so the actions stay in reach.
+          <div className="flex h-full min-w-12 shrink-[1000] items-center overflow-x-auto [scrollbar-width:none]">
+            {tabs}
+          </div>
+        )}
         <div className="ml-auto flex min-w-0 items-center justify-end gap-1.5">{actions}</div>
       </div>
     </div>

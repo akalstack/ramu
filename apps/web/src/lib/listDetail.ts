@@ -33,6 +33,10 @@ export function escapePlace(place: ListPlace, listFirst: boolean): ListPlace | n
   return place.picked ? shownPlace(place, true) : null
 }
 
+/** What a page of items shows: with room for one, the item the person chose, else the list. */
+export const sharedPlace = (open: boolean, fits: boolean, chosen: boolean): 'both' | 'list' | 'detail' =>
+  !open ? 'list' : fits ? 'both' : chosen ? 'detail' : 'list'
+
 /** Remembers which of the two shows while only one fits. `listFirst` is a view with nothing to show but its list. */
 export function useListPlace(detail: string | undefined, listFirst: boolean) {
   const [place, setPlace] = useState(() => placeFor(detail, listFirst))

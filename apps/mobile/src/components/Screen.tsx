@@ -37,6 +37,7 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { withGutter } from '../runtime/readableColumn'
 import { MenuView, type MenuComponentRef } from '@react-native-menu/menu'
 import { Stack, useFocusEffect, useNavigation, useRoute, useRouter } from 'expo-router'
 import { ScrollViewMarker } from 'react-native-screens/experimental'
@@ -98,11 +99,20 @@ type Readable = { fullWidth?: boolean }
 function useReadableProps(
   props: { contentContainerStyle?: StyleProp<ViewStyle>; onLayout?: (event: LayoutChangeEvent) => void },
   enabled: boolean,
+  /** Across the whole screen: only a notch at the side of a phone turned over keeps its room. */
+  whole: boolean,
 ) {
   const column = useReadableColumn(enabled)
+  const insets = useSafeAreaInsets()
   const { onLayout } = props
   return {
-    contentContainerStyle: column.contentContainerStyle(props.contentContainerStyle),
+    contentContainerStyle:
+      whole && (insets.left || insets.right)
+        ? [
+            props.contentContainerStyle,
+            withGutter(StyleSheet.flatten(props.contentContainerStyle), insets.left, insets.right),
+          ]
+        : column.contentContainerStyle(props.contentContainerStyle),
     onLayout: (event: LayoutChangeEvent) => {
       column.onLayout(event)
       onLayout?.(event)
@@ -137,7 +147,7 @@ export function PageScrollView({
   fullWidth,
   ...props
 }: ComponentProps<typeof ScrollView> & Readable & { ref?: Ref<import('react-native').ScrollViewInstance> }) {
-  const readable = useReadableProps(props, !horizontal && !fullWidth)
+  const readable = useReadableProps(props, !horizontal && !fullWidth, !horizontal && !!fullWidth)
   const keyboardInset = useKeyboardRest()
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
@@ -277,7 +287,7 @@ export function PageLegendList<T>({
   ...props
 }: LegendListProps<T> & Readable & { ref?: Ref<LegendListRef> }) {
   const { c } = useTheme()
-  const readable = useReadableProps(props, !props.horizontal && !fullWidth)
+  const readable = useReadableProps(props, !props.horizontal && !fullWidth, !props.horizontal && !!fullWidth)
   return (
     <PrimaryScroll>
       <LegendList
@@ -342,7 +352,11 @@ export function PageKeyboardLegendList<T>({
     webEndInset?: number
   }) {
   const { c } = useTheme()
-  const readable = useReadableProps(props as LegendListProps<T>, !props.horizontal && !fullWidth)
+  const readable = useReadableProps(
+    props as LegendListProps<T>,
+    !props.horizontal && !fullWidth,
+    !props.horizontal && !!fullWidth,
+  )
   if (Platform.OS === 'web') {
     const {
       applyWorkaroundForContentInsetHitTestBug: _hitTest,

@@ -377,7 +377,7 @@ export function RoutinesPage({
               >
                 <Plus size={14} />
                 {t('New routine')}
-                <kbd>{formatKeys('mod+n')}</kbd>
+                <kbd className="max-[820px]:hidden">{formatKeys('mod+n')}</kbd>
               </Button>
             )}
           </>
@@ -385,7 +385,13 @@ export function RoutinesPage({
       />
       <ListDetail
         listClassName={alone ? 'hidden' : undefined}
+        label={t('Routines')}
         onClose={editing ? () => setEditing(null) : undefined}
+        onBack={() => {
+          setEditing(null)
+          setPicked(null)
+        }}
+        chosen={!!editing || (!!picked && shown?.id === picked.id && shown.host === picked.host)}
         list={
           <div
             ref={list}
@@ -1024,7 +1030,7 @@ function RunLine({ run: r, zone, onOpen }: { run: RoutineRun; zone: string; onOp
         <span className="truncate">{t(RUN_LABELS[r.status])}</span>
       </span>
       <span
-        className="w-[150px] flex-none truncate text-muted-foreground tabular-nums"
+        className="min-w-0 shrink basis-[150px] truncate text-muted-foreground tabular-nums"
         title={formatRoutineTime(r.dueAt, zone)}
       >
         {shortRunTime(r.dueAt, zone, t, formatLocale())}
@@ -1485,7 +1491,7 @@ export function RoutineEditor({
           event.preventDefault()
           submit()
         }}
-        className="routine-form [&_label]:flex [&_label]:flex-col [&_label]:gap-[7px] [&_label]:text-caption [&_input]:w-full [&_input]:p-[9px_10px] [&_input]:rounded-(--radius-s) [&_input]:[border:1px_solid_transparent] [&_input]:[background:var(--field)] [&_input]:text-inherit [&_input]:[font:inherit] [&_select]:w-full [&_select]:p-[9px_10px] [&_select]:rounded-(--radius-s) [&_select]:[border:1px_solid_transparent] [&_select]:[background:var(--field)] [&_select]:text-inherit [&_select]:[font:inherit] [&_textarea]:w-full [&_textarea]:p-[9px_10px] [&_textarea]:rounded-(--radius-s) [&_textarea]:[border:1px_solid_transparent] [&_textarea]:[background:var(--field)] [&_textarea]:text-inherit [&_textarea]:[font:inherit] [&_textarea]:resize-y [&_textarea]:leading-[1.5] [&_[data-slot='select-trigger']]:p-[9px_10px] [&_[data-slot='select-trigger']]:[background:var(--field)] [&_[data-slot='select-trigger']]:h-auto [border:0] p-0 mt-4 grid gap-4 min-w-0 grid-cols-1 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_:is(.routine-wide,_.routine-form-row,_.routine-weekdays,_.routine-preview,_p,_.error,_.routine-form-actions)]:col-span-full"
+        className="routine-form [&_label]:flex [&_label]:flex-col [&_label]:gap-[7px] [&_label]:text-caption [&_input]:w-full [&_input]:p-[9px_10px] [&_input]:rounded-(--radius-s) [&_input]:[border:1px_solid_transparent] [&_input]:[background:var(--field)] [&_input]:text-inherit [&_input]:[font:inherit] [&_select]:w-full [&_select]:p-[9px_10px] [&_select]:rounded-(--radius-s) [&_select]:[border:1px_solid_transparent] [&_select]:[background:var(--field)] [&_select]:text-inherit [&_select]:[font:inherit] [&_textarea]:w-full [&_textarea]:p-[9px_10px] [&_textarea]:rounded-(--radius-s) [&_textarea]:[border:1px_solid_transparent] [&_textarea]:[background:var(--field)] [&_textarea]:text-inherit [&_textarea]:[font:inherit] [&_textarea]:resize-y [&_textarea]:leading-[1.5] [&_[data-slot='select-trigger']]:p-[9px_10px] [&_[data-slot='select-trigger']]:[background:var(--field)] [&_[data-slot='select-trigger']]:h-auto [border:0] p-0 mt-4 grid gap-4 min-w-0 grid-cols-1 @[480px]/detail:grid-cols-2 [&_>_*]:min-w-0 [&_>_:is(.routine-wide,_.routine-form-row,_.routine-weekdays,_.routine-preview,_p,_.error,_.routine-form-actions)]:col-span-full"
       >
         {moved && routine && (
           <div className="routine-wide col-span-full flex flex-wrap items-center gap-2 text-caption" role="status">
@@ -1603,7 +1609,7 @@ export function RoutineEditor({
                   onPick={(task) => setInput((i) => withDestination(i, task))}
                 />
               ) : (
-                <div className="routine-form-row grid [grid-template-columns:1fr_1fr] gap-4">
+                <div className="routine-form-row grid min-w-0 gap-4 @[480px]/detail:grid-cols-2">
                   <label>
                     {t('Repository')}
                     <Dropdown
@@ -1696,7 +1702,7 @@ export function RoutineEditor({
           </>
         )}
         <div
-          className={cn('routine-wide col-span-full grid min-w-0 gap-3 min-[640px]:grid-cols-2', filled('rule'))}
+          className={cn('routine-wide col-span-full grid min-w-0 gap-3 @[480px]/detail:grid-cols-2', filled('rule'))}
           role="group"
           aria-label={t('When')}
         >
@@ -1764,7 +1770,7 @@ export function RoutineEditor({
           )}
           {rule.kind === 'weekly' && (
             <div
-              className="routine-weekdays [&_label]:flex-row [&_label]:items-center [&_input]:w-auto flex gap-3"
+              className="routine-weekdays [&_label]:flex-row [&_label]:items-center [&_input]:w-auto col-span-full flex flex-wrap gap-x-3 gap-y-2"
               aria-label={t('Days of the week')}
             >
               {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => (
@@ -1856,7 +1862,7 @@ export function RoutineEditor({
             <ChevronDown size={14} className="transition-transform group-data-[panel-open]/options:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent keepMounted className="pt-2">
-            <div className="grid min-w-0 gap-4 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_.routine-wide]:col-span-full">
+            <div className="grid min-w-0 gap-4 @[480px]/detail:grid-cols-2 [&_>_*]:min-w-0 [&_>_.routine-wide]:col-span-full">
               <label className={cn('routine-wide col-span-full', filled('name'))}>
                 {t('Name')}
                 <Input

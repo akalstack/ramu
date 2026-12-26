@@ -1,5 +1,5 @@
 import { DETAIL_COLUMN_CLASS, DetailHeader, ServiceLink } from '@/components/page-header'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { carryComments } from '@ramu/shared/review/carryComments'
 import { CountBadge } from '@/components/count-badge'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
@@ -155,6 +155,15 @@ export function PullRequestView({
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
   const [threadSearch, setThreadSearch] = useState('')
   const threadsSectionRef = useRef<HTMLElement>(null)
+  // The tab bar takes a second line in a narrow pane, and what the Files tab pins under it stands as far down.
+  const tabBar = useCallback((bar: HTMLDivElement | null) => {
+    if (!bar || typeof ResizeObserver === 'undefined') return
+    const measure = () => bar.parentElement?.style.setProperty('--review-tabs', `${Math.floor(bar.offsetHeight)}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [])
   const fileCount = usePullRequestFiles(taskId, view.repoId, view.url)
   // A repository no project holds is read and acted on through the service; work in a thread needs it cloned first.
   const outside = outsideRepository(view.repoId)
@@ -750,9 +759,16 @@ export function PullRequestView({
         )}
 
         {/* As on the services: the conversation and the changed files, one tab each. */}
-        <Tabs value={tab} onValueChange={(value) => setTab(value as 'overview' | 'files' | 'guide')} className="gap-4">
+        <Tabs
+          value={tab}
+          onValueChange={(value) => setTab(value as 'overview' | 'files' | 'guide')}
+          className="gap-4 [--review-tabs:36px]"
+        >
           {/* Pinned while scrolling, so either tab is one click away from anywhere in a long pull request. */}
-          <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
+          <div
+            ref={tabBar}
+            className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-(--line) bg-surface pb-2.5"
+          >
             <PageTabsList
               tabs={[
                 {

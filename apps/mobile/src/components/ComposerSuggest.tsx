@@ -1,7 +1,7 @@
 import { Spinner } from './Spinner'
 import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, View } from 'react-native'
+import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Command, FileText, GitPullRequest, MessagesSquare, Sparkles } from '../icons'
 import type { AgentProvider, ProviderCatalog, PullRequestSummary, SkillInfo } from '@ramu/shared/types'
@@ -516,8 +516,16 @@ export function SuggestionList({
 }) {
   const say = useSay()
   const { c } = useTheme()
+  const { height } = useWindowDimensions()
   return (
-    <View style={{ maxHeight: 232, borderBottomWidth: 0.5, borderBottomColor: c.line2 }}>
+    // On its side a phone keeps about 300 points for the keyboard and the composer.
+    <View
+      style={{
+        maxHeight: Math.max(72, Math.min(232, height - 300)),
+        borderBottomWidth: 0.5,
+        borderBottomColor: c.line2,
+      }}
+    >
       <ScrollView keyboardShouldPersistTaps="always" keyboardDismissMode="none" nestedScrollEnabled>
         {choices.map((choice) => (
           <Pressable

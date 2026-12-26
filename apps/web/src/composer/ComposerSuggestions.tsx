@@ -501,7 +501,7 @@ export function ComposerSuggestions({
   return (
     <div
       ref={listRef}
-      className="composer-suggestions [animation:arrive_120ms_var(--ease)] [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] absolute z-100 bottom-[calc(100%_+_8px)] left-0 right-0 max-h-[330px] overflow-x-hidden overflow-y-auto bg-raised [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] p-[5px]"
+      className="composer-suggestions [animation:arrive_120ms_var(--ease)] [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] absolute z-100 bottom-[calc(100%_+_8px)] left-0 right-0 max-h-[min(330px,40vh)] overflow-x-hidden overflow-y-auto bg-raised [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] p-[5px]"
       role="listbox"
       id={suggestions.listId}
       aria-label={t('Commands, skills, and files')}

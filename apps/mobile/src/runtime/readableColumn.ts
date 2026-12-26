@@ -26,17 +26,18 @@ const points = (...values: unknown[]) => {
 }
 
 /**
- * A flattened content style's side padding, each side widened by `gutter`. Both sides are written explicitly, so they win
+ * A flattened content style's side padding, each side widened by `gutter` (and `end` on the right, where it differs). Both sides are written explicitly, so they win
  * over the `padding` and `paddingHorizontal` shorthands; a style that names `paddingStart` or `paddingEnd` gets those too,
  * since they would otherwise take precedence.
  */
 export function withGutter(
   style: Padding | null | undefined,
   gutter: number,
+  end: number = gutter,
 ): { paddingLeft: number; paddingRight: number; paddingStart?: number; paddingEnd?: number } {
   const s = style ?? {}
   const left = points(s.paddingStart, s.paddingLeft, s.paddingHorizontal, s.padding) + gutter
-  const right = points(s.paddingEnd, s.paddingRight, s.paddingHorizontal, s.padding) + gutter
+  const right = points(s.paddingEnd, s.paddingRight, s.paddingHorizontal, s.padding) + end
   return {
     paddingLeft: left,
     paddingRight: right,

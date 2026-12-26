@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { terminalKeyGroups, terminalKeySequence } from '../src/runtime/terminalKeys.ts'
+import { keyPanelRoom, terminalKeyGroups, terminalKeySequence } from '../src/runtime/terminalKeys.ts'
 
 test('expanded terminal keys encode editing, navigation and function keys', () => {
   assert.equal(terminalKeySequence('enter'), '\r')
@@ -23,4 +23,10 @@ test('named arrows and Home/End honor the terminal application-cursor mode', () 
   assert.equal(terminalKeySequence('home'), '\x1b[H')
   assert.equal(terminalKeySequence('home', true), '\x1bOH')
   assert.equal(terminalKeySequence('end', true), '\x1bOF')
+})
+test('the key panel stands as tall as the keyboard, and leaves the terminal room on a phone turned over', () => {
+  assert.equal(keyPanelRoom(291, 667), 291)
+  assert.equal(keyPanelRoom(336, 896), 336)
+  assert.equal(keyPanelRoom(0, 800), 304)
+  assert.ok(keyPanelRoom(291, 375) < 375 / 2)
 })

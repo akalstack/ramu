@@ -927,7 +927,6 @@ export default function NewChat() {
       ) : null}
       {projectMenu ? <ProjectActionsSheet project={projectMenu} open onClose={() => setProjectMenu(null)} /> : null}
       <KeyboardPadding style={{ flex: 1, display: picker === 'project' ? 'none' : 'flex' }}>
-        {/* Nothing here scrolls: the hero simply centers in the space above the composer. */}
         {routing ? (
           // Laid out as the thread draws its first message (the list's padding and header gap, the day label, the bubble
           // and the status line under it), so the thread that opens in this screen's place shows it where it already is.
@@ -957,7 +956,13 @@ export default function NewChat() {
             </View>
           </ScrollView>
         ) : (
-          <View style={{ flex: 1, justifyContent: 'center', padding: space.l }}>
+          // Scrolls only when the keyboard leaves too little room, so the greeting stays reachable.
+          <ScrollView
+            style={{ flex: 1 }}
+            contentInsetAdjustmentBehavior="automatic"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.l }}
+          >
             {/* The desktop's start screen: who you talk to (Ramu, or the project's mark) over the same question, centred. One size with the
                 keyboard up or down: only its place moves, with the space the keyboard leaves, so nothing flickers. */}
             <View style={{ alignItems: 'center', gap: space.s }}>
@@ -979,7 +984,7 @@ export default function NewChat() {
                 </Pressable>
               ) : null}
             </View>
-          </View>
+          </ScrollView>
         )}
         <ReadableColumn style={{ paddingBottom: Math.max(insets.bottom, space.s) }}>
           <Composer

@@ -69,7 +69,7 @@ export function WebhookFields({ rule, onRule }: { rule: WebhookTrigger; onRule: 
         {rule.filters.map((filter, index) => (
           <div
             key={index}
-            className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2"
+            className="grid grid-cols-2 @[480px]/detail:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_auto] items-center gap-2"
           >
             <Input
               aria-label={t('Field')}

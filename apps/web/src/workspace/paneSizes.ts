@@ -54,6 +54,10 @@ const DIFF_MIN = 600
 const FILE_MIN = 420
 /** What the Files tab keeps beside it while no file is open, for the line that says so. */
 const NO_FILE_MIN = 340
+/** What an open pull request, issue or routine keeps beside its list. */
+export const BESIDE_ITEMS = 320
+/** What a page or a chat with no panel keeps beside the sidebar. */
+const PAGE_MIN = 560
 /** What the tab beside the file column keeps. With no room for both, one of the two takes the panel (`useListPlace`). */
 export const besideColumn = (view: Pick<ViewDescriptor, 'kind'> | null) =>
   view?.kind === 'explorer' ? NO_FILE_MIN : view?.kind === 'file' ? FILE_MIN : DIFF_MIN
@@ -118,7 +122,7 @@ const SIDEBAR_STEP = 8
 
 /**
  * The sidebar in a window this wide, with `content` in a panel beside the chat (null while none is there). It narrows
- * until the chat and the panel both fit beside it; when even its least width leaves them too little it does not fit,
+ * until the page, or the chat and the panel, fit beside it; when even its least width leaves them too little it does not fit,
  * and folds. `had` is whether it fitted before.
  */
 export function sidebarWidth(
@@ -130,8 +134,9 @@ export function sidebarWidth(
   const { min, max: widest } = listRange('sidebar')
   const wanted =
     chosen ?? clamp(Math.round(listWidth('sidebar', window) / SIDEBAR_STEP) * SIDEBAR_STEP, min, LISTS.sidebar.max)
-  const left = content === null ? widest : window - DIVIDER - besideRoom(content)
-  if (!hasRoom(had, left, min)) return { width: wanted, max: widest, fits: false }
+  const left = window - DIVIDER - (content === null ? PAGE_MIN : besideRoom(content))
+  // On its own it only narrows: a small window folds it by its own rule.
+  if (content !== null && !hasRoom(had, left, min)) return { width: wanted, max: widest, fits: false }
   const max = clamp(Math.floor(left / SIDEBAR_STEP) * SIDEBAR_STEP, min, widest)
   return { width: Math.min(wanted, max), max, fits: true }
 }

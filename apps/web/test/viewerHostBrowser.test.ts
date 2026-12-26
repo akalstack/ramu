@@ -257,8 +257,7 @@ it('keeps wheel gestures responsive while earlier input is in flight and preserv
   RenderBrowser()
   await flush()
   let tree = nodes(RenderBrowser())
-  // The control button carries its hand icon beside the words.
-  tree.find((node) => [node.props.children].flat().includes('Take control'))!.props.onClick()
+  tree.find((node) => node.props.title === 'Take control' && node.props.onClick)!.props.onClick()
   await flush()
   RenderBrowser()
   await flush()
@@ -295,7 +294,7 @@ it('offers a permission request instead of Take control when this computer lacks
   RenderBrowser()
   await flush()
   const tree = nodes(RenderBrowser())
-  expect(tree.some((node) => [node.props.children].flat().includes('Take control'))).toBe(false)
+  expect(tree.some((node) => node.props.title === 'Take control' && node.props.onClick)).toBe(false)
   expect(tree.find((node) => node.type === 'permission')!.props.permission).toBe('browser')
 })
 
@@ -343,7 +342,7 @@ it('sends a press that moves as a drag, the other buttons as their clicks, and w
   RenderBrowser()
   await flush()
   let tree = nodes(RenderBrowser())
-  tree.find((node) => [node.props.children].flat().includes('Take control'))!.props.onClick()
+  tree.find((node) => node.props.title === 'Take control' && node.props.onClick)!.props.onClick()
   await flush()
   RenderBrowser()
   await flush()

@@ -212,7 +212,7 @@ export function ReviewFileCard({
         </span>
         {file.sharedWith?.length ? (
           <span
-            className="ml-1.5 whitespace-nowrap text-caption text-text-3"
+            className="ml-1.5 min-w-0 flex-[0_1_auto]! truncate text-caption text-text-3"
             title={t('Not undone with this turn, so the other thread keeps its edits.')}
           >
             {t('Also changed by “{0}”', {
@@ -221,7 +221,7 @@ export function ReviewFileCard({
           </span>
         ) : file.editedByYou ? (
           <span
-            className="ml-1.5 whitespace-nowrap text-caption text-text-3"
+            className="ml-1.5 min-w-0 flex-[0_1_auto]! truncate text-caption text-text-3"
             title={t('Not undone with this turn, so your edits stay.')}
           >
             {t('Also edited by you')}

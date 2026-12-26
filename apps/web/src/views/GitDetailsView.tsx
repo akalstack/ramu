@@ -140,7 +140,7 @@ export function GitDetailsView({
             <div
               ref={page}
               tabIndex={-1}
-              className="outline-none mx-auto flex max-w-[1100px] flex-col gap-3 px-4 pt-2 pb-8"
+              className="@container/detail outline-none mx-auto flex w-full max-w-[1100px] flex-col gap-3 px-4 pt-2 pb-8"
             >
               {commit && (
                 <header className="flex flex-col gap-1.5">
@@ -229,7 +229,7 @@ export function GitDetailsView({
                           title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
                           onCheckedChange={(checked) => tickViewed(file, checked === true)}
                         />
-                        {t('Viewed')}
+                        <span className="@max-[440px]/detail:sr-only">{t('Viewed')}</span>
                       </label>
                     </div>
                     {open &&

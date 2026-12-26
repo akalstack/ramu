@@ -691,81 +691,83 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
   return (
     <>
       {header}
-      <div
-        key={active.id}
-        className="grid min-h-0 flex-1 grid-cols-[minmax(0,540px)_minmax(0,1fr)] overflow-hidden max-[1100px]:auto-rows-max max-[1100px]:grid-cols-1 max-[1100px]:overflow-y-auto"
-      >
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain border-r border-line px-5 py-4 max-[1100px]:overflow-visible max-[1100px]:border-r-0">
-          {active.data.memory && (
+      <div className="@container flex min-h-0 flex-1 flex-col">
+        <div
+          key={active.id}
+          className="grid min-h-0 flex-1 grid-cols-[minmax(0,540px)_minmax(0,1fr)] overflow-hidden @max-[860px]:auto-rows-max @max-[860px]:grid-cols-1 @max-[860px]:overflow-y-auto"
+        >
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain border-r border-line px-5 py-4 @max-[860px]:overflow-visible @max-[860px]:border-r-0">
+            {active.data.memory && (
+              <ResourceMeter
+                title={t('Memory')}
+                used={active.data.memory.totalBytes - active.data.memory.availableBytes}
+                total={active.data.memory.totalBytes}
+                figure={t('{0} of {1}', {
+                  0: memorySize(active.data.memory.totalBytes - active.data.memory.availableBytes),
+                  1: memorySize(active.data.memory.totalBytes),
+                })}
+                warning={isLowMemory(active.data.memory) ? t('Low memory') : undefined}
+              />
+            )}
             <ResourceMeter
-              title={t('Memory')}
-              used={active.data.memory.totalBytes - active.data.memory.availableBytes}
-              total={active.data.memory.totalBytes}
-              figure={t('{0} of {1}', {
-                0: memorySize(active.data.memory.totalBytes - active.data.memory.availableBytes),
-                1: memorySize(active.data.memory.totalBytes),
-              })}
-              warning={isLowMemory(active.data.memory) ? t('Low memory') : undefined}
+              title={t('Processor')}
+              used={cpu.used}
+              total={cpu.capacity}
+              figure={cpuPercent(cpu.used, cores)}
             />
-          )}
-          <ResourceMeter
-            title={t('Processor')}
-            used={cpu.used}
-            total={cpu.capacity}
-            figure={cpuPercent(cpu.used, cores)}
-          />
-          {isSlowService(active.data.responsiveness) && (
-            <p className="m-0 text-control text-need" role="status">
-              {t('Ramu is slow to respond')}
-            </p>
-          )}
-          <WaitingWork hostId={active.id} waits={hostWaits(active.data)} tasks={tasks} />
-          <div className="flex flex-col">
-            <div className="mb-0.5 flex h-7 items-center gap-1.5">
-              <h3 className="m-0 flex-1 text-caption font-semibold text-(--text-3)">{t('Threads')}</h3>
-              <StopIdleAgents hostId={active.id} threads={active.data.threads} onStopped={active.refetch} />
-            </div>
-            {active.data.threads.length ? (
-              <ul className="m-0 flex list-none flex-col p-0">
-                {active.data.threads.map((thread) => (
-                  <ThreadRow
-                    key={thread.taskId}
-                    hostId={active.id}
-                    thread={thread}
-                    cores={cores}
-                    task={tasks.find((task) => task.id === thread.taskId)}
-                    servers={active.servers.filter((server) => server.taskId === thread.taskId)}
-                    onStopped={active.refetch}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="m-0 flex h-9 items-center px-2 text-caption text-(--text-3)">
-                {t('No thread is running anything')}
+            {isSlowService(active.data.responsiveness) && (
+              <p className="m-0 text-control text-need" role="status">
+                {t('Ramu is slow to respond')}
               </p>
             )}
-            <Leftovers hostId={active.id} tasks={tasks} />
-            <div className="mt-1 flex h-9 items-center gap-2 pr-1.5 pl-2">
-              <span className="flex w-4 flex-none justify-center">
-                <RamuGlyph size={13} className="text-foreground" />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-control text-(--text-2)">{t('Ramu')}</span>
-              <Figures bytes={totals.rawRamuBytes} cpu={totals.ramuCpu} cores={cores} />
-              {/* Holds the Stop column's width, so Ramu's figures line up with the threads' above. */}
-              <span className="w-[58px] flex-none" />
-            </div>
-            {(others.bytes >= MB || cpu.other >= cores) && (
-              <div className="flex h-9 items-center gap-2 pr-1.5 pl-2">
-                <span className="w-4 flex-none" />
-                <span className="min-w-0 flex-1 truncate text-control text-(--text-2)">{t('Other apps')}</span>
-                <Figures bytes={others.bytes} cpu={cpu.other} cores={cores} />
+            <WaitingWork hostId={active.id} waits={hostWaits(active.data)} tasks={tasks} />
+            <div className="flex flex-col">
+              <div className="mb-0.5 flex h-7 items-center gap-1.5">
+                <h3 className="m-0 flex-1 text-caption font-semibold text-(--text-3)">{t('Threads')}</h3>
+                <StopIdleAgents hostId={active.id} threads={active.data.threads} onStopped={active.refetch} />
+              </div>
+              {active.data.threads.length ? (
+                <ul className="m-0 flex list-none flex-col p-0">
+                  {active.data.threads.map((thread) => (
+                    <ThreadRow
+                      key={thread.taskId}
+                      hostId={active.id}
+                      thread={thread}
+                      cores={cores}
+                      task={tasks.find((task) => task.id === thread.taskId)}
+                      servers={active.servers.filter((server) => server.taskId === thread.taskId)}
+                      onStopped={active.refetch}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="m-0 flex h-9 items-center px-2 text-caption text-(--text-3)">
+                  {t('No thread is running anything')}
+                </p>
+              )}
+              <Leftovers hostId={active.id} tasks={tasks} />
+              <div className="mt-1 flex h-9 items-center gap-2 pr-1.5 pl-2">
+                <span className="flex w-4 flex-none justify-center">
+                  <RamuGlyph size={13} className="text-foreground" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-control text-(--text-2)">{t('Ramu')}</span>
+                <Figures bytes={totals.rawRamuBytes} cpu={totals.ramuCpu} cores={cores} />
+                {/* Holds the Stop column's width, so Ramu's figures line up with the threads' above. */}
                 <span className="w-[58px] flex-none" />
               </div>
-            )}
+              {(others.bytes >= MB || cpu.other >= cores) && (
+                <div className="flex h-9 items-center gap-2 pr-1.5 pl-2">
+                  <span className="w-4 flex-none" />
+                  <span className="min-w-0 flex-1 truncate text-control text-(--text-2)">{t('Other apps')}</span>
+                  <Figures bytes={others.bytes} cpu={cpu.other} cores={cores} />
+                  <span className="w-[58px] flex-none" />
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-        <div className="flex min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain px-6 py-4 max-[1100px]:overflow-visible">
-          <StorageSection hostId={active.id} focus={asked.hostId === active.id ? asked.count : 0} />
+          <div className="flex min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain px-6 py-4 @max-[860px]:overflow-visible">
+            <StorageSection hostId={active.id} focus={asked.hostId === active.id ? asked.count : 0} />
+          </div>
         </div>
       </div>
     </>

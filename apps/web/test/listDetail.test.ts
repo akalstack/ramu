@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { escapePlace, pickedPlace, placeFor, shownPlace } from '../src/lib/listDetail'
-import { besideColumn, hasRoom, listRange, listWidth } from '../src/workspace/paneSizes'
+import { escapePlace, pickedPlace, placeFor, sharedPlace, shownPlace } from '../src/lib/listDetail'
+import { BESIDE_ITEMS, besideColumn, hasRoom, listRange, listWidth } from '../src/workspace/paneSizes'
 
 describe('a list and its detail where only one fits', () => {
   it('starts at the detail, or at the list when there is nothing else to show', () => {
@@ -30,6 +30,22 @@ describe('a list and its detail where only one fits', () => {
     expect(escapePlace(placeFor('file:b', false, file), false)).toBeNull()
     // Files has nothing under its list to go to.
     expect(escapePlace(placeFor('explorer', true), true)).toBeNull()
+  })
+})
+
+describe('a page of items', () => {
+  it('shows both with room, and with room for one the item the person chose', () => {
+    expect(sharedPlace(false, true, true)).toBe('list')
+    expect(sharedPlace(true, true, false)).toBe('both')
+    expect(sharedPlace(true, false, true)).toBe('detail')
+    // Routines shows its first one beside the list by itself; alone, that would hide the list nobody left.
+    expect(sharedPlace(true, false, false)).toBe('list')
+  })
+
+  it('leaves the open item its room from the width both show at', () => {
+    const limit = listRange('items').min + BESIDE_ITEMS
+    for (let width = limit; width < 2000; width += 7)
+      expect(width - listWidth('items', width)).toBeGreaterThanOrEqual(BESIDE_ITEMS)
   })
 })
 

@@ -329,7 +329,11 @@ export function ModelPicker({
     })),
   ]
   return (
-    <div className="embedded-model-picker model-picker flex h-[400px]" role="menu" aria-label={t('Select model')}>
+    <div
+      className="embedded-model-picker model-picker flex h-[min(400px,var(--available-height,100vh))]"
+      role="menu"
+      aria-label={t('Select model')}
+    >
       <div className="mp-main flex-1 min-w-0 flex flex-col">
         <div className="mp-search [&_>_.search-input]:flex-1 [&_>_.search-input]:min-w-0 flex-none p-2 h-auto flex items-center gap-1.5">
           <SearchInput
