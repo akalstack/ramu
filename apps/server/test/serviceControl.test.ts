@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { stillRunning, type RunningService } from '../src/background/runningService'
-import { appBundle, dockEnvironment, openServiceArgs } from '../src/cli/server'
+import { appBundle, openServiceArgs } from '../src/cli/server'
+import { dockEnvironment } from '../src/openDesktop'
 import { controlService, startService, type ControlDeps } from '../src/cli/serviceControl'
 import { installedUserService, launchAgent, systemdUnit } from '../src/userService'
 

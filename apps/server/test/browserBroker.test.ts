@@ -18,16 +18,16 @@ it('requires registration and its acknowledgement, and never sends work to an un
   const broker = new DesktopBrowserBroker(() => {
     throw new Error('must not send')
   })
-  await expect(broker.request('thread', 'run', { kind: 'list' })).rejects.toThrow('Open Ramu')
+  await expect(broker.request('thread', 'run', { kind: 'list' })).rejects.toThrow('app closed')
   const { token } = broker.attach('one')
-  expect(broker.status().available).toBe(false)
-  await expect(broker.request('thread', 'run', { kind: 'list' })).rejects.toThrow('Open Ramu')
+  expect(broker.status('thread', 'run').available).toBe(false)
+  await expect(broker.request('thread', 'run', { kind: 'list' })).rejects.toThrow('app closed')
   expect(() => broker.ready('one', 'wrong')).toThrow('no longer active')
   expect(() => broker.attach('two')).toThrow('already owns')
   broker.ready('one', token)
-  expect(broker.status().available).toBe(true)
+  expect(broker.status('thread', 'run').available).toBe(true)
   broker.detach('two')
-  expect(broker.status().available).toBe(true)
+  expect(broker.status('thread', 'run').available).toBe(true)
   broker.detach('one')
 })
 
@@ -94,7 +94,7 @@ it('reports its owner so a new desktop can replace one that is gone', () => {
   expect(broker.owner()).toBeNull()
   const { token } = broker.attach('replacement')
   broker.ready('replacement', token)
-  expect(broker.status().available).toBe(true)
+  expect(broker.status('thread', 'run').available).toBe(true)
 })
 
 it('sends a paired device’s view to the desktop as a viewer, never as an agent run, and caps it apart from agents', async () => {

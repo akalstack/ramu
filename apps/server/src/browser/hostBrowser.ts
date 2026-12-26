@@ -26,6 +26,11 @@ export const MAX_VIEWER_FRAME_CHARS = 4 * 1024 * 1024
 export interface HostedBrowserBackend {
   prepare?(): Promise<void>
   selected(): boolean
+  /** Whether a desktop app's own browser is used instead while one is open. */
+  native(): boolean
+  /** Whether a thread has this tab open here; never starts the browser. */
+  hasTab(threadId: string, tabId: string): boolean
+  tabs(threadId: string): BrowserTabInfo[]
   status(): { available: boolean; location: 'execution-host-chromium'; reason?: string }
   request(threadId: string, runId: string, command: BrowserBridgeCommand): Promise<unknown>
   endRun(threadId: string, runId: string): void
@@ -73,6 +78,9 @@ export class HostBrowser implements HostedBrowserBackend {
   selected() {
     return this.engine === 'chromium' || !this.nativeAvailable()
   }
+  native() {
+    return this.engine === 'auto'
+  }
   /** Re-announces which browser is in use, after a desktop connects or leaves. */
   announce() {
     this.changed()
@@ -95,6 +103,22 @@ export class HostBrowser implements HostedBrowserBackend {
       location: 'execution-host-chromium' as const,
       ...(!this.runtime ? { reason: this.reason } : {}),
     }
+  }
+  /**
+   * Starts the browser for a device that gives up on an answer after a while. A first download goes on after this says
+   * so, and the device's next try finds it done.
+   */
+  async prepareForViewer(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined
+    const slow = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('The browser is being set up on this host for the first time. Try again in a minute.')),
+        25_000,
+      )
+      timer.unref()
+    })
+    const setup = this.setup()
+    await Promise.race([setup, slow]).finally(() => clearTimeout(timer))
   }
   setup(): Promise<void> {
     this.preparation ??= this.initialize().finally(() => {
@@ -123,7 +147,7 @@ export class HostBrowser implements HostedBrowserBackend {
           const child = spawn(process.execPath, [cli, 'install', 'chromium'], {
             stdio: 'ignore',
             windowsHide: true,
-            timeout: 150_000,
+            timeout: 10 * 60_000,
             signal: abort.signal,
             env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
           })
@@ -191,11 +215,7 @@ export class HostBrowser implements HostedBrowserBackend {
         if (error) reject(error)
         else resolve(value)
       }
-      const timer = setTimeout(
-        () => finish(new Error('The browser operation timed out and may have run. Inspect before acting again.')),
-        30_000,
-      )
-      timer.unref()
+      let timer: NodeJS.Timeout | undefined
       this.pending.set(key, {
         thread: threadId,
         run: runId,
@@ -204,6 +224,12 @@ export class HostBrowser implements HostedBrowserBackend {
       void this.prepare()
         .then(() => {
           if (!this.pending.has(key)) return
+          // Counted from here: the first use may download Chromium, which takes longer than any action may.
+          timer = setTimeout(
+            () => finish(new Error('The browser operation timed out and may have run. Inspect before acting again.')),
+            30_000,
+          )
+          timer.unref()
           return executeBrowserBridge(
             this.ready(),
             HOST,
@@ -233,7 +259,13 @@ export class HostBrowser implements HostedBrowserBackend {
   }
   /** How many tabs a thread has open here; a browser that never started has none. */
   threadTabs(threadId: string): number {
-    return this.runtime?.list({ hostId: HOST, threadId }).length ?? 0
+    return this.tabs(threadId).length
+  }
+  tabs(threadId: string): BrowserTabInfo[] {
+    return this.runtime?.list({ hostId: HOST, threadId }) ?? []
+  }
+  hasTab(threadId: string, tabId: string): boolean {
+    return this.tabs(threadId).some((tab) => tab.id === tabId)
   }
   /** The host's memory reading: while it is low, idle threads' background tabs are set aside and the tab limit drops. */
   setLowMemory(low: boolean): void {
@@ -449,6 +481,8 @@ export class HostBrowser implements HostedBrowserBackend {
     this.heartbeats.set(device, timer)
   }
   list(device: string, thread: string) {
+    // A browser that never started has no tabs, so looking at the list does not start one.
+    if (!this.runtime) return []
     const runtime = this.authorized(device, thread)
     this.touch(device)
     return runtime.list({ hostId: HOST, threadId: thread }, device)

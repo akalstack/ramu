@@ -51,13 +51,13 @@ import { DesktopVoice } from './voice'
 import { voiceErrorMessage } from '@ramu/shared/voice/bridge'
 import { newerVersion } from '@ramu/shared/version'
 import { DesktopUpdater, UPDATE_FAILED } from './desktopUpdater'
-import { markUpdateRestart, takeUpdateRestart } from './updateRestart'
+import { markUpdateRestart, startsQuietly, takeUpdateRestart } from './updateRestart'
 import { whileStarting } from './startupWindow'
-import { serviceIsIdle } from './serviceIdle'
+import { serviceIsIdle } from '@ramu/shared/serviceIdle'
 import { ServiceRestart } from './serviceRestart'
 import { ServiceWatch } from './serviceWatch'
 import { AppDialogs } from './appDialogs'
-import { installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
+import { UNATTENDED_IDLE_SECONDS, installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
 import { rememberBounds, savedBounds } from './windowBounds'
 import { runtimeBuild } from '@ramu/server/build'
 import { deviceProverFor, loadDeviceKey } from './deviceKeyStore'
@@ -218,9 +218,14 @@ const e2eHeadless = process.env.RAMU_E2E_HEADLESS === '1'
 // The background service opened the app only to show a nearby device's pairing request; the window waits for a click.
 const launchedForPairing = process.argv.includes('--pairing-request')
 // The background service opened the app to install a release a person asked for from another device: it installs it
-// as it starts, whether or not Auto-update is on, since the person chose it.
+// as it starts, whether or not Auto-update is on, since the person chose it. With `--when-idle` nobody asked: it is
+// Auto-update with the app closed, which waits until nobody uses the computer.
 const launchedToUpdate = process.argv.includes('--install-update')
-if (e2eHeadless) app.dock?.hide()
+/** Nothing is shown while this start only installs an update, or only follows one the closed app installed. */
+let quietStart =
+  launchedToUpdate ||
+  (app.isPackaged && !launchedForPairing && startsQuietly(app.getPath('userData'), app.getVersion()))
+if (e2eHeadless || quietStart) app.dock?.hide()
 
 /** The first Windows 11 build whose acrylic window material Electron can set while the window is open. */
 const WINDOWS_ACRYLIC_BUILD = 22621
@@ -353,7 +358,23 @@ async function main() {
   // of the device state owns writes.
   const loaderBackground = savedWindowColor(new DeviceState(join(userData, 'device-state.json')).snapshot())
   // The person restarted to update, so the service moves to this release now, whatever is running.
-  const updateRestart = !launchedForPairing && takeUpdateRestart(userData, app.getVersion())
+  const updateStart = launchedForPairing
+    ? { restartService: false, quiet: false }
+    : takeUpdateRestart(userData, app.getVersion())
+  const updateRestart = updateStart.restartService
+  // The person opening Ramu meanwhile gets their window. macOS also activates an app as it launches.
+  const launchedAt = Date.now()
+  const openedByPerson = () => {
+    if (!quietStart) return
+    quietStart = false
+    void app.dock?.show()
+  }
+  app.on('activate', () => {
+    if (Date.now() - launchedAt > 3000) openedByPerson()
+  })
+  app.on('second-instance', (_event, argv) => {
+    if (!argv.includes('--install-update')) openedByPerson()
+  })
   // A service from an older release that turns this app away is moved onto this one when the person agrees.
   const replaceOutdated = async () =>
     updateRestart ||
@@ -370,8 +391,8 @@ async function main() {
       })
     ).response === 0
   const runtime =
-    e2eHeadless || launchedForPairing
-      ? await ensureRuntime(userData, daemonPath)
+    e2eHeadless || launchedForPairing || quietStart
+      ? await ensureRuntime(userData, daemonPath, process.execPath, 120_000, async () => updateRestart)
       : await whileStarting(() => ensureRuntime(userData, daemonPath, process.execPath, 120_000, replaceOutdated), {
           title: t('Starting Ramu…'),
           detail: t('The first start after installing or updating can take up to a minute.'),
@@ -451,23 +472,43 @@ async function main() {
     }, STALE_SERVICE_CHECK_MS)
     app.once('before-quit', () => clearInterval(waiting))
   }
-  if (app.isPackaged && !process.env.RAMU_USER_DATA && !e2eHeadless && !launchedForPairing && (await serviceStale())) {
+  if (
+    app.isPackaged &&
+    !process.env.RAMU_USER_DATA &&
+    !e2eHeadless &&
+    !launchedForPairing &&
+    !launchedToUpdate &&
+    (await serviceStale())
+  ) {
     const idle = await serviceIdle()
     if (idle || updateRestart) {
       console.info('[ramu] background service is from an older build; restarting it')
-      await whileStarting(restartRuntime, {
-        title: t('Updating Ramu…'),
-        detail: idle
-          ? t('The background service is restarting with the new version.')
-          : t('Running threads will resume after the restart.'),
-        background: loaderBackground,
-      }).catch((error: unknown) => {
+      await (
+        quietStart
+          ? restartRuntime()
+          : whileStarting(restartRuntime, {
+              title: t('Updating Ramu…'),
+              detail: idle
+                ? t('The background service is restarting with the new version.')
+                : t('Running threads will resume after the restart.'),
+              background: loaderBackground,
+            })
+      ).catch(async (error: unknown) => {
         // A service slow to stop must not keep Ramu from opening.
         console.warn('[ramu] service restart failed', error)
-        restartStaleServiceOnceIdle()
+        // No window stays to start it again later, and the host is out of reach without one.
+        if (quietStart) await startRuntime().catch(() => {})
+        else restartStaleServiceOnceIdle()
       })
     } else restartStaleServiceOnceIdle()
   }
+  /** Tells the service how the install goes that it opened this app for, and so whoever asked for it. */
+  const reportInstall = (report: { outcome: 'installing' | 'busy' } | { outcome: 'failed'; message: string }) =>
+    runtimeInvoke(runtime, 'updates.installReport', [report]).catch(() => {})
+  if (updateStart.quiet && !updateRestart)
+    await reportInstall({ outcome: 'failed', message: 'The new version could not replace the installed app.' })
+  // `exit`, not `quit`: with Keep running off, quitting also stops the service this start was for.
+  if (updateStart.quiet && quietStart) return app.exit(0)
   // Every crash goes to the host's problem log, counted by its stack there; nothing is uploaded.
   const desktopCrash = (message: string, stack: string) =>
     void runtimeInvoke(runtime, 'problems.crash', [
@@ -572,6 +613,7 @@ async function main() {
   const desktopUpdater = new DesktopUpdater(userData, () => showUpdaterChange())
   // A release the service downloaded while Ramu was closed installs now, before any window holds work, rather than
   // waiting until the person leaves the computer idle with the window open. The service follows once nothing runs, or at once when the person asked.
+  let installProblem = 'This copy of Ramu cannot install updates itself.'
   if (
     app.isPackaged &&
     !process.env.RAMU_USER_DATA &&
@@ -580,30 +622,50 @@ async function main() {
     !process.argv.includes(UPDATE_FAILED) &&
     desktopUpdater.supported
   ) {
+    if (process.argv.includes('--when-idle') && powerMonitor.getSystemIdleTime() < UNATTENDED_IDLE_SECONDS) {
+      await reportInstall({ outcome: 'busy' })
+      if (quietStart) return app.exit(0)
+    }
+    installProblem = 'There was no downloaded release to install.'
     const staged = await Promise.all([
       runtimeInvoke(runtime, 'updates.status'),
       runtimeInvoke(runtime, 'settings.app.get'),
     ]).catch(() => null)
     if (staged && installsAtLaunch(staged[0], staged[1].appAutoUpdate || launchedToUpdate, app.getVersion())) {
-      const prepared = await whileStarting(
-        () =>
-          desktopUpdater.readyFor(staged[0], 90_000).then(
-            () => true,
-            () => false,
-          ),
-        {
-          title: t('Updating Ramu…'),
-          detail: t('Installing the update downloaded while Ramu was closed.'),
-          background: loaderBackground,
-        },
-      )
+      const prepare = () =>
+        desktopUpdater.readyFor(staged[0], 90_000).then(
+          () => true,
+          (error: unknown) => {
+            installProblem = error instanceof Error ? error.message : String(error)
+            return false
+          },
+        )
+      const prepared = await (quietStart
+        ? prepare()
+        : whileStarting(prepare, {
+            title: t('Updating Ramu…'),
+            detail: t('Installing the update downloaded while Ramu was closed.'),
+            background: loaderBackground,
+          }))
       // A build that fails to prepare starts as it is; the update stays offered in the status bar and Settings.
       if (prepared) {
-        if (launchedToUpdate) markUpdateRestart(userData, app.getVersion())
+        if (launchedToUpdate) {
+          await reportInstall({ outcome: 'installing' })
+          markUpdateRestart(userData, app.getVersion(), quietStart)
+        }
         desktopUpdater.install()
         return
       }
+    } else if (launchedToUpdate && (await serviceStale())) {
+      // The release is installed already, and only the service still runs the one before it.
+      await reportInstall({ outcome: 'installing' })
+      await restartRuntime()
+      if (quietStart) return app.exit(0)
     }
+  }
+  if (launchedToUpdate && quietStart) {
+    await reportInstall({ outcome: 'failed', message: installProblem.slice(0, 1000) })
+    return app.exit(0)
   }
 
   // Dictation: main owns the microphone permission, the single recording lease and the local recognizer.
@@ -2329,6 +2391,8 @@ if (serviceOnly)
 else if (!squirrel && !secondCopy)
   void main().catch((error: unknown) => {
     console.error('Ramu startup failed:', error)
+    // Nobody opened this start, so nobody is there to read why; the service tells whoever asked for the update.
+    if (quietStart) return app.exit(1)
     dialog.showErrorBox(t('Could not start Ramu'), error instanceof Error ? error.message : String(error))
     app.quit()
   })

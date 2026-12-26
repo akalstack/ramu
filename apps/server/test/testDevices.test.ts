@@ -21,6 +21,9 @@ import {
   type SimlockHost,
 } from '../src/testDevice/simlock'
 import { avccUnits, FrameReader, parameterSets } from '../src/testDevice/deviceVideo'
+import { ComputerService } from '../src/computer/service'
+import { HUMAN_IDLE_MS } from '../src/computer/session'
+import { deviceSource } from '../src/recording/tools'
 
 vi.mock('../src/testDevice/simlock', async (original) => ({
   ...(await original<typeof import('../src/testDevice/simlock')>()),
@@ -96,6 +99,7 @@ beforeEach(() => {
     removeBaseline: vi.fn(async () => {}),
     install: vi.fn(async () => {}),
     ready: vi.fn(async () => {}),
+    leaveMissingCopy: vi.fn(async () => {}),
     createToken: vi.fn(async () => ({ id: 'tok_a', secret: 'secret-a' })),
     revokeToken: vi.fn(async () => {}),
     doctor: vi.fn(async () => []),
@@ -368,6 +372,58 @@ it('keeps a held device by renewing its lease with the thread’s own token', as
     holder: 'secret-a',
   })
   expect(session.close).not.toHaveBeenCalled()
+})
+
+it('keeps the device, its video, recording and Stop when the app closes with the person in control', async () => {
+  const frame = (tag: number, payload: Buffer) => {
+    const header = Buffer.alloc(5)
+    header.writeUInt32BE(payload.length + 1)
+    header[4] = tag
+    return Buffer.concat([header, payload])
+  }
+  let stream!: ReadableStreamDefaultController<Uint8Array>
+  const answer = vi.mocked(host.request).getMockImplementation()!
+  vi.mocked(host.request).mockImplementation(async (path, init, holder) =>
+    path.endsWith('/stream')
+      ? new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (stream = controller) }))
+      : answer(path, init, holder),
+  )
+  let now = 0
+  let appOpen = true
+  const screens = new ComputerService(devices().backend('none'), () => now)
+  screens.localViewer = () => appOpen
+  const testDevices = devices({ released: (taskId) => screens.end(taskId) })
+  await testDevices.open('thread-a', { platform: 'ios' })
+  const screen = screens.grant(
+    'thread-a',
+    { target: testDevices.target('thread-a'), observe: true, input: true },
+    { id: 'test-device:thread-a', name: 'iPhone', backend: testDevices.backend('thread-a') },
+  )
+  const window = testDevices.video('thread-a').subscribe(() => {})
+  await vi.waitFor(() => expect(stream).toBeDefined())
+  stream.enqueue(frame(5, Buffer.from('{"width":734,"height":1600}')))
+  screen.takeControl('local')
+
+  appOpen = false
+  ;(await window).unsubscribe()
+  now += HUMAN_IDLE_MS
+  screen.open('run')
+  const recorded: boolean[] = []
+  const lost = vi.fn()
+  const source = deviceSource(screens, () => testDevices.video('thread-a'), 'thread-a', 'run', lost)
+  if (source.kind !== 'device') throw new Error('A device was expected.')
+  const recording = await source.open((unit) => void recorded.push(unit.key))
+  stream.enqueue(frame(2, Buffer.from([0, 0, 0, 1, 0x65])))
+  await vi.waitFor(() => expect(recorded).toEqual([true]))
+  expect(lost).not.toHaveBeenCalled()
+  recording.stop()
+  await testDevices.keep()
+  expect(requests.find((entry) => entry.path === '/v1/leases/lease-1/renew')?.holder).toBe('secret-a')
+
+  await testDevices.releaseThread('thread-a')
+  expect(session.close).toHaveBeenCalled()
+  expect(host.revokeToken).toHaveBeenCalledWith('tok_a')
+  expect(screens.session('thread-a')).toBeUndefined()
 })
 
 it('lets go of a device nobody used for half an hour, but not while someone watches it', async () => {

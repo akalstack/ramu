@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { StaleRead } from '../background/staleRead'
-import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
@@ -44,6 +43,7 @@ import {
   simlockInstalled,
   simlockUrl,
   chosenConfig,
+  processTable,
   simlockToolDir,
   TESTED_PAIR,
   type SimlockCatalog,
@@ -111,13 +111,6 @@ interface Held {
   /** When an agent or a viewer last used it; a device left alone is given back. */
   lastUse: number
 }
-
-const processTable = () =>
-  new Promise<string>((resolve, reject) =>
-    execFile('ps', ['-axo', 'pid=,command='], { maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
-      error ? reject(error) : resolve(stdout),
-    ),
-  )
 
 /** The device's own process in `ps` output: launchd_sim with the simulator's UDID, or qemu on the emulator's port. */
 export function processFor(table: string, platform: TestPlatform, address: string): number | null {
@@ -574,7 +567,7 @@ export class TestDevices {
     const stopped = () => {
       if (opening.cancelled) throw new Error('Opening the test device was stopped.')
     }
-    await this.host.ready()
+    await this.host.leaveMissingCopy()
     await this.syncChoices()
     stopped()
     const token = await this.host.createToken('agent', taskId)

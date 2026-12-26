@@ -73,7 +73,7 @@ export function registerComputerTools(
   ) => {
     const live = scope()
     const before = computer.session(live.taskId)
-    if (before?.state.controller.kind === 'human')
+    if (before?.personUsing)
       throw new ComputerRefusal('The person is in control. Wait for them to give control to the agent.')
     if (before && (app === undefined || (before.target.kind === 'app' && before.target.name === app))) {
       computer.rememberAccessRun(live.taskId, live.id)

@@ -62,14 +62,24 @@ export function BrowserView(props: {
     if (props.visible && presented) seenPresented(host.id, props.taskId)
   }, [props.visible, presented, host.id, props.taskId])
   const [hosted, setHosted] = useState(!host.isLocal)
+  const { taskId } = props
+  const { tabId } = props.view
   useEffect(() => {
     let active = true
     const refresh = () => {
       void host
         .invoke('hostBrowser.status')
-        .then((status) => {
+        .then(async (status) => {
           // This computer's own native browser, unless the host's Chromium is the engine in use (or the host is remote).
-          if (active) setHosted(!host.isLocal || (status.selected ?? true))
+          const selected = !host.isLocal || (status.selected ?? true)
+          // A page an agent opened while this app was closed is still in the background browser.
+          const inBackground =
+            !selected &&
+            !!tabId &&
+            (await host.invoke('hostBrowser.list', taskId)).some(
+              (tab) => tab.id === tabId && tab.hostId === 'execution-host',
+            )
+          if (active) setHosted(selected || inBackground)
         })
         .catch(() => {})
     }
@@ -81,7 +91,7 @@ export function BrowserView(props: {
       active = false
       off()
     }
-  }, [host])
+  }, [host, taskId, tabId])
   return hosted ? <HostBrowserView key={`${host.id}:${props.taskId}`} {...props} /> : <LocalBrowserView {...props} />
 }
 

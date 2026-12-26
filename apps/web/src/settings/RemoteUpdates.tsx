@@ -9,7 +9,7 @@ import { Dialog as ConfirmDialog, timeAgo } from '../Menu'
 import { invokeUncachedOn, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { updateConfirmText } from './HostUpdates'
+import { followRamu, updateConfirmText } from './HostUpdates'
 import { RestartServiceDialog } from './RestartHostService'
 
 /** What this device may do about another host's Ramu. */
@@ -86,7 +86,15 @@ export function RemoteUpdateRows({
     }
   }
   const check = () => act(() => invokeUncachedOn(computer.id, 'updates.check'))
-  const apply = (now: boolean) => act(async () => setResult(await invokeUncachedOn(computer.id, 'updates.apply', now)))
+  const apply = (now: boolean) =>
+    act(async () => {
+      const answer = await invokeUncachedOn(computer.id, 'updates.apply', now)
+      setResult(answer)
+      const end = await followRamu(computer.id, name, answer)
+      if (!end) return
+      setResult(end.installed ? { ...answer, message: end.message } : null)
+      if (!end.installed) setFailure(end.message)
+    })
   const blocked = remoteUpdateBlockText(
     state?.remoteUpdate,
     name,

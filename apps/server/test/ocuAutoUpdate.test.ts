@@ -31,6 +31,21 @@ function managed(version: string, integrity = `sha512-${version}`) {
   writeFileSync(join(modules, '.bin/ocu'), `#!/bin/sh\necho ${version}\n`)
   chmodSync(join(modules, '.bin/ocu'), 0o755)
 }
+
+it('finds the installed copy once the person’s Node is on PATH, however early it was first looked for', () => {
+  managed(OCU_VERSION)
+  const bin = join(root, 'person', 'bin')
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(join(bin, 'ramu-test-node'), `#!/bin/sh\necho ${OCU_VERSION}\n`)
+  chmodSync(join(bin, 'ramu-test-node'), 0o755)
+  // As npm installs it: a script for whatever Node is on PATH.
+  writeFileSync(join(root, `ocu-${OCU_VERSION}`, 'node_modules/.bin/ocu'), '#!/usr/bin/env ramu-test-node\n')
+  vi.stubEnv('PATH', '/usr/bin:/bin')
+  expect(ocuExecutable()).toBeNull()
+  vi.stubEnv('PATH', `${bin}:/usr/bin:/bin`)
+  expect(ocuExecutable()).toContain(`ocu-${OCU_VERSION}`)
+})
+
 const has = (version: string) => existsSync(join(root, `ocu-${version}`))
 const releases = (latest: string, ...others: string[]): ToolReleases => ({
   latest,

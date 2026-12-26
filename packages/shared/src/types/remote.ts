@@ -65,6 +65,8 @@ export interface HostUpdateResult {
   message: string
   /** The release page, when the person installs it themselves. */
   notesUrl?: string
+  /** The install goes on after this answer, so the asking device follows it (`followHostUpdate`) for how it ended. */
+  follow?: boolean
 }
 
 /** A device that has paired with this computer's server and holds its own access token. */

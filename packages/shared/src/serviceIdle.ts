@@ -1,4 +1,4 @@
-import type { ResourceSnapshot } from '@ramu/shared/resources'
+import type { ResourceSnapshot } from './resources'
 
 /**
  * Whether the background service owns nothing a restart would end: no agent working or waiting for an answer, and no

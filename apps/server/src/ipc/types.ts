@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { FileContext, SkillInfo, AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import type { AdministerBlock } from '@ramu/shared/devicePermissions'
+import type { InstallReport } from '../background/hostUpdate'
 import type { InstalledApp } from '@ramu/shared/updates'
 import type { NeedsYouNotices } from '../background/notices'
 import type { ActivityService } from '../background/activity'
@@ -169,6 +170,10 @@ export interface RuntimeHost {
     installUpdate(version: string): Promise<void>
     /** Hears what each desktop app reports about the app installed on this host when it connects. */
     onInstalled?(listener: (app: InstalledApp) => void): void
+    /** Hears how an install goes that the closed app was opened for. */
+    onInstallReport?(listener: (report: InstallReport) => void): void
+    /** Asks, every so often while no app is open, to install a downloaded release if nothing runs here. */
+    whileClosed?(install: (idle: () => Promise<boolean>) => Promise<boolean>): void
   }
   /** Stops the service so its service manager starts the newly built version. */
   restartService?(): void

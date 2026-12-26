@@ -76,6 +76,15 @@ describe('updateErrorText', () => {
     expect(updateErrorText('Error: Release has no asset for this platform')).toBe(
       'Release has no asset for this platform',
     )
+    expect(updateErrorText('TypeError: terminated')).toMatch(/could not be reached/)
+    expect(
+      updateErrorText(
+        'Ramu 1.2.0 was not installed, and this host keeps the version it runs. Code signature at URL file:///x did not pass validation',
+      ),
+    ).toMatch(/not signed/)
+    expect(updateErrorText('Its app could not start. Somebody must be signed in at that computer’s screen.')).toMatch(
+      /Nobody is signed in/,
+    )
     expect(updateErrorText(null)).toBe('Something went wrong. Try again.')
   })
 })

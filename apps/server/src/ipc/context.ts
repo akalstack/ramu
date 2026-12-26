@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path'
-import { openDesktopApp } from '../remote/pairingNotice'
+import { openDesktopToInstall } from '../openDesktop'
+import { defaultUserData } from '../config'
 import { forgeChoiceOf } from '@ramu/shared/identities'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
@@ -12,7 +13,7 @@ import { ProviderService } from '../providers/providers'
 import { KeepAwakeService } from '../background/keepAwake'
 import { AttachmentStore } from '../attachments'
 import { AppUpdateService, desktopAppOf, startingAppUpdates } from '../background/appUpdates'
-import { HostUpdater, isSupervised, npmPackage, runCommand, sourceCheckout } from '../background/hostUpdate'
+import { HostUpdater, isSupervised, npmInstall, npmPackage, runCommand, sourceCheckout } from '../background/hostUpdate'
 import { ModelNews } from '../providers/modelNews'
 import { CATALOG_REFRESH_MS } from '../agent/catalogService'
 import { ModelSignalSource } from '../providers/modelSignals'
@@ -186,15 +187,25 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     installOnDesktop: (version) =>
       host.desktopApp ? host.desktopApp.installUpdate(version) : Promise.reject(new Error('No desktop app here')),
     // A service a packaged app started knows that app (its executable, or its AppImage); opened with this flag it
-    // installs what was downloaded. An app a package manager owns, or an unpacked ZIP, installs nothing itself.
-    ...(desktopApp && startingAppUpdates(process.platform, desktopApp).installs
-      ? { openDesktopToInstall: () => openDesktopApp(desktopApp, ['--install-update']) }
+    // installs what was downloaded. An app a package manager owns, or an unpacked ZIP, installs nothing itself. The
+    // restarted app opens the usual data folder, so a service on another one leaves its app alone.
+    ...(desktopApp && host.userData === defaultUserData() && startingAppUpdates(process.platform, desktopApp).installs
+      ? {
+          openDesktopToInstall: (whenIdle) =>
+            openDesktopToInstall(desktopApp, ['--install-update', ...(whenIdle ? ['--when-idle'] : [])], host.userData),
+        }
       : {}),
     sourceRoot: sourceCheckout(dirname(fileURLToPath(import.meta.url))),
     npmPackage: npmPackage(dirname(fileURLToPath(import.meta.url))),
+    npmInstall: npmInstall(dirname(fileURLToPath(import.meta.url))),
     run: runCommand,
     supervised: isSupervised(),
+    restartService: () => host.restartService?.(),
   })
+  host.desktopApp?.onInstallReport?.((report) => hostUpdates.desktopReported(report))
+  host.desktopApp?.whileClosed?.((idle) =>
+    updates.autoUpdates() ? hostUpdates.installWhenIdle(idle) : Promise.resolve(true),
+  )
 
   const usage = new UsageService(
     () => workspace.getAppState<UsageReading[]>('usage-limits', []),

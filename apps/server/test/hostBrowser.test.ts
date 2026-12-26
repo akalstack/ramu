@@ -247,3 +247,45 @@ it('bounds outstanding live frame reads independently from screenshot captures',
   finish(null)
   expect(await read).toBeNull()
 })
+
+describe('the first use, while Chromium is still being installed', () => {
+  const installing = () => {
+    let installed = () => {}
+    vi.spyOn(browser, 'setup').mockReturnValue(new Promise<void>((resolve) => (installed = resolve)))
+    return () => installed()
+  }
+
+  it('lets an agent’s first page wait for the install instead of timing out', async () => {
+    const finish = installing()
+    Object.assign(runtime, { open: vi.fn(async () => ({ tab: { id: 'tab1' } })) })
+    const settled = vi.fn()
+    const opened = browser.request('thread', 'run', { kind: 'open', url: 'https://a.test' })
+    void opened.then(settled, settled)
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(settled).not.toHaveBeenCalled()
+    finish()
+    await expect(opened).resolves.toMatchObject({ tab: { id: 'tab1' } })
+  })
+
+  it('still bounds an operation once the browser runs', async () => {
+    installing()()
+    Object.assign(runtime, { open: vi.fn(() => new Promise(() => {})) })
+    const failed = expect(browser.request('thread', 'run', { kind: 'open', url: 'https://a.test' })).rejects.toThrow(
+      'may have run',
+    )
+    await vi.advanceTimersByTimeAsync(30_001)
+    await failed
+  })
+
+  it('tells a phone to try again before the phone gives up, and goes on installing', async () => {
+    installing()
+    const failed = expect(browser.prepareForViewer()).rejects.toThrow('Try again in a minute')
+    await vi.advanceTimersByTimeAsync(25_001)
+    await failed
+  })
+
+  it('lists no tabs without starting a browser', () => {
+    const idle = new HostBrowser(join(dir, 'not-started'), () => {})
+    expect(idle.list('local', 'thread')).toEqual([])
+  })
+})

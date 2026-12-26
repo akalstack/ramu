@@ -136,6 +136,39 @@ const http = vi.fn(async (url: string) => {
 const host = () => new SimlockHost(() => ({}), exec, http as unknown as typeof fetch, 'ramu:test')
 const idle = () => false
 
+it('restarts a daemon whose copy of Ramu is gone before a device is opened, but never under a held one', async () => {
+  const daemon = join(root, 'tools', `simlock-${OLD.simlock}`, 'node_modules/simlock/dist/daemon/main.js')
+  // The path of a service's own copy has a space in it.
+  const copy = join(root, 'Application Support', 'Ramu.app/Contents/MacOS/Ramu')
+  let runsOn = copy
+  const made = new SimlockHost(
+    () => ({}),
+    exec,
+    http as unknown as typeof fetch,
+    'ramu:test',
+    async () => `    1 /sbin/launchd\n  412 ${runsOn} ${daemon}\n`,
+  )
+  await made.ready()
+  mkdirSync(join(copy, '..'), { recursive: true })
+  writeFileSync(copy, '')
+  steps = []
+  await made.leaveMissingCopy()
+  expect(steps).toEqual([])
+
+  // An update moved the service to a new copy, and the old one was cleaned up under the daemon.
+  rmSync(copy)
+  leases = [{ id: 'lease-of-another-thread' }]
+  await made.leaveMissingCopy()
+  expect(steps).toEqual([])
+
+  leases = []
+  await Promise.all([made.leaveMissingCopy(), made.leaveMissingCopy()])
+  expect(steps).toEqual([`stop ${OLD.simlock}`, `start ${OLD.simlock}`])
+  runsOn = process.execPath
+  await made.leaveMissingCopy()
+  expect(steps).toHaveLength(2)
+})
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ramu-pair-'))
   home = join(root, 'simlock')
