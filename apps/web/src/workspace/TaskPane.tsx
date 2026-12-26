@@ -426,6 +426,7 @@ export const TaskPane = memo(function TaskPane({
   const listCovers = narrowPanel && columnDrawn
   const setColumnOpen = (open: boolean) => (narrowPanel ? list.show(open) : setTreeHidden(!open))
   const columnRoot = useRef<HTMLDivElement>(null)
+  const tabArea = useRef<HTMLDivElement>(null)
   const showList = useHandler((open: boolean) => list.show(open))
   useEffect(() => {
     if (!visible) return
@@ -433,17 +434,22 @@ export const TaskPane = memo(function TaskPane({
     window.addEventListener(SHOW_FILE_COLUMN, show)
     return () => window.removeEventListener(SHOW_FILE_COLUMN, show)
   }, [visible, showList])
-  // Resizing past the limit keeps the keyboard where it is: a list in use stays, at the width there is now.
-  const wasNarrow = useRef(narrowPanel)
+  // Resizing past the limit keeps the keyboard: someone typing in the list goes on there, else the file has the panel.
+  const drawnId = drawn?.id
+  const wasNarrow = useRef({ narrowPanel, drawnId })
   useLayoutEffect(() => {
-    if (wasNarrow.current === narrowPanel) return
-    wasNarrow.current = narrowPanel
-    if (!columnRoot.current?.contains(document.activeElement)) return
-    if (narrowPanel) showList(true)
+    const was = wasNarrow.current
+    wasNarrow.current = { narrowPanel, drawnId }
+    // Another tab may need another width: a row just picked goes to what it opened.
+    if (was.narrowPanel === narrowPanel || was.drawnId !== drawnId) return
+    const active = document.activeElement
+    if (!columnRoot.current?.contains(active)) return
+    if (!active?.matches('input, textarea')) {
+      if (narrowPanel) tabArea.current?.focus({ preventScroll: true })
+    } else if (narrowPanel) showList(true)
     else setTreeHidden(false)
-  }, [narrowPanel, showList, setTreeHidden])
+  }, [narrowPanel, drawnId, showList, setTreeHidden])
   // The list and the tab trade the keyboard with the place, so Escape and the arrow keys work in the one on screen.
-  const tabArea = useRef<HTMLDivElement>(null)
   const lastCovers = useRef(listCovers)
   useLayoutEffect(() => {
     if (lastCovers.current === listCovers) return

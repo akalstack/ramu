@@ -305,6 +305,8 @@ export function ChangedFilesList({
         viewportRef={setScroller}
       >
         <LegendList<Item>
+          // Laid out while hidden, the list sets its own width in pixels and never narrows it.
+          className="w-full!"
           scrollElement={scroller}
           data={items}
           keyExtractor={(item) => item.key}
