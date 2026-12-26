@@ -52,7 +52,6 @@ import type { Chat } from '../runtime/types'
 import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
-import { RenamedWordsNote } from './RenamedWordsNote'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
@@ -721,7 +720,6 @@ export function WorkThreads() {
         ListHeaderComponent={
           <>
             <LargeTitle>{say('Work')}</LargeTitle>
-            <RenamedWordsNote />
             <WorkPinned />
             {!merged && pc?.status === 'online' ? <FirstRunCard computerId={pc.id} /> : null}
             {!merged && pc?.status === 'online' && pc.busy ? (
