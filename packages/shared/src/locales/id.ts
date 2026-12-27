@@ -5568,6 +5568,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All devices and all mobile devices are saved on this computer and apply to the devices that use it. Devices with their own setting keep it.':
     'Semua perangkat dan semua perangkat seluler disimpan di komputer ini dan berlaku untuk perangkat yang memakainya. Perangkat dengan pengaturannya sendiri tetap memakainya.',
   'Update this host to see provider compatibility.': 'Perbarui host ini untuk melihat kompatibilitas provider.',
+  'Update Ramu on the host to open this file over its encrypted connection.':
+    'Perbarui Ramu di host untuk membuka file ini lewat koneksi terenkripsinya.',
   'Update Ramu on the host to open this file.': 'Perbarui Ramu di host untuk membuka file ini.',
   'Update Ramu on the host to change this bundled runtime.': 'Perbarui Ramu di host untuk mengubah runtime bawaan ini.',
   'Change the executable path in Ramu on the host.': 'Ubah path executable di Ramu pada host.',
@@ -8397,6 +8399,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Videos must be 100 MB or smaller.': 'Video maksimal 100 MB.',
   'Update this host to send files larger than 10 MB.': 'Perbarui host ini untuk mengirim file lebih dari 10 MB.',
   'The file changed while it was being sent.': 'File berubah saat sedang dikirim.',
+  'The file changed while it was being copied. Try again.': 'File berubah saat sedang disalin. Coba lagi.',
+  'This file could not be shared. Try again.': 'File ini tidak bisa dibagikan. Coba lagi.',
+  'This file could not be copied to this device. Check the connection and the free space, then try again.':
+    'File ini tidak bisa disalin ke perangkat ini. Periksa koneksi dan ruang kosong, lalu coba lagi.',
   'Attachment failed': 'Lampiran gagal',
   'Fast mode · higher usage': 'Mode cepat · pemakaian lebih tinggi',
   'Reconnect this host to browse its files and skills.':

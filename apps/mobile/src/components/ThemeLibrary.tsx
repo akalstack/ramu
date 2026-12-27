@@ -133,14 +133,15 @@ export function ThemeLibrary() {
           name,
         )
       const { File, Paths } = await import('expo-file-system')
-      const Sharing = await import('expo-sharing')
+      const { openShareSheet } = await import('../runtime/shareSheet')
       const file = new File(Paths.cache, name)
       if (file.exists) file.delete()
       file.create()
-      file.write(await exportThemePackage(item, themePictureData(item)))
-      await Sharing.shareAsync(file.uri, { dialogTitle: item.name })
+      await file.write(await exportThemePackage(item, themePictureData(item)))
+      if (!(await openShareSheet(file.uri, { dialogTitle: item.name })))
+        throw new Error('Sharing is not available on this device.')
     } catch (error) {
-      Alert.alert(t('Share theme'), error instanceof Error ? error.message : String(error))
+      Alert.alert(t('Share theme'), t(error instanceof Error ? error.message : String(error)))
     }
   }
   const issues = trial ? checkTheme(trial) : []

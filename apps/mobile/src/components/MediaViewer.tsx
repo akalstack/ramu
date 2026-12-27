@@ -6,7 +6,7 @@ import { FileQuestion, Share } from '../icons'
 import { useSay } from '../i18n'
 import { isDocumentKind, mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
 import { openMedia, type MediaRequest, type MediaSource } from '../runtime/mediaSource'
-import { keepDataUrl, keepDownload, keepMedia, shareMedia } from '../runtime/mediaKeep'
+import { keepDataUrl, keepDownload, keepMedia, shareMedia, stillKept } from '../runtime/mediaKeep'
 import { failed } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
@@ -61,6 +61,7 @@ export function useOpenedMedia(computerId: string, request: MediaRequest, auto: 
       try {
         const source = await openMedia(
           {
+            computerId,
             invoke: (method, ...args) =>
               (latest.current.invoke as (id: string, method: string, ...args: unknown[]) => Promise<unknown>)(
                 computerId,
@@ -69,10 +70,10 @@ export function useOpenedMedia(computerId: string, request: MediaRequest, auto: 
               ),
             address: host.address,
             sealed: !!host.sealKey,
-            keep: (read, key) =>
-              keepMedia({ name: request.name, key, read, onProgress: progress, signal: controller.signal }),
-            keepDataUrl: (dataUrl) => keepDataUrl(request.name, dataUrl),
-            keepDownload: (url) => keepDownload(request.name, url),
+            keep: (read, copyOf) =>
+              keepMedia({ name: request.name, copyOf, read, onProgress: progress, signal: controller.signal }),
+            keepDataUrl: (dataUrl, copyOf) => keepDataUrl(request.name, copyOf, dataUrl),
+            keepDownload: (url, copyOf) => keepDownload(request.name, copyOf, url),
           },
           request,
           { copy },
@@ -82,7 +83,7 @@ export function useOpenedMedia(computerId: string, request: MediaRequest, auto: 
         return source
       } catch (error) {
         if (controller.signal.aborted) return null
-        setState({ phase: 'failed', message: error instanceof Error ? error.message : String(error) })
+        setState({ phase: 'failed', message: say(error instanceof Error ? error.message : String(error)) })
         return null
       }
     },
@@ -99,12 +100,13 @@ export function useOpenedMedia(computerId: string, request: MediaRequest, auto: 
 
   const share = useCallback(async () => {
     try {
-      const kept = state.phase === 'ready' && !state.source.streamed ? state.source : await run(true)
+      const here = state.phase === 'ready' && !state.source.streamed && stillKept(state.source.uri)
+      const kept = here ? state.source : await run(true)
       if (!kept) return
       if (!(await shareMedia(kept.uri, request.name)))
         failed(new Error(say('Sharing is not available on this device.')))
     } catch (error) {
-      failed(error)
+      failed(say(error instanceof Error ? error.message : String(error)))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the state and the file are current as of this render
   }, [state, run, request.name])

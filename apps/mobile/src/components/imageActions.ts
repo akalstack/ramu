@@ -2,9 +2,9 @@ import * as Clipboard from 'expo-clipboard'
 import { File, Paths } from 'expo-file-system'
 // The package's main entry still exports these save calls, but there they only throw; this entry holds the real ones.
 import { requestPermissionsAsync, saveToLibraryAsync } from 'expo-media-library/legacy'
-import * as Sharing from 'expo-sharing'
 import { Platform } from 'react-native'
 import { imageExtension, imageSource } from '../runtime/imageGallery'
+import { openShareSheet } from '../runtime/shareSheet'
 
 /**
  * A file on this phone holding the image, for the share sheet or Photos: inline data is written out, a web address
@@ -32,11 +32,9 @@ export async function copyImage(uri: string): Promise<void> {
 
 /** Opens the system share sheet with the image, which also offers Save Image and the other apps it can go to. */
 export async function shareImage(uri: string): Promise<boolean> {
-  if (!(await Sharing.isAvailableAsync())) return false
   const file = await localImage(uri)
   const extension = imageExtension(uri)
-  await Sharing.shareAsync(file, { mimeType: `image/${extension === 'jpg' ? 'jpeg' : extension}` })
-  return true
+  return openShareSheet(file, { mimeType: `image/${extension === 'jpg' ? 'jpeg' : extension}` })
 }
 
 /** From Android 13 an app may add its own pictures without asking; only reading other apps' needs a permission. */

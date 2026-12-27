@@ -485,6 +485,8 @@ export interface MediaChunk {
   data: string
   /** The whole file's size, so a reader knows when it has everything and can show progress. */
   size: number
+  /** When the file last changed (ms), so a copy made earlier can be told from a newer file. An older host leaves it out. */
+  modifiedAt?: number
 }
 
 /** Up to one chunk of a file, base64-encoded and gzipped when that made it meaningfully smaller. */

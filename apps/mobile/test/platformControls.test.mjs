@@ -13057,7 +13057,7 @@ test('native sharing waits for the asynchronous file write before opening the sy
   }
   const { shareDownloadedFile } = load('runtime/explorerShare.ts', 'ios', {
     'expo-file-system': { File, Paths: { cache: 'cache' } },
-    'expo-sharing': { isAvailableAsync: async () => true, shareAsync: async (uri) => shared.push(uri) },
+    './shareSheet': { openShareSheet: async (uri) => (shared.push(uri), true) },
   })
   const pending = shareDownloadedFile('file.txt', 'content')
   await settle()
