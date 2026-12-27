@@ -11772,7 +11772,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No projects or threads yet': 'Belum ada proyek atau thread',
   'Projects off': 'Proyek mati',
   'Projects are off on {0}': 'Proyek mati di {0}',
-  'Project runs on': 'Proyek berjalan di',
   'Start from a template': 'Mulai dari template',
   Template: 'Template',
   Blank: 'Kosong',

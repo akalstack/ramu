@@ -14,6 +14,8 @@ export interface NativeSheetProps {
   title?: string
   children: ReactNode
   scroll?: boolean
+  /** As tall as its content instead of half the screen. */
+  fit?: boolean
   presentation?: 'sheet' | 'screen'
   search?: SheetSearchProps
   /** One level down inside the sheet: a back arrow leads the header, and Close moves to its far side. */

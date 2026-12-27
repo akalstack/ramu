@@ -13823,6 +13823,42 @@ test('iOS dialogs use a native sheet, navigation stack, close action and scroll-
   )
 })
 
+test('an iPhone sheet that fits its content is as tall as it is, once measured', () => {
+  const hooks = hookHarness()
+  const { NativeSheet } = load('components/NativeSheet.ios.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react },
+    './hostedWidth': load('components/hostedWidth.ts', 'ios', { react: { ...require('react'), ...hooks.react } }),
+    '@expo/ui/swift-ui': {
+      NavigationStack: 'SwiftStack',
+      RNHostView: 'RNHost',
+      Toolbar: Object.assign(() => null, { Content: 'SwiftToolbarContent' }),
+    },
+    '@expo/ui/swift-ui/modifiers': new Proxy(
+      {},
+      {
+        get:
+          (_, name) =>
+          (...args) => ({ name, args }),
+      },
+    ),
+  })
+  const draw = () => hooks.render(() => NativeSheet({ open: true, fit: true, onClose() {}, children: 'Choices' }))
+  const detents = (tree) =>
+    JSON.parse(
+      JSON.stringify(find(tree, 'SwiftStack').props.modifiers.find((m) => m.name === 'presentationDetents').args[0]),
+    )
+  const measure = (height) =>
+    find(draw(), 'RNHost').props.children.props.onLayout({ nativeEvent: { layout: { width: 390, height } } })
+  assert.deepEqual(detents(draw()), ['medium', 'large'])
+  measure(120)
+  const [short] = detents(draw())
+  measure(200)
+  const [taller] = detents(draw())
+  assert.ok(short.height > 120)
+  assert.equal(taller.height - short.height, 80)
+  hooks.dispose()
+})
+
 test("an iPhone sheet's content keeps taking taps one level down, where its toolbar gains Back", () => {
   const native = {
     Host: 'SwiftHost',
@@ -18455,19 +18491,17 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
       },
       './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
     }).useNewWork(hosts, 'a')
-  const groups = (work) => work.sheet.props.children.props.children.filter(Boolean)
+  const options = (work) =>
+    nodes(work.sheet).filter((node) => node.type?.name === 'SheetOption' || node.type === 'SheetOption')
+  const titles = (work) => options(work).map((option) => option.props.title)
   const on = newWork(true)
   assert.equal(on.label, 'New project or thread')
   assert.equal(on.chats, true)
-  // One host: nothing to choose, so only the two kinds of work.
-  assert.equal(groups(on).length, 1)
-  const options = groups(on)[0].props.children.map((option) => option.props.title)
-  assert.equal(options.join(' | '), 'New project | New thread')
-  // Several hosts: the sheet says where the chat runs, the preferred host that keeps chats, as New thread names its host.
+  assert.deepEqual(titles(on), ['New project', 'New thread'])
+  // Several hosts add nothing: New project's own screen says where it runs and picks another.
   const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
-  const runsOn = groups(several)[1]
-  assert.equal(runsOn.props.title, 'Project runs on')
-  assert.equal(runsOn.props.children.props.title, 'Mac mini')
+  assert.deepEqual(titles(several), ['New project', 'New thread'])
+  assert.equal(several.sheet.props.fit, true)
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
   assert.equal(off.sheet, null)
@@ -18492,7 +18526,7 @@ test('New chat opens its screen on the host picked, without making a chat there'
     },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   }).useNewWork(['a'], 'a')
-  const [newChat] = work.sheet.props.children.props.children.filter(Boolean)[0].props.children
+  const [newChat] = work.sheet.props.children.props.children
   newChat.props.onPress()
   assert.equal(JSON.stringify(pushed), JSON.stringify([{ pathname: '/new-chat', params: { host: 'a' } }]))
   assert.deepEqual(calls, [])
@@ -18510,37 +18544,91 @@ test('the start screen of a chat draws its greeting and no shortcut buttons', ()
   assert.doesNotMatch(drawn, /onPress/)
 })
 
-test('New chat’s host list greys out away hosts and those with chats turned off', () => {
-  const states = [true, () => {}]
-  const work = load('components/ChatsSection.tsx', 'ios', {
-    // The sheet open on its host list.
-    react: { ...require('react'), useState: () => states, useCallback: (callback) => callback },
-    'expo-router': { useRouter: () => ({ push: () => {} }) },
-    '../runtime/store': {
-      useStore: () => ({
-        appPreferences: { a: { inAppChat: true }, b: { inAppChat: false }, c: { inAppChat: true } },
-        invoke: async () => ({}),
-        computers: [
-          { id: 'a', name: 'Mac mini', status: 'online' },
-          { id: 'b', name: 'Server', status: 'online' },
-          { id: 'c', name: 'Laptop', status: 'offline' },
-        ],
-        isOnline: (id) => id !== 'c',
-      }),
-    },
-    '../i18n': { useT: () => ({ online: 'Online', offline: 'Offline' }), useSay: () => (text) => text },
-    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
-  }).useNewWork(['a', 'b', 'c'], 'a')
-  const hosts = work.sheet.props.children.props.children.map((option) => ({
-    title: option.props.title,
-    help: option.props.help,
-    disabled: option.props.disabled,
-  }))
-  assert.deepEqual(hosts, [
-    { title: 'Mac mini', help: 'Online', disabled: false },
-    { title: 'Server', help: 'Projects off', disabled: true },
-    { title: 'Laptop', help: 'Offline', disabled: true },
-  ])
+test('New project names its host only with several, and its list greys out those that cannot take one', () => {
+  const paired = [
+    { id: 'a', name: 'Mac mini', status: 'online' },
+    { id: 'b', name: 'Server', status: 'online' },
+    { id: 'c', name: 'Laptop', status: 'offline' },
+  ]
+  const screen = (computers) => {
+    const hooks = hookHarness()
+    const picked = []
+    const store = {
+      computers,
+      selected: 'a',
+      drafts: {},
+      defaults: {},
+      projects: [],
+      language: 'en',
+      isOnline: (id) => id !== 'c',
+      setDraft() {},
+    }
+    const { default: NewChat } = load('app/new-chat.tsx', 'ios', {
+      react: { ...require('react'), ...hooks.react },
+      'expo-router': { useRouter: () => ({ push() {} }), useLocalSearchParams: () => ({ host: 'a' }) },
+      '../runtime/store': { useStore: () => store, useLatestStore: () => () => store, scoped: (_host, id) => id },
+      '../i18n': {
+        useT: () => ({ online: 'Online', offline: 'Offline', computers: 'Hosts' }),
+        useSay: () => (text) => text,
+      },
+      '@ramu/shared/chat/chatContext': realSharedModule('chat/chatContext'),
+      '../components/ChatsSection': { useInAppChat: () => (id) => id !== 'b' },
+      '../components/ChatStartView': { ChatStartView: 'ChatStartView' },
+      '../components/Composer': { Composer: 'Composer' },
+      '../components/IssueNotice': { IssueNotice: 'IssueNotice' },
+      '../components/Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+      '../components/Motion': { SentArrive: 'SentArrive', Shimmer: 'Shimmer' },
+      '../components/Outbox': { SENT_ROW: {}, SentBubble: 'SentBubble' },
+      '../components/ReadableColumn': { ReadableColumn: 'ReadableColumn' },
+      '../components/Screen': { Header: 'Header', Screen: 'Screen' },
+      '../components/SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../components/Transcript': { ChatDateLabel: 'ChatDateLabel' },
+      '../components/TrayButton': { TrayButton: 'TrayButton' },
+      '../components/ui': { Sheet: 'Sheet', T: 'T' },
+      '../runtime/attachmentPreviews': { attachmentsOf: () => [] },
+      '../runtime/newChat': {
+        chatSentOn() {},
+        newChatDraftKey: (id) => `${id}:new-chat`,
+        noteOpenedChat() {},
+        openedChat: () => ({ host: 'a', missed: null, standIn: false }),
+        pickChatHost: (_store, id) => picked.push(id),
+        whereNewChat: () => null,
+      },
+      '../runtime/newChatContext': { newChatContext: () => [], setNewChatContext() {}, useNewChatContext: () => [] },
+      '../runtime/issueProject': {
+        hostRepositories: () => [],
+        issueHosts: () => [],
+        projectIssues: new Map(),
+        useIssueProjects: () => () => true,
+        issueFrom: () => ({}),
+        useProjectIssue: () => null,
+      },
+      '../runtime/startChat': { startChat: async () => 'chat' },
+      '../runtime/useAgentDraft': { useAgentDraft: () => ({ settings: {}, change() {} }) },
+    })
+    const draw = () => hooks.render(() => NewChat())
+    const chip = () => nodes(find(draw(), 'Composer').props.header).find((node) => node.props?.label === 'Mac mini')
+    return { draw, chip, picked, dispose: hooks.dispose }
+  }
+  const single = screen(paired.slice(0, 1))
+  assert.equal(single.chip(), undefined)
+  single.dispose()
+  const several = screen(paired)
+  several.chip().props.onPress()
+  const sheet = find(several.draw(), 'Sheet')
+  assert.equal(sheet.props.open, true)
+  const options = nodes(sheet).filter((node) => node.type === 'SheetOption')
+  assert.deepEqual(
+    options.map(({ props }) => [props.title, props.help, props.selected, props.disabled]),
+    [
+      ['Mac mini', 'Online', true, false],
+      ['Server', 'Projects off', false, true],
+      ['Laptop', 'Offline', false, true],
+    ],
+  )
+  options[0].props.onPress()
+  assert.deepEqual(several.picked, ['a'])
+  several.dispose()
 })
 
 /** The real reload hook over a host's event listeners, which the test fires. */
