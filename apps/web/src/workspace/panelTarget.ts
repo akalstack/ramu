@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { AUTO_PROJECT, NO_PROJECT, type Project, type ViewDescriptor } from '@ramu/shared/types'
+import { AUTO_PROJECT, type Project, type ViewDescriptor } from '@ramu/shared/types'
 import { folderCtxChat, isFolderCtx } from '@ramu/shared/workspace/folderContext'
 import { folderName } from '@ramu/shared/workspace/hostFolders'
 import {
