@@ -140,7 +140,7 @@ function ColoredSection({ text, language }: { text: string; language: string }) 
   if (!lines) return text
   // Monaco's colorizer escapes the source and returns only its own token spans. It writes spaces that never break, which
   // would wrap the line elsewhere once coloured and be copied in place of the real ones.
-  const html = lines.join('\n').replace(/\u00a0|&nbsp;|&#160;/g, ' ')
+  const html = lines.join('\n').replace(/\u00a0|&nbsp;|&#(?:160|xa0);/gi, ' ')
   return <span className="monaco-colorized" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
