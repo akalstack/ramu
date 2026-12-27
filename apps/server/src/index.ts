@@ -354,6 +354,7 @@ import { endTestService, watchParent } from './parentWatch'
 import { ownerIsLive } from './runtimeOwner'
 import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
+import { repositoryReach } from './workspace/agentRepositories'
 import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
 import { CONNECTOR_ACCOUNT_PREFIX, ConnectorService } from './connectors/service'
@@ -2469,7 +2470,33 @@ const projectOf = (session: AgentSessionInfo) => {
     return null
   }
 }
-agents.memoryInstructions = (session) => memory.instructions(session, projectOf(session))
+/** The repositories a session's tools may name, and those they work on unasked. */
+const reachOf = (session: AgentSessionInfo) =>
+  repositoryReach(
+    db,
+    workspace,
+    {
+      identityOf: (projectId) =>
+        identities.settings().identities.length >= 2 ? identities.forProject(projectId) : null,
+      loginAllowed: (projectId, { provider, settings }) =>
+        identities.allowed(projectId, accountKey('provider', provider, settings.accountId ?? 'default')),
+    },
+    session,
+  )
+/** A project's Context, whose notes its agent has at hand; a thread has its own repository's instead. */
+const contextOf = (session: AgentSessionInfo) => {
+  try {
+    const { own, usual } = reachOf(session)
+    return own ? [] : usual
+  } catch {
+    return []
+  }
+}
+memory.contextOf = (taskId) => {
+  const session = agents.list(taskId).at(-1)
+  return session ? contextOf(session) : []
+}
+agents.memoryInstructions = (session) => memory.instructions(session, projectOf(session), contextOf(session))
 const rules = new RuleStore(db)
 const ruleFiles = new RuleFiles({
   rules: () => rules.list(),
@@ -4326,7 +4353,7 @@ const mcpHttp = createServer(async (req, res) => {
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
   // A chat hands work to threads and their goals; it keeps its goal tools only while it still has a goal of its own.
   if (agents.offersGoals(source.id)) registerGoalTools(server, agents, source.id)
-  if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
+  if (launched.memory) registerMemoryTools(server, memory, source, () => reachOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
   const input = routineSchema.omit({ sourceTaskId: true, targetTaskId: true }).extend({
