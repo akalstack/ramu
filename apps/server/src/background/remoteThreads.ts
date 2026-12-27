@@ -1,4 +1,4 @@
-import { heldByPause } from '../workspace/chatPause'
+import { answersWhilePaused, heldByPause, pauseRecord } from '../workspace/chatPause'
 import { randomUUID } from 'node:crypto'
 import { threadLink, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { isTransportFailure } from '@ramu/client-runtime'
@@ -293,8 +293,16 @@ export class RemoteThreads {
       .all() as unknown as Row[]
     for (const row of rows) {
       if (row.state === 'pending') {
-        // A paused chat's start waits for Resume, and its day of retries starts then.
-        if (row.source_task_id && heldByPause(this.db, row.source_task_id)) {
+        // A paused project's start waits for Resume, and its day of retries starts then. One it made answering the
+        // person since the pause goes on.
+        if (
+          row.source_task_id &&
+          heldByPause(this.db, row.source_task_id) &&
+          !(
+            answersWhilePaused(this.db, row.source_task_id) &&
+            row.created_at >= pauseRecord(this.db, row.source_task_id)!.at
+          )
+        ) {
           this.db.prepare('UPDATE remote_threads SET retry_until = ? WHERE id = ?').run(now + PENDING_MS, row.id)
           continue
         }

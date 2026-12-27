@@ -78,6 +78,7 @@ import { WorkspaceNameDialog } from './WorkspaceNameDialog'
 import { askThread, useThreadScreen, type ThreadScreenAction } from './threadScreen'
 import { useFollowMenu } from './stopReporting'
 import { runThreadAction } from './threadActions'
+import { pauseWithUndo } from './pauseProject'
 import { openReportProblem } from '../problems/reportProblem'
 import { animateThreadListChange } from './threadListMotion'
 
@@ -316,7 +317,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
     }),
     stop: () => void stop(() => host.invoke('threads.stopStarted', [task.id], false)),
     'stop-started': () => void stop(() => host.invoke('threads.stopChildren', task.id)),
-    pause: () => void stop(() => host.invoke('chats.pause', task.id)),
+    pause: () => void stop(() => pauseWithUndo(host.invoke, task.id, 'menu')),
     resume: () => void stop(() => host.invoke('chats.resume', task.id)),
     done: () => void (done ? reopen() : markDone()),
     archive: () => void (archived ? unarchive() : archive()),

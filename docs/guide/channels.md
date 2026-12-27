@@ -70,10 +70,11 @@ Tell a project which repositories and folders it is about, so you need not name 
 
 ## Pausing a project
 
-**Pause project**, in the project's menu and above its [threads](#a-projects-threads), stops the turn of the project and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the project, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The project and its threads read **Paused**, also after a restart.
+**Pause project**, in the project's menu and above its [threads](#a-projects-threads), stops the turn of the project and of every thread it started, and holds what would start more work: threads waiting their turn, messages between threads, reports back to the project, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. A short notice says **Project paused**, with **Undo**. The project and its threads read **Paused**, also after a restart; open that line to see which device paused it, and when. Only you can pause a project: no agent, limit or restart does.
 
 - **Resume**, above the message box or **Resume project** in the menu, lets them continue. They start within the host's usual limits, so some may wait their turn. A routine whose times passed meanwhile sends only the latest run.
-- Write in one of the paused threads and that thread runs; the project and the other threads stay paused. Messages you send the project itself wait until Resume.
+- Keep writing to the project, here or from a linked chat app: it answers at once and stays paused. A thread it starts or writes to for that answer runs too. Reports and everything else wait until **Resume**.
+- Write in one of the paused threads and that thread runs; the project and the other threads stay paused.
 - Development servers and other commands left running keep running.
 - Threads on a [linked host](remote-hosts.md) pause too. The line above the message box names any that keep running because their host runs an older Ramu or could not be reached.
 - A host running an older Ramu has no Pause; its projects keep **Stop all started threads**.
