@@ -1,0 +1,9 @@
+{
+  "release": "site-media-1",
+  "files": {
+    "film.mp4": "70c46d5faf285c8e3b17e221d05e125eb1370f7051b64c0bde7e9759903275d6",
+    "film.av1.mp4": "af5d9d97d9976a4df8a87a713b359309cecb32da7dd756371d5a16dd17ef58d9",
+    "film-tall.mp4": "67e21d099c63ad0bc3d3e8292488c6375990e850383d02080de7fbae99cd5a6c",
+    "film-tall.av1.mp4": "fca18328f426c991a0559b871965e2ac996c33de8d0e7456f8526c345e9d016d"
+  }
+}

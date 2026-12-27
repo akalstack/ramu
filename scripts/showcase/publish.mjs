@@ -6,6 +6,7 @@
 //
 // The folder is the one capture.mjs wrote to, with the screens of demo-shots.mjs in its demo folder and the film of
 // film.mjs in its film folder.
+import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -91,6 +92,11 @@ try {
 } finally {
   await browser.close()
 }
-for (const film of ['film', 'film-tall'])
-  for (const kind of ['mp4', 'av1.mp4'])
-    copyFileSync(join(from, 'film', `${film}.${kind}`), join(media, `${film}.${kind}`))
+const lock = join(root, 'apps/site/film.json')
+const film = JSON.parse(readFileSync(lock, 'utf8'))
+for (const name of Object.keys(film.files)) {
+  const file = readFileSync(join(from, 'film', name))
+  writeFileSync(join(media, name), file)
+  film.files[name] = createHash('sha256').update(file).digest('hex')
+}
+writeFileSync(lock, `${JSON.stringify(film, null, 2)}\n`)

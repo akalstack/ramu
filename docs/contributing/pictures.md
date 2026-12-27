@@ -43,6 +43,18 @@ It writes a 2560 × 1440 master and a tall cut for narrow screens, both at 60 fr
 
 `node scripts/showcase/publish.mjs [folder]` makes the site's pictures, the link preview, the README's pictures and Flathub's from what these commands wrote, and copies the site's film. Check them in with the change they belong to.
 
+Git doesn't hold the site's four videos. They are on a GitHub release of their own, which `apps/site/film.json` names along with each file's checksum, and `pnpm --filter @ramu/site run deploy` fetches them from there. `publish.mjs` writes the checksums of a new film; put its files on a new release, and that release's name in `film.json`, before the change merges:
+
+```sh
+commit=$(GIT_AUTHOR_DATE=2026-11-19T00:00:00Z GIT_COMMITTER_DATE=2026-11-19T00:00:00Z \
+  git commit-tree "$(git mktree < /dev/null)" -m "The site's videos")
+git tag site-media-2 "$commit" && git push origin site-media-2
+gh release create site-media-2 apps/site/public/media/film*.mp4 --verify-tag --prerelease --latest=false \
+  --title "Site videos 2" --notes "The film on getramu.dev. This is not a version of Ramu."
+```
+
+The tag has an empty commit of its own because publishing a release runs the packaging workflows found at its tag, and an early date because Homebrew's update takes the newest release by that date.
+
 `node scripts/showcase/store.mjs [folder]` puts a caption over each phone and tablet screen, at the sizes the App Store and Google Play take, and draws Google Play's feature graphic. It uploads nothing.
 
 ## What runs
