@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import type { ReviewGuide, ReviewGuideStop } from '@ramu/shared/reviewGuide'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useLoadState } from '../runtime/useLoadState'
@@ -157,7 +157,6 @@ function Stops({
               flexDirection: 'row',
               gap: space.s,
               padding: space.m,
-              borderRadius: radius.s,
               backgroundColor: pressed ? c.pressed : 'transparent',
             })}
           >

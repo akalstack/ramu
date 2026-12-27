@@ -21,15 +21,18 @@ function useSurface(asks: boolean, card = false) {
         borderWidth: 1,
         borderColor: asks ? c.line2 : c.line,
         borderRadius: radius.card,
-        paddingHorizontal: space.m,
         marginVertical: space.xs,
       }
     : undefined
 }
 
+/** The room beside what is in a card, and the corners of its pressed fill: the card's own, inside its 1pt border. */
+const CARD_FILL = { paddingHorizontal: space.m, borderRadius: radius.card - 1 } as const
+
 /**
  * A row on the transcript's page: its pressed fill reaches `ROW.pad` past the mark and the words on both sides, which
- * stay on the transcript's own edges. Every bare pressable row in a transcript takes this, never a fill of its own.
+ * stay on the transcript's own edges. Every bare pressable row in a transcript takes this, never a fill of its own; a
+ * row that is a card takes `CARD_FILL`, which stops at the card's border.
  */
 export const ROW_FILL = { marginHorizontal: -ROW.pad, paddingHorizontal: ROW.pad, borderRadius: radius.row } as const
 
@@ -180,7 +183,7 @@ export function TranscriptRow({
     <View accessibilityRole={alert ? 'alert' : undefined} style={surface}>
       <View
         style={{
-          ...ROW_FILL,
+          ...(boxed ? CARD_FILL : ROW_FILL),
           // Opened, or with a form in it, a fill over the whole block would turn it into a large card.
           backgroundColor: pressed && !below && !(foldable && open) ? c.pressed : undefined,
         }}
@@ -377,7 +380,8 @@ export function TranscriptRowGroup({
   children: ReactNode
 }) {
   const { c } = useTheme()
-  const card = useSurface(asks)
+  const surface = useSurface(asks)
+  const card = surface && { ...surface, paddingHorizontal: CARD_FILL.paddingHorizontal }
   const [open, setOpen] = useRememberedOpen(memoryKey)
   const first = useFirstLine()
   const rows = cards ? (

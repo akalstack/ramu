@@ -9364,6 +9364,27 @@ test('every kind of transcript row keeps one column of marks and words, inside o
     if (kind === 'done') assert.equal(2 * button.paddingTop + title.lineHeight, 44)
     else assert.equal(button.paddingTop, fill.paddingHorizontal, kind)
   }
+  // A card's fill reaches its border on every side with the card's own corners, and its words keep their room.
+  for (const props of [
+    { ...press, card: true, meta: ['Thread'] },
+    { asks: true, children: 'more' },
+  ]) {
+    hooks.render(() => null)
+    const held = (tree) =>
+      nodes(tree)
+        .find((node) => node.props?.onPressIn)
+        .props.onPressIn()
+    held(draw(props))
+    const tree = draw(props)
+    const fill = nodes(tree).find((node) => node.props?.style?.backgroundColor && node !== tree).props.style
+    assert.equal(tree.props.style.paddingHorizontal, undefined)
+    assert.equal(fill.marginHorizontal, undefined)
+    assert.equal(fill.borderRadius, tree.props.style.borderRadius - tree.props.style.borderWidth)
+    assert.equal(fill.paddingHorizontal, 12)
+    nodes(tree)
+      .find((node) => node.props?.onPressOut)
+      .props.onPressOut()
+  }
   // Opening a row leaves its first line where it was.
   for (const props of [{ children: 'more' }, kinds.message])
     assert.equal(layout(draw({ ...props, startsOpen: true })).button.paddingTop, layout(draw(props)).button.paddingTop)

@@ -696,7 +696,7 @@ kbd,
 
 /* shadcn primitives use the workspace tokens and compact desktop rhythm. */
 /* A button focused by a click keeps its own look; the ring is for the keyboard (lib/keyboardIntent.ts). */
-:root[data-pointer-action] [data-slot='button']:focus-visible {
+:root[data-pointer-action] :is([data-slot='button']:focus-visible, [data-row-block]) {
   --tw-ring-shadow: 0 0 #0000;
   @apply [outline:none];
 }
