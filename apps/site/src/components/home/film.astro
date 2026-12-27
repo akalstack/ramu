@@ -8,7 +8,7 @@
     <source srcset="/media/film-tall.webp" media="(max-width: 760px)" width="1080" height="1350" />
     <img
       src="/media/film.webp"
-      alt="Ramu on a computer and a phone. On the computer, one message has started three threads: one is working, one is finished with its checks passed, and one asks what people should get for paying yearly. The phone shows the same question."
+      alt="Ramu on a computer and a phone, both showing the same project: one message, and the three threads it started, each finished with its pull request’s checks passed."
       width="1920"
       height="1080"
       fetchpriority="high"
@@ -20,9 +20,12 @@
     loop
     preload="none"
     hidden
-    aria-label="A 30-second film without sound: one message starts three threads, one asks a question, a tap on the phone answers it, and the pull requests pass their checks."
+    aria-label="A 30-second film with music and no speech: one message starts three threads, one asks a question, a tap on the phone answers it, and the pull requests pass their checks."
   ></video>
-  <button type="button" data-film-play hidden>Play</button>
+  <div class="controls" data-film-controls hidden>
+    <button type="button" data-film-sound>Sound on</button>
+    <button type="button" data-film-play>Play</button>
+  </div>
 </figure>
 
 <style>
@@ -31,7 +34,7 @@
     aspect-ratio: 16 / 9;
     overflow: hidden;
     border-radius: clamp(14px, 1.8vw, 24px);
-    background: #16132a;
+    background: #ece6ff;
   }
   img,
   video {
@@ -42,10 +45,17 @@
     height: 100%;
     object-fit: cover;
   }
-  button {
+  .controls {
     position: absolute;
     right: 14px;
     bottom: 14px;
+    display: flex;
+    gap: 8px;
+  }
+  .controls[hidden] {
+    display: none;
+  }
+  button {
     min-width: 76px;
     min-height: 44px;
     padding: 0 18px;
