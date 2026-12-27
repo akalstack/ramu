@@ -15379,6 +15379,30 @@ test('a screen with its own bottom actions keeps search in the navigation bar, n
   hooks.dispose()
 })
 
+test('beside a list on a wide window search is a drawn field, so the navigation bar stays hidden', () => {
+  for (const os of ['ios', 'android']) {
+    const hooks = hookHarness()
+    const changes = []
+    // expo-router's search bar turns the native bar back on, which covered the pull request's own header.
+    const { BottomSearch } = load('components/BottomSearch.tsx', os, {
+      react: hooks.react,
+      './paneContext': { useInDetailPane: () => true },
+    })
+    const tree = hooks.render(() =>
+      BottomSearch({
+        value: 'a',
+        onChangeText: (text) => changes.push(text),
+        placeholder: 'Search',
+        placement: 'header',
+      }),
+    )
+    assert.equal(find(tree, 'NativeSearch'), undefined)
+    find(tree, 'ListSearch').props.onChangeText('ab')
+    assert.deepEqual(changes, ['ab'])
+    hooks.dispose()
+  }
+})
+
 test('iOS header keeps both toolbar owners stable while actions load, clear and return', () => {
   const screen = load('components/Screen.tsx', 'ios')
   const { jsx, jsxs } = require('react/jsx-runtime')

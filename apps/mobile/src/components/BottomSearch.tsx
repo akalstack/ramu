@@ -4,6 +4,7 @@ import { Stack } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
 import { space, useTheme } from '../theme'
 import { ListSearch } from './ListSearch'
+import { useInDetailPane } from './paneContext'
 import type { SheetSearchProps } from './NativeSheet'
 
 /**
@@ -11,6 +12,8 @@ import type { SheetSearchProps } from './NativeSheet'
  * `bottom` (default) is the iOS 26 bottom search bar, for screens whose content is a plain list.
  * `header` is a search button in the navigation bar that expands in place, for screens with their own bottom actions
  * (a commit box, a composer), so the two never stack over each other. Android shows its header search either way.
+ * Beside a list on a wide window a screen draws its own header, so this draws its own field there too, where it stands:
+ * a native search bar would bring the navigation bar back, empty, over both panes.
  */
 export function BottomSearch({
   value,
@@ -22,11 +25,12 @@ export function BottomSearch({
   placement = 'bottom',
 }: SheetSearchProps & { inputOnly?: boolean; placement?: 'bottom' | 'header' }) {
   const { c } = useTheme()
+  const inPane = useInDetailPane()
   const search = useRef<SearchBarCommands>(null)
   useEffect(() => {
     search.current?.setText(value)
   }, [value])
-  if (!inputOnly && Platform.OS !== 'web')
+  if (!inputOnly && !inPane && Platform.OS !== 'web')
     return (
       <>
         <Stack.SearchBar
@@ -53,8 +57,8 @@ export function BottomSearch({
         ) : null}
       </>
     )
-  // Inside a sheet (or on the web) there is no navigation bar to hold the native bar, so this draws the app's search
-  // field in its place.
+  // Inside a sheet or a pane (or on the web) there is no navigation bar to hold the native bar, so this draws the app's
+  // search field in its place.
   return (
     <View style={{ paddingHorizontal: space.l, paddingVertical: space.s }}>
       <ListSearch

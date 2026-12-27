@@ -1220,6 +1220,13 @@ export default function PullRequestScreen() {
           ) : null
         }
       />
+      {/* Under the header, where the drawn field stands beside the list; the native one is in the bar itself. */}
+      <BottomSearch
+        placement="header"
+        value={search}
+        onChangeText={setSearch}
+        placeholder={tab === 'files' ? say('Search files and changes') : say('Search comments, people or files')}
+      />
       <ReferenceContext.Provider value={references}>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
@@ -1976,12 +1983,6 @@ export default function PullRequestScreen() {
           ))}
         </Sheet>
       ) : null}
-      <BottomSearch
-        placement="header"
-        value={search}
-        onChangeText={setSearch}
-        placeholder={tab === 'files' ? say('Search files and changes') : say('Search comments, people or files')}
-      />
     </Screen>
   )
 }
