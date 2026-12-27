@@ -202,7 +202,7 @@ If **Reach me on** is the phone, a chat app's answer still replaces the phone pu
 
 ## Replies
 
-What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it.
+What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it. The result of a routine you asked for there [comes back there too](background-work.md#asked-for-in-a-chat-app), also when it works in a thread of its own.
 
 A reply is written in each app's own formatting. What an app cannot show is put another way: a table becomes one short block per row, a task list gets ☐ and ☑, WhatsApp shows a link's address after its words, and a link to a file on the host keeps only its words. A long reply goes out in parts, each formatted on its own.
 

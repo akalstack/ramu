@@ -81,7 +81,7 @@ export class MobilePush {
   /** Told what was dealt with, so a notice still waiting to go about it does not. */
   dealtWith: (matches: (key: string, taskId: string) => boolean) => void = () => {}
   /** The channel conversation a thread's turn was asked from, whose answer there is the notice. */
-  originOf: (sessionId: string) => NoticeOrigin | undefined = () => undefined
+  originOf: (sessionId: string, kind: 'done' | 'input' | 'failed') => NoticeOrigin | undefined = () => undefined
   /** Whether a thread reports its outcome to a chat that tells the person, so its own finish or failure is not pushed. */
   reported: (taskId: string) => boolean = () => false
   constructor(
@@ -312,7 +312,7 @@ export class MobilePush {
       present: this.watched(session.id),
       ...(event.blocker ? { blocker: true } : {}),
       ...(event.about ? { event: event.about } : {}),
-      ...withOrigin(this.originOf(session.id)),
+      ...withOrigin(this.originOf(session.id, kind)),
     })
   }
   /** A routine's message for the person, as written when it was set; it keeps its time through quiet hours. */

@@ -25,6 +25,7 @@ vi.mock('../src/agent/permissions', async (original) => ({
   readsInWorkspace: () => false,
 }))
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
+import { markConversationThread } from '../src/workspace/channelThreads'
 import { crowdedRoom } from './testRoom'
 
 const at = (s: string) => Date.parse(s)
@@ -994,4 +995,128 @@ it('keeps the routines routine_list is asked for by words, project and whether t
   expect(kept({ projectIds: new Set() })).toEqual([])
   expect(kept({ enabled: true })).toEqual(['Check'])
   expect(kept({ enabled: false })).toEqual(['Standup'])
+})
+
+describe('results for the chat app that asked', () => {
+  const noon = at('2026-12-05T12:00:00Z')
+  let chat: string
+  let answer: ReturnType<typeof vi.fn>
+  beforeEach(async () => {
+    chat = (await ws.createTask({ projectId: NO_PROJECT, title: 'WhatsApp · Garden', mode: 'current' })).id
+    const place = { channelId: 'wa', conversationId: '1203@g.us', thread: '' }
+    markConversationThread(db, chat, { id: 'wa', name: 'WhatsApp' }, place, false)
+    service.chatAppOf = () => 'whatsapp'
+    answer = vi.fn(async () => {})
+    service.answer = answer as unknown as RoutineService['answer']
+  })
+  const once = { kind: 'once' as const, at: '2026-12-05T12:00:00Z' }
+  const save = (more: Partial<RoutineInput> = {}) =>
+    service.save({ ...input(once), name: 'Walks', answerTaskId: chat, ...more }, undefined, noon - 60_000)
+
+  it('posts the final answer once, after the run ends', async () => {
+    const s = save()
+    await service.tick(noon)
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(service.answersTo('session')).toBe(chat)
+    expect(answer).not.toHaveBeenCalled()
+    state = 'idle'
+    await service.tick(noon + 1000)
+    await service.tick(noon + 2000)
+    expect(answer.mock.calls).toEqual([[chat, { sessionId: 'session', after: 0 }]])
+    expect(service.answersTo('session')).toBeNull()
+    expect(service.runs(s.id)).toMatchObject([{ status: 'completed' }])
+  })
+  it('says once that a run failed, and nothing for one that was stopped', async () => {
+    save()
+    await service.tick(noon)
+    state = 'failed'
+    await service.tick(noon + 1000)
+    expect(answer.mock.calls).toEqual([[chat, { failed: 'Walks', error: 'The agent failed.' }]])
+    answer.mockClear()
+    state = 'running'
+    save()
+    await service.tick(noon + 2000)
+    state = 'stopped'
+    await service.tick(noon + 3000)
+    expect(answer).not.toHaveBeenCalled()
+  })
+  it('says that a run which never started failed', async () => {
+    start.mockImplementation(() => {
+      throw new Error('No login')
+    })
+    save()
+    for (const minutes of [0, 2, 10, 30]) await service.tick(noon + minutes * 60_000)
+    expect(answer.mock.calls).toEqual([[chat, { failed: 'Walks', error: 'Error: No login' }]])
+  })
+  it('tries again while the app is away, and tells the person when it cannot be sent', async () => {
+    const lost = vi.fn()
+    service.answerLost = lost
+    answer.mockRejectedValueOnce(new ChannelNotReady('away'))
+    save()
+    await service.tick(noon)
+    state = 'idle'
+    await service.tick(noon + 1000)
+    await service.tick(noon + 2000)
+    expect(answer).toHaveBeenCalledTimes(1)
+    answer.mockRejectedValueOnce(new Error('unlinked'))
+    await service.tick(noon + 120_000)
+    expect(answer).toHaveBeenCalledTimes(2)
+    expect(lost).toHaveBeenCalledWith(expect.objectContaining({ name: 'Walks', error: 'unlinked' }))
+    await service.tick(noon + 600_000)
+    expect(answer).toHaveBeenCalledTimes(2)
+  })
+  it('answers for a wait, which deletes itself as it starts', async () => {
+    const s = save({ rule: { kind: 'connector', event: 'issue-assigned' }, once: true, by: '2026-12-06T12:00:00Z' })
+    // Nothing happened by its deadline, which starts its one run.
+    const deadline = at('2026-12-06T12:00:00Z')
+    await service.tick(deadline)
+    expect(service.find(s.id)).toBeNull()
+    state = 'idle'
+    await service.tick(deadline + 1000)
+    expect(answer).toHaveBeenCalledWith(chat, { sessionId: 'session', after: 0 })
+  })
+  it('posts a message there as a run, without a reminder', async () => {
+    const remind = vi.fn()
+    service.remind = remind
+    const s = save({ prompt: '', message: 'Water the plants' })
+    await service.tick(noon)
+    expect(answer.mock.calls).toEqual([[chat, { text: 'Water the plants' }]])
+    expect(remind).not.toHaveBeenCalled()
+    expect(service.runs(s.id)).toMatchObject([{ status: 'completed' }])
+  })
+  it('says in words where results arrive, from what was saved', () => {
+    const arrives = (more: Partial<RoutineInput>, here?: string) => service.said(save(more), noon, here).arrives
+    expect(arrives({ answerTaskId: null, targetTaskId: chat }, chat)).toBe('on WhatsApp, in this conversation')
+    expect(arrives({})).toMatch(/own thread, and its final answer is sent to WhatsApp, .*Garden/)
+    expect(arrives({ answerTaskId: null })).toBe('only in Ramu, in a thread of its own')
+    expect(arrives({ answerTaskId: null, prompt: '', message: 'Hi' })).toMatch(/^only in Ramu: a notification/)
+  })
+  it('answers only in a linked chat app conversation', async () => {
+    const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Notes', mode: 'current' })
+    expect(save({ answerTaskId: other.id }).answerTaskId).toBeUndefined()
+    expect(save({ targetTaskId: chat }).answerTaskId).toBeUndefined()
+  })
+  it('does not pause a routine whose results are read in the chat app', async () => {
+    const weekly = { kind: 'weekly' as const, time: '19:00', weekdays: [6] }
+    const s = save({ rule: weekly, answerTaskId: null, targetTaskId: chat })
+    state = 'idle'
+    for (let week = 0; week < 4; week++) await service.tick(noon + week * 7 * 86_400_000 + 1000)
+    expect(service.get(s.id).state).toBe('active')
+  })
+  it('offers once to send the results of an older routine, and moves it only when accepted', () => {
+    const older = () => save({ answerTaskId: null, sourceTaskId: chat })
+    const s = older()
+    expect(s.chatOffer).toBe('whatsapp')
+    expect(s.targetTaskId ?? null).toBeNull()
+    const moved = service.answerChatOffer(s.id, true)
+    expect(moved).toMatchObject({ targetTaskId: chat, destination: { app: 'whatsapp', title: 'WhatsApp · Garden' } })
+    expect(moved.chatOffer).toBeUndefined()
+    const dismissed = service.answerChatOffer(older().id, false)
+    expect([dismissed.chatOffer, dismissed.targetTaskId ?? null]).toEqual([undefined, null])
+    expect(service.save(dismissed, dismissed.id, noon - 60_000).chatOffer).toBeUndefined()
+    expect(
+      service.answerChatOffer(save({ answerTaskId: null, sourceTaskId: chat, readOnly: true }).id, true),
+    ).toMatchObject({ answerTaskId: chat })
+    expect(save({ answerTaskId: null }).chatOffer).toBeUndefined()
+  })
 })

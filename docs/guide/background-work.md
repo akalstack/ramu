@@ -130,11 +130,23 @@ All of this is in the editor too, on the desktop and the phone, so no project is
 
 **Where it runs** in the editor is **New thread**, in a repository or in none, or an **Existing one**, chosen from a searchable list of the host's projects and threads, the latest first and done ones last; archived ones are left out. **Schedule a message…** in a project's or thread's menu opens a routine already set on it.
 
-A routine set on a project or thread sends its prompt there on each run, as a message with that project's or thread's own agent and settings, so it has no repository, checkout or model choice of its own. A run waits behind a turn already at work, and a done thread is reopened. What a chat app's conversation answers goes back to the conversation. The routine's page and row name where it runs, and the page opens it. Cleanup never marks done or archives a thread a routine sends into.
+A routine set on a project or thread sends its prompt there on each run, as a message with that project's or thread's own agent and settings, so it has no repository, checkout or model choice of its own. A run waits behind a turn already at work, and a done thread is reopened. The routine's page and row name where it runs, and the page opens it. Cleanup never marks done or archives a thread a routine sends into.
 
 If that project or thread is archived or deleted, the routine pauses at its next run, says which and why, and tells you in **Needs you**; a wait ends there instead. Unarchive it and **Resume**, or edit the routine to choose another place. A linked host that takes the routine over or receives it with **Move to** does not have the project or thread, so it runs it in threads of its own.
 
 In a project, work you ask the agent to repeat runs in that project unless you name a repository or ask for separate threads. An agent asked to check back later can set a routine on its own thread.
+
+### Asked for in a chat app
+
+What you ask for in a [linked chat app](channels.md) comes back to the same conversation: a group's to that group, a direct one's to your direct messages.
+
+- **Work without a repository** runs in the conversation itself, so it knows what it sent before and you can reply to it.
+- **Work in a repository, or long work,** runs in its own thread. Its final answer is posted to the conversation once, and a run that fails says so there in one line. If the app is not connected, Ramu keeps trying for a day, then tells you in **Needs you**.
+- **A reminder** is posted to the conversation instead of waiting in **Needs you**.
+
+Ask to keep the results in Ramu if you don't want them there. The agent's confirmation says where they arrive, and the routine's page and card show it: **Runs in WhatsApp**, or **Own thread, result sent to WhatsApp**. The editor can turn the sending off. Posting into any other chat still needs your approval.
+
+An older routine you asked for in a chat app may still keep its results in Ramu. Its page asks once whether to send them to the app.
 
 ### Waiting once
 

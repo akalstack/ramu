@@ -12,7 +12,7 @@ import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } f
 import { ago, useSay, useT } from '../i18n'
 import { KIND_TAGS, routineKind } from '@ramu/shared/routineKind'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
-import { destinationFlag } from '@ramu/shared/routineDestination'
+import { destinationFlag, rowPlaceText } from '@ramu/shared/routineDestination'
 import { Row, T, paletteTone } from './ui'
 import { SwipeRow } from './SwipeRow'
 import { OfflineMark } from './OfflineHosts'
@@ -91,11 +91,7 @@ export function RoutineRow({
   // Where it runs leads the line; a destination that is gone says so there, in red.
   const destination = routine.destination ?? null
   const flag = destinationFlag(destination)
-  const place = flag
-    ? say(flag)
-    : destination?.title
-      ? say(destination.kind === 'chat' ? 'In project {0}' : 'In thread {0}', { 0: destination.title })
-      : null
+  const place = flag ? say(flag) : rowPlaceText(routine, say)
   const agent = routineAgent(routine)
   return (
     <>
