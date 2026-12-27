@@ -24,7 +24,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
-import { MERGE_WAIT, mergeNoteText } from '@ramu/shared/mergeWait'
+import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -305,7 +305,7 @@ import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
-import { ConflictWork } from './background/conflictWork'
+import { PullRequestWork } from './background/pullRequestWork'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -2233,9 +2233,16 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
-const conflictWork = new ConflictWork(workspace, agents)
+const conflictWork = new PullRequestWork(workspace, agents)
+const fixWork = new PullRequestWork(workspace, agents, Date.now, 'pull-request-fix-work')
 pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
-pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
+pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)
+mergeWaits.worker = (url, hold, head, since) => {
+  const at = { ...(head ? { headCommit: head } : {}) }
+  if (hold.reason === 'conflicts') return conflictWork.of(url, at)
+  return fixWork.of(url, at) ?? (hold.reason === 'checks' ? pullRequestWatches.aboutToFix(url, since) : null)
+}
+mergeWaits.checksFailed = (url) => pullRequestWatches.lookAt(url)
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
   workspace,
@@ -2244,6 +2251,7 @@ const checksReruns = new ChecksReruns(
 )
 pullRequestWrites.reruns = checksReruns
 checksReruns.updated = (rerun) => pullRequestWrites.rerunChanged(rerun)
+checksReruns.asked = (url) => void mergeWaits.recheck(url).catch(console.error)
 checksReruns.restarted = (place) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()
@@ -2252,14 +2260,11 @@ pullRequestWrites.followFailedReruns()
 mergeWaits.rerunning = (url) => checksReruns.expected(url)
 agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId) || checksReruns.holdsFor(taskId)
 pullRequestWatches.holdsMerge = (url) => mergeWaits.current(url)?.state === 'waiting'
-mergeWaits.gaveUp = (place, url, note) =>
-  pullRequestWatches.mergeGaveUp(
-    place.cwd,
-    url,
-    /(\d+)\/?$/.exec(url)?.[1] ?? '',
-    mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
-    note.text === MERGE_WAIT.conflicts,
-  )
+mergeWaits.gaveUp = (place, url, note, hold) => {
+  const reason = mergeNoteText(note).replace(/^./, (c) => c.toLowerCase())
+  const number = /(\d+)\/?$/.exec(url)?.[1] ?? ''
+  pullRequestWatches.mergeGaveUp(place.cwd, url, number, reason.replace(/\.?$/, '.'), hold)
+}
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
 agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
@@ -2302,6 +2307,7 @@ pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
 pullRequestWatches.conflictWork = conflictWork
+pullRequestWatches.fixWork = fixWork
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -3475,6 +3481,7 @@ const dispatcher = createDispatcher(
     connectorTriggers,
     pullRequestWatches,
     conflictWork,
+    fixWork,
     livePullRequests,
     pullRequestIndex,
     lifecycleFacts,

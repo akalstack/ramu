@@ -46,7 +46,16 @@ export function ReportMergeDialog({
       onConfirm={() => (waiting ? close() : void form.merge())}
       onCancel={close}
     >
-      {held.wait ? <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} /> : null}
+      {held.wait ? (
+        <MergeWaitNotice
+          wait={held.wait}
+          taskId={taskId}
+          repoId={pr.repoId}
+          onChanged={held.refresh}
+          onCancel={held.cancel}
+          onRetry={held.retry}
+        />
+      ) : null}
       {!waiting && <MergeBlock form={form} button="none" />}
     </Dialog>
   )
