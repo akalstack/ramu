@@ -88,7 +88,9 @@ beforeEach(() => {
     return ws.listTasks()[0]!
   })
   vi.spyOn(ws, 'taskStatus').mockImplementation((id) => ws.getTask(id).status)
-  vi.spyOn(ws, 'getBinding').mockReturnValue({ cwd: '/repo' } as ReturnType<Workspace['getBinding']>)
+  vi.spyOn(ws, 'checkoutOf').mockImplementation(
+    (taskId) => ({ taskId, cwd: '/repo' }) as ReturnType<Workspace['checkoutOf']>,
+  )
   enqueue = vi.fn((id: string, text: string, checkout: unknown, from?: unknown, _update?: boolean, about?: string) => {
     ws.setAppState('test-queue', [...queued(), { id, messageId: `q-${queued().length}`, text, checkout, from, about }])
   })

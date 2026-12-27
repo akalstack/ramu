@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentService } from '../src/agent'
 import type { Workspace } from '../src/workspace/workspace'
 import type { PullRequestIndex } from '../src/background/pullRequestIndex'
-import type { PullRequestWrites } from '../src/background/pullRequestWrites'
+import { PullRequestWrites } from '../src/background/pullRequestWrites'
 import { registerPullRequestTools } from '../src/background/pullRequestTools'
 import * as forge from '../src/workspace/forge'
 import { git } from '../src/workspace/git'
@@ -25,6 +25,7 @@ function link(owner: string | null, watch: (cwd: string, repoId: string, url: st
   const server = { registerTool: (name: string, _def: unknown, run: never) => tools.set(name, run) }
   let following = owner
   const watches = {
+    watchCreated: vi.fn(),
     status: () => ({ sessionId: following, threads: [] }),
     watch: vi.fn(async (cwd: string, repoId: string, prUrl: string, sessionId: string) => {
       await watch(cwd, repoId, prUrl, sessionId)
@@ -35,7 +36,15 @@ function link(owner: string | null, watch: (cwd: string, repoId: string, url: st
     server as unknown as McpServer,
     'session',
     {
-      place: async () => ({ cwd: '/repo', repoId: 'repo', url, number: 7, title: 'Fix' }),
+      place: async () => ({
+        taskId: 'task',
+        cwd: '/repo',
+        repoId: 'repo',
+        repoName: 'web',
+        url,
+        number: 7,
+        title: 'Fix',
+      }),
     } as unknown as PullRequestWrites,
     { get: () => ({ taskId: 'task' }) } as unknown as AgentService,
     { getTask: () => ({ id: 'task' }) } as unknown as Workspace,
@@ -71,19 +80,27 @@ function opening(access: 'full' | 'edits', allowed = true, repos = ['web'], avai
     availability: 'ready' as const,
     pullRequest: { url, number: 7, title: 'Fix' } as never,
   }))
+  const agents = {
+    get: () => ({ taskId: 'task', covers: ['/'], settings: { access } }),
+    requestPermission: asked,
+  } as unknown as AgentService
+  const workspace = {
+    listBindings: () =>
+      repos.map((name) => ({ taskId: 'task', repoId: `${name}-id`, repoName: name, cwd: `/${name}` })),
+  } as unknown as Workspace
   registerPullRequestTools(
     server as unknown as McpServer,
     'session',
-    {} as unknown as PullRequestWrites,
-    {
-      get: () => ({ taskId: 'task', covers: ['/'], settings: { access } }),
-      requestPermission: asked,
-    } as unknown as AgentService,
-    {
-      listBindings: () => repos.map((name) => ({ repoId: `${name}-id`, repoName: name, cwd: `/${name}` })),
-    } as unknown as Workspace,
+    new PullRequestWrites(
+      workspace,
+      agents,
+      () => {},
+      async () => {},
+    ),
+    agents,
+    workspace,
     { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
+    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), watchCreated: vi.fn() },
     {
       draft: async () => ({ title: 'x', body: 'y', base: 'main', branch: 'fix-login', issue: null }),
       create,
@@ -166,8 +183,10 @@ function tooling(role: 'author' | 'reviewer', service: 'github' | 'bitbucket' = 
   const server = { registerTool: (name: string, _def: unknown, run: never) => tools.set(name, run) }
   const requested: PullRequestWrite[] = []
   const place = {
+    taskId: 'task',
     cwd: '/repo',
     repoId: 'repo',
+    repoName: 'web',
     url,
     number: 7,
     title: 'Fix',
@@ -190,7 +209,12 @@ function tooling(role: 'author' | 'reviewer', service: 'github' | 'bitbucket' = 
     { get: () => ({ taskId: 'task' }) } as unknown as AgentService,
     { getTask: () => ({ id: 'task' }) } as unknown as Workspace,
     { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), drafts: { postedIds: () => [] } },
+    {
+      status: () => ({ sessionId: null, threads: [] }),
+      watch: vi.fn(),
+      watchCreated: vi.fn(),
+      drafts: { postedIds: () => [] },
+    },
   )
   const call = async (name: string, args: Record<string, unknown>) => {
     const reply = await tools.get(name)!(args)
@@ -320,11 +344,11 @@ it('lists pull requests by state, words and a limit per repository, all open one
   registerPullRequestTools(
     { registerTool: (name: string, _def: unknown, run: never) => tools.set(name, run) } as unknown as McpServer,
     'session',
-    {} as PullRequestWrites,
-    { get: () => ({ taskId: 'task', covers: ['/repo'] }) } as unknown as AgentService,
-    { listBindings: () => [{ cwd: '/repo', repoName: 'r', repoId: 'repo' }] } as unknown as Workspace,
+    { checkouts: () => [{ cwd: '/repo', repoName: 'r', repoId: 'repo' }] } as unknown as PullRequestWrites,
+    {} as unknown as AgentService,
+    {} as unknown as Workspace,
     { withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
+    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), watchCreated: vi.fn() },
   )
   const pr = (number: number, state: string, title: string, author: string) => ({
     number,
@@ -399,18 +423,25 @@ function stacking(access: 'full' | 'edits', allowed = true) {
     server as unknown as McpServer,
     'session',
     {
-      place: async () => ({ cwd: '/repo', repoId: 'repo', url, number: 7, title: 'Fix' }),
+      place: async () => ({
+        taskId: 'task',
+        cwd: '/repo',
+        repoId: 'repo',
+        repoName: 'web',
+        url,
+        number: 7,
+        title: 'Fix',
+      }),
     } as unknown as PullRequestWrites,
     {
       get: () => ({ taskId: 'task', covers: ['/'], settings: { access } }),
       requestPermission: asked,
     } as unknown as AgentService,
     {
-      listBindings: () => [{ repoId: 'repo', repoName: 'web', cwd: '/repo' }],
-      getTask: () => ({ id: 'task', projectId: 'project' }),
+      projectIdOf: () => 'project',
     } as unknown as Workspace,
     { link: vi.fn(), linksOf: () => [], withAnswers: (pr: unknown) => pr } as unknown as PullRequestIndex,
-    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn() },
+    { status: () => ({ sessionId: null, threads: [] }), watch: vi.fn(), watchCreated: vi.fn() },
     { draft: vi.fn(), create: vi.fn(), stack, rebaseStack, mergeStack },
   )
   const call = async (name: string, args: Record<string, unknown>) => {

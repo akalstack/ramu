@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { feedbackSettled, feedbackUrl } from '../agent/staleFeedback'
 import type {
+  AgentSessionInfo,
   AppPreferences,
   ForgeCheck,
   MergeQueueRemoval,
@@ -509,7 +510,9 @@ export class PullRequestWatchService {
     } catch {
       return
     }
-    const session = this.agents.list(taskId).findLast((session) => !session.parentId && coversPath(session.covers, cwd))
+    const session = this.agents
+      .list(taskId)
+      .findLast((session) => !session.parentId && this.worksIn(session, cwd, repoId))
     if (!session || session.state === 'stopped') return
     const branch = await currentBranch(cwd)
     if (!branch || this.stopping) return
@@ -706,15 +709,20 @@ export class PullRequestWatchService {
     return watch.sessionId
   }
 
+  /** Whether this is the session's checkout of the repository; for a project's, the repository's own folder. */
+  private worksIn(session: AgentSessionInfo, cwd: string, repoId: string): boolean {
+    const binding = this.workspace.checkoutOf(session.taskId, repoId)
+    return binding.cwd === cwd && (binding.taskId !== session.taskId || coversPath(session.covers, cwd))
+  }
+
   private valid(watch: Watch): boolean {
     try {
       const session = this.agents.get(watch.sessionId)
       return (
         !session.parentId &&
         session.state !== 'stopped' &&
-        coversPath(session.covers, watch.cwd) &&
         this.workspace.taskStatus(session.taskId) !== 'archived' &&
-        this.workspace.getBinding(session.taskId, watch.repoId).cwd === watch.cwd
+        this.worksIn(session, watch.cwd, watch.repoId)
       )
     } catch {
       return false

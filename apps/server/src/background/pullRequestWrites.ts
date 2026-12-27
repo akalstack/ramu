@@ -9,6 +9,8 @@ import type {
   PullRequestWrite,
   PullRequestWriteCard,
   PullRequestWriteItem,
+  AgentSessionInfo,
+  RepositoryBinding,
   ReviewCommentDraft,
   ReviewVerdict,
 } from '@ramu/shared/types'
@@ -21,7 +23,8 @@ import {
 import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import { pullRequestRole, roleRefusal } from '@ramu/shared/pullRequestRoles'
-import type { Workspace } from '../workspace/workspace'
+import { PROJECT_PREFIX, type Workspace } from '../workspace/workspace'
+import type { RepositoryReach } from '../workspace/agentRepositories'
 import type { AgentService } from '../agent'
 import { coversPath } from '../agent/covers'
 import * as forge from '../workspace/forge'
@@ -36,8 +39,11 @@ const MAX_CARDS = 200
 
 /** Where a pull request lives for one thread: the checkout whose account reads and writes it. */
 export interface PullRequestPlace {
+  /** What owns the checkout: the thread, or a repository whose own folder is used from elsewhere. */
+  taskId: string
   cwd: string
   repoId: string
+  repoName: string
   url: string
   number: number
   title: string
@@ -48,6 +54,37 @@ export interface PullRequestPlace {
   account: string | null
   /** The person's side: their own pull request, or someone else's they review. */
   role: PullRequestRole
+}
+
+const NO_REPOSITORY =
+  'There is no Git repository here to find pull requests in. Give the pull request’s full link, or name a repository; project_list lists them.'
+
+const usable = (bindings: RepositoryBinding[]) => bindings.filter(({ folderOnly, notGit }) => !folderOnly && !notGit)
+
+/** The checkout with a remote naming the pull request's repository. */
+async function matching(bindings: RepositoryBinding[], url: string): Promise<RepositoryBinding | null> {
+  let link: URL
+  try {
+    link = new URL(url)
+  } catch {
+    throw new Error('Give a pull request link or its number.')
+  }
+  const path = decodeURIComponent(link.pathname).toLowerCase()
+  for (const binding of bindings) {
+    const remotes = (await git(binding.cwd, ['remote', '-v']).catch(() => ''))
+      .split('\n')
+      .map((line) => parseForgeRemote(line.split(/\s+/)[1] ?? ''))
+    if (
+      remotes.some(
+        (remote) =>
+          remote &&
+          link.host.toLowerCase().endsWith(remote.origin.replace(/:\d+$/, '').replace(/^ssh\./, '')) &&
+          path.includes(`/${remote.owner.toLowerCase()}/${remote.repo.toLowerCase()}/`),
+      )
+    )
+      return binding
+  }
+  return null
 }
 
 /** How long an identical write counts as a retry of the earlier one rather than something new. */
@@ -359,15 +396,51 @@ export class PullRequestWrites {
    */
   linked: (taskId: string) => string[] = () => []
 
+  /** Set by the server: which repositories a session may work on, beyond its thread's own. */
+  reach: ((session: AgentSessionInfo) => RepositoryReach) | null = null
+
   /**
-   * The thread's pull request, named one way everywhere: its link, its number in the thread's only repository, or
-   * nothing for the one pull request linked to the thread.
+   * The checkouts a session's pull request tools work on: its thread's own, or those of the repositories in a
+   * project's Context. A repository it names is the thread's checkout of it, else that repository's own folder.
+   */
+  checkouts(sessionId: string, repository?: string): RepositoryBinding[] {
+    const session = this.agents.get(sessionId)
+    const own = usable(this.workspace.listBindings(session.taskId)).filter(({ cwd }) => coversPath(session.covers, cwd))
+    const reach = this.reach?.(session)
+    const name = repository?.trim()
+    if (!name) return own.length || !reach ? own : reach.usual.flatMap(({ id }) => this.folders(id))
+    const called = (list: RepositoryBinding[]) =>
+      list.filter(({ repoId, repoName }) => repoId === name || repoName.toLowerCase() === name.toLowerCase())
+    const mine = called(own)
+    if (mine.length || !reach) return mine
+    const { id } = reach.named(name)
+    const found = id === reach.own?.id ? own : this.folders(id)
+    const exact = called(found)
+    return exact.length ? exact : found
+  }
+
+  /** The one checkout a change goes to; says which to name when there are several. */
+  checkout(sessionId: string, repository?: string): RepositoryBinding {
+    const found = this.checkouts(sessionId, repository)
+    if (found.length === 1) return found[0]!
+    const choices = found.length ? found : this.checkouts(sessionId)
+    throw new Error(
+      choices.length
+        ? `Pass repository, one of: ${choices.map(({ repoName }) => repoName).join(', ')}.`
+        : NO_REPOSITORY,
+    )
+  }
+
+  private folders(projectId: string): RepositoryBinding[] {
+    return usable(this.workspace.listBindings(`${PROJECT_PREFIX}${projectId}`))
+  }
+
+  /**
+   * The pull request a tool names, one way everywhere: its link, its number (after the repository's name where there
+   * are several), or nothing for the one pull request linked to the thread.
    */
   async place(sessionId: string, reference?: string): Promise<PullRequestPlace> {
     const session = this.agents.get(sessionId)
-    const bindings = this.workspace
-      .listBindings(session.taskId)
-      .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
     if (!reference?.trim()) {
       const links = this.linked(session.taskId)
       if (links.length !== 1)
@@ -378,28 +451,52 @@ export class PullRequestWrites {
         )
       reference = links[0]!
     }
-    return this.placeIn(bindings, reference)
+    const wanted = reference.trim()
+    const named = /^([^#]+)#(\d{1,9})$/.exec(wanted)
+    if (named && !wanted.includes('://')) return this.placeIn([this.checkout(sessionId, named[1])], named[2]!)
+    const bindings = this.checkouts(sessionId)
+    if (/^#?\d{1,9}$/.test(wanted)) return this.placeIn(bindings, wanted)
+    const elsewhere = (await matching(bindings, wanted)) ? null : await this.elsewhere(session, wanted)
+    return this.placeIn(elsewhere ? [elsewhere] : bindings, wanted)
+  }
+
+  /** The folder of another repository on this host that a link names, when the session may work on it. */
+  private async elsewhere(session: AgentSessionInfo, url: string): Promise<RepositoryBinding | null> {
+    const reach = this.reach?.(session)
+    if (!reach) return null
+    let refused: unknown
+    for (const { id } of this.workspace.listProjects()) {
+      const found = await matching(this.folders(id), url)
+      if (!found) continue
+      try {
+        reach.named(id)
+        return found
+      } catch (error) {
+        // Another identity may have the same repository; the one this session may use wins.
+        refused ??= error
+      }
+    }
+    if (refused) throw refused
+    return null
   }
 
   /** A pull request of any of a thread's repositories, by its link or number, for linking it to the thread. */
   placeInThread(taskId: string, reference: string): Promise<PullRequestPlace> {
-    return this.placeIn(
-      this.workspace.listBindings(taskId).filter((binding) => !binding.folderOnly && !binding.notGit),
-      reference,
-    )
+    return this.placeIn(usable(this.workspace.listBindings(taskId)), reference)
   }
 
-  private async placeIn(bindings: { cwd: string; repoId: string }[], reference: string): Promise<PullRequestPlace> {
-    if (!bindings.length) throw new Error('This thread has no Git repository to find pull requests in.')
+  private async placeIn(bindings: RepositoryBinding[], reference: string): Promise<PullRequestPlace> {
+    if (!bindings.length) throw new Error(NO_REPOSITORY)
     const number = /^#?(\d{1,9})$/.exec(reference.trim())
-    let cwd: string
-    if (number) {
-      if (bindings.length > 1)
-        throw new Error('This thread has several repositories. Give the pull request’s full link instead of a number.')
-      cwd = bindings[0]!.cwd
-    } else {
-      cwd = (await this.bindingFor(bindings, reference.trim())).cwd
-    }
+    if (number && bindings.length > 1)
+      throw new Error(
+        `There are several repositories here (${bindings.map(({ repoName }) => repoName).join(', ')}). Give the pull request’s full link, or its number as ${bindings[0]!.repoName}#${number[1]}.`,
+      )
+    // Azure DevOps's SSH remotes name the project and repository without the `_git` the link has.
+    const only = bindings.length === 1 ? bindings[0]! : null
+    const binding = number ? only : ((await matching(bindings, reference.trim())) ?? only)
+    if (!binding) throw new Error('That pull request is not in a repository of this thread.')
+    const { cwd, repoId, repoName, taskId } = binding
     const list = await forge.listPullRequests(cwd, { includeClosed: true })
     let url = reference.trim()
     if (number) {
@@ -407,7 +504,6 @@ export class PullRequestWrites {
       if (!found) throw new Error(`No pull request #${number[1]} was found in this repository.`)
       url = found.url
     }
-    const repoId = bindings.find((binding) => binding.cwd === cwd)!.repoId
     const service = await forge.serviceOf(cwd)
     const status = await forge.pullRequestStatus(cwd, url)
     const pr = status.pullRequest
@@ -417,8 +513,10 @@ export class PullRequestWrites {
     // GitHub's list is a search, which can lag a just-opened pull request; the direct read names its author too.
     const author = summary?.author ?? pr.author ?? null
     return {
+      taskId,
       cwd,
       repoId,
+      repoName,
       url: pr.url,
       number: pr.number,
       title: pr.title,
@@ -427,34 +525,6 @@ export class PullRequestWrites {
       account,
       role: summary?.group === 'mine' ? 'author' : pullRequestRole(author, account),
     }
-  }
-
-  /** The checkout with a remote naming the pull request's repository. */
-  private async bindingFor<T extends { cwd: string }>(bindings: T[], url: string): Promise<T> {
-    let link: URL
-    try {
-      link = new URL(url)
-    } catch {
-      throw new Error('Give a pull request link or its number.')
-    }
-    const path = decodeURIComponent(link.pathname).toLowerCase()
-    for (const binding of bindings) {
-      const remotes = (await git(binding.cwd, ['remote', '-v']).catch(() => ''))
-        .split('\n')
-        .map((line) => parseForgeRemote(line.split(/\s+/)[1] ?? ''))
-      if (
-        remotes.some(
-          (remote) =>
-            remote &&
-            link.host.toLowerCase().endsWith(remote.origin.replace(/:\d+$/, '').replace(/^ssh\./, '')) &&
-            path.includes(`/${remote.owner.toLowerCase()}/${remote.repo.toLowerCase()}/`),
-        )
-      )
-        return binding
-    }
-    // Azure DevOps's SSH remotes name the project and repository without the `_git` the link has.
-    if (bindings.length === 1) return bindings[0]!
-    throw new Error('That pull request is not in a repository of this thread.')
   }
 
   /** Puts a write in the thread's card for this turn on this pull request, or in a new one shown in the transcript. */
@@ -648,23 +718,22 @@ export class PullRequestWrites {
    */
   private async settle(sessionId: string, place: PullRequestPlace, item: PullRequestWriteItem, atOnce: boolean) {
     if (!atOnce) return { card: this.add(sessionId, place, item), item }
-    const taskId = this.agents.get(sessionId).taskId
     try {
-      await this.guard(taskId, place.cwd, POSTING)
+      await this.guard(place.taskId, place.cwd, POSTING)
     } catch (error) {
       // The account belongs to another identity: the write waits in the card until the person sorts that out.
       this.add(sessionId, place, item)
       throw error
     }
-    const { change, answered } = await this.perform({ ...place, taskId, sessionId }, item.write)
+    const { change, answered } = await this.perform({ ...place, sessionId }, item.write)
     const card = this.add(sessionId, place, { ...item, ...change })
     if (answered) this.answered(place.repoId, place.cwd, place.url)
     return { card, item }
   }
 
   private cwdOf(card: PullRequestWriteCard): { cwd: string; taskId: string } {
-    const session = this.agents.get(card.sessionId)
-    return { cwd: this.workspace.getBinding(session.taskId, card.repoId).cwd, taskId: session.taskId }
+    const { cwd, taskId } = this.workspace.checkoutOf(this.agents.get(card.sessionId).taskId, card.repoId)
+    return { cwd, taskId }
   }
 
   private update(cardId: string, itemId: string, change: Partial<PullRequestWriteItem>): PullRequestWriteCard {

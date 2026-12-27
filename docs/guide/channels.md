@@ -65,7 +65,8 @@ Tell a project which repositories and folders it is about, so you need not name 
 - The project's agent gets their names and places. It chooses from these repositories first when a message names none, and looks in these folders before it asks. You can still name any other repository.
 - A change reaches the project from its next turn.
 - The [memory](memory-and-learning.md) notes of these repositories are at hand: the agent sees their titles, finds them when they fit your message, and saves what it learns to the repository it is about. It can name another repository when your request is about it.
-- Repositories of different [identities](identities.md) stay apart: the agent opens the notes of another identity's repository only once you put that repository here, and only on a login of that identity.
+- It can list, read, answer, review and open [pull requests](git-hosting.md) of these repositories. The link of a pull request is enough for any other repository on the host. Everything goes out from that repository's account, and the access mode decides what waits for you to post it. A pull request opened here is linked to the project, which hears about its checks and reviews.
+- Repositories of different [identities](identities.md) stay apart: the agent opens the notes and pull requests of another identity's repository only once you put that repository here, and only on a login of that identity.
 - It gives no extra access: the project's access mode still decides what the agent may read or change without asking.
 - A folder that is one of your repositories is added as that repository. A repository you remove from Ramu leaves the list.
 - Threads the project starts don't get the list, only what their task says. [Continuing the project on another host](working-with-agents.md) leaves it behind, since the places are the host's own.

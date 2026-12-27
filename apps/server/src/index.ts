@@ -2492,6 +2492,7 @@ const contextOf = (session: AgentSessionInfo) => {
     return []
   }
 }
+pullRequestWrites.reach = reachOf
 memory.contextOf = (taskId) => {
   const session = agents.list(taskId).at(-1)
   return session ? contextOf(session) : []

@@ -2008,6 +2008,15 @@ export class Workspace {
     return binding
   }
 
+  /**
+   * The checkout an agent's tool works on for a repository: the thread's own, else the repository's own folder. Its
+   * `taskId` is the place that owns the checkout, as every Git and forge call takes it.
+   */
+  checkoutOf(ctx: string, repoId: string): RepositoryBinding {
+    if (this.listBindings(ctx).some((binding) => binding.repoId === repoId)) return this.getBinding(ctx, repoId)
+    return this.getBinding(`${PROJECT_PREFIX}${this.getRepository(repoId).projectId}`, repoId)
+  }
+
   // ---- UI state ----
 
   getTaskUi(ctx: string): TaskUiState {
