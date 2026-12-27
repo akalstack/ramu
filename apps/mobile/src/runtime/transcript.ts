@@ -39,7 +39,7 @@ import {
 } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
-import { CHOICE_REASONS, chosenByPerson, foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { chosenByPerson, foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
