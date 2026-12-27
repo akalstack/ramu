@@ -61,7 +61,7 @@ export async function openWorld() {
   // A socket path has a short limit, which macOS's own temporary folder nearly uses up.
   const base = realpathSync(mkdtempSync('/tmp/ramu-show-'))
   const at = (...parts) => join(base, ...parts)
-  const closing = [() => rmSync(base, { recursive: true, force: true })]
+  const closing = [() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })]
   const close = async () => {
     for (const step of closing.splice(0).reverse()) await Promise.resolve(step()).catch(() => {})
   }
@@ -145,6 +145,8 @@ async function start(base, at, closing) {
     cwd: base,
     env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
+    // A group of its own, so the agents' tools that the service looks for end with it.
+    detached: true,
   })
   keep(service.stdout)
   keep(service.stderr)
@@ -156,7 +158,11 @@ async function start(base, at, closing) {
     await Promise.race([owner.invoke('background.stop'), delay(3000)]).catch(() => {})
     owner.close()
     for (let i = 0; i < 50 && service.exitCode === null; i++) await delay(100)
-    if (service.exitCode === null) service.kill('SIGKILL')
+    try {
+      process.kill(-service.pid, 'SIGKILL')
+    } catch {
+      // Everything had ended.
+    }
   })
   for (const name of Object.keys(REPOSITORIES)) await owner.invoke('projects.addFolder', at('code', name))
   const { taskId } = await owner.invoke('chats.start')
@@ -270,6 +276,8 @@ async function start(base, at, closing) {
       isMobile: true,
       hasTouch: true,
       colorScheme: appearance,
+      // A message's entrance can stop before it is visible on this page, and a picture needs none.
+      reducedMotion: 'reduce',
       locale: 'en-US',
       timezoneId: 'UTC',
     })
