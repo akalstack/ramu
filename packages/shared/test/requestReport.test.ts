@@ -61,6 +61,11 @@ describe('a request’s combined report', () => {
       text: '{0} threads settled · 1 needs you',
       values: { '0': 2, '1': 1 },
     })
+    // One that waits for an answer has reported, but has not settled.
+    expect(requestHeadline([report('a'), report('b'), report('c', { outcome: 'needs-input' })])).toEqual({
+      text: '{0} of {1} settled · 1 needs you',
+      values: { '0': 2, '1': 3, '2': 1 },
+    })
   })
 
   it('writes the agent’s digest under the same headings', () => {
@@ -76,6 +81,7 @@ describe('a request’s combined report', () => {
 describe('a running request’s line', () => {
   const running: ThreadLifecycle = { state: 'running' }
   const finished: ThreadLifecycle = { state: 'running', outcome: 'finished' }
+  const failed: ThreadLifecycle = { state: 'running', outcome: 'failed' }
   const asks: ThreadLifecycle = { state: 'waiting', waiting: { on: 'person', why: 'input' } }
 
   it('says nothing until one settles, then counts in place', () => {
@@ -84,15 +90,19 @@ describe('a running request’s line', () => {
       text: '{0} of {1} settled · one report when all are',
       values: { '0': 1, '1': 2, '2': 0 },
     })
-    expect(requestProgress([asks, running])).toEqual({
+    // A thread waiting for the person's answer needs them, and has not settled.
+    expect(requestProgress([asks, running])).toEqual({ text: '1 needs you', values: { '0': 1 } })
+    expect(requestProgress([asks, asks, running])).toEqual({ text: '{0} need you', values: { '0': 2 } })
+    expect(requestProgress([running, finished, asks])).toEqual({
       text: '{0} of {1} settled · 1 needs you',
-      values: { '0': 1, '1': 2, '2': 1 },
+      values: { '0': 1, '1': 3, '2': 1 },
     })
-    expect(requestProgress([asks, finished])).toEqual({
+    expect(requestProgress([finished, finished])?.text).toBe('All {1} settled')
+    // A failed one has settled, and needs them too.
+    expect(requestProgress([failed, finished])).toEqual({
       text: 'All {1} settled · 1 needs you',
       values: { '0': 2, '1': 2, '2': 1 },
     })
-    expect(requestProgress([asks, asks])?.text).toBe('All {1} settled · {2} need you')
     // Waiting on checks or room is still work under way.
     expect(requestProgress([{ state: 'waiting', waiting: { on: 'checks', commands: 1 } }, finished])).toEqual({
       text: '{0} of {1} settled · one report when all are',

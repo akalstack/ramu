@@ -27,11 +27,15 @@ export function requestSection(report: ThreadReportOrigin): RequestSection {
   return report.delivery === 'landed' || report.delivery === 'pull-request' ? 'landed' : 'done'
 }
 
+/** The thread waits for the person's answer, so it has reported but not settled. */
+const reportAsks = (report: ThreadReportOrigin): boolean =>
+  report.outcome === 'needs-input' || asksPerson(report.lifecycle?.waiting)
+
 /**
  * Within "Needs you", what the person can act on now comes first: a question or approval, then a failure, then work that stopped before it finished.
  */
 function urgency(report: ThreadReportOrigin): number {
-  if (report.outcome === 'needs-input' || asksPerson(report.lifecycle?.waiting)) return 0
+  if (reportAsks(report)) return 0
   if (report.outcome === 'failed') return 1
   return 2
 }
@@ -50,6 +54,17 @@ export function requestSections<R extends ThreadReportOrigin>(
   })
 }
 
+/** How many of a request's threads have settled while others still work or wait for the person, as a phrase to translate. */
+function settledOf(settled: number, count: number, needsYou: number): { text: string; values: Record<string, number> } {
+  if (!settled) return { text: needsYou === 1 ? '1 needs you' : '{0} need you', values: { '0': needsYou } }
+  return {
+    text: needsYou
+      ? `{0} of {1} settled · ${needsYou === 1 ? '1 needs you' : '{2} need you'}`
+      : '{0} of {1} settled · one report when all are',
+    values: { '0': settled, '1': count, '2': needsYou },
+  }
+}
+
 /** The combined report's headline, as a phrase to translate with its values. */
 export function requestHeadline(reports: readonly ThreadReportOrigin[]): {
   text: string
@@ -57,6 +72,8 @@ export function requestHeadline(reports: readonly ThreadReportOrigin[]): {
 } {
   const waiting = reports.filter((report) => requestSection(report) === 'needs-you').length
   const count = reports.length
+  const asking = reports.filter(reportAsks).length
+  if (asking) return settledOf(count - asking, count, waiting)
   return waiting
     ? {
         text: waiting === 1 ? '{0} threads settled · 1 needs you' : '{0} threads settled · {1} need you',
@@ -91,7 +108,8 @@ export function requestDigest(request: string, entries: readonly RequestEntry[])
 
 /**
  * A running request's line on its start card, from its threads' live states: how many have settled of how many, and
- * how many of those need the person, as a phrase to translate. Null before any has settled, when the rows say enough.
+ * how many need the person, as a phrase to translate. A thread waiting for the person's answer has not settled; a
+ * failed one has, and still needs them. Null while every thread works, when the rows say enough.
  */
 export function requestProgress(lifecycles: readonly ThreadLifecycle[]): {
   text: string
@@ -101,16 +119,15 @@ export function requestProgress(lifecycles: readonly ThreadLifecycle[]): {
     lifecycle.state === 'queued' ||
     (lifecycle.state === 'running' && !lifecycle.outcome) ||
     (lifecycle.state === 'waiting' && lifecycle.waiting?.on !== 'person')
-  const settled = lifecycles.filter((lifecycle) => !working(lifecycle)).length
-  if (!settled) return null
+  const settled = lifecycles.filter((lifecycle) => !working(lifecycle) && !asksPerson(lifecycle.waiting)).length
   const needsYou = lifecycles.filter(
     (lifecycle) => asksPerson(lifecycle.waiting) || lifecycle.outcome === 'failed',
   ).length
-  const values = { '0': settled, '1': lifecycles.length, '2': needsYou }
+  if (!settled && !needsYou) return null
+  if (settled < lifecycles.length) return settledOf(settled, lifecycles.length, needsYou)
   const asks = needsYou === 1 ? '1 needs you' : '{2} need you'
-  if (settled === lifecycles.length) return { text: needsYou ? `All {1} settled · ${asks}` : 'All {1} settled', values }
   return {
-    text: needsYou ? `{0} of {1} settled · ${asks}` : '{0} of {1} settled · one report when all are',
-    values,
+    text: needsYou ? `All {1} settled · ${asks}` : 'All {1} settled',
+    values: { '0': settled, '1': lifecycles.length, '2': needsYou },
   }
 }
