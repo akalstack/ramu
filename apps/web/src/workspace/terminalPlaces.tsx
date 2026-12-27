@@ -60,6 +60,7 @@ const placeEntries = (places: readonly TerminalPlace[], onOpen: (place: Terminal
     ),
     title: place.path,
     disabled: place.missing,
+    pick: true,
     onSelect: () => onOpen(place),
   }))
 

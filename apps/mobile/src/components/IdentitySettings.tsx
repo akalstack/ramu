@@ -9,8 +9,9 @@ import { showToast } from '../runtime/toast'
 import { font, space } from '../theme'
 import { ChoiceRow, RowLabel, TextRow } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Card, Divider, Row, SectionLabel, Sheet, T } from './ui'
+import { Button, Card, Divider, Row, SectionLabel, T } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
+import { PickSheet } from './PickSheet'
 
 const COLOR_NAMES: Record<Identity['color'], string> = {
   violet: 'Violet',
@@ -129,6 +130,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
             <ChoiceRow
               title={t('Color')}
               value={identity.color}
+              plain
               options={IDENTITY_COLORS.map((color) => ({ value: color, label: t(COLOR_NAMES[color]) }))}
               disabled={locked}
               onChange={(color) =>
@@ -341,7 +343,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
           />
         </Row>
       ) : null}
-      <Sheet
+      <PickSheet
         open={!!removing}
         onClose={() => setRemoving(null)}
         title={removing ? t('Remove {name}?', { name: removing.name }) : ''}
@@ -361,7 +363,7 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
               />
             ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </View>
   )
 }

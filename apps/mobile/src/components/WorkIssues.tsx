@@ -38,6 +38,7 @@ import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
 import { Spinner } from './Spinner'
 import { afterDismissals } from '../runtime/presentation'
+import { PickSheet } from './PickSheet'
 
 const ALL = ''
 
@@ -358,7 +359,7 @@ export function WorkIssues() {
         ) : null}
         {menu ? <IssueText key={menu.issue.url} row={menu} online={!away.has(menu.host)} /> : null}
       </Sheet>
-      <Sheet open={picking !== null} onClose={() => setPicking(null)} title={say('Issues')}>
+      <PickSheet open={picking !== null} onClose={() => setPicking(null)} title={say('Issues')}>
         <SheetGroup>
           {picking === 'state'
             ? (['open', 'closed', 'all'] as const).map((entry) => (
@@ -400,7 +401,7 @@ export function WorkIssues() {
               ))
             : null}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </Screen>
   )
 }

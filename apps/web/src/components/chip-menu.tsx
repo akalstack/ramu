@@ -40,7 +40,6 @@ export function ChipMenu({
       align="start"
       items={items}
       disabled={disabled}
-      menuClassName="max-h-[60vh] overflow-auto"
       className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-60 min-w-0', className)}
       icon={
         <>

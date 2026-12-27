@@ -180,6 +180,7 @@ function PendingRow({
         items={[
           ...others.map((computer) => ({
             key: `move:${computer.id}`,
+            pick: true,
             label: t('Start on {0} instead', { '0': computer.name }),
             onSelect: () => pendingThreads().move(item.id, computer.id),
           })),
