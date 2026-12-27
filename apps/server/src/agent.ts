@@ -1454,6 +1454,18 @@ export class AgentService {
     return this.parts.dispatcher.sendAllQueuedNow(...args)
   }
 
+  sendForAgent(...args: Parameters<MessageDispatcher['sendForAgent']>) {
+    return this.parts.dispatcher.sendForAgent(...args)
+  }
+
+  heldFromAgents(...args: Parameters<MessageDispatcher['heldFromAgents']>) {
+    return this.parts.dispatcher.heldFromAgents(...args)
+  }
+
+  rewriteQueued(...args: Parameters<MessageDispatcher['rewriteQueued']>) {
+    return this.parts.dispatcher.rewriteQueued(...args)
+  }
+
   steerAllQueued(...args: Parameters<MessageDispatcher['steerAllQueued']>) {
     return this.parts.dispatcher.steerAllQueued(...args)
   }
