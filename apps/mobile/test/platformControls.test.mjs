@@ -393,6 +393,8 @@ function load(file, os, given = {}, globals = {}) {
         return load('runtime/useHostCard.ts', os, { react: overrides.react, './store': mocks['../runtime/store'] })
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
+      // A list to pick from is the plain sheet or group until it is long; its search has a test of its own.
+      if (id.endsWith('/PickSheet')) return { PickSheet: 'Sheet', PickGroup: 'SheetGroup' }
       // No host in these tests has a sealing key, so requests go as they are.
       if (id === './sealedHosts') return { holdSealKey() {} }
       if (id === './phoneSealed') return { phoneSealed: { fetch: (plain) => plain } }
@@ -18742,6 +18744,55 @@ test('New chat opens its screen on the host picked, without making a chat there'
   newChat.props.onPress()
   assert.equal(JSON.stringify(pushed), JSON.stringify([{ pathname: '/new-chat', params: { host: 'a' } }]))
   assert.deepEqual(calls, [])
+})
+
+test('a long list to pick from has a search on the phone, which keeps headings and says when nothing matches', () => {
+  const hooks = hookHarness()
+  const SheetOption = 'SheetOption'
+  const SheetGroup = 'SheetGroup'
+  const { PickSheet, PickGroup } = load('components/PickSheet.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react },
+    '@ramu/shared/search/listSearch': realSharedModule('search/listSearch'),
+    '@ramu/shared/search/matchWords': realSharedModule('search/matchWords'),
+    '../i18n': { useSay: () => (text) => text },
+    './SheetOptions': { SheetGroup, SheetOption },
+    './ListSearch': { ListSearch: 'ListSearch' },
+    './ui': { Sheet: 'Sheet', T: 'T' },
+  })
+  const h = require('react').createElement
+  const groups = (count) => [
+    h(SheetGroup, { key: 'none' }, h(SheetOption, { title: 'No repository' })),
+    h(
+      SheetGroup,
+      { key: 'own', title: 'Repositories' },
+      Array.from({ length: count }, (_, index) => h(SheetOption, { key: index, title: `Repo-${index}` })),
+    ),
+  ]
+  const sheet = (count, props = {}) =>
+    hooks.render(() => PickSheet({ open: true, onClose() {}, title: 'Repository', children: groups(count), ...props }))
+  const titles = (tree) =>
+    nodes(tree)
+      .filter((node) => node.type === SheetOption)
+      .map((node) => node.props.title)
+  assert.equal(sheet(6).props.search, undefined)
+  assert.equal(sheet(20, { plain: true }).props.search, undefined)
+  assert.equal(titles(sheet(7)).length, 8)
+  sheet(7).props.search.onChangeText('PO-3')
+  assert.deepEqual(titles(sheet(7)), ['Repo-3'])
+  assert.ok(nodes(sheet(7)).some((node) => node.props?.title === 'Repositories'))
+  sheet(7).props.search.onChangeText('nothing')
+  assert.deepEqual(titles(sheet(7)), [])
+  assert.ok(nodes(sheet(7)).some((node) => node.type?.name === 'NoMatches'))
+  // Closing lets go of the search, so the next opening shows the whole list with the none choice first.
+  sheet(7, { open: false })
+  assert.equal(titles(sheet(7))[0], 'No repository')
+  hooks.dispose()
+
+  const group = (count) => hooks.render(() => PickGroup({ title: 'Login', children: groups(count)[1].props.children }))
+  assert.equal(find(group(7), 'ListSearch'), undefined)
+  find(group(8), 'ListSearch').props.onChangeText('repo-5')
+  assert.deepEqual(titles(group(8)), ['Repo-5'])
+  hooks.dispose()
 })
 
 test('the start screen of a chat draws its greeting and no shortcut buttons', () => {

@@ -3,12 +3,12 @@ import { Platform, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
   CHAT_CONTEXT_MAX,
-  CONTEXT_SEARCH_FROM,
   contextKey,
   contextRows,
   toggleContext,
   type ChatContextItem,
 } from '@ramu/shared/chat/chatContext'
+import { listHasSearch } from '@ramu/shared/search/listSearch'
 import { ListSearch } from '../components/ListSearch'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
@@ -117,7 +117,7 @@ export default function ChatContextScreen() {
           {say('Ramu looks here first. Optional, and you can change it any time.')}
         </T>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          {folders.length + repositories.length >= CONTEXT_SEARCH_FROM ? (
+          {listHasSearch(folders.length + repositories.length) ? (
             <ListSearch value={query} onChangeText={setQuery} label={say('Search repositories and folders…')} />
           ) : null}
           <SheetGroup>

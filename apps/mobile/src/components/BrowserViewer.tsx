@@ -97,6 +97,7 @@ import {
   type PageView,
 } from '../runtime/browserViewerState'
 import { SmoothImage } from './SmoothImage'
+import { PickSheet } from './PickSheet'
 
 /** This device's choice of page layout. Phone layout is the default; Desktop layout is remembered once chosen. */
 const SHORTCUTS = browserShortcuts()
@@ -1325,7 +1326,7 @@ export function BrowserViewer({
           </View>
         ) : null}
       </Sheet>
-      <Sheet open={panel === 'tabs'} onClose={() => setPanel(null)} title={t('Tabs')}>
+      <PickSheet open={panel === 'tabs'} onClose={() => setPanel(null)} title={t('Tabs')}>
         {tabs.length ? (
           <SheetGroup>
             {tabs.map((entry) => (
@@ -1350,7 +1351,7 @@ export function BrowserViewer({
             <SheetOption icon={RotateCcw} title={t('Reopen closed tab')} disabled={busy} onPress={reopenClosed} />
           ) : null}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
       <Sheet open={panel === 'display'} onClose={() => setPanel(null)} title={t('Display')}>
         {hostManaged ? (
           <SheetPanelGroup title={t('Layout')}>

@@ -23,6 +23,7 @@ import { SheetSlot } from './SheetSlot'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadingLine } from './LoadingLine'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { PickSheet } from './PickSheet'
 
 type Status = ReturnType<RamuMethods['computer.status']>
 
@@ -569,7 +570,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
       ) : null}
       <SheetSlot>
         {choosing ? (
-          <Sheet open onClose={() => setChoosing(null)} title={say(PLATFORM_TITLE[choosing])}>
+          <PickSheet open onClose={() => setChoosing(null)} title={say(PLATFORM_TITLE[choosing])}>
             <SheetGroup>
               {[...status.models[choosing]]
                 .sort((a, b) => Number(b.kind === 'phone') - Number(a.kind === 'phone'))
@@ -590,7 +591,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                   />
                 ))}
             </SheetGroup>
-          </Sheet>
+          </PickSheet>
         ) : null}
       </SheetSlot>
       <SheetSlot>

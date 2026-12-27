@@ -372,7 +372,6 @@ function FilterMenu<V extends string | null>({
           <ChevronDown size={12} aria-hidden="true" />
         </>
       }
-      menuClassName="max-h-[360px] overflow-y-auto"
       items={options.flatMap((option, index) => [
         ...(option.heading ? [{ key: `h-${index}`, heading: option.heading }] : []),
         {
@@ -409,7 +408,6 @@ function CurrencyMenu({ currency }: { currency: Currency }) {
           <ChevronDown size={12} aria-hidden="true" />
         </>
       }
-      menuClassName="max-h-[360px] overflow-y-auto"
       items={[
         { key: 'heading', heading: t('Also show cost in') },
         {

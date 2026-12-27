@@ -175,6 +175,7 @@ import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../components/MergeWaitNotice'
 import { showError } from '../../../runtime/toast'
+import { PickSheet } from '../../../components/PickSheet'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -1908,7 +1909,7 @@ export default function PullRequestScreen() {
       </SheetSlot>
       <SheetSlot>
         {choosingHost ? (
-          <Sheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
+          <PickSheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
             <SheetGroup footer={say('Its thread and checkout are on this host')}>
               {hostChoices.map((choice) => {
                 const pc = store.computers.find((entry) => entry.id === choice.host)
@@ -1932,7 +1933,7 @@ export default function PullRequestScreen() {
                 )
               })}
             </SheetGroup>
-          </Sheet>
+          </PickSheet>
         ) : null}
       </SheetSlot>
       <SheetSlot>

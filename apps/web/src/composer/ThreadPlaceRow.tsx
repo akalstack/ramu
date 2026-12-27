@@ -144,9 +144,10 @@ function HostMenu({ task }: { task: Task }) {
                 <Network size={14} /> {t('New thread on')}
               </>
             ),
-            submenu: others.map((computer) =>
-              row(computer.id, <Network size={14} />, computer.name, () => select(computer.id, { kind: 'new' })),
-            ),
+            submenu: others.map((computer) => ({
+              ...row(computer.id, <Network size={14} />, computer.name, () => select(computer.id, { kind: 'new' })),
+              pick: true,
+            })),
           },
         ]
       : []),

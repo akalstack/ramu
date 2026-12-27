@@ -33,13 +33,14 @@ import { Header } from './Screen'
 import { HostSheet } from './HostChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { grantPreferences, useHostGrants } from './GrantSettings'
-import { ConnectionDot, Pill, Sheet, T } from './ui'
+import { ConnectionDot, Pill, T } from './ui'
 import { useSay, useT } from '../i18n'
 import { useStore, useStoreFields } from '../runtime/store'
 import { accountEndedAt, onAccountChanged } from '../runtime/account'
 import { useHostSettings } from '../runtime/useHostSettings'
 import type { SettingsSection } from '../runtime/settingsModel'
 import { sectionScope } from '../runtime/settingsPageHost'
+import { PickSheet } from './PickSheet'
 
 // The desktop's icons for the same sections.
 const icons: Record<SettingsSection, LucideIcon> = {
@@ -234,7 +235,7 @@ function PageHostSheet({
     onClose()
   }
   return (
-    <Sheet open={open} onClose={onClose} title={say('Host these settings apply to')}>
+    <PickSheet open={open} onClose={onClose} title={say('Host these settings apply to')}>
       <SheetGroup>
         <SheetOption
           title={say('Every host')}
@@ -253,7 +254,7 @@ function PageHostSheet({
           />
         ))}
       </SheetGroup>
-    </Sheet>
+    </PickSheet>
   )
 }
 

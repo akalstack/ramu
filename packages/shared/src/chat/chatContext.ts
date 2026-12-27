@@ -37,9 +37,6 @@ export function contextLabel(
   return names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] ?? '')
 }
 
-/** Rows from which finding one by name is quicker than looking. */
-export const CONTEXT_SEARCH_FROM = 8
-
 export interface ContextRow {
   item: ChatContextItem
   name: string
