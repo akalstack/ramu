@@ -208,7 +208,7 @@ describe('the menu with the conversation’s own actions', () => {
 
   it('leaves the folder, host and branch actions to the row under the message box, where that row shows', () => {
     const own = threadMenuFacts(task({ contextItems: 1 }), owner)
-    const moved = ['copy-branch', 'continue-host']
+    const moved = ['copy-branch', 'continue-host', 'context']
     expect(actions(own).flat()).toEqual(expect.arrayContaining(moved))
     expect(actions(own, { placeRow: true }).flat()).toEqual(
       actions(own)
@@ -224,17 +224,10 @@ describe('the menu with the conversation’s own actions', () => {
   })
 
   it('leads to a project’s details from every menu, on a device that only reads too, and never for a thread', () => {
-    const project = task({
-      projectId: NO_PROJECT,
-      channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true },
-      contextItems: 1,
-    })
     for (const device of [owner, { ...owner, viewOnly: true }]) {
-      expect(actions(threadMenuFacts(project, device), { placeRow: true }).flat()).toContain('details')
+      expect(actions(threadMenuFacts(chat, device), { placeRow: true }).flat()).toContain('details')
       expect(actions(threadMenuFacts(task({}), device)).flat()).not.toContain('details')
     }
-    // Its context has no place under the message box, so the menu keeps it.
-    expect(actions(threadMenuFacts(project, owner), { placeRow: true }).flat()).toContain('context')
   })
 
   it('keeps an archived thread readable, then offers to bring it back or delete it', () => {

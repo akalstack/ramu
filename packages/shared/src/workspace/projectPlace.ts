@@ -2,8 +2,8 @@ import { NO_PROJECT } from '../types/workspace'
 import { repositoriesOfThreads } from './terminalPlaces'
 
 /**
- * Where a project works, told the same way on every device. A project works across repositories through its threads and
- * has no checkout of its own, so its conversation names no repository, folder or branch; its details do.
+ * Where a project works, told the same way on every device: its own folder, the repositories its threads have used, and
+ * its host. It works across repositories through its threads and has no checkout of its own.
  */
 
 /**
@@ -17,16 +17,10 @@ export interface OwnFolder {
 }
 
 /**
- * Whether a project's conversation names its host: only when there is another it could be, or while it cannot be reached,
+ * Whether a project's header on the phone names its host: only when there is another it could be, or while it cannot be reached,
  * since that is what work waits on.
  */
 export const projectNamesHost = (hosts: number, online = true): boolean => hosts > 1 || !online
-
-export type PlacePart = 'folder' | 'host' | 'branch'
-
-/** What the row under the message box names: all of it for a thread, and for a project at most its host. */
-export const placeParts = (conversation: boolean, hosts: number): PlacePart[] =>
-  !conversation ? ['folder', 'host', 'branch'] : projectNamesHost(hosts) ? ['host'] : []
 
 /** What to tell the person about a project's folder, or null while it needs nothing from them. */
 export function ownFolderNotice(folder: OwnFolder | null | undefined): { text: string; values: { 0: string } } | null {

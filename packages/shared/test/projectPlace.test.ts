@@ -3,22 +3,12 @@ import { indonesian } from '../src/locales/id'
 import { NO_PROJECT } from '../src/types/workspace'
 import {
   ownFolderNotice,
-  placeParts,
   projectNamesHost,
   projectRepositories,
   type OwnFolder,
 } from '../src/workspace/projectPlace'
 
-describe('what a conversation says about where it works', () => {
-  it('names a thread’s folder, host and branch, whatever hosts there are', () => {
-    for (const hosts of [0, 1, 3]) expect(placeParts(false, hosts)).toEqual(['folder', 'host', 'branch'])
-  })
-
-  it('names nothing for a project on the only host, and its host among several', () => {
-    expect(placeParts(true, 1)).toEqual([])
-    expect(placeParts(true, 2)).toEqual(['host'])
-  })
-
+describe('the host in a project’s header', () => {
   it('names a project’s only host while it cannot be reached, since work waits on it', () => {
     expect(projectNamesHost(1)).toBe(false)
     expect(projectNamesHost(1, false)).toBe(true)

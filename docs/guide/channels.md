@@ -60,7 +60,7 @@ Write once how a project should work, up to 16,000 characters: **Instructions…
 
 ## Context
 
-Tell a project which repositories and folders it is about, so you need not name them in each message. It is optional: for a new project, choose it from the **+** button in the message box (**Context…** on the desktop, **Add context** on the phone), or later **Context…** in the project's menu or its [details](working-with-agents.md#project-details). Tick repositories, or **Add folder…** for any folder on the host, up to 20 together. A search over names and folders shows once the list is long, and what the project already uses is listed first.
+Tell a project which repositories and folders it is about, so you need not name them in each message. It is optional: choose **Add context** for a new project, above the message box on the desktop and behind its **+** button on the phone, or later **Context…** in its [details](working-with-agents.md#project-details), in the folder's menu under its message box on the desktop, or in its menu on the phone. Tick repositories, or **Add folder…** for any folder on the host, up to 20 together. A search over names and folders shows once the list is long, and what the project already uses is listed first.
 
 - The project's agent gets their names and places. It chooses from these repositories first when a message names none, and looks in these folders before it asks. You can still name any other repository.
 - A change reaches the project from its next turn.

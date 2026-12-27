@@ -7,7 +7,7 @@ import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
 import type { AgentSettings, Attachment, FileContext } from '@ramu/shared/types'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
-import { CircleDot, Layers, X } from '@/icons'
+import { CircleDot, X } from '@/icons'
 import { StartMark } from '@/components/start-mark'
 import { Composer } from '../composer/Composer'
 import { ComposerStack } from '../composer/ComposerStack'
@@ -15,7 +15,6 @@ import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from 
 import { withRecalled } from '../composer/pendingThreads'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { afterMenuCloses } from '../Menu'
 import { useModelSets } from '../models/ModelSets'
 import { newThreadFromIssue } from '../NewThread'
 import { useHostThreads } from '../work/hostThreads'
@@ -105,7 +104,6 @@ export function ChatStart() {
     if (!chosen.current) setSettings(initialSettings)
   }, [initialSettings])
   const [works, setWorks] = useState(() => picked.get(host.id) ?? [])
-  const [addingContext, setAddingContext] = useState(false)
   const [pending, setPending] = useState<StartingThread | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { select } = useHostSelection()
@@ -255,13 +253,7 @@ export function ChatStart() {
                       return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Projects off') : null
                     }}
                   />
-                  <ChatContextChip
-                    hostId={host.id}
-                    items={works}
-                    onChange={pick}
-                    open={addingContext}
-                    onOpenChange={setAddingContext}
-                  />
+                  <ChatContextChip hostId={host.id} items={works} onChange={pick} />
                   {issue && (
                     <Button
                       variant="ghost"
@@ -281,17 +273,6 @@ export function ChatStart() {
                 onChange={setPrompt}
                 attachments={attachments}
                 onAttachmentsChange={setAttachments}
-                addMenu={[
-                  {
-                    key: 'context',
-                    label: (
-                      <>
-                        <Layers size={14} /> {t('Context…')}
-                      </>
-                    ),
-                    onSelect: () => afterMenuCloses(() => setAddingContext(true)),
-                  },
-                ]}
                 controls={
                   <AgentControls
                     settings={settings}

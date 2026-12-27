@@ -25,6 +25,7 @@ vi.mock('../src/i18n', async (original) => ({
 }))
 vi.mock('../src/ipc', () => ({ copyText: async (text: string) => void state.events.push(`copy ${text}`) }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))
+vi.mock('../src/chat/openInstructions', () => ({ openChatContext: () => state.events.push('context') }))
 vi.mock('../src/git/SwitchBranch', () => ({ SwitchBranch: () => null }))
 vi.mock('../src/git/useGitChangeCount', () => ({ useGitChanges: () => ({ branch: 'main' }) }))
 vi.mock('../src/workspace/ChangeFolderDialog', () => ({ ChangeFolderDialog: () => null }))
@@ -57,7 +58,7 @@ vi.mock('../src/workspace/workspace', () => {
   }
   return { useWorkspace: () => store }
 })
-import { ThreadPlaceRow, usePlaceParts } from '../src/composer/ThreadPlaceRow'
+import { ThreadPlaceRow } from '../src/composer/ThreadPlaceRow'
 
 const thread = { id: 't', projectId: 'garden', title: 'Water', mode: 'current', branch: 'main' } as Task
 const chat = {
@@ -78,8 +79,7 @@ const binding: Partial<RepositoryBinding> = {
 
 const draw = (task: Task) => {
   state.menus = {}
-  const Row = () => createElement(ThreadPlaceRow, { task, parts: usePlaceParts(task) })
-  renderToStaticMarkup(createElement(Row))
+  renderToStaticMarkup(createElement(ThreadPlaceRow, { task }))
   return Object.fromEntries(
     Object.entries(state.menus).map(([label, items]) => [
       label,
@@ -135,14 +135,8 @@ it('shows nothing a folder on another host or a single host cannot do', () => {
   expect(shown['Host: Server']).toEqual(['new'])
 })
 
-it('leaves out the branch where there is no Git', () => {
+it('leaves out the branch where there is no Git, and gives a project its context instead of another folder', () => {
   state.bindings = [{ ...binding, notGit: true, folderOnly: true }]
   expect(Object.keys(draw(thread))).toEqual(['Folder: /code/garden', 'Host: Mac mini'])
-})
-
-it('names no folder or branch for a project, and its host only when there are several', () => {
-  expect(draw(chat)).toEqual({ 'Host: Mac mini': ['new', 'new-on', 'continue'] })
-  state.computers = state.computers.slice(0, 1)
-  expect(draw(chat)).toEqual({})
-  expect(Object.keys(draw(thread))).toEqual(['Folder: /code/garden', 'Host: Mac mini', 'Branch: main'])
+  expect(draw(chat)).toEqual({ Folder: ['terminal', 'context'], 'Host: Mac mini': ['new', 'new-on', 'continue'] })
 })

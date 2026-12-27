@@ -93,9 +93,8 @@ export interface ConversationFacts {
   /** The branch its work lands on. */
   branch?: string | null
   /**
-   * The open thread names its folder, host and branch under its message box, each with a menu of its own; a project
-   * names its host alone, and only with several. What those offer (another host, the branch) is left out here wherever
-   * that row shows.
+   * The open thread names its folder, host and branch under its message box, each with a menu of its own. What those
+   * offer (its context, another host, its branch) is left out here wherever that row shows.
    */
   placeRow?: boolean
 }
@@ -301,10 +300,10 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
         ],
     when(conversation, 'find', 'tool-calls', 'agents', 'aside'),
     [
-      // Where a project works is not in its conversation, so its menu leads there, on a device that only reads too.
+      // Where a project works and the repositories it used, on a device that only reads too.
       ...when(!thread && (conversation || !archived), 'details' as const),
       ...when(!viewOnly && facts.instructions, 'instructions' as const),
-      ...when(!viewOnly && facts.context, 'context' as const),
+      ...when(!viewOnly && facts.context && !placed, 'context' as const),
     ],
     act
       ? [

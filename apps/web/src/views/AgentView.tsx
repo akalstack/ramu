@@ -106,7 +106,7 @@ import { useThreadFork } from './agent/hooks/useThreadFork'
 import { ContinueOnHostDialog } from './agent/components/ContinueOnHostDialog'
 import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
-import { ThreadPlaceRow, usePlaceParts } from '../composer/ThreadPlaceRow'
+import { ThreadPlaceRow } from '../composer/ThreadPlaceRow'
 import { useJsonDraft } from '../composer/useJsonDraft'
 import { sameAgentSettings, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
@@ -414,7 +414,6 @@ export const AgentView = memo(function AgentView({
   const goal = goalEvent?.kind === 'goal' ? goalEvent.goal : null
   // Read from the live store, so unarchiving brings the composer back at once; only this thread changing redraws.
   const thread = useWorkspaceTask(host.id, session?.taskId ?? '')
-  const shownPlace = usePlaceParts(thread)
   const folderNotice = useFolderNotice(thread)
   const threadArchived = thread?.status === 'archived'
   const threadDoneAt = thread?.doneAt ?? null
@@ -2183,11 +2182,7 @@ export const AgentView = memo(function AgentView({
                                   : 'Send'
                           }
                           footer={
-                            thread &&
-                            session &&
-                            !session.parentId &&
-                            !viewOnly &&
-                            shownPlace.length > 0 && <ThreadPlaceRow task={thread} parts={shownPlace} />
+                            thread && session && !session.parentId && !viewOnly && <ThreadPlaceRow task={thread} />
                           }
                         />
                       </>
