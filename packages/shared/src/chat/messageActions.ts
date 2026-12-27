@@ -24,7 +24,7 @@ export interface MessageActionTarget {
 }
 
 /**
- * Actions available for a transcript message, matching desktop's wording and visibility rules:
+ * Actions available for a transcript message, in the order both apps list them:
  * host-dependent actions are hidden when the host is offline, there is no session yet, or the
  * viewer has read-only access; sequence-dependent actions are hidden on old or streaming transcripts.
  */
