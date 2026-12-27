@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
-const { identityChoices, identityOfProject, inIdentityView, pinnedSplit, splitDone } = appModule('runtime/threadGroups')
+const { identityOfProject, inIdentityView, pinnedSplit, splitDone } = appModule('runtime/threadGroups')
 
 test('threads marked done leave their states for one Done list, most recently finished first', () => {
   const { open, done } = splitDone([
@@ -21,7 +21,7 @@ test('threads marked done leave their states for one Done list, most recently fi
   )
 })
 
-test('identities to filter by span the shown hosts by id, from two of them, and each project reads its own host', () => {
+test('each project reads its identity from its own host, and one choice covers that identity on every host', () => {
   const snapshot = (identities, projects) => ({
     settings: { identities: identities.map(([id, name], index) => ({ id, name, isDefault: index === 0 })) },
     projects: projects.map(([projectId, identityId]) => ({ projectId, identityId })),
@@ -39,11 +39,6 @@ test('identities to filter by span the shown hosts by id, from two of them, and 
       ),
     ],
   ])
-  assert.equal(identityChoices(snapshots, ['a']), null)
-  assert.deepEqual(
-    identityChoices(snapshots, ['a', 'b']).map((identity) => identity.name),
-    ['Work', 'Home'],
-  )
   // A host with one identity still names it, so narrowing to Work keeps that host's projects.
   assert.equal(identityOfProject(snapshots, 'a', 'a:p'), 'work')
   assert.equal(identityOfProject(snapshots, 'b', 'b:p'), 'home')
@@ -51,9 +46,11 @@ test('identities to filter by span the shown hosts by id, from two of them, and 
   // Chats are in no project, so they act as the host's default identity (Work on a).
   assert.equal(identityOfProject(snapshots, 'a', 'no-project'), 'work')
   assert.equal(identityOfProject(snapshots, 'c', 'no-project'), undefined)
-  assert.equal(inIdentityView('work', 'home'), false)
-  assert.equal(inIdentityView('home', 'home'), true)
-  assert.equal(inIdentityView(undefined, 'home'), true)
+  const home = { ids: ['home', 'home-on-c'] }
+  assert.equal(inIdentityView('work', home), false)
+  assert.equal(inIdentityView('home', home), true)
+  assert.equal(inIdentityView('home-on-c', home), true)
+  assert.equal(inIdentityView(undefined, home), true)
   assert.equal(inIdentityView('home', null), true)
 })
 

@@ -97,14 +97,14 @@ export interface StatusLineState {
   waitingOn?: readonly WorkingWait[]
   thinking?: boolean
   goal?: boolean
-  /** The line at the top of the turn that counts its time is on screen. */
+  /** The line at the top of the turn, which says that it works and counts its time, is on screen. */
   clockShown?: boolean
 }
 
 /**
  * The line at the end of the chat, the same on the desktop and the phone. The turn's time is said once on screen: by the
  * line at its top while that is in view, else by this one, so the end of a long turn still says how long it has run.
- * Null when there is nothing to add: the host is away and the top already says what it last knew.
+ * Null when there is nothing to add: the top already says that the turn works, or what an absent host last knew.
  */
 export function statusLine(say: Say, state: StatusLineState, elapsed?: string): string | null {
   const { goal, thinking, waitingOn, clockShown } = state
@@ -117,6 +117,8 @@ export function statusLine(say: Say, state: StatusLineState, elapsed?: string): 
   if (state.starting) return say('Starting…')
   if (state.call !== undefined) return timed(state.call)
   if (waitingOn?.length) return timed(waitingLabel(waitingOn, say))
+  // Under "Working for 3s" a second "Working" would say the same thing twice.
+  if (clockShown && !thinking) return null
   return workingHeadline(say, { elapsed: time, goal, thinking })
 }
 

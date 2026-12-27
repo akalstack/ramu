@@ -21,7 +21,8 @@ const draw = (state: StatusLineState, shown: boolean) => {
 }
 
 it('leaves the time to the top of the turn while that is in view', () => {
-  expect(draw({ goal: true }, true)).toEqual({ text: 'Working on goal', live: 'polite' })
+  expect(draw({ goal: true }, true)).toEqual({ text: '', live: undefined })
+  expect(draw({}, true).text).toBe('')
   expect(draw({ thinking: true }, true).text).toBe('Thinking')
 })
 

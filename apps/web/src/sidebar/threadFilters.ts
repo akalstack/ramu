@@ -16,7 +16,7 @@ export interface ThreadFilters {
   project: string | null
   /** One host's threads only, remembered on this device; null lists every paired host's. */
   host: string | null
-  /** An identity by name, alike across hosts; null lists every identity's threads. */
+  /** An identity by its choice's key, alike across hosts; null lists every identity's threads. */
   identity: string | null
 }
 
