@@ -327,7 +327,7 @@ it('shows a part’s goal, and its own model and access where it names them', ()
           job: 'Add deliveryEta to orders',
           goal: 'The API tests pass',
           access: 'edits',
-          model: 'small',
+          model: 'claude-opus-5-6',
           effort: 'high',
           namedLogin: { provider: 'claude-code', accountId: 'work' },
         }),
@@ -336,7 +336,8 @@ it('shows a part’s goal, and its own model and access where it names them', ()
     }),
   )
   expect(html).toContain('Goal: The API tests pass')
-  expect(html).toContain('small · high')
+  expect(html).toContain('Opus 5.6 · High')
+  expect(html.match(/data-runs-on/g)).toHaveLength(1)
   expect(html.match(/Login: Work/g)).toHaveLength(1)
   expect(html).toContain('Allow edits')
   // A part with no goal or choice of its own shows neither.

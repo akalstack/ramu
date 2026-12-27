@@ -16,7 +16,7 @@ import { UndoNote, useUndoNote } from './UndoNote'
 /** The thread's project beside its title, where it is not the one being read. */
 function NoteProject({ taskId, title }: { taskId: string; title: string }) {
   const task = useWorkspace().task(taskId)
-  const { place, project } = useThreadPlace({ task, name: title })
+  const { place, project } = useThreadPlace({ task })
   return <ThreadPlaceLine place={place} project={project} />
 }
 

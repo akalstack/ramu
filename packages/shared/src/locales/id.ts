@@ -97,6 +97,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Browser: page ready for you': 'Browser: halaman siap untukmu',
   'Ready for you to look': 'Siap untuk kamu lihat',
   'Test devices': 'Perangkat uji',
+  'Switched from {0}': 'Beralih dari {0}',
   'The test device was given back': 'Perangkat uji dikembalikan',
   'The test device restarted': 'Perangkat uji dimulai ulang',
   'Test device': 'Perangkat uji',

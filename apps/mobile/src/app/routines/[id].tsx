@@ -29,8 +29,8 @@ import { KIND_FACTS, routineKind } from '@ramu/shared/routineKind'
 import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { destinationLost, destinationNote, ownThreadText, routineDestination } from '@ramu/shared/routineDestination'
-import { routineAgent } from '@ramu/shared/chat/threadProviders'
-import { ProviderIcon } from '../../components/Logos'
+import { routineRunsOn } from '@ramu/shared/chat/threadCard'
+import { ModelMark } from '../../components/ModelMark'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 
 function FactLabel({ children }: { children: string }) {
@@ -110,7 +110,7 @@ function Detail({
   const destination = routineDestination(routine, target)
   const note = destinationNote(destination)
   const kind = routineKind(routine)
-  const agent = routineAgent(routine)
+  const runsOn = routineRunsOn(routine, say)
   const open = (run: (typeof runs)[number]) => {
     if (!run.taskId) return
     router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computer, run.taskId) } })
@@ -186,13 +186,10 @@ function Detail({
           ) : (
             <Fact label={say('Runs in')}>{ownThreadText(routine, project, say)}</Fact>
           )}
-          {agent && kind === 'agent' ? (
-            <View style={{ gap: 2 }} accessible accessibilityLabel={`${say('Runs on')} ${agent.label}`}>
+          {runsOn ? (
+            <View style={{ gap: 2 }}>
               <FactLabel>{say('Runs on')}</FactLabel>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                <ProviderIcon provider={agent.provider} size={14} />
-                <T tone="text2">{agent.label}</T>
-              </View>
+              <ModelMark runs={runsOn} />
             </View>
           ) : null}
           {routine.state === 'paused' && routine.pausedReason ? (
