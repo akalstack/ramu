@@ -2,7 +2,7 @@ import { shownDone } from '@ramu/shared/chat/threadDone'
 import { listOrder, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import type { ChatThreadTask } from '@ramu/shared/chat/chatThreads'
 import { chatsShown, type FoldChoice, type ThreadsFold } from '@ramu/shared/chat/threadFold'
-import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
+import type { IdentityChoice, IdentitySnapshot } from '@ramu/shared/identities'
 import {
   chatsAttention,
   chatsLayout,
@@ -87,21 +87,6 @@ export function arrangeSections<
 }
 
 /**
- * The identities to narrow the list by, across the shown hosts: by id, since copying settings keeps an identity's id
- * on every host, so one choice covers them all. Null with fewer than two, where there is nothing to choose.
- */
-export function identityChoices(
-  snapshots: ReadonlyMap<string, IdentitySnapshot | null>,
-  hostIds: readonly string[],
-): Identity[] | null {
-  const byId = new Map<string, Identity>()
-  for (const hostId of hostIds)
-    for (const identity of snapshots.get(hostId)?.settings.identities ?? [])
-      if (!byId.has(identity.id)) byId.set(identity.id, identity)
-  return byId.size >= 2 ? [...byId.values()] : null
-}
-
-/**
  * The identity a phone project (`<host>:<project>`) uses on its own host, once that host's identities are read. Work in
  * no project (chats) acts as the host's default identity, as on the host and on the desktop.
  */
@@ -118,8 +103,8 @@ export function identityOfProject(
 }
 
 /** Whether a thread shows when the list is narrowed to one identity; a thread whose identity is unknown always shows. */
-export function inIdentityView(identity: string | undefined, only: string | null): boolean {
-  return !only || !identity || identity === only
+export function inIdentityView(identity: string | undefined, only: IdentityChoice | null): boolean {
+  return !only || !identity || only.ids.includes(identity)
 }
 
 /** One row of the Chats section that leads the Threads tab. */

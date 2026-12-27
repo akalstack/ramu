@@ -5,7 +5,7 @@ import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
 import { noteThreadHost } from '@ramu/shared/resources'
 import { messageIds } from '@ramu/shared/chat/messageIds'
-import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
+import { summaryAliases, turnClockRow, turnTopRow } from '../../../runtime/turnTop'
 import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
@@ -421,7 +421,7 @@ function ChatView({
   const rowKey = (item: ListRow) => aliases.current.get(item.id) ?? item.id
   const [contentScreenFocused, setContentScreenFocused] = useState(false)
   const toolActivity = useThreadToolActivity(chat, contentScreenFocused)
-  const [rowVisibility] = useState(createRowVisibility)
+  const [rowVisibility] = useState(() => createRowVisibility((id) => aliases.current.get(id) ?? id))
   const contentViewability = useRef({ itemVisiblePercentThreshold: 1 }).current
   const contentViewabilityChanged = useRef(({ viewableItems }: { viewableItems: { item: { id: string } }[] }) =>
     rowVisibility.show(viewableItems.map((row) => row.item.id)),
@@ -1626,6 +1626,7 @@ function ChatView({
   // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
   // taking each store update (another thread streaming) as new data and drawing those rows again.
   const listRows: ListRow[] = tail.length ? shareRows(shownRows.current, [...pageRows, ...tail]) : pageRows
+  const clockRow = turnClockRow(listRows)
   shownRows.current = listRows
   // With no rows to draw, the screen says why in their place: that it loads, why it failed with Retry, or that its host
   // is away. Never an empty page.
@@ -2545,7 +2546,8 @@ function ChatView({
                                     inline
                                     clock={{
                                       rows: rowVisibility,
-                                      id: listRows.find((row) => row.kind === 'summary' && !!row.running)?.id,
+                                      id: clockRow && rowKey(clockRow),
+                                      since: clockRow?.running?.since,
                                     }}
                                     callShown={toolCalls === 'hidden'}
                                     chat={chat}
