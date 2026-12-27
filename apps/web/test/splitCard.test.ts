@@ -384,6 +384,18 @@ it('offers Do it here for work that needs no project, and Start all for several'
   expect(html.match(/data-asks/g)).toHaveLength(1)
 })
 
+it('offers Do it here in a project as its host says, and names who works in a busy repository instead', () => {
+  const offered = (extra: Partial<WorkSplitPart>) =>
+    suggest({ parts: [part({ id: 'a', job: 'Fix a typo', ...extra })] })
+  expect(offered({ here: true })).toContain('>Do it here<')
+  const busy = offered({ here: false, busyHere: 'Rename orders' })
+  expect(busy).not.toContain('Do it here')
+  expect(busy).toContain('“Rename orders” is working in this repository')
+  expect(busy).toContain('>Start thread<')
+  // Work with a goal needs its own thread, though it needs no repository.
+  expect(offered({ here: false, project: { id: 'no-project', name: 'No project' } })).not.toContain('Do it here')
+})
+
 it('leaves one small line for a suggestion that was started', () => {
   const html = suggest({ parts: [part({ id: 'a', job: 'Speed up search', state: 'running', taskId: 't1' })] })
   expect(html).toContain('data-suggestion-started')

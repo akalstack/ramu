@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
-import { clipText } from '@ramu/shared/text'
+import { clipText, escapeRegExp } from '@ramu/shared/text'
 import type {
   AgentSessionInfo,
   AgentSettings,
@@ -25,6 +25,8 @@ import {
 } from '@ramu/shared/workCards'
 import type { AgentService } from '../agent'
 import { GitError, commitBranchInfo, continuationFacts, git } from '../workspace/git'
+import { projectHandles } from '../workspace/projectHandles'
+import type { ProjectWork } from '../workspace/projectWork'
 import type { Workspace } from '../workspace/workspace'
 import type { RemoteThreads } from './remoteThreads'
 import type { ThreadService } from './threads'
@@ -117,6 +119,8 @@ interface StoredPart {
   namedLogin?: WorkSplitPart['namedLogin']
   /** Why the agent suggests it. */
   why?: string
+  /** The person named its repository in the message it was suggested after. */
+  named?: true
 }
 
 /** Where a part's thread stands, as the host it runs on reads it. */
@@ -209,7 +213,7 @@ export interface WorkSplitHost {
     AgentService,
     'list' | 'checkTrail' | 'eventsOfKinds' | 'submit' | 'interrupt' | 'workSplitShown' | 'threadsStarted'
   >
-  threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo' | 'checkoutFiles' | 'checkAllowed'>
+  threads: Pick<ThreadService, 'plan' | 'start' | 'movedTo' | 'checkoutFiles' | 'checkAllowed' | 'workingInCheckout'>
   /** Threads on other linked hosts, through the host pairing; absent where none can be linked. */
   remote?: Pick<RemoteThreads, 'start' | 'whereIs'> & {
     invoke: (hostId: string, method: string, args: unknown[]) => Promise<unknown>
@@ -219,6 +223,8 @@ export interface WorkSplitHost {
   pullRequest: (task: Task) => TaskPullRequest | null
   /** Posts a comment on a thread's pull request as its own writes do: at once in Full access, otherwise for the person. */
   comment: (taskId: string, url: string, body: string) => Promise<void>
+  /** The repository and folder a project may change itself; null when only a thread may, undefined outside a project. */
+  projectPlace: ProjectWork['placeFor']
   /** Whether a paired host started this thread here, so it may read and act on it. */
   owns: (deviceId: string, taskId: string) => boolean
   changed: () => void
@@ -417,6 +423,7 @@ export class WorkSplits {
     settings: AgentSettings,
   ): Promise<WorkSplit> {
     const parts: StoredPart[] = []
+    const asked = chat.sessionId ? this.lastAsked(chat.sessionId) : ''
     for (const [index, entry] of entries.entries()) {
       const [planned] = entry.project
         ? await this.host.threads.plan([{ prompt: entry.prompt, project: entry.project }], null, settings)
@@ -431,6 +438,7 @@ export class WorkSplits {
         shares: [],
         taskId: null,
         match: null,
+        ...(planned && this.names(asked, planned.projectId) ? { named: true } : {}),
         ...(entry.scope?.length ? { scope: normalizeScope(entry.scope) } : {}),
         ...(entry.goal?.trim() ? { goal: entry.goal.trim() } : {}),
       })
@@ -724,6 +732,38 @@ export class WorkSplits {
     return part.host && part.taskId ? (this.host.remote?.whereIs(part.taskId)?.taskId ?? null) : null
   }
 
+  /** What the person last wrote themselves in a conversation. */
+  private lastAsked(sessionId: string): string {
+    const said = this.host.agents
+      .eventsOfKinds(sessionId, ['user'])
+      .findLast((event) => !('from' in event && event.from))
+    return said?.kind === 'user' ? said.text : ''
+  }
+
+  /** Whether a message names a repository, by its name, an alias, its folder or its remote. */
+  private names(text: string, projectId: string): boolean {
+    const project = this.host.workspace.listProjects().find(({ id }) => id === projectId)
+    if (!project || !text) return false
+    return [project.name, ...(project.aliases ?? []), ...projectHandles(project)].some((name) =>
+      new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRegExp(name)}(?![\\p{L}\\p{N}_-])`, 'iu').test(text),
+    )
+  }
+
+  /**
+   * Whether the project a suggestion was made in may do it itself, and where. A goal belongs to a thread, and a
+   * checkout someone works in is left to them. Undefined outside a project.
+   */
+  private doableHere(split: StoredSplit, part: StoredPart) {
+    const session = split.suggested && !part.taskId && !part.host ? this.latest(split.chatTaskId) : undefined
+    const place = session && this.host.projectPlace(session.id, part.projectId, !!part.named)
+    if (place === undefined) return undefined
+    if (part.goal) return { here: false }
+    if (part.projectId === NO_PROJECT) return { here: true }
+    if (!place) return { here: false }
+    const busyHere = this.host.threads.workingInCheckout(part.projectId, split.chatTaskId)
+    return busyHere ? { here: false, busyHere } : { here: true, place }
+  }
+
   /** The split card, from the host's state with no model call. */
   read(id: string): WorkSplit {
     return this.card(this.get(id))
@@ -755,6 +795,7 @@ export class WorkSplits {
     const parts = split.parts.map((part): WorkSplitPart => {
       const task = part.taskId && !part.host ? this.lookup(part.taskId) : null
       const matched = part.match ? this.lookup(part.match) : null
+      const doable = this.doableHere(split, part)
       return {
         id: part.id,
         job: part.job,
@@ -782,6 +823,8 @@ export class WorkSplits {
         effort: part.effort ?? null,
         ...(part.namedLogin ? { namedLogin: part.namedLogin } : {}),
         ...(part.why ? { why: part.why } : {}),
+        ...(doable ? { here: doable.here } : {}),
+        ...(doable?.busyHere ? { busyHere: doable.busyHere } : {}),
       }
     })
     const remaining = parts.filter((part) => part.state !== 'replied')
@@ -874,12 +917,21 @@ export class WorkSplits {
     }
   }
 
-  /** Do it here: the suggestion goes to its own conversation as the person's message. */
+  /**
+   * Do it here: the suggestion goes to its own conversation as the person's message. A project has no folder of its
+   * own, so there the message says which repository it is about and where that is.
+   */
   private async doHere(id: string, partId: string): Promise<void> {
     const split = this.get(id)
     const part = this.suggestion(split, partId)
     const session = this.latest(split.chatTaskId)
     if (!session) throw new Error('This conversation has no agent to ask.')
+    const doable = this.doableHere(split, part)
+    // Read again as it is pressed: a thread may have started there since the card was drawn.
+    if (doable?.busyHere)
+      throw new Error(`"${doable.busyHere}" is working in that repository. Start a thread for this instead.`)
+    if (doable && !doable.here) throw new Error('This project cannot do that itself. Start a thread for it instead.')
+    const where = doable?.place ? `\n\nRepository: ${doable.place.name}, in ${doable.place.root}` : ''
     // Taken off the card first, so a second press sends nothing.
     this.update(id, (stored) => {
       this.suggestion(stored, partId)
@@ -888,7 +940,7 @@ export class WorkSplits {
     })
     try {
       this.host.workspace.setDone(split.chatTaskId, false)
-      await this.host.agents.submit(session.id, `${part.job}\n\n${part.prompt}`, 'queue')
+      await this.host.agents.submit(session.id, `${part.job}\n\n${part.prompt}${where}`, 'queue')
     } catch (error) {
       this.update(id, (stored) => {
         const at = split.parts.findIndex((entry) => entry.id === partId)
