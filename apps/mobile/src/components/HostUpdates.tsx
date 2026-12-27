@@ -17,6 +17,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { font, space } from '../theme'
+import { CutText } from './CutText'
 import { Button, Card, Divider, SectionLabel, T } from './ui'
 import { useHostChanges } from '../runtime/useHostChanges'
 
@@ -228,7 +229,7 @@ export function HostUpdates({
         {rows.length ? <Divider inset={space.l} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.l }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <T numberOfLines={1}>{label}</T>
+            <CutText>{label}</CutText>
             {detail ? (
               <T size={font.caption} tone="text2" numberOfLines={full ? undefined : 2}>
                 {detail}

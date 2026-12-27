@@ -27,6 +27,7 @@ import { Linking, View } from 'react-native'
 import { copyText } from '../runtime/feedback'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
+import { CutText } from './CutText'
 import { CreatePullRequest } from './CreatePullRequest'
 import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { usePullRequestCreations } from '../runtime/pullRequestCreations'
@@ -184,9 +185,9 @@ export function ThreadInfoSheet({
             <LifecycleChip chat={chat} />
           </View>
           {notes.length ? (
-            <T size={font.caption} tone="text2" numberOfLines={4}>
+            <CutText size={font.caption} tone="text2" lines={4}>
               {notes.join(' · ')}
-            </T>
+            </CutText>
           ) : null}
         </View>
         {offered ? (

@@ -298,7 +298,8 @@ label input {
   input:focus-visible,
   textarea:focus-visible,
   [role='tab']:focus-visible,
-  summary:focus-visible {
+  summary:focus-visible,
+  [data-cut-reached]:focus-visible {
     @apply [outline:2px_solid_var(--line-2)];
     @apply [outline-offset:1px];
   }
