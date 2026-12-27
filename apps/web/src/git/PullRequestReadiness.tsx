@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, MessageSquare, RefreshCw, Users } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
+import type { ConflictWorker } from '@ramu/shared/pullRequestConflicts'
 import type { StatusKind } from '@ramu/shared/tokens'
 import type { ChecksRerun, PullRequestSummary } from '@ramu/shared/types'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequestState'
@@ -16,7 +17,7 @@ import { t } from '../i18n'
 /** What taking the step does, beside its button, so the one primary action says where it leads. */
 const EFFECT: Partial<Record<PullRequestNextStep, string>> = {
   'fix-checks': 'An agent reads the failing checks and pushes a fix to this branch.',
-  'resolve-conflicts': 'The thread working on it merges the base branch in, so you can resolve the conflicts there.',
+  'resolve-conflicts': 'Ramu merges the base branch in and pushes. An agent takes the conflicts it cannot settle.',
   'update-branch': 'Merges the base branch into this branch.',
   'address-comments': 'An agent reads the open review threads and pushes the fixes to this branch.',
   'mark-ready': 'Its reviewers are asked once it is ready.',
@@ -60,6 +61,8 @@ export function PullRequestReadiness({
   openThreads,
   step,
   busy,
+  resolving = null,
+  onOpenThread,
   onStep,
   merge,
   notice,
@@ -76,6 +79,9 @@ export function PullRequestReadiness({
   openThreads: number
   step: PullRequestNextStep
   busy: boolean
+  /** The base branch being merged in now, or the thread its conflicts went to. */
+  resolving?: 'merging' | ConflictWorker | null
+  onOpenThread?: (taskId: string) => void
   onStep: (step: PullRequestNextStep) => void
   /** Draws how it merges, with its button as strong as asked; absent while it cannot be merged from here. */
   merge?: (button: 'default' | 'outline') => ReactNode
@@ -106,8 +112,9 @@ export function PullRequestReadiness({
           '1': pr.approvedBy.length + pr.waiting.approvals,
         })
       : undefined
-  const action = step === 'merge' ? undefined : READINESS_ACTION[step]
-  const waiting = READINESS_WAITING[step]
+  const worker = typeof resolving === 'object' ? resolving : null
+  const action = step === 'merge' || worker ? undefined : READINESS_ACTION[step]
+  const waiting = worker ? undefined : READINESS_WAITING[step]
   const note = action ? EFFECT[step] : waiting
   const nobodyAsked =
     !pr.draft && !pr.requestedReviewers.length && !pr.approvedBy?.length && pr.reviewDecision !== 'changes-requested'
@@ -198,12 +205,24 @@ export function PullRequestReadiness({
         </p>
       )}
       {notice}
+      {worker && (
+        <div role="status" className="flex items-center gap-2.5 border-t border-(--line) pt-2.5">
+          <StatusGlyph status="running" size={13} label={null} />
+          <span className="min-w-0 flex-1 truncate text-caption" title={worker.title}>
+            {t('Resolving in {0}', { '0': worker.title })}
+          </span>
+          <Button variant="secondary" className="flex-none" onClick={() => onOpenThread?.(worker.taskId)}>
+            {t('Open')}
+          </Button>
+        </div>
+      )}
       {(action || note) && (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-(--line) pt-2.5">
           {action && (
             <Button variant="default" className="flex-none" disabled={busy} onClick={() => onStep(step)}>
               {step === 'address-comments' && <MessageSquare size={13} />}
-              {t(action)}
+              {resolving === 'merging' && <StatusGlyph status="running" size={13} label={null} />}
+              {resolving === 'merging' ? t('Merging {0} in…', { '0': pr.baseBranch }) : t(action)}
             </Button>
           )}
           {note && <span className="min-w-0 flex-1 basis-48 text-caption text-(--text-3)">{t(note)}</span>}

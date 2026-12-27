@@ -104,7 +104,7 @@ export function ViewerAction({
 
 /** Shared look for buttons inside a viewer's floating bottom toolbar. */
 export const VIEWER_TOOL_CLASS =
-  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover'
+  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover'
 
 /** Floating bottom-centre capsule toolbar shared by the image canvas and multi-attachment previews. */
 export function ViewerToolbar({

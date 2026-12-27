@@ -2510,13 +2510,16 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.avatar'(url: string): string | null
   /**
    * Brings the pull request up to date with its base: on the hosting service when it can, otherwise by merging the base
-   * in the thread's checkout of the branch and pushing. Conflicts stay in that checkout to resolve.
+   * in with Git, in the folder that has the branch or in a worktree of its own, and pushing. Real conflicts go to the
+   * thread on the pull request (`where: 'thread'`), or to a new one started with `settings`. A second call while that
+   * thread is at it answers with the same thread.
    */
   'forge.updateBranch'(
     taskId: string,
     repoId: string,
     url: string,
-  ): { where: 'service' | 'checkout'; taskId: string | null; conflicts: number; pushed: boolean }
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
   /** How to open a pull request in a thread: to work on it, or to review it with an agent. */
   'forge.pullRequestHandoff'(
     taskId: string,

@@ -24,7 +24,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
-import { mergeNoteText } from '@ramu/shared/mergeWait'
+import { MERGE_WAIT, mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -305,6 +305,7 @@ import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
+import { ConflictWork } from './background/conflictWork'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -2232,6 +2233,8 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
+const conflictWork = new ConflictWork(workspace, agents)
+pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
 pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
@@ -2255,6 +2258,7 @@ mergeWaits.gaveUp = (place, url, note) =>
     url,
     /(\d+)\/?$/.exec(url)?.[1] ?? '',
     mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
+    note.text === MERGE_WAIT.conflicts,
   )
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
@@ -2297,6 +2301,7 @@ forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
+pullRequestWatches.conflictWork = conflictWork
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -3469,6 +3474,7 @@ const dispatcher = createDispatcher(
     threadCheckpoints,
     connectorTriggers,
     pullRequestWatches,
+    conflictWork,
     livePullRequests,
     pullRequestIndex,
     lifecycleFacts,

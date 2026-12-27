@@ -745,7 +745,7 @@ export const TaskPane = memo(function TaskPane({
                             <Menu
                               label={t('Earlier conversations')}
                               icon={<History size={14} />}
-                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
                               align="end"
                               items={[...sessions]
                                 .sort((a, b) => b.createdAt - a.createdAt)
@@ -900,7 +900,7 @@ export const TaskPane = memo(function TaskPane({
                     <Button
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
-                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
+                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
                       aria-label={chatAway ? backLabel : t('Maximize workspace')}
                       aria-pressed={chatAway}
                       title={`${chatAway ? backLabel : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}

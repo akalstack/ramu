@@ -69,7 +69,7 @@ export function QuestionDock({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Previous question')}
         disabled={index === 0}
         onClick={() => setCurrentId(requests[index - 1]!.requestId)}
@@ -82,7 +82,7 @@ export function QuestionDock({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Next question')}
         disabled={index === requests.length - 1}
         onClick={() => setCurrentId(requests[index + 1]!.requestId)}
@@ -369,7 +369,7 @@ function QuestionForm({
         {!answered && (
           <Button
             variant="ghost"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover"
+            className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover"
             disabled={busy}
             onClick={() => void dismiss()}
           >
