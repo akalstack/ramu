@@ -33,12 +33,27 @@ function rowParts(row: Row): Part[] {
     case 'summary':
       return inside(`summary:${item.id}`, item.items)
     case 'events':
+      if (item.family === 'divider')
+        return item.items.flatMap((each) =>
+          each.kind === 'note'
+            ? [
+                { item: item.id, text: each.title, folds: [] },
+                { item: item.id, text: each.detail ?? '', folds: [`events:${item.id}`] },
+              ]
+            : [],
+        )
       return inside(`events:${item.id}`, item.items)
     case 'updates':
       return inside(item.id, item.items)
     case 'plan':
       return shown(item.entries.map((entry) => entry.content).join('\n'))
     case 'note':
+      // Why a change happened is behind its divider.
+      if (item.divider)
+        return [
+          { item: item.id, text: item.title, folds: [] },
+          { item: item.id, text: item.detail ?? '', folds: [`note:${item.id}`] },
+        ]
       return shown(`${item.title} ${item.detail ?? ''}`)
     case 'goal':
       return shown(item.objective)

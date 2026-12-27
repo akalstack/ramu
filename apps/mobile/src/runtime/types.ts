@@ -367,6 +367,10 @@ export type TranscriptItem = (
   | {
       kind: 'note'
       id: string
+      /** What happened to the thread, drawn as a divider with the ones beside it. */
+      divider?: import('@ramu/shared/chat/threadDivider').DividerEvent
+      /** The agent went on after it, so it folds with the turn's work. */
+      within?: true
       /** Something that happened and asks nothing, so it may fold among other small lines. */
       quiet?: true
       /** English, for search and previews. */

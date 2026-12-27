@@ -1,25 +1,6 @@
 import type { AgentEvent, MessageOrigin } from '../types'
 
 type Compaction = Extract<AgentEvent, { kind: 'compaction' }>
-const tokens = (value?: number): string | null => {
-  if (value === undefined || !Number.isFinite(value) || value < 0) return null
-  return value >= 1000 ? `${Number((value / 1000).toFixed(1))}K` : String(Math.round(value))
-}
-export function compactionLabel(event: Compaction): string {
-  if (event.state === 'started') return 'Compacting context…'
-  if (event.state === 'failed') return 'Compaction failed'
-  if (event.state === 'cancelled') return 'Compaction cancelled'
-  if (event.state === 'unknown') return `Compaction · ${event.providerStatus ?? 'Unknown status'}`
-  const before = tokens(event.beforeTokens),
-    after = tokens(event.afterTokens)
-  return before && after
-    ? `Compacted context ${before} → ${after} tokens`
-    : before
-      ? `Compacted context · ${before} tokens before`
-      : after
-        ? `Compacted context · ${after} tokens after`
-        : 'Compacted context'
-}
 /** Ramu's own `/compact` for an idle thread: shown only as the compaction divider it leads to, marked automatic. */
 export const automaticCompactionOrigin = (from: MessageOrigin | undefined): boolean =>
   from?.kind === 'ramu' && from.compaction === true

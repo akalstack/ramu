@@ -603,11 +603,12 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         })
     } else if (e.kind === 'settings' && e.handoffInfo?.cause === 'continued')
       // The thread's session started over instead of compacting again: one line, as a compaction reads.
-      items.push({ kind: 'note', id, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
+      items.push({ kind: 'note', id, divider: e, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
     else if (e.kind === 'settings' && e.movedTo)
       items.push({
         kind: 'note',
         id,
+        divider: e,
         icon: 'folder',
         ...noteTitle('Moved to {0}', { 0: folderName(e.movedTo) }),
         detail: e.movedTo,
@@ -622,6 +623,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(settingsReason(e.reason) && !CHOICE_REASONS.includes(e.reason) ? {} : { detailIsCopy: true as const }),
         settings: e.settings,
         previous: e.previous,
+        divider: e,
         ...(chosenByPerson(e.reason) ? { chosen: e.at ? { at: e.at } : {} } : {}),
       })
     // These notes read as the desktop's rows do.
@@ -649,7 +651,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
-        ...(e.setupOmissions ? {} : { quiet: true }),
+        ...(e.setupOmissions ? {} : { divider: e }),
         icon: 'recovery',
         ...noteTitle('Resumed after restart'),
       })
@@ -658,7 +660,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
-        ...(e.state === 'completed' ? { quiet: true as const } : {}),
+        ...(e.state === 'failed' ? {} : { divider: e }),
         icon: 'compaction',
         ...(e.state === 'failed'
           ? noteTitle('Compaction failed')
@@ -769,7 +771,15 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const settled = foldSettingsChanges(
     items,
     (item) => (item.kind === 'note' && item.settings ? { settings: item.settings, previous: item.previous } : null),
-    (first, last) => (first.kind === 'note' && last.kind === 'note' ? { ...last, previous: first.previous } : last),
+    (first, last) => {
+      if (first.kind !== 'note' || last.kind !== 'note') return last
+      const { previous } = first
+      return {
+        ...last,
+        previous,
+        ...(last.divider?.kind === 'settings' ? { divider: { ...last.divider, previous } } : {}),
+      }
+    },
   )
   // As on the desktop, the same error or notice back to back reads once with its count. The desktop draws nothing for
   // the agent going idle or failing between them, so that boundary does not split a run here either.
