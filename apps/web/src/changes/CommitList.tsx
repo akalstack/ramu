@@ -1,20 +1,24 @@
+import type { CommitPages } from '@ramu/shared/commitPages'
 import type { GitCommit } from '@ramu/shared/types'
 import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
+import { LoadMoreRow } from '@/components/load-more-row'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { t } from '../i18n'
 import { timeAgo } from '../Menu'
 import { commitRefs, refLabel } from './commitRefs'
 
-/** The branch's recent history; picking a commit shows what it changed. */
+/** The branch's history, newest first and a page at a time; picking a commit shows what it changed. */
 export function CommitList({
   commits,
+  pages,
   branch,
   loading,
   onPick,
 }: {
   commits: GitCommit[]
+  pages: Pick<CommitPages, 'more' | 'loading' | 'error' | 'loadMore'>
   branch: string | null
   loading: boolean
   onPick: (commit: GitCommit) => void
@@ -50,6 +54,13 @@ export function CommitList({
           )
         })}
       </ul>
+      <LoadMoreRow
+        label={t('Load more commits')}
+        more={pages.more}
+        loading={pages.loading}
+        error={pages.error}
+        onLoadMore={() => void pages.loadMore()}
+      />
     </OverlayScrollArea>
   )
 }

@@ -89,7 +89,7 @@ import { McpStatusSheet } from '../../../components/McpStatusSheet'
 import { SessionCheckpointSheet, useSessionCheckpoint } from '../../../components/SessionCheckpoint'
 import { editFromHere } from '../../../runtime/editFromHere'
 import { looseInvoke } from '../../../runtime/settingsModel'
-import { formatChatDate, needsChatDate } from '@ramu/shared/chat/chatDates'
+import { messageGroupLabel } from '@ramu/shared/chat/messageTime'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { forkedFrom } from '@ramu/shared/chat/threadFork'
 import { handOverAside } from '../../../runtime/asideQuestion'
@@ -1216,7 +1216,8 @@ function ChatView({
     for (const row of pageRows) {
       if (row.kind !== 'user') continue
       const at = row.at || undefined
-      if (needsChatDate(at, previous)) map.set(row.id, { date: formatChatDate(at!, Date.now(), shown.language) })
+      const date = messageGroupLabel(at, previous, Date.now(), shown.language)
+      if (date) map.set(row.id, { date })
       if (at) previous = at
     }
     for (const id of replyFooters(pageRows, rowsRunning)) map.set(id, { ...map.get(id), footer: true })
@@ -1674,13 +1675,14 @@ function ChatView({
   // lands where it was drawn instead of a label appearing above it and pushing it down.
   const firstPending = pending[0]
   const lastUserAt = pageRows.findLast((row) => row.kind === 'user' && row.at)
+  const pendingLabel = messageGroupLabel(
+    firstPending?.createdAt,
+    lastUserAt?.kind === 'user' ? lastUserAt.at : undefined,
+    Date.now(),
+    shown.language,
+  )
   const pendingDate =
-    firstPending && needsChatDate(firstPending.createdAt, lastUserAt?.kind === 'user' ? lastUserAt.at : undefined)
-      ? {
-          id: `pending:${sentId(firstPending)}`,
-          date: formatChatDate(firstPending.createdAt, Date.now(), shown.language),
-        }
-      : undefined
+    firstPending && pendingLabel ? { id: `pending:${sentId(firstPending)}`, date: pendingLabel } : undefined
   const editPending = (item: OutboxItem) => queuedEdit.open(outboxAsQueued(item))
   const editQueued: QueuedEdit = {
     hold: (id, held) => store.holdQueued(chat.id, id, held),

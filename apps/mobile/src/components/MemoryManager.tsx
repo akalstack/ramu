@@ -1,3 +1,4 @@
+import { usePaged } from './usePaged'
 import { LoadingLine } from './LoadingLine'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -80,6 +81,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
   }, [hostId, online, reload])
   const list = memories?.host === hostId ? memories.list : null
   const shown = shownMemories(list ?? [], query, archived)
+  const paged = usePaged(shown, 50, `${archived}:${query}`)
   const current = list?.find((memory) => memory.id === open) ?? null
   const projects = store.projects.filter((project) => project.computerId === hostId)
   const projectName = (id: string | null) =>
@@ -222,7 +224,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
         />
       ) : (
         <Card style={{ marginHorizontal: space.l }}>
-          {shown.slice(0, 200).map((memory, index) => (
+          {paged.shown.map((memory, index) => (
             <View key={memory.id}>
               {index ? <Divider inset={space.l} /> : null}
               <Row
@@ -246,6 +248,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
           ))}
         </Card>
       )}
+      {paged.more}
 
       <Sheet open={!!current} onClose={() => setOpen(null)} title={current?.title}>
         {current ? (

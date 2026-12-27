@@ -5,6 +5,10 @@ export interface PdfViewProps {
   kind: MediaKind
   uri: string
   name: string
+  /** Room under the last page for a control that floats there. */
+  bottomRoom?: number
+  /** Set while the file is being copied to be handed over: how far it is. */
+  sharing?: string | null
   /** Hands the file to another app, for a phone that cannot draw it itself. */
   onShare(): void
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { formatChatDate, needsChatDate } from '../src/chat/chatDates'
+import { formatChatDate as format, needsChatDate } from '../src/chat/chatDates'
+import { clockFor } from '../src/chat/deviceClock'
+
+const clock = clockFor('en-US', true)
+const formatChatDate = (at: number, now: number) => format(at, now, 'en', clock)
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 9, day, hour, minute).getTime()
 
