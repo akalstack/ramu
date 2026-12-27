@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { BrowserDownloadInfo } from '@ramu/shared/browserBridge'
 import { BrowserDownloadsPopover } from './BrowserDownloadsPopover'
 import { useHost } from '../workspace/HostProvider'
+import { CONTROL_FIRST } from '@ramu/shared/control/status'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { t } from '../i18n'
@@ -11,11 +12,14 @@ export function HostBrowserDownloads({
   taskId,
   tabId,
   own,
+  held,
   canAccess,
 }: {
   taskId: string
   tabId?: string
   own: boolean
+  /** The agent or another device has the page. */
+  held?: boolean
   canAccess: () => boolean
 }) {
   const host = useHost()
@@ -85,6 +89,7 @@ export function HostBrowserDownloads({
       >
         {t('Allow next download')}
       </Button>
+      {held && <p className="text-muted-foreground">{t(CONTROL_FIRST.download)}</p>}
       {entries.map((entry) => (
         <div key={entry.id} className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate" title={entry.name}>

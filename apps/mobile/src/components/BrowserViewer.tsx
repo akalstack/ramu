@@ -2,7 +2,7 @@ import { useTapMarks } from './TapMarks'
 import { AgentPointerLayer } from './AgentPointer'
 import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
-import { BROWSER_NEXT_STEP_LABEL, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
+import { BROWSER_NEXT_STEP_LABEL, isControlRefusal, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
@@ -24,7 +24,6 @@ import {
   Upload,
   X,
   Globe,
-  Hand,
   Minus,
   RefreshCcwDot,
   SunMoon,
@@ -69,12 +68,12 @@ import {
   useViewerMenu,
   type ViewerMenuItem,
 } from './ViewerChrome'
+import { ControlBar, useControlNudge } from './ControlBar'
+import { CONTROL_FIRST, turnOpen } from '@ramu/shared/control/status'
 import PhoneBrowser from './PhoneBrowser'
 import {
-  controlStateText,
   browserMenu,
-  blockedText,
-  controlAction,
+  viewerControlBar,
   controlState,
   fitSize,
   zoomStep,
@@ -86,7 +85,6 @@ import {
   addressLabel,
   frameLayout,
   framePoint,
-  quietControlState,
   pagePoint,
   pageRect,
   panView,
@@ -164,7 +162,7 @@ export function BrowserViewer({
   const keyboard = useRef<RemoteKeyboardHandle>(null)
   const [typing, setTyping] = useState(false)
   const [error, setError] = useState('')
-  // Why the page cannot be shown, which the next read clears. An action's error (Take control, a page change) stays
+  // Why the page cannot be shown, which the next read clears. An action's error (Take over, a page change) stays
   // until it is closed or the next action: the page read every 750 ms cleared it before it could be read.
   const [screenError, setScreenError] = useState('')
   const [frameError, setFrameError] = useState('')
@@ -484,16 +482,12 @@ export function BrowserViewer({
     pinch: null as null | { distance: number; center: { x: number; y: number }; rect: PageRect },
     pinched: false,
   })
-  // A tap on a page the agent or another device holds says why and offers Take over, instead of doing nothing.
-  const [blocked, setBlocked] = useState(false)
-  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(blockedTimer.current), [])
-  const showBlocked = () => {
-    setBlocked(true)
-    clearTimeout(blockedTimer.current)
-    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
-  }
-  const whyBlocked = !viewOnly && state ? blockedText(state) : null
+  // A phone without the host's Browser permission is offered a request instead of a control the host would refuse.
+  const browserAllowed = store.mayUse(chat.computerId, 'browser')
+  const turn = turnOpen(chat.status)
+  const bar = viewerControlBar(state, { turn, mayUse: !viewOnly && browserAllowed })
+  // A tap on a page the agent or another device holds makes the control bar stand out, instead of doing nothing.
+  const [nudged, nudge] = useControlNudge(bar.status ? t(bar.status) : null)
   const taps = useTapMarks()
   const latestGesture = {
     mark: taps.mark,
@@ -505,8 +499,8 @@ export function BrowserViewer({
     pageWidth: frameSize.width,
     enabled: usable && !busy && !!placed?.width,
     canDrag: !!tab?.canDrag,
-    blocked: !!whyBlocked,
-    showBlocked,
+    blocked: !viewOnly && (state === 'agent' || state === 'elsewhere'),
+    nudge,
   }
   const gestureState = useRef(latestGesture)
   gestureState.current = latestGesture
@@ -630,7 +624,7 @@ export function BrowserViewer({
         const point = rect && pagePoint({ x, y }, rect)
         if (!point) return
         if (!current.enabled) {
-          if (current.blocked) current.showBlocked()
+          if (current.blocked) current.nudge()
           return
         }
         if (!samePage()) return
@@ -897,15 +891,12 @@ export function BrowserViewer({
   const editable = usable || !tab || newTab
   // The domain stands in for the address until the person edits it or types one.
   const showDomain = !addressFocused && draft === null && !newTab && !!addressLabel(tab?.url)
-  const nextControl = state ? controlAction(state) : null
-  // A phone without the host's Browser permission is offered a request instead of a control the host would refuse.
-  const browserAllowed = store.mayUse(chat.computerId, 'browser')
   const message = error || screenError || frameError
-  const problem = message ? viewerProblem(message) : null
+  // Someone else having the page is what the control bar says; it is not a second message.
+  const problem = message && !isControlRefusal(message) ? viewerProblem(message) : null
   const runNext = (next: BrowserNextStep) => {
     setError('')
     if (next === 'reopen') return reopenClosed()
-    if (next === 'take' && !controlled) return toggleControl()
     setScreenError('')
     setFrameError('')
     setAttempt((value) => value + 1)
@@ -1007,17 +998,6 @@ export function BrowserViewer({
             />
           ) : null}
         </View>
-        {tab && nextControl && (nextControl === 'release' || browserAllowed) ? (
-          <ControlPill
-            icon={Hand}
-            label={nextControl === 'release' ? t('Let the agent continue') : t('Take over')}
-            selected={nextControl === 'release'}
-            size={TOOLBAR_PILL}
-            solid
-            disabled={busy || !active}
-            onPress={toggleControl}
-          />
-        ) : null}
         <ControlPill
           icon={Globe}
           badge={String(Math.max(tabs.length, 1))}
@@ -1035,33 +1015,16 @@ export function BrowserViewer({
           onPress={menu.open}
         />
       </View>
-      {tab && state && !quietControlState(state) ? (
-        <T
-          accessibilityLiveRegion="polite"
-          size={font.caption}
-          tone="text2"
-          numberOfLines={1}
-          style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
-        >
-          {t(controlStateText(state) ?? '')}
-        </T>
-      ) : null}
-      {blocked && whyBlocked ? (
-        <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
-          <T size={font.control}>{t(whyBlocked)}</T>
-          {browserAllowed ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-              <Button
-                title={t('Take over')}
-                disabled={busy || !active}
-                onPress={() => {
-                  setBlocked(false)
-                  toggleControl()
-                }}
-              />
-            </View>
-          ) : null}
-        </ViewerBanner>
+      {tab ? (
+        <ControlBar
+          bar={bar}
+          turn={turn}
+          nudged={nudged}
+          disabled={busy || !active}
+          t={t}
+          onTake={toggleControl}
+          onRelease={toggleControl}
+        />
       ) : null}
       {!browserAllowed && tab ? (
         <ViewerBanner>
@@ -1072,7 +1035,7 @@ export function BrowserViewer({
         <ViewerBanner tone="bad" onDismiss={error ? () => setError('') : undefined} dismissLabel={t('Dismiss')}>
           <T size={font.control}>{t(problem.text)}</T>
           <RequestPermission computerId={chat.computerId} message={message} />
-          {problem.next && (problem.next !== 'take' || browserAllowed) ? (
+          {problem.next ? (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <Button
                 kind="secondary"
@@ -1129,7 +1092,7 @@ export function BrowserViewer({
             </View>
           ) : (
             <T tone="text2" size={font.caption}>
-              {t('Take over to respond.')}
+              {t(CONTROL_FIRST.dialog)}
             </T>
           )}
         </ViewerBanner>
@@ -1471,6 +1434,11 @@ export function BrowserViewer({
               tab && void act(() => invoke(chat.computerId, 'hostBrowser.allowDownload', chat.taskId!, tab.id))
             }
           />
+          {bar.action === 'take' ? (
+            <T tone="text2" size={font.caption}>
+              {t(CONTROL_FIRST.download)}
+            </T>
+          ) : null}
           {downloads.map((entry) => (
             <View key={entry.id} style={{ gap: space.s }}>
               <T>

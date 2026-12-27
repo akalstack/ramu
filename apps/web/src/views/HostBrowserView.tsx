@@ -1,6 +1,12 @@
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
-import { BROWSER_NEXT_STEP_LABEL, browserViewerProblem, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
-import { BrowserControl } from './BrowserControl'
+import {
+  BROWSER_NEXT_STEP_LABEL,
+  browserViewerProblem,
+  isControlRefusal,
+  type BrowserNextStep,
+} from '@ramu/shared/browserViewerProblem'
+import { ControlBar, useControlNudge } from './ControlBar'
+import { CONTROL_FIRST, controlBar, controlHolder, turnOpen } from '@ramu/shared/control/status'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -19,6 +25,7 @@ import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
+import { useWorkspaceTask } from '../workspace/workspace'
 import { useAppSettings } from '../settings/AppSettings'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -108,6 +115,15 @@ export function HostBrowserView({
   const readyGeneration = useRef('')
   const controlKey = tab ? `${tab.id}:${tab.generation}` : ''
   if (tab?.inputReady) readyGeneration.current = controlKey
+  const turn = turnOpen(useWorkspaceTask(host.id, taskId)?.status)
+  const [nudged, nudge] = useControlNudge()
+  const bar = controlBar({
+    holder: tab ? controlHolder({ ...tab, controlledHere: tab.controlledHere ?? tab.generation === owned }) : 'free',
+    thing: 'page',
+    turn,
+    mayUse: !viewOnly && mayControl,
+    settling: controlled && readyGeneration.current !== controlKey,
+  })
   // Control follows use: a page nobody uses takes this window's clicks and keys, and the host makes it the person's at
   // the first one. Looking at it takes nothing.
   const free = !viewOnly && !!tab?.free && mayControl
@@ -338,6 +354,10 @@ export function HostBrowserView({
     resumed.current = controlKey
     void invokeHost('hostBrowser.take', taskId, tabId).catch(() => {})
   }, [pausedHere, controlKey, invokeHost, taskId, tabId])
+  // What this window may not use right now makes the control bar stand out, instead of doing nothing.
+  const refused = () => {
+    if (!driving && bar.status) nudge()
+  }
   const input = (input: BrowserHumanInput) => {
     if (!allowed() || !own || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
     void inputQueue.current?.push(input).catch((error) => {
@@ -442,6 +462,7 @@ export function HostBrowserView({
     const point = pointOn(event)
     if (!point) return
     if (own) taps.mark(event, frameBox.current)
+    else refused()
     input({ kind: 'click', ...point, button, clickCount: count >= 2 ? 2 : 1 })
   }
   // The mouse's own back and forward buttons move the page's history, not the app's.
@@ -471,7 +492,12 @@ export function HostBrowserView({
   )
   useEffect(() => () => attachPage(null), [attachPage])
   const message = error || screenError || frameError
-  const problem = message ? browserViewerProblem(message) : null
+  // Someone else having the page is what the control bar says; it stands out instead of a second message.
+  const controlRefused = !!message && isControlRefusal(message)
+  const problem = message && !controlRefused ? browserViewerProblem(message) : null
+  useEffect(() => {
+    if (controlRefused) nudge()
+  }, [controlRefused, nudge])
   const take = () =>
     act(async () => {
       const taken = await host.invoke('hostBrowser.take', taskId, tab!.id)
@@ -481,7 +507,6 @@ export function HostBrowserView({
     setError('')
     if (next === 'reopen')
       return void (hasClosedTab(host.id, taskId) ? reopenClosed() : open(new URL(search.template).origin, true))
-    if (next === 'take' && tab && !controlled) return void take()
     setScreenError('')
     setFrameError('')
     setAttempt((value) => value + 1)
@@ -618,10 +643,17 @@ export function HostBrowserView({
               <Upload size={14} />
             </Button>
           )}
-          <HostBrowserDownloads canAccess={allowed} taskId={taskId} tabId={tab?.id} own={own} />
-          {tab && (controlled || mayControl) && (
-            <BrowserControl
-              tab={{ ...tab, controlledHere: controlled }}
+          <HostBrowserDownloads
+            canAccess={allowed}
+            taskId={taskId}
+            tabId={tab?.id}
+            own={own}
+            held={bar.action === 'take'}
+          />
+          {tab && (
+            <ControlBar
+              bar={bar}
+              nudged={nudged}
               busy={busy}
               onTake={() => void take()}
               onRelease={() =>
@@ -655,7 +687,7 @@ export function HostBrowserView({
         {!needed && problem ? (
           <div role="status" className="flex items-center gap-2 px-3 py-1 text-caption">
             <span className="min-w-0 flex-1">{t(problem.text)}</span>
-            {problem.next && (problem.next !== 'take' || mayControl) && (
+            {problem.next && (
               <Button
                 type="button"
                 size="xs"
@@ -725,23 +757,29 @@ export function HostBrowserView({
                 onChange={(event) => setDialogText(event.target.value)}
               />
             )}
-            {[false, true].map((accept) => (
-              <Button
-                key={String(accept)}
-                disabled={!driving || busy}
-                onClick={() =>
-                  tab &&
-                  void act(() => host.invoke('hostBrowser.answerDialog', taskId, tab.id, dialog.id, accept, dialogText))
-                }
-              >
-                {accept ? t('OK') : t('Cancel')}
-              </Button>
-            ))}
+            {driving ? (
+              [false, true].map((accept) => (
+                <Button
+                  key={String(accept)}
+                  disabled={busy}
+                  onClick={() =>
+                    tab &&
+                    void act(() =>
+                      host.invoke('hostBrowser.answerDialog', taskId, tab.id, dialog.id, accept, dialogText),
+                    )
+                  }
+                >
+                  {accept ? t('OK') : t('Cancel')}
+                </Button>
+              ))
+            ) : (
+              <p className="m-0 text-caption text-muted-foreground">{t(CONTROL_FIRST.dialog)}</p>
+            )}
           </div>
         )}
         <div
           className="min-h-0 flex-1 overflow-auto bg-background outline-none"
-          tabIndex={own ? 0 : -1}
+          tabIndex={0}
           aria-label={t('Page')}
           onFocus={(event) => {
             if (own && event.target === event.currentTarget) keys.current?.focus({ preventScroll: true })
@@ -749,7 +787,11 @@ export function HostBrowserView({
           // Typing goes straight to the page, as in a browser: characters as text, editing keys and shortcuts such as
           // ⌘A as keys (on the page's own computer's shortcut key), and pasting as text.
           onKeyDown={(event) => {
-            if (!own || event.nativeEvent.isComposing) return
+            if (event.nativeEvent.isComposing) return
+            if (!own) {
+              if (event.target === event.currentTarget && event.key.length === 1) refused()
+              return
+            }
             const primary = MAC ? event.metaKey : event.ctrlKey
             const other = MAC ? event.ctrlKey : event.metaKey
             if (other) return

@@ -1,9 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  blockedText,
   controlState,
-  controlStateText,
   frameLayout,
   pagePoint,
   pageRect,
@@ -12,6 +10,7 @@ import {
   profileLabel,
   readableView,
   revealView,
+  viewerControlBar,
   viewerMessage,
 } from '../src/runtime/browserViewerState.ts'
 
@@ -40,14 +39,21 @@ test('a disconnect, background or offline host takes priority and is never hande
   assert.equal(controlState(tab({ paused: true }), context({ online: false })), 'offline')
 })
 
-test('the words are the desktop’s, and a free page says nothing', () => {
-  assert.equal(controlStateText('agent'), 'Agent is using this page')
-  assert.equal(controlStateText('you'), "You're using this page")
-  assert.equal(controlStateText('elsewhere'), 'In use on another device')
-  assert.equal(controlStateText('reconnecting'), 'Reconnecting…')
-  assert.equal(controlStateText('free'), null)
-  assert.equal(blockedText('agent'), 'Agent is using this page')
-  assert.equal(blockedText('free'), null)
+test('the bar is the shared one, and says what the phone itself waits for with nothing to press', () => {
+  const bar = (state, turn = true) => {
+    const { status, action } = viewerControlBar(state, { turn, mayUse: true })
+    return [status, action]
+  }
+  assert.deepEqual(bar('agent'), ['Agent is using this page', 'take'])
+  assert.deepEqual(bar('elsewhere'), ['In use on another device', 'take'])
+  assert.deepEqual(bar('you'), ["You're using this page", 'release'])
+  assert.deepEqual(bar('you', false), [null, null])
+  assert.deepEqual(bar('free'), [null, null])
+  assert.deepEqual(bar(null), [null, null])
+  assert.deepEqual(bar('reconnecting'), ['Reconnecting…', null])
+  assert.deepEqual(bar('settling'), ['Waiting for the agent’s last action', 'release'])
+  assert.deepEqual(bar('offline'), ['Offline · showing the last frame', null])
+  assert.deepEqual(bar('backgrounded'), ['Paused while Ramu is in the background', null])
 })
 
 test('turns host refusals into a next step', () => {
@@ -108,18 +114,6 @@ test('the header names a tab by title, then host, then address', async () => {
   const say = (text) => `id:${text}`
   assert.equal(tabTitle({ title: 'Downloads', url: 'https://a.test' }, say), 'Downloads')
   assert.equal(tabTitle({ title: '', url: '' }, say), 'id:New tab')
-})
-
-test('the control strip offers a step only where there is one to take', async () => {
-  const { controlAction } = await import('../src/runtime/browserViewerState.ts')
-  assert.equal(controlAction('agent'), 'take')
-  assert.equal(controlAction('free'), null)
-  assert.equal(controlAction('elsewhere'), 'take')
-  assert.equal(controlAction('reconnecting'), null)
-  assert.equal(controlAction('you'), 'release')
-  assert.equal(controlAction('settling'), 'release')
-  assert.equal(controlAction('offline'), null)
-  assert.equal(controlAction('backgrounded'), null)
 })
 
 test('the overflow menu lists only actions that work for this tab and browser', async () => {
@@ -195,14 +189,6 @@ test('a page laid out for the phone fills the width; a fixed-size page fits whol
   assert.equal(short.width, 195)
   assert.equal(short.top, 0)
   assert.equal(frameLayout({ width: 0, height: 600 }, { width: 4, height: 3 }, false), null)
-})
-
-test('the toggle alone says who is in control unless the page will not take taps', async () => {
-  const { quietControlState } = await import('../src/runtime/browserViewerState.ts')
-  assert.equal(quietControlState('you'), true)
-  assert.equal(quietControlState('free'), true)
-  for (const state of ['agent', 'elsewhere', 'reconnecting', 'offline', 'backgrounded', 'settling'])
-    assert.equal(quietControlState(state), false)
 })
 
 test('a browser failure shows the phone’s wording or a short message with one next step', async () => {

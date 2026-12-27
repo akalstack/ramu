@@ -226,7 +226,7 @@ export function registerBrowserTools(
           .enum(['background', 'foreground'])
           .optional()
           .describe(
-            "Default background: research, checks and agent-only work. Choose foreground when the person asked to see the page, should review the result, or needs to sign in/take control. Foreground marks the tab as ready for the person on the thread's Browser chip; it never opens over their conversation or switches hosts or threads.",
+            "Default background: research, checks and agent-only work. Choose foreground when the person asked to see the page, should review the result, or needs to sign in or use it. Foreground marks the tab as ready for the person on the thread's Browser chip; it never opens over their conversation or switches hosts or threads.",
           ),
         profileId: z
           .string()

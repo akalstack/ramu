@@ -223,6 +223,9 @@ function load(file, os, given = {}, globals = {}) {
   // A list's first rows, with no Show more; the hook has its own test below.
   const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
   const mocks = {
+    '@ramu/shared/control/status': controlStatus,
+    // Drawn in test/browserViewerControl.test.mjs; a viewer hands it what to say.
+    './ControlBar': { ControlBar: 'ControlBar', useControlNudge: () => [false, () => {}] },
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
@@ -12306,7 +12309,9 @@ for (const os of ['ios', 'android']) {
       { setTimeout: (run) => timers.push(run), clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
     )
     const renderParent = () =>
-      parent.render(() => ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {} }))
+      parent.render(() =>
+        ComputerActivity({ chat: { computerId: 'a', taskId: 'task', status: 'running' }, open: true, onClose() {} }),
+      )
     renderParent()
     await settle()
     const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
@@ -12321,23 +12326,22 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, drawn as on while this phone has the screen.
-    const toggle = (tree, label) =>
-      nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === label)
-    const give = toggle(tree, 'Let the agent continue').props
-    assert.equal(give.selected, true)
+    // The bar is the viewer's one control.
+    const bar = find(tree, 'ControlBar').props
+    assert.equal(bar.bar.action, 'release')
     const type = find(tree, 'RemoteKeyboard').props.onKeys
     store = { ...store, computers: [{ id: 'a', name: 'Host', access: 'viewer' }] }
     tree = render()
     calls.length = 0
-    give.onPress()
+    bar.onRelease()
     type([{ kind: 'text', text: 'Kept text' }])
     await settle()
     assert.deepEqual(calls, [])
     assert.ok(find(tree, 'SmoothImage'))
     // A viewer has no control action, no keyboard and no Stop in the menu.
-    assert.equal(toggle(tree, 'Let the agent continue'), undefined)
-    assert.equal(toggle(tree, 'Take over'), undefined)
+    assert.equal(find(tree, 'ControlBar').props.bar.status, 'View only')
+    assert.equal(find(tree, 'ControlBar').props.bar.action, null)
+    assert.ok(!nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
     assert.equal(find(tree, 'RemoteKeyboard'), undefined)
     assert.ok(!find(tree, 'ViewerMenu').props.items.some((item) => item.key === 'stop'))
     assert.deepEqual(calls, [])
@@ -12474,7 +12478,7 @@ for (const os of ['ios', 'android']) {
     child.dispose()
   })
 
-  test(`${os} a failed Take control stays in the computer viewer until it is closed, however often the screen is read`, async () => {
+  test(`${os} a failed Take over stays in the computer viewer until it is closed, however often the screen is read`, async () => {
     const control = await import('../../../packages/shared/src/computerControl.ts')
     const parent = hookHarness(),
       timers = [],
@@ -12528,9 +12532,10 @@ for (const os of ['ios', 'android']) {
     render()
     await settle()
     let tree = render()
-    nodes(tree)
-      .find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-      .props.onPress()
+    assert.equal(find(tree, 'ControlBar').props.bar.action, 'take')
+    // Stopping the agent on a real computer is one press, apart from taking over.
+    assert.ok(nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
+    find(tree, 'ControlBar').props.onTake()
     await settle()
     const banner = () => nodes(render()).find((node) => node.type === 'ViewerBanner' && node.props.tone === 'bad')
     assert.ok(banner(), 'the refusal is shown')
@@ -12896,11 +12901,12 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, not a row of its own.
-    const takeOver = nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-    assert.ok(takeOver)
-    assert.equal(find(tree, 'ControlStrip'), undefined)
-    takeOver.props.onPress()
+    // The bar is the viewer's one control.
+    const bars = nodes(tree).filter((node) => node.type === 'ControlBar')
+    assert.equal(bars.length, 1)
+    assert.equal(bars[0].props.bar.action, 'take')
+    assert.ok(!nodes(tree).some((node) => [node.props.title, node.props.label].includes('Take over')))
+    bars[0].props.onTake()
     await settle()
     render()
     await settle()

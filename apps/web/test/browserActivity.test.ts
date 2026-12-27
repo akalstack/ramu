@@ -24,6 +24,7 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
 vi.mock('../src/workspace/workspace', () => ({
+  useHostTask: () => ({ status: 'running' }),
   useWorkspace: () => ({
     openView: fixture.openView,
     activateView: fixture.activateView,

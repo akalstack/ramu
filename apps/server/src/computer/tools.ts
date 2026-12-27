@@ -94,7 +94,7 @@ export function registerComputerTools(
       const allowed =
         automatic ||
         (await access.request(
-          `Allow this thread to view and control ${app ? `the app “${app}”` : 'the main display'} on the execution host until computer use is stopped? You can take control or stop it from the thread’s Computer menu. This does not enable locked-screen use.\n\n${reason}`,
+          `Allow this thread to view and control ${app ? `the app “${app}”` : 'the main display'} on the execution host until computer use is stopped? You can take over or stop it from the thread’s Computer menu. This does not enable locked-screen use.\n\n${reason}`,
           signal,
         ))
       scope()

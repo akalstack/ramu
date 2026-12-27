@@ -4,7 +4,7 @@ import { Linking, ScrollView, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { canOpenBrowserLinkOnDevice } from '@ramu/shared/browserLinks'
 import { browserViewerProblem } from '@ramu/shared/browserViewerProblem'
-import { controlHolder, controlRowText } from '@ramu/shared/control/status'
+import { controlHolder, controlRowText, turnOpen } from '@ramu/shared/control/status'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStoreFields } from '../runtime/store'
@@ -14,7 +14,7 @@ import { Button, T } from './ui'
 import { BrowserViewer } from './BrowserViewer'
 import { ViewerHeader, ViewerScreen } from './ViewerChrome'
 
-const control = (tab: BrowserTabInfo) => controlRowText(controlHolder(tab), 'page')
+const control = (tab: BrowserTabInfo, chat: Chat) => controlRowText(controlHolder(tab), 'page', turnOpen(chat.status))
 
 /** Observes the host's metadata. Opening a website here never transfers its sign-in or local address to the phone. */
 export function BrowserActivity({
@@ -140,9 +140,9 @@ export function BrowserActivity({
                     <T size={font.caption} tone="text2">
                       {tab.url}
                     </T>
-                    {control(tab) ? (
+                    {control(tab, chat) ? (
                       <T size={font.caption} tone="text2">
-                        {t(control(tab)!)}
+                        {t(control(tab, chat)!)}
                       </T>
                     ) : null}
                     {externalURLs.includes(tab.url) && canOpenBrowserLinkOnDevice(tab.url) ? (

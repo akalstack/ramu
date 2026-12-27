@@ -122,10 +122,10 @@ export interface GuestHandlers {
   onCrash(): void
   /**
    * The person at this computer pressed a key or a mouse button in the page. Their input reaches a tab nobody drives,
-   * and the first press makes it theirs, so using the page needs no Take control step.
+   * and the first press makes it theirs, so using the page needs no Take over step.
    */
   onHumanInput?(): void
-  /** The person at this computer clicked the page while it is not theirs to use, so the pane can say why. */
+  /** The person at this computer clicked or typed on the page while it is not theirs to use, so the pane can say why. */
   onBlockedInput?(): void
   /** The main document navigated or replaced its DOM; invalidates element references and refreshes the pane. */
   onDocumentChanged?(): void
@@ -206,6 +206,9 @@ const REFUSALS: Partial<Record<LeaseRefusal, string>> = {
 
 const refusedAgent = (refused: LeaseRefusal) =>
   new BrowserError(refused, REFUSALS[refused] ?? `The agent cannot act on this tab (${refused}).`)
+
+/** How often a page the person cannot use right now says that it refused them. */
+const BLOCKED_EVERY_MS = 1_000
 
 /** The device id of the person at the computer running a native page (the desktop app's own window). */
 export const LOCAL_DEVICE = 'local'
@@ -482,6 +485,8 @@ export class BrowserRuntime {
       onBlockedInput: () => {
         const tab = this.tabs.get(id)
         if (!tab) return
+        // Typing into it is one refusal, not one for every key.
+        if (this.now() - (tab.blockedAt ?? 0) < BLOCKED_EVERY_MS) return
         tab.blockedAt = this.now()
         this.changed()
       },
@@ -662,14 +667,14 @@ export class BrowserRuntime {
     if (tab.replacing || tab.respondingDialog || !humanInputReady(tab.lease))
       throw new BrowserError(
         'not-controller',
-        'Take control and wait for the agent action to finish before navigating.',
+        'Take over and wait for the agent’s action to finish before going to another address.',
       )
   }
   requireHumanDevice(id: string, deviceId: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): void {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
     if (tab.lease.controller.kind !== 'human' || tab.lease.controller.deviceId !== deviceId || tab.lease.paused)
-      throw new BrowserError('not-controller', 'Take control before changing this page.')
+      throw new BrowserError('not-controller', 'Take over before changing this page.')
   }
 
   private invalidate(tab: Tab) {
@@ -916,7 +921,7 @@ export class BrowserRuntime {
     this.changed()
   }
 
-  /** Closes an owned tab from a viewer without requiring Take control first. */
+  /** Closes an owned tab from a viewer without requiring Take over first. */
   closeForViewer(id: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): void {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
@@ -1183,7 +1188,7 @@ export class BrowserRuntime {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
     if (tab.lease.controller.kind !== 'human' || tab.lease.paused || tab.lease.draining)
-      throw new Error('Take control before allowing a download.')
+      throw new Error('Take over before allowing a download.')
     this.downloadStore().prepare({ ...owner, runId: 'human', tabId: id, generation: tab.lease.generation })
   }
   listDownloads(owner: Pick<BrowserOwner, 'hostId' | 'threadId'>, tabId?: string) {
@@ -1614,7 +1619,7 @@ export class BrowserRuntime {
   ): Promise<void> {
     const tab = this.tab(id)
     if (tab.lease.controller.kind !== 'human' || tab.lease.controller.deviceId !== deviceId || tab.lease.paused)
-      throw new BrowserError('not-controller', 'Take control before answering the website dialog.')
+      throw new BrowserError('not-controller', 'Take over before answering the website dialog.')
     if (tab.respondingDialog) throw new BrowserError('busy', 'This dialog is already being answered.')
     if (!tab.page.handleDialog || tab.page.dialog?.()?.id !== dialogId)
       throw new BrowserError('stale-snapshot', 'That website dialog is no longer open.')

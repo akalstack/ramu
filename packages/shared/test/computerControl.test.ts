@@ -3,7 +3,6 @@ import {
   COMPUTER_INPUT_BUSY,
   COMPUTER_LOCAL_INPUT,
   COMPUTER_REFUSALS,
-  computerControllerLabel,
   longPress,
   turnedOrientation,
   computerInputRefusal,
@@ -15,13 +14,7 @@ import {
   needsHandoff,
   sendComputerInput,
 } from '../src/computerControl'
-import {
-  blockedInputNotice,
-  isTestDevice,
-  screenWords,
-  showsLocalInputLimit,
-  streamsVideo,
-} from '../src/computerStatus'
+import { isTestDevice, screenWords, showsLocalInputLimit, streamsVideo } from '../src/computerStatus'
 import { indonesian } from '../src/locales/id'
 
 const base = {
@@ -33,25 +26,6 @@ const base = {
 }
 
 describe('computer control copy', () => {
-  it('says when the person controls from another of their devices', () => {
-    const human = { ...base, controller: { kind: 'human' as const, deviceId: 'phone' } }
-    expect(computerControllerLabel({ ...human, controlledHere: true })).toBe("You're using this computer")
-    expect(computerControllerLabel({ ...human, controlledHere: false })).toBe('In use on another device')
-  })
-  it('explains a pause caused by local mouse or keyboard use', () => {
-    expect(
-      computerControllerLabel({
-        ...base,
-        controller: { kind: 'human', deviceId: 'local' },
-        interruption: 'local-input',
-      }),
-    ).toMatch(/mouse or keyboard/)
-    expect(computerControllerLabel({ ...base, controller: { kind: 'none' } })).toBeNull()
-    expect(computerControllerLabel({ ...base, controller: { kind: 'agent', runId: 'r' } })).toBe(
-      'Agent is using this computer',
-    )
-  })
-
   it('recognizes the handoff refusal and the missing-detection limit', () => {
     expect(needsHandoff('Another device controls this computer. Request an explicit handoff.')).toBe(true)
     expect(needsHandoff('Observe first')).toBe(false)
@@ -82,26 +56,6 @@ describe('a test device', () => {
 
   it('has no note about a mouse and keyboard it does not have', () => {
     expect(showsLocalInputLimit({ ...device, controller: { kind: 'none' }, detectsLocalInput: false })).toBe(false)
-  })
-})
-
-describe('a click on a screen that is not the person’s to use', () => {
-  const agent = { kind: 'agent' as const, runId: 'r' }
-  it('says who is using it, naming a device as a device', () => {
-    expect(blockedInputNotice({ ...base, controller: agent }, false)).toBe('Agent is using this computer')
-    expect(
-      blockedInputNotice({ ...base, runtime: { id: 'test-device:task', name: 'iPhone 17' }, controller: agent }, false),
-    ).toBe('Agent is using this test device')
-    expect(
-      blockedInputNotice({ ...base, controller: { kind: 'human', deviceId: 'phone' }, controlledHere: false }, false),
-    ).toBe('In use on another device')
-  })
-  it('says nothing where the click is taken or already explained', () => {
-    expect(blockedInputNotice({ ...base, controller: { kind: 'none' } }, false)).toBeNull()
-    expect(
-      blockedInputNotice({ ...base, controller: { kind: 'human', deviceId: 'mac' }, controlledHere: true }, false),
-    ).toBeNull()
-    expect(blockedInputNotice({ ...base, controller: agent }, true)).toBeNull()
   })
 })
 

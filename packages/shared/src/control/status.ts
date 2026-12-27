@@ -19,30 +19,83 @@ export function controlHolder(facts: {
   return facts.paused ? 'reconnecting' : 'you'
 }
 
-/** Taking over is for a page or screen someone else really has. */
-export const offersTakeOver = (holder: ControlHolder): boolean => holder === 'agent' || holder === 'elsewhere'
+/** Whether a thread's agent is in a turn, also while it waits for the person: it may want the page or screen back. */
+export const turnOpen = (status: string | null | undefined): boolean =>
+  status === 'running' || status === 'starting' || status === 'needs-input'
 
-export type ControlledThing = 'page' | 'computer' | 'device'
+export type ControlledThing = 'page' | 'screen' | 'device'
+export type ControlAction = 'take' | 'release'
+
+/** What a viewer's control bar shows: at most one status and at most one action. Copy keys are English sources. */
+export interface ControlBar {
+  status: string | null
+  /** The same for a bar too narrow for all of it; a screen reader still gets `status`. */
+  short: string | null
+  action: ControlAction | null
+}
+
+export const CONTROL_ACTION_LABEL: Record<ControlAction, string> = {
+  take: 'Take over',
+  release: 'Let agent continue',
+}
 
 const AGENT: Record<ControlledThing, string> = {
   page: 'Agent is using this page',
-  computer: 'Agent is using this computer',
-  device: 'Agent is using this test device',
+  screen: 'Agent is using this screen',
+  device: 'Agent is using this device',
 }
 const YOU: Record<ControlledThing, string> = {
   page: "You're using this page",
-  computer: "You're using this computer",
-  device: "You're using this test device",
+  screen: "You're using this screen",
+  device: "You're using this device",
+}
+const NOTHING: ControlBar = { status: null, short: null, action: null }
+
+/**
+ * The one place that decides what every viewer says about control and which step it offers: the browser, a hosted
+ * browser, the computer and test devices, on the desktop, the web and the phone. A page nobody uses needs neither, and
+ * neither does the person's own while no agent waits for it.
+ */
+export function controlBar(facts: {
+  holder: ControlHolder
+  thing: ControlledThing
+  /** An agent's turn is open in the thread, so there is an agent to hand it back to. */
+  turn: boolean
+  /** This device may use it, not only watch. */
+  mayUse: boolean
+  /** The person took it and the agent's last action has not finished yet. */
+  settling?: boolean
+  /** What the viewer waits for instead, such as its connection: it is said alone, with nothing to press. */
+  note?: string | null
+}): ControlBar {
+  const { holder, thing, turn, mayUse } = facts
+  if (facts.note) return { status: facts.note, short: facts.note, action: null }
+  switch (holder) {
+    case 'free':
+      return NOTHING
+    case 'agent':
+      return { status: AGENT[thing], short: 'Agent', action: mayUse ? 'take' : null }
+    case 'elsewhere':
+      return { status: 'In use on another device', short: 'Other device', action: mayUse ? 'take' : null }
+    case 'reconnecting':
+      return { status: 'Reconnecting…', short: 'Reconnecting…', action: null }
+    case 'you': {
+      const action = turn && mayUse ? 'release' : null
+      if (facts.settling) return { status: 'Waiting for the agent’s last action', short: 'Waiting…', action }
+      return turn ? { status: YOU[thing], short: 'You', action } : NOTHING
+    }
+  }
 }
 
-/** What to say about who has it, or null when there is nothing to say. Copy keys are English source strings. */
-export function controlText(holder: ControlHolder, thing: ControlledThing): string | null {
-  if (holder === 'agent') return AGENT[thing]
-  if (holder === 'you') return YOU[thing]
-  if (holder === 'elsewhere') return 'In use on another device'
-  return holder === 'reconnecting' ? 'Reconnecting…' : null
-}
+/** The status beside a page or screen in a list, where a connection coming back is not worth a word. */
+export const controlRowText = (holder: ControlHolder, thing: ControlledThing, turn: boolean): string | null =>
+  holder === 'reconnecting' ? null : controlBar({ holder, thing, turn, mayUse: false }).status
 
-/** The same beside a page or screen in a list, where a connection coming back is not worth a word. */
-export const controlRowText = (holder: ControlHolder, thing: ControlledThing): string | null =>
-  holder === 'reconnecting' ? null : controlText(holder, thing)
+/** How long the bar stands out after a click or a key on something that is not the person's to use. */
+export const CONTROL_NUDGE_MS = 1_600
+
+/** Beside a page's own dialog and a download, which need the person to have the page: where that is done. */
+export const CONTROL_FIRST = {
+  dialog: 'To answer it yourself, take over in the toolbar first.',
+  download: 'To allow a download yourself, take over in the toolbar first.',
+} as const

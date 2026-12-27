@@ -3,7 +3,8 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { useEffect, useState } from 'react'
 import { Globe, PictureInPicture2, Plus, X } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
-import { controlHolder, controlRowText } from '@ramu/shared/control/status'
+import { controlHolder, controlRowText, turnOpen } from '@ramu/shared/control/status'
+import { useHostTask } from '../workspace/workspace'
 import { ramu } from '../ipc'
 import { ownHostId } from '../hosts'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
@@ -119,8 +120,8 @@ export function useBrowserActivity(taskId: string | undefined, visible: boolean)
 export const showBrowserTab = openBrowser
 
 /** A tab nobody uses is named by its title and address alone. */
-const tabDetail = (tab: BrowserTabInfo, waiting: boolean) => {
-  const status = waiting ? 'Ready for you to look' : controlRowText(controlHolder(tab), 'page')
+const tabDetail = (tab: BrowserTabInfo, waiting: boolean, turn: boolean) => {
+  const status = waiting ? 'Ready for you to look' : controlRowText(controlHolder(tab), 'page', turn)
   return status ? `${t(status)} · ${tab.url}` : tab.url
 }
 
@@ -195,6 +196,7 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
   const { id: host } = useHost()
   const liveView = useAppSettings().preferences.liveViewDesktop
   const presented = usePresentedTab(host, state.taskId)
+  const turn = turnOpen(useHostTask(state.taskId)?.status)
   if (!state.taskId || !state.tabs.length) return null
   const taskId = state.taskId
   const ready = !state.stale && state.tabs.some((tab) => tab.id === presented)
@@ -250,7 +252,7 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
               }
               title={tab.title || tab.url}
               tooltip={tab.title ? `${tab.title}\n${tab.url}` : tab.url}
-              detail={tabDetail(tab, waiting)}
+              detail={tabDetail(tab, waiting, turn)}
               disabled={state.stale}
               label={t('Open browser')}
               onClick={() => {

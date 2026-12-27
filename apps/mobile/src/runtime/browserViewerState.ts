@@ -1,6 +1,6 @@
 import { BROWSER_ZOOM_LEVELS } from '@ramu/shared/browserBridge'
 import { browserViewerProblem, type BrowserViewerProblem } from '@ramu/shared/browserViewerProblem'
-import { controlHolder, controlText, type ControlHolder } from '@ramu/shared/control/status'
+import { controlBar, controlHolder, type ControlBar, type ControlHolder } from '@ramu/shared/control/status'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 
 /**
@@ -32,17 +32,18 @@ export function controlState(
   return holder === 'you' && !tab.inputReady ? 'settling' : holder
 }
 
-/** What the viewer says about it, or null when there is nothing to say. */
-export function controlStateText(state: ControlState): string | null {
-  if (state === 'offline') return 'Offline · showing the last frame'
-  if (state === 'backgrounded') return 'Paused while Ramu is in the background'
-  if (state === 'settling') return 'Waiting for the current browser action to finish'
-  return controlText(state, 'page')
+/** The phone's control bar for a tab; what the phone itself waits for is said instead, with nothing to press. */
+export function viewerControlBar(state: ControlState | null, facts: { turn: boolean; mayUse: boolean }): ControlBar {
+  const note =
+    state === 'offline'
+      ? 'Offline · showing the last frame'
+      : state === 'backgrounded'
+        ? 'Paused while Ramu is in the background'
+        : null
+  const holder =
+    state === null || state === 'offline' || state === 'backgrounded' ? 'free' : state === 'settling' ? 'you' : state
+  return controlBar({ holder, thing: 'page', settling: state === 'settling', note, ...facts })
 }
-
-/** What a tap on a page the person can't use right now says; other states take the tap or already explain why not. */
-export const blockedText = (state: ControlState): string | null =>
-  state === 'agent' || state === 'elsewhere' ? controlText(state, 'page') : null
 
 /** Turns the host's refusal into the next step for the person. */
 export function viewerMessage(error: string): string {
@@ -131,12 +132,6 @@ export function tabTitle(
   }
 }
 
-/** The strip's single action for each control state; a free page needs none, since the first tap takes it. */
-export function controlAction(state: ControlState): 'take' | 'release' | null {
-  if (state === 'you' || state === 'settling') return 'release'
-  return state === 'agent' || state === 'elsewhere' ? 'take' : null
-}
-
 export type BrowserMenuKey =
   | 'forward'
   | 'keys'
@@ -197,12 +192,6 @@ export function zoomStep(current: number, direction: 1 | -1): number {
   if (direction > 0) return levels.find((level) => level > current + 0.001) ?? levels.at(-1)!
   return [...levels].reverse().find((level) => level < current - 0.001) ?? levels[0]!
 }
-
-/**
- * States the toolbar's control toggle says enough about. The others get a short line under the toolbar, since they
- * explain why the page does not take taps.
- */
-export const quietControlState = (state: ControlState) => state === 'you' || state === 'free'
 
 /** What the address field shows while not being edited: the site's domain, as a phone browser shows it. */
 export function addressLabel(url: string | undefined): string {

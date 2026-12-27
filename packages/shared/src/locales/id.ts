@@ -5116,7 +5116,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Cancel {0}': 'Batalkan {0}',
   'Rebase on another part of the request': 'Rebase ke bagian lain dari permintaan',
   'Schedule a message…': 'Jadwalkan pesan…',
-  'Waiting for the current browser action to finish': 'Menunggu tindakan browser saat ini selesai',
   'Agent browser': 'Browser agent',
   'Provider browser setup': 'Pengaturan browser provider',
   'Ramu integrated browser': 'Browser terintegrasi Ramu',
@@ -5198,7 +5197,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The original page changed. Review the profile change again.':
     'Halaman asal berubah. Tinjau kembali perubahan profilnya.',
   'That website dialog is no longer open.': 'Dialog situs web itu tidak lagi terbuka.',
-  'Take control before answering the website dialog.': 'Ambil kendali sebelum menjawab dialog situs web.',
+  'Take over before answering the website dialog.': 'Ambil alih sebelum menjawab dialog situs web.',
   'This dialog is already being answered.': 'Dialog ini sedang dijawab.',
   'Text is only supported for a website prompt.': 'Teks hanya didukung untuk permintaan input situs web.',
   'Enter an http or https website address.': 'Masukkan alamat situs web http atau https.',
@@ -5473,7 +5472,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan satu unduhan, lalu klik tautannya. File kedaluwarsa setelah satu jam dan tidak pernah dibuka otomatis.',
   'Allow next download': 'Izinkan unduhan berikutnya',
   'Next download allowed for 60 seconds.': 'Unduhan berikutnya diizinkan selama 60 detik.',
-  'Take over to allow a download yourself.': 'Ambil alih untuk mengizinkan unduhan sendiri.',
   progressing: 'Sedang mengunduh',
   'Open in Ramu browser': 'Buka di browser Ramu',
   'Uses this provider’s external setup. Ramu cannot inspect its browser sessions.':
@@ -5537,8 +5535,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pemasangan Chromium belum selesai. Periksa penyimpanan dan akses jaringan host, lalu ulangi penyiapan.',
   'Could not clean up browser download staging. Restart Ramu to try again. Unsaved files are never opened automatically.':
     'Penyimpanan sementara unduhan browser tidak bisa dibersihkan. Mulai ulang Ramu untuk mencoba lagi. File yang belum disimpan tidak pernah dibuka otomatis.',
-  'Paused while you use this computer’s mouse or keyboard':
-    'Dijeda selama kamu memakai mouse atau keyboard komputer ini',
   'Another device is asking for control': 'Perangkat lain meminta kendali',
   'Allow control': 'Izinkan kendali',
   Decline: 'Tolak',
@@ -5848,8 +5844,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan Perekaman Layar dan Aksesibilitas di komputer ini, lalu periksa lagi.',
   Backspace: 'Backspace',
   'Browser options': 'Opsi browser',
-  'Choose what this thread can view and control. You can take control or stop computer use at any time.':
-    'Pilih apa yang bisa dilihat dan dikendalikan thread ini. Kamu bisa mengambil kendali atau menghentikan penggunaan komputer kapan saja.',
+  'Choose what this thread can view and control. You can take over or stop computer use at any time.':
+    'Pilih apa yang bisa dilihat dan dikendalikan thread ini. Kamu bisa mengambil alih atau menghentikan penggunaan komputer kapan saja.',
   'Close browser': 'Tutup browser',
   'Close computer': 'Tutup komputer',
   'Close menu': 'Tutup menu',
@@ -9299,16 +9295,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next image': 'Gambar berikutnya',
   'Copy image address': 'Salin alamat gambar',
   'Image actions': 'Tindakan gambar',
-  'Let the agent continue': 'Biarkan agent melanjutkan',
+  'Agent is using this screen': 'Agent sedang memakai layar ini',
+  "You're using this screen": 'Kamu sedang memakai layar ini',
+  'Agent is using this device': 'Agent sedang memakai perangkat ini',
+  "You're using this device": 'Kamu sedang memakai perangkat ini',
+  'Other device': 'Perangkat lain',
+  'Waiting…': 'Menunggu…',
+  'Waiting for the agent’s last action': 'Menunggu tindakan terakhir agent',
+  'To answer it yourself, take over in the toolbar first.': 'Untuk menjawabnya sendiri, ambil alih dulu di bilah alat.',
+  'To allow a download yourself, take over in the toolbar first.': 'Untuk mengizinkan unduhan sendiri, ambil alih dulu di bilah alat.',
+  'Let agent continue': 'Biarkan agent melanjutkan',
   'Agent is using this page': 'Agent sedang memakai halaman ini',
-  'Agent is using this computer': 'Agent sedang memakai komputer ini',
-  'Agent is using this test device': 'Agent sedang memakai perangkat uji ini',
   "You're using this page": 'Kamu sedang memakai halaman ini',
-  "You're using this computer": 'Kamu sedang memakai komputer ini',
-  "You're using this test device": 'Kamu sedang memakai perangkat uji ini',
   'In use on another device': 'Dipakai di perangkat lain',
   'Take over': 'Ambil alih',
-  'Take over to respond.': 'Ambil alih untuk menjawab.',
   'Pinch to zoom': 'Cubit untuk memperbesar',
   'Tap to click, hold to right-click, drag to scroll, pinch to zoom':
     'Ketuk untuk klik, tahan untuk klik kanan, geser untuk menggulir, cubit untuk memperbesar',
@@ -10674,8 +10674,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open this thread to continue.': 'Buka thread ini untuk melanjutkan.',
   'Could not open {0}': 'Tidak bisa membuka {0}',
   'This tab was closed.': 'Tab ini sudah ditutup.',
-  'Your control of this page ended. Take over to keep using it.':
-    'Kendalimu atas halaman ini berakhir. Ambil alih untuk terus memakainya.',
   'Lost the connection to the browser. Reconnect to see the page again.':
     'Koneksi ke browser terputus. Sambungkan lagi untuk melihat halamannya.',
   'This page was set aside to save memory.': 'Halaman ini disisihkan untuk menghemat memori.',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, MousePointerClick, Plus, RotateCw, X } from '@/icons'
+import { ArrowLeft, ArrowRight, ArrowUpRight, LoaderCircle, MousePointerClick, Plus, RotateCw, X } from '@/icons'
 import { Dialog } from '../Menu'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
@@ -12,14 +12,15 @@ import { errorText } from '../lib/errors'
 import {
   BROWSER_NEXT_STEP_LABEL,
   browserViewerProblem,
+  isControlRefusal,
   type BrowserViewerProblem,
 } from '@ramu/shared/browserViewerProblem'
 import { addressFrom } from '@ramu/shared/browserLinks'
 import { openOverlays, paneCovered } from './browserOverlay'
 import { NEW_TAB, onWantedTab, seenPresented, takeWantedTab, usePresentedTab } from './browserPane'
 import { onBrowserNavigation, takeBrowserNavigation } from './browserNavigation'
-import { BrowserControl } from './BrowserControl'
-import { controlHolder, controlText, offersTakeOver } from '@ramu/shared/control/status'
+import { ControlBar, useControlNudge } from './ControlBar'
+import { CONTROL_FIRST, controlBar, controlHolder, turnOpen } from '@ramu/shared/control/status'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { BrowserDownloads } from './BrowserDownloads'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
@@ -27,7 +28,7 @@ import { HostBrowserView } from './HostBrowserView'
 import { useSearchEngine } from './searchEngine'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
-import { useWorkspace } from '../workspace/workspace'
+import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
 import { sendElementToChat } from '../chat/elementToChat'
 import type { ElementAttachment } from '@ramu/shared/chat/elementContext'
 
@@ -133,35 +134,44 @@ export function LocalBrowserView({
   // Retry starts reading the thread's tabs over.
   const [attempt, setAttempt] = useState(0)
   const [address, setAddress] = useState(view.url ?? '')
-  // A failure keeps its next step (Retry, Open again, Take over); a plain notice has none.
+  // A failure keeps its next step (Retry, Open again); a plain notice has none.
   const [problem, setProblem] = useState<BrowserViewerProblem | null>(null)
   const error = problem?.text ?? null
   const setError = useCallback((text: string | null) => setProblem(text === null ? null : { text, next: null }), [])
-  const fail = useCallback((reason: unknown) => {
-    const found = browserViewerProblem(errorText(reason))
-    setProblem({ text: t(found.text), next: found.next })
-  }, [])
+  const [nudged, nudge] = useControlNudge()
+  const fail = useCallback(
+    (reason: unknown) => {
+      const text = errorText(reason)
+      // Someone else having the page is what the control bar says; it stands out instead of a second message.
+      if (isControlRefusal(text)) return nudge()
+      const found = browserViewerProblem(text)
+      setProblem({ text: t(found.text), next: found.next })
+    },
+    [nudge],
+  )
   const [busy, setBusy] = useState(false)
   const [confirmClose, setConfirmClose] = useState<{ doomed: BrowserTabInfo[]; keep?: BrowserTabInfo } | null>(null)
   const area = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const [covered, setCovered] = useState(false)
   const tabId = tab?.id
-  // The page is a native view over the pane, so a click it refused can't be answered on top of it. The control line
-  // above it stands out for a moment instead, with Take over beside it. Only a click made while the pane is open counts.
-  const [nudged, setNudged] = useState(false)
+  // The page is a native view over the pane, so what it refused can't be answered on top of it: the control bar stands
+  // out for a moment instead. Only a click or a key while the pane is open counts.
   const blockedAt = tab?.blockedAt
   const seenBlock = useRef<{ tab?: string; at?: number }>({})
   useEffect(() => {
     const seen = seenBlock.current
     seenBlock.current = { tab: tabId, at: blockedAt }
-    if (!blockedAt || seen.tab !== tabId || seen.at === blockedAt) return
-    setNudged(true)
-    const timer = setTimeout(() => setNudged(false), BLOCKED_NOTICE_MS)
-    return () => clearTimeout(timer)
-  }, [tabId, blockedAt])
-  const holder = tab ? controlHolder(tab) : 'free'
-  const blockedNotice = nudged && offersTakeOver(holder) ? controlText(holder, 'page') : null
+    if (blockedAt && seen.tab === tabId && seen.at !== blockedAt) nudge()
+  }, [tabId, blockedAt, nudge])
+  const turn = turnOpen(useWorkspaceTask(host, taskId)?.status)
+  const bar = controlBar({
+    holder: tab ? controlHolder(tab) : 'free',
+    thing: 'page',
+    turn,
+    mayUse: true,
+    settling: !!tab && !tab.inputReady && !tab.crashed,
+  })
 
   const run = useCallback(
     async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
@@ -439,7 +449,6 @@ export function LocalBrowserView({
         run: () => {
           setError(null)
           if (failedStep === 'reopen') return void (tabActions.reopenClosed ?? (() => void newTab()))()
-          if (failedStep === 'take') return void take()
           setAttempt((value) => value + 1)
         },
       }
@@ -603,9 +612,7 @@ export function LocalBrowserView({
                 </Button>
               </>
             ) : (
-              <Button type="button" variant="secondary" size="sm" onClick={() => void take()}>
-                {t('Take over')}
-              </Button>
+              <p className="m-0 text-caption text-muted-foreground">{t(CONTROL_FIRST.dialog)}</p>
             )}
           </div>
         </div>
@@ -678,7 +685,15 @@ export function LocalBrowserView({
             <MousePointerClick size={14} className={picking ? 'text-primary' : undefined} />
           </Button>
         )}
-        {tab && <BrowserControl tab={tab} busy={busy} onTake={() => void take()} onRelease={() => void release()} />}
+        {tab && (
+          <ControlBar
+            bar={bar}
+            nudged={nudged}
+            busy={busy}
+            onTake={() => void take()}
+            onRelease={() => void release()}
+          />
+        )}
         {tab && (
           <Button
             type="button"
@@ -736,37 +751,17 @@ export function LocalBrowserView({
           )}
         </div>
       )}
-      {blockedNotice && !error && !listError && !tab?.crashed ? (
-        <div
-          role="alert"
-          className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-(--line) bg-accent px-3 py-1.5 text-caption text-accent-foreground"
-        >
-          <span className="min-w-0 flex-1">{t(blockedNotice)}</span>
-          <Button type="button" size="sm" disabled={busy} onClick={() => void take()}>
-            <Hand size={14} />
-            {t('Take over')}
-          </Button>
+      {(error || listError || tab?.crashed) && (
+        <div className="flex flex-none items-center gap-2 px-3 py-1 text-caption text-muted-foreground" role="alert">
+          <span className="min-w-0 flex-1">
+            {error ?? listError?.text ?? t('This page stopped working. Reload it.')}
+          </span>
+          {nextStep && (
+            <Button type="button" size="xs" variant="secondary" disabled={busy} onClick={nextStep.run}>
+              {nextStep.label}
+            </Button>
+          )}
         </div>
-      ) : (
-        (error || listError || tab?.crashed || (mine(tab) && !tab?.inputReady && holder === 'you')) && (
-          <div
-            className="flex flex-none items-center gap-2 px-3 py-1 text-caption text-muted-foreground"
-            role={error || listError || tab?.crashed ? 'alert' : 'status'}
-          >
-            <span className="min-w-0 flex-1">
-              {error ??
-                listError?.text ??
-                (tab?.crashed
-                  ? t('This page stopped working. Reload it.')
-                  : t('Waiting for the current browser action to finish'))}
-            </span>
-            {nextStep && (
-              <Button type="button" size="xs" variant="secondary" disabled={busy} onClick={nextStep.run}>
-                {nextStep.label}
-              </Button>
-            )}
-          </div>
-        )
       )}
 
       <div ref={area} className="min-h-0 flex-1" aria-label={t('Page')}>

@@ -3,6 +3,7 @@ const state = vi.hoisted(() => ({
   cursor: 0,
   slots: [] as any[],
   effects: [] as (() => void)[],
+  turn: 'running',
   viewer: true,
   invoke: vi.fn(),
   openView: vi.fn(),
@@ -45,6 +46,8 @@ vi.mock('../src/workspace/HostProvider', () => ({
 }))
 vi.mock('../src/workspace/workspace', () => ({
   useHostRuntime: () => ({ on: () => () => {} }),
+  onHostEvent: () => () => {},
+  useHostTask: () => ({ status: state.turn }),
   useWorkspaceActions: () => ({ openView: state.openView }),
 }))
 vi.mock('../src/chat/screenTabs', async () => ({
@@ -76,6 +79,7 @@ vi.mock('@/components/ui/dialog', () => ({
   DialogHeader: 'div',
   DialogTitle: 'h3',
 }))
+import { ControlBar } from '../src/views/ControlBar'
 import { ComputerActivity, ComputerGrantDialog, ScreenView, useComputerActivity } from '../src/chat/ComputerActivity'
 type Node = { type?: unknown; props: Record<string, any> }
 const nodes = (value: unknown): Node[] =>
@@ -123,10 +127,10 @@ const RenderTab = (screen: 'computer' | 'device' = 'computer', visible = true) =
   return ScreenView({ taskId: 'task', screen, visible }) as Node | null
 }
 /** The screen's workspace tab once it has read the thread's screens, drawn on its own from then on. */
-const tabViewer = async () => {
-  RenderTab()
+const tabViewer = async (screen: 'computer' | 'device' = 'computer') => {
+  RenderTab(screen)
   await flush()
-  const viewer = RenderTab()!
+  const viewer = RenderTab(screen)!
   expect((viewer.type as { name: string }).name).toBe('Viewer')
   for (const slot of state.slots) slot?.cleanup?.()
   state.slots = []
@@ -161,7 +165,7 @@ it('loads a granted viewer session without administrative reads and offers only 
   const tree = nodes(RenderActivity())
   expect(state.invoke.mock.calls.map(([method]) => method)).toEqual(['computer.session'])
   expect(tree.some((node) => node.props.children === 'View computer')).toBe(true)
-  for (const label of ['Take over', 'Let the agent continue', 'Stop computer use', 'Revoke access'])
+  for (const label of ['Take over', 'Let agent continue', 'Stop computer use', 'Revoke access'])
     expect(tree.some((node) => node.props.children === label)).toBe(false)
 })
 it('opens the screen’s workspace tab from the tray row instead of drawing it there', async () => {
@@ -355,4 +359,53 @@ it('sends a click refused for a stale picture once more while this device contro
   )!
   // Nothing to show: no failure reaches the problem line.
   expect(problem.props.failure).toBeNull()
+})
+
+/** The viewer's own controls, with the screen held by `controller` and everything that could add a second one. */
+const controlled = async (over: Record<string, unknown>, screen: 'computer' | 'device' = 'computer') => {
+  state.viewer = false
+  const held = { ...session, controller: { kind: 'agent', runId: 'r' }, handoffRequest: null, ...over }
+  state.invoke.mockImplementation(async (method) => {
+    if (method === 'computer.session') return held
+    if (method === 'computer.status') return { runtime: { available: true } }
+    // The picture fails while the agent has it, so an error strip is up too.
+    if (method === 'computer.frame') throw new Error('The screen could not be captured.')
+  })
+  const RenderViewer = await tabViewer(screen)
+  for (let i = 0; i < 3; i++) {
+    RenderViewer()
+    await flush()
+  }
+  const picture = nodes(RenderViewer()).find((node) => node.props.role === 'application')!
+  expect(picture.props.tabIndex).toBe(0)
+  picture.props.onPointerDown({ button: 0 })
+  const tree = nodes(RenderViewer())
+  const bars = tree.filter((node) => node.type === ControlBar)
+  expect(bars).toHaveLength(1)
+  const words = tree.filter((node) => node.type === 'Button').map((node) => [node.props.children].flat().at(-1))
+  expect(words).not.toContain('Take over')
+  expect(words).not.toContain('Let agent continue')
+  return { props: bars[0]!.props, words }
+}
+it('has one control for a computer, with Stop beside it, whatever else is on screen', async () => {
+  const agent = await controlled({})
+  expect(agent.props).toMatchObject({ nudged: true, bar: { status: 'Agent is using this screen', action: 'take' } })
+  expect(agent.words).toContain('Stop the agent')
+})
+it('calls a test device a device, and needs no Stop beside it', async () => {
+  const agent = await controlled({ ...device, controller: { kind: 'agent', runId: 'r' } }, 'device')
+  expect(agent.props.bar).toMatchObject({ status: 'Agent is using this device', action: 'take' })
+  expect(agent.words).not.toContain('Stop the agent')
+})
+it('never puts a control button in the tray row', async () => {
+  state.viewer = false
+  state.invoke.mockImplementation(async (method) => {
+    if (method === 'computer.session') return { ...session, controller: { kind: 'agent', runId: 'r' } }
+    if (method === 'computer.status') return { runtime: { available: true } }
+  })
+  RenderActivity()
+  await flush()
+  const tree = nodes(RenderActivity())
+  expect(tree.some((node) => node.props.children === 'Agent is using this screen')).toBe(true)
+  expect(tree.some((node) => node.type === ControlBar || node.props.children === 'Take over')).toBe(false)
 })

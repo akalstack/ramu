@@ -516,7 +516,7 @@ describe('page observations and native input', () => {
       inputReady: false,
     })
     expect(page.setHumanInput).toHaveBeenLastCalledWith(false, false)
-    await expect(runtime.reload(tab.id)).rejects.toThrow('wait for the agent action')
+    await expect(runtime.reload(tab.id)).rejects.toThrow('wait for the agent’s action')
     finish({ ok: true })
     await pending
     expect(runtime.list()[0]!.inputReady).toBe(true)

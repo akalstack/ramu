@@ -1,10 +1,4 @@
-import {
-  controlHolder,
-  controlText,
-  offersTakeOver,
-  type ControlHolder,
-  type ControlledThing,
-} from '@ramu/shared/control/status'
+import { controlHolder, type ControlHolder, type ControlledThing } from '@ramu/shared/control/status'
 import type { ToolUpdate, ComputerSessionSummary, RamuMethods } from '@ramu/shared/api'
 
 type Status = ReturnType<RamuMethods['computer.status']>
@@ -178,23 +172,11 @@ export const screenHolder = (
   session: Pick<ComputerSessionSummary, 'controller' | 'controlledHere'> & { paused?: boolean },
 ): ControlHolder => controlHolder({ ...session, controller: session.controller.kind })
 
-export const screenThing = (runtimeId: string): ControlledThing => (isTestDevice(runtimeId) ? 'device' : 'computer')
+export const screenThing = (runtimeId: string): ControlledThing => (isTestDevice(runtimeId) ? 'device' : 'screen')
 
 /** Nobody uses the screen and the person has not handed it back just now, so their first click or touch takes it. */
 export const screenTakenByUse = (session: Pick<ComputerSessionSummary, 'controller' | 'released'>): boolean =>
   session.controller.kind === 'none' && !session.released
-
-/**
- * What a click or tap on a screen the person can't use right now says, or null when nothing should: their own or a
- * free screen takes the input, and a view-only one already says so beside it.
- */
-export function blockedInputNotice(
-  session: Pick<ComputerSessionSummary, 'controller' | 'controlledHere' | 'runtime'>,
-  viewOnly: boolean,
-): string | null {
-  const holder = screenHolder(session)
-  return viewOnly || !offersTakeOver(holder) ? null : controlText(holder, screenThing(session.runtime.id))
-}
 
 /**
  * A display whose host cannot see the person using the real mouse or keyboard says so before automation relies on it.

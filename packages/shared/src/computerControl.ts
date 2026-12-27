@@ -1,21 +1,13 @@
 import type { ComputerSessionSummary } from './api'
 import type { ComputerAction, ComputerModifier } from './computerBridge'
 import type { LeaseRefusal } from './control/lease'
-import { screenHolder, screenThing } from '@ramu/shared/computerStatus'
-import { controlText } from '@ramu/shared/control/status'
-
-/** Who has the screen, in the words every viewer shows, or null when nobody does. Copy keys are English sources. */
-export function computerControllerLabel(session: ComputerSessionSummary): string | null {
-  if (session.interruption === 'local-input') return 'Paused while you use this computer’s mouse or keyboard'
-  return controlText(screenHolder(session), screenThing(session.runtime.id))
-}
 
 /** The server refuses a take-over from a second device with this wording; the viewer then asks the controller instead. */
 export const needsHandoff = (message: string): boolean => /handoff/i.test(message)
 
 /** The host's words for each control refusal. Viewers recognise the ones a person's input can meet by these words. */
 export const COMPUTER_REFUSALS: Record<LeaseRefusal, string> = {
-  'human-controlled': 'The person is controlling this computer. Wait for them to give control back.',
+  'human-controlled': 'The person is controlling this computer. It comes back to you when they stop.',
   'agent-controlled': 'Another run controls this computer session.',
   'not-controller': 'This device does not control the computer.',
   'stale-generation': 'Control changed since this action was prepared. Observe the screen again.',
@@ -27,7 +19,7 @@ export const COMPUTER_REFUSALS: Record<LeaseRefusal, string> = {
 export const COMPUTER_INPUT_BUSY = 'The agent is finishing its last action. Try again in a moment.'
 /** Someone at the computer itself used its mouse or keyboard, so remote input stopped before it ran. */
 export const COMPUTER_LOCAL_INPUT =
-  'Someone is using this computer’s mouse or keyboard, so computer use paused. Give control back when they are done.'
+  'Someone is using this computer’s mouse or keyboard, so computer use paused. It continues when they are done.'
 
 /**
  * Why the host turned a person's input away before running it, or null for an error the viewer shows. `stale`: control
@@ -39,8 +31,9 @@ export function computerInputRefusal(message: string): 'stale' | 'busy' | 'contr
   const has = (text: string) => message.endsWith(text)
   if (has(COMPUTER_REFUSALS['stale-generation'])) return 'stale'
   if (has(COMPUTER_INPUT_BUSY)) return 'busy'
-  if (has(COMPUTER_REFUSALS['not-controller']) || has(COMPUTER_REFUSALS.paused) || has(COMPUTER_LOCAL_INPUT))
-    return 'control'
+  if (has(COMPUTER_REFUSALS['not-controller']) || has(COMPUTER_REFUSALS.paused)) return 'control'
+  // An older host words the rest of it differently.
+  if (message.includes('Someone is using this computer’s mouse or keyboard')) return 'control'
   return null
 }
 

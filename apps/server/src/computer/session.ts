@@ -287,7 +287,7 @@ export class ComputerSession {
   requestHandoff(deviceId: string) {
     this.alive()
     const owner = this.lease.controller
-    if (owner.kind !== 'human') refuse('Nobody else is controlling this computer. Take control directly.')
+    if (owner.kind !== 'human') refuse('Nobody else is controlling this computer. Take over directly.')
     else if (owner.deviceId === deviceId) refuse('This device already controls the computer.')
     this.handoff = { deviceId, generation: this.lease.generation, at: this.now() }
   }
@@ -630,7 +630,7 @@ export class ComputerSession {
     this.alive()
     if (!this.grant.input) refuse('Input is not granted for this computer.')
     // A session nobody drives, or one this device held before it went away, is the person's at their first input: no
-    // Take control step. A pointer passing over the screen is not one, nor is input that arrives late after they handed
+    // Take over step. A pointer passing over the screen is not one, nor is input that arrives late after they handed
     // it back. It carries the generation that taking it started.
     const owner = this.lease.controller
     const free = takenByUse(this.lease) && takes
