@@ -237,6 +237,7 @@ function load(file, os, given = {}, globals = {}) {
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
+    '@ramu/shared/workspace/fileLinks': realSharedModule('workspace/fileLinks'),
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
