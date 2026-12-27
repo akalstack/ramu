@@ -34,10 +34,17 @@ const TRIGGER =
 const UNDER = 'pr-2 pl-8'
 
 /** What waits on the person: a card with a clear border and a plain fill, so it stands out among the quiet ones. */
-const ASKS = 'my-1.5 rounded-(--radius-m) border border-(--line-2) bg-fill p-1'
+const ASKS = 'my-1.5 rounded-(--radius-m) border border-(--line-2) bg-fill'
 
 /** Something to open: a light border and nothing else. */
-const CARD = 'my-1 rounded-(--radius-m) border border-(--line) p-1'
+const CARD = 'my-1 rounded-(--radius-m) border border-(--line)'
+
+/** What is in a card. It reaches the border on every side, with the card's own corners inside it. */
+const CARD_BLOCK = 'rounded-[calc(var(--radius-m)-1px)] p-1'
+
+/** A card that a press anywhere opens: the fill under the pointer and the keyboard's ring both take the card's shape. */
+const CARD_OPENS =
+  'hover:bg-hover has-[[data-row-trigger]:focus-visible]:ring-2 has-[[data-row-trigger]:focus-visible]:ring-ring has-[[data-row-trigger]:focus-visible]:ring-inset [&_[data-row-trigger]:focus-visible]:border-transparent [&_[data-row-trigger]:focus-visible]:ring-0 [&_[data-row-trigger]:focus-visible]:outline-none'
 
 /** Says a row opens, turning as it does. */
 function Caret() {
@@ -246,7 +253,7 @@ export function TranscriptRow({
       {...data}
     >
       <div
-        className={cn((boxed ? opens : !unfolded && !below) && HOVER)}
+        className={cn(boxed ? [CARD_BLOCK, opens && CARD_OPENS] : !unfolded && !below && HOVER)}
         onClick={opens || (foldable && !open) ? pressUnder : undefined}
         data-row-block=""
       >
@@ -385,7 +392,7 @@ export function TranscriptRowGroup({
   return (
     <Collapsible
       render={<section role="group" aria-label={label} />}
-      className={cn('min-w-0 text-control', asks && ASKS)}
+      className={cn('min-w-0 text-control', asks && [ASKS, 'p-1'])}
       open={!folds || open}
       onOpenChange={setOpen}
       data-transcript-card=""
