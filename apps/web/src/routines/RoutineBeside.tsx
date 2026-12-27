@@ -10,6 +10,7 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { UnpinGone } from '../workspace/pinned'
 import { RoutineDetail, RoutineEditor, useRoutines } from './RoutinesPage'
 
 /** One routine in a conversation's panel: its schedule, actions and runs, and its editor, as on the Routines page. */
@@ -61,7 +62,9 @@ export function RoutineBeside({ id, onClose }: { id: string; onClose: () => void
         loading ? (
           <LoadingLine label={t('Loading…')} />
         ) : (
-          <QuietNote icon={CalendarClock}>{t('This routine no longer exists.')}</QuietNote>
+          <QuietNote icon={CalendarClock} action={<UnpinGone />}>
+            {t('This routine no longer exists.')}
+          </QuietNote>
         )
       ) : editing ? (
         <RoutineEditor

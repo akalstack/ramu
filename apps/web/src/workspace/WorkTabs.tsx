@@ -29,11 +29,13 @@ import { setRoutineBeside, useRoutineBeside } from '../routines/routineLinks'
 import { RoutineRow } from '../routines/RoutinesPage'
 import { listedRoutines, RoutineToolbar } from '../routines/RoutineTools'
 import { useHost } from './HostProvider'
-import { besidePulls, PullRequestBeside, type PullRequestPlace } from './PullRequestBeside'
+import { Pinnable } from './pinned'
+import { besidePulls, PullRequestBeside, readsThrough, type PullRequestPlace } from './PullRequestBeside'
 import { isOpenPull, PullRequestSwitcher } from './PullRequestSwitcher'
 import { NoMatches, TabList, TabTools } from './TabList'
 import { useWorkList, type WorkContents } from './useWorkContents'
 import { useWorkspace } from './workspace'
+import type { ViewInput } from './workspaceModel'
 
 /** The end of a list read a page at a time: the next rows, or another try at what could not be read. */
 const More = ({
@@ -67,6 +69,7 @@ function noteFor(
 /** The pull requests of the thread, or of the chat's threads, each opening beside the list in this same tab. */
 export function PullRequestsTab({ taskId, items }: { taskId: string; items: WorkContents['pullRequests'] }) {
   useLanguage()
+  const ws = useWorkspace()
   const { id: host } = useHost()
   const [view, setView] = useKeptState(`work-pulls:${host}:${taskId}`, WORK_PULL_VIEW)
   const list = useWorkList(items, workPullFilter(view))
@@ -144,34 +147,55 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
         >
           {list.rows.map((row) => {
             const { host: on, pullRequest, threadId, threadTitle, updatedAt } = row
+            const read =
+              on === host
+                ? readsThrough(ws, {
+                    threadId,
+                    url: pullRequest.url,
+                    ...(pullRequest.repoId ? { repoId: pullRequest.repoId } : null),
+                  })
+                : null
+            const { url, number, title } = pullRequest
+            const tab: ViewInput | null = read && {
+              kind: 'pull-request',
+              repoId: read.repoId,
+              url,
+              number,
+              title,
+              ...(read.taskId === taskId ? null : { taskId: read.taskId }),
+            }
             return (
-              <Row
-                key={pullRequest.url}
-                data-key={pullRequest.url}
-                lines={2}
-                selected={pullRequest.url === open?.url}
-                lead={<PullRequestStateMark {...threadPullRequestMark(pullRequest)} />}
-                title={pullRequest.title}
-                reason={[
-                  `${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim(),
-                  on === host && threadId === taskId ? null : threadTitle,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                aside={
-                  <>
-                    {/* Checks that failed or still run are what the state already says. */}
-                    {pullRequestChecksChip(pullRequest)?.state === 'success' && <ChecksChip pr={pullRequest} />}
-                    <StateWord state={taskPullRequestState(pullRequest)} />
-                  </>
-                }
-                meta={updatedAt ? timeAgo(updatedAt) : undefined}
-                onClick={() => {
-                  // Opened from the list, previous and next are the list's as it stands.
-                  setSteps(null)
-                  show(place(row))
-                }}
-              />
+              <Pinnable key={url} taskId={taskId} view={tab} label={t('Pull request actions')}>
+                {(props) => (
+                  <Row
+                    {...props}
+                    data-key={pullRequest.url}
+                    lines={2}
+                    selected={pullRequest.url === open?.url}
+                    lead={<PullRequestStateMark {...threadPullRequestMark(pullRequest)} />}
+                    title={pullRequest.title}
+                    reason={[
+                      `${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim(),
+                      on === host && threadId === taskId ? null : threadTitle,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    aside={
+                      <>
+                        {/* Checks that failed or still run are what the state already says. */}
+                        {pullRequestChecksChip(pullRequest)?.state === 'success' && <ChecksChip pr={pullRequest} />}
+                        <StateWord state={taskPullRequestState(pullRequest)} />
+                      </>
+                    }
+                    meta={updatedAt ? timeAgo(updatedAt) : undefined}
+                    onClick={() => {
+                      // Opened from the list, previous and next are the list's as it stands.
+                      setSteps(null)
+                      show(place(row))
+                    }}
+                  />
+                )}
+              </Pinnable>
             )
           })}
           <More label={t('Load more pull requests')} list={list} />
@@ -213,25 +237,34 @@ export function OutputsTab({ taskId, items }: { taskId: string; items: WorkConte
       )}
     >
       {list.rows.map((artifact) => (
-        <Row
+        <Pinnable
           key={artifact.id}
-          lines={2}
-          lead={<span aria-hidden>{artifact.icon}</span>}
-          title={artifact.title}
-          reason={
-            <span className="flex min-w-0 items-center gap-1.5">
-              <ArtifactKindMark kind={artifact.kind} size={12} className="flex-none" named={false} />
-              <span className="truncate">{artifactKindLabel(artifact.kind)}</span>
-            </span>
-          }
-          meta={
-            <span className="flex items-center justify-end gap-2">
-              {artifact.pinned && <Pin size={12} className="flex-none" aria-label={t('Pinned')} />}
-              {timeAgo(artifact.changedAt)}
-            </span>
-          }
-          onClick={() => ws.openView(taskId, { kind: 'artifact', artifactId: artifact.id, title: artifact.title })}
-        />
+          taskId={taskId}
+          view={artifact.host === host ? { kind: 'artifact', artifactId: artifact.id, title: artifact.title } : null}
+          label={t('Artifact actions')}
+        >
+          {(props) => (
+            <Row
+              {...props}
+              lines={2}
+              lead={<span aria-hidden>{artifact.icon}</span>}
+              title={artifact.title}
+              reason={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <ArtifactKindMark kind={artifact.kind} size={12} className="flex-none" named={false} />
+                  <span className="truncate">{artifactKindLabel(artifact.kind)}</span>
+                </span>
+              }
+              meta={
+                <span className="flex items-center justify-end gap-2">
+                  {artifact.pinned && <Pin size={12} className="flex-none" aria-label={t('Pinned')} />}
+                  {timeAgo(artifact.changedAt)}
+                </span>
+              }
+              onClick={() => ws.openView(taskId, { kind: 'artifact', artifactId: artifact.id, title: artifact.title })}
+            />
+          )}
+        </Pinnable>
       ))}
       <More label={t('Load more artifacts')} list={list} />
     </TabList>
@@ -278,14 +311,23 @@ export function RoutinesTab({ taskId, items }: { taskId: string; items: WorkCont
           }
         >
           {shown.map(({ routine, lastRun }) => (
-            <RoutineRow
+            <Pinnable
               key={routine.id}
-              selected={routine.id === open}
-              id={routine.id}
-              routine={routine}
-              lastRun={lastRun}
-              onSelect={() => setRoutineBeside(taskId, routine.id)}
-            />
+              taskId={taskId}
+              view={{ kind: 'routine', routineId: routine.id, title: routine.name }}
+              label={t('Routine actions')}
+            >
+              {(props) => (
+                <RoutineRow
+                  {...props}
+                  selected={routine.id === open}
+                  id={routine.id}
+                  routine={routine}
+                  lastRun={lastRun}
+                  onSelect={() => setRoutineBeside(taskId, routine.id)}
+                />
+              )}
+            </Pinnable>
           ))}
         </TabList>
       }

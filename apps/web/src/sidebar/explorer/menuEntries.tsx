@@ -1,3 +1,4 @@
+import { pinEntry } from '../../workspace/pinned'
 import {
   ClipboardPaste,
   Copy,
@@ -223,6 +224,12 @@ export function explorerMenuEntries({
                     ...(viewTaskId !== taskId ? { taskId } : {}),
                   }),
               },
+              pinEntry(ws, viewTaskId, {
+                kind: 'file',
+                repoId: binding.repoId,
+                path: target.path,
+                ...(viewTaskId !== taskId ? { taskId } : {}),
+              }),
             ]),
         { key: 'separator-edit', separator: true as const },
         ...(target.path

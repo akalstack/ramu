@@ -8,7 +8,13 @@ import type { Routine, Task } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({ openView: vi.fn() }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ openView: state.openView, projects: [{ id: 'p', name: 'api' }], bindings: {} }),
+  useWorkspace: () => ({
+    openView: state.openView,
+    projects: [{ id: 'p', name: 'api' }],
+    bindings: {},
+    taskUi: {},
+    workspaceOf: (id: string) => id,
+  }),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
 vi.mock('../src/git/PullRequestsPage', () => ({ showPullRequest: vi.fn() }))

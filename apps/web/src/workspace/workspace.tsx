@@ -107,7 +107,11 @@ import {
   keepNewerTasks,
   workspaceToolOf,
   withToolView,
+  pinsAfterClose,
+  withMovedView,
   withoutUnknownViews,
+  withPin,
+  withPinnedView,
   START_VIEW,
   THREADS_VIEW,
   type WorkspaceTool,
@@ -202,6 +206,10 @@ export interface WorkspaceApi {
   showFileInView(viewId: string, path: string): void
   /** Reorders an editor tab: places it before (or after) `targetId`. */
   moveView(taskId: string, viewId: string, targetId: string, after: boolean): void
+  /** Pins `view` as a tab, opened behind the one shown where it has none. */
+  pinView(taskId: string, view: ViewInput): void
+  setViewPinned(taskId: string, viewId: string, pinned: boolean): void
+  /** Closes tabs, pinned ones too: what offers to close several leaves those out (`isPinned`). */
   closeView(taskId: string, viewId: string): void
   closeViews(taskId: string, viewIds: string[]): void
   activateView(taskId: string, viewId: string): void
@@ -1185,6 +1193,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           return {
             ...state,
             views,
+            pinnedViewIds: pinsAfterClose(state, ids),
             activeViewId,
             activeAgentViewId: ids.has(state.activeAgentViewId ?? '')
               ? (views.filter((view) => view.kind === 'agent').at(-1)?.id ?? null)
@@ -1543,16 +1552,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         }
       },
       moveView(taskId, viewId, targetId, after) {
-        if (viewId === targetId) return
-        updateTaskUi(workspaceOf(taskId), (state) => {
-          const moving = state.views.find((view) => view.id === viewId)
-          if (!moving || moving.kind === 'agent') return state
-          const rest = state.views.filter((view) => view.id !== viewId)
-          const at = rest.findIndex((view) => view.id === targetId)
-          if (at < 0) return state
-          rest.splice(at + (after ? 1 : 0), 0, moving)
-          return { ...state, views: rest }
-        })
+        updateTaskUi(workspaceOf(taskId), (state) => withMovedView(state, viewId, targetId, after))
+      },
+      pinView(taskId, view) {
+        updateTaskUi(workspaceOf(taskId), (state) => withPinnedView(state, view, crypto.randomUUID()))
+      },
+      setViewPinned(taskId, viewId, pinned) {
+        updateTaskUi(workspaceOf(taskId), (state) => withPin(state, viewId, pinned))
       },
       closeView: (taskId, viewId) => closeViews(taskId, [viewId]),
       closeViews,
