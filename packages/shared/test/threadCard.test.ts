@@ -91,8 +91,8 @@ describe('startedView', () => {
         position: 1,
       },
     })
-    expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for free memory', ongoing: true })
-    expect(waiting.detail).toBe('Next turn waits: low on memory · 1st in line')
+    expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for memory', ongoing: true })
+    expect(waiting.detail).toBe('Next turn waits for memory · 1st in line')
   })
 
   it('still says why on a host that reports no more than a hold on room', () => {
