@@ -4,6 +4,7 @@ import { Modal, ScrollView, View } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FileQuestion, Share } from '../icons'
 import { useSay } from '../i18n'
+import { formatSize } from '@ramu/shared/formatSize'
 import { isDocumentKind, mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
 import { openMedia, type MediaRequest, type MediaSource } from '../runtime/mediaSource'
 import { keepDataUrl, keepDownload, keepMedia, shareMedia, stillKept } from '../runtime/mediaKeep'
@@ -180,23 +181,67 @@ function CopyProgress({ copied, size }: Sharing) {
   )
 }
 
-/** What a file looks like when this phone cannot show it: what it is, and the one thing to do with it. */
-function CannotShow({ name, sharing, share }: { name: string; sharing: Sharing | null; share(): void }) {
+/** What a file looks like when this phone cannot show it: what it is, why, and the one thing to do with it. */
+function CannotShow({
+  computerId,
+  request,
+  tooLarge,
+  sharing,
+  share,
+}: {
+  computerId: string
+  request: MediaRequest
+  tooLarge: boolean
+  sharing: Sharing | null
+  share(): void
+}) {
   const say = useSay()
+  const store = useStore()
   const { c } = useTheme()
-  const extension = name.includes('.') ? name.slice(name.lastIndexOf('.')) : ''
+  const { name } = request
+  const taskId = request.from === 'file' ? request.taskId : ''
+  const repoId = request.from === 'file' ? request.repoId : ''
+  const path = request.from === 'file' ? request.path : ''
+  const [size, setSize] = useState<number | null>(null)
+  const latest = useRef(store)
+  useEffect(() => {
+    latest.current = store
+  })
+  useEffect(() => {
+    setSize(null)
+    if (!path) return
+    let alive = true
+    latest.current.invoke(computerId, 'files.info', taskId, repoId, path).then(
+      (info) => alive && setSize(info.size),
+      // A host from before this call: the page is as useful without the size.
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
+  }, [computerId, taskId, repoId, path])
+  const host = store.computers.find((entry) => entry.id === computerId)?.name
+  const facts = [
+    name.includes('.', 1) ? name.slice(name.lastIndexOf('.') + 1).toUpperCase() : '',
+    size === null ? '' : formatSize(size),
+    host ? say('on {0}', { 0: host }) : '',
+  ].filter(Boolean)
   return (
     <View style={{ alignItems: 'center', gap: space.m, padding: space.l }}>
       <FileQuestion size={40} color={c.text2} />
       <T weight="600" style={{ textAlign: 'center' }}>
-        {name}
+        {say('This file can’t be shown here')}
       </T>
+      <View style={{ gap: space.xs }}>
+        <T style={{ textAlign: 'center' }}>{name}</T>
+        {facts.length ? (
+          <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
+            {facts.join(' · ')}
+          </T>
+        ) : null}
+      </View>
       <T tone="text2" style={{ textAlign: 'center' }}>
-        {extension
-          ? say('This device cannot show {0} files. Share or save the file to open it in another app.', {
-              0: extension,
-            })
-          : say('This device cannot show this kind of file. Share or save it to open it in another app.')}
+        {tooLarge ? say('It’s too large to open in Ramu.') : say('Ramu has no viewer for this kind of file.')}
       </T>
       {sharing ? <CopyProgress {...sharing} /> : <Button icon={Share} title={say('Share or save')} onPress={share} />}
     </View>
@@ -211,6 +256,7 @@ export function MediaBody({
   computerId,
   request,
   kind,
+  tooLarge = false,
   opened,
   sharing,
   bottomRoom = 0,
@@ -220,6 +266,8 @@ export function MediaBody({
   computerId: string
   request: MediaRequest
   kind: MediaKind | null
+  /** Of a kind this app shows, but more of it than it can. */
+  tooLarge?: boolean
   opened: OpenedMedia
   sharing: Sharing | null
   /** Room under what is shown for a control that floats there. A document scrolls through it. */
@@ -242,7 +290,8 @@ export function MediaBody({
         }
       />
     )
-  if (!kind) return <CannotShow name={request.name} sharing={sharing} share={share} />
+  if (!kind)
+    return <CannotShow computerId={computerId} request={request} tooLarge={tooLarge} sharing={sharing} share={share} />
   if (opened.phase === 'failed')
     return (
       <View style={{ alignItems: 'center', gap: space.m, padding: space.l }}>

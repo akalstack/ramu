@@ -151,6 +151,7 @@ export class ResourceService {
   private reading: Promise<ResourceSnapshot> | null = null
   private lowChecks = 0
   private tightChecks = 0
+  private criticalChecks = 0
   private cpu: CpuLoadState = { busy: false, streak: 0 }
   private load: HostResources['load']
   private cpuSamples: { at: number; times: CpuTimes }[] = []
@@ -271,17 +272,13 @@ export class ResourceService {
   /** The system's memory pressure level, where it gives one. */
   memoryLevel: () => Promise<'normal' | 'warn' | 'critical' | null> = async () => null
 
-  /** Whether the service itself kept pausing over the last minute, from its loop watch. */
-  servicePaused: () => boolean = () => false
-
   /**
-   * The pressure that suspends the least important threads' heavy commands: the host's, and a service that keeps
-   * pausing counted like a saturated processor, since the builds that hold it up are what standing still relieves.
+   * Whether memory is really running out, over two checks in a row: little is available and the system itself, where it
+   * says so (macOS), is under memory pressure, or it calls the pressure critical. Little available memory alone is
+   * normal on a Mac, whose caches give way by themselves. Only this suspends running commands.
    */
-  pausePressure(): HostPressure | null {
-    const pressure = this.pressure()
-    if (!this.servicePaused()) return pressure
-    return { memory: pressure?.memory ?? false, cpu: true, ...(pressure?.disk ? { disk: true } : {}) }
+  memoryCritical(): boolean {
+    return this.criticalChecks >= 2
   }
 
   /** Test device platforms ready here, refreshed by the host now and then; reported with the memory reading. */
@@ -309,6 +306,8 @@ export class ResourceService {
     this.lowChecks = memory && isLowMemory(memory) ? this.lowChecks + 1 : 0
     const level = await this.memoryLevel().catch(() => null)
     this.tightChecks = level === 'warn' || level === 'critical' ? this.tightChecks + 1 : 0
+    const critical = level === 'critical' || (this.lowChecks > 0 && level !== 'normal')
+    this.criticalChecks = critical ? this.criticalChecks + 1 : 0
     const perCore = this.readLoad()
     const cores = this.cores()
     // Windows reports no load average; a zero there would read as an idle processor.

@@ -4,7 +4,9 @@ import { Glass } from './Glass'
 import {
   glimpsedFile,
   oneLine,
+  queuedRowText,
   queuedText,
+  queueHeader,
   queuedWaitText,
   sendable,
   sendAllChoice,
@@ -736,6 +738,13 @@ export function GoalQueueTray({
   const paused = isUserPaused(goal)
   // Stopped at its turn limit, blocked or paused: the button resumes it, with a turn limit's count from zero.
   const resumable = !!goal && !goalContinues(goal)
+  // Only messages kept on this phone: they wait for their host rather than for a turn.
+  const waitsHere = queue.length > 0 && queue.every((q) => onPhone?.(q.id))
+  const head = !queue.length
+    ? null
+    : waitsHere
+      ? { label: 'Waiting for the host', hint: undefined }
+      : queueHeader({ running: !!running, paused: !!queuePaused, stopped })
   return (
     <View
       style={{
@@ -767,40 +776,40 @@ export function GoalQueueTray({
           <IconButton icon={Trash2} label={say('Clear goal')} size={28} tone="text2" onPress={onClearGoal} />
         </View>
       ) : null}
-      {queuePaused && queue.length ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}>
-          <Pause size={14} color={c.need} strokeWidth={1.8} />
-          <T size={font.control} tone="need" style={{ flex: 1 }}>
-            {stopped ? say('Queue paused · you stopped this thread') : say('Queue paused')}
+      {head ? (
+        // What is true of every message below, once: when they go or that they are paused, and what sends them all.
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 36 }}>
+          {waitsHere ? (
+            <Clock size={14} color={c.text2} strokeWidth={1.8} />
+          ) : queuePaused ? (
+            <Pause size={14} color={c.text2} strokeWidth={1.8} />
+          ) : (
+            <ListEnd size={14} color={c.text2} strokeWidth={1.8} />
+          )}
+          <T
+            size={font.control}
+            tone="text2"
+            numberOfLines={1}
+            accessibilityHint={head.hint ? say(head.hint) : undefined}
+            style={{ flexShrink: 1 }}
+          >
+            {say(head.label)}
           </T>
-          {onResumeQueue ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                tap()
-                onResumeQueue()
-              }}
-              hitSlop={6}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
-                paddingHorizontal: space.s,
-                height: 28,
-                borderRadius: radius.full,
-                backgroundColor: c.fill,
-              }}
-            >
-              <Play size={12} color={c.text2} />
-              <T size={font.caption} weight="600" tone="text2">
-                {say('Resume')}
-              </T>
-            </Pressable>
+          {queuePaused && !waitsHere && onResumeQueue ? (
+            <Button
+              kind="ghost"
+              size="sm"
+              style={{ paddingHorizontal: space.s }}
+              title={say('Resume')}
+              accessibilityLabel={say('Resume messages')}
+              onPress={onResumeQueue}
+            />
+          ) : null}
+          <View style={{ flex: 1 }} />
+          {onSendAll ? (
+            <SendAll choice={sendAllChoice({ running: !!running, paused: !!queuePaused, steers })} onSend={onSendAll} />
           ) : null}
         </View>
-      ) : null}
-      {onSendAll && queue.length ? (
-        <SendAll choice={sendAllChoice({ running: !!running, paused: !!queuePaused, steers })} onSend={onSendAll} />
       ) : null}
       {queue.map((q, index) => {
         // While a turn runs the quick action steers (it waits for active tools and keeps the turn); idle, it sends.
@@ -826,7 +835,10 @@ export function GoalQueueTray({
         // Narrow buttons leave the one line to the message.
         const compact = { paddingHorizontal: space.xs }
         const waiting = !!onPhone?.(q.id)
-        const words = oneLine(queuedText(q, say)) || (q.attachments ?? []).map((file) => file.name).join(', ')
+        const { sender, text } = queuedRowText(q, say)
+        const words =
+          oneLine([sender, text].filter(Boolean).join(': ')) ||
+          (q.attachments ?? []).map((file) => file.name).join(', ')
         // Only what differs from a message that simply waits its turn is said on the row.
         const state = editing
           ? say('Open in the message box')
@@ -872,7 +884,7 @@ export function GoalQueueTray({
                     accessibilityHint={say('Queued message actions')}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44 }}
                   >
-                    {waiting ? <Clock size={14} color={c.text2} strokeWidth={1.8} /> : null}
+                    {waiting && !waitsHere ? <Clock size={14} color={c.text2} strokeWidth={1.8} /> : null}
                     {/* One line each, so a long message or its files never push the others off the screen. */}
                     <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
                       {state ? (

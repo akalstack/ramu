@@ -1749,6 +1749,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void
+  /** Puts projects in a group the person made, changes that group, or takes them out of it. */
+  'tasks.group'(groups: [taskId: string, group: import('./types').ProjectGroup | null][]): void
   /**
    * `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. `byAgent` records
    * the commands it stops as stopped by an agent or Ramu, not by the person.
@@ -2014,6 +2016,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** Whether an agent is writing in this checkout, so a rename, move or delete can collide with its work. */
   'files.writer'(taskId: string, repoId: string): { active: boolean }
   'files.reveal'(taskId: string, repoId: string, path: string): void
+  /** Opens a file in the app this computer uses for it. Refused for programs, scripts and installers. */
+  'files.open'(taskId: string, repoId: string, path: string): void
+  'files.info'(taskId: string, repoId: string, path: string): { size: number }
+  /** An address on this host that streams a video or audio file to a player, for a connection that is not sealed. */
+  'files.stream'(taskId: string, repoId: string, path: string): { path: string }
   'files.explorerBindings'(context: string): RepositoryBinding[]
   /**
    * The pull requests a chat's threads link, finished threads included, the open ones first and then the latest updated.

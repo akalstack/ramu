@@ -139,7 +139,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   // Memories that match the message ride along with it, so recall does not depend on the agent thinking to search.
   const memoryHint = (ws: Workspace, taskId: string, prompt: string) => {
     try {
-      return memory?.relevant(ws.projectIdOf(taskId), prompt) ?? ''
+      return memory?.relevant(ws.projectIdOf(taskId), prompt, memory.contextOf(taskId)) ?? ''
     } catch {
       return ''
     }
