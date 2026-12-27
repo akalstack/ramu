@@ -47,7 +47,7 @@ import { threadBoard, threadBoardStatus, type ThreadBoardCount } from '@ramu/sha
 import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { clearThreadFilters, setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
-import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { chosenIdentity, identityChoices, threadIdentity, type IdentityChoice } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 
 /** The app's thread row, drawn again only when its own props or the facts it reads from its store change. */
@@ -92,9 +92,9 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
   // A project no shown host has any more cannot narrow the list either.
   const onlyProject = project && projectNames.includes(project) ? project : null
   const identities = useHostsIdentities(sources.map((source) => source.host))
-  const identityNames = identityChoices(identities)
+  const identityList = identityChoices(identities)
   // An identity no shown host has any more cannot narrow the list either.
-  const onlyIdentity = identity && identityNames.includes(identity) ? identity : null
+  const onlyIdentity = chosenIdentity(identityList, identity)
   const identityOf = (host: string, task: Pick<Task, 'projectId'>) =>
     threadIdentity(identities[sources.findIndex((source) => source.host === host)] ?? null, task.projectId)
   const filtered = show !== 'all' || !!onlyHost || !!onlyProject || !!onlyIdentity
@@ -137,12 +137,12 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           },
         ]
       : []),
-    ...(identityNames.length
+    ...(identityList.length
       ? [
           ...(projectNames.length > 1 ? [] : [{ key: 'identities-separator', separator: true as const }]),
           {
             key: 'identities',
-            label: onlyIdentity ?? t('All identities'),
+            label: onlyIdentity?.label ?? t('All identities'),
             submenu: [
               {
                 key: 'all-identities',
@@ -150,11 +150,11 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
                 selected: !onlyIdentity,
                 onSelect: () => setThreadFilters({ identity: null }),
               },
-              ...identityNames.map((name) => ({
-                key: `identity:${name}`,
-                label: name,
-                selected: onlyIdentity === name,
-                onSelect: () => setThreadFilters({ identity: name }),
+              ...identityList.map((choice) => ({
+                key: `identity:${choice.key}`,
+                label: choice.label,
+                selected: onlyIdentity?.key === choice.key,
+                onSelect: () => setThreadFilters({ identity: choice.key }),
               })),
             ],
           },
@@ -162,7 +162,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
       : []),
     ...(many
       ? [
-          ...(projectNames.length > 1 || identityNames.length
+          ...(projectNames.length > 1 || identityList.length
             ? []
             : [{ key: 'hosts-separator', separator: true as const }]),
           {
@@ -228,7 +228,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           standard
           label={
             filtered
-              ? t('Filter: {0}', { 0: filterName(show, onlyProject, onlyHost, hosts, onlyIdentity) })
+              ? t('Filter: {0}', { 0: filterName(show, onlyProject, onlyHost, hosts, onlyIdentity?.label ?? null) })
               : t('Filter')
           }
           align="end"
@@ -331,8 +331,8 @@ function ThreadList({
   query: string
   show: ThreadShow
   project: string | null
-  identity: string | null
-  /** The identity a thread acts as on its host, by name; null where the host has one identity. */
+  identity: IdentityChoice | null
+  /** The id of the identity a thread acts as on its host; null while that is not known. */
   identityOf: (host: string, task: Pick<Task, 'projectId'>) => string | null
   sort: ThreadSort
   onNewThread: () => void
@@ -356,7 +356,7 @@ function ThreadList({
         return (
           matches(task, source.projects, query) &&
           (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
-          (!identity || identityOf(source.host, task) === identity) &&
+          (!identity || identity.ids.includes(identityOf(source.host, task) ?? '')) &&
           (show === 'all' || workGroup(task, task.goalState) === show)
         )
       })
@@ -381,7 +381,7 @@ function ThreadList({
     const named = sources
       .find((source) => source.host === id)
       ?.projects.filter((entry) => !project || entry.name === project)
-    const inIdentity = (projectId: string) => !identity || identityOf(id, { projectId }) === identity
+    const inIdentity = (projectId: string) => !identity || identity.ids.includes(identityOf(id, { projectId }) ?? '')
     return {
       list: quiet ? 'all' : 'threads',
       ...(quiet ? {} : { roots: startedAway(chats.groups) }),
@@ -464,7 +464,7 @@ function ThreadList({
         <ThreadRows
           tasks={rest}
           sources={sources}
-          doneKey={show === 'all' ? JSON.stringify([quiet, project, identity, query.trim()]) : null}
+          doneKey={show === 'all' ? JSON.stringify([quiet, project, identity?.key, query.trim()]) : null}
           doneFilter={doneFilter}
           {...props}
         />

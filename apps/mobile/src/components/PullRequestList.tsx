@@ -373,7 +373,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     setSearch('')
     setScope({ kind: 'all' })
     setRepo(null)
-    if (identities.only) identities.toggle(identities.only)
+    if (identities.only) identities.toggle(identities.only.key)
     if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
   }
   // Saved views are the first host's that is online (or the one the list was opened for), as kept on that host.
@@ -472,12 +472,12 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             onPress={() => setPicking(true)}
           />
         ) : null}
-        {identities.choices?.map((identity) => (
+        {identities.choices.map((identity) => (
           <Chip
-            key={identity.id}
-            label={translate(store.language, 'Only {name}', { name: identity.name })}
-            selected={identities.only === identity.id}
-            onPress={() => identities.toggle(identity.id)}
+            key={identity.key}
+            label={translate(store.language, 'Only {name}', { name: identity.label })}
+            selected={identities.only?.key === identity.key}
+            onPress={() => identities.toggle(identity.key)}
           />
         ))}
         {hasFilters || identities.only ? <Chip icon={X} label={say('Clear filters')} onPress={clearFilters} /> : null}

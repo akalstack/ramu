@@ -1,18 +1,12 @@
 import { LoadingLine } from './LoadingLine'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { translate } from '@ramu/shared/i18n'
+import { chosenIdentity, identityChoices } from '@ramu/shared/identities'
 import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
 import { chatBoard } from '../runtime/chatBoards'
 import { queuedByThread, waitingOutbox } from '../runtime/waitingOutbox'
 import { recentThreads } from '../runtime/recentThreads'
-import {
-  chatsRows,
-  identityChoices,
-  identityOfProject,
-  inIdentityView,
-  splitDone,
-  pinnedSplit,
-} from '../runtime/threadGroups'
+import { chatsRows, identityOfProject, inIdentityView, splitDone, pinnedSplit } from '../runtime/threadGroups'
 import {
   type DoneLine,
   foldText,
@@ -199,9 +193,15 @@ export function WorkThreads() {
   )
   const newWork = useNewWork(shownHosts, selected)
   const identities = useHostsIdentities(shownHosts)
-  const identityList = identityChoices(identities, shownHosts)
-  const identityView = identityList ? (store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all') : 'all'
-  const only = identityView.startsWith('only:') ? identityView.slice(5) : null
+  const identityView = store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all'
+  const identityList = useMemo(
+    () => identityChoices(shownHosts.map((id) => identities.get(id))),
+    [identities, shownHosts],
+  )
+  const only = useMemo(
+    () => chosenIdentity(identityList, identityView.startsWith('only:') ? identityView.slice(5) : null),
+    [identityList, identityView],
+  )
   // Archived threads are never listed here: the Archived page has them.
   const onHosts = useMemo(
     () =>
@@ -787,7 +787,7 @@ export function WorkThreads() {
             <>
               {/* The row leads with the host once there is one to choose, then identities, then the status filters
                     once a status other than All has threads; with nothing to choose it is not drawn. */}
-              {filterChips.length > 1 || multi || identityList || projectList.length > 1 ? (
+              {filterChips.length > 1 || multi || identityList.length || projectList.length > 1 ? (
                 <HScroll
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -817,23 +817,16 @@ export function WorkThreads() {
                       onPress={() => router.push(projectSettingsHref(settingsProject))}
                     />
                   ) : null}
-                  {identityList ? (
-                    <>
-                      {identityList.map((identity) => (
-                        <Chip
-                          key={identity.id}
-                          label={translate(store.language, 'Only {name}', { name: identity.name })}
-                          selected={identityView === `only:${identity.id}`}
-                          onPress={() =>
-                            store.setDraft(
-                              IDENTITY_VIEW_KEY,
-                              identityView === `only:${identity.id}` ? 'all' : `only:${identity.id}`,
-                            )
-                          }
-                        />
-                      ))}
-                    </>
-                  ) : null}
+                  {identityList.map((identity) => (
+                    <Chip
+                      key={identity.key}
+                      label={translate(store.language, 'Only {name}', { name: identity.label })}
+                      selected={only?.key === identity.key}
+                      onPress={() =>
+                        store.setDraft(IDENTITY_VIEW_KEY, only?.key === identity.key ? 'all' : `only:${identity.key}`)
+                      }
+                    />
+                  ))}
                   {filterChips.length > 1 ? (
                     <Chip
                       label={chips.find((chip) => chip.key === filter)?.label ?? t.homeAll}
