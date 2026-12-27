@@ -2609,6 +2609,11 @@ for (const os of ['ios', 'android']) {
 }
 
 /** Real: one copy for every component, as in the app. */
+const routineList = load('../../../packages/shared/src/routineList.ts', 'ios', {
+  './listView': load('../../../packages/shared/src/listView.ts', 'ios', {}),
+  './routineKind': load('../../../packages/shared/src/routineKind.ts', 'ios', {}),
+  './routineTriggers': routineTriggers,
+})
 const asideQuestion = load('runtime/asideQuestion.ts', 'ios', {})
 const unsentDrafts = load('runtime/unsentDraft.ts', 'ios', { '@ramu/shared/chat/fileContext': fileContextKeys })
 
@@ -10313,7 +10318,9 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/store': { useStore: () => store },
       '../runtime/routineModel': routineModel,
-      '@ramu/shared/routineTriggers': routineTriggers,
+      '@ramu/shared/routineList': routineList,
+      './RoutineTools': { RoutineTools: 'RoutineTools' },
+      '../runtime/keptState': { useKeptState: (_key, initial) => [initial, () => {}] },
       '../runtime/backgroundWork': {
         useBackgroundWork: () => ({ of: () => ({ routines: [], runs: [], loaded: true }) }),
       },
@@ -10347,6 +10354,97 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 }
+
+test('the Routines tab searches and filters as the desktop does, and says when nothing matches', () => {
+  const hooks = hookHarness()
+  const sheet = hookHarness()
+  const routine = (id, extra) => ({
+    id,
+    name: id,
+    prompt: 'Work',
+    projectId: 'p1',
+    state: 'active',
+    rule: { kind: 'daily', time: '09:00' },
+    ...extra,
+  })
+  const routines = [routine('Triage'), routine('Backup', { state: 'paused' }), routine('Standup', { message: 'Hi' })]
+  const store = { selected: 'a', language: 'en', projects: [], computers: [{ id: 'a', status: 'online' }] }
+  const kept = {}
+  const tools = load('components/RoutineTools.tsx', 'ios', {
+    react: sheet.react,
+    '@ramu/shared/routineList': routineList,
+    '../i18n': { useSay: () => (text) => text },
+    './ListSearch': { ListSearch: 'ListSearch' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './ui': { Chip: 'Chip', Sheet: 'Sheet' },
+  })
+  const { WorkRoutines } = load('components/WorkRoutines.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '../runtime/routineModel': routineModel,
+    '@ramu/shared/routineList': { ...routineList, showsRoutineTools: () => true },
+    '../runtime/keptState': {
+      useKeptState: (key, initial) => [kept[key] ?? initial, (value) => (kept[key] = value)],
+    },
+    './RoutineTools': { RoutineTools: 'RoutineTools' },
+    './RoutineRow': { RoutineRow: 'RoutineRow' },
+    '../runtime/backgroundWork': { useBackgroundWork: () => ({ of: () => ({ routines, runs: [], loaded: true }) }) },
+    './Overlays': { useTabActions: () => null },
+    './Screen': {
+      Screen: 'Screen',
+      Header: 'Header',
+      LargeTitle: 'LargeTitle',
+      PageScrollView: 'PageScrollView',
+      useScrolledUnderBar: () => ({ scrolled: false }),
+    },
+    '../runtime/useLoadState': { useLoadState: () => ({ state: 'ready', slow: false, refreshing: false }) },
+    '../i18n': { useT: () => ({ newRoutine: 'New routine' }), useSay: () => (text) => text },
+    'react-native': { RefreshControl: 'RefreshControl' },
+  })
+  const page = () => hooks.render(() => WorkRoutines())
+  const shown = (tree) =>
+    nodes(tree)
+      .filter((node) => node.type === 'RoutineRow')
+      .map((node) => node.props.routine.name)
+  let tree = page()
+  assert.deepEqual(shown(tree), ['Standup', 'Triage', 'Backup'])
+  const chips = () => find(tree, 'RoutineTools').props
+  chips().onChange({ ...chips().view, state: 'paused' })
+  tree = page()
+  assert.deepEqual(shown(tree), ['Backup'])
+  chips().onChange({ ...chips().view, query: 'nothing here' })
+  tree = page()
+  assert.deepEqual(shown(tree), [])
+  assert.ok(nodes(tree).some((node) => node.props.title === 'No routines match'))
+  const { entries } = chips()
+  hooks.dispose()
+
+  // The chips offer what the routines differ in; choosing in the sheet sets it and closes the sheet.
+  let view = { ...routineList.ROUTINE_VIEW }
+  const draw = () => sheet.render(() => tools.RoutineTools({ entries, view, onChange: (next) => (view = next) }))
+  const chipLabels = () =>
+    nodes(tree)
+      .filter((node) => node.type === 'Chip')
+      .map((node) => node.props.accessibilityLabel ?? node.props.label)
+  tree = draw()
+  assert.deepEqual(chipLabels(), ['State: All states', 'Kind: All kinds', 'Sort: Next run'])
+  nodes(tree)
+    .find((node) => node.props.accessibilityLabel === 'State: All states')
+    .props.onPress()
+  tree = draw()
+  assert.equal(find(tree, 'Sheet').props.open, true)
+  nodes(tree)
+    .find((node) => node.type === 'SheetOption' && node.props.title === 'Paused')
+    .props.onPress()
+  tree = draw()
+  assert.equal(find(tree, 'Sheet').props.open, false)
+  assert.equal(view.state, 'paused')
+  nodes(tree)
+    .find((node) => node.props.label === 'Clear filters')
+    .props.onPress()
+  assert.equal(view.state, '')
+  sheet.dispose()
+})
 
 test('the Issues tab says why it is empty: an older host, every host offline, or no tracker connected', () => {
   const list = (available, issues = []) => ({ available, trackers: [], projects: [], issues, total: 0, errors: [] })

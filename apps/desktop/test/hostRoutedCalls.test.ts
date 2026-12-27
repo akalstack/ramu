@@ -64,6 +64,7 @@ const OWN_HOST_ONLY = new Set([
   'sidebar/explorer/HostFolderTree.tsx files.reveal',
   'sidebar/explorer/ScratchpadTree.tsx files.reveal',
   'views/MediaFileView.tsx files.reveal',
+  'workspace/ProjectPlace.tsx files.reveal',
   'workspace/useOpenFileLink.ts files.reveal',
   // Linking a host is offered on this window's own threads only.
   'views/agent/components/PermissionRequestCard.tsx computers.list',

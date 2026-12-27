@@ -43,3 +43,31 @@ test('a thread with held messages says why, and Resume there sends them', () => 
   assert.match(read('components/ThreadActivity.tsx'), /stopped=\{chat\.queueStopped\}/)
   assert.match(read('runtime/transcript.ts'), /'Messages resumed by “\{0\}”\.'/)
 })
+
+test('a project’s details hold its folder and the repositories it used, and its menu leads there', () => {
+  const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
+  assert.match(read('components/ThreadInfo.tsx'), /place=\{\s*conversation \? \(\s*<ProjectPlaceGroups/)
+  const place = read('components/ProjectPlace.tsx')
+  assert.match(place, /say\('Project folder'\)/)
+  assert.match(place, /browse\(chat\.taskId\)/)
+  assert.match(place, /say\('Copy path'\)/)
+  assert.match(place, /browse\(`project:\$\{project\.id\}`\)/)
+  // From a list the project opens on its details; on its own screen the sheet opens over it.
+  assert.match(read('components/ChatActions.tsx'), /params: \{ id: chat\.id, details: '1' \}/)
+  const screen = read('app/chat/[id]/index.tsx')
+  assert.match(screen, /onDetails: \(\) => setInfoOpen\(true\)/)
+  assert.match(screen, /useState\(details\)/)
+  // A folder that is gone, or on a drive not connected, is said above the message box of a project alone.
+  assert.match(screen, /\{inChat \? <ProjectFolderNote chat=\{chat\} \/> : null\}/)
+})
+
+test('a project’s header names its host only with several, or while it is not reachable', () => {
+  const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.meta.url), 'utf8')
+  assert.match(screen, /!inChat \|\| projectNamesHost\(shown\.computers\.length, hostOnline\)/)
+})
+
+test('a new project keeps its context behind the add menu until something is chosen', () => {
+  const start = readFileSync(new URL('../src/app/new-chat.tsx', import.meta.url), 'utf8')
+  assert.match(start, /onContext=\{host \? addContext : undefined\}/)
+  assert.match(start, /\{works\.length \? \(\s*<TrayButton\s+icon=\{Layers\}/)
+})

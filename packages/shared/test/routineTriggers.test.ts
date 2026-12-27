@@ -7,7 +7,6 @@ import {
   asksWhichTimes,
   connectorRule,
   estimateWords,
-  filterRoutines,
   headsUpWords,
   isReminder,
   limitText,
@@ -148,10 +147,8 @@ describe('the monthly limit and its estimate', () => {
 describe('reminders', () => {
   const routine = (fields: Partial<Routine>) =>
     ({ ...blank, id: 'r', state: 'active', nextRunAt: null, createdAt: 0, ...fields }) as Routine
-  it('are routines with a message, listed under their own filter', () => {
-    const list = [routine({ id: 'work', prompt: 'Do it' }), routine({ id: 'ping', message: 'Standup' })]
-    expect(filterRoutines(list, 'reminders').map((entry) => entry.id)).toEqual(['ping'])
-    expect(filterRoutines(list, 'all')).toHaveLength(2)
+  it('are routines with a message', () => {
+    expect(isReminder({ message: 'Standup' })).toBe(true)
     expect(isReminder({ message: '  ' })).toBe(false)
   })
 

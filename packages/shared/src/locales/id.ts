@@ -9724,8 +9724,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   "Monthly limit (% of the plan's weekly limit)": 'Batas bulanan (% dari batas mingguan paket)',
   'Monthly limit (US$)': 'Batas bulanan (US$)',
   'New thread every run': 'Thread baru setiap kali jalan',
-  'No reminders. Say "remind me…" in a project, or give a routine a message for you.':
-    'Tidak ada pengingat. Ucapkan "ingatkan saya…" di proyek, atau beri rutinitas pesan untuk kamu.',
   'Read only': 'Hanya baca',
   'Custom timing': 'Waktu khusus',
   'Issue assigned to me': 'Issue yang ditugaskan ke saya',
@@ -11389,6 +11387,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Load more pull requests': 'Muat pull request lainnya',
   'Load more issues': 'Muat issue lainnya',
   'Load more commits': 'Muat commit lainnya',
+  'Agent runs': 'Proses agent',
+  'Started by': 'Dimulai oleh',
+  'Any start': 'Semua pemicu',
+  'Connector event': 'Peristiwa konektor',
+  'GitHub event': 'Peristiwa GitHub',
+  'Failed checks': 'Pemeriksaan gagal',
+  'Sort by {0}': 'Urutkan menurut {0}',
+  'Search routines': 'Cari rutinitas',
+  'Search name, prompt or message': 'Cari nama, prompt, atau pesan',
+  'No routines match': 'Tidak ada rutinitas yang cocok',
+  'Try other words or filters.': 'Coba kata atau filter lain.',
+  'Next run': 'Proses berikutnya',
+  'Last run': 'Proses terakhir',
   'Could not load more: {0}': 'Tidak bisa memuat lagi: {0}',
   'Showing the first {0} pull requests of {1}': 'Menampilkan {0} pull request pertama dari {1}',
   'Showing only the first issues from {0}': 'Hanya menampilkan issue pertama dari {0}',
@@ -12901,4 +12912,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Edit brief…': 'Ubah brief…',
   'Start in another repository': 'Mulai di repositori lain',
   'Clone repository': 'Klon repositori',
+  'The drive with the project folder is not connected. Connect it before you send a message: {0}':
+    'Drive tempat folder proyek ini belum tersambung. Sambungkan sebelum mengirim pesan: {0}',
+  'The project folder is not where it was. Put it back, or your next message makes a new, empty one: {0}':
+    'Folder proyek tidak ada di tempatnya. Kembalikan, atau pesan berikutnya membuat folder baru yang kosong: {0}',
+  'Repositories and folders the project looks at first.': 'Repositori dan folder yang dilihat proyek lebih dulu.',
 }

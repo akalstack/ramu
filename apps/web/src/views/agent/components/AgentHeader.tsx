@@ -16,6 +16,7 @@ import type { AgentEvent, AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
+import { showProjectDetails } from '../../../workspace/ProjectPlace'
 import { closeSummaryPopover, useChatCovered } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
 import { AgentRoster } from './AgentRoster'
@@ -127,6 +128,7 @@ export function AgentHeader({
   const bestHost = otherHosts[0]?.host.id
   useThreadScreen(screen, {
     find: onFind,
+    ...(chat ? { details: showProjectDetails } : {}),
     agents: () => onOpenAgent('*'),
     aside: onOpenAside,
     ...(canContinue && !readOnly ? { continue: onContinue } : {}),
