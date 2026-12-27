@@ -183,6 +183,8 @@ export type BrowserBridgeCommand =
   | { kind: 'appearance'; tabId: string; colorScheme: NonNullable<BrowserTabAdjust['colorScheme']> }
   | { kind: 'resize'; tabId: string; viewport: import('./types/browser').BrowserViewport | null }
   | { kind: 'close'; tabId: string }
+  /** The run waits for the person, so the pages it was using are free for them at once. */
+  | { kind: 'rest' }
   | { kind: 'end' }
 
 export interface BrowserBridgeRequest {

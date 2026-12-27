@@ -73,7 +73,7 @@ export function BrowserDownloads({
       >
         {t('Allow next download')}
       </Button>
-      {!human && <p className="text-muted-foreground">{t('Take control to allow a download yourself.')}</p>}
+      {!human && <p className="text-muted-foreground">{t('Take over to allow a download yourself.')}</p>}
       {entries.map((entry) => (
         <div key={entry.id} className="flex items-center gap-2 py-1">
           <span className="min-w-0 flex-1 truncate" title={entry.name}>

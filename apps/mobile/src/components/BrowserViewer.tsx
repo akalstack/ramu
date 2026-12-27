@@ -71,7 +71,7 @@ import {
 } from './ViewerChrome'
 import PhoneBrowser from './PhoneBrowser'
 import {
-  CONTROL_TEXT,
+  controlStateText,
   browserMenu,
   blockedText,
   controlAction,
@@ -232,7 +232,7 @@ export function BrowserViewer({
   if (tab?.inputReady) readyGeneration.current = controlKey
   const own = controlled && readyGeneration.current === controlKey && frameReady
   // Control follows use: a tab nobody drives takes this phone's presses, and the host makes it the person's at the
-  // first one. Looking at it takes nothing, and a tab they handed back is not free until they take it over.
+  // first one. Looking at it takes nothing.
   const free = !viewOnly && !!tab?.free && store.mayUse(chat.computerId, 'browser') && active && online
   const driving = controlled || free
   const usable = own || (free && frameReady)
@@ -493,7 +493,7 @@ export function BrowserViewer({
     clearTimeout(blockedTimer.current)
     blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
   }
-  const whyBlocked = !viewOnly && state ? blockedText(state, tab?.released) : undefined
+  const whyBlocked = !viewOnly && state ? blockedText(state) : null
   const taps = useTapMarks()
   const latestGesture = {
     mark: taps.mark,
@@ -779,7 +779,7 @@ export function BrowserViewer({
         void act(async () => {
           const value = (await Clipboard.getStringAsync()).slice(0, 2000)
           if (!value) throw new Error(t('The clipboard is empty.'))
-          if (!inputQueue.current) throw new Error(t('Take control again to continue.'))
+          if (!inputQueue.current) throw new Error(t('Take over to continue.'))
           await inputQueue.current.push({ kind: 'text', text: value })
         }),
     },
@@ -1039,11 +1039,11 @@ export function BrowserViewer({
         <T
           accessibilityLiveRegion="polite"
           size={font.caption}
-          tone={state === 'disconnected' ? 'need' : 'text2'}
+          tone="text2"
           numberOfLines={1}
           style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
         >
-          {t(CONTROL_TEXT[state])}
+          {t(controlStateText(state) ?? '')}
         </T>
       ) : null}
       {blocked && whyBlocked ? (
@@ -1103,7 +1103,7 @@ export function BrowserViewer({
               onChangeText={setDialogText}
             />
           ) : null}
-          {controlled ? (
+          {driving ? (
             <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
               {[false, true].map((accept) => (
                 <Button

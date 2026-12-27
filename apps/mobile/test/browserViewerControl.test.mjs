@@ -6,6 +6,7 @@ import ts from 'typescript'
 import * as browserBridge from '../../../packages/shared/src/browserBridge.ts'
 import * as browserLinks from '../../../packages/shared/src/browserLinks.ts'
 import * as browserViewerProblem from '../../../packages/shared/src/browserViewerProblem.ts'
+import * as controlStatus from '../../../packages/shared/src/control/status.ts'
 import * as closedBrowserTabs from '../../../packages/shared/src/closedBrowserTabs.ts'
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -94,6 +95,7 @@ function harness(tab) {
   const shared = {
     '@ramu/shared/browserBridge': browserBridge,
     '@ramu/shared/browserViewerProblem': browserViewerProblem,
+    '@ramu/shared/control/status': controlStatus,
   }
   const browserLiveViewer = load('../../../packages/shared/src/browserLiveViewer.ts', {})
   const viewerState = load('../src/runtime/browserViewerState.ts', shared)
@@ -196,7 +198,8 @@ test('releasing control stays released while the viewer stays open', async () =>
   await viewer.draw()
   assert.equal(viewer.count('hostBrowser.release'), 1)
   assert.equal(viewer.count('hostBrowser.take'), 0)
-  assert.equal(viewer.control().props.label, 'Take over')
+  // Nobody uses the page now, so there is nothing to take over: a tap uses it.
+  assert.equal(viewer.control(), undefined)
 })
 
 test('a tap on a free page is sent to the host, which decides whether it takes the tab', async () => {
@@ -208,7 +211,7 @@ test('a tap on a free page is sent to the host, which decides whether it takes t
   assert.equal(viewer.state.input?.kind, 'click')
 })
 
-test('a tap on a page the person handed back says why and takes nothing', async () => {
+test('a tap that arrives just after the person handed the page back takes nothing', async () => {
   const viewer = harness({ controller: 'none', released: true, generation: 1 })
   await viewer.draw()
   viewer.layoutPage()
@@ -217,7 +220,7 @@ test('a tap on a page the person handed back says why and takes nothing', async 
   await viewer.draw()
   assert.equal(viewer.state.input, undefined)
   assert.equal(viewer.count('hostBrowser.take'), 0)
-  assert.ok(viewer.says('You handed this page back. Take over to use it yourself.'))
+  assert.equal(viewer.control(), undefined)
 })
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.005, `${actual} is not ${expected}`)

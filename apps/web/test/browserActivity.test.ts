@@ -64,9 +64,20 @@ it('lists each tab with who controls it, qualifies stale activity and hides when
     BrowserActivity({ state: { taskId: 'thread', tabs: [tab], stale: false, close: vi.fn() } }),
   )
   expect(html).toContain('https://a.test')
-  expect(html).toContain('Agent control')
+  expect(html).toContain('Agent is using this page')
   expect(html).toContain('New browser tab')
   expect(html).toContain('aria-label="Close tab"')
+  // A page nobody uses, and one whose control is coming back, show only their title and address.
+  for (const quiet of [
+    { ...tab, controller: 'none' as const },
+    { ...tab, controller: 'human' as const, paused: true, pausedHere: true },
+  ]) {
+    const row = renderToStaticMarkup(
+      BrowserActivity({ state: { taskId: 'thread', tabs: [quiet], stale: false, close: vi.fn() } }),
+    )
+    expect(row).toContain('https://a.test')
+    expect(row).not.toMatch(/using this page|disconnected|Reconnecting|another device/i)
+  }
   const stale = renderToStaticMarkup(
     BrowserActivity({ state: { taskId: 'thread', tabs: [tab], stale: true, close: vi.fn() } }),
   )

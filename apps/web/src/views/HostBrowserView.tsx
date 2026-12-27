@@ -1,9 +1,10 @@
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { BROWSER_NEXT_STEP_LABEL, browserViewerProblem, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
+import { BrowserControl } from './BrowserControl'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Hand, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
+import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
   BrowserDialog,
@@ -104,12 +105,14 @@ export function HostBrowserView({
   // The host says whether a paired device is the one in control; this machine has no device id, so it goes by the generation this view took.
   const controlled =
     !viewOnly && !!tab && tab.controller === 'human' && (tab.controlledHere ?? tab.generation === owned) && !tab.paused
-  // A person's other device holds the tab; taking it here is one click, and that device is told.
-  const elsewhere = !viewOnly && !!tab && tab.controller === 'human' && !controlled && !tab.paused
   const readyGeneration = useRef('')
   const controlKey = tab ? `${tab.id}:${tab.generation}` : ''
   if (tab?.inputReady) readyGeneration.current = controlKey
-  const own = controlled && readyGeneration.current === controlKey && visible && foreground && frameReady
+  // Control follows use: a page nobody uses takes this window's clicks and keys, and the host makes it the person's at
+  // the first one. Looking at it takes nothing.
+  const free = !viewOnly && !!tab?.free && mayControl
+  const driving = controlled || free
+  const own = (free || (controlled && readyGeneration.current === controlKey)) && visible && foreground && frameReady
   const scope = `${host.id}:${taskId}`
   const latest = useRef(scope)
   latest.current = scope
@@ -307,7 +310,7 @@ export function HostBrowserView({
     })
   }, [invokeHost, taskId, tabId, visible, foreground, viewOnly, allowed, attempt])
   useEffect(() => {
-    if (!controlled || !visible || !foreground || !frameReady || !tabId || generation === undefined) return
+    if (!driving || !visible || !foreground || !frameReady || !tabId || generation === undefined) return
     const queue = new BrowserViewerInput(generation, {
       send: async (current, input) => {
         if (!allowed()) throw new Error(t('Browser control changed.'))
@@ -323,7 +326,7 @@ export function HostBrowserView({
     }
     // A new generation goes to the open queue below, so input typed meanwhile is kept.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invokeHost, taskId, tabId, controlled, visible, foreground, frameReady, allowed])
+  }, [invokeHost, taskId, tabId, driving, visible, foreground, frameReady, allowed])
   useEffect(() => {
     if (generation !== undefined) inputQueue.current?.sync(generation)
   }, [generation])
@@ -469,15 +472,16 @@ export function HostBrowserView({
   useEffect(() => () => attachPage(null), [attachPage])
   const message = error || screenError || frameError
   const problem = message ? browserViewerProblem(message) : null
+  const take = () =>
+    act(async () => {
+      const taken = await host.invoke('hostBrowser.take', taskId, tab!.id)
+      if (latest.current === scope) setOwned(taken.generation)
+    })
   const runNext = (next: BrowserNextStep) => {
     setError('')
     if (next === 'reopen')
       return void (hasClosedTab(host.id, taskId) ? reopenClosed() : open(new URL(search.template).origin, true))
-    if (next === 'take' && tab && !controlled)
-      return void act(async () => {
-        const taken = await host.invoke('hostBrowser.take', taskId, tab.id)
-        if (latest.current === scope) setOwned(taken.generation)
-      })
+    if (next === 'take' && tab && !controlled) return void take()
     setScreenError('')
     setFrameError('')
     setAttempt((value) => value + 1)
@@ -616,33 +620,16 @@ export function HostBrowserView({
           )}
           <HostBrowserDownloads canAccess={allowed} taskId={taskId} tabId={tab?.id} own={own} />
           {tab && (controlled || mayControl) && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              title={controlled ? t('Give control to agent') : t('Take control')}
-              onClick={() =>
-                void act(async () => {
-                  const next = await host.invoke(
-                    controlled ? 'hostBrowser.release' : 'hostBrowser.take',
-                    taskId,
-                    tab.id,
-                  )
-                  if (latest.current === scope) setOwned(controlled ? null : next.generation)
+            <BrowserControl
+              tab={{ ...tab, controlledHere: controlled }}
+              busy={busy}
+              onTake={() => void take()}
+              onRelease={() =>
+                void act(() => host.invoke('hostBrowser.release', taskId, tab.id)).then(() => {
+                  if (latest.current === scope) setOwned(null)
                 })
               }
-            >
-              <Hand
-                size={14}
-                aria-hidden
-                className={controlled ? 'text-primary' : undefined}
-                fill={controlled ? 'currentColor' : 'none'}
-              />
-              <span className="@max-[520px]/bar:sr-only">
-                {controlled ? t('Give control to agent') : t('Take control')}
-              </span>
-            </Button>
+            />
           )}
           {tabs.length <= 1 && newTabButton}
           {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
@@ -680,10 +667,6 @@ export function HostBrowserView({
               </Button>
             )}
           </div>
-        ) : !needed && elsewhere ? (
-          <p role="status" className="m-0 px-3 py-1 text-caption">
-            {t('Another of your devices has control. Take control to use it here.')}
-          </p>
         ) : !needed && reduced ? (
           <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
             {t('Lower quality while the page is busy')}
@@ -745,7 +728,7 @@ export function HostBrowserView({
             {[false, true].map((accept) => (
               <Button
                 key={String(accept)}
-                disabled={!controlled || busy}
+                disabled={!driving || busy}
                 onClick={() =>
                   tab &&
                   void act(() => host.invoke('hostBrowser.answerDialog', taskId, tab.id, dialog.id, accept, dialogText))

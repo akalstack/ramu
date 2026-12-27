@@ -73,8 +73,8 @@ export function registerComputerTools(
   ) => {
     const live = scope()
     const before = computer.session(live.taskId)
-    if (before?.personUsing)
-      throw new ComputerRefusal('The person is in control. Wait for them to give control to the agent.')
+    // Refuses with what the person's use means for this agent: it comes back by itself.
+    if (before?.personUsing) before.open(live.id)
     if (before && (app === undefined || (before.target.kind === 'app' && before.target.name === app))) {
       computer.rememberAccessRun(live.taskId, live.id)
       return

@@ -258,20 +258,30 @@ export class DesktopBrowserBroker {
       this.pending.delete(id)
       operation.reject(new Error('The agent run stopped. Inspect the page before continuing.'))
     }
+    this.tell(threadId, runId, { kind: 'end' })
+  }
+
+  /** The run waits for the person, so the pages it was using are free for them at once. */
+  rest(threadId: string, runId: string) {
+    this.hosted?.rest?.(threadId, runId)
+    if (this.attachment?.ready) this.tell(threadId, runId, { kind: 'rest' })
+  }
+
+  /** Something the desktop only needs to know: nothing waits for its answer. */
+  private tell(threadId: string, runId: string, command: BrowserBridgeCommand) {
     const attachment = this.attachment
-    if (attachment) {
-      try {
-        this.send(attachment.clientId, {
-          requestId: randomUUID(),
-          clientId: attachment.clientId,
-          threadId,
-          runId,
-          expiresAt: Date.now() + this.timeoutMs,
-          command: { kind: 'end' },
-        })
-      } catch {
-        this.detach(attachment.clientId)
-      }
+    if (!attachment) return
+    try {
+      this.send(attachment.clientId, {
+        requestId: randomUUID(),
+        clientId: attachment.clientId,
+        threadId,
+        runId,
+        expiresAt: Date.now() + this.timeoutMs,
+        command,
+      })
+    } catch {
+      this.detach(attachment.clientId)
     }
   }
 

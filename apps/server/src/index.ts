@@ -1168,6 +1168,15 @@ const agents = new AgentService(
       try {
         closeAppsSoon(agents.get(sessionId).taskId)
       } catch {}
+    // A turn that waits for the person leaves the pages and screens it was using free for them.
+    if (event.kind === 'question' || (event.kind === 'state' && event.state === 'needs-input'))
+      try {
+        const { taskId } = agents.get(sessionId)
+        browserBroker.rest(taskId, sessionId)
+        screens.rest(taskId, sessionId)
+      } catch (error) {
+        console.warn('[control] A page stays with its agent for a moment more:', error)
+      }
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)
       try {

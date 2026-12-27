@@ -161,7 +161,7 @@ it('loads a granted viewer session without administrative reads and offers only 
   const tree = nodes(RenderActivity())
   expect(state.invoke.mock.calls.map(([method]) => method)).toEqual(['computer.session'])
   expect(tree.some((node) => node.props.children === 'View computer')).toBe(true)
-  for (const label of ['Take control', 'Give control to agent', 'Stop computer use', 'Revoke access'])
+  for (const label of ['Take over', 'Let the agent continue', 'Stop computer use', 'Revoke access'])
     expect(tree.some((node) => node.props.children === label)).toBe(false)
 })
 it('opens the screen’s workspace tab from the tray row instead of drawing it there', async () => {
@@ -185,7 +185,7 @@ it('keeps frame viewing but removes input and handoff controls inside the viewer
   expect(tree.some((node) => node.type === 'img')).toBe(true)
   expect(tree.some((node) => node.type === 'Input')).toBe(false)
   expect(tree.some((node) => typeof node.type === 'function' && node.type.name === 'HandoffNotice')).toBe(false)
-  expect(tree.some((node) => node.props.children === 'Take control')).toBe(false)
+  expect(tree.some((node) => node.props.children === 'Take over')).toBe(false)
   expect(state.invoke.mock.calls.every(([method]) => ['computer.session', 'computer.frame'].includes(method))).toBe(
     true,
   )

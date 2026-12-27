@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CONTROL_TEXT,
+  blockedText,
   controlState,
+  controlStateText,
   frameLayout,
   pagePoint,
   pageRect,
@@ -24,20 +25,29 @@ test('names the kind of profile and whether sign-ins are shared', () => {
 })
 
 test('control state never implies control the phone does not hold', () => {
-  assert.equal(controlState(tab(), context()), 'yours')
+  assert.equal(controlState(tab(), context()), 'you')
   assert.equal(controlState(tab({ inputReady: false }), context()), 'settling')
   assert.equal(controlState(tab({ generation: 2 }), context()), 'elsewhere')
-  assert.equal(controlState(tab({ controller: 'none' }), context()), 'viewing')
+  assert.equal(controlState(tab({ controller: 'none' }), context()), 'free')
   assert.equal(controlState(tab({ controller: 'agent' }), context()), 'agent')
   assert.equal(controlState(tab(), context({ ownedGeneration: null })), 'elsewhere')
 })
 
 test('a disconnect, background or offline host takes priority and is never handed back automatically', () => {
-  assert.equal(controlState(tab({ paused: true }), context()), 'disconnected')
-  assert.equal(controlState(tab({ paused: true, controller: 'agent' }), context()), 'disconnected')
+  assert.equal(controlState(tab({ paused: true }), context()), 'reconnecting')
+  assert.equal(controlState(tab({ paused: true, controlledHere: false }), context()), 'elsewhere')
   assert.equal(controlState(tab(), context({ active: false })), 'backgrounded')
   assert.equal(controlState(tab({ paused: true }), context({ online: false })), 'offline')
-  for (const text of Object.values(CONTROL_TEXT)) assert.ok(text.length > 5)
+})
+
+test('the words are the desktop’s, and a free page says nothing', () => {
+  assert.equal(controlStateText('agent'), 'Agent is using this page')
+  assert.equal(controlStateText('you'), "You're using this page")
+  assert.equal(controlStateText('elsewhere'), 'In use on another device')
+  assert.equal(controlStateText('reconnecting'), 'Reconnecting…')
+  assert.equal(controlStateText('free'), null)
+  assert.equal(blockedText('agent'), 'Agent is using this page')
+  assert.equal(blockedText('free'), null)
 })
 
 test('turns host refusals into a next step', () => {
@@ -100,13 +110,13 @@ test('the header names a tab by title, then host, then address', async () => {
   assert.equal(tabTitle({ title: '', url: '' }, say), 'id:New tab')
 })
 
-test('the control strip always offers the next step it can take', async () => {
+test('the control strip offers a step only where there is one to take', async () => {
   const { controlAction } = await import('../src/runtime/browserViewerState.ts')
   assert.equal(controlAction('agent'), 'take')
-  assert.equal(controlAction('viewing'), 'take')
+  assert.equal(controlAction('free'), null)
   assert.equal(controlAction('elsewhere'), 'take')
-  assert.equal(controlAction('disconnected'), 'take')
-  assert.equal(controlAction('yours'), 'release')
+  assert.equal(controlAction('reconnecting'), null)
+  assert.equal(controlAction('you'), 'release')
   assert.equal(controlAction('settling'), 'release')
   assert.equal(controlAction('offline'), null)
   assert.equal(controlAction('backgrounded'), null)
@@ -189,9 +199,9 @@ test('a page laid out for the phone fills the width; a fixed-size page fits whol
 
 test('the toggle alone says who is in control unless the page will not take taps', async () => {
   const { quietControlState } = await import('../src/runtime/browserViewerState.ts')
-  assert.equal(quietControlState('yours'), true)
-  assert.equal(quietControlState('viewing'), true)
-  for (const state of ['agent', 'elsewhere', 'disconnected', 'offline', 'backgrounded', 'settling'])
+  assert.equal(quietControlState('you'), true)
+  assert.equal(quietControlState('free'), true)
+  for (const state of ['agent', 'elsewhere', 'reconnecting', 'offline', 'backgrounded', 'settling'])
     assert.equal(quietControlState(state), false)
 })
 

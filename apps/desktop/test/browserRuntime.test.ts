@@ -1,5 +1,6 @@
 import { AGENT_POINTER_MS } from '@ramu/shared/agentPointer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_QUIET_MS, HAND_BACK_MS, RECONNECT_MS } from '@ramu/shared/control/lease'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserProfiles } from '../src/main/browserProfiles'
 import { browserProfileMethod } from '../src/main/browserProfileMethods'
 import { executeBrowserBridge } from '../src/main/browserBridge'
@@ -288,7 +289,7 @@ describe('ownership and agent actions', () => {
     expect(runtime.list(user)[0]!.controller).toBe('agent')
   })
 
-  it('a tab the person handed back stays handed back until they take it, and the agent can still use it', async () => {
+  it('a tab the person handed back a moment ago is not taken by late input, and the agent can still use it', async () => {
     let now = 1_000_000
     const { runtime, created } = setup(
       ['work'],
@@ -1293,5 +1294,154 @@ describe('the agent’s pointer', () => {
     await happens(all)
     expect(all.pointer()).toBeUndefined()
     expect(all.point).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe('who is using a page', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+  const press = (created: ReturnType<typeof setup>['created']) => created[0]!.handlers.onHumanInput?.()
+  const see = (runtime: BrowserRuntime, device?: string) => runtime.list(user, device)[0]!
+
+  it('an agent in a long turn uses it only while it acts and a little after; then the person just clicks', async () => {
+    const { runtime, created, changed } = setup()
+    const { tab } = await runtime.open(run, 'https://a.test')
+    const page = await runtime.inspectForAgent(tab.id, 'r1', user)
+    vi.advanceTimersByTime(AGENT_QUIET_MS - 1)
+    expect(see(runtime).controller).toBe('agent')
+    // Each step counts again, so the page does not flicker between them.
+    await runtime.actForAgent(tab.id, 'r1', user, { kind: 'click', ref: 1, snapshot: page.snapshot })
+    vi.advanceTimersByTime(AGENT_QUIET_MS - 1)
+    expect(see(runtime).controller).toBe('agent')
+    changed.mockClear()
+    vi.advanceTimersByTime(1)
+    expect(see(runtime)).toMatchObject({ controller: 'none', free: true })
+    expect(changed).toHaveBeenCalled()
+    press(created)
+    expect(see(runtime, 'local')).toMatchObject({ controller: 'human', controlledHere: true })
+    // The turn still runs: its next step is refused, told why, and does nothing to the page.
+    vi.mocked(created[0]!.page.act).mockClear()
+    await expect(
+      runtime.actForAgent(tab.id, 'r1', user, { kind: 'click', ref: 1, snapshot: page.snapshot }),
+    ).rejects.toMatchObject({ code: 'human-controlled', message: expect.stringContaining('The person is using') })
+    expect(created[0]!.page.act).not.toHaveBeenCalled()
+    runtime.closeAll()
+  })
+
+  it('an agent that comes back to a page nobody used carries on, and shows as using it again', async () => {
+    const { runtime } = setup()
+    const { tab } = await runtime.open(run, 'https://a.test')
+    const page = await runtime.inspectForAgent(tab.id, 'r1', user)
+    vi.advanceTimersByTime(AGENT_QUIET_MS * 3)
+    expect(see(runtime).controller).toBe('none')
+    await runtime.actForAgent(tab.id, 'r1', user, { kind: 'click', ref: 1, snapshot: page.snapshot })
+    expect(see(runtime).controller).toBe('agent')
+    runtime.closeAll()
+  })
+
+  it('an action that takes longer than that still counts as using it, and Take over waits for it to settle', async () => {
+    const { runtime, created } = setup()
+    const { tab } = await runtime.open(run, 'https://a.test')
+    const page = await runtime.inspectForAgent(tab.id, 'r1', user)
+    let finish!: () => void
+    vi.mocked(created[0]!.page.act!).mockImplementation(
+      () => new Promise((done) => (finish = () => done({ ok: true }))),
+    )
+    const acting = runtime.actForAgent(tab.id, 'r1', user, { kind: 'click', ref: 1, snapshot: page.snapshot })
+    await vi.advanceTimersByTimeAsync(AGENT_QUIET_MS * 5)
+    expect(see(runtime).controller).toBe('agent')
+    press(created)
+    expect(see(runtime).controller).toBe('agent')
+    const taken = runtime.takeControl(tab.id, 'local')
+    expect(taken).toMatchObject({ controller: 'human', inputReady: false })
+    expect(created[0]!.page.setHumanInput).toHaveBeenLastCalledWith(false, false)
+    finish()
+    await acting.catch(() => {})
+    expect(see(runtime).inputReady).toBe(true)
+    expect(created[0]!.page.setHumanInput).toHaveBeenLastCalledWith(true, true)
+    runtime.closeAll()
+  })
+
+  it('is free at once when the turn ends, fails or is stopped, and when the agent waits for the person', async () => {
+    const { runtime } = setup()
+    await runtime.open(run, 'https://a.test')
+    // Every way a turn ends goes through the same step.
+    runtime.endRun(run)
+    expect(see(runtime)).toMatchObject({ controller: 'none', free: true })
+    runtime.adoptReleased(see(runtime).id, 'r2', user)
+    expect(see(runtime).controller).toBe('agent')
+    runtime.agentRests(user, 'another-run')
+    expect(see(runtime).controller).toBe('agent')
+    runtime.agentRests(user, 'r2')
+    expect(see(runtime)).toMatchObject({ controller: 'none', free: true })
+    runtime.closeAll()
+  })
+
+  it('losing the background service frees the agent’s page and leaves the person at this computer theirs', async () => {
+    const { runtime } = setup()
+    const agents = await runtime.open(run, 'https://a.test')
+    const mine = await runtime.open(user, 'https://b.test')
+    runtime.takeControl(mine.tab.id, 'local')
+    runtime.pauseForDisconnect()
+    const by = (id: string) => runtime.list(user, 'local').find((tab) => tab.id === id)
+    expect(by(agents.tab.id)).toMatchObject({ controller: 'none', free: true })
+    expect(by(mine.tab.id)).toMatchObject({ controller: 'human', paused: false, controlledHere: true })
+    runtime.closeAll()
+  })
+
+  it('a device that reconnects in time carries on; one that does not leaves the page free, never to a waiting agent', async () => {
+    const { runtime } = setup()
+    const { tab } = await runtime.open(user, 'https://a.test')
+    runtime.takeControl(tab.id, 'phone')
+    runtime.controllerDisconnected('phone')
+    expect(see(runtime, 'phone').paused).toBe(true)
+    // An agent that asks meanwhile gets nothing.
+    runtime.adoptReleased(tab.id, 'r1', user)
+    expect(see(runtime).controller).toBe('human')
+    await expect(runtime.agentAction(tab.id, 'r1', see(runtime).generation, user, async () => 1)).rejects.toMatchObject(
+      { code: 'paused', message: expect.stringContaining('lost its connection') },
+    )
+    vi.advanceTimersByTime(RECONNECT_MS - 1)
+    runtime.controllerReturned('phone')
+    expect(see(runtime, 'phone')).toMatchObject({ controller: 'human', paused: false, controlledHere: true })
+    vi.advanceTimersByTime(RECONNECT_MS * 2)
+    expect(see(runtime, 'phone').controlledHere).toBe(true)
+    runtime.controllerDisconnected('phone')
+    vi.advanceTimersByTime(RECONNECT_MS)
+    expect(see(runtime)).toMatchObject({ controller: 'none', free: true, paused: false })
+    // Now the agent takes it by itself, and has to look before it acts.
+    runtime.adoptReleased(tab.id, 'r1', user)
+    await expect(runtime.agentAction(tab.id, 'r1', see(runtime).generation, user, async () => 1)).rejects.toMatchObject(
+      { code: 'needs-observation' },
+    )
+    runtime.closeAll()
+  })
+
+  it('a second device does not take a page the first one uses by touching it, only by taking over', async () => {
+    const { runtime } = setup()
+    const { tab } = await runtime.open(user, 'https://a.test')
+    const phone = runtime.takeControl(tab.id, 'phone')
+    expect(runtime.claimForHuman(tab.id, 'tablet', user)).toBeNull()
+    expect(see(runtime, 'tablet').controlledHere).toBe(false)
+    runtime.takeControl(tab.id, 'tablet')
+    expect(see(runtime, 'tablet').controlledHere).toBe(true)
+    await expect(
+      runtime.inputAsHuman(tab.id, 'phone', phone.generation, user, { kind: 'text', text: 'late' }),
+    ).rejects.toThrow()
+    runtime.closeAll()
+  })
+
+  it('input that arrives late after a hand-back takes nothing; a little later the page is free again', async () => {
+    const { runtime, created } = setup()
+    const { tab } = await runtime.open(user, 'https://a.test')
+    runtime.takeControl(tab.id, 'local')
+    runtime.handBack(tab.id, 'local')
+    press(created)
+    expect(see(runtime).controller).toBe('none')
+    vi.advanceTimersByTime(HAND_BACK_MS)
+    expect(see(runtime)).toMatchObject({ free: true })
+    press(created)
+    expect(see(runtime).controller).toBe('human')
+    runtime.closeAll()
   })
 })

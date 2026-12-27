@@ -37,6 +37,7 @@ import {
 } from '@ramu/shared/computerControl'
 import { screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
 import { controlToggle, screenStepAction, showsControlLine } from '../runtime/screenViewer'
+import { offersTakeOver } from '@ramu/shared/control/status'
 import { ScreenProblem } from './ScreenProblem'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStore, useStoreFields } from '../runtime/store'
@@ -62,6 +63,7 @@ import {
   readThreadScreens,
   testDeviceScreen,
   LOCAL_INPUT_LIMIT,
+  screenHolder,
   screenTakenByUse,
   screenWords,
   showsLocalInputLimit,
@@ -166,7 +168,7 @@ function ComputerViewer({
   const inControl =
     !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false && !current.paused
   // Control follows use: a screen nobody drives takes this phone's touches, and the host makes it the person's at the
-  // first one, so there is no Take control step. One they handed back waits for Take over.
+  // first one, so there is no Take control step.
   const free = !viewOnly && screenTakenByUse(current) && store.mayUse(chat.computerId, 'computer')
   const human = inControl || free
   // A tap on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
@@ -571,7 +573,8 @@ function ComputerViewer({
   // Clamped as drawn: the viewer shrinking under a zoomed screen, as the keyboard rises, would leave it off to a side.
   const rect = surface ? screenRect(area, surface, zoom, clampPan(area, surface, zoom, pan)) : null
   const allowed = store.mayUse(chat.computerId, 'computer')
-  const toggle = controlToggle({ viewOnly, allowed, free, inControl, asked })
+  const holder = screenHolder(current)
+  const toggle = controlToggle({ viewOnly, allowed, takeable: offersTakeOver(holder), inControl, asked })
   const failureText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
   const actionProblem = failure ? screenViewerProblem(failure, { device }) : null
   // Device keys need the screen and this phone's control; a free screen is the phone's at the first press.
@@ -630,15 +633,19 @@ function ComputerViewer({
           onPress={menu.open}
         />
       </View>
-      {showsControlLine({ viewOnly, free, inControl, asked }) ? (
+      {showsControlLine({ viewOnly, free: holder === 'free', inControl, asked }) ? (
         <T
           accessibilityLiveRegion="polite"
           size={font.caption}
-          tone={current.interruption === 'local-input' || current.paused || asked ? 'need' : 'text2'}
+          tone={current.interruption === 'local-input' || asked ? 'need' : 'text2'}
           numberOfLines={2}
           style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
         >
-          {viewOnly ? t('View only') : asked ? t('Waiting for the device in control to allow it.') : t(label(current))}
+          {viewOnly
+            ? t('View only')
+            : asked
+              ? t('Waiting for the device in control to allow it.')
+              : t(label(current) ?? '')}
         </T>
       ) : null}
       {viewOnly ? (

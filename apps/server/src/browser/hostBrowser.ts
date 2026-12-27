@@ -34,6 +34,8 @@ export interface HostedBrowserBackend {
   status(): { available: boolean; location: 'execution-host-chromium'; reason?: string }
   request(threadId: string, runId: string, command: BrowserBridgeCommand): Promise<unknown>
   endRun(threadId: string, runId: string): void
+  /** The run waits for the person, so its pages are free for them. */
+  rest?(threadId: string, runId: string): void
 }
 /** Host-owned browser. Paired owner devices share terminal-style access; tabs remain scoped to their thread. */
 export type BrowserEngine = 'auto' | 'chromium'
@@ -284,6 +286,9 @@ export class HostBrowser implements HostedBrowserBackend {
       if (operation.thread === threadId && operation.run === runId) operation.cancel()
     this.runtime?.endRun({ hostId: HOST, threadId, runId })
   }
+  rest(threadId: string, runId: string): void {
+    this.runtime?.agentRests({ hostId: HOST, threadId }, runId)
+  }
   catalog() {
     return this.profiles.catalog()
   }
@@ -404,8 +409,11 @@ export class HostBrowser implements HostedBrowserBackend {
   }
   /** The person acting on a tab nobody drives takes it in the same step; one an agent is driving stays with it. */
   private controlled(device: string, thread: string, tabId: string) {
+    this.authorized(device, thread).claimForHuman(tabId, device, { hostId: HOST, threadId: thread })
+    return this.held(device, thread, tabId)
+  }
+  private held(device: string, thread: string, tabId: string) {
     const runtime = this.authorized(device, thread)
-    runtime.claimForHuman(tabId, device, { hostId: HOST, threadId: thread })
     runtime.requireHumanDevice(tabId, device, { hostId: HOST, threadId: thread })
     this.touch(device)
     return runtime
@@ -424,14 +432,15 @@ export class HostBrowser implements HostedBrowserBackend {
       threadId: thread,
     })
   }
+  // Asking about the page or laying it out is not using it, so neither takes a free one.
   focus(device: string, thread: string, tabId: string) {
-    return this.controlled(device, thread, tabId).focusedFieldForHuman(tabId, device, {
+    return this.held(device, thread, tabId).focusedFieldForHuman(tabId, device, {
       hostId: HOST,
       threadId: thread,
     })
   }
   fit(device: string, thread: string, tabId: string, size: { width: number; height: number } | null) {
-    return this.controlled(device, thread, tabId).fitToViewer(tabId, device, size, { hostId: HOST, threadId: thread })
+    return this.held(device, thread, tabId).fitToViewer(tabId, device, size, { hostId: HOST, threadId: thread })
   }
   dialog(device: string, thread: string, tabId: string) {
     return this.authorized(device, thread).dialogForAgent(tabId, { hostId: HOST, threadId: thread })
@@ -452,7 +461,7 @@ export class HostBrowser implements HostedBrowserBackend {
   revoke(device: string, thread: string): void {
     this.viewerEpoch.set(device, (this.viewerEpoch.get(device) ?? 0) + 1)
     this.grants.delete(JSON.stringify([device, thread]))
-    this.runtime?.controllerDisconnected(device)
+    this.runtime?.controllerDisconnected(device, true)
     const timer = this.heartbeats.get(device)
     if (timer) clearTimeout(timer)
     this.heartbeats.delete(device)
@@ -512,6 +521,7 @@ export class HostBrowser implements HostedBrowserBackend {
   async frame(device: string, thread: string, tabId: string) {
     const runtime = this.authorized(device, thread)
     this.touch(device)
+    runtime.controllerReturned(device)
     const now = Date.now()
     if (this.captures >= 2 || now - (this.frameTimes.get(device) ?? 0) < 450)
       throw new Error('Wait before requesting another browser frame.')
@@ -532,6 +542,7 @@ export class HostBrowser implements HostedBrowserBackend {
     if (this.liveRequests.size >= 16 || this.liveRequests.has(key)) throw new Error('The browser viewer is busy.')
     const epoch = this.viewerEpoch.get(device) ?? 0
     this.touch(device)
+    runtime.controllerReturned(device)
     this.liveRequests.add(key)
     try {
       const frame = await runtime.nextFrameForViewer(tabId, { hostId: HOST, threadId: thread }, after)

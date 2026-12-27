@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { controlToggle, screenStepAction, showsControlLine } from '../src/runtime/screenViewer.ts'
 
-const base = { viewOnly: false, allowed: true, free: false, inControl: false, asked: false }
+const base = { viewOnly: false, allowed: true, takeable: true, free: false, inControl: false, asked: false }
 
 test('each next step does one thing, and settings open the screen’s own section', () => {
   assert.deepEqual(screenStepAction('settings', true), { kind: 'settings', section: 'devices' })
@@ -23,7 +23,7 @@ test('the control toggle takes over from the agent and shows as on while this ph
 })
 
 test('no toggle where it would do nothing: a free screen, a watching phone, or one without the permission', () => {
-  assert.equal(controlToggle({ ...base, free: true }), null)
+  assert.equal(controlToggle({ ...base, takeable: false }), null)
   assert.equal(controlToggle({ ...base, viewOnly: true }), null)
   assert.equal(controlToggle({ ...base, allowed: false }), null)
   // Handing back stays possible even after the permission was taken away.

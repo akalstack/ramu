@@ -11,20 +11,21 @@ export function screenStepAction(step: ScreenNextStep, device: boolean): ScreenS
 
 /**
  * The toolbar's control toggle: Take over while the agent or another device has the screen, Let the agent continue
- * while this phone has it (drawn as on), and nothing while the screen is free (the first touch takes it) or the phone
- * may only watch. Waiting for the device in control to allow it leaves it disabled.
+ * while this phone has it (drawn as on), and nothing while nobody has it (the first touch takes it) or the phone may
+ * only watch. Waiting for the device in control to allow it leaves it disabled.
  */
 export function controlToggle(state: {
   viewOnly: boolean
   /** This phone may use the host's computer and test devices. */
   allowed: boolean
-  free: boolean
+  /** The agent or another device has the screen. */
+  takeable: boolean
   inControl: boolean
   asked: boolean
 }): { action: 'take' | 'release'; label: string; selected: boolean; disabled: boolean } | null {
-  if (state.viewOnly || state.free) return null
+  if (state.viewOnly) return null
   if (state.inControl) return { action: 'release', label: 'Let the agent continue', selected: true, disabled: false }
-  if (!state.allowed) return null
+  if (!state.allowed || !state.takeable) return null
   return { action: 'take', label: 'Take over', selected: false, disabled: state.asked }
 }
 

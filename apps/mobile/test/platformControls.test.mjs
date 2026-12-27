@@ -94,6 +94,7 @@ import * as formatSizes from '../../../packages/shared/src/formatSize.ts'
 import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.ts'
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
+import * as controlStatus from '../../../packages/shared/src/control/status.ts'
 import * as phoneScale from '../src/theme/scale.ts'
 import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
@@ -750,6 +751,7 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/store': { useStore: () => store },
       '@ramu/shared/browserLinks': browserLinks,
+      '@ramu/shared/control/status': controlStatus,
       'react-native': {
         Linking: {
           openURL: async (url) => {
@@ -816,6 +818,7 @@ test('the phone opens its host browser directly inside the menu screen', async (
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const render = () =>
     hooks.render(() =>
@@ -860,6 +863,7 @@ test('the Browser pill says a page is ready for the person until the browser vie
   const { BrowserActivity } = load('components/BrowserActivity.tsx', 'ios', {
     ...given,
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const call = (id, name, input = '') => ({ kind: 'tool', id, status: 'completed', source: { name }, input })
   const chat = {
@@ -12292,6 +12296,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12436,6 +12441,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': await import('../../../packages/shared/src/computerControl.ts'),
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12501,6 +12507,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },

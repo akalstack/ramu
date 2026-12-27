@@ -35,10 +35,8 @@ const base = {
 describe('computer control copy', () => {
   it('says when the person controls from another of their devices', () => {
     const human = { ...base, controller: { kind: 'human' as const, deviceId: 'phone' } }
-    expect(computerControllerLabel({ ...human, controlledHere: true })).toBe(
-      'You are using it. The agent picks it up again when it needs it and you have stopped.',
-    )
-    expect(computerControllerLabel({ ...human, controlledHere: false })).toBe('Another of your devices has control')
+    expect(computerControllerLabel({ ...human, controlledHere: true })).toBe("You're using this computer")
+    expect(computerControllerLabel({ ...human, controlledHere: false })).toBe('In use on another device')
   })
   it('explains a pause caused by local mouse or keyboard use', () => {
     expect(
@@ -48,8 +46,9 @@ describe('computer control copy', () => {
         interruption: 'local-input',
       }),
     ).toMatch(/mouse or keyboard/)
+    expect(computerControllerLabel({ ...base, controller: { kind: 'none' } })).toBeNull()
     expect(computerControllerLabel({ ...base, controller: { kind: 'agent', runId: 'r' } })).toBe(
-      'The agent is using it',
+      'Agent is using this computer',
     )
   })
 
@@ -88,16 +87,14 @@ describe('a test device', () => {
 
 describe('a click on a screen that is not the person’s to use', () => {
   const agent = { kind: 'agent' as const, runId: 'r' }
-  it('says who is using it and how to take over, naming a device as a device', () => {
-    expect(blockedInputNotice({ ...base, controller: agent }, false)).toBe(
-      'The agent is using this computer. Take over to use it yourself.',
-    )
+  it('says who is using it, naming a device as a device', () => {
+    expect(blockedInputNotice({ ...base, controller: agent }, false)).toBe('Agent is using this computer')
     expect(
       blockedInputNotice({ ...base, runtime: { id: 'test-device:task', name: 'iPhone 17' }, controller: agent }, false),
-    ).toBe('The agent is using this test device. Take over to use it yourself.')
+    ).toBe('Agent is using this test device')
     expect(
       blockedInputNotice({ ...base, controller: { kind: 'human', deviceId: 'phone' }, controlledHere: false }, false),
-    ).toBe('Another of your devices is using this computer. Take over to use it here.')
+    ).toBe('In use on another device')
   })
   it('says nothing where the click is taken or already explained', () => {
     expect(blockedInputNotice({ ...base, controller: { kind: 'none' } }, false)).toBeNull()

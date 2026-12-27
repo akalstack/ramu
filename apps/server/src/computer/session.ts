@@ -12,13 +12,19 @@ import {
 import {
   admitAgentAction,
   admitHumanInput,
+  agentBack,
+  agentQuiet,
   controllerDisconnected,
+  controllerLeft,
+  controllerReturned,
   giveToAgent,
   handBack,
   handOff,
   humanInputReady,
   initialLease,
+  leaseLapse,
   observed,
+  RECONNECT_MS,
   revokeAgent,
   settleAgentAction,
   takeControl,
@@ -40,6 +46,15 @@ const VIEW_FIRST_FRAME_MS = 90_000
 export const HANDOFF_REQUEST_MS = 120_000
 /** How long a person must leave the session alone before an agent that needs it takes it back by itself. */
 export const HUMAN_IDLE_MS = 15_000
+/** A device in control that has not asked for the screen for this long lost its connection. */
+export const DEVICE_SEEN_MS = 10_000
+
+/** What an agent is told when the person has the screen, where the viewers' own words would not say what to do. */
+const AGENT_REFUSALS = {
+  ...COMPUTER_REFUSALS,
+  'human-controlled': `The person is using this screen right now. Do something else meanwhile; about ${HUMAN_IDLE_MS / 1000} seconds after they stop, open it again and observe it.`,
+  paused: `The person was using this screen when their device lost its connection. It is kept for them for up to ${RECONNECT_MS / 1000} seconds: do something else meanwhile, or try again then.`,
+}
 
 export class ComputerRefusal extends Error {}
 /** The action waited in line while another thread used the target, so it was not run on a picture that is now old. */
@@ -59,7 +74,18 @@ export interface ComputerObservation extends ComputerFrameMeta {
  * and input go through the backend.
  */
 export class ComputerSession {
-  private lease: LeaseState
+  private held: LeaseState
+  private get lease(): LeaseState {
+    return this.held
+  }
+  /** Every change of control passes here, so what time alone changes about it is always counted from it. */
+  private set lease(next: LeaseState) {
+    this.held = next
+    this.followLease()
+  }
+  private lapse: { timer: ReturnType<typeof setTimeout>; of: string } | null = null
+  /** Captures the agent waits for: it is using the screen however long they take. */
+  private looking = 0
   private latest: { id: string; width: number; height: number; capturedAt: number } | null = null
   private sequence = 0
   private queue: Promise<unknown> = Promise.resolve()
@@ -75,7 +101,55 @@ export class ComputerSession {
     private readonly claims?: TargetClaims,
     firstGeneration = 0,
   ) {
-    this.lease = { ...initialLease(), generation: firstGeneration }
+    this.held = { ...initialLease(), generation: firstGeneration }
+  }
+
+  /**
+   * Keeps the timer for what time alone changes: an agent that stopped using the screen, a device in control that is
+   * out of reach and then stayed away, a hand-back that is no longer recent. The person at the computer itself is never
+   * counted as away. An agent's is counted again from each use, a device's from each time it is seen.
+   */
+  private followLease(seen = false) {
+    const { controller, generation, paused, released } = this.held
+    const watched =
+      controller.kind === 'human' && !paused && controller.deviceId !== 'local' ? controller.deviceId : null
+    const due = watched ? { ms: DEVICE_SEEN_MS } : leaseLapse(this.held)
+    const of = JSON.stringify([controller.kind, generation, paused, released])
+    if (due && !seen && this.lapse?.of === of && controller.kind !== 'agent') return
+    clearTimeout(this.lapse?.timer)
+    this.lapse = null
+    if (!due || this.closed) return
+    const timer = setTimeout(() => {
+      this.lapse = null
+      if (this.closed) return
+      if (watched) return this.controllerDisconnected(watched)
+      if (this.looking) return this.followLease()
+      const next = leaseLapse(this.held)?.next
+      if (!next) return
+      if (next.generation !== this.held.generation) this.latest = null
+      this.lease = next
+      if (next.quiet || next.controller.kind === 'none') this.pointer.clear()
+    }, due.ms)
+    timer.unref?.()
+    this.lapse = { timer, of }
+  }
+
+  /** A device asked for this screen, so it is there; one that lost its connection a moment ago carries on. */
+  seen(deviceId: string) {
+    const { controller } = this.held
+    if (controller.kind !== 'human' || controller.deviceId !== deviceId) return
+    if (this.held.paused) {
+      this.humanAt = this.now()
+      this.lease = controllerReturned(this.held, deviceId)
+    } else this.followLease(true)
+  }
+
+  /** The run waits for the person, so the screen is free for them at once. */
+  rest(runId: string) {
+    const next = agentQuiet(this.held, runId)
+    if (next === this.held) return
+    this.lease = next
+    this.pointer.clear()
   }
 
   /**
@@ -159,11 +233,12 @@ export class ComputerSession {
 
   /**
    * Whether a person is using the session, so an agent has to wait. The person at the computer keeps it while the app is
-   * open there, a device until it is left alone or goes away.
+   * open there, a device until it is left alone, and one that lost its connection for a moment more.
    */
   get personUsing(): boolean {
     const owner = this.lease.controller
-    if (owner.kind !== 'human' || this.lease.paused) return false
+    if (owner.kind !== 'human') return false
+    if (this.lease.paused) return true
     return (owner.deviceId === 'local' && this.localViewer()) || this.now() - this.humanAt < HUMAN_IDLE_MS
   }
   private handoff: { deviceId: string; generation: number; at: number } | null = null
@@ -247,17 +322,22 @@ export class ComputerSession {
 
   /**
    * The agent run takes the session. Control follows use: it takes a session nobody drives, and one a person has left
-   * alone for HUMAN_IDLE_MS or whose controlling device went away. While they are still using it, it is refused with a
+   * alone for HUMAN_IDLE_MS. While they are still using it, or their device may come back to it, it is refused with a
    * message to wait. The person at the computer itself always wins (`yieldToLocalInput`).
    */
   open(runId: string) {
     this.alive()
-    if (this.lease.controller.kind === 'agent' && this.lease.controller.runId === runId) return
+    if (this.lease.controller.kind === 'agent' && this.lease.controller.runId === runId) {
+      this.lease = agentBack(this.lease, runId)
+      return
+    }
     const owner = this.lease.controller
     if (owner.kind === 'human') {
       if (this.personUsing)
         refuse(
-          `The person is using this ${this.grant.target.kind === 'app' ? 'app' : 'computer'} right now. It comes back to you by itself about ${HUMAN_IDLE_MS / 1000} seconds after they stop: do something else meanwhile, or try again then.`,
+          this.lease.paused
+            ? AGENT_REFUSALS.paused
+            : `The person is using this ${this.grant.target.kind === 'app' ? 'app' : 'computer'} right now. It comes back to you by itself about ${HUMAN_IDLE_MS / 1000} seconds after they stop: do something else meanwhile, or try again then.`,
         )
       const handed = giveToAgent(this.lease, owner.deviceId, runId)
       if (!handed.ok) return refuse(COMPUTER_REFUSALS[handed.refused])
@@ -382,7 +462,9 @@ export class ComputerSession {
   /** An agent's observation, with everything it reads beside the picture. */
   private async frame(runId: string): Promise<ComputerObservation> {
     const generation = this.lease.generation
-    const capture = await this.backend.capture(this.aim, undefined)
+    this.lease = agentBack(this.lease, runId)
+    this.looking++
+    const capture = await this.backend.capture(this.aim, undefined).finally(() => this.looking--)
     if (generation !== this.lease.generation || this.closed) refuse('Control changed during capture. Observe again.')
     if (this.window !== capture.window) this.pointer.clear()
     this.window = capture.window
@@ -449,7 +531,7 @@ export class ComputerSession {
       }
       await this.yieldToLocalInput(null)
       const admitted = admitAgentAction(this.lease, runId, generation)
-      if (!admitted.ok) return refuse(COMPUTER_REFUSALS[admitted.refused])
+      if (!admitted.ok) return refuse(AGENT_REFUSALS[admitted.refused])
       this.lease = admitted.state
       const previous = latest!
       this.latest = null // every action consumes the observation, even if it fails
@@ -504,10 +586,10 @@ export class ComputerSession {
   }
 
   /**
-   * The person gives control back. The agent still has to observe before it can act, and their input does not take the
-   * screen again until they take it over.
+   * The person gives control back, to the run at work or, without one, to nobody. The agent still has to observe before
+   * it can act, and input of theirs that arrives late does not take the screen again.
    */
-  giveToAgent(deviceId: string, runId: string) {
+  giveToAgent(deviceId: string, runId: string | null) {
     this.alive()
     const result = handBack(this.lease, deviceId, runId)
     if (!result.ok) refuse(COMPUTER_REFUSALS[result.refused])
@@ -548,8 +630,8 @@ export class ComputerSession {
     this.alive()
     if (!this.grant.input) refuse('Input is not granted for this computer.')
     // A session nobody drives, or one this device held before it went away, is the person's at their first input: no
-    // Take control step. A pointer passing over the screen is not one, and a screen they handed back waits for Take over.
-    // It carries the generation that taking it started.
+    // Take control step. A pointer passing over the screen is not one, nor is input that arrives late after they handed
+    // it back. It carries the generation that taking it started.
     const owner = this.lease.controller
     const free = takenByUse(this.lease) && takes
     if (free || (owner.kind === 'human' && owner.deviceId === deviceId && this.lease.paused)) {
@@ -581,11 +663,19 @@ export class ComputerSession {
     return (await this.backend.focusedField?.(this.grant.target)) ?? { editable: false }
   }
 
-  /** The human controller's viewer went away: input pauses and control is not handed back. */
-  controllerDisconnected(deviceId: string) {
+  /**
+   * The human controller's viewer went away: input stops, and the screen waits a moment for it to come back. `forGood`
+   * when the person closed it, which frees the screen at once.
+   */
+  controllerDisconnected(deviceId: string, forGood = false) {
     const before = this.lease
-    this.lease = controllerDisconnected(this.lease, deviceId)
-    if (this.lease !== before) this.backend.releaseInput(this.grant.target)
+    const away = controllerDisconnected(before, deviceId)
+    const theirs = away.controller.kind === 'human' && away.controller.deviceId === deviceId
+    const next = forGood && theirs ? controllerLeft(away) : away
+    if (next === before) return
+    this.lease = next
+    this.latest = null
+    this.backend.releaseInput(this.grant.target)
   }
 
   /** A run ended or Stop was pressed: its lease and queued work are revoked. */
@@ -603,6 +693,7 @@ export class ComputerSession {
   /** The grant was revoked or the session closed. Nothing continues. */
   revoke() {
     this.closed = true
+    clearTimeout(this.lapse?.timer)
     this.latest = null
     this.pointer.clear()
     this.claims?.release(this)

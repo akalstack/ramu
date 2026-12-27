@@ -44,6 +44,7 @@ import { Dropdown, Menu } from '../Menu'
 import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog'
 import { controllerLabel } from './computerLabels'
+import { offersTakeOver } from '@ramu/shared/control/status'
 import { useComputerVideo } from './useComputerVideo'
 import { useScreenZoom, useTapMarks } from './screenZoom'
 import { AgentPointerLayer, useAgentPointer } from './AgentPointer'
@@ -54,6 +55,7 @@ import {
   blockedInputNotice,
   readThreadScreens,
   isTestDevice,
+  screenHolder,
   screenTakenByUse,
   LOCAL_INPUT_LIMIT,
   screenWords,
@@ -173,9 +175,10 @@ function Viewer({
   // Control on another of the person's devices shows that device has it; Take control moves it here.
   const inControl = !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false
   // Control follows use: a screen nobody drives takes this computer's clicks and keys, and the host makes it the
-  // person's at the first one, so there is no Take control step. One they handed back waits for Take over.
+  // person's at the first one, so there is no Take control step.
   const free = !viewOnly && screenTakenByUse(current)
   const human = inControl || free
+  const holder = screenHolder(current)
   // Keys go to the computer while the screen has focus and this device is in control, whichever of the two came first.
   const capturing = focused && human
   // A click on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
@@ -187,7 +190,8 @@ function Viewer({
     blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
   }
   useEffect(() => () => clearTimeout(blockedTimer.current), [])
-  const blockedNotice = blocked ? blockedInputNotice(current, viewOnly) : null
+  const blockedReason = human ? null : blockedInputNotice(current, viewOnly)
+  const blockedNotice = blocked ? blockedReason : null
   // With video there is no image to carry the control generation, so read it from the session once a second.
   useEffect(() => {
     if (!live) return
@@ -411,7 +415,7 @@ function Viewer({
           </span>
         </div>
         <span role="status" className={human ? 'text-control text-foreground' : 'text-control text-muted-foreground'}>
-          {viewOnly ? t('View only') : t(controllerLabel(current))}
+          {viewOnly ? t('View only') : controllerLabel(current) && t(controllerLabel(current)!)}
         </span>
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
           {human && (
@@ -437,15 +441,16 @@ function Viewer({
             />
           )}
           {!viewOnly &&
-            !free &&
             (inControl ? (
               <Button size="sm" variant="ghost" onClick={() => void run(() => invoke('computer.giveToAgent', taskId))}>
                 {t('Let the agent continue')}
               </Button>
             ) : (
-              <Button size="sm" onClick={takeControl}>
-                {t('Take over')}
-              </Button>
+              offersTakeOver(holder) && (
+                <Button size="sm" onClick={takeControl}>
+                  {t('Take over')}
+                </Button>
+              )
             ))}
           {!viewOnly && <StopMenu screen={taskId} words={words} run={run} />}
         </div>
@@ -639,7 +644,7 @@ function Viewer({
       {device && !viewOnly && (
         <DeviceKeys
           disabledReason={
-            !surface ? t('The device’s screen is not showing yet.') : !human ? t(words.agentBusy) : undefined
+            !surface ? t('The device’s screen is not showing yet.') : blockedReason ? t(blockedReason) : undefined
           }
           onKey={(action) => send(action)}
           onRotate={
@@ -1112,15 +1117,14 @@ function ScreenActivity({
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="truncate text-control">{session.target.name}</span>
             <span className="text-caption text-muted-foreground">
-              {viewOnly ? t('View only') : t(controllerLabel(session))}
+              {viewOnly ? t('View only') : controllerLabel(session) && t(controllerLabel(session)!)}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="secondary" onClick={open}>
                 {t(words.view)}
               </Button>
               {!viewOnly &&
-                !screenTakenByUse(session) &&
-                (session.controller.kind === 'human' ? (
+                (screenHolder(session) === 'you' ? (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -1128,7 +1132,7 @@ function ScreenActivity({
                   >
                     {t('Let the agent continue')}
                   </Button>
-                ) : (
+                ) : offersTakeOver(screenHolder(session)) ? (
                   <Button
                     size="sm"
                     variant="secondary"
@@ -1141,7 +1145,7 @@ function ScreenActivity({
                   >
                     {t('Take over')}
                   </Button>
-                ))}
+                ) : null)}
               {!viewOnly && <StopMenu screen={screen} words={words} run={run} />}
             </div>
           </div>
@@ -1220,7 +1224,7 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
           <DialogTitle>{t('Computer')}</DialogTitle>
           <DialogDescription>
             {t(
-              'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take control first.',
+              'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take over first.',
             )}
           </DialogDescription>
         </DialogHeader>

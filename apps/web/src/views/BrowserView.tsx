@@ -18,6 +18,8 @@ import { addressFrom } from '@ramu/shared/browserLinks'
 import { openOverlays, paneCovered } from './browserOverlay'
 import { NEW_TAB, onWantedTab, seenPresented, takeWantedTab, usePresentedTab } from './browserPane'
 import { onBrowserNavigation, takeBrowserNavigation } from './browserNavigation'
+import { BrowserControl } from './BrowserControl'
+import { controlHolder, controlText, offersTakeOver } from '@ramu/shared/control/status'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { BrowserDownloads } from './BrowserDownloads'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
@@ -33,16 +35,6 @@ import type { ElementAttachment } from '@ramu/shared/chat/elementContext'
 const mine = (tab: BrowserTabInfo | null | undefined) => tab?.controller === 'human' && tab.controlledHere !== false
 /** The person can use the page now: it is theirs here, or nobody drives it and using it makes it theirs. */
 const usable = (tab: BrowserTabInfo | null | undefined) => !!tab && (tab.free || (mine(tab) && tab.inputReady))
-const controllerText = (tab: BrowserTabInfo) =>
-  tab.controller === 'agent'
-    ? t('The agent is using this page. Take over to use it now.')
-    : tab.controller === 'human'
-      ? mine(tab)
-        ? t('You are using this page. The agent picks it up again when it needs it and you have stopped.')
-        : t('Another of your devices has control. Take over to use it here.')
-      : tab.released
-        ? t('You handed this page back. Take over to use it yourself.')
-        : ''
 const BLOCKED_NOTICE_MS = 5000
 
 /**
@@ -168,7 +160,8 @@ export function LocalBrowserView({
     const timer = setTimeout(() => setNudged(false), BLOCKED_NOTICE_MS)
     return () => clearTimeout(timer)
   }, [tabId, blockedAt])
-  const blockedNotice = nudged && tab && !usable(tab) && !tab.paused ? controllerText(tab) : ''
+  const holder = tab ? controlHolder(tab) : 'free'
+  const blockedNotice = nudged && offersTakeOver(holder) ? controlText(holder, 'page') : null
 
   const run = useCallback(
     async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
@@ -685,34 +678,7 @@ export function LocalBrowserView({
             <MousePointerClick size={14} className={picking ? 'text-primary' : undefined} />
           </Button>
         )}
-        {/* A free tab needs no step: using it makes it yours. Taking over is for a page the agent or another device holds. */}
-        {tab && !tab.free && (!mine(tab) || tab.paused) && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            title={t('Take over')}
-            onClick={() => void take()}
-          >
-            <Hand size={14} />
-            <span className="@max-[520px]/bar:sr-only">{t('Take over')}</span>
-          </Button>
-        )}
-        {mine(tab) && tab?.inputReady && (
-          // Shown while this person holds the page: the filled hand says so, beside the step that hands it back.
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            title={t('Let the agent continue')}
-            onClick={() => void release()}
-          >
-            <Hand size={14} className="text-primary" fill="currentColor" aria-hidden />
-            <span className="@max-[520px]/bar:sr-only">{t('Let the agent continue')}</span>
-          </Button>
-        )}
+        {tab && <BrowserControl tab={tab} busy={busy} onTake={() => void take()} onRelease={() => void release()} />}
         {tab && (
           <Button
             type="button"
@@ -775,14 +741,14 @@ export function LocalBrowserView({
           role="alert"
           className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-(--line) bg-accent px-3 py-1.5 text-caption text-accent-foreground"
         >
-          <span className="min-w-0 flex-1">{blockedNotice}</span>
+          <span className="min-w-0 flex-1">{t(blockedNotice)}</span>
           <Button type="button" size="sm" disabled={busy} onClick={() => void take()}>
             <Hand size={14} />
             {t('Take over')}
           </Button>
         </div>
       ) : (
-        (error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
+        (error || listError || tab?.crashed || (mine(tab) && !tab?.inputReady && holder === 'you')) && (
           <div
             className="flex flex-none items-center gap-2 px-3 py-1 text-caption text-muted-foreground"
             role={error || listError || tab?.crashed ? 'alert' : 'status'}
@@ -790,19 +756,9 @@ export function LocalBrowserView({
             <span className="min-w-0 flex-1">
               {error ??
                 listError?.text ??
-                (tab?.paused
-                  ? t('Control disconnected. Use the page to continue.')
-                  : tab?.free
-                    ? t('Free to use. The agent picks it up again when it needs it.')
-                    : tab?.released
-                      ? t('Handed back. The agent takes over on its next run.')
-                      : tab?.crashed
-                        ? t('This page stopped working. Reload it.')
-                        : mine(tab) && !tab?.inputReady
-                          ? t('Waiting for the current browser action to finish')
-                          : tab
-                            ? controllerText(tab)
-                            : '')}
+                (tab?.crashed
+                  ? t('This page stopped working. Reload it.')
+                  : t('Waiting for the current browser action to finish'))}
             </span>
             {nextStep && (
               <Button type="button" size="xs" variant="secondary" disabled={busy} onClick={nextStep.run}>

@@ -2,6 +2,17 @@ import type { BrowserProfileCatalog } from '@ramu/shared/types/browser'
 import type { BrowserBridgeRequest, BrowserViewerOperation } from '@ramu/shared/browserBridge'
 import { BrowserRuntime } from './browserRuntime'
 
+/** What an agent does without using the page: asking about it, showing it, or waiting for the person. */
+const LEAVES_PAGE = new Set<string>([
+  'present',
+  'pick',
+  'pick-cancel',
+  'downloads',
+  'download-cancel',
+  'diagnostics',
+  'dialog',
+])
+
 /** Private messages from the local server, not renderer IPC. No caller can supply a different execution host. */
 export async function executeBrowserBridge(
   runtime: BrowserRuntime,
@@ -24,7 +35,7 @@ export async function executeBrowserBridge(
     if (!Number.isSafeInteger(command.after) || command.after < 0) throw new Error('Invalid browser frame cursor.')
     return runtime.recordFrameForAgent(command.tabId, runId, owner, command.after)
   }
-  if (tabId) runtime.adoptReleased(tabId, runId, owner)
+  if (tabId && !LEAVES_PAGE.has(command.kind)) runtime.adoptReleased(tabId, runId, owner)
   // A tab set aside to save memory loads again before the agent uses it.
   if (tabId && command.kind !== 'close') await runtime.wake(tabId)
   switch (command.kind) {
@@ -45,13 +56,19 @@ export async function executeBrowserBridge(
     case 'upload':
       return runtime.uploadForAgent(command.tabId, runId, owner, command.uploadId, command.snapshot, command.ref)
     case 'present':
+      // Shown to the person, so it is theirs to use at once.
+      runtime.agentRests(owner, runId, command.tabId)
       return runtime.list(owner).find((tab) => tab.id === command.tabId)
     case 'profiles':
       return profiles?.() ?? { profiles: [] }
     case 'list':
       return runtime.list(owner)
-    case 'open':
-      return runtime.open({ ...owner, runId }, command.url, command.profileId)
+    case 'open': {
+      const opened = await runtime.open({ ...owner, runId }, command.url, command.profileId)
+      if (command.presentation !== 'foreground') return opened
+      runtime.agentRests(owner, runId, opened.tab.id)
+      return { ...opened, tab: runtime.list(owner).find((tab) => tab.id === opened.tab.id) ?? opened.tab }
+    }
     case 'snapshot':
       return runtime.inspectForAgent(command.tabId, runId, owner)
     case 'click':
@@ -98,6 +115,9 @@ export async function executeBrowserBridge(
       return runtime.appearanceForAgent(command.tabId, runId, owner, command.colorScheme)
     case 'close':
       return runtime.closeForAgent(command.tabId, runId, owner)
+    case 'rest':
+      runtime.agentRests(owner, runId)
+      return null
     case 'end':
       runtime.endRun({ ...owner, runId })
       return null
@@ -105,6 +125,10 @@ export async function executeBrowserBridge(
 }
 
 type Owner = { hostId: string; threadId: string }
+
+/** What only a viewer with the page in front of it asks: a device that lost its connection is back. */
+const WATCHES = new Set<string>(['frame', 'nextFrame', 'input'])
+const USES = new Set<string>(['input', 'navigate', 'history', 'answerDialog', 'adjust'])
 
 async function executeViewer(
   runtime: BrowserRuntime,
@@ -125,6 +149,9 @@ async function executeViewer(
     throw new Error('That tab belongs to another thread or is closed.')
   // Looking at a tab that was set aside brings its page back first.
   if (operation.op !== 'close') await runtime.wake(tabId)
+  if (WATCHES.has(operation.op)) runtime.controllerReturned(device)
+  // Using a page nobody uses takes it, as on the computer itself; one an agent or another device uses stays with it.
+  const took = USES.has(operation.op) ? runtime.claimForHuman(tabId, device, owner) : null
   switch (operation.op) {
     case 'dialog':
       return runtime.dialogForAgent(tabId, owner)
@@ -147,7 +174,7 @@ async function executeViewer(
     case 'release':
       return runtime.handBack(tabId, device, operation.runId)
     case 'input':
-      return runtime.inputAsHuman(tabId, device, operation.generation, owner, operation.input)
+      return runtime.inputAsHuman(tabId, device, took ?? operation.generation, owner, operation.input)
     case 'navigate':
       runtime.requireHumanDevice(tabId, device, owner)
       return runtime.navigate(tabId, operation.url)

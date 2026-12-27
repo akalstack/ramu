@@ -1,3 +1,10 @@
+import {
+  controlHolder,
+  controlText,
+  offersTakeOver,
+  type ControlHolder,
+  type ControlledThing,
+} from '@ramu/shared/control/status'
 import type { ToolUpdate, ComputerSessionSummary, RamuMethods } from '@ramu/shared/api'
 
 type Status = ReturnType<RamuMethods['computer.status']>
@@ -149,9 +156,6 @@ const COMPUTER_WORDS = {
   stopHelp: 'Ends this thread’s access to the computer.',
   stopAgentHelp: 'Stops the agent’s work in this thread. Access to the computer stays.',
   inputHint: 'Click to use your mouse and keyboard on this computer. Click outside to stop.',
-  agentBusy: 'The agent is using this computer. Take over to use it yourself.',
-  elsewhere: 'Another of your devices is using this computer. Take over to use it here.',
-  handedBack: 'You handed this computer back. Take over to use it yourself.',
 }
 const TEST_DEVICE_WORDS: typeof COMPUTER_WORDS = {
   name: 'Test device',
@@ -167,12 +171,16 @@ const TEST_DEVICE_WORDS: typeof COMPUTER_WORDS = {
   stopHelp: 'Ends this thread’s access to the test device.',
   stopAgentHelp: 'Stops the agent’s work in this thread. Access to the test device stays.',
   inputHint: 'Click to use your mouse and keyboard on this test device. Click outside to stop.',
-  agentBusy: 'The agent is using this test device. Take over to use it yourself.',
-  elsewhere: 'Another of your devices is using this test device. Take over to use it here.',
-  handedBack: 'You handed this test device back. Take over to use it yourself.',
 }
 
-/** Nobody drives the screen and the person has not handed it back, so their first click or touch takes it. */
+/** Who has the screen, for its status and its Take over. */
+export const screenHolder = (
+  session: Pick<ComputerSessionSummary, 'controller' | 'controlledHere'> & { paused?: boolean },
+): ControlHolder => controlHolder({ ...session, controller: session.controller.kind })
+
+export const screenThing = (runtimeId: string): ControlledThing => (isTestDevice(runtimeId) ? 'device' : 'computer')
+
+/** Nobody uses the screen and the person has not handed it back just now, so their first click or touch takes it. */
 export const screenTakenByUse = (session: Pick<ComputerSessionSummary, 'controller' | 'released'>): boolean =>
   session.controller.kind === 'none' && !session.released
 
@@ -181,15 +189,11 @@ export const screenTakenByUse = (session: Pick<ComputerSessionSummary, 'controll
  * free screen takes the input, and a view-only one already says so beside it.
  */
 export function blockedInputNotice(
-  session: Pick<ComputerSessionSummary, 'controller' | 'controlledHere' | 'runtime' | 'released'>,
+  session: Pick<ComputerSessionSummary, 'controller' | 'controlledHere' | 'runtime'>,
   viewOnly: boolean,
 ): string | null {
-  if (viewOnly) return null
-  const words = screenWords(session.runtime.id)
-  if (session.controller.kind === 'agent') return words.agentBusy
-  if (session.controller.kind === 'human' && session.controlledHere === false) return words.elsewhere
-  if (session.controller.kind === 'none' && session.released) return words.handedBack
-  return null
+  const holder = screenHolder(session)
+  return viewOnly || !offersTakeOver(holder) ? null : controlText(holder, screenThing(session.runtime.id))
 }
 
 /**
@@ -197,7 +201,7 @@ export function blockedInputNotice(
  * A test device has no mouse or keyboard of its own to say it about.
  */
 export const LOCAL_INPUT_LIMIT =
-  'Ramu cannot tell when you use this computer’s mouse or keyboard. Take control before using it yourself.'
+  'Ramu cannot tell when you use this computer’s mouse or keyboard. Take over before using it yourself.'
 
 export const showsLocalInputLimit = (session: ComputerSessionSummary): boolean =>
   session.target.kind === 'display' && session.detectsLocalInput === false && !isTestDevice(session.runtime.id)

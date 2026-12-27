@@ -1,17 +1,13 @@
 import type { ComputerSessionSummary } from './api'
 import type { ComputerAction, ComputerModifier } from './computerBridge'
 import type { LeaseRefusal } from './control/lease'
+import { screenHolder, screenThing } from '@ramu/shared/computerStatus'
+import { controlText } from '@ramu/shared/control/status'
 
-/** Who controls the computer, in the words every viewer shows. Copy keys are English source strings. */
-export function computerControllerLabel(session: ComputerSessionSummary): string {
+/** Who has the screen, in the words every viewer shows, or null when nobody does. Copy keys are English sources. */
+export function computerControllerLabel(session: ComputerSessionSummary): string | null {
   if (session.interruption === 'local-input') return 'Paused while you use this computer’s mouse or keyboard'
-  if (session.paused) return 'Control paused'
-  if (session.controller.kind === 'human')
-    return session.controlledHere === false
-      ? 'Another of your devices has control'
-      : 'You are using it. The agent picks it up again when it needs it and you have stopped.'
-  if (session.controller.kind === 'agent') return 'The agent is using it'
-  return session.released ? 'Handed back. Take over to use it again.' : 'Free to use'
+  return controlText(screenHolder(session), screenThing(session.runtime.id))
 }
 
 /** The server refuses a take-over from a second device with this wording; the viewer then asks the controller instead. */
