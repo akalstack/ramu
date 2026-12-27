@@ -409,7 +409,6 @@ export function registerPullRequestTools(
       },
       ({ pullRequest }) =>
         result(async () => {
-          const session = agents.get(sessionId)
           const place = await writes.place(sessionId, pullRequest)
           const view = await stackOf(place.taskId, place.repoId, place.url)
           if (!view.stack) return { stack: null, note: 'This pull request is not part of a stack.' }
@@ -510,7 +509,6 @@ export function registerPullRequestTools(
       },
       ({ pullRequest, method }, extra) =>
         result(async () => {
-          const session = agents.get(sessionId)
           const place = await writes.place(sessionId, pullRequest)
           if (
             !(await allowed(
