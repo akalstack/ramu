@@ -810,6 +810,10 @@ export class AgentService {
     this.record(id, event)
   }
 
+  projectStarted(id: string, event: Omit<Extract<AgentEvent, { kind: 'project-started' }>, 'kind'>): void {
+    this.record(id, { kind: 'project-started', ...event })
+  }
+
   recordFileRestore(id: string, userSeq: number, fileCount: number): void {
     this.record(id, { kind: 'file-restore', userSeq, fileCount })
   }

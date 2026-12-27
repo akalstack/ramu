@@ -767,6 +767,8 @@ type AgentEventBody =
    * with `suggested`, its threads worked in them before and the person may add them.
    */
   | { kind: 'project-context'; repositories: { id: string; name: string }[]; suggested?: true }
+  /** The agent started another of the person's projects, which stands on its own; `moved` threads report there now. */
+  | { kind: 'project-started'; taskId: string; title: string; moved?: number }
   /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */
   | { kind: 'command-wait'; taskId: string | null }
   /** This thread continues on another host. The original stays and links to it. */

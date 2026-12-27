@@ -15,6 +15,15 @@ They are on by default. **Projects** leads the thread list on the desktop and th
 
 A project answers questions and small lookups itself. A small, quick change it may make itself, in the repository's own folder and by that repository's rules, unless a thread is at work there. For longer or parallel work in a repository it starts a thread with complete instructions and says what it started, and the thread reports back to the project. A thread it only passed a message to sends one reply back, not a report of everything it does later; see [messaging between threads](working-with-agents.md). With each message the project's agent is told which threads it started or follows are still open (up to eight, with their branch and pull request), so a follow-up on that work goes to its thread instead of starting a new one. A report that needs nothing from you leaves only its card in the project, and a chat app is sent nothing. A project is not a thread: it has no repository, branch or goal of its own, so its header shows no changes, commits or checkpoints, it never reads as verified or delivered, and its agent has no tools to review or push work of its own, only to start, message and follow the threads it names. On a reply in a project, **Start a thread from this** (in the reply's actions on the desktop, in its menu on the phone) asks for a repository and starts a thread there with the reply as its first message; the thread reports back to the project. **Fork project** in the same dialog continues the conversation itself in a new project.
 
+### Start a project from a project
+
+Ask a project to start another one ("make this its own project") and its agent does it: a name, a first message with what was decided so far, the repositories for its [Context](#context), and instructions when you gave some. When a subject keeps growing in a conversation, the agent may offer it; nothing starts until you choose **Start**.
+
+- The new project is yours, in the list beside the others. It reports to nobody, and stopping or pausing the first one leaves it alone. Each side has one line that opens the other.
+- You can hand threads over: tell the agent which, and they report to the new project from then on.
+- It never has more access than the project it came from. A project started this way starts no further one until you ask it to.
+- For repositories of another [identity](identities.md), nothing from this conversation goes along unless you say so.
+
 ### A project's threads
 
 The threads a project started or follows, and those they started, list beside the conversation. On the desktop, open the panel on the right and choose **Threads**, its first tab. On the phone, tap **Threads** under the project's title. Threads on another [linked host](remote-hosts.md) are there too, with the host's name. The list shows only the groups that hold something:

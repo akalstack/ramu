@@ -399,6 +399,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'tool-suggestion') items.push({ kind: 'tool-suggestion', id, cardId: e.cardId })
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
+    else if (e.kind === 'project-started') items.push({ ...e, id })
     else if (e.kind === 'project-context') items.push({ ...e, id })
     else if (e.kind === 'turn-diff' && e.diff.trim()) items.push({ kind: 'turn-diff', id, diff: e.diff })
     // A block can open empty as a reply starts, or hold only a memory citation; an empty row would blink in and out at the end of the chat.

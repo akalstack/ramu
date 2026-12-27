@@ -3189,6 +3189,7 @@ const projectWork = new ProjectWork({
   },
 })
 threads.projectWork = projectWork
+threads.reach = (sessionId) => reachOf(agents.get(sessionId))
 agents.writesElsewhere = (id, cwd) => projectWork.writesAt(id, cwd)
 // Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
 const historyTrim = new HistoryTrim(db, {

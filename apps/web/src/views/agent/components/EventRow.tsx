@@ -8,6 +8,7 @@ import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { ContinuedCard } from './ContinuedCard'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { ProjectContextRow } from './ProjectContextRow'
+import { ProjectStartedRow } from './ProjectStartedRow'
 import { ThemeCard } from '../../../theme/ThemeCard'
 import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
@@ -380,6 +381,8 @@ export function EventRow({
       return <CheckoutClashCard event={e} sessionId={sessionId} taskId={taskId} readOnly={readOnly} />
     case 'project-context':
       return taskId ? <ProjectContextRow event={e} taskId={taskId} readOnly={readOnly} /> : null
+    case 'project-started':
+      return <ProjectStartedRow event={e} />
     case 'file-restore': {
       const words = translate('Restored {0} files · message {1} onward', { '0': e.fileCount, '1': e.userSeq })
       return <TranscriptRow label={words} role="status" icon={<Undo2 />} title={words} />
