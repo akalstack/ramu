@@ -86,8 +86,8 @@ export type ViewDescriptor =
    */
   | { kind: 'start'; id: string }
   /**
-   * What came of the thread, or of a chat and the threads it started: its pull requests, its artifacts and the files the
-   * person added, its routines. One of each per workspace, showing the thread whose conversation is open.
+   * What came of the thread, or of a chat and the threads it started: its pull requests, its artifacts, its
+   * routines. One of each per workspace, showing the thread whose conversation is open.
    */
   | { kind: 'pulls'; id: string }
   | { kind: 'outputs'; id: string }
