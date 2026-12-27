@@ -34,10 +34,11 @@ import { TerminalDock } from './TerminalDock'
 import { TerminalTabs } from './TerminalTabs'
 import { TerminalCopySheet } from './TerminalCopySheet'
 import type { TerminalCopyChoices } from '../runtime/terminalCopy'
-import { Button, Sheet, T, tap } from './ui'
+import { Button, T, tap } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useSay } from '../i18n'
 import { showToast } from '../runtime/toast'
+import { PickSheet } from './PickSheet'
 
 /** The terminal text size this phone remembers, whatever host or thread it shows. */
 const TERMINAL_FONT_DEVICE_KEY = 'pref-device:terminalFontSize'
@@ -619,7 +620,7 @@ export function TerminalScreen({
           </View>
         ) : null}
       </View>
-      <Sheet
+      <PickSheet
         open={sessionsOpen}
         title={say('Workspace')}
         onClose={() => {
@@ -648,7 +649,7 @@ export function TerminalScreen({
         <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
           {say('Shells keep running in their own workspace while you look at another.')}
         </T>
-      </Sheet>
+      </PickSheet>
       <TerminalCopySheet
         choices={copyChoices}
         onClose={() => {

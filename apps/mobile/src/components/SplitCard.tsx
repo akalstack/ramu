@@ -18,10 +18,11 @@ import { useStore, useStoreValue } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { EventIcon } from './EventIcon'
-import { SheetGroup, SheetOption } from './SheetOptions'
+import { SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
 import { Button, Sheet, T, TextField } from './ui'
 import { RowAction, RowActions, RowText, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
+import { PickGroup } from './PickSheet'
 
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   proposed: 'Not started',
@@ -576,7 +577,7 @@ function EditSheet({
     <Sheet open={!!part} onClose={onClose} title={say('Edit')}>
       {part ? (
         <>
-          <SheetGroup title={say('Repository')}>
+          <PickGroup title={say('Repository')}>
             {projects.map((project) => (
               <SheetOption
                 key={project.id}
@@ -588,7 +589,7 @@ function EditSheet({
                 }
               />
             ))}
-          </SheetGroup>
+          </PickGroup>
           <View style={{ paddingHorizontal: space.l, gap: space.m }}>
             <TextField value={job} accessibilityLabel={say('Job')} placeholder={say('Job')} onChangeText={setJob} />
             <Button

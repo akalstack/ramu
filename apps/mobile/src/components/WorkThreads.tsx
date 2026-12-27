@@ -79,6 +79,7 @@ import {
   useNewWork,
 } from './ChatsSection'
 import { PullRefresh } from './PullRefresh'
+import { PickSheet } from './PickSheet'
 
 type Position = { gap?: number }
 type HomeRow = { key: string } & Position &
@@ -899,7 +900,7 @@ export function WorkThreads() {
         </SheetGroup>
       </Sheet>
 
-      <Sheet open={pickingProject} onClose={() => setPickingProject(false)} title={say('Repository')}>
+      <PickSheet open={pickingProject} onClose={() => setPickingProject(false)} title={say('Repository')}>
         <SheetGroup>
           {[null, ...projectList].map((name) => (
             <SheetOption
@@ -913,7 +914,7 @@ export function WorkThreads() {
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
 
       {selection.on ? null : (
         <FloatingActionButton

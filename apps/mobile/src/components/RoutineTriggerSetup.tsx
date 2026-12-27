@@ -20,6 +20,7 @@ import { font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, IconButton, Notice, SectionLabel, SelectValue, Sheet, T, TextField, tap } from './ui'
 import { afterDismissals } from '../runtime/presentation'
+import { PickSheet } from './PickSheet'
 
 type Address = { path: string; urls: { url: string; via: string }[]; secret: string | null }
 type GithubRepo = { repoId: string; name: string; slug: string }
@@ -291,7 +292,7 @@ export function WebhookSetup({ computer, routine }: { computer: string; routine:
           <Button title={say('Save')} size="lg" busy={busy} disabled={!!secretProblem} onPress={saveSecret} />
         </View>
       </Sheet>
-      <Sheet open={repoSheet} onClose={() => setRepoSheet(false)} title={say('Repository')}>
+      <PickSheet open={repoSheet} onClose={() => setRepoSheet(false)} title={say('Repository')}>
         <SheetGroup>
           {repos.map((repo) => (
             <SheetOption
@@ -305,7 +306,7 @@ export function WebhookSetup({ computer, routine }: { computer: string; routine:
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </View>
   )
 }
@@ -417,7 +418,7 @@ export function RoutineHosting({
           onPress={() => setPicking(true)}
         />
       ) : null}
-      <Sheet open={picking} onClose={() => setPicking(false)} title={say('Move to')}>
+      <PickSheet open={picking} onClose={() => setPicking(false)} title={say('Move to')}>
         <SheetGroup footer={say('A linked host runs it with its own sign-ins.')}>
           {targets.map((link) => (
             <SheetOption
@@ -429,7 +430,7 @@ export function RoutineHosting({
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </View>
   )
 }

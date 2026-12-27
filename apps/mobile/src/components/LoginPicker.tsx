@@ -13,8 +13,9 @@ import { control, space } from '../theme'
 import { AccountNamesToggle } from './AccountNamesToggle'
 import { LoginBadge } from './LoginBadge'
 import { RowLabel } from './SettingRowContent'
-import { SheetGroup, SheetOption } from './SheetOptions'
+import { SheetOption } from './SheetOptions'
 import { Row, SelectValue, Sheet } from './ui'
+import { PickGroup } from './PickSheet'
 
 interface LoginPickerProps {
   computerId: string
@@ -60,7 +61,7 @@ export function LoginRows(props: LoginPickerProps) {
   const picker = useLoginPicker(props)
   if (!picker) return null
   return (
-    <SheetGroup title={say('Login')} right={<AccountNamesToggle place="picker" />} footer={picker.problem}>
+    <PickGroup title={say('Login')} right={<AccountNamesToggle place="picker" />} footer={picker.problem}>
       {picker.choices.map((choice) => (
         <SheetOption
           key={choice.id || 'any'}
@@ -78,7 +79,7 @@ export function LoginRows(props: LoginPickerProps) {
           }}
         />
       ))}
-    </SheetGroup>
+    </PickGroup>
   )
 }
 

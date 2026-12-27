@@ -20,7 +20,7 @@ import { Header, Screen } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { ChatDateLabel } from '../components/Transcript'
 import { TrayButton } from '../components/TrayButton'
-import { Sheet, T } from '../components/ui'
+import { T } from '../components/ui'
 import { useSay, useT } from '../i18n'
 import { CircleDot, Layers, Monitor } from '../icons'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
@@ -39,6 +39,7 @@ import { startChat } from '../runtime/startChat'
 import { scoped, useLatestStore, useStore } from '../runtime/store'
 import { useAgentDraft } from '../runtime/useAgentDraft'
 import { font, space } from '../theme'
+import { PickSheet } from '../components/PickSheet'
 
 /**
  * A new chat before its first message, as on the desktop: the greeting over the message box.
@@ -272,7 +273,7 @@ export default function NewChatScreen() {
           />
         </ReadableColumn>
       </KeyboardPadding>
-      <Sheet open={picking} onClose={() => setPicking(false)} title={t.computers}>
+      <PickSheet open={picking} onClose={() => setPicking(false)} title={t.computers}>
         <SheetGroup>
           {computers.map((entry) => {
             const block = entry.id === host ? null : chatHostBlock(store.isOnline(entry.id), inAppOn(entry.id))
@@ -289,7 +290,7 @@ export default function NewChatScreen() {
             )
           })}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </Screen>
   )
 }

@@ -98,6 +98,7 @@ import {
   type Icon,
 } from '../../../components/ui'
 import { afterDismissals } from '../../../runtime/presentation'
+import { PickSheet } from '../../../components/PickSheet'
 
 // Mirrors the desktop Source Control panel (apps/web/src/sidebar/ScmPanel.tsx) per repository:
 // branch picker + sync, commit box with a Commit & Push split button, Staged / Changes groups,
@@ -1658,7 +1659,7 @@ export default function SourceControl() {
         </View>
       ) : null}
 
-      <Sheet open={sheet === 'repo'} onClose={() => setSheet(null)} title={tr('Repository')}>
+      <PickSheet open={sheet === 'repo'} onClose={() => setSheet(null)} title={tr('Repository')}>
         <SheetGroup footer={tr('Each repository has its own branch, changes, commits and stashes.')}>
           {[...repos]
             .sort((a, b) => files.filter((f) => f.repo === b).length - files.filter((f) => f.repo === a).length)
@@ -1680,9 +1681,9 @@ export default function SourceControl() {
               )
             })}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
 
-      <Sheet open={sheet === 'branch'} onClose={() => setSheet(null)} title={tr('Switch branch')}>
+      <PickSheet open={sheet === 'branch'} onClose={() => setSheet(null)} title={tr('Switch branch')}>
         <SheetGroup title={tr('Branches')}>
           {[...(branchGroups.current ? [branchGroups.current] : []), ...branchGroups.branches].map(({ name }) => (
             <SheetOption
@@ -1731,7 +1732,7 @@ export default function SourceControl() {
             setTimeout(() => setBranchSheet(next), 300)
           }}
         />
-      </Sheet>
+      </PickSheet>
       <BranchActionSheets
         sheet={branchSheet}
         context={branchContext}

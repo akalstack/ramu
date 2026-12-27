@@ -18,7 +18,7 @@ import { control, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { Button, Card, Sheet, T } from './ui'
+import { Button, Card, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { CreatePullRequest } from './CreatePullRequest'
 import { creationFor } from '@ramu/shared/pullRequestCreation'
@@ -27,6 +27,7 @@ import { PullRequestCreationCard } from './PullRequestCreationCard'
 import { WatchSwitches } from './WatchSwitches'
 import { ChecksLine, PullRequestGlyph, StateBadge } from './PullRequestParts'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
+import { PickSheet } from './PickSheet'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -419,7 +420,7 @@ export function CurrentPullRequest({
           ) : null}
         </View>
       ) : null}
-      <Sheet open={picking} onClose={() => setPicking(false)} title={say('Watch in thread')}>
+      <PickSheet open={picking} onClose={() => setPicking(false)} title={say('Watch in thread')}>
         <SheetGroup title={say('Watch PR #{0}', { 0: String(pr.number) })}>
           <SheetOption
             title={say('Watch off')}
@@ -443,7 +444,7 @@ export function CurrentPullRequest({
             ))}
           </SheetGroup>
         ) : null}
-      </Sheet>
+      </PickSheet>
     </Card>
   )
 }
