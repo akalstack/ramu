@@ -219,6 +219,8 @@ function load(file, os, given = {}, globals = {}) {
     presentSurface: () => ({ closing() {}, dismissed() {} }),
     closeSurfaces() {},
   }
+  // A list's first rows, with no Show more; the hook has its own test below.
+  const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
   const mocks = {
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
@@ -258,6 +260,8 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/offlineHosts': offlineHosts,
     // Screens with no command to move; the hook and the button have their own tests below.
     '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
+    './usePaged': firstRows,
+    '../components/usePaged': firstRows,
     './QuietLink': { QuietLink: function QuietLink() {} },
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
@@ -16735,6 +16739,26 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   hooks.dispose()
 })
 
+test('a long list the phone holds shows its first rows, Show more adds the next, and a new search starts over', () => {
+  const hooks = hookHarness()
+  const { usePaged } = load('components/usePaged.tsx', 'ios', {
+    react: hooks.react,
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
+    './ui': { Button: 'Button' },
+  })
+  const items = Array.from({ length: 120 }, (_, index) => index)
+  const draw = (search = '') => hooks.render(() => usePaged(items, 50, search))
+  assert.equal(draw().shown.length, 50)
+  assert.equal(draw().more.props.title, 'Show 50 more')
+  draw().more.props.onPress()
+  assert.equal(draw().more.props.title, 'Show 20 more')
+  draw().more.props.onPress()
+  assert.deepEqual(draw().shown, items)
+  assert.equal(draw().more, null)
+  assert.equal(draw('words').shown.length, 50)
+  hooks.dispose()
+})
+
 const memoryRowShared = {
   '@ramu/shared/learningReviews': await import('../../../packages/shared/src/learningReviews.ts'),
   '@ramu/shared/chat/memoryRow': await import('../../../packages/shared/src/chat/memoryRow.ts'),
@@ -18178,8 +18202,40 @@ async function pullRequestScreen(given = {}) {
     },
     { setInterval: () => 0, clearInterval() {} },
   ).default
-  return { hooks, host, calls, drafts, draftRuntime, prSummary, render: () => hooks.render(() => PullRequestScreen()) }
+  return {
+    hooks,
+    host,
+    calls,
+    drafts,
+    draftRuntime,
+    prSummary,
+    keptList,
+    render: () => hooks.render(() => PullRequestScreen()),
+  }
 }
+
+test('Resolve conflicts on the phone runs once, then names the thread it went to and opens it', async () => {
+  const { hooks, calls, prSummary, keptList, render } = await pullRequestScreen()
+  Object.assign(prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  const primary = () => find(render(), 'PullRequestActionBar').props.primary
+  assert.equal(primary().title, 'Resolve conflicts')
+  primary().onPress()
+  assert.equal(primary().title, 'Merging main in…')
+  primary().onPress()
+  await new Promise((resolve) => setTimeout(resolve))
+  assert.equal(calls.filter(([method]) => method === 'forge.updateBranch').length, 1)
+  keptList.resolving = { [prSummary.url]: { taskId: 'lists', title: 'Lists' } }
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  after.keptList.resolving = keptList.resolving
+  const shown = find(after.render(), 'PullRequestActionBar').props.primary
+  assert.equal(shown.title, 'Resolving in Lists')
+  shown.onPress()
+  assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
+  after.hooks.dispose()
+})
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
   const { hooks, host, calls, drafts, draftRuntime, prSummary, render } = await pullRequestScreen()

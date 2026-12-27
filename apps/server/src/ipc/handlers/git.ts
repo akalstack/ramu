@@ -3,6 +3,7 @@ import { guardForge } from '../identityGuard'
 import { rm } from 'node:fs/promises'
 import type { SyncApproval } from '@ramu/shared/protectedBranch'
 import { z } from 'zod'
+import { COMMIT_PAGE_MAX } from '@ramu/shared/commitPages'
 import { commitWebUrl } from '@ramu/shared/forgeHosts'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import { kindOfOrigin } from '../../workspace/forge/route'
@@ -12,6 +13,7 @@ import type {
   CommitBranchOptions,
   DiffContents,
   DiffOptions,
+  GitCommit,
   GitStatePart,
   PullMode,
 } from '@ramu/shared/types'
@@ -63,6 +65,20 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       if (!loadPreferences().autoPull || agents.activeWriter([cwd])) return false
       return git.autoPull(cwd)
     })
+
+  /** Adds a commit's page on the hosting service, for one that is there: one not pushed yet has none. */
+  const commitLinks = async (cwd: string) => {
+    const origin = await git.git(cwd, ['remote', 'get-url', 'origin']).then(
+      (url) => url.trim(),
+      () => '',
+    )
+    const remote = parseForgeRemote(origin)
+    const kind = remote && (await kindOfOrigin(remote.origin))
+    return (commit: GitCommit): GitCommit => {
+      const url = kind && !commit.outgoing ? commitWebUrl(origin, kind, commit.oid) : null
+      return url ? { ...commit, url } : commit
+    }
+  }
 
   return {
     'git.status': cached('status', git.status),
@@ -283,22 +299,23 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'git.history': cached('history', async (cwd: string) => {
-      const [commits, origin] = await Promise.all([
-        git.history(cwd),
-        git.git(cwd, ['remote', 'get-url', 'origin']).then(
-          (url) => url.trim(),
-          () => '',
-        ),
-      ])
-      const remote = parseForgeRemote(origin)
-      if (!remote) return commits
-      const kind = await kindOfOrigin(remote.origin)
-      // Only a commit the service has can be opened there: one not pushed yet has no page.
-      return commits.map((commit) => {
-        const url = commit.outgoing ? null : commitWebUrl(origin, kind, commit.oid)
-        return url ? { ...commit, url } : commit
-      })
+      const [commits, link] = await Promise.all([git.history(cwd), commitLinks(cwd)])
+      return commits.map(link)
     }),
+    'git.historyPage': {
+      args: z.tuple([
+        id,
+        id,
+        gitOid,
+        z.number().int().min(0).max(10_000_000),
+        z.number().int().min(1).max(COMMIT_PAGE_MAX),
+      ]),
+      run: async (t: string, r: string, head: string, skip: number, limit: number) => {
+        const cwd = gitCwdOf(t, r)
+        const [page, link] = await Promise.all([git.historyPage(cwd, head, skip, limit), commitLinks(cwd)])
+        return { ...page, commits: page.commits.map(link) }
+      },
+    },
     'git.branches': cached('branches', git.branches),
     'git.commitFiles': {
       args: z.tuple([id, id, gitOid]),

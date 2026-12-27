@@ -17,9 +17,15 @@ export async function readFileBytes(
   read: (offset: number) => Promise<MediaChunk>,
   {
     signal,
+    limit = MAX_DOCUMENT_BYTES,
     whole,
     onProgress,
-  }: { signal: AbortSignal; whole?: () => Promise<{ url: string }>; onProgress?: (share: number) => void },
+  }: {
+    signal: AbortSignal
+    limit?: number
+    whole?: () => Promise<{ url: string }>
+    onProgress?: (share: number) => void
+  },
 ): Promise<Uint8Array> {
   for (let attempt = 0; ; attempt += 1) {
     let first: MediaChunk
@@ -32,7 +38,7 @@ export async function readFileBytes(
     }
     signal.throwIfAborted()
     // Said the way a host says it, so the file tab shows its own words for a file past the limit.
-    if (first.size > MAX_DOCUMENT_BYTES) throw new Error('Files larger than 100 MB cannot be previewed.')
+    if (first.size > limit) throw new Error(`Files larger than ${limit / 1024 / 1024} MB cannot be previewed.`)
     const bytes = new Uint8Array(first.size)
     let got = 0
     let changed = false

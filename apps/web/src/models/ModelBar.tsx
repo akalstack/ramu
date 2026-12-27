@@ -315,7 +315,7 @@ export function ModelBar({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode model-bar-fast"
+                    className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon flex-none justify-center model-bar-mode model-bar-fast"
                     disabled={disabled}
                     aria-label={t('Codex fast mode')}
                     aria-pressed={fast}
@@ -366,7 +366,7 @@ export function ModelBar({
                       variant="ghost"
                       size="icon-sm"
                       disabled={disabled}
-                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode"
+                      className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon flex-none justify-center model-bar-mode"
                       aria-label={t('Effort only')}
                       aria-pressed={mode === 'effort'}
                       title={t('Effort only · Keep the current model')}
@@ -378,7 +378,7 @@ export function ModelBar({
                       variant="ghost"
                       size="icon-sm"
                       disabled={disabled}
-                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode"
+                      className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon flex-none justify-center model-bar-mode"
                       aria-label={t('Model and effort')}
                       aria-pressed={mode === 'model'}
                       title={t('Model + effort · Use the configured steps')}
@@ -391,7 +391,7 @@ export function ModelBar({
                     variant="ghost"
                     size="icon-sm"
                     disabled={disabled}
-                    className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center model-bar-mode"
+                    className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon flex-none justify-center model-bar-mode"
                     aria-label={t('Model set settings')}
                     title={t('Model set settings')}
                     onClick={() =>

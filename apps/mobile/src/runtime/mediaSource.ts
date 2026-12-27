@@ -1,3 +1,4 @@
+import { mediaTypeOfName } from '@ramu/shared/mediaFile'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import type { MediaChunk } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
@@ -42,11 +43,11 @@ function copyOf(computerId: string, request: MediaRequest): CopyOf {
 }
 
 /**
- * Where a file is opened from. A video or audio file sent in a thread streams from the host's single-file address
- * while the connection is not sealed, so playback starts at once and scrubbing asks only for the bytes it needs. On a
+ * Where a file is opened from. A video or audio file, sent in a thread or in a folder, streams from the host's
+ * single-file address while the connection is not sealed, so playback starts at once and scrubbing asks only for the bytes it needs. On a
  * sealed connection (or when that address is not given) the file is copied part by part through the connection
  * itself, which seals the bytes with everything else; the phone then plays its own copy, which scrubs freely.
- * Anything else, every file in a folder, and a share or save of any of them, is copied that way (`copy`). A host that has not been updated to the part-by-part
+ * Anything else, and a share or save of any of them, is copied that way (`copy`). A host that has not been updated to the part-by-part
  * calls still opens files it could before: a file in a folder as a `data:` address, an attachment by its address
  * unless the connection is sealed, where it says to update the host instead of sending the file in the clear.
  */
@@ -79,6 +80,14 @@ export async function openMedia(
       const { path } = (await deps.invoke('attachments.download', request.id)) as { path: string }
       return { uri: await deps.keepDownload(`${deps.address.replace(/\/+$/, '')}${path}`, of), streamed: false }
     }
+  }
+  const mimeType = mediaTypeOfName(request.path)
+  if (!copy && mimeType && playableMedia(mimeType) && !deps.sealed) {
+    const streamed = await deps.invoke('files.stream', request.taskId, request.repoId, request.path).then(
+      (answer) => `${deps.address.replace(/\/+$/, '')}${(answer as { path: string }).path}`,
+      () => null,
+    )
+    if (streamed) return { uri: streamed, streamed: true }
   }
   try {
     return {
