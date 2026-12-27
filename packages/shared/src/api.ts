@@ -1749,6 +1749,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void
+  /** What a small model suggests for grouping this host's projects; it changes nothing. */
+  'projects.suggestGroups'(): import('./chat/tidyUp').TidySuggestion
   /** Puts projects in a group the person made, changes that group, or takes them out of it. */
   'tasks.group'(groups: [taskId: string, group: import('./types').ProjectGroup | null][]): void
   /**

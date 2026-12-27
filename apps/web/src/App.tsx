@@ -67,6 +67,7 @@ import { PairBackDialog } from './settings/PairBackDialog'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
 import { ProblemReporter } from './problems/ReportProblemDialog'
 import { openReportProblem } from './problems/reportProblem'
+import { TidyUpHost } from './navigation/TidyUpDialog'
 import { ChatContextHost } from './chat/ChatContextDialog'
 import { InstructionsHost } from './chat/InstructionsDialog'
 import { Notifications, notifyError } from './chat/Notifications'
@@ -1189,6 +1190,7 @@ function Shell() {
         <IdentityMismatchDialog />
         <InstructionsHost />
         <ChatContextHost />
+        <TidyUpHost />
         <ProblemReporter />
         <TitleTooltips />
         <Fragment key={`dialogs:${shownHost}`}>

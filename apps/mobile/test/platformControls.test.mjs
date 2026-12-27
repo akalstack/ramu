@@ -19017,26 +19017,30 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
 })
 
 test('the Chats heading keeps its fold, mark and + around a note, which is what shortens', () => {
+  let projects = []
   const { ChatsHead } = load('components/ChatsSection.tsx', 'ios', {
     react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
-    '../runtime/store': { useStore: () => ({ setDraft() {} }) },
+    '../runtime/store': { useStore: () => ({ setDraft() {}, chats: [] }) },
+    '../runtime/projectGroups': { tidiedProjects: () => projects },
+    '@ramu/shared/chat/tidyUp': realSharedModule('chat/tidyUp'),
     '../i18n': { useSay: () => (text) => text, useT: () => ({}) },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   })
-  const head = ChatsHead({
-    host: 'a',
-    folded: true,
-    attention: 'needs-you',
-    chatsWithThreads: [],
-    onStart() {},
-    right: 'note',
-  })
+  const draw = () =>
+    ChatsHead({ host: 'a', folded: true, attention: 'needs-you', chatsWithThreads: [], onStart() {}, right: 'note' })
+  const head = draw()
   const [fold, note, add] = head.props.children
   assert.equal(note, 'note')
   assert.equal(add.props.label, 'New project')
   const style = fold.props.style({ pressed: false })
   assert.deepEqual([style.flexGrow, style.flex, style.flexShrink], [1, undefined, undefined])
   assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
+  // Its long press offers Tidy up once there are enough projects to sort.
+  const offered = () => nodes(draw()).some((node) => node.props?.title === 'Tidy up…')
+  projects = Array(5).fill({})
+  assert.equal(offered(), false)
+  projects = Array(6).fill({})
+  assert.equal(offered(), true)
 })
 
 test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {

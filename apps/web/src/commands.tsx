@@ -26,6 +26,10 @@ import { openFiles, openSourceControl } from './workspace/panelOpen'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
+import { TIDY_UP_MIN } from '@ramu/shared/chat/tidyUp'
+import { openTidyUp } from './navigation/openTidyUp'
+import { projectCount } from './navigation/projectGroups'
 import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, VIEWED_KEYS, canMarkViewed, canStepDiff, markDiffViewed, stepDiff } from './git/diffSteps'
 import { formatKeys, NEXT_NEEDS_YOU_KEYS, REVIEW_KEYS, SEND_AND_NEXT_KEYS, SYMBOL_CODES } from './shortcutOverrides'
@@ -227,6 +231,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       // Its screen opens empty; the chat is made once its first message is sent.
       run: () => shell.newChat?.(),
       when: () => !!shell.newChat,
+    },
+    {
+      id: 'projects.tidyUp',
+      title: t('Tidy up projects'),
+      category: t('Projects'),
+      run: openTidyUp,
+      when: () => Math.max(projectCount(), ws.tasks.filter(isInAppChat).length) >= TIDY_UP_MIN,
     },
     {
       id: 'chat.new',
