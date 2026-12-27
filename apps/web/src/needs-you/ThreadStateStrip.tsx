@@ -8,6 +8,7 @@ import {
   threadStateWords,
   type ThreadState,
 } from '@ramu/shared/chat/threadStates'
+import { pausedByLine } from '@ramu/shared/chat/chatPause'
 import { creationWords } from '@ramu/shared/pullRequestCreation'
 import type { AgentSettings, PullRequestCreation, Task } from '@ramu/shared/types'
 import { CheckCircle2, CirclePause, CircleCheck, Clock, Clock3, GitPullRequest, Target } from '@/icons'
@@ -340,13 +341,15 @@ function PausedChatLine({
   tooltip: string
   actions: ReactNode
 }) {
+  const language = useLanguage()
   const { id: hostId, invoke } = useHost()
-  const running = useQuery({
+  const pause = useQuery({
     queryKey: ['chat-pause', hostId, taskId],
     queryFn: () => invoke('chats.pauseState', taskId),
     staleTime: 0,
-  }).data?.running
-  const named = running?.map((thread) => `${thread.title} (${thread.host})`).join(', ')
+  }).data
+  const named = pause?.running.map((thread) => `${thread.title} (${thread.host})`).join(', ')
+  const by = pause && pausedByLine(pause, language)
   const still = named ? t('Still running: {0}', { 0: named }) : ''
   return (
     <StateLine
@@ -356,6 +359,7 @@ function PausedChatLine({
       tooltip={still || tooltip}
       details={
         <>
+          {by && <StateText>{by}</StateText>}
           {still && <StateText>{still}</StateText>}
           <StateText>{detail}</StateText>
           <StateText>{t('Development servers and other commands left running keep running.')}</StateText>

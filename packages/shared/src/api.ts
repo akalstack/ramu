@@ -2015,6 +2015,25 @@ export interface RamuMethods extends ArtifactMethods {
   'files.writer'(taskId: string, repoId: string): { active: boolean }
   'files.reveal'(taskId: string, repoId: string, path: string): void
   'files.explorerBindings'(context: string): RepositoryBinding[]
+  /**
+   * The pull requests a chat's threads link, finished threads included, the open ones first and then the latest updated.
+   * `cursor` is the previous page's `next`.
+   */
+  'work.pullRequests'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkPullFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkPullPage
+  /** The artifacts made in them on this host, in the Artifacts page's order. */
+  'work.artifacts'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkArtifactFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkArtifactPage
+  /** Every routine made in them or running in them. */
+  'work.routines'(scope: import('./chat/workPages').WorkScope): Routine[]
   /** The thread's scratchpad: its files, newest first, and how full it is. Never makes the folder. */
   'scratchpad.list'(taskId: string): ScratchpadListing
   /** Deletes one file or folder in the scratchpad. */
@@ -2208,6 +2227,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** The chats on linked chat apps a routine can post in, groups and direct ones. */
   /** Stops a chat's turn and its threads', and holds what would start more until Resume. */
   'chats.pause'(taskId: string): import('./chat/chatPause').PauseState
+  /** The same, with the button it was pressed on; a host from before it knows only `chats.pause` (see `pauseProject`). */
+  'chats.pauseFrom'(
+    taskId: string,
+    button: import('./chat/chatPause').PauseButton,
+  ): import('./chat/chatPause').PauseState
   'chats.resume'(taskId: string): import('./chat/chatPause').PauseState
   'chats.pauseState'(taskId: string): import('./chat/chatPause').PauseState
   'channels.chatTargets'(): ChatTarget[]
@@ -2590,6 +2614,8 @@ export interface RamuMethods extends ArtifactMethods {
     force: boolean,
     after: string | null,
   ): import('./issues').IssueListPart
+  /** The issues after a list's `next` or a page's, reading the trackers further as needed; there is no last page but the end. */
+  'issues.page'(filter: import('./issues').IssuePageFilter, cursor: string, limit: number): import('./issues').IssuePage
   /**
    * The trackers' own search for issues matching `query`, past what `issues.list` has read: each service is asked
    * once, and the answer is kept a minute unless `force` asks again.

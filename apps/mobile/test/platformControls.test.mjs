@@ -277,6 +277,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
+    '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => 'row' },
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
       useReadableColumn: () => ({ gutter: 0, onLayout() {}, contentContainerStyle: (style) => style }),
@@ -442,6 +443,9 @@ function load(file, os, given = {}, globals = {}) {
             more() {},
           }),
         }
+      // What a project's lists hold, and how they are searched, are rules both apps share, used as they are.
+      if (/^@ramu\/shared\/chat\/(workList|workPages|workViews|workContents|bulkModelChange)$/.test(id))
+        return sharedModule(id.slice(13))
       if (id === '@ramu/shared/donePages' || id === '@ramu/shared/doneThreads') return sharedModule(id.slice(13))
       if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
       if (id === '@ramu/shared/chat/toolFailure') return sharedModule('chat/toolFailure')
@@ -8195,6 +8199,7 @@ for (const os of ['ios', 'android']) {
       threadOffline: 'Offline · last-known activity',
       offline: 'Offline',
     }
+    let commands = {}
     let hosts = []
     let threads = []
     const { ChatRow } = load('components/ChatRow.tsx', os, {
@@ -8228,7 +8233,7 @@ for (const os of ['ios', 'android']) {
           notices: { a: [{ kind: 'done', sessionId: 's' }] },
         }),
       },
-      './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
+      './ChatActions': { useChatCommands: () => commands, ChatActionsSheet: 'ChatActionsSheet' },
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
@@ -8254,6 +8259,25 @@ for (const os of ['ios', 'android']) {
       items: [],
       inputSummary: { count: 1, approvals: 1, requests: [] },
     }
+    // Swiping right pins what its menu pins: a thread, a project, a chat app's conversation.
+    let pins = 0
+    const swipe = (extra, access = {}) => {
+      commands = { togglePin: async () => void pins++, ...access }
+      const drawn = ChatRow({ chat: { ...chat, ...extra } })
+      const { leading } = find(drawn, 'SwipeRow').props
+      // A screen reader has it as an action of the row.
+      assert.equal(find(drawn, 'Row').props.accessibilityActions.length, leading ? 1 : 0)
+      return leading
+    }
+    swipe({}).onPress()
+    assert.equal(pins, 1)
+    assert.equal(swipe({}).label, 'Pin')
+    assert.equal(swipe({}, { pinned: true }).label, 'Unpin')
+    assert.equal(swipe({ channel: { id: 'tg', name: 'Telegram', kept: true } }).label, 'Pin')
+    assert.equal(swipe({ pending: true }), undefined)
+    assert.equal(swipe({}, { viewOnly: true }), undefined)
+    assert.equal(swipe({}, { archived: true }), undefined)
+    commands = {}
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No repository')
@@ -9066,11 +9090,15 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       isOnline: () => true,
       subscribe: () => () => {},
       invoke: async (host, method, ...args) => {
+        // A host on 1.1.0, which reads no such page.
+        if (method.startsWith('work.')) throw new Error(`Unknown method ${method}`)
         const answer = await invoke(host, method, ...args)
         if (Array.isArray(answer) || answer.added) return answer
         return { 'routines.list': [], 'agent.files': { added: [], sessions: {} } }[method] ?? answer
       },
     }
+    // One getter, as the real store's is.
+    const latest = () => store
     const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
@@ -9084,13 +9112,20 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       './PullRequestParts': { StateBadge: 'StateBadge' },
       'expo-router': { useRouter: () => ({ push() {} }) },
       '../runtime/store': {
-        useLatestStore: () => () => store,
+        useLatestStore: () => latest,
         useStoreFields: (select) => select({ ...store, chats: [chat, ...(chat.threads ?? [])], language: 'en' }),
       },
-      '../runtime/chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      '../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+        react: summaryModules.react,
+        './store': {
+          useLatestStore: () => latest,
+          useStoreFields: (select) =>
+            select({ ...store, computers: [{ id: 'a', status: 'online' }], chats: [chat, ...(chat.threads ?? [])] }),
+        },
+        './chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      }),
       '../runtime/openPullRequest': { openPullRequestLink() {} },
       '../runtime/routineModel': { nextRunText: () => 'Tomorrow' },
-      '@ramu/shared/chat/workContents': sharedModule('chat/workContents'),
       '@ramu/shared/chat/conversations': { isConversation: (thread) => !!thread.channel },
       ...summaryModules,
     })
@@ -9207,6 +9242,106 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     .filter((node) => node.type === 'SheetOption')
     .map((node) => node.props.title)
   assert.deepEqual(names, ['#241 Tidy', 'Page 2', 'Page 1', 'Nightly'])
+})
+
+test('a project’s pull requests, artifacts and routines open on a page of their own with search, filters and the next page', async () => {
+  const hooks = hookHarness()
+  const pushed = []
+  const asked = []
+  const pull = (number) => ({
+    pullRequest: {
+      url: `https://github.com/acme/api/pull/${number}`,
+      number,
+      title: `Change ${number}`,
+      state: 'merged',
+    },
+    threadId: `t${number}`,
+    threadTitle: `Thread ${number}`,
+    updatedAt: 100 - number,
+  })
+  const all = Array.from({ length: 9 }, (_, index) => pull(index))
+  const store = {
+    chats: [{ id: 'a:plan', taskId: 'plan', computerId: 'a', title: 'Plan', channel: { id: 'x' }, items: [] }],
+    projects: [],
+    computers: [{ id: 'a', name: 'A', status: 'online' }],
+    subscribe: () => () => {},
+    invoke: async (_host, method, _scope, filter, cursor) => {
+      if (method !== 'work.pullRequests')
+        return method.startsWith('routines') || method === 'work.routines'
+          ? []
+          : { items: [], next: null, total: 0, values: { pinned: false, kinds: [] } }
+      asked.push([filter.state ?? '', cursor])
+      const items = filter.state === 'open' ? [] : cursor ? all.slice(6) : all.slice(0, 6)
+      return {
+        items,
+        next: cursor || !items.length ? null : { at: 95, id: items.at(-1).pullRequest.url, cursor: 'c' },
+        total: 9,
+        values: { states: ['open', 'merged'], checks: [], repositories: ['acme/api'] },
+      }
+    },
+  }
+  // One getter, as the real store's is.
+  const latest = () => store
+  const kept = {}
+  const given = {
+    react: hooks.react,
+    'expo-router': {
+      useLocalSearchParams: () => ({ id: 'a:plan', kind: 'pulls' }),
+      useRouter: () => ({ push: (to) => pushed.push(to) }),
+    },
+    '../../../runtime/store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
+    '../../../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
+      './chatBoards': { chatBoard: () => ({ threads: [] }) },
+    }),
+    '../../../runtime/keptState': {
+      useKeptState: (key, initial) => [kept[key] ?? initial, (next) => (kept[key] = next)],
+    },
+    '../../../runtime/openPullRequest': {
+      openPullRequestLink: (_store, _router, host, url) => pushed.push([host, url]),
+    },
+    '../../../components/ListTools': { ListTools: 'ListTools' },
+    '../../../components/LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
+    '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+  }
+  const { default: ChatWorkScreen } = load('app/chat/[id]/work.tsx', 'ios', given)
+  // The screen, then the one list it draws, as one component.
+  const draw = () =>
+    hooks.render(() => {
+      const screen = ChatWorkScreen()
+      const { type, props } = nodes(screen).find((node) => node.props?.contents)
+      const list = type(props)
+      return list.type(list.props)
+    })
+  draw()
+  for (let turn = 0; turn < 5; turn++) {
+    await new Promise((done) => setTimeout(done))
+    draw()
+  }
+  const shown = () => draw().props.data.map((row) => row.pullRequest.number)
+  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5])
+  const tools = () => nodes(draw().props.ListHeaderComponent).find((node) => node.type === 'ListTools').props
+  assert.deepEqual([...tools().filters.map(({ key }) => key)], ['state'])
+  const more = () => draw().props.ListFooterComponent.props
+  assert.equal(more().label, 'Load more pull requests')
+  more().onLoadMore()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5, 6, 7, 8])
+  assert.equal(more().more, false)
+  // Choosing a filter starts again from the first page on the host.
+  tools().onChange('state', 'open')
+  draw()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.deepEqual(asked.at(-1), ['open', null])
+  assert.deepEqual([...shown()], [])
+  assert.equal(draw().props.ListEmptyComponent.props.title, 'No pull requests match these filters')
+  tools().onClear()
+  draw()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.equal(shown().length, 6)
+  hooks.dispose()
 })
 
 test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {
@@ -10372,9 +10507,13 @@ test('the Routines tab searches and filters as the desktop does, and says when n
     react: sheet.react,
     '@ramu/shared/routineList': routineList,
     '../i18n': { useSay: () => (text) => text },
-    './ListSearch': { ListSearch: 'ListSearch' },
-    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-    './ui': { Chip: 'Chip', Sheet: 'Sheet' },
+    './ListTools': load('components/ListTools.tsx', 'ios', {
+      react: sheet.react,
+      '../i18n': { useSay: () => (text) => text },
+      './ListSearch': { ListSearch: 'ListSearch' },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      './ui': { Chip: 'Chip', Sheet: 'Sheet' },
+    }),
   })
   const { WorkRoutines } = load('components/WorkRoutines.tsx', 'ios', {
     react: hooks.react,
@@ -10419,7 +10558,11 @@ test('the Routines tab searches and filters as the desktop does, and says when n
 
   // The chips offer what the routines differ in; choosing in the sheet sets it and closes the sheet.
   let view = { ...routineList.ROUTINE_VIEW }
-  const draw = () => sheet.render(() => tools.RoutineTools({ entries, view, onChange: (next) => (view = next) }))
+  const draw = () =>
+    sheet.render(() => {
+      const { type, props } = tools.RoutineTools({ entries, view, onChange: (next) => (view = next) })
+      return type(props)
+    })
   const chipLabels = () =>
     nodes(tree)
       .filter((node) => node.type === 'Chip')
@@ -10469,14 +10612,12 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
       },
       '../runtime/issues': {
         useHostIssues: () => ({
-          more: false,
-          loadingMore: false,
           capped: [],
           reading: [],
-          loadMore: async () => {},
           ...issues,
-          reload: async () => {},
+          reload: async () => new Map(),
         }),
+        useIssuePages: (lists) => ({ lists, more: false, loading: false, error: null, loadMore() {}, refresh() {} }),
         useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
       },
       './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
@@ -14173,6 +14314,7 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     ],
     drafts,
     outbox: [],
+    projects: [{ id: 'p', computerId: 'a', name: 'api' }],
     computers: [
       { id: 'a', name: 'A', status: 'online' },
       { id: 'b', name: 'B', status: 'online' },
@@ -14190,6 +14332,8 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   }
   const current = () => store
   const hooks = hookHarness()
+  const kept = {}
+  const toasts = []
   const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
     react: hooks.react,
     'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
@@ -14199,12 +14343,24 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     },
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
     '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
+    '../../../runtime/pauseProject': load('runtime/pauseProject.ts', 'ios', {
+      '@ramu/shared/chat/chatPause': sharedModule('chat/chatPause'),
+      './toast': { showToast: (...toast) => toasts.push(toast), showError() {} },
+    }),
     '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
     '../../../components/ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
     '../../../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
       react: hooks.react,
       './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
     }),
+    '../../../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
+    }),
+    '../../../runtime/keptState': {
+      useKeptState: (_key, initial) => [kept.view ?? initial, (view) => (kept.view = view)],
+    },
+    '../../../components/ListTools': { ListTools: 'ListTools' },
     '../../../components/ChatRow': { ChatRow: 'ChatRow' },
     '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
   })
@@ -14252,9 +14408,15 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     await new Promise((done) => setTimeout(done))
   }
   assert.deepEqual(asked, [
-    ['a', 'chats.pause', 'plan'],
+    ['a', 'chats.pauseFrom', 'plan', 'threads'],
     ['a', 'chats.resume', 'plan'],
   ])
+  // Pausing offers to take it back at once.
+  assert.equal(toasts.length, 1)
+  assert.equal(toasts[0][0], 'projectPaused')
+  asked.length = 0
+  toasts[0][1].run()
+  assert.deepEqual(asked, [['a', 'chats.resume', 'plan']])
   // The iOS bar draws it as what it does, not as a ••• menu, and one tap acts.
   const bar = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props
   assert.equal(header().props.systemIcon, 'play.circle')
@@ -14276,6 +14438,24 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     assert.equal(header().props.label, 'Resume project')
   }
   store.chats = chats
+  // Long enough to look through: tools above the list, whose search opens the done threads that fit.
+  store.chats = [plan, ...['a1', 'a2', 'a3', 'a4', 'a5', 'gone'].map((id) => thread(id, 'a', { reportsTo: 'plan' }))]
+  store.chats.at(-1).doneAt = 4
+  drafts['pref-device:fold:chat-done:a:plan'] = '0'
+  const tools = () => draw().list.props.ListHeaderComponent
+  const titles = () =>
+    draw()
+      .rows.map((row) => row.title ?? row.chat?.taskId)
+      .filter(Boolean)
+  assert.equal(tools().type, 'ListTools')
+  assert.deepEqual(JSON.parse(JSON.stringify(tools().props.filters.map(({ key }) => key))), ['state'])
+  assert.ok(!titles().includes('gone'))
+  tools().props.onChange('query', 'gone')
+  assert.deepEqual(titles(), ['Done', 'gone'])
+  tools().props.onChange('query', 'nothing like it')
+  assert.equal(draw().list.props.ListEmptyComponent.props.title, 'No threads match these filters')
+  tools().props.onClear()
+  assert.equal(titles().length, 7)
   // A chat with no threads says so in one line.
   store.chats = [plan]
   const empty = draw()
@@ -17967,6 +18147,85 @@ test('the offline line opens to each host, when it was last read and Try again, 
   const floating = open([hosts[3]], {}, { floating: true })
   assert.equal(floating.render(), null)
   floating.hooks.dispose()
+})
+
+test('a swipe to the right is the row’s on a first screen, and goes back from iOS 26 on a screen opened from another', () => {
+  const side = (os, version, key) =>
+    load('runtime/useRightSwipe.ts', os, {
+      'react-native': { Platform: { OS: os, Version: version } },
+      'expo-router': {
+        useRoute: () => ({ key }),
+        useNavigation: () => ({ getState: () => ({ routes: [{ key: 'list' }, { key: 'project' }] }) }),
+      },
+    }).useRightSwipe()
+  assert.equal(side('ios', '26.1', 'list'), 'row')
+  assert.equal(side('ios', '26.1', 'project'), 'back')
+  assert.equal(side('ios', '18.5', 'project'), 'row-past-edge')
+  assert.equal(side('android', 36, 'project'), 'row-past-edge')
+})
+
+test('a row offers its right-swipe action only where that swipe is not Back, and then lets the finger go', () => {
+  const offers = (rightSwipe, props) => {
+    const hooks = hookHarness()
+    const gesture = {}
+    const chain = new Proxy(gesture, { get: (_, name) => (value) => ((gesture[name] = value), chain) })
+    const { SwipeRow } = load('components/SwipeRow.tsx', 'ios', {
+      react: hooks.react,
+      './Motion': { useReducedMotion: () => false },
+      'react-native-reanimated': {
+        default: { View: 'Animated.View' },
+        useSharedValue: (value) => ({ value }),
+        useAnimatedStyle: () => ({}),
+      },
+      '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => rightSwipe },
+      'react-native-gesture-handler': { Gesture: { Pan: () => chain }, GestureDetector: 'GestureDetector' },
+    })
+    const tree = hooks.render(() => SwipeRow({ background: 'window', children: null, ...props }))
+    const labels = nodes(tree)
+      .filter((node) => node.props?.accessibilityRole === 'button')
+      .map((node) => node.props.accessibilityLabel)
+    hooks.dispose()
+    return { labels, set: { ...gesture } }
+  }
+  const action = (label) => ({ icon: 'Icon', label, color: 'primary', onPress() {} })
+  const both = { actions: [action('Archive')], leading: action('Pin') }
+  const first = offers('row', both)
+  assert.deepEqual(first.labels, ['Pin', 'Archive'])
+  assert.deepEqual([...first.set.activeOffsetX], [-10, 10])
+  assert.equal(first.set.hitSlop, 0)
+  // On an opened screen the edge still goes back.
+  assert.equal(offers('row-past-edge', both).set.hitSlop.left, -24)
+  const back = offers('back', both)
+  assert.deepEqual(back.labels, ['Archive'])
+  assert.equal(back.set.activeOffsetX, -10)
+  assert.equal(back.set.failOffsetX, 10)
+  // With nothing to do on either side the row takes no swipe at all.
+  assert.equal(offers('row', {}).set.enabled, false)
+  assert.equal(offers('row', { leading: action('Pin') }).set.enabled, true)
+})
+
+test('an artifact pins with a swipe to the right, and keeps Pin beside Delete where that swipe goes back', () => {
+  for (const [rightSwipe, access, left, right] of [
+    ['row', 'owner', ['Delete artifact…'], 'Pin'],
+    ['back', 'owner', ['Delete artifact…', 'Pin to top'], undefined],
+    ['row', 'viewer', [], undefined],
+  ]) {
+    const pinned = []
+    const { ArtifactRow } = load('components/WorkArtifacts.tsx', 'ios', {
+      '../runtime/store': { useStore: () => ({ computers: [{ id: 'a', access }] }) },
+      '../runtime/useRightSwipe': { useRightSwipe: () => rightSwipe },
+      './artifactCommands': { useArtifactCommands: () => ({ togglePin: async (page) => pinned.push(page.id) }) },
+      './SwipeRow': { SwipeRow: 'SwipeRow' },
+      './ui': { Row: 'Row', T: 'T', tap() {} },
+    })
+    const row = ArtifactRow({ computerId: 'a', page: { id: 'p', title: 'Budget' }, children: null })
+    assert.deepEqual([...row.props.actions.map((action) => action.label)], left)
+    if (rightSwipe === 'row') {
+      assert.equal(row.props.leading?.label, right)
+      row.props.leading?.onPress()
+      assert.equal(pinned.length, right ? 1 : 0)
+    }
+  }
 })
 
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
