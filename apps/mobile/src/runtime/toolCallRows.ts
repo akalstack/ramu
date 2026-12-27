@@ -42,6 +42,9 @@ function itemRole(item: TranscriptItem): TranscriptRowRole {
   }
 }
 
+/** A turn keeps the rows it was drawn as while its own do not change, so a long project is not sorted again on each update. */
+const drawnTurns = new WeakMap<TranscriptItem, { turn: TranscriptItem[]; open: boolean; rows: TranscriptItem[] }>()
+
 type Summary = Extract<TranscriptItem, { kind: 'summary' }>
 
 /** The rows of a turn with each summary opened out, in order. */
@@ -95,6 +98,14 @@ export function conversationRows(
   return turns.flatMap((turn) => {
     const summaries = turn.filter((item): item is Summary => item.kind === 'summary')
     const line = summaries.find((item) => !item.earlier)
+    const open = !!line && line.id === opened
+    const drawn = drawnTurns.get(turn[0]!)
+    if (drawn?.open === open && drawn.turn.length === turn.length && turn.every((row, at) => row === drawn.turn[at]))
+      return drawn.rows
+    const draw = (rows: TranscriptItem[]) => {
+      drawnTurns.set(turn[0]!, { turn, open, rows })
+      return rows
+    }
     const from = summaries.find((item) => item.live)?.live?.from
     const liveAt = from === undefined ? -1 : turn.findIndex((item) => item.id === from)
     const live = liveAt < 0 ? [] : turn.slice(liveAt).flatMap(leaves)
@@ -103,7 +114,7 @@ export function conversationRows(
     const steps = hiddenTurnSteps(
       [...(liveAt < 0 ? turn : turn.slice(0, liveAt)).flatMap(leaves), ...live],
       { ...STEPS, hidden: (item) => !!split(item).gone },
-      { items: live, older: (item) => older.has(item), open: !!line && line.id === opened },
+      { items: live, older: (item) => older.has(item), open },
     )
     const held = line ? [...steps].map((item) => split(item).gone ?? item) : []
     // What the turn's own summary folded is in order already.
@@ -117,15 +128,15 @@ export function conversationRows(
         ...(item === line && !(line.bare && !items.length) ? [{ ...line, items }] : []),
         ...leaves(item).flatMap(beside),
       ])
-    if (liveAt < 0) return rows(turn)
+    if (liveAt < 0) return draw(rows(turn))
     const after = rows(turn.slice(liveAt))
     // The first step may have been a call, which is in the line: the steps now begin with the first one still drawn.
     const begins = { ...(after[0] ? { from: after[0].id } : {}), ...(past[0]?.earlier ?? {}) }
-    return [
+    return draw([
       ...rows(turn.slice(0, liveAt)).map((row) =>
         row.kind === 'summary' && row.live ? { ...row, live: begins } : row,
       ),
       ...after,
-    ]
+    ])
   })
 }

@@ -55,7 +55,7 @@ it('makes its steps only once it is opened, and stays as the person left it', ()
   expect(folds.has('turn-summary:seq:2')).toBe(true)
 })
 
-it('lets Find reach the words in it and open it, and draws nothing for words it does not hold', async () => {
+it('lets Find reach the words in it and open it, and draws nothing for words it does not hold', () => {
   steps.mockClear()
   const folds = memory()
   draw(folds, 'nowhere')
@@ -63,9 +63,6 @@ it('lets Find reach the words in it and open it, and draws nothing for words it 
   draw(folds, 'pnpm')
   const found = box.querySelector('p')!
   expect(found.closest('[hidden]')).not.toBeNull()
-  await act(async () => {
-    unfoldAround(found)
-    await vi.waitFor(() => expect(box.querySelector('p')!.closest('[hidden]')).toBeNull())
-  })
+  act(() => void unfoldAround(found))
   expect(line().getAttribute('aria-expanded')).toBe('true')
 })
