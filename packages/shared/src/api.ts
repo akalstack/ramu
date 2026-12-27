@@ -40,6 +40,7 @@ import type {
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
 import type { VoiceBridge } from './voice/bridge'
+import type { OwnFolder } from './workspace/projectPlace'
 import type {
   McpConnectorConnection,
   McpConnectorGrant,
@@ -1801,6 +1802,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** `detach` names the workspaces, from the review, whose copies the person agreed to remove; branches stay. */
   'repos.remove'(repoId: string, options?: { detach: string[] }): void
   'tasks.bindings'(taskId: string): RepositoryBinding[]
+  /** Where a project's own folder is and whether it is there; absent on an older host. */
+  'tasks.folder'(taskId: string): OwnFolder
   /** The threads a chat started and what is left of their checkouts, for the chat's Explorer. */
   'chats.touched'(chatId: string): TouchedProjects
   'settings.models.get'(): ModelPreferences | null

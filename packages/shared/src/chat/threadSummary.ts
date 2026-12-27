@@ -21,6 +21,8 @@ export const SUMMARY_GROUPS = [
   { name: 'Threads', rows: ['threads', 'origin'] },
   { name: 'Checkpoint', rows: ['checkpoint'] },
   { name: 'Sources', rows: ['sources'] },
+  // A project's own: its folder, the repositories its threads used and its host, which its conversation does not name.
+  { name: 'Project details', rows: ['folder', 'repositories', 'host'] },
 ] as const
 
 export type SummaryRowName = (typeof SUMMARY_GROUPS)[number]['rows'][number]

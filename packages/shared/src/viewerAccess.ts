@@ -76,6 +76,7 @@ const viewerMethods = new Set([
   'tasks.archived',
   'tasks.get',
   'tasks.bindings',
+  'tasks.folder',
   'workspaces.list',
   'ui.get',
   'notices.list',

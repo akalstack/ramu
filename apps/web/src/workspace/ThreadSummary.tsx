@@ -30,6 +30,7 @@ import { openSourceControl, openSources } from './panelOpen'
 import { Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
+import { ProjectFolderRow, ProjectHostRow, ProjectRepositoryRows } from './ProjectPlace'
 import { listCss } from './paneSizes'
 import { closeSummaryPopover, setSummaryPane, useChatCovered, useSummaryCard, useSummaryPopover } from './summaryPane'
 import { useWorkspace } from './workspace'
@@ -154,6 +155,13 @@ function SummaryRows({ taskId }: { taskId: string }) {
     // A chat's threads have their own tab in the panel.
     threads: !task || isConversation(task) ? null : <StartedThreadRows taskId={taskId} />,
     sources: <SourceRows taskId={taskId} />,
+    ...(task && isConversation(task)
+      ? {
+          folder: <ProjectFolderRow task={task} />,
+          repositories: <ProjectRepositoryRows task={task} />,
+          host: <ProjectHostRow />,
+        }
+      : {}),
   }
   return (
     <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">

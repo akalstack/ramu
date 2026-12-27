@@ -28,6 +28,7 @@ import {
   Eye,
   EyeOff,
   FolderGit2,
+  Info,
   GitBranch,
   GitFork,
   GitMerge,
@@ -108,6 +109,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
   branch: GitBranch,
   continue: GitFork,
   host: ArrowUpRight,
+  details: Info,
   instructions: ListChecks,
   context: Layers,
   merge: GitMerge,
@@ -330,6 +332,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
     continue: inThread('continue'),
     'continue-host': inThread('continue-host'),
     'merge-back': inThread('merge-back'),
+    details: inThread('details'),
     find: inThread('find'),
     // The same device choice as Settings › Appearance, for every chat or every thread at once.
     'tool-calls': () =>
