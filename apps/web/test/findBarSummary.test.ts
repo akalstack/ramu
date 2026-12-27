@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { createElement, createRef, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -22,7 +22,7 @@ vi.mock('../src/git/usePullRequestSupport', () => ({ useFailedChecks: () => 0 })
 vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => [] }))
 
 const { ThreadSummary, SummaryPane } = await import('../src/workspace/ThreadSummary')
-const { setChatCovered, setSummaryPane, useSummaryCard } = await import('../src/workspace/summaryPane')
+const { useSummaryActions, useSummaryOpen } = await import('../src/workspace/summaryPane')
 const { FindBar } = await import('../src/chat/FindBar')
 const { findInset } = await import('../src/views/agent/lib/findInset')
 
@@ -66,8 +66,8 @@ beforeEach(() => {
   define('offsetParent', function () {
     return this.parentElement?.closest('.agent-main, .main-chat') ?? null
   })
-  setChatCovered(false)
-  setSummaryPane(false)
+  setSummaryPane = renderHook(() => useSummaryActions('t')).result.current.setOpen
+  act(() => setSummaryPane(false))
 })
 afterEach(() => {
   cleanup()
@@ -75,6 +75,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+let setSummaryPane: (open: boolean) => void
 let find: (chat: 'a' | 'b', open: boolean) => void
 let show: (chat: 'a' | 'b') => void
 
@@ -82,7 +83,7 @@ let show: (chat: 'a' | 'b') => void
 function Chat() {
   const [finding, setFinding] = useState({ a: false, b: false })
   const [shown, setShown] = useState<'a' | 'b'>('a')
-  const card = useSummaryCard()
+  const { card } = useSummaryOpen('t')
   find = (chat, open) => setFinding((all) => ({ ...all, [chat]: open }))
   show = setShown
   return createElement(

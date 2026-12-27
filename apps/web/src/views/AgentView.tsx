@@ -140,7 +140,7 @@ import {
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
 import { useFolderNotice } from '../workspace/ProjectPlace'
-import { setSummaryPane } from '../workspace/summaryPane'
+import { useSummaryActions } from '../workspace/summaryPane'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -426,19 +426,23 @@ export const AgentView = memo(function AgentView({
   // The summary's goal row: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
+  const { setOpen: openSummary } = useSummaryActions(session?.taskId)
   // The goal's row lives in the summary card, so opening the goal opens the card that holds it.
   const toggleGoal = useCallback(
     () =>
       setGoalOpen((current) => {
-        if (!current) setSummaryPane(true)
+        if (!current) openSummary(true)
         return !current
       }),
-    [],
+    [openSummary],
   )
   useEffect(() => {
     if (!visible) return
-    window.addEventListener('ramu:toggle-inspector', toggleGoal)
-    return () => window.removeEventListener('ramu:toggle-inspector', toggleGoal)
+    const onToggle = () => {
+      if (conversationInUse(root.current)) toggleGoal()
+    }
+    window.addEventListener('ramu:toggle-inspector', onToggle)
+    return () => window.removeEventListener('ramu:toggle-inspector', onToggle)
   }, [visible, toggleGoal])
   const reviewChanges = useReviewChanges(view.sessionId, session?.taskId)
   useReviewShortcut(reviewChanges, visible)
@@ -1364,7 +1368,7 @@ export const AgentView = memo(function AgentView({
   )
   const onStopTask = useHandler(runStopTask)
   const onOpenGoal = useHandler(() => {
-    setSummaryPane(true)
+    openSummary(true)
     setGoalOpen(true)
   })
   const onOpenQuestion = useHandler(openQuestion)
