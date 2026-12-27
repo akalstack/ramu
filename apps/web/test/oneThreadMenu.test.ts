@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   calls: [] as unknown[][],
   tasks: [] as unknown[],
 }))
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => null }))
 vi.mock('../src/workspace/computers', () => ({
   useComputers: () => ({
@@ -96,6 +97,7 @@ vi.mock('../src/workspace/threadScreen', () => ({
   useThreadScreen() {},
 }))
 import { TaskRow } from '../src/sidebar/projects/TaskRow'
+import { ipcQueryKeyOn, queryClient } from '../src/dataQueries'
 import { useOpenThreadMenu } from '../src/workspace/threadMenu'
 
 const thread: Task = {
@@ -246,4 +248,19 @@ it('gives every row of a project’s menu something to do, and pauses or resumes
     chosen.onSelect!()
     expect(state.calls).toEqual([[method, 'c1', ...button]])
   }
+})
+
+it('offers a project’s threads and files beside its details, with its context once it was read', () => {
+  const labels = () => words(read(title(chat)))
+  const at = (list: unknown[]) => list.slice(list.indexOf('Project details'), list.indexOf('Project details') + 3)
+  expect(at(labels())).toEqual(['Project details', 'Threads', 'Files'])
+  queryClient.setQueryData(ipcQueryKeyOn('studio', 'chats.context', 'c1'), [
+    { kind: 'repository', id: 'garden', name: 'garden', path: '/code/garden' },
+    { kind: 'folder', path: '/notes/plans', name: 'plans' },
+  ])
+  expect(at(labels())).toEqual(['Project details', 'Threads', ['Files', ['Project folder', 'garden', 'plans']]])
+  state.viewOnly = true
+  expect(at(labels()).slice(0, 2)).toEqual(['Project details', 'Threads'])
+  expect(labels()).not.toContain('Files')
+  queryClient.clear()
 })

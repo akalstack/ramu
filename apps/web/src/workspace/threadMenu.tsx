@@ -27,6 +27,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  FolderClosed,
   FolderGit2,
   Info,
   GitBranch,
@@ -36,6 +37,7 @@ import {
   Link2,
   Layers,
   ListChecks,
+  ListTree,
   MessageCircleDashed,
   MessageSquareShare,
   Pencil,
@@ -49,6 +51,14 @@ import {
   Trash2,
   X,
 } from '@/icons'
+import { contextKey, type ChatContextItem } from '@ramu/shared/chat/chatContext'
+import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
+import { cachedDataOn } from '../dataQueries'
+import { showInExplorer } from '../sidebar/explorer/explorerReveal'
+import { setBesideThread } from './besideThreads'
+import { openFiles } from './panelOpen'
+import { setSavedPanelTarget } from './panelTarget'
+import { projectCtx, workspaceOfTask } from './workspaceModel'
 import { t } from '../i18n'
 import { formatKeys } from '../commands'
 import { copyText } from '../ipc'
@@ -160,6 +170,10 @@ export function useThreadMenu(input: ThreadMenuInput): {
     schedule(): void
     /** The thread's list of pull requests, to open, link or remove one. */
     showPullRequests(): void
+    /** A project's details, its list of threads, and its files: its own folder's, or those of one item of its context. */
+    showDetails(): void
+    showThreads(): void
+    showFiles(item?: ChatContextItem): void
   }
 } {
   const { task, host, store, onScreen, unavailable } = input
@@ -270,6 +284,51 @@ export function useThreadMenu(input: ThreadMenuInput): {
       input.onOpen()
       askThread(task.id, action)
     })
+  const showFiles = (item?: ChatContextItem) => {
+    // Files opens on what was last chosen in it, so the choice is made before the project comes on screen.
+    setSavedPanelTarget(host.id, task.id, item?.kind === 'repository' ? projectCtx(item.id) : null)
+    if (item?.kind === 'folder')
+      showInExplorer(() => {}, {
+        hostId: host.id,
+        workspace: workspaceOfTask(task),
+        repoId: HOST_FILES_REPO,
+        // Read from the disk's root, which the host's own files are named from.
+        path: item.path.replace(/^\/+/, ''),
+      })
+    inThread('files')()
+  }
+  /** What a project's row and title offer beside its details, as its hover card does. */
+  const projectEntries = (): MenuEntry[] => {
+    const context = viewOnly ? [] : (cachedDataOn(host.id, 'chats.context', task.id) ?? [])
+    const named = (Icon: typeof Pin, label: string) => (
+      <>
+        <Icon size={14} className="flex-none" /> <span className="min-w-0 max-w-64 truncate">{label}</span>
+      </>
+    )
+    const own = () => showFiles()
+    const files = { key: 'files', label: named(FolderClosed, t('Files')) }
+    return [
+      { key: 'threads', label: named(ListTree, t('Threads')), onSelect: inThread('threads') },
+      // A viewer is refused the files by the host.
+      ...(viewOnly
+        ? []
+        : context.length
+          ? [
+              {
+                ...files,
+                submenu: [
+                  { key: 'files:own', label: named(FolderClosed, t('Project folder')), onSelect: own },
+                  ...context.map((item) => ({
+                    key: `files:${contextKey(item)}`,
+                    label: named(item.kind === 'folder' ? FolderClosed : FolderGit2, item.name),
+                    onSelect: () => showFiles(item),
+                  })),
+                ],
+              },
+            ]
+          : [{ ...files, onSelect: own }]),
+    ]
+  }
   /** What each action does here; the shared model decides which show, in what groups, with which label and icon. */
   const actions: Record<ThreadMenuAction, () => void> = {
     select: () => input.onSelectRow?.(),
@@ -410,7 +469,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
           return [{ key: item.folder, label: labelled(item), submenu: item.items.map((each) => entry(each)) }]
         // Following lists the chats to report to, and stopping reports, as its own entries.
         if (item.action === 'follow') return follow.entries().filter((each) => !each.separator)
-        return [entry(item)]
+        return item.action === 'details' ? [entry(item), ...projectEntries()] : [entry(item)]
       }),
     ])
   }
@@ -503,6 +562,9 @@ export function useThreadMenu(input: ThreadMenuInput): {
       archive,
       schedule: actions.schedule,
       showPullRequests: () => setManagingPullRequests(true),
+      showDetails: inThread('details'),
+      showThreads: inThread('threads'),
+      showFiles,
     },
   }
 }
@@ -527,7 +589,14 @@ export function useOpenThreadMenu(task: Task) {
       !!task.workspaceId && ws.tasks.some((entry) => entry.id !== task.id && entry.workspaceId === task.workspaceId),
     hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
   })
-  // Its row on another host's list asks for this once the thread is here.
-  useThreadScreen(task.id, { schedule: menu.actions.schedule })
+  // Its row on another host's list asks for these once the thread is here.
+  useThreadScreen(task.id, {
+    schedule: menu.actions.schedule,
+    threads: () => {
+      setBesideThread(host.id, task.id, null)
+      ws.openView(task.id, { kind: 'threads' })
+    },
+    files: () => openFiles(ws, task.id),
+  })
   return menu
 }

@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
+  formatLocale: () => 'en',
   t: (text: string, params: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_, key) => String(params[key] ?? key)),
 }))
@@ -87,6 +88,10 @@ const render = (value = task, offline = false) =>
       offline,
     }),
   )
+const words = (button: React.ComponentProps<'button'>) => plain(renderToStaticMarkup(button.children))
+const pressable = (text: string) => state.buttons.find((button) => words(button).includes(text))!
+/** The card as it is read, without its markup. */
+const plain = (markup: string) => markup.replace(/<[^>]+>/g, '')
 beforeEach(() => {
   state.queries = []
   state.bindings = []
@@ -97,7 +102,7 @@ beforeEach(() => {
 })
 it('opens the exact forwarded request through the displayed host workspace without answering it', () => {
   render()
-  const button = state.buttons.find((button) => String(button.children).includes('Run build'))!
+  const button = pressable('Run build')
   button.onClick!({ stopPropagation() {} } as React.MouseEvent<HTMLButtonElement>)
   expect(state.openTask).toHaveBeenCalledWith('thread')
   expect(state.openView).toHaveBeenCalledWith('thread', {
@@ -149,47 +154,52 @@ it('keeps offline details qualified and cannot fetch another host branch or inve
   expect(legacy).not.toContain('Run build')
   expect(legacy).not.toContain('Approval needed')
 })
-it('lists what the row leaves out as named facts, each label beside its value', () => {
-  const markup = renderToStaticMarkup(
-    createElement(ThreadHoverCard, {
-      task: { ...task, inputSummary: undefined, providers: ['claude-code'] },
-      status: threadStatus(task, false),
-      hostName: 'Studio',
-      sharedWorkspace: false,
-      offline: true,
-    }),
-  )
-  expect(markup).toMatch(
-    /<dt[^>]*title="Host"[^>]*>Host<\/dt><dd[^>]*><span[^>]*title="Studio"[^>]*>Studio<\/span><\/dd>/,
-  )
-  expect(markup).toMatch(
-    /<dt[^>]*>Where<\/dt><dd[^>]*><span[^>]*title="Current checkout · Branch unavailable while offline"/,
-  )
-  expect(markup).not.toMatch(/<dt[^>]*>Branch<\/dt>/)
-  // One agent is what every thread has.
-  expect(markup).not.toMatch(/<dt[^>]*>Agents<\/dt>/)
-})
-
-it('names the project first, with its icon, and leaves the row out for a thread outside any project', () => {
-  const name = 'an-extremely-long-project-name-that-cannot-fit-on-one-line-of-the-card'
-  const card = (project: { projectName?: string; projectIcon?: { id: string; name: string } }) =>
+it('says each fact as an icon and its value, named for those who listen, with no column of labels', () => {
+  const card = (props: Partial<React.ComponentProps<typeof ThreadHoverCard>>) =>
     renderToStaticMarkup(
       createElement(ThreadHoverCard, {
-        task: { ...task, inputSummary: undefined, providers: ['claude-code'] },
-        status: threadStatus(task, false),
-        ...project,
+        task: {
+          ...task,
+          inputSummary: undefined,
+          providers: ['claude-code'],
+          turnStartedAt: Date.now() - 136 * 60_000,
+        },
+        status: threadStatus({ ...task, inputSummary: undefined }, false),
         hostName: 'Studio',
         sharedWorkspace: false,
-        offline: true,
+        offline: false,
+        ...props,
       }),
     )
-  const markup = card({ projectName: name, projectIcon: { id: 'project', name } })
-  expect(markup).toMatch(
-    new RegExp(
-      `<dl[^>]*><dt[^>]*>Repository</dt><dd[^>]*><span[^>]*title="${name}"[^>]*><i[^>]*data-project-icon="project"[^>]*></i><span[^>]*truncate[^>]*>${name}</span></span></dd><dt[^>]*>Host</dt>`,
-    ),
-  )
-  expect(card({})).not.toContain('>Repository</dt>')
+  state.bindings = [{ repoId: 'r1', repoName: 'garden', cwd: '/code/garden', taskBranch: 'main', setupState: 'ready' }]
+  const markup = card({ projectName: 'garden', projectIcon: { id: 'project', name: 'garden' } })
+  expect(markup).not.toMatch(/<d[lt]/)
+  expect(plain(markup)).toContain('Status: Working · 2h 16m')
+  expect(markup).toContain('data-project-icon="project"')
+  expect(markup).toContain('title="garden\nmain\nStudio"')
+  // Nothing here opens anything, so no row has the arrow; one agent is what every thread has.
+  expect(markup).not.toContain('data-opens')
+  expect(plain(markup)).not.toContain('Agents')
+  // A thread outside any project has no such row.
+  expect(plain(card({}))).not.toContain('Repository')
+})
+
+it('has Pin at its title only where the thread can be pinned, and puts the card away for what it opens', () => {
+  const onPin = vi.fn()
+  const onAct = vi.fn()
+  const card = (props: Partial<React.ComponentProps<typeof ThreadHoverCard>>) =>
+    renderToStaticMarkup(
+      createElement(ThreadHoverCard, { task, status: null, sharedWorkspace: false, offline: false, ...props }),
+    )
+  card({ onPin, onAct })
+  const press = (label: string) =>
+    state.buttons.find((button) => button['aria-label'] === label)!.onClick!({
+      stopPropagation() {},
+    } as React.MouseEvent<HTMLButtonElement>)
+  press('Pin thread')
+  expect(onPin).toHaveBeenCalledOnce()
+  expect(onAct).toHaveBeenCalledOnce()
+  expect(card({})).not.toContain('Pin thread')
 })
 
 it('keeps the pull request to one line and bounds worst-case fact values', () => {
@@ -212,41 +222,45 @@ it('keeps the pull request to one line and bounds worst-case fact values', () =>
       setupState: 'ready',
     },
   ]
-  const markup = renderToStaticMarkup(
-    createElement(ThreadHoverCard, {
-      task: {
-        ...task,
-        mode: 'worktree',
-        inputSummary: undefined,
-        providers: ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'],
-        pullRequest: {
-          repoId: 'r1',
-          number: 94,
-          title: prTitle,
-          url: 'https://example.com/pr/94',
-          state: 'open',
-          draft: false,
-          stage: 'review-required',
+  const card = () =>
+    renderToStaticMarkup(
+      createElement(ThreadHoverCard, {
+        projectName: 'organization',
+        task: {
+          ...task,
+          mode: 'worktree',
+          inputSummary: undefined,
+          providers: ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'],
+          pullRequest: {
+            repoId: 'r1',
+            number: 94,
+            title: prTitle,
+            url: 'https://example.com/pr/94',
+            state: 'open',
+            draft: false,
+            stage: 'review-required',
+          },
         },
-      },
-      status: threadStatus(task, false),
-      hostName: 'Ahmads-very-long-mac-mini-m4-hostname-on-tailscale',
-      workspaceName: 'Review #94: feat(retention): user data retention policy',
-      sharedWorkspace: false,
-      offline: false,
-    }),
-  )
+        status: threadStatus(task, false),
+        hostName: 'Ahmads-very-long-mac-mini-m4-hostname-on-tailscale',
+        workspaceName: 'Review #94: feat(retention): user data retention policy',
+        sharedWorkspace: false,
+        offline: false,
+      }),
+    )
+  const markup = card()
   expect(markup).toContain(`title="#94 ${prTitle}\nWaiting on review"`)
-  expect(markup).toContain(`<span class="min-w-0 flex-1 truncate">${prTitle}</span>`)
+  expect(markup).toContain(`<span class="min-w-0 truncate flex-1">${prTitle}</span>`)
   // It waits on someone else, so the mark says it and the words are for those who listen.
-  expect(markup).toContain('<span class="sr-only">Waiting on review</span>')
-  // Long repository label is bounded so the value column keeps its width.
-  expect(markup).toContain(`max-w-[108px] truncate text-muted-foreground" title="${repoA}"`)
+  expect(markup).toContain('<span class="sr-only">Waiting on review: </span>')
   // Several agents are named on one line, whole on hover.
   expect(markup).toContain('Claude, Codex, OpenCode, Grok Build, Antigravity')
-  // Long branch middle-truncates (prefix + 12-char tail) with full title on hover.
-  expect(markup).toContain(`title="${branch}\n`)
-  expect(markup).toContain(`>${branch.slice(-12)}</span>`)
+  // Several repositories are counted, so the card keeps its height; each and its branch are named on hover.
+  expect(plain(markup)).toContain('organization·2 repositories')
+  expect(markup).toContain(`title="organization\n${repoA}: ${branch}\n`)
+  // A long branch is cut in its middle.
+  state.bindings = state.bindings.slice(0, 1)
+  expect(card()).toContain(`>${branch.slice(-12)}</span>`)
 })
 
 it('shows review stages on ThreadHoverCard for review threads instead of Waiting on review', () => {
@@ -318,13 +332,13 @@ it('sums up many pull requests on one line, over the three that matter now', () 
   expect(markup).toContain('title="2 failed · 2 checks running · 3 merged"')
   expect([...markup.matchAll(/>(Change \d)</g)].map((match) => match[1])).toEqual(['Change 5', 'Change 4', 'Change 7'])
   expect(markup).not.toContain('Shown on the row')
-  const more = state.buttons.find((button) => button.children === '1 more open')!
+  const more = pressable('1 more open')
   more.onClick!({ stopPropagation() {} } as React.MouseEvent<HTMLButtonElement>)
   expect(onAll).toHaveBeenCalledOnce()
   // Where the list cannot be opened, the line is only words.
   state.buttons = []
   expect(card()).toContain('1 more open')
-  expect(state.buttons.some((button) => button.children === '1 more open')).toBe(false)
+  expect(state.buttons.some((button) => words(button) === '1 more open')).toBe(false)
 })
 
 it('says who started a thread, except in the list of the project that did', () => {
@@ -342,10 +356,10 @@ it('says who started a thread, except in the list of the project that did', () =
   expect(card(true)).not.toContain('Garden')
 })
 
-it('says where a thread works on one line, with the folder only for a worktree', () => {
+it('shows the folder only for a worktree', () => {
   state.bindings = [{ repoId: 'r1', repoName: 'garden', cwd: '/code/garden', taskBranch: 'main', setupState: 'ready' }]
   const here = render({ ...task, inputSummary: undefined })
-  expect(here).toContain('title="Current checkout · main"')
+  expect(here).not.toContain('Worktree')
   expect(here).not.toContain('/code/garden')
   expect(render({ ...task, inputSummary: undefined, mode: 'worktree' })).toContain('/code/garden')
 })

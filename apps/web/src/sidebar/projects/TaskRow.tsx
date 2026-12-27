@@ -63,11 +63,14 @@ import { AgentStack } from './AgentStack'
 import { ChecksChip, PullRequestIcon } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
 import { useThreadMenu } from '../../workspace/threadMenu'
+import { openChatContext } from '../../chat/openInstructions'
 import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
+import { ProjectHoverCard } from './ProjectHoverCard'
+import { readCardAhead } from './hoverCardData'
 import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
-import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
+import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
 import { ProjectIcon } from '../../components/project-icon'
 import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
@@ -391,10 +394,15 @@ export function TaskRow({
       ]
     : []
   const menuOpens = !unavailable
+  const offlineCard = !onScreen && host.status !== 'connected'
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
   // The preview stays away while the row is being renamed or its menu is open.
-  const hover = useHoverIntent(renaming || !!contextMenu.menu)
+  const hover = useHoverIntent(renaming || !!contextMenu.menu, {
+    onNear: () => {
+      if (!offlineCard) readCardAhead(host.id, task, viewOnly)
+    },
+  })
   // Done says all there is to say of it, as its check mark does.
   const status = done ? null : threadStatus(task, unread, task.goalState)
   const actionButtons = (
@@ -621,7 +629,8 @@ export function TaskRow({
       <HoverCard open={hover.open} onOpenChange={hover.onOpenChange}>
         <HoverCardTrigger
           delay={HOVER_OPEN_DELAY_MS}
-          closeDelay={HOVER_CLOSE_DELAY_MS}
+          // It goes as the pointer leaves; on the way into the card it stays.
+          closeDelay={0}
           {...hover.triggerProps}
           render={<div />}
           data-thread-motion-row=""
@@ -721,19 +730,45 @@ export function TaskRow({
             </>
           )}
         </HoverCardTrigger>
-        <ThreadHoverCard
-          task={task}
-          status={status}
-          projectName={task.projectId === NO_PROJECT ? undefined : projectName}
-          projectIcon={projectIcon}
-          hostName={hostName || undefined}
-          workspaceName={workspaceName}
-          sharedWorkspace={sharedWorktree}
-          offline={!onScreen && host.status !== 'connected'}
-          instant={hover.instant}
-          listedUnderOrigin={() => !!ofChat && startedByProject(task, store())}
-          {...(viewOnly || unavailable ? {} : { onPullRequests: menu.actions.showPullRequests })}
-        />
+        {isConversation(task) ? (
+          <ProjectHoverCard
+            task={task}
+            offline={offlineCard}
+            viewOnly={viewOnly}
+            instant={hover.instant}
+            onAct={hover.put}
+            {...(viewOnly || unavailable || archived ? {} : { onPin: () => void togglePin() })}
+            {...(unavailable
+              ? {}
+              : {
+                  onThreads: menu.actions.showThreads,
+                  onDetails: menu.actions.showDetails,
+                  ...(viewOnly
+                    ? {}
+                    : {
+                        onFiles: menu.actions.showFiles,
+                        onContext: () => openChatContext({ hostId: host.id, taskId: task.id }),
+                      }),
+                })}
+          />
+        ) : (
+          <ThreadHoverCard
+            task={task}
+            status={status}
+            done={done}
+            projectName={task.projectId === NO_PROJECT ? undefined : projectName}
+            projectIcon={projectIcon}
+            hostName={hostName || undefined}
+            workspaceName={workspaceName}
+            sharedWorkspace={sharedWorktree}
+            offline={offlineCard}
+            instant={hover.instant}
+            onAct={hover.put}
+            listedUnderOrigin={() => !!ofChat && startedByProject(task, store())}
+            {...(viewOnly || unavailable || archived ? {} : { onPin: () => void togglePin() })}
+            {...(viewOnly || unavailable ? {} : { onPullRequests: menu.actions.showPullRequests })}
+          />
+        )}
       </HoverCard>
       {contextMenu.menu}
       {menu.dialogs}

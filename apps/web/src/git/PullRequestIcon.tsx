@@ -190,10 +190,13 @@ export function StateWord({
   state,
   title,
   className,
+  mark = true,
 }: {
   state: PullRequestBadge
   title?: string
   className?: string
+  /** False beside a mark of its own, such as a row's icon. */
+  mark?: boolean
 }) {
   const Icon = STATE_ICON[state.icon]
   return (
@@ -202,12 +205,14 @@ export function StateWord({
       title={title}
       data-pr-state={state.key}
     >
-      <Icon
-        size={12}
-        strokeWidth={2.2}
-        aria-hidden="true"
-        className={cn(state.running && 'animate-pulse motion-reduce:animate-none')}
-      />
+      {mark && (
+        <Icon
+          size={12}
+          strokeWidth={2.2}
+          aria-hidden="true"
+          className={cn(state.running && 'animate-pulse motion-reduce:animate-none')}
+        />
+      )}
       {label(state)}
     </span>
   )
