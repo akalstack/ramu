@@ -5,7 +5,7 @@ import type { TranslationValues } from '../i18n'
 import type { AgentEvent, AgentProvider, AgentSettings } from '../types'
 import { folderName } from '@ramu/shared/workspace/hostFolders'
 import { compactionSizes } from '@ramu/shared/chat/compaction'
-import { chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { CHOICE_REASONS, WAIT_ON_CHOICE, chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
 
 type Say = (text: string, values?: TranslationValues) => string
 type Of<K extends AgentEvent['kind']> = Extract<AgentEvent, { kind: K }>
@@ -130,6 +130,7 @@ function hostStep(event: Of<'settings'>, say: Say): { place: boolean; words: Div
   if (repository) return { place: true, words: phrase('Moved to {0}', { text: repository, cut: 'last' }, say) }
   const folder = FOLDER_REASONS[event.reason]
   if (folder) return { place: true, words: [{ text: say(folder) }] }
+  if (CHOICE_REASONS.includes(event.reason)) return { place: false, words: [{ text: say(event.reason) }] }
   const cause = event.handoffInfo?.cause
   const text =
     cause === 'rewind'
@@ -256,6 +257,7 @@ export function threadDivider(events: readonly DividerEvent[], names: DividerNam
     const name = moved.at(-1)
     const own = name && ownMove(net.last, name.cut ? name : { text: say('another login') }, say)
     if (own) moved.splice(0, moved.length, ...own)
+    else if (moved.length && net.last.reason === WAIT_ON_CHOICE) moved.push(DOT, { text: say('waits for its limit') })
     else if (!chosenByPerson(net.last.reason)) tell(net.last.reason)
     if (earlier.length) back = { settings: net.previous, label: earlier.join(' · ') }
     settings = [parts.model, parts.login]

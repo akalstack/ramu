@@ -3142,6 +3142,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'another login': 'login lain',
   'Saved session lost · started a fresh one': 'Sesi tersimpan hilang · mulai sesi baru',
   'Access: {0}': 'Akses: {0}',
+  'waits for its limit': 'menunggu batasnya',
   'Login changed': 'Login diganti',
   'Change back to {0}': 'Kembali ke {0}',
   'Compacted automatically': 'Diringkas otomatis',

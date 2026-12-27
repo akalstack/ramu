@@ -9,6 +9,7 @@ import {
   type DividerEvent,
   type DividerNames,
 } from '../src/chat/threadDivider'
+import { RESUME_ON_CHOICE, WAIT_ON_CHOICE } from '../src/chat/settingsChanges'
 import { translate } from '../src/i18n'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentSettings } from '../src/types'
 
@@ -256,6 +257,11 @@ it('says which limit it was, also for one model, and leaves emails out', () => {
   const login = host('Claude usage limit reached on this Claude login — continuing on another Claude login', opus, work)
   expect(line(login)!.text).toBe('Switched to Work · limit reached')
   expect(line(change(opus, { ...opus, accountId: 'me@example.com' }))!.text).toBe('Login changed')
+})
+
+it('says when the choice made at a limit waits for its own, and nothing more when work goes on', () => {
+  expect(line(change(high, gpt, { reason: WAIT_ON_CHOICE }))!.text).toBe('Opus 5.6 → GPT-5.5 · waits for its limit')
+  expect(line(change(high, gpt, { reason: RESUME_ON_CHOICE }))!.text).toBe('Opus 5.6 → GPT-5.5')
 })
 
 it("keeps an error's own text and a compaction's summary to read", () => {
