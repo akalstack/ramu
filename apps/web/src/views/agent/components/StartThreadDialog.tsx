@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { repositoryGroups, repositorySections } from '@ramu/shared/workspace/repositoryGroups'
 import { Button } from '@/components/desktop-button'
+import { ProjectIcon } from '@/components/project-icon'
 import { RowButton } from '@/components/row-button'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Dialog } from '../../../Menu'
@@ -11,12 +13,14 @@ import { useWorkspace } from '../../../workspace/workspace'
  * the conversation itself in a new chat.
  */
 export function StartThreadDialog({
+  chatId,
   busy,
   error,
   onCancel,
   onStart,
   onFork,
 }: {
+  chatId: string
   busy: boolean
   error: string | null
   onCancel: () => void
@@ -25,7 +29,8 @@ export function StartThreadDialog({
 }) {
   useLanguage()
   // Read here, not in the thread view: the list is only needed while the dialog is open.
-  const { projects } = useWorkspace()
+  const { projects, tasks, task } = useWorkspace()
+  const sections = repositorySections(repositoryGroups(chatId, tasks, projects, task(chatId)?.context))
   const [chosen, setChosen] = useState<string | null>(projects.length === 1 ? projects[0]!.id : null)
   return (
     <Dialog
@@ -52,21 +57,35 @@ export function StartThreadDialog({
         {translate('The thread works on this reply in the repository you pick, and reports back to this project.')}
       </p>
       {projects.length ? (
-        <ul className="m-0 mt-2 flex max-h-64 list-none flex-col gap-0.5 overflow-y-auto p-0" role="listbox">
-          {projects.map((project) => (
-            <li key={project.id}>
-              <RowButton
-                size="sm"
-                role="option"
-                aria-selected={chosen === project.id}
-                disabled={busy}
-                onClick={() => setChosen(project.id)}
-              >
-                <span className="min-w-0 truncate text-foreground">{project.name}</span>
-              </RowButton>
-            </li>
+        <div className="mt-2 flex max-h-64 flex-col gap-0.5 overflow-y-auto" role="listbox">
+          {sections.map(({ title, repositories }) => (
+            <div
+              key={title ?? ''}
+              role="group"
+              aria-label={title ? translate(title) : undefined}
+              className="flex flex-col gap-0.5"
+            >
+              {title && (
+                <div aria-hidden className="px-2 pt-1.5 text-caption text-muted-foreground">
+                  {translate(title)}
+                </div>
+              )}
+              {repositories.map((project) => (
+                <RowButton
+                  key={project.id}
+                  size="sm"
+                  role="option"
+                  aria-selected={chosen === project.id}
+                  disabled={busy}
+                  onClick={() => setChosen(project.id)}
+                >
+                  <ProjectIcon project={project} size={14} className="flex-none" />
+                  <span className="min-w-0 truncate text-foreground">{project.name}</span>
+                </RowButton>
+              ))}
+            </div>
           ))}
-        </ul>
+        </div>
       ) : (
         <p className="mt-2">{translate('Add a repository first: a thread works in one.')}</p>
       )}

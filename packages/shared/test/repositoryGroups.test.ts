@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { folderCtx, folderCtxChat, isFolderCtx } from '../src/workspace/folderContext'
-import { repositoryGroups, repositoryHeadings } from '../src/workspace/repositoryGroups'
+import { repositoryGroups, repositorySections } from '../src/workspace/repositoryGroups'
 
 const repositories = ['web', 'api', 'Docs', 'tools', 'app'].map((name) => ({ id: name.toLowerCase(), name }))
 const started = (projectId: string, lastActiveAt: number) => ({
@@ -24,15 +24,18 @@ it('puts Context first, the repository used last at its top, then the rest by na
   })
   // `tools` was only worked in, never added.
   expect(names(groups)).toEqual({ context: ['tools', 'api', 'web', '/notes'], others: ['app', 'Docs'] })
-  expect(repositoryHeadings(groups).get('tools')).toBe('Context')
-  expect(repositoryHeadings(groups).get('docs')).toBe('Other repositories')
+  expect(groups.latest).toBe('tools')
+  expect(repositorySections(groups).map(({ title, repositories }) => [title, repositories.length])).toEqual([
+    ['Context', 3],
+    ['Other repositories', 2],
+  ])
 })
 
 it('leaves out of Context what the person took out, though threads still work there', () => {
   const groups = repositoryGroups('chat', [started('api', 5)], repositories, { items: [], removed: ['api'] })
   expect(names(groups)).toEqual({ context: [], others: ['api', 'app', 'Docs', 'tools', 'web'] })
   // Nothing to tell apart, so no headings.
-  expect(repositoryHeadings(groups).size).toBe(0)
+  expect(repositorySections(groups).map(({ title }) => title)).toEqual([null])
 })
 
 it('goes by the threads alone on a host that sends no Context, and skips a repository taken out of Ramu', () => {

@@ -1,7 +1,6 @@
-import type { TaskContext } from '../types/workspace'
-import { NO_PROJECT } from '../types/workspace'
+import { threadsOf } from '../chat/threadSummary'
+import { AUTO_PROJECT, NO_PROJECT, type Task, type TaskContext } from '../types/workspace'
 import { folderName } from './hostFolders'
-import { repositoriesOfThreads } from './terminalPlaces'
 
 /** The headings of a repository list inside a project, to be translated. */
 export const CONTEXT_GROUP = 'Context'
@@ -16,9 +15,17 @@ export interface RepositoryGroups<P> {
   context: ContextPlace<P>[]
   /** Every other repository of the host, by name. */
   others: P[]
+  /** The repository of the Context its threads worked in last; null while none did. */
+  latest: string | null
 }
 
-type Tasks = Parameters<typeof repositoriesOfThreads>[1]
+export type PlaceTask = Pick<Task, 'id' | 'status' | 'startedFrom' | 'reportsTo' | 'projectId' | 'lastActiveAt'>
+
+/** The repositories a project's threads work in, the one worked in last first. */
+export function repositoriesOfThreads(chatId: string, tasks: readonly PlaceTask[]): string[] {
+  const threads = threadsOf(chatId, tasks).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  return [...new Set(threads.map((task) => task.projectId))].filter((id) => id !== NO_PROJECT && id !== AUTO_PROJECT)
+}
 
 /**
  * The repositories of a project's host, those of its Context apart, for every list inside a project. A repository one
@@ -27,7 +34,7 @@ type Tasks = Parameters<typeof repositoriesOfThreads>[1]
  */
 export function repositoryGroups<P extends { id: string; name: string }>(
   chatId: string,
-  tasks: Tasks,
+  tasks: readonly PlaceTask[],
   repositories: readonly P[],
   context: TaskContext | undefined,
 ): RepositoryGroups<P> {
@@ -49,16 +56,16 @@ export function repositoryGroups<P extends { id: string; name: string }>(
     others: [...known.values()]
       .filter(({ id }) => !inContext.includes(id))
       .sort((a, b) => a.name.localeCompare(b.name)),
+    latest: used[0] ?? null,
   }
 }
 
-/** The heading of each repository in a list, by its id; none without a Context, when a heading would tell nothing. */
-export function repositoryHeadings<P extends { id: string }>(groups: RepositoryGroups<P>): Map<string, string> {
-  if (!groups.context.length) return new Map()
-  return new Map([
-    ...groups.context.flatMap((place): [string, string][] =>
-      place.kind === 'repository' ? [[place.repository.id, CONTEXT_GROUP]] : [],
-    ),
-    ...groups.others.map(({ id }): [string, string] => [id, OTHER_REPOSITORIES_GROUP]),
-  ])
+/** The repositories alone, under their headings, for a list that picks one; no heading when there is nothing to tell apart. */
+export function repositorySections<P>(groups: RepositoryGroups<P>): { title: string | null; repositories: P[] }[] {
+  const context = groups.context.flatMap((place) => (place.kind === 'repository' ? [place.repository] : []))
+  if (!context.length) return groups.others.length ? [{ title: null, repositories: groups.others }] : []
+  return [
+    { title: CONTEXT_GROUP, repositories: context },
+    ...(groups.others.length ? [{ title: OTHER_REPOSITORIES_GROUP, repositories: groups.others }] : []),
+  ]
 }

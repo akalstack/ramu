@@ -1,5 +1,6 @@
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
+import { isWorkspaceContext } from '@ramu/shared/resources'
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
 import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
 import { fuzzy } from '@ramu/shared/fuzzy'
@@ -215,7 +216,7 @@ export const projectCtx = (projectId: string) => `project:${projectId}`
 export const worktreeCtx = (id: string) => `worktree:${id}`
 export const isWorktreeCtx = (ctx: string) => ctx.startsWith('worktree:')
 export const isProjectCtx = (ctx: string) => ctx.startsWith('project:')
-export const isWorkspaceCtx = (ctx: string) => isProjectCtx(ctx) || isWorktreeCtx(ctx)
+export const isWorkspaceCtx = isWorkspaceContext
 
 /**
  * Selecting workspace content moves to the Threads section while preserving workspace tools and open tabs, wherever it
