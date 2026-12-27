@@ -37,11 +37,8 @@ export function startPinDrag(event: DragEvent, view: ViewInput) {
 }
 export const endPinDrag = () => void (dragged = null)
 export const isPinDrag = (event: DragEvent) => event.dataTransfer.types.includes(PIN_DRAG_TYPE) && !!dragged
-export function droppedPin(): ViewInput | null {
-  const view = dragged
-  dragged = null
-  return view
-}
+/** What was dropped, until `endPinDrag`. */
+export const droppedPin = (): ViewInput | null => dragged
 
 /** A row of the panel's lists that can become a pinned tab: from its \u22ef, a right-click, or dragged onto the strip. */
 export function Pinnable({

@@ -99,7 +99,7 @@ import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { outsideRepository } from '@ramu/shared/pullRequests'
 import { RoutineBeside } from '../routines/RoutineBeside'
-import { droppedPin, isPinDrag, PinLabel, PinnedTab, UnpinGone } from './pinned'
+import { droppedPin, endPinDrag, isPinDrag, PinLabel, PinnedTab, UnpinGone } from './pinned'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useListPlace } from '../lib/listDetail'
@@ -812,6 +812,7 @@ export const TaskPane = memo(function TaskPane({
                   onDrop={(event) => {
                     setPinOver(false)
                     const view = isPinDrag(event) && droppedPin()
+                    endPinDrag()
                     if (!view) return
                     event.preventDefault()
                     ws.pinView(taskId, view)

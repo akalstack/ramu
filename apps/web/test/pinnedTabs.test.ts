@@ -104,6 +104,8 @@ it('hands a dragged row to the strip once', () => {
   fireEvent(button, event)
   expect(isPinDrag(event as never)).toBe(true)
   expect(droppedPin()).toEqual(view)
+  fireEvent.dragEnd(button)
+  expect(isPinDrag(event as never)).toBe(false)
   expect(droppedPin()).toBeNull()
 })
 
