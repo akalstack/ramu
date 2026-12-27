@@ -1,5 +1,6 @@
 import { INTERACTIVE_DEFAULT_THEME_CSS } from './interactiveTheme'
 import { REFRESH_MIN_MS, type ArtifactKind } from './artifacts'
+import { ARTIFACT_PICKER } from './artifactPicker'
 /** Versioned, host/thread scoped references. Renderers retrieve document bytes separately. */
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 export interface InteractiveReference {
@@ -208,23 +209,23 @@ export function interactiveStyles(theme?: Record<string, string>): string {
 /**
  * Page capabilities inside the frame. Every call is a message to the viewer, which checks the page's grants with the
  * host; the frame never holds a key, a token or a path to Ramu's API. Steps (what the person clicked or changed) are
- * kept so an error report can say what led to it. Pick mode lets the person point at an element for Edit.
+ * kept so an error report can say what led to it. Choosing an element for Edit is the picker's (`artifactPicker.ts`).
  * `services.query` stays for pages written when plugins had data sources: the call fails with the host's own message
  * instead of the page's code breaking on a missing object.
  */
-const PAGE_COMMON = `let seq=0,steps=[],picking=false,refreshing=false,every=0,reader=null,last=0,ticker;const calls=new Map(),tools=new Map(),runs=new Map();
+const PAGE_COMMON = `let seq=0,steps=[],refreshing=false,every=0,reader=null,last=0,ticker;const calls=new Map(),tools=new Map(),runs=new Map();
 const call=(method,...args)=>refreshing&&method.startsWith('ai.')?Promise.reject(new Error('A refresh only reads data: a model call never runs on a timer.')):new Promise((resolve,reject)=>{const id='c'+(++seq);calls.set(id,{resolve,reject});answer(id,method,args)});
 const refreshNow=async()=>{if(!reader||refreshing)return;refreshing=true;send('refresh',{running:true,at:last,every});try{await reader()}catch(e){send('error',{message:String(e?.message??e).slice(0,1000),steps:steps.slice()})}finally{refreshing=false;last=Date.now();send('refresh',{running:false,at:last,every})}};
 const due=()=>{if(reader&&active&&!document.hidden&&Date.now()-last>=every)refreshNow()};
 document.addEventListener('visibilitychange',due);
 const label=e=>(e.getAttribute?.('aria-label')||e.labels?.[0]?.textContent||e.textContent||e.id||e.name||e.tagName||'').trim().replace(/\\s+/g,' ').slice(0,60);
 const step=t=>{steps.push(t);if(steps.length>20)steps.shift()};
-document.addEventListener('click',e=>{if(picking){e.preventDefault();e.stopPropagation();picking=false;document.documentElement.removeAttribute('data-ramu-picking');const t=e.target,r=t.getBoundingClientRect(),path=[];for(let n=t;n&&n!==document.body&&path.length<6;n=n.parentElement)path.unshift(n.tagName.toLowerCase()+(n.id?'#'+n.id:'')+(n.classList.length?'.'+[...n.classList].slice(0,2).join('.'):''));send('picked',{selector:path.join(' > '),text:(t.innerText||t.textContent||'').slice(0,300),html:t.outerHTML.slice(0,600),rect:{x:r.x,y:r.y,width:r.width,height:r.height}});return}const t=e.target.closest?.('button,a,[role=button],[role=tab],summary,label');if(t)step('click '+label(t))},true);
+document.addEventListener('click',e=>{const t=e.target.closest?.('button,a,[role=button],[role=tab],summary,label');if(t)step('click '+label(t))},true);
 document.addEventListener('change',e=>{if(e.target?.tagName)step('set '+label(e.target))},true);
 const received=m=>{if(m.type==='reply'){const c=calls.get(m.requestId);if(!c)return;calls.delete(m.requestId);m.error?c.reject(new Error(m.error)):c.resolve(m.value)}
 if(m.type==='run-step'){runs.get(m.requestId)?.(m.value)}
 if(m.type==='tool-call'){const f=tools.get(m.value?.name)?.handler;Promise.resolve().then(()=>{if(!f)throw new Error('No artifact function '+m.value?.name);return f(m.value.input)}).then(v=>send('tool-result',{id:m.value.id,value:v===undefined?null:v}),e=>send('tool-result',{id:m.value.id,error:String(e?.message??e)}))}
-if(m.type==='pick'){picking=!!m.value;picking?document.documentElement.setAttribute('data-ramu-picking',''):document.documentElement.removeAttribute('data-ramu-picking')}};
+if(m.type==='pick')pickCommand(m.value)};
 const shrink=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=()=>reject(new Error('Could not read that photo.'));r.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error('That file is not a photo.'));img.onload=()=>{const k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',0.8))};img.src=r.result};r.readAsDataURL(file)});
 const choose=()=>new Promise((resolve,reject)=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.setAttribute('capture','environment');i.hidden=true;i.onchange=()=>{const f=i.files?.[0];i.remove();f?shrink(f).then(resolve,reject):resolve(null)};document.body.appendChild(i);i.click()});
 const page={records:Object.freeze({list:(c,q)=>call('records.list',c,q??{}),get:(c,id)=>call('records.get',c,id),add:(c,d)=>call('records.add',c,d),update:(c,id,p)=>call('records.update',c,id,p),delete:(c,id)=>call('records.delete',c,id),sum:(c,f,by,q)=>call('records.sum',c,f,by??null,q??{})}),
@@ -280,6 +281,7 @@ const key=(e,i)=>String(i)+":"+(e.id||e.name||"").slice(0,180);
 const snapshot=()=>({controls:controls().map((e,i)=>({key:key(e,i),value:e.value,checked:!!e.checked,label:(e.getAttribute('aria-label')||e.labels?.[0]?.textContent||e.id||e.name||'Control '+(i+1)).trim().slice(0,160)})),custom,storage:mirror()});
 let local=null;try{local=typeof Storage==='function'?window.localStorage:null}catch(e){}const own=local&&{set:Storage.prototype.setItem,clear:Storage.prototype.clear};const fill=s=>{if(!local||!s||typeof s!=='object')return;try{own.clear.call(local);for(const [k,v] of Object.entries(s))own.set.call(local,k,String(v))}catch(e){}};const mirror=()=>{if(!local)return undefined;try{if(local.length>256)return undefined;const o={};for(let i=0;i<local.length;i++){const k=local.key(i);if(k===null||k.length>512)return undefined;o[k]=local.getItem(k)}return new TextEncoder().encode(JSON.stringify(o)).length>16384?undefined:o}catch(e){return undefined}};fill(initial?.storage);if(local)for(const m of ['setItem','removeItem','clear']){const f=Storage.prototype[m];Storage.prototype[m]=function(...a){const r=f.apply(this,a);if(this===local)save();return r}}
 const save=()=>{clearTimeout(timer);timer=setTimeout(()=>send('state',snapshot()),40)};
+${instance === 'export' ? 'const pickCommand=()=>{};' : ARTIFACT_PICKER}
 ${bridgeCode}
 Object.defineProperty(window,'ramuContent',{value:Object.freeze({getState:()=>custom,setState:s=>{custom=s;save()},onRestore:f=>{restore.push(f);f(custom)},onActive:f=>{activity.push(f);f(active)},...page})});
 const theme=t=>{if(!t||typeof t!=='object')return;for(const [k,v] of Object.entries(t))if(/^--[a-z0-9-]+$/.test(k)&&typeof v==='string'&&!/[;{}<>]/.test(v))document.documentElement.style.setProperty(k,v)};

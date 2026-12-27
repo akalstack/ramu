@@ -10,6 +10,13 @@ import {
   type InteractiveDocument,
   type InteractiveState,
 } from '@ramu/shared/interactive'
+import {
+  pickRequest,
+  pickWords,
+  readPickReport,
+  type ArtifactPick,
+  type PickCommand,
+} from '@ramu/shared/artifactPicker'
 import { interactiveThemeVariables } from '@ramu/shared/interactiveTheme'
 import {
   editableSource,
@@ -29,6 +36,7 @@ import { Header, HeaderButton, Screen } from '../../../components/Screen'
 import { Button, Card, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
 import { SheetSlot } from '../../../components/SheetSlot'
 import { grantText } from '../../../components/artifactGrantText'
+import { ArtifactPickPanel } from '../../../components/ArtifactPickPanel'
 import InteractiveFrame from '../../../components/InteractiveFrame'
 import { ArtifactMenu, useLinkedComputer } from '../../../components/ArtifactActions'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
@@ -94,8 +102,13 @@ export default function PageScreen() {
   const [versions, setVersions] = useState<ArtifactVersion[] | null>(null)
   const [running, setRunning] = useState<ArtifactRun | null>(null)
   const [confirm, setConfirm] = useState<{ id: string; text: string } | null>(null)
-  const [picked, setPicked] = useState<{ selector: string; text: string; html: string } | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<ArtifactPick | null>(null)
+  // Kept while another element is chosen, and when the request could not be sent.
   const [change, setChange] = useState('')
+  const [sendingChange, setSendingChange] = useState(false)
+  // The room for the frame while choosing: less with the keyboard up, so the frame can keep the element in view.
+  const [room, setRoom] = useState(0)
   const [about, setAbout] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState<ArtifactRun | null>(null)
@@ -278,6 +291,17 @@ export default function PageScreen() {
   const visible = focused && foreground
   useEffect(() => post({ type: 'active', value: visible }), [visible, instance, post])
   useEffect(() => setRefresh(null), [instance])
+  // A new version or a reload is a new frame, where nothing is being chosen.
+  useEffect(() => {
+    setPicking(false)
+    setPicked(null)
+  }, [instance])
+  const pick = (command: PickCommand) => post({ type: 'pick', value: command })
+  const stopPicking = () => {
+    setPicking(false)
+    setPicked(null)
+    pick({ action: 'off' })
+  }
   // "Updated 2m ago" keeps telling the truth while the page stays open.
   useEffect(() => {
     if (!refresh || !visible) return
@@ -300,8 +324,10 @@ export default function PageScreen() {
       afterDismissals(() =>
         router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, started.taskId) } }),
       )
+      return true
     } catch (failure) {
       Alert.alert(say('That didn’t work'), reason(failure))
+      return false
     }
   }
   const call = (requestId: string, method: string, args: unknown[]) => {
@@ -335,7 +361,12 @@ export default function PageScreen() {
       const result = m.value as { id: string; value?: unknown; error?: string }
       void invoke(computerId, 'artifacts.runReply', result.id, result.value ?? null, result.error).catch(() => {})
     }
-    if (m.type === 'picked' && m.value && typeof m.value === 'object') setPicked(m.value as never)
+    const report = m.type === 'picked' ? readPickReport(m.value) : null
+    if (report) {
+      if ('picked' in report) setPicked(report.picked)
+      else if (!('box' in report)) setPicked(null)
+      if ('off' in report) setPicking(false)
+    }
     if (m.type === 'refresh' && m.value && typeof m.value === 'object') {
       const value = m.value as { at?: unknown; every?: unknown; running?: unknown }
       if (typeof value.at === 'number' && typeof value.every === 'number')
@@ -538,35 +569,6 @@ export default function PageScreen() {
             </View>
           </View>
         ) : null}
-        {picked ? (
-          <View style={{ gap: space.s, paddingHorizontal: space.l, paddingVertical: space.s }}>
-            <T size={font.caption} tone="text2" numberOfLines={1}>
-              {picked.text || picked.selector}
-            </T>
-            <TextField
-              autoFocus
-              accessibilityLabel={say('What should change here?')}
-              placeholder={say('What should change here?')}
-              value={change}
-              onChangeText={setChange}
-            />
-            <View style={{ flexDirection: 'row', gap: space.s }}>
-              <Button kind="ghost" title={say('Cancel')} onPress={() => setPicked(null)} />
-              <Button
-                title={say('Ask')}
-                disabled={!change.trim()}
-                onPress={() => {
-                  void startThread(
-                    `${change.trim()}\nChange only this element of the artifact (the person pointed at it): ${picked.selector}\nIts text: ${JSON.stringify(picked.text)}\nIts HTML: ${picked.html}`,
-                    picked.selector,
-                  )
-                  setPicked(null)
-                  setChange('')
-                }}
-              />
-            </View>
-          </View>
-        ) : null}
         {about !== null ? (
           <View style={{ gap: space.s, paddingHorizontal: space.l, paddingVertical: space.s }}>
             <TextField
@@ -649,17 +651,47 @@ export default function PageScreen() {
           </View>
         ) : null}
         {document ? (
-          <InteractiveFrame
-            html={html}
-            title={page?.title ?? document.reference.title}
-            origin={document.reference.id}
-            instance={instance}
-            height={Math.max(320, screenHeight - 140)}
-            theme={theme}
-            messages={messages}
-            maxMessage={3_500_000}
-            onMessage={receive}
-            onStop={() => setFrameError(say('Content stopped. Reload to try again.'))}
+          <View
+            style={{ flex: 1, overflow: 'hidden' }}
+            onLayout={(event) => setRoom(Math.round(event.nativeEvent.layout.height))}
+          >
+            <InteractiveFrame
+              html={html}
+              title={page?.title ?? document.reference.title}
+              origin={document.reference.id}
+              instance={instance}
+              height={picking && room ? room : Math.max(320, screenHeight - 140)}
+              theme={theme}
+              messages={messages}
+              maxMessage={3_500_000}
+              onMessage={receive}
+              onStop={() => setFrameError(say('Content stopped. Reload to try again.'))}
+            />
+          </View>
+        ) : null}
+        {picking ? (
+          <ArtifactPickPanel
+            picked={picked}
+            change={change}
+            sending={sendingChange}
+            onChange={setChange}
+            onStep={(action) => pick({ action })}
+            onClear={() => {
+              setPicked(null)
+              pick({ action: 'clear' })
+            }}
+            onStop={stopPicking}
+            onSend={() => {
+              if (!picked) return
+              const request = pickRequest(change, picked)
+              setSendingChange(true)
+              void startThread(request.prompt, request.selector).then((sent) => {
+                setSendingChange(false)
+                if (!sent) return
+                setChange('')
+                stopPicking()
+              })
+            }}
           />
         ) : null}
       </View>
@@ -688,7 +720,11 @@ export default function PageScreen() {
           })),
         ]}
         on={{
-          edit: () => post({ type: 'pick', value: true }),
+          edit: () => {
+            setAbout(null)
+            setPicking(true)
+            pick({ action: 'on', words: pickWords(say), accent: c.accent })
+          },
           ask: () => setAbout(''),
           'edit-text': () => {
             const text = document ? editableSource(document) : null
