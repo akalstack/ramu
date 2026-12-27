@@ -21,6 +21,7 @@ import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
 import { useKeptState } from '../../lib/folds'
 import { useExplorerReveal } from './explorerReveal'
+import { GrowingRows } from '@/components/growing-rows'
 
 const absolute = (path: string) => `/${path}`
 const ignore = () => {}
@@ -188,6 +189,9 @@ export function HostFolderTree({
     },
   }
 
+  const needed = [picked, filePath].filter((path): path is string => !!path)
+  const needsRow = (entry: DirEntry) =>
+    needed.some((path) => path === entry.path || (entry.kind === 'dir' && path.startsWith(`${entry.path}/`)))
   const render = (dir: string, depth: number) => {
     const listing = children[dir]
     if (listing === undefined) return <TreeLoading depth={depth} />
@@ -199,32 +203,36 @@ export function HostFolderTree({
       )
     return (
       <>
-        {listing.entries.map((entry) => {
-          const isFile = entry.kind !== 'dir'
-          return (
-            <div key={entry.path}>
-              <TreeRow
-                entry={entry}
-                depth={depth}
-                repoId={HOST_FILES_REPO}
-                isOpen={open.has(entry.path)}
-                isSelected={isFile && entry.path === filePath}
-                isPicked={entry.path === picked}
-                isDropTarget={false}
-                rowRef={isFile && entry.path === filePath ? selectedRow : entry.path === picked ? pickedRow : undefined}
-                handlers={handlers}
-              />
-              {entry.kind === 'dir' && open.has(entry.path) && (
-                <div
-                  className={TREE_CHILDREN_CLASS}
-                  style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
-                >
-                  {render(entry.path, depth + 1)}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        <GrowingRows items={listing.entries} itemKey={(entry) => entry.path} reach={needsRow}>
+          {(entry) => {
+            const isFile = entry.kind !== 'dir'
+            return (
+              <div>
+                <TreeRow
+                  entry={entry}
+                  depth={depth}
+                  repoId={HOST_FILES_REPO}
+                  isOpen={open.has(entry.path)}
+                  isSelected={isFile && entry.path === filePath}
+                  isPicked={entry.path === picked}
+                  isDropTarget={false}
+                  rowRef={
+                    isFile && entry.path === filePath ? selectedRow : entry.path === picked ? pickedRow : undefined
+                  }
+                  handlers={handlers}
+                />
+                {entry.kind === 'dir' && open.has(entry.path) && (
+                  <div
+                    className={TREE_CHILDREN_CLASS}
+                    style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
+                  >
+                    {render(entry.path, depth + 1)}
+                  </div>
+                )}
+              </div>
+            )
+          }}
+        </GrowingRows>
         {listing.truncated && (
           <p className="muted text-muted-foreground text-caption py-1" style={{ paddingLeft: 8 + depth * 12 }}>
             {t('Showing the first {0} items.', { '0': listing.entries.length.toLocaleString() })}

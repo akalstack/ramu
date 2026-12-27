@@ -17,6 +17,7 @@ import { FLOATING_ACTION_CLEARANCE, FloatingActionButton } from '../components/F
 import { useHostChoice } from '../components/SettingsChrome'
 import { PullRefresh } from '../components/PullRefresh'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { usePaged } from '../components/usePaged'
 
 /**
  * Settings › Problems on the phone: the host's problem log, newest first. A problem opens in place with Copy for an
@@ -37,6 +38,7 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
   const computer = computers.find((pc) => pc.id === chosen)
   const host = computer?.status === 'online' && computer.access !== 'viewer' ? chosen : undefined
   const [problems, setProblems] = useState<ProblemSummary[] | null>(null)
+  const paged = usePaged(problems ?? [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -110,70 +112,73 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
             )}
           </T>
         ) : (
-          <InsetGroup>
-            {problems.flatMap((entry) => [
-              <GroupRow
-                key={entry.id}
-                icon={CircleAlert}
-                tone={entry.status === 'open' ? 'need' : undefined}
-                title={entry.note}
-                detail={[
-                  say(PROBLEM_CATEGORY_LABEL[entry.category]),
-                  entry.count > 1 ? `×${entry.count}` : '',
-                  entry.status === 'fixed' ? say('Fixed') : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                meta={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    {entry.status === 'fixed' ? <StatusGlyph status="done" size={14} /> : null}
-                    <T tone="text3">{ago(entry.lastAt)}</T>
-                  </View>
-                }
-                onPress={() => {
-                  setFixedIn('')
-                  setOpen(open === entry.id ? null : entry.id)
-                }}
-              />,
-              ...(open === entry.id
-                ? [
-                    <View key={`${entry.id}:open`} style={{ padding: space.l, gap: space.m }}>
-                      <T tone="text2">
-                        {[
-                          new Date(entry.at).toLocaleString(),
-                          entry.threadTitle ? say('thread “{0}”', { 0: entry.threadTitle }) : '',
-                          entry.fixedIn ? say('fixed in {0}', { 0: entry.fixedIn }) : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </T>
-                      {entry.status === 'open' ? (
-                        <TextField
-                          value={fixedIn}
-                          maxLength={500}
-                          placeholder={say('Fixed in (commit or link)')}
-                          accessibilityLabel={say('Fixed in (commit or link)')}
-                          onChangeText={setFixedIn}
-                        />
-                      ) : null}
-                      <View style={{ flexDirection: 'row', gap: space.s }}>
-                        <Button
-                          kind="secondary"
-                          size="sm"
-                          title={say('Copy for an agent')}
-                          onPress={() => copy(entry)}
-                        />
-                        <Button
-                          size="sm"
-                          title={entry.status === 'fixed' ? say('Reopen') : say('Mark fixed')}
-                          onPress={() => setStatus(entry)}
-                        />
-                      </View>
-                    </View>,
+          <>
+            <InsetGroup>
+              {paged.shown.flatMap((entry) => [
+                <GroupRow
+                  key={entry.id}
+                  icon={CircleAlert}
+                  tone={entry.status === 'open' ? 'need' : undefined}
+                  title={entry.note}
+                  detail={[
+                    say(PROBLEM_CATEGORY_LABEL[entry.category]),
+                    entry.count > 1 ? `×${entry.count}` : '',
+                    entry.status === 'fixed' ? say('Fixed') : '',
                   ]
-                : []),
-            ])}
-          </InsetGroup>
+                    .filter(Boolean)
+                    .join(' · ')}
+                  meta={
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      {entry.status === 'fixed' ? <StatusGlyph status="done" size={14} /> : null}
+                      <T tone="text3">{ago(entry.lastAt)}</T>
+                    </View>
+                  }
+                  onPress={() => {
+                    setFixedIn('')
+                    setOpen(open === entry.id ? null : entry.id)
+                  }}
+                />,
+                ...(open === entry.id
+                  ? [
+                      <View key={`${entry.id}:open`} style={{ padding: space.l, gap: space.m }}>
+                        <T tone="text2">
+                          {[
+                            new Date(entry.at).toLocaleString(),
+                            entry.threadTitle ? say('thread “{0}”', { 0: entry.threadTitle }) : '',
+                            entry.fixedIn ? say('fixed in {0}', { 0: entry.fixedIn }) : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </T>
+                        {entry.status === 'open' ? (
+                          <TextField
+                            value={fixedIn}
+                            maxLength={500}
+                            placeholder={say('Fixed in (commit or link)')}
+                            accessibilityLabel={say('Fixed in (commit or link)')}
+                            onChangeText={setFixedIn}
+                          />
+                        ) : null}
+                        <View style={{ flexDirection: 'row', gap: space.s }}>
+                          <Button
+                            kind="secondary"
+                            size="sm"
+                            title={say('Copy for an agent')}
+                            onPress={() => copy(entry)}
+                          />
+                          <Button
+                            size="sm"
+                            title={entry.status === 'fixed' ? say('Reopen') : say('Mark fixed')}
+                            onPress={() => setStatus(entry)}
+                          />
+                        </View>
+                      </View>,
+                    ]
+                  : []),
+              ])}
+            </InsetGroup>
+            {paged.more}
+          </>
         )}
       </PageScrollView>
       {sheet}
