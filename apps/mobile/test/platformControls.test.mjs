@@ -10369,14 +10369,12 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
       },
       '../runtime/issues': {
         useHostIssues: () => ({
-          more: false,
-          loadingMore: false,
           capped: [],
           reading: [],
-          loadMore: async () => {},
           ...issues,
-          reload: async () => {},
+          reload: async () => new Map(),
         }),
+        useIssuePages: (lists) => ({ lists, more: false, loading: false, error: null, loadMore() {}, refresh() {} }),
         useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
       },
       './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },

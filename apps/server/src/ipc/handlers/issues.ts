@@ -1,11 +1,14 @@
 import { z } from 'zod'
 import {
   ISSUE_PAGE_MAX,
+  ISSUE_PAGE_PROJECTS,
   ISSUE_SEARCH_MAX,
   type IssueFilter,
+  type IssuePageFilter,
   type IssueState,
   type IssueToLink,
 } from '@ramu/shared/issues'
+import { limitArg } from '../../paging'
 import { id, partId } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -16,6 +19,12 @@ const filter = z.strictObject({
   mine: z.boolean().optional(),
   limit: z.number().int().min(1).max(ISSUE_PAGE_MAX).optional(),
   page: z.number().int().min(0).max(1_000).optional(),
+})
+const pageFilter = z.strictObject({
+  tracker: z.string().min(1).max(60).optional(),
+  projects: z.array(id).max(ISSUE_PAGE_PROJECTS).optional(),
+  unfiled: z.boolean().optional(),
+  state: z.enum(['open', 'closed', 'all']),
 })
 const query = z.string().trim().min(1).max(ISSUE_SEARCH_MAX)
 const state = z.enum(['open', 'closed', 'all'])
@@ -35,6 +44,10 @@ export const registerIssueHandlers: RegisterHandlers = (ctx) => {
     'issues.listPart': {
       args: z.tuple([filter, z.boolean(), partId.nullable()]),
       run: (input: IssueFilter, force: boolean, after: string | null) => index().listPart(input, force, after),
+    },
+    'issues.page': {
+      args: z.tuple([pageFilter, z.string().min(1).max(4_000), limitArg]),
+      run: (input: IssuePageFilter, cursor: string, limit: number) => index().page(input, cursor, limit),
     },
     'issues.search': {
       args: z.tuple([query, state, z.boolean().optional()]),

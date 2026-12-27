@@ -1,11 +1,11 @@
 import { eachLimited, limiter } from '../eachLimited'
 import { FollowedReads, PartialRead } from './partialRead'
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   CLOSED_ISSUE_WORDS,
   ISSUE_EXCERPT_CHARS,
-  ISSUES_PER_TRACKER,
   ISSUE_PAGE_DEFAULT,
   ISSUE_PAGE_MAX,
   ISSUE_SEARCH_LIMIT,
@@ -18,6 +18,8 @@ import {
   type IssueDetail,
   type IssueFilter,
   type IssueList,
+  type IssuePage,
+  type IssuePageFilter,
   type IssueListPart,
   type IssueState,
   type IssueThreadLink,
@@ -36,7 +38,7 @@ import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
 import type { Workspace } from '../workspace/workspace'
 import type { ConnectorIssueRow } from '../connectors/service'
-import type { TrackerRead } from '../connectors/trackers'
+import type { TrackerSearch } from '../connectors/trackers'
 import type { ForgeTrackerRead } from '../workspace/forge/trackerIssues'
 import { ForgeError, forgeRemoteOf, issueDetails, serviceOf } from '../workspace/forge'
 import {
@@ -48,7 +50,9 @@ import {
 } from '../workspace/forge/trackerIssues'
 import { gitlabIssueDetail, gitlabProjectOf, listTrackerIssues, searchTrackerIssues } from '../workspace/forge/gitlab'
 import { subjectKey } from './threads'
-import { startCursor, type ListCursor } from '@ramu/shared/listPages'
+import { startCursor, type ListCursor, type ListState } from '@ramu/shared/listPages'
+import { byPlace, type PageEnd, type Place } from '@ramu/shared/cursorPager'
+import { readCursor, writeCursor } from '../paging'
 
 /** How long a read of every tracker answers the list before the trackers are asked again. */
 const FRESH = 60_000
@@ -78,17 +82,16 @@ export interface IssueSources {
     service: ForgeTracker,
     cursor?: ListCursor,
   ): Promise<(ForgeTrackerRead & { name: string | null; origin?: string }) | null>
-  /** Open GitHub issues anywhere that involve the account a checkout signs in with, from `cursor` when given. */
-  involved(root: string, cursor?: ListCursor): Promise<ForgeTrackerRead | null>
+  /**
+   * Open issues anywhere on the service that involve the account a checkout signs in with (on GitLab, assigned to it),
+   * from `cursor` when given.
+   */
+  involved(root: string, service: ForgeTracker, cursor?: ListCursor): Promise<ForgeTrackerRead | null>
   /** Ramu's built-in Jira and Linear connectors that are signed in. */
   connectors(): { id: string; label: string; tracker: BuiltInTracker }[]
-  /** A connector's issues; `closed` adds its recently finished ones. */
-  connectorIssues(
-    id: string,
-    limit: number,
-    closed: boolean,
-    search?: TrackerRead['search'],
-  ): Promise<ConnectorIssueRow[]>
+  /** The page of a connector's issues at `cursor`, whose state it lists. */
+  connectorIssues(id: string, cursor: ListCursor): Promise<ConnectorPage>
+  connectorSearch(id: string, search: TrackerSearch, limit: number): Promise<ConnectorIssueRow[]>
   /** GitHub's search in these `owner/repo` repositories, or with null anywhere the checkout's account is involved. */
   githubSearch(
     root: string,
@@ -103,6 +106,11 @@ export interface IssueSources {
   forgeDetail(root: string, service: ForgeTracker, repository: string, number: number): Promise<IssueDetail | null>
   /** One of a signed-in connector's issues in full. */
   connectorDetail(tracker: string, key: string): Promise<IssueDetail>
+}
+
+interface ConnectorPage {
+  issues: ConnectorIssueRow[]
+  cursor: ListCursor | null
 }
 
 /** What the index needs of the pull request index: the pull requests it already knows and each thread's own. */
@@ -126,24 +134,37 @@ interface SearchedRepository {
   repoId: string
 }
 
-/** A forge list read past its first page, and where it continues. */
-type Continuation =
-  | { kind: 'repository'; root: string; service: ForgeTracker; projectId: string; repoId: string; cursor: ListCursor }
-  | { kind: 'involved'; root: string; cursor: ListCursor }
+/** A tracker's list read past its first page, and where it continues. */
+type Continuation = { cursor: ListCursor } & (
+  | { kind: 'repository'; root: string; service: ForgeTracker; projectId: string; repoId: string }
+  | { kind: 'involved'; root: string; service: ForgeTracker }
+  | { kind: 'connector'; id: string; tracker: BuiltInTracker; label: string }
+)
+
+const trackerOf = (continuation: Continuation) =>
+  continuation.kind === 'connector' ? continuation.tracker : continuation.service
+
+/** Whether a list may still hold issues a filter keeps. A project's forge issues are all in its repositories' lists. */
+const mayHold = (list: Continuation, filter: Pick<IssueFilter, 'state' | 'tracker'> & Partial<IssuePageFilter>) =>
+  ((filter.state ?? 'open') === 'all' || list.cursor.state === (filter.state ?? 'open')) &&
+  (!filter.tracker || trackerOf(list) === filter.tracker) &&
+  (!filter.projects ||
+    list.kind === 'connector' ||
+    (list.kind === 'repository' ? filter.projects.includes(list.projectId) : filter.unfiled === true))
 
 interface Snapshot {
+  /** Names the read in a cursor, so a page continues from what it holds. */
+  id: string
   at: number
   /** Whether finished issues were asked for, which built-in trackers read only then. */
   closed: boolean
   trackers: IssueTracker[]
   issues: ReadIssue[]
   errors: IssueList['errors']
-  /** Forge lists with more issues than read, which Load more reads on from. */
+  /** Lists with more issues than read, which Load more reads on from. */
   continuations: Continuation[]
   /** Pages read past the first, which the next read of every tracker reads again. */
   depth: number
-  /** Trackers whose list holds only its first issues: their service cannot page, or the index is full. */
-  capped: string[]
   /** Each project repository's `owner/repo` (lowercase), so issues read elsewhere find their project. */
   homes: Map<string, { projectId: string; repoId: string }>
   repositories: SearchedRepository[]
@@ -167,6 +188,10 @@ interface SearchRead {
 
 /** Pages one list asks to read on at most, so a request for many issues cannot hold the host for long. */
 const DEEPEN_ROUNDS = 5
+/** Reads kept for the lists that page through them; one dropped is read again from the place a cursor names. */
+const KEPT_WALKS = 8
+
+const placeOf = (issue: ReadIssue): Place => ({ at: issue.updatedAt, id: issue.id })
 
 const issueKey = (taskId: string) => `issue:${taskId}`
 const trackerIssueKey = (taskId: string) => `tracker-issue:${taskId}`
@@ -190,15 +215,16 @@ export function trackerIssueOf(workspace: Pick<Workspace, 'getAppState'>, taskId
 export function hostIssueSources(
   connectors: {
     issueSources(): { id: string; label: string; tracker: BuiltInTracker }[]
-    trackerIssues(
-      name: BuiltInTracker,
-      limit: number,
-      closed: boolean,
-      search?: TrackerRead['search'],
-    ): Promise<ConnectorIssueRow[]>
+    trackerIssues(name: BuiltInTracker, cursor: ListCursor): Promise<ConnectorPage>
+    searchTrackerIssues(name: BuiltInTracker, search: TrackerSearch, limit: number): Promise<ConnectorIssueRow[]>
     trackerIssue(name: BuiltInTracker, key: string): Promise<IssueDetail>
   } | null,
 ): IssueSources {
+  const signedIn = (id: string) => {
+    const tracker = connectors?.issueSources().find((source) => source.id === id || source.tracker === id)?.tracker
+    if (!connectors || !tracker) throw new Error(`${id} is not signed in on this host.`)
+    return { connectors, tracker }
+  }
   return {
     service: async (root) => {
       const service = await serviceOf(root)
@@ -219,25 +245,29 @@ export function hostIssueSources(
         throw error
       }
     },
-    involved: githubInvolvedIssues,
+    involved: (root, service, cursor) => {
+      if (service === 'github') return githubInvolvedIssues(root, cursor)
+      const read = listTrackerIssues(root, cursor, { assigned: true })
+      // A server that refuses the first page still lists its projects' issues.
+      return cursor ? read : read.catch(() => null)
+    },
     connectors: () => connectors?.issueSources() ?? [],
     githubSearch: githubSearchIssues,
     githubIssue: githubIssueByNumber,
     gitlabSearch: searchTrackerIssues,
     forgeDetail: (root, service, repository, number) =>
       service === 'gitlab' ? gitlabIssueDetail(root, repository, number) : githubIssueDetail(root, repository, number),
-    connectorDetail: (id, key) => {
-      const tracker = connectors?.issueSources().find((source) => source.tracker === id)?.tracker
-      return connectors && tracker
-        ? connectors.trackerIssue(tracker, key)
-        : Promise.reject(new Error(`${id} is not signed in on this host.`))
+    connectorDetail: async (id, key) => {
+      const { connectors, tracker } = signedIn(id)
+      return connectors.trackerIssue(tracker, key)
     },
-    connectorIssues: (id, limit, closed, search) => {
-      if (!connectors) return Promise.reject(new Error('Connectors are unavailable.'))
-      const tracker = connectors.issueSources().find((source) => source.id === id)?.tracker
-      return tracker
-        ? connectors.trackerIssues(tracker, limit, closed, search)
-        : Promise.reject(new Error(`${id} is not signed in on this host.`))
+    connectorIssues: async (id, cursor) => {
+      const { connectors, tracker } = signedIn(id)
+      return connectors.trackerIssues(tracker, cursor)
+    },
+    connectorSearch: async (id, search, limit) => {
+      const { connectors, tracker } = signedIn(id)
+      return connectors.searchTrackerIssues(tracker, search, limit)
     },
   }
 }
@@ -258,14 +288,11 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 
 const unlinked = (issue: ReadIssue): TrackedIssue => ({ ...issue, threads: [], pullRequests: [] })
 
-/**
- * Adds an issue unless the index is full; one read twice (a repository's own list and a search) keeps what either
- * read knew of it.
- */
+/** Adds an issue; one read twice (a repository's own list and a search) keeps what either read knew of it. */
 function mergeIssue(issues: Map<string, ReadIssue>, issue: ReadIssue): void {
   const previous = issues.get(issue.id)
   if (!previous) {
-    if (issues.size < MAX_ISSUES) issues.set(issue.id, issue)
+    issues.set(issue.id, issue)
     return
   }
   issues.set(issue.id, {
@@ -291,7 +318,7 @@ function forgeIssues(
   own: { projectId: string; repoId: string } | null,
 ): ReadIssue[] {
   const me = read.viewer?.toLowerCase()
-  return read.issues.slice(0, ISSUES_PER_TRACKER).map((issue) => {
+  return read.issues.map((issue) => {
     const home =
       homes.get(homeKey(service, new URL(issue.url).hostname, issue.repository)) ??
       homes.get(homeKey(service, null, issue.repository))
@@ -360,8 +387,8 @@ export class IssueIndex {
   private snapshot: Snapshot | null = null
   private reading: RunningRead | null = null
   private readonly followed = new FollowedReads<Snapshot>()
-  /** The checkout each GitHub account was last read through, so its search starts beside the repositories. */
-  private readonly accountRoots = new Map<string, string>()
+  /** The checkout each GitHub or GitLab account was last read through, so its search starts beside the repositories. */
+  private readonly accountRoots = new Map<string, { service: ForgeTracker; root: string }>()
 
   constructor(
     private readonly workspace: Workspace,
@@ -375,16 +402,108 @@ export class IssueIndex {
     const wanted = ((filter.page ?? 0) + 1) * limit
     const matching = (from: Snapshot) => filterIssues(from.issues.map(unlinked), { ...filter, page: 0, limit: 1 }).total
     // Load more asks for more issues than were read: the lists that continue are read on until they cover the page.
-    for (
-      let round = 0;
-      round < DEEPEN_ROUNDS && snapshot.continuations.length && matching(snapshot) < wanted;
-      round++
-    ) {
-      const deeper = await this.deepen(snapshot)
+    for (let round = 0; round < DEEPEN_ROUNDS && matching(snapshot) < wanted; round++) {
+      const lists = this.continuing(snapshot, filter)
+      if (!lists.length) break
+      const deeper = await this.deepen(snapshot, lists)
       if (deeper === snapshot) break
       snapshot = deeper
     }
     return this.answer(snapshot, filter)
+  }
+
+  /** The lists a larger page reads on; none once the read holds as many issues as one list can ask for. */
+  private continuing(snapshot: Snapshot, filter: IssueFilter): Continuation[] {
+    return snapshot.issues.length >= MAX_ISSUES ? [] : snapshot.continuations.filter((list) => mayHold(list, filter))
+  }
+
+  /** Reads being paged through, by the id their cursors name. A page waits for the one before, and shares what it read. */
+  private readonly walks = new Map<string, Promise<Snapshot>>()
+
+  /**
+   * The issues after `cursor`, newest change first over every tracker: a list that may hold a newer one than the last
+   * row is read on first, each by its own cursor, so nothing is left out or given twice and there is no last page but
+   * the end.
+   */
+  async page(filter: IssuePageFilter, cursor: string, limit: number): Promise<IssuePage> {
+    const [id, at, url] = readCursor(cursor, 3) as [string, string, string]
+    const after: Place = { at: Number(at), id: url }
+    if (!Number.isFinite(after.at)) throw new Error('This list changed; load it again.')
+    const before =
+      this.walks.get(id) ??
+      // A read no longer held (the host restarted) starts at the place itself.
+      this.read(filter.state !== 'open', 0, () => {}, after.at).then((read) => ({ ...read, id }))
+    let failure: unknown
+    const walk = before.then(async (start) => {
+      let snapshot = start
+      for (let round = 0; round < DEEPEN_ROUNDS; round++) {
+        const { blocking } = this.walked(snapshot, filter, after, limit)
+        if (!blocking.length) break
+        const errors = snapshot.errors.length
+        snapshot = await this.readOn(snapshot, blocking)
+        if (snapshot.errors.length > errors) {
+          failure = new Error(snapshot.errors.at(-1)!.message)
+          snapshot = { ...snapshot, errors: snapshot.errors.slice(0, errors) }
+          break
+        }
+      }
+      return snapshot
+    })
+    this.keepWalk(id, walk)
+    const snapshot = await walk.catch((error: unknown) => {
+      if (this.walks.get(id) === walk) this.walks.delete(id)
+      throw error
+    })
+    const { rows, next } = this.walked(snapshot, filter, after, limit)
+    if (failure && !rows.length) throw failure
+    const linked = this.linker()
+    return { issues: rows.map(unlinked).map(linked), next }
+  }
+
+  private keepWalk(id: string, walk: Promise<Snapshot>) {
+    this.walks.delete(id)
+    this.walks.set(id, walk)
+    if (this.walks.size > KEPT_WALKS) this.walks.delete(this.walks.keys().next().value!)
+  }
+
+  /**
+   * Up to `limit` issues of `snapshot` after a place, down to where every list has been read, and where they continue.
+   * `blocking` are the lists to read before there are `limit`: those that may hold a newer one than the last of them.
+   */
+  private walked(
+    snapshot: Snapshot,
+    filter: IssuePageFilter,
+    after: Place | null,
+    limit: number,
+  ): { rows: ReadIssue[]; next: PageEnd | null; blocking: Continuation[] } {
+    const held = snapshot.issues
+      .filter(
+        (issue) =>
+          (filter.state === 'all' || issue.state === filter.state) &&
+          (!filter.tracker || issue.tracker === filter.tracker) &&
+          (!filter.projects ||
+            (issue.projectId ? filter.projects.includes(issue.projectId) : filter.unfiled === true)) &&
+          (!after || byPlace(placeOf(issue), after) > 0),
+      )
+      .sort((a, b) => byPlace(placeOf(a), placeOf(b)))
+    const lists = snapshot.continuations.filter((list) => mayHold(list, filter))
+    // A list may hold more issues changed at the very moment it stopped at.
+    const edge = Math.max(-Infinity, ...lists.map((list) => list.cursor.before))
+    const ready = held.filter((issue) => issue.updatedAt > edge)
+    const rows = ready.slice(0, limit)
+    const last = rows.at(-1)
+    const target = held[limit - 1]
+    const place =
+      ready.length > limit || (rows.length === limit && lists.length)
+        ? placeOf(last!)
+        : lists.length
+          ? { at: Math.min(edge, after?.at ?? Infinity), id: after?.at === edge ? after.id : '' }
+          : null
+    return {
+      rows,
+      next: place && { ...place, cursor: writeCursor([snapshot.id, place.at, place.id]) },
+      blocking: rows.length < limit ? lists.filter((list) => !target || list.cursor.before >= target.updatedAt) : [],
+    }
   }
 
   /**
@@ -407,26 +526,35 @@ export class IssueIndex {
     const limit = Math.min(ISSUE_PAGE_MAX, Math.max(1, filter.limit ?? ISSUE_PAGE_DEFAULT))
     const { issues, total } = filterIssues(snapshot.issues.map(unlinked), filter)
     const linked = this.linker()
+    if (!snapshot.reading && !this.walks.has(snapshot.id)) this.keepWalk(snapshot.id, Promise.resolve(snapshot))
+    const full =
+      snapshot.issues.length < MAX_ISSUES
+        ? []
+        : snapshot.continuations.flatMap(
+            (list) => snapshot.trackers.find((tracker) => tracker.id === trackerOf(list))?.name ?? [],
+          )
     return {
       linked: this.linkedWork(),
       available: snapshot.trackers.length > 0,
       trackers: snapshot.trackers,
-      projects: this.projectsOf(snapshot.issues),
+      projects: this.projects(),
       issues: issues.map(linked),
       total,
       errors: snapshot.errors,
-      more: total > ((filter.page ?? 0) + 1) * limit || snapshot.continuations.length > 0,
-      ...(snapshot.capped.length ? { capped: snapshot.capped } : {}),
+      more: total > ((filter.page ?? 0) + 1) * limit || this.continuing(snapshot, filter).length > 0,
+      ...(full.length ? { capped: [...new Set(full)] } : {}),
+      ...(filter.page || filter.mine || filter.projectId
+        ? {}
+        : { next: this.walked(snapshot, { ...filter, state: filter.state ?? 'open' }, null, limit).next }),
       ...(snapshot.reading ? { reading: snapshot.reading } : {}),
     }
   }
 
-  /** The projects these issues are in, by name. */
-  private projectsOf(issues: readonly ReadIssue[]): IssueList['projects'] {
-    const names = new Map(this.workspace.listProjects().map((project) => [project.id, project.name]))
-    return [...new Set(issues.flatMap((issue) => (issue.projectId ? [issue.projectId] : [])))]
-      .filter((id) => names.has(id))
-      .map((id) => ({ id, name: names.get(id)! }))
+  private projects(): IssueList['projects'] {
+    return this.workspace
+      .listProjects()
+      .filter((project) => project.id !== NO_PROJECT)
+      .map(({ id, name }) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name))
   }
 
@@ -462,7 +590,7 @@ export class IssueIndex {
       linked: this.linkedWork(),
       available: snapshot.trackers.length > 0,
       trackers: snapshot.trackers,
-      projects: this.projectsOf(read.issues),
+      projects: this.projects(),
       issues: issues.map(this.linker()),
       total,
       errors: read.errors,
@@ -521,10 +649,7 @@ export class IssueIndex {
     for (const source of this.sources.connectors())
       reads.push(async () => {
         try {
-          const rows = await this.sources.connectorIssues(source.id, ISSUE_SEARCH_LIMIT, state !== 'open', {
-            query,
-            state,
-          })
+          const rows = await this.sources.connectorSearch(source.id, { query, state }, ISSUE_SEARCH_LIMIT)
           if (rows.length >= ISSUE_SEARCH_LIMIT) capped.add(source.label)
           for (const row of rows) mergeIssue(issues, connectorIssue(row, source.tracker, projects))
         } catch (error) {
@@ -547,10 +672,10 @@ export class IssueIndex {
 
   private deepening: { from: Snapshot; next: Promise<Snapshot> } | null = null
 
-  /** The snapshot with one more page of every list that continues; lists asking at once share one read. */
-  private deepen(snapshot: Snapshot): Promise<Snapshot> {
+  /** The snapshot with one more page of `lists`; lists asking at once share one read. */
+  private deepen(snapshot: Snapshot, lists: readonly Continuation[]): Promise<Snapshot> {
     if (this.deepening?.from === snapshot) return this.deepening.next
-    const next = this.readOn(snapshot).then((deeper) => {
+    const next = this.readOn(snapshot, lists).then((deeper) => {
       // A newer read of every tracker replaced this one meanwhile; it already reads to the same depth.
       if (this.snapshot === snapshot) this.snapshot = deeper
       return this.snapshot ?? deeper
@@ -561,48 +686,39 @@ export class IssueIndex {
     })
   }
 
-  /** One more page of each list in `snapshot` that continues, added to its issues. */
-  private async readOn(snapshot: Snapshot): Promise<Snapshot> {
-    if (!snapshot.continuations.length) return snapshot
+  /** `snapshot` with one more page of each of `lists`, which are among those it continues. */
+  private async readOn(snapshot: Snapshot, lists: readonly Continuation[]): Promise<Snapshot> {
+    if (!lists.length) return snapshot
     const issues = new Map(snapshot.issues.map((issue) => [issue.id, issue]))
     const errors = [...snapshot.errors]
-    const continuations: Continuation[] = []
-    const capped = new Set(snapshot.capped)
-    await eachLimited(snapshot.continuations, READS, async (continuation) => {
+    const reading = new Set(lists)
+    const continuations = snapshot.continuations.filter((list) => !reading.has(list))
+    const projects = this.workspace.listProjects().filter((project) => project.id !== NO_PROJECT)
+    await eachLimited([...lists], READS, async (list) => {
       try {
-        const read =
-          continuation.kind === 'repository'
-            ? await this.sources.repository(continuation.root, continuation.service, continuation.cursor)
-            : await this.sources.involved(continuation.root, continuation.cursor)
-        if (!read) return
-        const service = continuation.kind === 'repository' ? continuation.service : 'github'
-        for (const issue of forgeIssues(
-          read,
-          service,
-          snapshot.homes,
-          continuation.kind === 'repository' ? continuation : null,
-        ))
-          mergeIssue(issues, issue)
-        if (read.cursor) continuations.push({ ...continuation, cursor: read.cursor })
+        let cursor: ListCursor | null | undefined
+        if (list.kind === 'connector') {
+          const read = await this.sources.connectorIssues(list.id, list.cursor)
+          cursor = read.cursor
+          for (const row of read.issues) mergeIssue(issues, connectorIssue(row, list.tracker, projects))
+        } else {
+          const read =
+            list.kind === 'repository'
+              ? await this.sources.repository(list.root, list.service, list.cursor)
+              : await this.sources.involved(list.root, list.service, list.cursor)
+          if (!read) return
+          cursor = read.cursor
+          for (const issue of forgeIssues(read, list.service, snapshot.homes, list.kind === 'repository' ? list : null))
+            mergeIssue(issues, issue)
+        }
+        if (cursor) continuations.push({ ...list, cursor })
       } catch (error) {
-        const service = continuation.kind === 'repository' ? continuation.service : 'github'
-        errors.push({ tracker: service, message: message(error) })
+        errors.push({ tracker: trackerOf(list), message: message(error) })
         // The list is read on from the same place next time.
-        continuations.push(continuation)
+        continuations.push(list)
       }
     })
-    const full = issues.size >= MAX_ISSUES
-    if (full)
-      for (const continuation of continuations)
-        capped.add(FORGE_NAMES[continuation.kind === 'repository' ? continuation.service : 'github'])
-    return {
-      ...snapshot,
-      issues: [...issues.values()],
-      errors,
-      continuations: full ? [] : continuations,
-      depth: snapshot.depth + 1,
-      capped: [...capped],
-    }
+    return { ...snapshot, issues: [...issues.values()], errors, continuations, depth: snapshot.depth + 1 }
   }
 
   /** One issue by its address, read again when the last read does not have it. */
@@ -610,9 +726,19 @@ export class IssueIndex {
     const found =
       (await this.current(false, this.snapshot?.closed ?? false)).issues.find((issue) => issue.id === id) ??
       this.found.get(id) ??
+      (await this.pagedTo(id)) ??
       (await this.current(true, true)).issues.find((issue) => issue.id === id)
     if (!found) throw new Error('That issue is no longer listed. Refresh the issues and try again.')
     return found
+  }
+
+  /** An issue only Load more reached. */
+  private async pagedTo(id: string): Promise<ReadIssue | undefined> {
+    for (const walk of [...this.walks.values()].reverse()) {
+      const found = (await walk.catch(() => null))?.issues.find((issue) => issue.id === id)
+      if (found) return found
+    }
+    return undefined
   }
 
   /** One issue in full. */
@@ -733,12 +859,20 @@ export class IssueIndex {
 
   /**
    * Every tracker's first page, then `depth` more pages of each list that continues, so the issues Load more had
-   * reached are read again too. `arrived` is told what there is each time a tracker or repository answers.
+   * reached are read again too. `arrived` is told what there is each time a tracker or repository answers. `from` starts
+   * every list at that time instead of its newest issue.
    */
-  private async read(closed: boolean, depth: number, arrived: (partial: Snapshot) => void): Promise<Snapshot> {
+  private async read(
+    closed: boolean,
+    depth: number,
+    arrived: (partial: Snapshot) => void,
+    from?: number,
+  ): Promise<Snapshot> {
+    const id = randomUUID()
+    const startOf = (state: ListState): ListCursor => ({ ...startCursor(state), ...(from ? { before: from } : {}) })
+    const first = from ? startOf('open') : undefined
     const trackers = new Map<string, IssueTracker>()
     const errors: IssueList['errors'] = []
-    const capped = new Set<string>()
     const continuations: Continuation[] = []
     const projects = this.workspace.listProjects().filter((project) => project.id !== NO_PROJECT)
     // Each repository's own issues map to its project; issues read elsewhere find their project by repository name.
@@ -763,6 +897,7 @@ export class IssueIndex {
       for (const { tracker, rows } of connected)
         for (const row of rows) mergeIssue(issues, connectorIssue(row, tracker, projects))
       return {
+        id,
         at: Date.now(),
         closed,
         // GitHub and GitLab lead, whichever answered first.
@@ -773,7 +908,6 @@ export class IssueIndex {
         errors: [...errors],
         continuations: [...continuations],
         depth: 0,
-        capped: [...capped],
         homes,
         repositories: searched,
       }
@@ -790,20 +924,20 @@ export class IssueIndex {
     }
 
     const searches = new Map<string, Promise<void>>()
-    /** GitHub issues anywhere that involve one account, searched once for each. */
-    const search = (viewer: string, root: string) => {
-      if (searches.has(viewer)) return
-      const asked = request(forgeTracker('github'), async () => {
+    /** Issues anywhere on a service that involve one account, searched once for each. */
+    const search = (account: string, service: ForgeTracker, root: string) => {
+      if (searches.has(account)) return
+      const asked = request(forgeTracker(service), async () => {
         try {
-          const read = await this.sources.involved(root)
+          const read = await this.sources.involved(root, service, first)
           if (!read) return
-          reads.push({ service: 'github', read, own: null })
-          if (read.cursor) continuations.push({ kind: 'involved', root, cursor: read.cursor })
+          reads.push({ service, read, own: null })
+          if (read.cursor) continuations.push({ kind: 'involved', root, service, cursor: read.cursor })
         } catch (error) {
-          errors.push({ tracker: 'github', message: message(error) })
+          errors.push({ tracker: service, message: message(error) })
         }
       })
-      searches.set(viewer, asked)
+      searches.set(account, asked)
     }
 
     const repositories = projects.flatMap((project) =>
@@ -813,15 +947,20 @@ export class IssueIndex {
         .map((repo) => ({ project, repo })),
     )
     // Jira and Linear need nothing from the repositories, so they are read beside them.
+    const states: ListState[] = closed ? ['open', 'closed'] : ['open']
     const connectorReads = this.sources.connectors().map((source) => {
       const tracker: IssueTracker = { id: source.tracker, kind: source.tracker, name: source.label }
       trackers.set(tracker.id, tracker)
       return request(tracker, async () => {
         try {
-          const rows = await this.sources.connectorIssues(source.id, ISSUES_PER_TRACKER, closed)
-          // Built-in trackers give their newest issues in one read; a full read may have left older ones out.
-          if (rows.length >= ISSUES_PER_TRACKER) capped.add(source.label)
-          connected.push({ tracker: tracker.id, rows })
+          // Open and finished issues are separate lists; asked together, they wait on one round trip.
+          const pages = await Promise.all(
+            states.map((state) => this.sources.connectorIssues(source.id, startOf(state))),
+          )
+          for (const { issues: rows, cursor } of pages) {
+            connected.push({ tracker: tracker.id, rows })
+            if (cursor) continuations.push({ kind: 'connector', ...source, cursor })
+          }
         } catch (error) {
           errors.push({ tracker: tracker.id, message: message(error) })
         }
@@ -829,7 +968,7 @@ export class IssueIndex {
     })
     // An account's search needs only a checkout it signs in through, so one known from before does not wait either.
     const roots = new Set(repositories.map(({ repo }) => repo.root))
-    for (const [viewer, root] of this.accountRoots) if (roots.has(root)) search(viewer, root)
+    for (const [account, { service, root }] of this.accountRoots) if (roots.has(root)) search(account, service, root)
     const gates = { github: limiter(READS), gitlab: limiter(READS) }
     await Promise.all(
       repositories.map(async ({ project, repo }) => {
@@ -837,16 +976,17 @@ export class IssueIndex {
         if (!service) return
         await request(forgeTracker(service), async () => {
           try {
-            const read = await gates[service](() => this.sources.repository(repo.root, service))
+            const read = await gates[service](() => this.sources.repository(repo.root, service, first))
             if (!read) return
             trackers.set(service, forgeTracker(service))
             if (read.name)
               homes.set(homeKey(service, read.origin, read.name), { projectId: project.id, repoId: repo.id })
+            const account = `${service} ${read.origin ?? ''} ${read.viewer ?? ''}`
             searched.push({
               service,
               root: repo.root,
               name: read.name,
-              account: `${service} ${read.origin ?? ''} ${read.viewer ?? ''}`,
+              account,
               projectId: project.id,
               repoId: repo.id,
             })
@@ -860,10 +1000,11 @@ export class IssueIndex {
             }
             reads.push({ service, read, own })
             if (read.cursor) continuations.push(own)
-            if (read.capped) capped.add(FORGE_NAMES[service])
-            if (service === 'github' && read.viewer) {
-              this.accountRoots.set(read.viewer, repo.root)
-              search(read.viewer, repo.root)
+            if (read.viewer) {
+              // A GitHub remote may name its server by an SSH alias, so its account is known by name alone.
+              const searched = service === 'github' ? read.viewer : account
+              this.accountRoots.set(searched, { service, root: repo.root })
+              search(searched, service, repo.root)
             }
           } catch (error) {
             trackers.set(service, forgeTracker(service))
@@ -874,7 +1015,7 @@ export class IssueIndex {
     )
     await Promise.all([...searches.values(), ...connectorReads])
     let read = snapshot()
-    while (read.depth < depth && read.continuations.length) read = await this.readOn(read)
+    while (read.depth < depth && read.continuations.length) read = await this.readOn(read, read.continuations)
     return read
   }
 

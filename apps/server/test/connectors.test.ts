@@ -1,3 +1,4 @@
+import { startCursor } from '@ramu/shared/listPages'
 import { describe, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import type { ManagedSkill } from '@ramu/shared/types'
@@ -128,7 +129,7 @@ describe('built-in Jira and Linear connectors', () => {
     const h = host(linearApi())
     const linear = await h.service.add('linear')
     expect(h.service.issueSources()).toEqual([])
-    await expect(h.service.trackerIssues('linear', 50, false)).rejects.toThrow(/not signed in/)
+    await expect(h.service.trackerIssues('linear', startCursor('open'))).rejects.toThrow(/not signed in/)
     await expect(h.service.setCredential(linear.id, 'token', { token: 'not-a-key', fields: {} })).rejects.toThrow(
       /does not look like a Linear API key/,
     )
@@ -139,7 +140,7 @@ describe('built-in Jira and Linear connectors', () => {
       expect.objectContaining({ kind: 'header', name: 'Authorization', value: 'Bearer lin_api_abc' }),
     )
     expect(h.service.issueSources()).toEqual([{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' }])
-    expect(await h.service.trackerIssues('linear', 50, false)).toEqual([
+    expect((await h.service.trackerIssues('linear', startCursor('open'))).issues).toEqual([
       expect.objectContaining({ id: 'https://linear.app/acme/issue/ENG-1', key: 'ENG-1', state: 'open' }),
     ])
     h.service.setEnabled(linear.id, false)
