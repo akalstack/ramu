@@ -2234,6 +2234,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'replacements in': 'penggantian di',
   'files. Changes are written to disk.': 'file. Perubahan disimpan ke disk.',
   'Find in thread': 'Cari di thread',
+  'Find in file': 'Cari di file',
   'Find in conversation': 'Cari di percakapan',
   'Close find': 'Tutup pencarian',
   'Next (Enter)': 'Berikutnya (Enter)',
