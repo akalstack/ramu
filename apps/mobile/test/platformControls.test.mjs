@@ -9074,7 +9074,6 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     })
     const { WorkContentsGroups } = load('components/WorkContentsGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
-      './Transcript': { AttachmentTile: 'AttachmentTile' },
       './PullRequestParts': { StateBadge: 'StateBadge' },
       'expo-router': { useRouter: () => ({ push() {} }) },
       '../runtime/store': {
@@ -9171,7 +9170,8 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const { trailing } = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
   assert.equal(trailing.props.state.key, 'checks-failed')
 
-  // A chat lists what came of it and of its threads: pull requests, artifacts, the files added and routines.
+  // A chat lists what came of it and of its threads: pull requests, artifacts and routines. A host on 1.1.0 still
+  // names the files added, which are not listed.
   const chat = {
     ...bare,
     channel: 'app',
@@ -9192,7 +9192,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   })
   assert.deepEqual(
     contents.map((group) => group.props.title).filter((title) => title && title !== 'Changes'),
-    ['Pull requests', 'Artifacts', 'Added by you', 'Routines'],
+    ['Pull requests', 'Artifacts', 'Routines'],
   )
   assert.equal(asked.find(([method]) => method === 'agent.files')[1].join(), 't,u')
   const names = contents
