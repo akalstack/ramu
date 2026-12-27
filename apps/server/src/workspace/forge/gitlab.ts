@@ -976,11 +976,14 @@ export async function gitlabIssueDetail(cwd: string, project: string, number: nu
 }
 
 /**
- * Work → Issues for a GitLab checkout: the project's open issues, newest change first from `cursor` (from the start
- * without one), and on the first page the open issues assigned to the signed-in account on the same server, of which
- * only the first page is read.
+ * A page of Work → Issues for a GitLab checkout, newest change first from `cursor` (from the start without one): the
+ * project's open issues, or with `assigned` those of any project on its server assigned to the signed-in account.
  */
-export async function listTrackerIssues(cwd: string, cursor?: ListCursor): Promise<ForgeTrackerRead> {
+export async function listTrackerIssues(
+  cwd: string,
+  cursor?: ListCursor,
+  { assigned = false } = {},
+): Promise<ForgeTrackerRead> {
   const a = await access(cwd)
   const from = cursor ?? startCursor('open')
   const page = Number(from.token) || 1
@@ -992,31 +995,24 @@ export async function listTrackerIssues(cwd: string, cursor?: ListCursor): Promi
     page: String(page),
     ...(from.before < Number.MAX_SAFE_INTEGER ? { updated_before: boundaryIso(from.before) } : {}),
   })
-  const [user, project, mine] = await Promise.all([
+  const [user, raws] = await Promise.all([
     viewerOf(a),
-    projectApi<RawTrackerIssue[]>(a, `/issues?${query}`),
-    cursor
-      ? null
-      : gitlabApi<RawTrackerIssue[]>(
-          { ...a, origin: a.project.origin },
-          `/issues?scope=assigned_to_me&state=opened&order_by=updated_at&per_page=${LIST_PAGE}`,
-        ).catch(() => [] as RawTrackerIssue[]),
+    assigned
+      ? gitlabApi<RawTrackerIssue[]>({ ...a, origin: a.project.origin }, `/issues?scope=assigned_to_me&${query}`)
+      : projectApi<RawTrackerIssue[]>(a, `/issues?${query}`),
   ])
-  const issues = project.map((raw) => trackerIssue(raw, a.project.path))
+  // By address: issues of several projects repeat numbers.
+  const issues = raws.map((raw) => trackerIssue(raw, a.project.path)).map((issue) => ({ ...issue, key: issue.url }))
   const next = advanceCursor(
     from,
-    { rows: issues, next: project.length >= LIST_PAGE ? String(page + 1) : null },
+    { rows: issues, next: raws.length >= LIST_PAGE ? String(page + 1) : null },
     'updated',
+    Infinity,
   )
-  const kept = new Set(next.rows.map((issue) => issue.number))
   return {
     viewer: user?.username ?? null,
-    issues: [
-      ...issues.filter((issue) => kept.has(issue.number)),
-      ...(mine ?? []).map((raw) => trackerIssue(raw, a.project.path)),
-    ],
+    issues: next.rows.map(({ key: _key, ...issue }) => issue),
     cursor: next.cursor,
-    ...((mine?.length ?? 0) >= LIST_PAGE ? { capped: true } : {}),
   }
 }
 

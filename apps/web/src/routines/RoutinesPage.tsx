@@ -525,19 +525,19 @@ function HostDot({ offline }: { offline: boolean }) {
 }
 
 /** A routine in the list: what starts it or its run under way, its name, how its last run went, and when it runs next. */
-function RoutineRow({
+export function RoutineRow({
   id,
   routine: s,
   lastRun,
-  selected,
-  offline,
+  selected = false,
+  offline = false,
   onSelect,
 }: {
   id: string
   routine: Routine
   lastRun: RoutineRun | undefined
-  selected: boolean
-  offline: boolean
+  selected?: boolean
+  offline?: boolean
   onSelect: () => void
 }) {
   useLanguage()
@@ -1508,7 +1508,7 @@ export function RoutineEditor({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon flex-none justify-center"
           aria-label={t('Close routine editor')}
           onClick={onClose}
           disabled={busy}
@@ -1894,9 +1894,7 @@ export function RoutineEditor({
         {problemAt('when')}
         {problemAt('steps')}
         <Collapsible defaultOpen={!!(routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}>
-          <CollapsibleTrigger
-            render={<Button variant="ghost" size="sm" className="group/options -ml-2 aria-expanded:bg-transparent" />}
-          >
+          <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/options -ml-2" />}>
             {t('More options')}
             <ChevronDown size={14} className="group-data-[panel-open]/options:rotate-180" />
           </CollapsibleTrigger>

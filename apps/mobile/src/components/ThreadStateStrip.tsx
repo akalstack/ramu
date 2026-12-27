@@ -10,11 +10,13 @@ import {
   threadStateWords,
   type ThreadState,
 } from '@ramu/shared/chat/threadStates'
+import { offersConflictWork } from '@ramu/shared/pullRequestConflicts'
 import { REASON_STEP_LABELS, reasonStep, type NeedsYouReason } from '@ramu/shared/needsYouReasons'
 import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { routineReminder } from '@ramu/shared/reminders'
 import type { ParkedThread, PullRequestCreation, TaskPullRequest } from '@ramu/shared/types'
 import { CircleCheck, CirclePause, Clock3, GitPullRequest, Hourglass, Target } from '../icons'
+import { pausedByLine } from '@ramu/shared/chat/chatPause'
 import { ago, useSay } from '../i18n'
 import { limitWaitOf } from '../runtime/limitTray'
 import { useHeldThreads, useTriageItems } from '../runtime/needsYouWaiting'
@@ -23,7 +25,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { usePullRequestCreations } from '../runtime/pullRequestCreations'
 import { markStatesSeen, useStateSeen } from '../runtime/seenStates'
 import { pullRequestRoute } from '../runtime/splitLayout'
-import { useLatestStore, useStore } from '../runtime/store'
+import { useAppLanguage, useLatestStore, useStore } from '../runtime/store'
 import { runChatAction } from '../runtime/threadActions'
 import { chatStates, saysGoal } from '../runtime/threadStates'
 import { showError } from '../runtime/toast'
@@ -138,19 +140,23 @@ export function ThreadStateStrip({
   // What runs all the same while the chat is paused, read once the pause shows.
   const pausedChat = states.some((state) => state.kind === 'paused' && state.chat)
   const [stillRunning, setStillRunning] = useState('')
+  const [pausedBy, setPausedBy] = useState('')
+  const language = useAppLanguage()
   useEffect(() => {
     if (!pausedChat || !online) return
     let gone = false
     void latest()
       .invoke(chat.computerId, 'chats.pauseState', chat.taskId)
-      .then(({ running }) => {
-        if (!gone) setStillRunning(running.map((thread) => `${thread.title} (${thread.host})`).join(', '))
+      .then(({ running, ...pause }) => {
+        if (gone) return
+        setPausedBy(pausedByLine(pause, language))
+        setStillRunning(running.map((thread) => `${thread.title} (${thread.host})`).join(', '))
       })
       .catch(() => {})
     return () => {
       gone = true
     }
-  }, [pausedChat, online, latest, chat.computerId, chat.taskId])
+  }, [pausedChat, online, latest, chat.computerId, chat.taskId, language])
 
   // Behind another state a finished one was only counted, so it waits for its turn.
   useSeenOnLeaving(chat.id, first?.tier === 'finished' ? finishedStateKeys(states) : [])
@@ -194,6 +200,12 @@ export function ThreadStateStrip({
       router.push({ pathname: '/chat/[id]/pull-request', params: { id: chat.id, repoId: pr.repoId, url: pr.url } }),
     )
 
+  /** Merges the base branch in, or hands its conflicts to an agent. */
+  const resolveConflicts = (pr: TaskPullRequest) =>
+    store.invoke(chat.computerId, 'forge.updateBranch', chat.taskId, pr.repoId, pr.url)
+  const openThread = (taskId: string) =>
+    router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+
   const reasonRow = (reason: NeedsYouReason, title: string): Row => {
     const step = reasonStep(reason)
     const label = step ? say(REASON_STEP_LABELS[step]) : ''
@@ -236,6 +248,13 @@ export function ThreadStateStrip({
           ),
         }
       case 'pull-request':
+        if (step === 'resolve-conflicts')
+          return {
+            mark,
+            title,
+            open: () => openPullRequest(reason.pullRequest),
+            action: act(label, () => run(() => resolveConflicts(reason.pullRequest)), true),
+          }
         return {
           mark,
           title,
@@ -355,6 +374,7 @@ export function ThreadStateStrip({
             : null,
           details: state.chat ? (
             <>
+              {pausedBy ? <DetailText>{pausedBy}</DetailText> : null}
               {still ? <DetailText>{still}</DetailText> : null}
               <DetailText>{words.detail}</DetailText>
               <DetailText>{say('Development servers and other commands left running keep running.')}</DetailText>
@@ -371,11 +391,19 @@ export function ThreadStateStrip({
       case 'creation':
         return { ...creationRow(state.creation, words), ...dismiss }
       case 'pull-request': {
-        const pr = state.pullRequest
+        const { pullRequest: pr, resolver } = state
         return {
           mark: <PullRequestStateMark {...threadPullRequestMark(pr)} />,
           ...words,
-          action: { label: say('Open PR'), onPress: () => openPullRequest(pr) },
+          open: () => openPullRequest(pr),
+          action: resolver
+            ? { label: say('Open'), onPress: () => go(() => openThread(resolver.taskId)) }
+            : ((offersConflictWork(pr)
+                ? act(say('Resolve conflicts'), () => run(() => resolveConflicts(pr)))
+                : null) ?? {
+                label: say('Open PR'),
+                onPress: () => openPullRequest(pr),
+              }),
           ...dismiss,
         }
       }

@@ -22,6 +22,10 @@ export function readCursor(cursor: string | null, parts: number): string[] | nul
   return values as string[]
 }
 
+/** The cursor `readCursor` reads these values from. */
+export const writeCursor = (values: readonly (string | number)[]): string =>
+  Buffer.from(JSON.stringify(values.map(String)), 'utf8').toString('base64url')
+
 /**
  * A page from rows read one past the limit: the extra row only says there is more, and the cursor names the last row
  * shown by its sort keys, so rows added since do not shift what comes next.
@@ -36,9 +40,6 @@ export function pageOf<Row, Item>(
   const last = shown.at(-1)
   return {
     items: shown.map(item),
-    next:
-      rows.length > limit && last
-        ? Buffer.from(JSON.stringify(keys(last).map(String)), 'utf8').toString('base64url')
-        : null,
+    next: rows.length > limit && last ? writeCursor(keys(last)) : null,
   }
 }

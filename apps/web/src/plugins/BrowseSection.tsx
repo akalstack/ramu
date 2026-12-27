@@ -9,6 +9,7 @@ import {
   type PluginListing,
 } from '@ramu/shared/plugins'
 import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
+import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
 import { pluginUseOf, pluginUseSummary } from '@ramu/shared/pluginUse'
 import { claudeCodeRows, type ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
 import {
@@ -30,7 +31,7 @@ import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostPreferences } from '../connectors/hostLogins'
 import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
-import { t, useLanguage } from '../i18n'
+import { formatCount, t, useLanguage } from '../i18n'
 import { ExtensionGrid, ExtensionItem, Quiet, SectionTitle, ToolSettingsHeader } from '../connectors/parts'
 import {
   addConnector,
@@ -42,9 +43,8 @@ import {
 import {
   BROWSE_KIND_LABEL,
   BROWSE_KINDS,
-  browseCounts,
   browseItems,
-  filterBrowse,
+  browseSections,
   type BrowseItem,
   type BrowseKind,
 } from '@ramu/shared/browseCatalog'
@@ -56,6 +56,7 @@ import { ClaudeCodeGroup } from './ClaudeCodeGroup'
 import { PluginRemoveDialog, pluginRowMenu } from './PluginRemoveDialog'
 import { onHostChanges } from '../workspace/hostChanges'
 
+type Source = 'plugins' | 'installed' | 'claude' | 'connectors' | 'skills'
 type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
 
 /**
@@ -83,19 +84,22 @@ export function BrowseSection({
   const [kind, setKind] = useState<BrowseKind>('all')
   const [category, setCategory] = useState<PluginCategory | 'all'>('all')
   const [listings, setListings] = useState<PluginListing[] | null>(null)
-  const [installed, setInstalled] = useState<InstalledPlugin[]>([])
-  const [connectors, setConnectors] = useState<ConnectorListing[]>([])
+  const [installedRead, setInstalled] = useState<InstalledPlugin[] | null>(null)
+  const [connectors, setConnectors] = useState<ConnectorListing[] | null>(null)
   const [addedConnectors, setAddedConnectors] = useState<InstalledConnector[]>([])
   const [servers, setServers] = useState<Map<string, string>>(new Map())
-  const [skills, setSkills] = useState<DirectorySkill[]>([])
+  const [skills, setSkills] = useState<DirectorySkill[] | null>(null)
   const [ownSkills, setOwnSkills] = useState<ManagedSkill[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  const installed = useMemo(() => installedRead ?? [], [installedRead])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewAsk | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PluginRemoval | null>(null)
+  /** Which source could not be read, so its kind is not counted. */
+  const [unread, setUnread] = useState<ReadonlySet<Source>>(new Set())
   /** Claude Code's own plugins; undefined until they are read, null where there are none to read. */
   const [claude, setClaude] = useState<ClaudeCodePlugins | null | undefined>(undefined)
   const reviews = useMemo(
@@ -108,18 +112,41 @@ export function BrowseSection({
   )
   useEffect(() => () => reviews.clear(), [reviews])
   const fail = (reason: unknown) => setError(errorText(reason))
+  /** Reads one source: `keep` takes what it answered, or a failure leaves its kind uncounted and says why. */
+  const read = useCallback(<T,>(source: Source, answer: Promise<T>, keep: (value: T) => void) => {
+    const mark = (failed: boolean) =>
+      setUnread((list) => {
+        if (list.has(source) === failed) return list
+        const next = new Set(list)
+        if (failed) next.add(source)
+        else next.delete(source)
+        return next
+      })
+    void answer.then(
+      (value) => {
+        keep(value)
+        mark(false)
+      },
+      (reason) => {
+        mark(true)
+        setError(errorText(reason))
+      },
+    )
+  }, [])
   const load = useCallback(
     (fresh = false) => {
-      void invoke('plugins.listings', fresh).then(setListings, (reason) => {
-        setListings([])
-        setError(errorText(reason))
-      })
-      void invoke('plugins.installed').then(setInstalled, () => {})
-      void invoke('claudePlugins.list').then(
-        (state) => setClaude(state.available ? state : null),
-        () => setClaude(null),
+      read('plugins', invoke('plugins.listings', fresh), setListings)
+      read('installed', invoke('plugins.installed'), setInstalled)
+      read(
+        'claude',
+        invoke('claudePlugins.list').catch((reason: unknown) => {
+          // A host too old to list them has none to show.
+          if (isUnknownMethodError(reason)) return null
+          throw reason
+        }),
+        (state) => setClaude(state?.available ? state : null),
       )
-      void invoke('connectors.available').then(setConnectors, () => {})
+      read('connectors', invoke('connectors.available'), setConnectors)
       void invoke('connectors.list').then(setAddedConnectors, () => {})
       void invoke('mcpConnectors.status').then(
         (status) =>
@@ -139,11 +166,13 @@ export function BrowseSection({
         () => {},
       )
     },
-    [invoke],
+    [invoke, read],
   )
+  // They come from the skills directory on the web, so a change on this host does not ask for them again.
+  const loadSkills = useCallback(() => read('skills', invoke('skills.popular'), setSkills), [invoke, read])
   useEffect(() => {
     load()
-    void invoke('skills.popular').then(setSkills, () => {})
+    loadSkills()
     void invoke('projects.list').then(
       async (list) => {
         setProjects(list)
@@ -162,12 +191,12 @@ export function BrowseSection({
     )
     const offs = [on('connectors:changed', () => load()), onHostChanges(on, [], load)]
     return () => offs.forEach((off) => off())
-  }, [invoke, load, on])
+  }, [invoke, load, loadSkills, on])
   const items = useMemo(
     () =>
       browseItems({
         plugins: listings ?? [],
-        connectors,
+        connectors: connectors ?? [],
         installedConnectors: addedConnectors,
         servers: RECOMMENDED_MCP_SERVERS,
         serverAddresses: new Map(
@@ -176,13 +205,11 @@ export function BrowseSection({
             return id ? [[server.url, id] as const] : []
           }),
         ),
-        skills,
+        skills: skills ?? [],
         installedSkills: new Map(ownSkills.map((skill) => [skill.name, skill.id])),
       }),
     [listings, connectors, addedConnectors, servers, skills, ownSkills],
   )
-  const shown = filterBrowse(items, { query, kind, category })
-  const counts = browseCounts(items, { query, category })
   const names = useMemo(() => listings?.map((entry) => entry.name) ?? null, [listings])
   const askFor = (name: string) =>
     installAsk(
@@ -225,22 +252,23 @@ export function BrowseSection({
   }
   const openPlugin = installed.find((entry) => entry.id === openId) ?? null
   const claudeRows = claude ? claudeCodeRows(claude, names) : null
-  // A Claude Code plugin added for other providers is managed from the Claude Code group, not listed twice. One that
-  // group does not show, because Claude Code lost it or signed out, is managed here.
-  const mine = installed.filter(
-    (entry) =>
-      !entry.claudeCodeId ||
-      (claude !== undefined && !claudeRows?.installed.some((plugin) => plugin.id === entry.claudeCodeId)),
+  const known = (source: Source, value: unknown) => value !== null && value !== undefined && !unread.has(source)
+  const lists = browseSections(
+    {
+      items,
+      installed,
+      claude: claude ?? null,
+      ramu: names,
+      known: {
+        plugins: known('plugins', listings),
+        installed: known('installed', installedRead),
+        claude: claude !== undefined && !unread.has('claude'),
+        connectors: known('connectors', connectors),
+        skills: known('skills', skills),
+      },
+    },
+    { query, kind, category },
   )
-  // A search answers from the catalogue, so only what the catalogue no longer lists is added to its results.
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const mineShown = query
-    ? mine.filter(
-        (entry) =>
-          !names?.includes(entry.name) &&
-          words.every((word) => `${entry.name} ${entry.description}`.toLowerCase().includes(word)),
-      )
-    : mine
   /** What Claude Code has under a name only Ramu's own entry shows. */
   const claudeBehind = (name: string) => claudeRows?.behind.find((plugin) => plugin.name === name)
   /** A Claude Code plugin behind a copy goes with it, since nothing else here can remove it. */
@@ -268,8 +296,11 @@ export function BrowseSection({
       : undefined
   }
   const removed = (done: PluginRemoval) => {
-    setInstalled((list) =>
-      list.filter((entry) => entry.id !== done.target && (!entry.claudeCodeId || entry.claudeCodeId !== done.target)),
+    setInstalled(
+      (list) =>
+        list?.filter(
+          (entry) => entry.id !== done.target && (!entry.claudeCodeId || entry.claudeCodeId !== done.target),
+        ) ?? null,
     )
     if (done.method === 'plugins.uninstall' || done.ramu.length) setListings((list) => listingsWithout(list, done.name))
     if (done.claudeCode) setClaude((state) => state && claudeCodeWithout(state, done))
@@ -277,6 +308,9 @@ export function BrowseSection({
     setOpenId(null)
     load()
   }
+  /** Whether every list behind the chosen kind is read. */
+  const counted = lists.counts[kind] !== undefined
+  const listsShown = lists.installed.length + lists.claudeInstalled.length + lists.claudeOffers.length > 0
   const kindLabel = (item: BrowseItem) =>
     item.kind === 'plugin'
       ? t('Plugin')
@@ -350,9 +384,9 @@ export function BrowseSection({
         {BROWSE_KINDS.map((value) => (
           <ChoiceChip key={value} value={value}>
             {t(BROWSE_KIND_LABEL[value])}
-            {/* Not counted until the catalogue is read, rather than shown as none. */}
-            {(listings !== null || (value !== 'all' && value !== 'plugin')) && (
-              <span className="ml-1 text-muted-foreground tabular-nums">{counts[value]}</span>
+            {/* Not counted until every list behind it is read, rather than shown as none. */}
+            {lists.counts[value] !== undefined && (
+              <span className="ml-1 text-muted-foreground tabular-nums">{formatCount(lists.counts[value])}</span>
             )}
           </ChoiceChip>
         ))}
@@ -369,20 +403,21 @@ export function BrowseSection({
                 variant="secondary"
                 onClick={() => {
                   setError(null)
-                  setListings(null)
                   load(true)
+                  loadSkills()
                 }}
               >
                 {t('Try again')}
               </Button>
             </div>
           )}
-          {suggestions.length > 0 && !query && (
+          {suggestions.length > 0 && !query && category === 'all' && (kind === 'all' || kind === 'plugin') && (
             <>
               <SectionTitle title={t('Suggested for your repositories')} />
               <ExtensionGrid label={t('Suggested for your repositories')}>
                 {suggestions.map((entry) => (
                   <ExtensionItem
+                    endRoom
                     key={`${entry.projectId}:${entry.name}`}
                     name={entry.name}
                     subtitle={t('{project} has {file}', { project: entry.projectName, file: entry.file })}
@@ -410,12 +445,13 @@ export function BrowseSection({
               </ExtensionGrid>
             </>
           )}
-          {mineShown.length > 0 && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+          {lists.installed.length > 0 && (
             <>
-              <SectionTitle title={t('Installed plugins')} count={mineShown.length} />
+              <SectionTitle title={t('Installed plugins')} count={lists.installed.length} />
               <ExtensionGrid label={t('Installed plugins')}>
-                {mineShown.map((entry) => (
+                {lists.installed.map((entry) => (
                   <ExtensionItem
+                    endRoom
                     key={entry.id}
                     name={entry.name}
                     subtitle={pluginUseSummary(pluginUseOf(entry), config, projects, t)}
@@ -435,12 +471,12 @@ export function BrowseSection({
               </ExtensionGrid>
             </>
           )}
-          {claude && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+          {claude && (
             <ClaudeCodeGroup
               state={claude}
+              installed={lists.claudeInstalled}
+              offers={lists.claudeOffers}
               copies={installed}
-              query={query}
-              ramu={names}
               projects={projects}
               reviews={reviews}
               removing={!!removing}
@@ -448,15 +484,21 @@ export function BrowseSection({
               load={load}
             />
           )}
-          <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
-          {listings === null ? (
-            <LoadingLine label={t('Loading the catalogue…')} />
-          ) : shown.length === 0 ? (
-            <Quiet>{query ? t('Nothing matches.') : t('Nothing in this category yet.')}</Quiet>
+          {(lists.catalogue.length > 0 || !listsShown || listings === null) && (
+            <SectionTitle
+              title={query ? t('Results') : t('Catalogue')}
+              count={counted ? lists.catalogue.length : undefined}
+            />
+          )}
+          {listings === null && !unread.has('plugins') && <LoadingLine label={t('Loading the catalogue…')} />}
+          {lists.catalogue.length === 0 ? (
+            !listsShown &&
+            counted && <Quiet>{query ? t('Nothing matches.') : t('Nothing in this category yet.')}</Quiet>
           ) : (
             <ExtensionGrid label={t('Catalogue')}>
-              {shown.map((item) => (
+              {lists.catalogue.map((item) => (
                 <ExtensionItem
+                  endRoom
                   key={item.key}
                   name={item.name}
                   // A plugin's name reads as words, as its suggestion and details show it.

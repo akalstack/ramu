@@ -8,6 +8,8 @@ import type {
   PullRequestStackRebase,
 } from '@ramu/shared/types'
 import { stackOperations } from '../../workspace/forge/stack'
+import type { UpdateBranchResult } from '@ramu/shared/pullRequestConflicts'
+import type { ConflictStart } from '../resolveConflicts'
 import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
 
@@ -114,6 +116,30 @@ export function registerThreadStartHandlers(
     return entry.running
   }
   const setupMethod = part('tasks.setup')
+  /** Updates under way by pull request, so a second press waits for the first instead of starting another. */
+  const updating = new Map<string, Promise<UpdateBranchResult>>()
+  const updateBranch = async (
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings: unknown,
+  ): Promise<UpdateBranchResult> => {
+    const update = part('forge.updateBranch')
+    const outcome = (await update.run(...update.args.parse([taskId, repoId, url]))) as
+      UpdateBranchResult | { start: ConflictStart }
+    if (!('start' in outcome)) return outcome
+    const { prompt, title, projectId, checkout, files, started } = outcome.start
+    const from = { kind: 'ramu', title: 'Merge conflict on {0}', values: { 0: url } }
+    const start: unknown[] = [prompt, settings, [], [], from]
+    part('agent.start').args.parse(['task', ...start])
+    const input = { projectId, title, mode: 'worktree' as const, checkout }
+    const task = await create(input, undefined, start)
+    const entry: Pending = { start, link: { repoId, url, purpose: 'work' }, state: 'setting-up', at: Date.now() }
+    pending.set(task.id, entry)
+    void finish(task.id, entry, true)
+    started(task.id)
+    return { where: 'thread', taskId: task.id, title, conflicts: files, pushed: false }
+  }
   return {
     'thread.start': {
       args: z.tuple([
@@ -275,6 +301,16 @@ export function registerThreadStartHandlers(
         const operation = stackOperations.of(repoId, url)
         if (operation) operation.taskId = task.id
         return { ...conflicts, taskId: task.id }
+      },
+    },
+    // Conflicts with no thread on the pull request go on in a new worktree on its branch, whose agent resolves them.
+    'forge.updateBranch': {
+      args: z.tuple([id, z.string().min(1).max(200), z.string().url().max(2000), z.unknown().optional()]),
+      run: (taskId: string, repoId: string, url: string, settings: unknown): Promise<UpdateBranchResult> => {
+        const key = `${repoId} ${url}`
+        const running = updating.get(key) ?? updateBranch(taskId, repoId, url, settings)
+        updating.set(key, running)
+        return running.finally(() => updating.delete(key))
       },
     },
     'thread.pendingStart': {

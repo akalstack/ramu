@@ -233,8 +233,8 @@ it('opens the thread first, then acts, from a row on any host', () => {
 })
 
 it('gives every row of a project’s menu something to do, and pauses or resumes the project itself', () => {
-  for (const [paused, label, method] of [
-    [false, 'Pause project', 'chats.pause'],
+  for (const [paused, label, method, ...button] of [
+    [false, 'Pause project', 'chats.pauseFrom', 'menu'],
     [true, 'Resume project', 'chats.resume'],
   ] as const) {
     state.calls = []
@@ -244,6 +244,6 @@ it('gives every row of a project’s menu something to do, and pauses or resumes
     expect(entries.filter((entry) => !entry.submenu && !entry.onSelect)).toEqual([])
     const chosen = entries.find((entry) => words(read([entry]))[0] === label)!
     chosen.onSelect!()
-    expect(state.calls).toEqual([[method, 'c1']])
+    expect(state.calls).toEqual([[method, 'c1', ...button]])
   }
 })

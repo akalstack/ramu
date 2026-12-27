@@ -1,4 +1,5 @@
 import { chatsSection, isConversation } from './chat/conversations'
+import type { WorkScope } from './chat/workPages'
 import type { DonePart } from './chat/threadFold'
 import { doneOrder, isAfter, isDoneThread, DONE_PAGE, RECENT_DONE, type DoneCursor } from './doneThreads'
 import type { RamuMethods } from './api'
@@ -39,6 +40,36 @@ export function threadMatches(
   return !words || `${task.title} ${project ?? ''} ${task.channel?.name ?? ''}`.toLowerCase().includes(words)
 }
 
+/** A host's threads as its lists part them, with those of one chat, or of the chats elsewhere that started `roots`. */
+function listsIn(tasks: readonly Indexed[], { chat = '', roots = [] }: WorkScope) {
+  // The other hosts' chats stand in as one more chat here, which started the threads named.
+  const elsewhere = '\n'
+  const parts = chatsSection<Indexed>(
+    [
+      ...tasks,
+      {
+        id: elsewhere,
+        title: '',
+        status: 'idle',
+        projectId: 'no-project',
+        channel: { id: elsewhere, name: '' },
+        startedElsewhere: roots,
+      } as Indexed,
+    ],
+    () => '',
+  )
+  return {
+    ...parts,
+    chatThreads: parts.groups.flatMap((group) => [...(group.work[chat] ?? []), ...(group.work[elsewhere] ?? [])]),
+  }
+}
+
+/** The threads a panel's lists are about, from a host's threads that are not archived: the chat or thread itself first. */
+export function workThreadsIn<T extends Indexed>(tasks: readonly T[], scope: WorkScope): T[] {
+  const own = tasks.filter((task) => task.id === scope.chat)
+  return [...own, ...(listsIn(tasks, scope).chatThreads as T[])]
+}
+
 /** A host's finished threads one list shows, from its threads that are not archived. */
 export function doneThreadsIn<T extends Indexed>(
   tasks: readonly T[],
@@ -52,25 +83,10 @@ export function doneThreadsIn<T extends Indexed>(
     (!projects || projects.has(task.projectId)) &&
     threadMatches(task, projectName(task.projectId), filter.query)
   if (filter.list === 'all') return tasks.filter(wanted)
-  // The other hosts' chats stand in as one more chat here, which started the threads named.
-  const elsewhere = '\n'
-  const { groups, rest } = chatsSection<Indexed>(
-    [
-      ...tasks,
-      {
-        id: elsewhere,
-        title: '',
-        status: 'idle',
-        projectId: 'no-project',
-        channel: { id: elsewhere, name: '' },
-        startedElsewhere: filter.roots ?? [],
-      } as Indexed,
-    ],
-    () => '',
-  )
+  const { groups, rest, chatThreads } = listsIn(tasks, filter)
   const listed =
     filter.list === 'chat'
-      ? groups.flatMap((group) => [...(group.work[filter.chat ?? ''] ?? []), ...(group.work[elsewhere] ?? [])])
+      ? chatThreads
       : [
           ...rest,
           ...(filter.inAppChats === false

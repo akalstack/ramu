@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CHAT_CONTEXT_MAX, type ChatContextItem } from '@ramu/shared/chat/chatContext'
 import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
+import type { PauseButton } from '@ramu/shared/chat/chatPause'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { administerBlockField } from '../administer'
 import {
@@ -149,7 +150,14 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id]),
       run: (taskId: string) => {
         if (!ctx.chatPause) throw new Error('Update this host to pause projects.')
-        return ctx.chatPause.pauseChat(taskId)
+        return ctx.chatPause.pauseChat(taskId, { device: ctx.host.callerName?.() })
+      },
+    },
+    'chats.pauseFrom': {
+      args: z.tuple([id, z.enum(['menu', 'threads'])]),
+      run: (taskId: string, button: PauseButton) => {
+        if (!ctx.chatPause) throw new Error('Update this host to pause projects.')
+        return ctx.chatPause.pauseChat(taskId, { device: ctx.host.callerName?.(), button })
       },
     },
     'chats.resume': {

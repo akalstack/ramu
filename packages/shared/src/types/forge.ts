@@ -304,6 +304,8 @@ export interface PullRequestList {
   pullRequests: PullRequestSummary[]
   /** Threads already working on each pull request, by URL, so a row can open them instead of starting another. */
   threads?: Record<string, { taskId: string; title: string }[]>
+  /** The thread resolving a pull request's conflicts now, by URL. Absent from older hosts. */
+  resolving?: Record<string, import('../pullRequestConflicts').ConflictWorker>
   /** Where the open and the closed list continue past the rows given; a list with no cursor was read to its end. */
   more?: import('../listPages').ListMore
   /**
@@ -450,6 +452,8 @@ export interface TaskPullRequest {
    * `refused` once Ramu gave up on a merge it held. Absent otherwise and from older hosts.
    */
   merging?: 'queued' | 'auto' | 'refused'
+  /** The thread resolving its conflicts now; it may be this one. Absent otherwise and from older hosts. */
+  resolving?: import('../pullRequestConflicts').ConflictWorker
   /**
    * How many other pull requests this thread links, when more than one. Absent on a thread with one and on older
    * hosts, so an app reads absent as none.

@@ -6,6 +6,7 @@ import type { HeldThread } from './threadCleanup'
 import type { TaskPullRequest, ThreadInputRequest } from './types'
 import { atTurnLimit, type NeedsYouBlocker, type ThreadBriefRow } from './needsYou'
 import type { NeedsYouPlace } from './needsYouOrder'
+import { offersConflictWork } from './pullRequestConflicts'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from './pullRequests'
 import { routineReminder } from './reminders'
 
@@ -198,6 +199,7 @@ export type ReasonStep =
   | 'retry'
   | 'review-and-send'
   | 'request-review'
+  | 'resolve-conflicts'
   | 'open-pull-request'
   | 'push'
   | 'keep'
@@ -211,6 +213,7 @@ export const REASON_STEP_LABELS: Record<ReasonStep, string> = {
   retry: 'Retry',
   'review-and-send': 'Review and send',
   'request-review': 'Request review',
+  'resolve-conflicts': 'Resolve conflicts',
   'open-pull-request': 'Open',
   push: 'Push',
   keep: 'Keep',
@@ -231,7 +234,9 @@ export function reasonStep(reason: NeedsYouReason): ReasonStep | null {
         ? 'review-and-send'
         : pullRequestNeedsReviewer(reason.pullRequest)
           ? 'request-review'
-          : 'open-pull-request'
+          : offersConflictWork(reason.pullRequest)
+            ? 'resolve-conflicts'
+            : 'open-pull-request'
     case 'held':
       return reason.held.reason === 'unpushed' ? 'push' : 'keep'
     case 'reminder':

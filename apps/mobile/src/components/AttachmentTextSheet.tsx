@@ -64,7 +64,7 @@ export function AttachmentTextSheet({
 
 /** A file with no text to read: says so, and offers to share or save it. */
 function CannotShowAttachment({ computerId, file }: { computerId: string; file: Attachment }) {
-  const { state, retry, share } = useOpenedMedia(
+  const { state, sharing, retry, share } = useOpenedMedia(
     computerId,
     { from: 'attachment', id: file.id, name: file.name, mimeType: file.mimeType },
     false,
@@ -75,6 +75,7 @@ function CannotShowAttachment({ computerId, file }: { computerId: string; file: 
       request={{ from: 'attachment', id: file.id, name: file.name, mimeType: file.mimeType }}
       kind={null}
       opened={state}
+      sharing={sharing}
       retry={retry}
       share={() => void share()}
     />

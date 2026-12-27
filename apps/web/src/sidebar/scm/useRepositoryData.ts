@@ -1,6 +1,7 @@
 import { useViewOnly } from '../../composer/useViewOnly'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { CommitPages } from '@ramu/shared/commitPages'
 import type { GitStatePart, RepositoryBinding } from '@ramu/shared/types'
 import { repositoryQueryKey } from '../../git/repositoryQueryKey'
 import { useHost } from '../../workspace/HostProvider'
@@ -38,6 +39,19 @@ export function useRepositoryData(taskId: string, binding: RepositoryBinding, re
     queryKey: repositoryQueryKey(host, 'git.stashes', binding),
     queryFn: () => call('git.stashes', taskId, binding.repoId),
   })
+
+  const pages = useMemo(
+    () =>
+      new CommitPages((head, skip, limit) =>
+        queryInvokerFor(host)('git.historyPage', taskId, binding.repoId, head, skip, limit),
+      ),
+    [host, taskId, binding.repoId],
+  )
+  useSyncExternalStore(pages.subscribe, pages.state)
+  const newest = historyQuery.data
+  useEffect(() => {
+    if (newest) void pages.update(newest)
+  }, [pages, newest])
 
   useEffect(() => {
     for (const error of [statusQuery.error, historyQuery.error, branchesQuery.error, stashesQuery.error])
@@ -79,7 +93,9 @@ export function useRepositoryData(taskId: string, binding: RepositoryBinding, re
   return {
     status: statusQuery.data ?? null,
     loading: statusQuery.isLoading,
-    commits: historyQuery.data ?? [],
+    commits: useMemo(() => newest ?? [], [newest]),
+    /** The commits after those, a page at a time. */
+    commitPages: pages,
     stashes: stashesQuery.data ?? [],
     branches: branchesQuery.data ?? [],
     load,

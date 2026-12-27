@@ -87,6 +87,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'delegate_cancel',
       'chat_instructions',
       'thread_message',
+      'thread_queue',
       'thread_update',
       'thread_done',
       'thread_reopen',

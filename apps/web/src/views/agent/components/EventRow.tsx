@@ -24,6 +24,7 @@ import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
+import { QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
 import { Bot, CircleAlert, KeyRound, Minimize2, Play, RotateCcw, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
@@ -204,6 +205,10 @@ export function EventRow({
     }
     case 'queue-resumed': {
       const words = translate('Messages resumed by “{0}”.', { '0': e.by.title })
+      return <TranscriptRow label={words} role="status" icon={<Play />} title={words} />
+    }
+    case 'queue-sent': {
+      const words = translate(e.stopped ? QUEUE_SENT_LINES.stopped : QUEUE_SENT_LINES.sent, { '0': e.by.title })
       return <TranscriptRow label={words} role="status" icon={<Play />} title={words} />
     }
     case 'claude-token-held': {

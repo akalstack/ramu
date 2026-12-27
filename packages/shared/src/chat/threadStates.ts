@@ -1,5 +1,6 @@
 // What is true of a thread now, for the one strip above its message box on the desktop and the phone: which states
 // count, the one that comes first, and what each says. What happened stays in the transcript.
+import type { ConflictWorker } from '../pullRequestConflicts'
 import type { Ordinal } from '../i18n'
 import type { NeedsYouReason } from '../needsYouReasons'
 import { reasonLine } from '../needsYouReasons'
@@ -31,7 +32,8 @@ type Kinds =
   /** Threads it started wait at a usage limit, counted in one row. */
   | { kind: 'threads-at-limit' }
   | { kind: 'creation'; creation: PullRequestCreation }
-  | { kind: 'pull-request'; pullRequest: TaskPullRequest }
+  /** `resolver` is another thread at work on its conflicts. */
+  | { kind: 'pull-request'; pullRequest: TaskPullRequest; resolver?: ConflictWorker }
   /** Its messages wait until someone resumes them. */
   | { kind: 'queue-paused'; stopped: boolean }
   | { kind: 'goal'; goal: ChatGoal }
@@ -142,6 +144,7 @@ export function threadStates(facts: ThreadStateFacts, seen: (key: string) => boo
     states.push({
       kind: 'pull-request',
       pullRequest: pr,
+      ...(pr.resolving && pr.resolving.taskId !== task.id ? { resolver: pr.resolving } : {}),
       key: 'pull-request',
       tier,
       ...(tier === 'finished' ? { seenKey: `pull-request:${pr.url}:${pr.state}` } : {}),
@@ -243,7 +246,7 @@ export function threadStateWords(state: ThreadState, t: Translate): { title: str
     case 'paused':
       return {
         title: t('Paused'),
-        detail: t(state.chat ? 'Messages and reports wait until you resume' : 'Writing here still runs this thread'),
+        detail: t(state.chat ? 'Reports wait until you resume' : 'Writing here still runs this thread'),
       }
     case 'reason':
       return { title: reasonLine(state.reason, t), detail: '' }
@@ -264,6 +267,11 @@ export function threadStateWords(state: ThreadState, t: Translate): { title: str
       return {
         title: `#${pr.number} · ${t(mark.label, mark.values)}`,
         detail: [
+          state.resolver
+            ? t('Resolving in {0}', { 0: state.resolver.title })
+            : pr.resolving
+              ? t('Resolving conflicts')
+              : '',
           others ? t('{0} pull requests', { 0: others + 1 }) : '',
           checks && checks.label !== mark.label ? t(checks.label) : '',
           pr.title,

@@ -1,10 +1,9 @@
 import type { IssueList, IssueState } from '@ramu/shared/issues'
+import { ISSUE_LIST_LIMIT } from '@ramu/shared/issuePages'
 import { settledIssueList } from '@ramu/shared/listParts'
 import { keptReadKey, keptReads, type KeptStore } from '@ramu/shared/keptReads'
 
 export type IssueListState = IssueState | 'all'
-/** Issues each host sends; the list is one page, filtered on the phone. */
-export const ISSUE_LIMIT = 200
 /** A read this recent is not asked again when another screen mounts; Refresh always asks. */
 const FRESH = 30_000
 
@@ -26,7 +25,7 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
     return entry
   }
   const keyOf = (host: string, state: IssueListState) => `${host}\n${state}`
-  const readKey = (state: IssueListState) => keptReadKey('issues.list', { state, limit: ISSUE_LIMIT })
+  const readKey = (state: IssueListState) => keptReadKey('issues.list', { state, limit: ISSUE_LIST_LIMIT })
   const changed = () => {
     version++
     for (const listener of listeners) listener()
@@ -50,7 +49,7 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
     available: (hosts: readonly string[]) => hosts.some((host) => get(host, 'open')?.available === true),
     /**
      * Reads these hosts again, keeping each list until its answer replaces it; a failed read keeps it too. Reads
-     * already under way are shared. `ask` may show the list as it arrives. `due` reads even a list read moments ago, as Load more does.
+     * already under way are shared. `ask` may show the list as it arrives.
      */
     read(
       hosts: readonly string[],
@@ -61,14 +60,13 @@ export function issueLists(store: KeptStore | null, now: () => number = Date.now
         arriving: { kept: IssueList | undefined; show: (list: IssueList) => void },
       ) => Promise<IssueList>,
       force = false,
-      due = false,
     ): Promise<void> {
       return Promise.all(
         hosts.map((host) => {
           const key = keyOf(host, state)
           const running = reading.get(key)
           if (running) return running
-          if (!force && !due && now() - (readAt.get(key) ?? -Infinity) < FRESH) return undefined
+          if (!force && now() - (readAt.get(key) ?? -Infinity) < FRESH) return undefined
           readAt.set(key, now())
           const show = (list: IssueList) => {
             shown.set(key, list)

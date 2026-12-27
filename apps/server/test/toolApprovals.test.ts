@@ -30,6 +30,7 @@ describe('mcpCallSkipsCard', () => {
       'test_device_open',
       'test_device_install',
       'thread_message',
+      'thread_queue',
       'files_trash',
       'pull_request_rerun_checks',
     ])

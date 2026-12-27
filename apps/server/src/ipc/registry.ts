@@ -10,6 +10,7 @@ import { registerComputerHandlers } from './handlers/computer'
 import { registerHostBrowserHandlers } from './handlers/hostBrowser'
 import { registerFileHandlers } from './handlers/files'
 import { registerScratchpadHandlers } from './handlers/scratchpad'
+import { registerWorkHandlers } from './handlers/work'
 import { registerForgeHandlers } from './handlers/forge'
 import { registerIssueHandlers } from './handlers/issues'
 import { registerGitHandlers } from './handlers/git'
@@ -106,6 +107,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerChannelHandlers(ctx),
     registerFileHandlers(ctx),
     registerScratchpadHandlers(ctx),
+    registerWorkHandlers(ctx),
     registerSearchHandlers(ctx),
     registerReviewHandlers(ctx),
     registerTerminalHandlers(ctx),

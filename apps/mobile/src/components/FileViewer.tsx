@@ -868,6 +868,16 @@ export function FileViewer({
             <Spinner style={{ marginTop: space.xl }} />
           ) : null}
         </View>
+      ) : state.kind === 'media' && !problem ? (
+        <View style={{ flex: 1, paddingTop: initialInsetTop }}>
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>{head}</View>
+          <FileMedia
+            key={readIdentity}
+            computerId={computerId}
+            request={{ from: 'file', taskId, repoId, path, name }}
+            kind={state.media}
+          />
+        </View>
       ) : draft !== null ? null : state.kind === 'text' && !rendered ? (
         <PageLegendList
           fullWidth
@@ -992,16 +1002,6 @@ export function FileViewer({
               />
             ) : null}
             {state.kind === 'unsupported' ? <Nothing icon={FileQuestion} title={state.note} detail="" /> : null}
-            {state.kind === 'media' ? (
-              <View style={{ height: Math.max(360, scroll.viewport - space.l * 2) }}>
-                <FileMedia
-                  key={readIdentity}
-                  computerId={computerId}
-                  request={{ from: 'file', taskId, repoId, path, name }}
-                  kind={state.media}
-                />
-              </View>
-            ) : null}
             {state.kind === 'text' && markdown && preview ? (
               <ReferenceContext.Provider value={markdownActions}>
                 <Markdown text={state.raw} density="document" />

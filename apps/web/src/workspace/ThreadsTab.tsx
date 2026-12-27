@@ -1,10 +1,12 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { cn } from 'cn'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import {
   THREAD_BOARD_LABELS,
   threadBoard,
   type PlacedThread,
   type ThreadBoardGroup,
 } from '@ramu/shared/chat/threadBoard'
+import { BOARD_VIEW, boardChoices, boardDoneFilter, narrowing, viewBoard } from '@ramu/shared/chat/workViews'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -13,26 +15,30 @@ import { ChevronDown, CirclePause, MessagesSquare, Play } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { formatCount, t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { useFoldChoice } from '../lib/folds'
+import { useFoldChoice, useKeptState } from '../lib/folds'
 import { useHandler } from '../lib/steadyProps'
 import { VirtualList } from '../lib/VirtualList'
 import { TaskRow } from '../sidebar/projects/TaskRow'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import type { DoneLine } from '@ramu/shared/chat/threadFold'
-import { startedAway } from '@ramu/shared/donePages'
-import { ownHostId } from '../hosts'
-import { ramuHosts } from '../navigation/hostGroups'
 import { MoreDoneLine } from '../navigation/ThreadFoldLine'
 import { useDoneList } from '../work/doneList'
 import { useComputers } from './computers'
 import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
-import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
+import { paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
+import { BesideSlot } from './PaneSlots'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
+import { pauseWithUndo } from './pauseProject'
 import { useHostSelection } from './HostSelection'
+import { NoMatches, TAB_LIST_CLASS, TabTools } from './TabList'
+import { useWorkHosts } from './useWorkContents'
 import { HostScope, useWorkspace, useWorkspaceOf, useWorkspacesOf } from './workspace'
 
 const SteadyTaskRow = memo(TaskRow)
+
+const NO_PROJECTS: Project[] = []
+const NO_HOSTS: string[] = []
 
 const HEAD_HEIGHT = 32
 const ROW_HEIGHT = 50
@@ -69,15 +75,6 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
   )
 }
 
-/** Where the open thread's pane stands while this chat is on screen; `App` mounts the pane itself. */
-function BesideSlot({ pane, visible }: { pane: string; visible: boolean }) {
-  const slot = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (visible) slot.current?.append(paneHost(pane))
-  }, [pane, visible])
-  return <div ref={slot} data-beside="" className="relative isolate flex min-h-0 min-w-0 flex-1" />
-}
-
 function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
   useLanguage()
   const threads = useChatWork().of(host, chatId)
@@ -91,30 +88,45 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
   }, [threads])
   const store = useWorkspace()
   const chat = store.task(chatId)
-  // The threads it started on other hosts, which only those hosts know the older ones of.
-  const roots = chat ? startedAway([{ tasks: [chat], work: { [chat.id]: threads.map((thread) => thread.task) } }]) : []
+  const [view, setView] = useKeptState(`threads-view:${host}:${chatId}`, BOARD_VIEW)
+  const narrowed = narrowing(view)
+  const places = useWorkHosts(chatId, threads)
+  const every = places.map(({ id }) => id)
+  const stores = useWorkspacesOf(every)
   const computers = useComputers()?.computers ?? []
-  const seen = new Set(threads.map((thread) => thread.host))
-  const others = ramuHosts(computers, ownHostId()).filter(
-    ({ id, status }) => id !== host && (seen.has(id) || status !== 'offline'),
-  )
-  const hosts = [host, ...(roots.length ? others.map(({ id }) => id) : [])]
+  const projectsOf = (on: string) => stores[every.indexOf(on)]?.projects ?? NO_PROJECTS
+  const read = ({ host: on, task }: PlacedThread<Task>) => ({
+    host: on,
+    task,
+    repository: projectsOf(on).find((project) => project.id === task.projectId)?.name,
+  })
+  const shown = viewBoard(sections, view, read)
+  // A search or a state looks for threads, so the done ones it finds show without another press.
+  const seeksDone = !!view.query.trim() || view.state === 'done'
+  const showsDone = seeksDone || !!doneOpen
+  const scopes = places.filter(({ id }) => !view.host || id === view.host)
+  const hosts = view.state && view.state !== 'done' ? NO_HOSTS : scopes.map(({ id }) => id)
   const done = useDoneList({
-    key: `${host}:${chatId}`,
+    key: JSON.stringify([host, chatId, view]),
     hosts,
-    stores: useWorkspacesOf(hosts),
-    threads: sections.find(({ group }) => group === 'done')?.threads ?? [],
-    choice: !!doneOpen,
-    filterOf: (on) => ({ list: 'chat', ...(on === host ? { chat: chatId } : { roots }) }),
+    stores: hosts.map((id) => stores[every.indexOf(id)] ?? null),
+    threads: shown.find(({ group }) => group === 'done')?.threads ?? [],
+    choice: showsDone,
+    typing: !!view.query.trim(),
+    filterOf: (on) => ({
+      list: 'chat',
+      ...scopes.find(({ id }) => id === on)?.scope,
+      ...boardDoneFilter(view, projectsOf(on)),
+    }),
   })
   const row = (thread: PlacedThread<Task>): Item => ({ key: `${thread.host}:${thread.task.id}`, group: null, thread })
   const items: Item[] = [
-    ...sections.flatMap(({ group, threads: placed }): Item[] =>
+    ...shown.flatMap(({ group, threads: placed }): Item[] =>
       group === 'done' ? [] : [{ key: group, group, count: placed.length }, ...placed.map(row)],
     ),
     ...(done.part.total ? [{ key: 'done', group: 'done' as const, count: done.part.total }] : []),
-    ...(doneOpen ? done.part.rows.map(row) : []),
-    ...(doneOpen && (done.part.line || done.missing.length)
+    ...(showsDone ? done.part.rows.map(row) : []),
+    ...(showsDone && (done.part.line || done.missing.length)
       ? [{ key: 'more-done', group: null, line: done.part.line, missing: done.missing }]
       : []),
   ]
@@ -133,8 +145,28 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
     !viewOnly &&
     chat?.paused !== undefined &&
     (chat.paused || sections.some(({ group }) => group !== 'done' && group !== 'finished'))
+  const openCount = sections.reduce((sum, { group, threads }) => sum + (group === 'done' ? 0 : threads.length), 0)
+  const offered: typeof sections =
+    done.part.total && !sections.some(({ group }) => group === 'done')
+      ? [...sections, { group: 'done', threads: [] }]
+      : sections
+  const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? id
   return (
     <div role="group" aria-label={t('Threads')} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <TabTools
+        label={t('Search threads')}
+        total={openCount + done.part.total}
+        view={view}
+        empty={BOARD_VIEW}
+        narrowed={narrowed}
+        filters={boardChoices(offered, view, read, hostName, t)}
+        onChange={setView}
+      />
+      {narrowed > 0 && !items.length && (
+        <NoMatches icon={MessagesSquare} onClear={() => setView(BOARD_VIEW)}>
+          {t('No threads match these filters')}
+        </NoMatches>
+      )}
       <VirtualList
         items={items}
         rowHeight={itemHeight}
@@ -142,13 +174,13 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
         virtualFrom={30}
         revealKey={reveal}
         overlay
-        className="min-h-0 flex-1 px-2 pb-2"
+        className={cn('min-h-0 flex-1', TAB_LIST_CLASS, !items.length && 'hidden')}
         renderItem={(item) =>
           item.group ? (
             <GroupHead
               group={item.group}
               count={item.count}
-              open={item.group === 'done' ? !!doneOpen : undefined}
+              open={item.group === 'done' && !seeksDone ? !!doneOpen : undefined}
               onToggle={() => setDoneOpen(!doneOpen)}
               end={pausable && item === items[0] ? <PauseChat chatId={chatId} paused={!!chat.paused} /> : null}
             />
@@ -219,7 +251,7 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
   const label = t(paused ? 'Resume project' : 'Pause project')
   const press = () => {
     setBusy(true)
-    void invoke(paused ? 'chats.resume' : 'chats.pause', chatId)
+    void (paused ? invoke('chats.resume', chatId) : pauseWithUndo(invoke, chatId, 'threads'))
       .catch((error: unknown) => notifyError(errorText(error), label))
       .finally(() => setBusy(false))
   }
@@ -236,8 +268,6 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
     </Button>
   )
 }
-
-const NO_PROJECTS: Project[] = []
 
 /** The app's thread row, acting through the thread's own host. */
 const ThreadLine = memo(function ThreadLine({
