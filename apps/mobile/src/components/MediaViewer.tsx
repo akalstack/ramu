@@ -155,15 +155,17 @@ function CannotShow({
   const store = useStore()
   const { c } = useTheme()
   const { name } = request
-  const file = request.from === 'file' ? request : null
+  const taskId = request.from === 'file' ? request.taskId : ''
+  const repoId = request.from === 'file' ? request.repoId : ''
+  const path = request.from === 'file' ? request.path : ''
   const [size, setSize] = useState<number | null>(null)
   const latest = useRef(store)
   latest.current = store
   useEffect(() => {
     setSize(null)
-    if (!file) return
+    if (!path) return
     let alive = true
-    latest.current.invoke(computerId, 'files.info', file.taskId, file.repoId, file.path).then(
+    latest.current.invoke(computerId, 'files.info', taskId, repoId, path).then(
       (info) => alive && setSize(info.size),
       // A host from before this call: the page is as useful without the size.
       () => {},
@@ -171,7 +173,7 @@ function CannotShow({
     return () => {
       alive = false
     }
-  }, [computerId, file?.taskId, file?.repoId, file?.path])
+  }, [computerId, taskId, repoId, path])
   const host = store.computers.find((entry) => entry.id === computerId)?.name
   const facts = [
     name.includes('.', 1) ? name.slice(name.lastIndexOf('.') + 1).toUpperCase() : '',

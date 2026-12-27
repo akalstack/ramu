@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileCode, FileLock, File as FileIcon } from '@/icons'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Button } from '@/components/desktop-button'
 import { PaneBanner } from '../components/pane-banner'
 import type { ImageNavigation } from '../chat/ImageCanvas'
 import { t, useLanguage } from '../i18n'
