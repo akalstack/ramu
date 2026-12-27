@@ -21,6 +21,7 @@ import type {
   IssueChoices,
   PullRequestAction,
   PullRequestPageRequest,
+  PullRequestList,
   PullRequestWrite,
   PullRequestAutomation,
   PullRequestFeedbackKind,
@@ -386,7 +387,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         ...(existing ? {} : { title, state: 'open', draft: input.draft, ...(head ? { headCommit: head } : {}) }),
         role: 'author',
       })
-    ctx.pullRequestIndex?.invalidate(repoId)
+    ctx.pullRequestIndex?.announce(repoId)
     progress.opened(opened, !!existing)
     const setupError = await forge.setUpPullRequest(cwd, opened.url, input)
     // The pull request stands even if watch setup fails; never encourage retrying the create action.
@@ -464,6 +465,26 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     return root
   }
 
+  /** A list with the threads on each pull request, and who is resolving its conflicts. */
+  const withThreads = (list: PullRequestList): PullRequestList => {
+    const titles = new Map(workspace.listTasks().map((task) => [task.id, task]))
+    const threads = Object.fromEntries(
+      list.pullRequests.map((pr) => [
+        pr.url,
+        (ctx.pullRequestIndex?.threadsFor(pr.url) ?? [])
+          .map((id) => titles.get(id))
+          .filter((task) => !!task && task.status !== 'archived')
+          .map((task) => ({ taskId: task!.id, title: task!.title })),
+      ]),
+    )
+    const resolving = Object.fromEntries(
+      list.pullRequests.flatMap((pr) => {
+        const worker = pr.mergeable === 'conflicts' ? ctx.conflictWork?.of(pr.url, pr) : null
+        return worker ? [[pr.url, worker]] : []
+      }),
+    )
+    return { ...list, threads, resolving }
+  }
   /**
    * The stack `url` belongs to, read from the repository's list (`force` reads the service again, as a rebase or merge
    * needs). The checkout's default branch, where known, is the trunk no stack layer can be.
@@ -590,6 +611,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         administrate()
         const login = await verifyServiceAccount({ service: 'gitlab', ...input })
         await ctx.gitlab.save(input, login, 'first')
+        ctx.pullRequestIndex?.announce()
         return gitlabSummary(true, { saved: ctx.gitlab })
       },
     },
@@ -598,6 +620,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async () => {
         administrate()
         await ctx.gitlab.remove('first')
+        ctx.pullRequestIndex?.announce()
         return gitlabSummary(false, { saved: ctx.gitlab })
       },
     },
@@ -613,6 +636,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         const credential = { ...(input.email ? { email: input.email } : {}), token: input.token }
         const login = await verifyServiceAccount({ service: 'bitbucket', ...credential })
         await ctx.bitbucket.save(credential, login, 'first')
+        ctx.pullRequestIndex?.announce()
         return bitbucketSummary(true, ctx.bitbucket)
       },
     },
@@ -621,6 +645,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async () => {
         administrate()
         await ctx.bitbucket.remove('first')
+        ctx.pullRequestIndex?.announce()
         return bitbucketSummary(false, ctx.bitbucket)
       },
     },
@@ -635,6 +660,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         administrate()
         const login = await verifyServiceAccount({ service: 'azure', ...input })
         await ctx.azure.save(input, login, 'first')
+        ctx.pullRequestIndex?.announce()
         return azureSummary(true, ctx.azure)
       },
     },
@@ -643,6 +669,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async () => {
         administrate()
         await ctx.azure.remove('first')
+        ctx.pullRequestIndex?.announce()
         return azureSummary(false, ctx.azure)
       },
     },
@@ -670,6 +697,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
                 }
         const account = saved.store.list().find((entry) => entry.id === saved.id)
         if (!account) throw new Error('The account was removed while it was being saved.')
+        ctx.pullRequestIndex?.announce()
         return { ...account, state: 'ok' }
       },
     },
@@ -678,6 +706,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (service: ForgeTokenService, accountId: string) => {
         administrate()
         await ctx[service].remove(accountId)
+        ctx.pullRequestIndex?.announce()
       },
     },
     'forge.selectServiceAccount': {
@@ -685,6 +714,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: (service: ForgeTokenService, accountId: string) => {
         administrate()
         ctx[service].select(accountId)
+        ctx.pullRequestIndex?.announce()
       },
     },
     // Credentials change only from the machine running the host: never from a paired client, an agent tool or a viewer.
@@ -789,23 +819,18 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         const list = ctx.pullRequestIndex
           ? await ctx.pullRequestIndex.list(cwd, repoId, { includeClosed, force })
           : await forge.listPullRequests(cwd, { includeClosed })
-        const titles = new Map(workspace.listTasks().map((task) => [task.id, task]))
-        const threads = Object.fromEntries(
-          list.pullRequests.map((pr) => [
-            pr.url,
-            (ctx.pullRequestIndex?.threadsFor(pr.url) ?? [])
-              .map((id) => titles.get(id))
-              .filter((task) => !!task && task.status !== 'archived')
-              .map((task) => ({ taskId: task!.id, title: task!.title })),
-          ]),
+        return withThreads(list)
+      },
+    },
+    'forge.pullRequestByUrl': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url)
+        return withThreads(
+          await redacted(() =>
+            ctx.pullRequestIndex ? ctx.pullRequestIndex.one(cwd, url) : forge.onePullRequest(cwd, url),
+          ),
         )
-        const resolving = Object.fromEntries(
-          list.pullRequests.flatMap((pr) => {
-            const worker = pr.mergeable === 'conflicts' ? ctx.conflictWork?.of(pr.url, pr) : null
-            return worker ? [[pr.url, worker]] : []
-          }),
-        )
-        return { ...list, threads, resolving }
       },
     },
     'forge.pullRequestDescription': {
@@ -989,7 +1014,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           await forge.pullRequestAction(cwd, url, action)
           return null
         })
-        ctx.pullRequestIndex?.invalidate(repoId)
+        ctx.pullRequestIndex?.announce(repoId)
         void ctx.pullRequestIndex?.tick()
         // CI and the platform's production deploy run on the merge commit: the thread working on the pull request
         // hears how they went.
@@ -1046,7 +1071,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         await guardForge(ctx, taskId, cwd, 'Reverting this pull request')
         const outcome = await redacted(() => revertPullRequest(cwd, url))
         if (outcome.kind === 'opened') {
-          ctx.pullRequestIndex?.invalidate(repoId)
+          ctx.pullRequestIndex?.announce(repoId)
           void ctx.pullRequestIndex?.tick()
         }
         return outcome

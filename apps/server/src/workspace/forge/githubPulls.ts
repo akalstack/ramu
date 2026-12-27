@@ -719,6 +719,42 @@ async function readOne(cwd: string, url: string) {
   return { owner, repo, number, repository: raw.repository, pr }
 }
 
+interface RawOneListed {
+  viewer: { login: string }
+  repository: { pullRequest: RawListPullRequest | null } | null
+}
+
+const ONE_LISTED_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $repo) { pullRequest(number: $number) { ...pr } }
+}
+${PR_FRAGMENT}`
+
+/** The list of only the pull request `url` names; see `ForgeAdapter.onePullRequest`. */
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  const availability = await githubAvailability(cwd)
+  if (availability !== 'ready') return { availability, viewer: null, pullRequests: [] }
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  let raw: RawOneListed
+  try {
+    raw = await githubGraphql<RawOneListed>(cwd, ONE_LISTED_QUERY, { owner, repo, number })
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability)
+      return { availability: error.availability, viewer: null, pullRequests: [] }
+    // GitHub names what it could not find: a number nothing has, or a repository this account cannot see.
+    if (error instanceof Error && /Could not resolve to a PullRequest/i.test(error.message))
+      return { availability, viewer: null, pullRequests: [] }
+    throw error
+  }
+  if (!raw.repository) throw new ForgeError('Could not resolve to a Repository this account can see.', null, 404)
+  const viewer = raw.viewer.login
+  const pr = raw.repository.pullRequest
+  if (!pr) return { availability, viewer, pullRequests: [] }
+  const asked = (pr.reviewRequests?.nodes ?? []).some(({ requestedReviewer }) => requestedReviewer?.login === viewer)
+  const row = parseListPullRequest(pr, viewer, new Set(asked ? [pr.number] : []))
+  return { availability, viewer, pullRequests: await withWaiting(cwd, `${owner}/${repo}`, [row]) }
+}
+
 /** What a merge needs and allows, explained in sentences the merge dialog shows as they are. */
 export function mergeOptionsOf(raw: Omit<RawOne['repository'], 'pullRequest'>, pr: RawListPullRequest): MergeOptions {
   const methods: MergeMethod[] = [

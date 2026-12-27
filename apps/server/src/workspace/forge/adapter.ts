@@ -88,6 +88,20 @@ export interface ListOptions {
   onRows?: (list: PullRequestList) => void
 }
 
+/**
+ * The rows of a list of one: none when the service has no such number. A service answers "not found" for a repository
+ * the account cannot see too, so `repository` is read then, and its failure is the one that counts.
+ */
+export async function oneOrNone<T>(read: Promise<T>, repository: () => Promise<unknown>): Promise<T[]> {
+  try {
+    return [await read]
+  } catch (error) {
+    if ((error as { status?: unknown }).status !== 404) throw error
+    await repository()
+    return []
+  }
+}
+
 export interface ForgeAdapter {
   readonly id: ForgeProviderId
   /** The account this checkout's pull requests, issues and publishing use, and why. */
@@ -115,6 +129,11 @@ export interface ForgeAdapter {
   ciRunLogs?(cwd: string, run: CiRun): Promise<string[]>
   /** The repository's open pull requests, and the latest closed and merged ones when asked. */
   listPullRequests(cwd: string, options: ListOptions): Promise<PullRequestList>
+  /**
+   * The list of just the pull request `url` names, whatever its state: empty when the service says there is none with
+   * that number. A repository the account cannot see, or a read that failed, throws instead.
+   */
+  onePullRequest(cwd: string, url: string): Promise<PullRequestList>
   /**
    * The pull requests after `cursor`, which a list read here gave, and where that list continues; null at its end.
    * `elsewhere` names another repository on the same server (`owner/repo`), read as the checkout's account.

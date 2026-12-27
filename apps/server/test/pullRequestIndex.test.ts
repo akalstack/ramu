@@ -29,6 +29,7 @@ vi.mock('../src/workspace/forge', async (load) => {
     resolvedAccountChoice: vi.fn(async () => null),
     listGithubPullRequestsAcross: vi.fn(),
     listPullRequests: vi.fn(),
+    onePullRequest: vi.fn(),
     listInvolvedPullRequests: vi.fn(),
     listInvolvedElsewhere: vi.fn(),
     listRepositoryPullRequests: vi.fn(),
@@ -838,4 +839,26 @@ describe('the page as it arrives', () => {
     ])
     expect(await index.outsideRoot('outside:friend/site')).toBe(roots[1])
   })
+})
+
+it('makes the kept lists due and tells the apps when pull requests or accounts changed, and when a thread links one', async () => {
+  await at(0)
+  const told = vi.fn()
+  index.onAnnounced = told
+  const reads = () => vi.mocked(listPullRequests).mock.calls.length
+  const look = () => index.list('/repo', 'repo', { includeClosed: false, force: false })
+  await look()
+  const before = reads()
+  await look()
+  expect(reads()).toBe(before)
+  index.announce()
+  expect(told).toHaveBeenCalledTimes(1)
+  await look()
+  expect(reads()).toBe(before + 1)
+  const linked = { url: 'https://github.com/o/r/pull/50', number: 50 }
+  index.link('worktree', 'repo', linked)
+  expect(told).toHaveBeenCalledTimes(2)
+  // Seen again, it is no news.
+  index.link('worktree', 'repo', linked)
+  expect(told).toHaveBeenCalledTimes(2)
 })

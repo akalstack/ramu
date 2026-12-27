@@ -2267,7 +2267,7 @@ agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
 agents.ownsCheckout = (id, cwd) =>
   workspace.listBindings(agents.get(id).taskId).some((binding) => binding.mode === 'worktree' && binding.cwd === cwd)
 mergeWaits.merged = (place, url, base) => {
-  pullRequestIndex.invalidate(place.repoId)
+  pullRequestIndex.announce(place.repoId)
   void pullRequestIndex.tick()
   // As a merge by hand does: the thread working on the pull request hears how the merge commit's CI went.
   const thread = pullRequestIndex.threadsFor(url).at(-1)
@@ -2295,6 +2295,15 @@ const settingsChanges = new SettingsChanges(
   (taskId) => workspace.getTask(taskId).title,
   () => send('workspace:changed', {}),
 )
+let announcing: ReturnType<typeof setTimeout> | undefined
+pullRequestIndex.onAnnounced = () => {
+  // Opening one links it too, and a merge can end several; the apps read again once.
+  announcing ??= setTimeout(() => {
+    announcing = undefined
+    send('forge:changed', { cwd: '' })
+  }, 300)
+  announcing.unref?.()
+}
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
 pullRequestIndex.liveRoot = (root) => livePullRequests.isLive(root)

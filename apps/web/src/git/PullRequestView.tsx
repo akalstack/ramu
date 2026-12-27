@@ -13,7 +13,8 @@ import {
   writePlace,
 } from '@ramu/shared/shownWrites'
 import { shownWrites, useShownWrites } from './shownWrites'
-import { overviewRow } from './overviewRow'
+import { usePullRequestRead } from './usePullRequestRead'
+import { PullRequestOpeningPage } from './PullRequestOpening'
 import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -35,7 +36,6 @@ import {
   CircleCheck,
   CircleX,
   FolderDown,
-  GitPullRequest,
   Info,
   LayoutList,
   FileDiff,
@@ -63,6 +63,7 @@ import {
   stackedPullRequests,
   type ReviewThreadFilter,
 } from '@ramu/shared/pullRequests'
+import { readErrorKey } from '@ramu/shared/pullRequestAccess'
 import { forgeRepoOf } from '@ramu/shared/forgeLinks'
 import { readinessStep, reviewersToAskAgain } from '@ramu/shared/pullRequestReadiness'
 import { ExistingCheckout } from './ExistingCheckout'
@@ -71,7 +72,6 @@ import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { cn } from 'cn'
 import { afterMenuCloses, Dialog, Menu, timeAgo } from '../Menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import type { PullRequestWrite } from '@ramu/shared/types'
@@ -170,35 +170,13 @@ export function PullRequestView({
   const elsewhere = outsidePlace(view.repoId)
   const addProject = useAddProject(host.id)
 
-  // Set before a refetch that must skip the host's cache, such as after an action changed the pull request.
-  const forceNext = useRef(false)
-  const list = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, view.repoId, false),
-    queryFn: () => {
-      const force = forceNext.current
-      forceNext.current = false
-      return call('forge.pullRequests', taskId, view.repoId, false, force)
-    },
-    ...keptPullRequestRead(host.id, 'forge.pullRequests', taskId, view.repoId, false),
-    refetchInterval: () => (document.hasFocus() ? 60_000 : false),
-  })
-  const inOpen = list.data?.pullRequests.find((pr) => pr.url === view.url)
-  // The page it was opened from already lists it, so its header is here while its repository's own list is read.
-  const listed = inOpen ? undefined : overviewRow(host.id, view.url)
-  const closedList = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, view.repoId, true),
-    queryFn: () => call('forge.pullRequests', taskId, view.repoId, true, false),
-    ...keptPullRequestRead(host.id, 'forge.pullRequests', taskId, view.repoId, true),
-    enabled: !inOpen && (list.isSuccess || (!!listed && listed.pr.state !== 'open')),
-  })
-  const listsRead = !list.isPending && !closedList.isPending
-  const found = inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
+  const read = usePullRequestRead(host.id, taskId, view.repoId, view.url)
+  const { opening, service, viewer, threads: linked } = read
   const overlaid = writePlace(host.id, view.url)
   const shown = useShownWrites()
-  const asRead = found ?? (listsRead ? undefined : listed?.pr)
-  const pr = asRead && pullRequestWithWrites(asRead, shown, overlaid)
+  const pr = opening.kind === 'shown' ? pullRequestWithWrites(opening.pr, shown, overlaid) : undefined
   const conflicts = pr?.mergeable === 'conflicts'
-  const resolving = conflicts ? list.data?.resolving?.[view.url] : undefined
+  const resolving = conflicts ? read.resolving : undefined
   // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
   const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
   // Comments not sent yet stay on the code they were written on when a newer diff replaces it.
@@ -210,9 +188,6 @@ export function PullRequestView({
     if (before && diff && before !== diff)
       setPending((current) => (current.length ? carryComments(before.files, diff.files, current) : current))
   }, [diff])
-  const linked = (list.data?.threads ?? closedList.data?.threads ?? listed?.repository.threads ?? {})[view.url] ?? []
-  // A list without a service is GitHub's.
-  const service = list.data?.service ?? closedList.data?.service ?? listed?.repository.service ?? 'github'
   const drafts = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.drafts', view.url),
     queryFn: () => call('forge.drafts', view.url),
@@ -230,7 +205,6 @@ export function PullRequestView({
     queryFn: () => call('forge.reviewThreads', taskId, view.repoId, view.url),
     ...keptPullRequestRead(host.id, 'forge.reviewThreads', taskId, view.repoId, view.url),
   })
-  const viewer = list.data?.viewer ?? closedList.data?.viewer ?? listed?.repository.viewer ?? null
   const reviewThreads = threads.data && threadsWithWrites(threads.data, shown, overlaid, viewer)
   const { refetch: refetchDrafts } = drafts
   const { on } = useHostRuntime()
@@ -245,18 +219,9 @@ export function PullRequestView({
 
   /** Reads the pull request again; `force` skips the host's cache, which a write through the host already cleared. */
   const refresh = async (force = true) => {
-    forceNext.current = force
-    const [read] = await Promise.all([
-      list.refetch().then(async (fresh) => {
-        // The closed list says how it ended once the open one no longer has it.
-        if (!fresh.data?.pullRequests.some((entry) => entry.url === view.url)) await closedList.refetch()
-        return fresh
-      }),
-      threads.refetch(),
-      drafts.refetch(),
-    ])
+    const [row] = await Promise.all([read.reread(force), threads.refetch(), drafts.refetch()])
     window.dispatchEvent(new Event('ramu:git-updated'))
-    return read
+    return row
   }
 
   const latestRefresh = useRef(refresh)
@@ -290,14 +255,12 @@ export function PullRequestView({
       // Starting or briefing a thread changes nothing on the service: the host's list, which links the thread, is read
       // again behind it instead of the service's. A write already shows; the host cleared its cache, so the read behind
       // it needs no force.
-      if (changes === 'threads') void list.refetch()
+      if (changes === 'threads') void read.rereadList()
       // It stays shown until the service's list has it, which can take some seconds longer than the write itself.
       else if (undo && typeof changes === 'object')
         void untilListed(async (again) => {
-          forceNext.current = again
-          const { data } = again ? await list.refetch() : await refresh(false)
-          const row = data?.pullRequests.find((entry) => entry.url === view.url)
-          return !!data && readHasWrite(row, changes)
+          const row = again ? await read.reread(true) : await refresh(false)
+          return row !== null && readHasWrite(row, changes)
         }).finally(undo)
       else await refresh()
       return true
@@ -452,33 +415,9 @@ export function PullRequestView({
     onMerged: () => void refresh(),
   })
 
-  if (!pr && (list.isPending || (closedList.isPending && list.isSuccess)))
-    return (
-      <div className="flex-1 p-6">
-        <LoadingLine />
-      </div>
-    )
-  if (!pr) {
-    const failure = list.error ? errorText(list.error) : null
-    return (
-      <Empty className="flex-1">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">{failure ? <TriangleAlert /> : <GitPullRequest />}</EmptyMedia>
-          <EmptyTitle>{failure ? t('This pull request could not be read') : t('Pull request not found')}</EmptyTitle>
-          <EmptyDescription>
-            {failure ? readFailureText(failure, service) : t('This pull request was not found with this account.')}
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent className="max-w-md">
-          <Button variant="secondary" onClick={() => void refresh()}>
-            <RefreshCw size={13} />
-            {t('Try again')}
-          </Button>
-          {failure && <RawError>{failure}</RawError>}
-        </EmptyContent>
-      </Empty>
-    )
-  }
+  if (opening.kind !== 'shown')
+    return <PullRequestOpeningPage view={view} opening={opening} service={service} onRetry={() => refresh()} />
+  if (!pr) return null
 
   const batch = drafts.data ?? null
   const open = pr.state === 'open'
@@ -490,7 +429,7 @@ export function PullRequestView({
   const row = {
     pr: current,
     stage: pullRequestStage(current, { draftsReady: draftsReady(batch), agentWorking }),
-    stacked: stackedPullRequests(list.data?.pullRequests ?? []).has(pr.url),
+    stacked: stackedPullRequests(read.listed).has(pr.url),
   }
   // Without a checkout there is no thread to fix, resolve or review in; the clone button is the next step.
   const suggested = readinessStep(pullRequestNextStep(row), !!outside)
@@ -665,12 +604,7 @@ export function PullRequestView({
           taskId={taskId}
           repoId={view.repoId}
           url={view.url}
-          rows={[
-            ...(list.data?.pullRequests ?? []),
-            ...(closedList.data?.pullRequests ?? []).filter(
-              (entry) => !list.data?.pullRequests.some((known) => known.url === entry.url),
-            ),
-          ]}
+          rows={read.listed.some((entry) => entry.url === pr.url) ? read.listed : [...read.listed, pr]}
           service={service}
           canWrite={!outside}
           settings={initialSettings}
@@ -716,6 +650,19 @@ export function PullRequestView({
               {t('Clone {0} to this host', { '0': outside })}
             </Button>
           </div>
+        )}
+        {opening.kind === 'shown' && opening.failure !== null && (
+          <PullRequestNotice
+            icon={<TriangleAlert size={14} />}
+            title={t('This may be out of date')}
+            detail={t(readErrorKey(opening.failure), { '0': FORGE_NAMES[service] })}
+            wrap
+            actions={
+              <Button variant="ghost" size="sm" onClick={() => void refresh()}>
+                {t('Try again')}
+              </Button>
+            }
+          />
         )}
         {(error || notice || (outside && open) || (pr.fork && !mine && open && !outside)) && (
           <div className="flex flex-col gap-1">

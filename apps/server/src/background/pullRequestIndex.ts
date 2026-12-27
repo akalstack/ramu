@@ -46,6 +46,7 @@ import {
   listInvolvedElsewhere,
   listInvolvedPullRequests,
   listPullRequests,
+  onePullRequest,
   listRepositoryPullRequests,
   pullRequestPage,
   resolvedAccountChoice,
@@ -489,6 +490,7 @@ export class PullRequestIndex {
       this.saveUnlinked({ ...unlinked, [taskId]: unlinked[taskId]!.filter((entry) => entry !== pr.url) })
     }
     if (this.saveLinks({ ...all, [taskId]: next })) this.changed()
+    if (!previous) this.onAnnounced?.()
     this.tell(taskId, next)
   }
 
@@ -1030,6 +1032,15 @@ export class PullRequestIndex {
   }
 
   /**
+   * The list of just the pull request `url` names, always read from the service: what decides about one the kept lists
+   * do not have (merged since, further back than they go, or only just opened).
+   */
+  async one(cwd: string, url: string): Promise<PullRequestList> {
+    const readAt = Date.now()
+    return this.answeredList(await onePullRequest(cwd, url), readAt)
+  }
+
+  /**
    * A repository in no project, read through `cwd`'s account with its merged and closed pull requests. No thread or
    * database branch belongs to it, so nothing is linked from the list.
    */
@@ -1080,6 +1091,16 @@ export class PullRequestIndex {
     for (const search of this.involved.values()) search.at = 0
     if (this.elsewhere) this.elsewhere.at = 0
   }
+  /**
+   * A pull request was opened, linked, merged, closed or reverted, or the accounts changed: the kept lists are due and
+   * every app reads again. Without `repoId`, that is every repository's.
+   */
+  announce(repoId?: string): void {
+    for (const id of repoId === undefined ? [...this.entries.keys()] : [repoId]) this.invalidate(id)
+    this.onAnnounced?.()
+  }
+  /** Tells the apps to read pull requests again. */
+  onAnnounced: (() => void) | null = null
   /** How often each repository changed through Ramu or a live update, to tell a read that began before from one after. */
   private readonly changes = new Map<string, number>()
   private changesOf = (repoId: string) => this.changes.get(repoId) ?? 0

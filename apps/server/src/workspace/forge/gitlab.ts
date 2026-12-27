@@ -56,6 +56,7 @@ import {
   FILES_PAGE,
   TIMELINE_LENGTH,
   boundedPatch,
+  oneOrNone,
   opening,
   registerForgeAdapter,
   type CiRun,
@@ -1647,6 +1648,21 @@ interface RawProjectSettings {
 
 const readMergeRequest = (a: Access, url: string) => projectApi<RawOneMergeRequest>(a, `/merge_requests/${iidOf(url)}`)
 
+/** The list of only the pull request `url` names; see `ForgeAdapter.onePullRequest`. */
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  try {
+    const a = await access(cwd)
+    const [user, raws] = await Promise.all([viewerOf(a), oneOrNone(readMergeRequest(a, url), () => projectApi(a))])
+    const viewer = user?.username ?? null
+    const rows = raws.map((raw) => parseListMergeRequest(raw, viewer))
+    return { availability: 'ready', service: 'gitlab', viewer, pullRequests: await mergeRequestRows(a, viewer, rows) }
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability)
+      return { availability: error.availability, service: 'gitlab', viewer: null, pullRequests: [] }
+    throw error
+  }
+}
+
 interface RawMergedRequest extends RawOneMergeRequest {
   merge_commit_sha?: string | null
   squash_commit_sha?: string | null
@@ -2547,6 +2563,7 @@ registerForgeAdapter({
   branchCiRuns,
   ciRunLogs,
   listPullRequests,
+  onePullRequest,
   pullRequestPage,
   mergeOptions,
   pullRequestAction,
