@@ -2,6 +2,7 @@
 /* Ramu's window, drawn in HTML and played by src/scripts/demo.ts. What it says is in src/lib/demo.ts. */
 import Brand from '@/components/brand.astro'
 import Icon from '@/components/icon.astro'
+import Logo from '@/components/logo.astro'
 import Glyph from '@/components/home/glyph.astro'
 import { CHECKS, during, FIX, FRAME, MESSAGE, QUESTION, REPLY, STEPS, THREADS } from '@/lib/demo'
 import { PROVIDERS } from '@/lib/site'
@@ -50,21 +51,25 @@ const [reminders] = THREADS
               <li style={`--i:${index}`} {...during(FRAME.started)}>
                 <div class="row">
                   {thread.phases.map((phase) => (
-                    <span class="state" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+                    <span class="mark" {...during(phase.from, phase.until)}>
                       <Glyph status={phase.glyph} />
-                      {phase.text}
                     </span>
                   ))}
                   <span class="row-title cut">{thread.title}</span>
-                  {thread.pullRequest?.phases.map((phase) => (
-                    <span class="row-pr" data-tone={phase.tone} {...during(phase.from, phase.until)}>
-                      #{thread.pullRequest!.number} <span>{phase.row ?? phase.text}</span>
+                  {thread.phases.map((phase) => (
+                    <span class="state" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+                      {phase.text}
                     </span>
                   ))}
                 </div>
                 <p class="row-note">
-                  <img src={providerOf(thread.provider).logo} alt="" width="12" height="12" />
-                  {providerOf(thread.provider).name} in {thread.project}
+                  <Logo provider={providerOf(thread.provider)} size={12} />
+                  <span class="cut">{thread.project}</span>
+                  {thread.pullRequest?.phases.map((phase) => (
+                    <span class="row-pr" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+                      #{thread.pullRequest!.number} {phase.row ?? phase.text}
+                    </span>
+                  ))}
                 </p>
               </li>
             ))
@@ -95,10 +100,12 @@ const [reminders] = THREADS
           You answered: <span data-demo-answer>{QUESTION.recommended}</span>
         </p>
       </div>
-      <div class="composer" aria-hidden="true">
+      <div class="composer">
         <p class="typed" {...during(FRAME.write, FRAME.sent)}>{MESSAGE}</p>
-        <p class="placeholder" {...during(FRAME.sent)}>Message the agent</p>
-        <span class="send"><Icon name="back" size={15} /></span>
+        <p class="placeholder" aria-hidden="true" {...during(FRAME.sent)}>Reply to the agent</p>
+        <button type="button" class="send" aria-label="Send this message" data-demo-send {...during(FRAME.write, FRAME.sent)}>
+          <Icon name="back" size={15} />
+        </button>
       </div>
     </div>
 
@@ -176,7 +183,32 @@ const [reminders] = THREADS
     --need: #f2b149;
     --ok: #4cc77a;
     --bad: #ff6f66;
+    --box: #18181b;
+    --act: #6a58e8;
+    --over: rgb(255 255 255 / 0.1);
+    --ring: rgb(255 255 255 / 0.12);
+    --idle: #4a4a55;
     position: relative;
+    margin-top: clamp(40px, 5vw, 64px);
+  }
+  @media (prefers-color-scheme: light) {
+    .demo {
+      --window: #f3f2f6;
+      --surface: #fff;
+      --bubble: #ebe9f0;
+      --text: #1b1a22;
+      --muted: #64626f;
+      --line: rgb(23 19 46 / 0.09);
+      --run: #5442d6;
+      --need: #8f5a00;
+      --ok: #157a38;
+      --bad: #c2322a;
+      --box: #f7f6f9;
+      --act: #5442d6;
+      --over: rgb(23 19 46 / 0.08);
+      --ring: rgb(23 19 46 / 0.14);
+      --idle: #c3bfd0;
+    }
   }
   .demo :global([data-off]) {
     display: none !important;
@@ -189,8 +221,8 @@ const [reminders] = THREADS
     border-radius: 14px;
     background: var(--window);
     box-shadow:
-      0 0 0 1px rgb(255 255 255 / 0.12),
-      0 40px 90px -20px rgb(10 4 50 / 0.65);
+      0 0 0 1px var(--ring),
+      0 40px 90px -30px rgb(10 4 50 / 0.45);
     color: var(--text);
     font:
       13px/1.5 -apple-system,
@@ -246,7 +278,7 @@ const [reminders] = THREADS
     margin-left: auto;
     padding: 0 6px;
     border-radius: 9px;
-    background: rgb(242 177 73 / 0.16);
+    background: color-mix(in srgb, var(--need) 16%, transparent);
     color: var(--need);
     font-size: 11px;
     font-weight: 600;
@@ -259,14 +291,14 @@ const [reminders] = THREADS
   .side-chat {
     padding: 6px 8px;
     border-radius: 10px;
-    background: rgb(255 255 255 / 0.1);
+    background: var(--over);
     color: var(--text);
     font-weight: 500;
   }
   .side-threads {
     margin: 4px 0 0 14px !important;
     padding-left: 8px;
-    border-left: 1px solid rgb(255 255 255 / 0.12);
+    border-left: 1px solid var(--ring);
   }
   .side-threads li {
     display: flex;
@@ -327,7 +359,10 @@ const [reminders] = THREADS
     margin-top: 12px !important;
   }
   .threads li {
-    padding: 5px 0;
+    margin-top: 7px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
   }
   .row {
     display: flex;
@@ -339,7 +374,7 @@ const [reminders] = THREADS
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: 8px;
+    margin-left: auto;
     font-size: 12px;
     font-weight: 500;
   }
@@ -348,8 +383,7 @@ const [reminders] = THREADS
   }
   .row-pr {
     flex: none;
-    margin-left: auto;
-    font-size: 12px;
+    font-weight: 500;
   }
   .row-note {
     display: flex;
@@ -389,7 +423,7 @@ const [reminders] = THREADS
   .ask kbd {
     min-width: 20px;
     border-radius: 4px;
-    background: rgb(255 255 255 / 0.07);
+    background: var(--over);
     color: var(--muted);
     font: 500 11px/20px var(--mono);
     text-align: center;
@@ -405,7 +439,7 @@ const [reminders] = THREADS
     padding: 0 14px;
     border: 0;
     border-radius: 8px;
-    background: #6a58e8;
+    background: var(--act);
     color: #fff;
     font: inherit;
     font-size: 13px;
@@ -413,7 +447,7 @@ const [reminders] = THREADS
     cursor: pointer;
   }
   .act:hover {
-    background: #5d4be0;
+    filter: brightness(1.08);
   }
   .answered {
     margin: 2px 0 0 22px;
@@ -430,7 +464,7 @@ const [reminders] = THREADS
     margin: 0 18px 18px;
     padding: 13px 54px 13px 16px;
     border-radius: 18px;
-    background: #18181b;
+    background: var(--box);
     box-shadow: inset 0 0 0 1px var(--line);
     font-size: 14px;
   }
@@ -453,12 +487,18 @@ const [reminders] = THREADS
     place-items: center;
     width: 30px;
     height: 30px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
-    background: #6a58e8;
+    background: var(--act);
     color: #fff;
+    cursor: pointer;
   }
   .send :global(svg) {
     rotate: 90deg;
+  }
+  .send:hover {
+    filter: brightness(1.08);
   }
 
   .pull-none,
@@ -505,7 +545,7 @@ const [reminders] = THREADS
     width: 30px;
     height: 18px;
     border-radius: 9px;
-    background: radial-gradient(circle at 21px 9px, #fff 6.5px, transparent 7px) #6a58e8;
+    background: radial-gradient(circle at 21px 9px, #fff 6.5px, transparent 7px) var(--act);
   }
   .pull .act {
     width: 100%;
@@ -554,7 +594,7 @@ const [reminders] = THREADS
   }
   .story button:hover b,
   .story [aria-current] b {
-    color: #fff;
+    color: var(--text);
   }
   .story [aria-current] {
     color: var(--text);
@@ -566,7 +606,7 @@ const [reminders] = THREADS
     height: 12px;
     margin-bottom: 12px;
     border-radius: 6px;
-    background: #4a4a55;
+    background: var(--idle);
     transform-origin: left;
     transition:
       width 0.5s var(--spring),
@@ -574,7 +614,7 @@ const [reminders] = THREADS
   }
   .story [aria-current] b::before {
     width: 44px;
-    background: #7d6cff;
+    background: var(--stem);
   }
   .story .play {
     min-width: 72px;
@@ -586,7 +626,7 @@ const [reminders] = THREADS
     text-underline-offset: 3px;
   }
   .story .play:hover {
-    color: #fff;
+    color: var(--text);
   }
   /* Without its script the demo is a picture of the finished story, so nothing in it pretends to work. */
   :global(html:not(.js)) .play {
@@ -654,7 +694,7 @@ const [reminders] = THREADS
   @media (max-width: 760px) {
     .window {
       grid-template-columns: minmax(0, 1fr);
-      height: 580px;
+      height: 530px;
     }
     /* One pane at a time, as on a narrow window: the chat until the pull request is what matters. */
     .demo[data-pane='pull'] .chat,
@@ -663,16 +703,6 @@ const [reminders] = THREADS
     }
     .talk {
       padding: 18px 16px 0;
-    }
-    .row {
-      flex-wrap: wrap;
-      row-gap: 0;
-    }
-    .row-title {
-      flex: 1;
-    }
-    .row-pr {
-      display: none;
     }
     .story {
       flex-direction: column;

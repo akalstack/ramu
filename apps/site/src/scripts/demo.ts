@@ -1,14 +1,14 @@
-import { FRAME, HOLD, REST_FRAME, STEPS, THREADS } from '@/lib/demo'
+import { FRAME, HOLD, REST_FRAME, STEPS } from '@/lib/demo'
 
 /** Plays the home page's demo once when it comes into view; the visitor can pause, jump to a part, answer and merge. */
 export function startDemo(root: HTMLElement) {
   const still = matchMedia('(prefers-reduced-motion: reduce)')
   const parts = root.querySelectorAll<HTMLElement>('[data-from]')
   const steps = root.querySelectorAll<HTMLButtonElement>('[data-demo-step]')
-  const dots = document.querySelectorAll<HTMLElement>('[data-thread-dot]')
   const play = root.querySelector<HTMLButtonElement>('[data-demo-play]')
   const ask = root.querySelector<HTMLFormElement>('[data-demo-ask]')
   const answer = root.querySelector<HTMLElement>('[data-demo-answer]')
+  const message = root.querySelector<HTMLButtonElement>('[data-demo-send]')
   const merge = root.querySelector<HTMLButtonElement>('[data-demo-merge]')
   if (!play || !ask || !answer || !merge) return
 
@@ -31,10 +31,6 @@ export function startDemo(root: HTMLElement) {
     steps.forEach((step, index) => {
       if (index === stepAt(next)) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
-    })
-    dots.forEach((dot, index) => {
-      const phase = THREADS[index]?.phases.find((each) => next >= each.from && next < (each.until ?? Infinity))
-      dot.dataset.threadDot = phase?.glyph ?? 'idle'
     })
     root.toggleAttribute('data-new', next === FRAME.write)
     root.dataset.pane = next >= FRAME.failed ? 'pull' : 'chat'
@@ -69,6 +65,12 @@ export function startDemo(root: HTMLElement) {
     if (!playing && frame >= FRAME.green) show(FRAME.write)
     playing = !playing
     queue()
+  })
+  message?.addEventListener('click', () => {
+    playing = !still.matches
+    show(FRAME.sent)
+    queue()
+    play.focus({ preventScroll: true })
   })
   steps.forEach((step) =>
     step.addEventListener('click', () => {

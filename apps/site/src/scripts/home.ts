@@ -10,6 +10,7 @@ import {
   type Visitor,
 } from '@/lib/downloads'
 import { startDemo } from '@/scripts/demo'
+import { startFilm } from '@/scripts/film'
 
 type Hints = {
   platform?: string
@@ -89,3 +90,5 @@ if (notes) {
 
 const demo = document.querySelector<HTMLElement>('[data-demo]')
 if (demo) startDemo(demo)
+const film = document.querySelector<HTMLElement>('[data-film]')
+if (film) startFilm(film)

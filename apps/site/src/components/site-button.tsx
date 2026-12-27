@@ -2,9 +2,9 @@ import type { ComponentProps } from 'react'
 import { cn } from 'cn'
 import { buttonVariants } from '@/components/ui/button'
 
-/** The site's two button looks, laid over the registry Button: solid white, or a quiet translucent fill. */
+/** The site's two button looks, laid over the registry Button: solid, or a quiet translucent fill. */
 const TONES = {
-  primary: 'bg-white text-[#17132e] hover:bg-[#e4dfff]',
+  primary: 'bg-action text-action-text hover:bg-action-hover',
   quiet: 'bg-fill text-foreground hover:bg-fill-hover',
 } as const
 const SIZES = {
@@ -23,7 +23,7 @@ export function LinkButton({
     <a
       className={cn(
         buttonVariants(),
-        'rounded-full font-bold no-underline focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white focus-visible:outline-solid',
+        'rounded-full font-bold no-underline focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-foreground focus-visible:outline-solid',
         SIZES[size],
         TONES[tone],
         className,

@@ -1,0 +1,70 @@
+---
+/* Ramu at work on a computer and a phone. The picture is there first; src/scripts/film.ts adds the video when it can
+   play. A narrow screen gets the tall cut, so its words stay readable. */
+---
+
+<figure class="film" data-film>
+  <picture>
+    <source srcset="/media/film-tall.webp" media="(max-width: 760px)" width="1080" height="1350" />
+    <img
+      src="/media/film.webp"
+      alt="Ramu on a computer and a phone. On the computer, one message has started three threads: one is working, one is finished with its checks passed, and one asks what people should get for paying yearly. The phone shows the same question."
+      width="1920"
+      height="1080"
+      fetchpriority="high"
+    />
+  </picture>
+  <video
+    muted
+    playsinline
+    loop
+    preload="none"
+    hidden
+    aria-label="A 30-second film without sound: one message starts three threads, one asks a question, a tap on the phone answers it, and the pull requests pass their checks."
+  ></video>
+  <button type="button" data-film-play hidden>Play</button>
+</figure>
+
+<style>
+  .film {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: clamp(14px, 1.8vw, 24px);
+    background: #16132a;
+  }
+  img,
+  video {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  button {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    min-width: 76px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 22px;
+    background: rgb(14 14 16 / 0.82);
+    color: #fff;
+    font: 600 14px/1 var(--sans);
+    cursor: pointer;
+  }
+  button:hover {
+    background: #0e0e10;
+  }
+  button:focus-visible {
+    outline-color: #fff;
+  }
+  @media (max-width: 760px) {
+    .film {
+      aspect-ratio: 4 / 5;
+    }
+  }
+</style>
