@@ -191,6 +191,7 @@ export function WorkArtifacts() {
         right={
           <HeaderButton
             icon={Upload}
+            systemIcon="square.and.arrow.down"
             label={say('Import an artifact…')}
             disabled={!canImport}
             onPress={() => setImporting(true)}

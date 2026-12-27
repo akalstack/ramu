@@ -415,7 +415,8 @@ type HeaderButtonProps = {
   icon: Icon
   label: string
   onPress?: () => void
-  systemIcon?: ComponentProps<typeof Stack.Toolbar.Button>['icon']
+  /** The iOS bar draws this one, never `icon`; without it every action there looked like a ••• menu. */
+  systemIcon: NonNullable<ComponentProps<typeof Stack.Toolbar.Button>['icon']>
   /** Stable native item identity, retained when an action changes between destinations. */
   actionId?: string
   /** Shown but not usable yet: an action that stays in the bar instead of popping in once it applies. */
@@ -454,7 +455,7 @@ export type HeaderMenuAction = {
 }
 /** A native menu anchored to the toolbar button; other platforms retain their existing action surface. */
 export function HeaderMenu({ label, onPress }: { label: string; actions: HeaderMenuAction[]; onPress(): void }) {
-  return <HeaderButton icon={MoreHorizontal} label={label} onPress={onPress} />
+  return <HeaderButton icon={MoreHorizontal} systemIcon="ellipsis" label={label} onPress={onPress} />
 }
 
 /** Groups bar buttons into one glass capsule, like the trailing items of an iOS 26 navigation bar. */
@@ -640,22 +641,13 @@ export function Header({
           </Stack.Toolbar.View>,
         ]
       const props = child.props as HeaderButtonProps
-      const symbols = {
-        Settings: 'gearshape',
-        Pengaturan: 'gearshape',
-        'Source Control': 'arrow.triangle.branch',
-        Changes: 'doc.text.magnifyingglass',
-        Terminal: 'terminal',
-        'Source control actions': 'ellipsis',
-      } as const
-      const icon = props.systemIcon ?? symbols[props.label as keyof typeof symbols] ?? 'ellipsis'
       return [
         <Stack.Toolbar.Button
           key={props.actionId ?? props.label}
-          {...{ identifier: props.actionId ?? props.systemIcon ?? props.label }}
+          {...{ identifier: props.actionId ?? props.systemIcon }}
           separateBackground={false}
           hidesSharedBackground={false}
-          icon={icon}
+          icon={props.systemIcon}
           accessibilityLabel={props.label}
           disabled={props.disabled}
           tintColor={c.text}
@@ -793,7 +785,7 @@ export function Header({
           headerTitleAlign: 'left',
           headerBackVisible: false,
           headerLeft: modal
-            ? () => <HeaderButton icon={X} label={say('Close')} onPress={close} />
+            ? () => <HeaderButton icon={X} systemIcon="xmark" label={say('Close')} onPress={close} />
             : (back && router.canGoBack()) || left
               ? () => (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginRight: space.s }}>
@@ -897,6 +889,7 @@ export function Header({
     (back && !inPane ? (
       <HeaderButton
         icon={modal ? X : ChevronLeft}
+        systemIcon={modal ? 'xmark' : 'chevron.left'}
         label={modal ? say('Close') : say('Back')}
         onPress={() => goBackOrHome(router)}
       />

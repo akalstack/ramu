@@ -1760,6 +1760,26 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
   assert.ok(nodes(tree).some((node) => node.props?.style?.width === 176))
 })
 
+test('every header button names the icon the iOS bar draws, and the bar draws that one', () => {
+  const screen = load('components/Screen.tsx', 'ios')
+  const { jsx } = require('react/jsx-runtime')
+  let pressed = 0
+  const tree = screen.Header({
+    title: 'Threads',
+    right: jsx(screen.HeaderButton, {
+      icon: 'CirclePause',
+      systemIcon: 'pause.circle',
+      label: 'Pause project',
+      onPress: () => pressed++,
+    }),
+  })
+  const button = find(tree, 'ToolbarButton')
+  assert.equal(button.props.icon, 'pause.circle')
+  assert.equal(button.props.accessibilityLabel, 'Pause project')
+  button.props.onPress()
+  assert.equal(pressed, 1)
+})
+
 test('computer video does not evaluate WebRTC exports when its native module is absent', () => {
   let touched = false
   const video = load('components/useComputerVideo.ts', 'ios', {
@@ -9683,7 +9703,7 @@ test('compact thread titles use the available width, wrap, and reveal the comple
     subtitle: 'ramu',
     right: jsxs(require('react').Fragment, {
       children: [
-        jsx(screen.HeaderButton, { icon: 'GitBranch', label: 'Source Control' }),
+        jsx(screen.HeaderButton, { icon: 'GitBranch', systemIcon: 'arrow.triangle.branch', label: 'Source Control' }),
         jsx(screen.HeaderMenu, { label: 'Thread actions', actions: [], onPress() {} }),
       ],
     }),
@@ -14051,6 +14071,27 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     ['a', 'chats.pause', 'plan'],
     ['a', 'chats.resume', 'plan'],
   ])
+  // The iOS bar draws it as what it does, not as a ••• menu, and one tap acts.
+  const bar = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props
+  assert.equal(header().props.systemIcon, 'play.circle')
+  assert.equal(bar().subtitle, 'Paused · plan')
+  store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused: false } : chat))
+  assert.equal(header().props.systemIcon, 'pause.circle')
+  assert.equal(bar().subtitle, 'plan')
+  assert.equal(header().props.disabled, false)
+  // Its host out of reach: nothing could happen, so it cannot be pressed.
+  store.computers[0].status = 'offline'
+  assert.equal(header().props.disabled, true)
+  store.computers[0].status = 'online'
+  // Nothing to pause: no button, unless the project is paused and can go on.
+  const chats = store.chats
+  for (const others of [[], [thread('old', 'a', { reportsTo: 'plan', doneAt: 5 })]]) {
+    store.chats = [{ ...plan, paused: false }, ...others]
+    assert.equal(header(), undefined)
+    store.chats = [{ ...plan, paused: true }, ...others]
+    assert.equal(header().props.label, 'Resume project')
+  }
+  store.chats = chats
   // A chat with no threads says so in one line.
   store.chats = [plan]
   const empty = draw()
