@@ -18086,8 +18086,40 @@ async function pullRequestScreen(given = {}) {
     },
     { setInterval: () => 0, clearInterval() {} },
   ).default
-  return { hooks, host, calls, drafts, draftRuntime, prSummary, render: () => hooks.render(() => PullRequestScreen()) }
+  return {
+    hooks,
+    host,
+    calls,
+    drafts,
+    draftRuntime,
+    prSummary,
+    keptList,
+    render: () => hooks.render(() => PullRequestScreen()),
+  }
 }
+
+test('Resolve conflicts on the phone runs once, then names the thread it went to and opens it', async () => {
+  const { hooks, calls, prSummary, keptList, render } = await pullRequestScreen()
+  Object.assign(prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  const primary = () => find(render(), 'PullRequestActionBar').props.primary
+  assert.equal(primary().title, 'Resolve conflicts')
+  primary().onPress()
+  assert.equal(primary().title, 'Merging main in…')
+  primary().onPress()
+  await new Promise((resolve) => setTimeout(resolve))
+  assert.equal(calls.filter(([method]) => method === 'forge.updateBranch').length, 1)
+  keptList.resolving = { [prSummary.url]: { taskId: 'lists', title: 'Lists' } }
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  after.keptList.resolving = keptList.resolving
+  const shown = find(after.render(), 'PullRequestActionBar').props.primary
+  assert.equal(shown.title, 'Resolving in Lists')
+  shown.onPress()
+  assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
+  after.hooks.dispose()
+})
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
   const { hooks, host, calls, drafts, draftRuntime, prSummary, render } = await pullRequestScreen()

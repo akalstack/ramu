@@ -4866,8 +4866,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Mark resolved after editing it yourself': 'Tandai selesai setelah kamu ubah sendiri',
   'Mark resolved': 'Tandai selesai',
   'Open conflicts': 'Buka konflik',
-  'Merges the base branch in the thread working on it, so you can resolve the conflicts there':
-    'Me-merge branch dasar di thread yang mengerjakannya, supaya konfliknya bisa diselesaikan di sana',
+  'Merges the base branch in and pushes. An agent takes the conflicts Ramu cannot settle':
+    'Menggabungkan branch dasar lalu push. Agen menangani konflik yang tidak bisa diselesaikan Ramu',
+  'Merging {0} in…': 'Menggabungkan {0}…',
+  'Resolving conflicts': 'Menyelesaikan konflik',
+  'Resolving in {0}': 'Diselesaikan di {0}',
   'Next conflicted file': 'File konflik berikutnya',
   'No conflict markers are left. Mark it resolved in Source Control when it looks right.':
     'Tidak ada penanda konflik lagi. Tandai selesai di Source Control kalau sudah benar.',
@@ -10517,8 +10520,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Agen membaca thread review yang terbuka dan mendorong perbaikannya ke branch ini.',
   'An agent reviews it in a new thread and drafts comments for you to check.':
     'Agen me-review-nya di thread baru dan menyusun komentar untuk kamu periksa.',
-  'The thread working on it merges the base branch in, so you can resolve the conflicts there.':
-    'Thread yang mengerjakannya menggabungkan branch dasar, supaya kamu bisa menyelesaikan konfliknya di sana.',
+  'Ramu merges the base branch in and pushes. An agent takes the conflicts it cannot settle.':
+    'Ramu menggabungkan branch dasar lalu push. Agen menangani konflik yang tidak bisa diselesaikannya.',
   'Merges the base branch into this branch.': 'Menggabungkan branch dasar ke branch ini.',
   'Its reviewers are asked once it is ready.': 'Reviewer-nya diminta begitu siap.',
   'Merge once checks pass': 'Merge setelah check lolos',
