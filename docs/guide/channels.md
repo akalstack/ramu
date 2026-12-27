@@ -31,6 +31,8 @@ Click a thread to open it in the same place, with the conversation still beside 
 
 What came of the project and its threads is in the same panel, each part once there is something in it: **Pull requests** from all its threads with their state and checks, **Artifacts** made there, and **Routines** set up there. Click one to open it in the panel, a routine with its schedule, runs and editor. Artifacts and routines are those of the project's own host. On the phone they are groups in the project's details, and a thread's details list its own.
 
+A list with more than a few entries has a search field and filters above it, on the desktop and the phone: threads by state, repository and host, pull requests by state, checks and repository, artifacts by kind, and routines as on their own page, with its sort. They cover the whole list, not only the rows already loaded, and each list keeps your choices. When nothing matches, **Clear filters** brings everything back.
+
 Ramu remembers for each project whether the panel is open and which thread it shows. While it is closed, its button has an amber dot when a thread needs you. In a narrow window it covers the conversation, and Esc closes it.
 
 A thread moves to **Done** when you, an agent or Ramu marks it done once its work is delivered (see **Done by itself** in [Working with agents](working-with-agents.md)), and leaves the list when it is archived (by default after 7 days unopened, **Settings → Projects & threads → Cleanup**). A thread the project started marks itself done as soon as its report arrives, unless it runs on another host, has work only that host's branch holds, a question, a goal or a thread of its own still open, messages waiting, or you wrote in it, reopened it, pinned it or kept it.
