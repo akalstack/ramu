@@ -202,15 +202,17 @@ export function PullRequestView({
   const pr = asRead && pullRequestWithWrites(asRead, shown, overlaid)
   // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
   const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
-  // Comments not sent yet stay on the code they were written on when a newer diff replaces it.
+  // Comments not sent yet stay on the code they were written on when a newer diff replaces it, also one loaded while
+  // another pull request was looked at.
   const diff = fileCount.data
-  const shownDiff = useRef(diff)
+  const [pendingOn, setPendingOn] = useKeptState<typeof diff>(`${pendingKey}:diff`, undefined)
+  const gathers = pending.length > 0
   useLayoutEffect(() => {
-    const before = shownDiff.current
-    shownDiff.current = diff
-    if (before && diff && before !== diff)
-      setPending((current) => (current.length ? carryComments(before.files, diff.files, current) : current))
-  }, [diff])
+    if (!gathers) return setPendingOn(undefined)
+    if (!diff || pendingOn === diff) return
+    if (pendingOn) setPending((current) => carryComments(pendingOn.files, diff.files, current))
+    setPendingOn(diff)
+  }, [diff, gathers, pendingOn, setPending, setPendingOn])
   const linked = (list.data?.threads ?? closedList.data?.threads ?? listed?.repository.threads ?? {})[view.url] ?? []
   // A list without a service is GitHub's.
   const service = list.data?.service ?? closedList.data?.service ?? listed?.repository.service ?? 'github'
