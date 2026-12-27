@@ -1,18 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { LifecycleChip } from '../../workspace/LifecycleChip'
-import { outsideRepository, pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
+import { pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { Target } from '@/icons'
-import { linkedPullRequests, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { pullRequestGlance } from '@ramu/shared/pullRequestState'
 import { invoke as openOnThisComputer } from '../../ipc'
-import { StateBadge } from '../../git/PullRequestIcon'
+import { PullRequestLine, PullRequestTotals } from '../../git/PullRequestGlance'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
 import { MiddleCut } from '@/components/middle-cut'
 import { ProjectIcon } from '@/components/project-icon'
-import type { RepositoryBinding, Task } from '@ramu/shared/types'
+import type { RepositoryBinding, Task, TaskPullRequest } from '@ramu/shared/types'
 import type { ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -86,6 +86,10 @@ type CardProps = {
   workspaceName?: string
   sharedWorkspace: boolean
   offline: boolean
+  /** Whether its list is already that of the project that started it, so the card need not say so. */
+  listedUnderOrigin?: () => boolean
+  /** Opens the thread's list of pull requests; left out where it cannot be changed or reached. */
+  onPullRequests?: () => void
 }
 
 export function ThreadHoverCard({ instant, ...props }: CardProps & { instant?: boolean }) {
@@ -124,6 +128,8 @@ function ThreadCardBody({
   workspaceName,
   sharedWorkspace,
   offline,
+  listedUnderOrigin,
+  onPullRequests,
 }: CardProps) {
   useLanguage()
   const ws = useWorkspaceActions()
@@ -155,13 +161,20 @@ function ThreadCardBody({
   ].filter(Boolean)
   const since = task.turnStartedAt && !offline ? task.turnStartedAt : null
   const titleNote = titleSourceNote(task.titleSource)
-  const agentsText = task.providers?.length ? task.providers.map((provider) => providerName(provider)).join(', ') : ''
-  const startedFromText = task.startedFrom ? threadOriginLabel(task.startedFrom, t) : ''
-  const prTitle = task.pullRequest ? `#${task.pullRequest.number} ${task.pullRequest.title}` : ''
-  const prWaiting =
-    task.pullRequest && !task.pullRequest.reviewStage
-      ? pullRequestWaitingDetail(task.pullRequest.stage, task.pullRequest.waiting, t)
-      : null
+  // One agent is what a thread has; only several say something.
+  const agentsText =
+    (task.providers?.length ?? 0) > 1 ? task.providers!.map((provider) => providerName(provider)).join(', ') : ''
+  const startedFromText = task.startedFrom && !listedUnderOrigin?.() ? threadOriginLabel(task.startedFrom, t) : ''
+  const only = !offline && list.length === 1 ? list[0]! : null
+  const branch = offline
+    ? { label: t('Branch unavailable while offline'), named: false }
+    : places.isPending
+      ? { label: t('Loading…'), named: false }
+      : places.isError
+        ? { label: t('Location unavailable'), named: false }
+        : only
+          ? branchOf(only)
+          : null
   return (
     <>
       {/* The title, then the state as a coloured word with how long it has worked, as the rows say it. */}
@@ -234,14 +247,14 @@ function ThreadCardBody({
         )}
         {agentsText && (
           <Fact label={t('Agents')}>
-            <span className="line-clamp-2 min-w-0 break-words" title={agentsText}>
+            <span className="block min-w-0 truncate" title={agentsText}>
               {agentsText}
             </span>
           </Fact>
         )}
         {startedFromText && (
           <Fact label={t('Started from')}>
-            <span className="line-clamp-2 min-w-0 break-words" title={startedFromText}>
+            <span className="block min-w-0 truncate" title={startedFromText}>
               {startedFromText}
             </span>
           </Fact>
@@ -253,84 +266,48 @@ function ThreadCardBody({
             </span>
           </Fact>
         )}
-        {task.pullRequest && (
-          <Fact label={t('Pull request')}>
-            <span className="flex min-w-0 flex-col items-start gap-1">
-              {/* With several linked, the list names every one, the row's own first, so the headline would repeat it. */}
-              {task.pullRequest.otherCount ? (
-                <LinkedPullRequests pr={task.pullRequest} />
-              ) : (
-                <>
-                  <span className="line-clamp-2 min-w-0 max-w-full break-words" title={prTitle}>
-                    {prTitle}
-                  </span>
-                  <StateBadge state={taskPullRequestState(task.pullRequest)} className="max-w-full" />
-                </>
-              )}
-              {prWaiting && (
-                <span className="line-clamp-2 min-w-0 max-w-full break-words text-muted-foreground" title={prWaiting}>
-                  {prWaiting}
-                </span>
-              )}
-            </span>
-          </Fact>
-        )}
         <Fact label={t('Where')}>
-          <span className="line-clamp-2 min-w-0 break-words" title={place}>
-            {place}
-          </span>
-        </Fact>
-        {offline ? (
-          <Fact label={t('Branch')}>{t('Branch unavailable while offline')}</Fact>
-        ) : places.isPending ? (
-          <Fact label={t('Branch')}>{t('Loading…')}</Fact>
-        ) : places.isError ? (
-          <Fact label={t('Branch')}>{t('Location unavailable')}</Fact>
-        ) : (
-          list.slice(0, MAX_REPOSITORIES).map(({ binding, branch, detached, loading }) => {
-            const branchLabel = binding.folderOnly
-              ? t('Plain folder')
-              : binding.notGit
-                ? t('Not a Git repository yet')
-                : loading && !branch
-                  ? t('Loading…')
-                  : detached
-                    ? t('Detached HEAD')
-                    : (branch ?? t('No commits yet'))
-            const isBranchName = !binding.folderOnly && !binding.notGit && !detached && !!branch
-            const setupError = binding.setupError || t('Workspace setup failed')
-            return (
-              // Several repositories are told apart by name; one is just the thread's branch.
-              <Fact key={binding.repoId} label={list.length > 1 ? binding.repoName : t('Branch')}>
-                {isBranchName ? (
-                  <MiddleCut text={branch} title={branch} />
+          <span className="flex min-w-0 items-center gap-1" title={[place, branch?.label].filter(Boolean).join(' · ')}>
+            <span className={branch ? 'max-w-[55%] flex-none truncate' : 'min-w-0 truncate'}>{place}</span>
+            {branch && (
+              <>
+                <span aria-hidden="true">·</span>
+                {branch.named ? (
+                  <MiddleCut text={branch.label} title={branch.label} />
                 ) : (
-                  <span className="block min-w-0 truncate" title={branchLabel}>
-                    {branchLabel}
+                  <span className="min-w-0 truncate">{branch.label}</span>
+                )}
+              </>
+            )}
+          </span>
+          {only && worktree && <FolderPath path={only.binding.cwd} />}
+          {only && <SetupError binding={only.binding} />}
+        </Fact>
+        {/* Several repositories are told apart by name; one is just the thread's branch, beside where it works. */}
+        {!offline &&
+          !only &&
+          list.slice(0, MAX_REPOSITORIES).map((entry) => {
+            const { label, named } = branchOf(entry)
+            return (
+              <Fact key={entry.binding.repoId} label={entry.binding.repoName}>
+                {named ? (
+                  <MiddleCut text={label} title={`${label}\n${entry.binding.cwd}`} />
+                ) : (
+                  <span className="block min-w-0 truncate" title={`${label}\n${entry.binding.cwd}`}>
+                    {label}
                   </span>
                 )}
-                {/* The end of a path says which folder it is, so a long one loses its start. */}
-                <span
-                  className="block min-w-0 truncate text-left text-muted-foreground [direction:rtl]"
-                  title={binding.cwd}
-                >
-                  <bdi>{binding.cwd}</bdi>
-                </span>
-                {binding.setupState === 'failed' && (
-                  <span className="line-clamp-2 min-w-0 break-words text-bad" title={setupError}>
-                    {setupError}
-                  </span>
-                )}
+                <SetupError binding={entry.binding} />
               </Fact>
             )
-          })
-        )}
+          })}
       </dl>
       {list.length > MAX_REPOSITORIES && (
         <div className="text-caption text-muted-foreground">
           {t('+{0} more repositories', { '0': String(list.length - MAX_REPOSITORIES) })}
         </div>
       )}
+      {task.pullRequest && <PullRequestSection pr={task.pullRequest} onAll={onPullRequests} />}
     </>
   )
 }
@@ -349,40 +326,78 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
   return <>{workingHeadline(t, { elapsed: elapsedText(Math.max(0, now - since)), goal })}</>
 }
 
-/** One named fact: its label in the left column, the value beside it. */
-/** Every pull request the thread links, the row's own marked, each opening on its Git host. */
-function LinkedPullRequests({ pr }: { pr: NonNullable<Task['pullRequest']> }) {
-  const { items, hidden } = linkedPullRequests(pr)
+/** A thread's pull requests as a glance: how they stand on one line, over the three that matter most now. */
+function PullRequestSection({ pr, onAll }: { pr: TaskPullRequest; onAll?: () => void }) {
+  const { rows, totals, moreOpen } = pullRequestGlance(pr)
+  const more = moreOpen ? t('{0} more open', { 0: moreOpen }) : ''
+  const waiting = totals.length || pr.reviewStage ? null : pullRequestWaitingDetail(pr.stage, pr.waiting, t)
   return (
-    <ul className="m-0 flex min-w-0 max-w-full list-none flex-col gap-2.5 p-0" aria-label={t('Linked pull requests')}>
-      {items.map(({ pr: row, chosen, badge }) => {
-        const repo = outsideRepository(row.repoId)
-        return (
-          <li key={row.url} className="min-w-0">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="m-0 flex h-auto min-h-0 min-w-0 max-w-full flex-col items-start gap-0.5 whitespace-normal rounded-none border-0 bg-transparent! p-0 text-left font-normal shadow-none hover:bg-transparent hover:underline"
-              onClick={() => void openOnThisComputer('app.openExternal', row.url).catch(() => {})}
-              aria-current={chosen ? 'true' : undefined}
-            >
-              <span className="line-clamp-2 min-w-0 max-w-full break-words" title={row.title}>
-                #{row.number} {row.title}
-              </span>
-              {repo && <span className="max-w-full truncate text-muted-foreground">{repo}</span>}
-              <span className="flex flex-wrap items-center gap-1">
-                <StateBadge state={badge} />
-                {chosen ? <span className="text-muted-foreground">{t('Shown on the row')}</span> : null}
-              </span>
-            </Button>
-          </li>
-        )
-      })}
-      {hidden > 0 && <li className="text-muted-foreground">{t('and {0} more', { 0: hidden })}</li>}
-    </ul>
+    <section
+      className="flex min-w-0 flex-col gap-0.5 px-2.5 text-caption"
+      aria-label={t(totals.length ? 'Pull requests' : 'Pull request')}
+    >
+      {totals.length > 0 && (
+        <>
+          <span className="text-muted-foreground">{t('Pull requests')}</span>
+          <PullRequestTotals totals={totals} />
+        </>
+      )}
+      {rows.map((row) => (
+        <PullRequestLine
+          key={row.pr.url}
+          row={row}
+          words={!totals.length}
+          detail={waiting}
+          onOpen={() => void openOnThisComputer('app.openExternal', row.pr.url).catch(() => {})}
+        />
+      ))}
+      {more &&
+        (onAll ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="m-0 h-5 min-h-0 justify-start rounded-none border-0 bg-transparent! p-0 text-caption font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground hover:underline"
+            onClick={(event) => {
+              event.stopPropagation()
+              onAll()
+            }}
+          >
+            {more}
+          </Button>
+        ) : (
+          <span className="text-muted-foreground">{more}</span>
+        ))}
+    </section>
   )
 }
 
+/** The branch a place is on, or what it is instead; `named` for a real branch's name. */
+function branchOf({ binding, branch, detached, loading }: Place): { label: string; named: boolean } {
+  if (binding.folderOnly) return { label: t('Plain folder'), named: false }
+  if (binding.notGit) return { label: t('Not a Git repository yet'), named: false }
+  if (loading && !branch) return { label: t('Loading…'), named: false }
+  if (detached) return { label: t('Detached HEAD'), named: false }
+  return branch ? { label: branch, named: true } : { label: t('No commits yet'), named: false }
+}
+
+/** The end of a path says which folder it is, so a long one loses its start. */
+const FolderPath = ({ path }: { path: string }) => (
+  <span className="block min-w-0 truncate text-left text-muted-foreground [direction:rtl]" title={path}>
+    <bdi>{path}</bdi>
+  </span>
+)
+
+function SetupError({ binding }: { binding: RepositoryBinding }) {
+  if (binding.setupState !== 'failed') return null
+  const error = binding.setupError || t('Workspace setup failed')
+  return (
+    <span className="line-clamp-2 min-w-0 break-words text-bad" title={error}>
+      {error}
+    </span>
+  )
+}
+
+/** One named fact: its label in the left column, the value beside it. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>

@@ -590,7 +590,7 @@ Only confident matches stop a message: tokens with a known vendor prefix (GitHub
 
 ## Thread titles
 
-A thread is named from its first message, then once more after the first reply. **Rename…** always wins, and **Suggest a name** in its dialog asks Ramu for a new title, which you can keep or edit. A thread's hover card (and the rename dialog) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it. The hover card also names the thread's repository, with its icon.
+A thread is named from its first message, then once more after the first reply. **Rename…** always wins, and **Suggest a name** in its dialog asks Ramu for a new title, which you can keep or edit. A thread's hover card (and the rename dialog) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it. The hover card also names the thread's repository, with its icon, and where it works, with the folder's path for a worktree. Its pull request shows on one line. For a thread with several, one line counts them all by how they stand (**2 failed · 4 checks running · 36 merged**), over at most three that matter now: broken ones first, then those that wait on people, those with checks running and those ready to merge. **3 more open** opens the thread's list of pull requests. The summary card and the phone's thread details show the same, and **+N** beside a row's pull request counts its other open ones.
 
 ## Asides and advice
 

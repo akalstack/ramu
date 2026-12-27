@@ -158,6 +158,8 @@ export function useThreadMenu(input: ThreadMenuInput): {
     unarchive(): Promise<boolean>
     archive(): Promise<void>
     schedule(): void
+    /** The thread's list of pull requests, to open, link or remove one. */
+    showPullRequests(): void
   }
 } {
   const { task, host, store, onScreen, unavailable } = input
@@ -493,7 +495,15 @@ export function useThreadMenu(input: ThreadMenuInput): {
     entries,
     dialogs,
     naming,
-    actions: { togglePin, markDone, reopen, unarchive, archive, schedule: actions.schedule },
+    actions: {
+      togglePin,
+      markDone,
+      reopen,
+      unarchive,
+      archive,
+      schedule: actions.schedule,
+      showPullRequests: () => setManagingPullRequests(true),
+    },
   }
 }
 

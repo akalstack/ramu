@@ -424,6 +424,23 @@ export type PullRequestStage =
 export type PullRequestReviewStage =
   'reviewing' | 'review-sent' | 'approved' | 'changes-requested' | 'updated-since-review'
 
+/** What a thread's pull requests are counted by where they are shown small. */
+export type PullRequestGlanceGroup =
+  | 'replies-ready'
+  | 'conflicts'
+  | 'checks-failed'
+  | 'needs-changes'
+  | 'needs-review'
+  | 'review-waiting'
+  | 'agent-working'
+  | 'checks-running'
+  | 'ready'
+  | 'open'
+  | 'draft'
+  | 'merged'
+  | 'closed'
+export type PullRequestCounts = Partial<Record<PullRequestGlanceGroup, number>>
+
 /** What a thread row shows of the pull request for its branch. */
 export interface TaskPullRequest {
   repoId: string
@@ -455,12 +472,14 @@ export interface TaskPullRequest {
    * hosts, so an app reads absent as none.
    */
   otherCount?: number
+  /** How all of this thread's pull requests stand, counted, when it links more than one. Absent from older hosts. */
+  counts?: PullRequestCounts
   /** The other linked pull requests, most urgent first, at most `TASK_PULL_REQUEST_OTHERS_SHOWN`; `otherCount` has the rest. */
   others?: TaskPullRequestOther[]
 }
 
 /** One of a thread's other linked pull requests, as the hover card and the details list it. */
-export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others'>
+export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others' | 'counts'>
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 

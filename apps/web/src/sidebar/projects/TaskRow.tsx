@@ -1,7 +1,12 @@
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import {
+  otherOpenPullRequests,
+  pullRequestChecksChip,
+  pullRequestTotalsText,
+  taskPullRequestState,
+} from '@ramu/shared/pullRequestState'
 import { TONE_TEXT } from '@/components/tone'
 import {
   derivedBranch,
@@ -13,6 +18,7 @@ import {
   threadRowFact,
   chatRowHost,
 } from '@ramu/shared/chat/threadRowFact'
+import { forkedFrom } from '@ramu/shared/chat/threadFork'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -40,7 +46,7 @@ import {
   X,
 } from '@/icons'
 import { Fragment, useState } from 'react'
-import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type TaskPullRequest, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
@@ -248,7 +254,7 @@ export function TaskRow({
     t('Pull request #{0}: {1}', {
       '0': String(task.pullRequest.number),
       '1': pullRequestStageDetail(task.pullRequest, t),
-    }) + otherPullRequestsNote(task.pullRequest.otherCount)
+    }) + otherPullRequestsNote(task.pullRequest)
   const pullIcon = task.pullRequest && (
     <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} tinted />
   )
@@ -261,7 +267,7 @@ export function TaskRow({
       aria-label={pullLabel!}
     >
       {pullIcon}
-      <OtherPullRequests count={task.pullRequest.otherCount} />
+      <OtherPullRequests pr={task.pullRequest} />
     </span>
   )
   const pinMark = task.pinnedAt && !archived && !hidePin && (
@@ -585,7 +591,7 @@ export function TaskRow({
                   #{fact.pullRequest.number}
                 </span>
                 <ChecksChip pr={fact.pullRequest} />
-                <OtherPullRequests count={fact.pullRequest.otherCount} />
+                <OtherPullRequests pr={fact.pullRequest} />
               </span>
             ) : fact?.kind === 'branch' ? (
               <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
@@ -725,6 +731,8 @@ export function TaskRow({
           sharedWorkspace={sharedWorktree}
           offline={!onScreen && host.status !== 'connected'}
           instant={hover.instant}
+          listedUnderOrigin={() => !!ofChat && startedByProject(task, store())}
+          {...(viewOnly || unavailable ? {} : { onPullRequests: menu.actions.showPullRequests })}
         />
       </HoverCard>
       {contextMenu.menu}
@@ -827,19 +835,26 @@ function StatusLine({ parts }: { parts: ThreadBoardCount[] }) {
   )
 }
 
-function otherPullRequestsNote(count?: number): string {
-  return count ? `. ${t('{0} more linked pull requests', { 0: count })}` : ''
+/** Whether a project's own conversation started this thread, which the project's list of its threads says already. */
+function startedByProject(task: Task, store: WorkspaceApi | null): boolean {
+  const origin = task.startedFrom
+  if (!origin?.taskId || origin.host || forkedFrom(origin)) return false
+  const from = store?.task(origin.taskId)
+  return !!from && isConversation(from)
 }
 
-/** "+N" beside a row's pull request when its thread links others; it adds a few characters, never a line. */
-function OtherPullRequests({ count }: { count?: number }) {
+/** How all of a thread's pull requests stand, after what its row says of one; nothing for a thread with one. */
+function otherPullRequestsNote(pr: TaskPullRequest): string {
+  const totals = pullRequestTotalsText(pr, t)
+  return totals ? `. ${t('Pull requests')}: ${totals}` : ''
+}
+
+/** "+N" beside a row's pull request while its thread has other open ones; it adds a few characters, never a line. */
+function OtherPullRequests({ pr }: { pr: TaskPullRequest }) {
+  const count = otherOpenPullRequests(pr)
   if (!count) return null
   return (
-    <span
-      className="flex-none text-caption font-medium tabular-nums text-muted-foreground"
-      title={t('{0} more linked pull requests', { 0: count })}
-      aria-hidden="true"
-    >
+    <span className="flex-none text-caption font-medium tabular-nums text-muted-foreground" aria-hidden="true">
       +{count}
     </span>
   )
