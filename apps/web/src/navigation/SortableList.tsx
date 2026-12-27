@@ -13,15 +13,19 @@ import { t, useLanguage } from '../i18n'
 const INTERACTIVE =
   'button, a, input, textarea, select, summary, [role="button"], [role="menuitem"], [contenteditable="true"], [data-no-drag]'
 
-/** Starts a drag from anywhere on a row except its own buttons, links and fields, so they keep clicking and typing. */
+/**
+ * Starts a drag from anywhere on a row except its own buttons, links and fields, so they keep clicking and typing. The
+ * thread row (`data-task-row`) is itself a button and fills the block, so it is what a drag starts on.
+ */
 class RowPointerSensor extends PointerSensor {
   static override activators = [
     {
       eventName: 'onPointerDown' as const,
-      handler: ({ nativeEvent }: ReactPointerEvent) => {
+      handler: ({ nativeEvent, currentTarget }: ReactPointerEvent) => {
         if (!nativeEvent.isPrimary || nativeEvent.button !== 0) return false
         const target = nativeEvent.target
-        return !(target instanceof Element && target.closest(INTERACTIVE))
+        const pressed = target instanceof Element ? target.closest(INTERACTIVE) : null
+        return !pressed || !currentTarget.contains(pressed) || pressed.matches('[data-task-row]')
       },
     },
   ]
@@ -65,12 +69,15 @@ export function SortableItem({
   id,
   title,
   disabled = false,
+  byKeyboard = true,
   children,
 }: {
   id: string
   title: string
   /** A row that lists here but stays where it is, such as a done thread. */
   disabled?: boolean
+  /** Whether the block is a stop of its own for the keyboard, on top of the row in it. */
+  byKeyboard?: boolean
   children: ReactNode
 }) {
   useLanguage()
@@ -86,8 +93,9 @@ export function SortableItem({
     <div
       ref={setRef}
       {...(disabled ? {} : { ...attributes, ...listeners })}
-      role={disabled ? undefined : 'group'}
-      aria-label={disabled ? undefined : t('Move {0}', { 0: title })}
+      {...(byKeyboard ? {} : { tabIndex: undefined, 'aria-describedby': undefined, 'aria-roledescription': undefined })}
+      role={disabled || !byKeyboard ? undefined : 'group'}
+      aria-label={disabled || !byKeyboard ? undefined : t('Move {0}', { 0: title })}
       // Translate only: a tall item dragged past short ones must not be stretched to their size.
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(

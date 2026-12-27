@@ -30,7 +30,14 @@ import { useHostThreads, type HostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { ramuHosts } from './hostGroups'
-import { autoOrder, chatsShown, chatThreadList, liveThreads, THREADS_SHOWN } from '@ramu/shared/chat/threadFold'
+import {
+  autoOrder,
+  chatsInOrder,
+  chatsShown,
+  chatThreadList,
+  liveThreads,
+  THREADS_SHOWN,
+} from '@ramu/shared/chat/threadFold'
 import { movedTo, placesByHost, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { useThreadSort } from './threadSort'
 import { RowGlide } from './RowGlide'
@@ -248,6 +255,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           identity={onlyIdentity}
           identityOf={identityOf}
           sort={sort}
+          onOwnOrder={() => setSort('manual')}
           onNewThread={onNewThread}
           onNewChat={onNewChat}
           waiting={
@@ -322,6 +330,7 @@ function ThreadList({
   identity,
   identityOf,
   sort,
+  onOwnOrder,
   onNewThread,
   onNewChat,
   waiting,
@@ -335,6 +344,8 @@ function ThreadList({
   /** The id of the identity a thread acts as on its host; null while that is not known. */
   identityOf: (host: string, task: Pick<Task, 'projectId'>) => string | null
   sort: ThreadSort
+  /** Switches the lists to the person's own order, which their first drag asks for. */
+  onOwnOrder: () => void
   onNewThread: () => void
   onNewChat?: () => void
   /** Threads on their way to a host, which lead the Threads section. */
@@ -403,18 +414,22 @@ function ThreadList({
     const owner = sourceOf.get(task.id)?.host
     if (owner) openOn(owner, task.id)
   })
-  // A narrowed list shows only part of each group, so nothing is dragged in it.
-  const onReorder =
-    sort === 'manual' && !quiet
-      ? (full: Task[], from: string, to: string) => {
-          const byId = new Map(full.map((task) => [task.id, task]))
-          const ids = full.map((task) => task.id)
-          save(movedTo(ids, from, to).map((id) => byId.get(id)!))
-        }
-      : undefined
   const chatsOnly = chats.groups.map((group) => ({ ...group, work: {} }))
   // The first time a list is sorted by hand it starts as it stood, rather than by age.
   const seeded = useRef(false)
+  // A narrowed list shows only part of each group, so nothing is dragged in it.
+  const onReorder = quiet
+    ? undefined
+    : (full: Task[], from: string, to: string) => {
+        const byId = new Map(full.map((task) => [task.id, task]))
+        const moved = movedTo([...byId.keys()], from, to).map((id) => byId.get(id)!)
+        if (sort === 'manual') return save(moved)
+        // A drag while Ramu sorts asks for one's own order: every other row keeps the place it shows at.
+        seeded.current = true
+        const next = moved.values()
+        save(autoOrder(chatsOnly, rest).map((task) => (byId.has(task.id) ? next.next().value! : task)))
+        onOwnOrder()
+      }
   const unplaced = sort === 'manual' && !quiet && listed.length > 0 && listed.every((task) => task.position == null)
   useEffect(() => {
     if (!unplaced || seeded.current) return
@@ -596,17 +611,18 @@ function ThreadRows({
   })
   useRevealOnArrival(selected, !!list.fold?.more?.current, () => setMore(true))
   useRevealOnArrival(selected, !!list.fold?.done?.current, () => setDoneOpen(true))
-  // Every row of a hand-sorted list is wrapped, so one that finishes keeps its place in the tree; done rows stay put.
-  const thread = (task: Task, fixed = false) => {
-    const row = threadRow(task, { sourceOf, many, selected, open })
-    return onReorder ? (
-      <SortableItem key={task.id} id={task.id} title={task.title} disabled={fixed}>
-        {row}
-      </SortableItem>
-    ) : (
-      row
-    )
-  }
+  // Every row is wrapped, so one that finishes, or a list being filtered, keeps its place in the tree; done rows stay put.
+  const thread = (task: Task, fixed = false) => (
+    <SortableItem
+      key={task.id}
+      id={task.id}
+      title={task.title}
+      disabled={fixed || !onReorder}
+      byKeyboard={sort === 'manual'}
+    >
+      {threadRow(task, { sourceOf, many, selected, open })}
+    </SortableItem>
+  )
   // One keyed list rather than one per section: a thread that finishes or starts again moves within it, so its row,
   // and a rename or delete dialog open from it, stay mounted instead of closing and reopening.
   const rows = [
@@ -621,16 +637,13 @@ function ThreadRows({
     ...list.done.map((task) => thread(task, true)),
     <MoreDoneLine key="more-done" next={list.doneLine} missing={older.missing} place="threads" onMore={older.more} />,
   ]
-  const body = <div className="flex flex-col gap-0.5 empty:hidden">{rows}</div>
-  return onReorder ? (
+  return (
     <SortableList
       ids={list.live.map((task) => task.id)}
-      onMove={(from, to) => onReorder(liveThreads(tasks, sort), from, to)}
+      onMove={(from, to) => onReorder?.(liveThreads(tasks, sort), from, to)}
     >
-      {body}
+      <div className="flex flex-col gap-0.5 empty:hidden">{rows}</div>
     </SortableList>
-  ) : (
-    body
   )
 }
 
@@ -641,7 +654,7 @@ type ListProps = {
   selected: string | null
   open: (task: Task) => void
   sort: ThreadSort
-  /** Set while the person can drag rows: the whole group as it shows, and which row was dropped on which. */
+  /** Set while the person can drag rows, which a filtered list does not allow: the whole group as it shows, and which row was dropped on which. */
   onReorder?: (full: Task[], from: string, to: string) => void
 }
 
@@ -677,20 +690,21 @@ function ChatRows({
   const chats = chatsOf(shown.rows)
   const row = (chat: Task) => <ChatLine key={chat.id} chat={chat} threads={work[chat.id]} {...props} />
   const fold = <ThreadFoldLine fold={shown.fold} place="chats" onMore={() => setMore(!more)} />
-  if (!onReorder)
-    return (
-      <>
-        {chats.map(row)}
-        {fold}
-      </>
-    )
-  // A drag places every chat of the group, those held back included.
-  const full = chatsOf(rows)
   return (
     <>
-      <SortableList ids={chats.map((chat) => chat.id)} onMove={(from, to) => onReorder(full, from, to)}>
+      {/* A drag places every chat of the group, those held back included. */}
+      <SortableList
+        ids={chats.map((chat) => chat.id)}
+        onMove={(from, to) => onReorder?.(chatsInOrder(rows, sort), from, to)}
+      >
         {chats.map((chat) => (
-          <SortableItem key={chat.id} id={chat.id} title={chat.title}>
+          <SortableItem
+            key={chat.id}
+            id={chat.id}
+            title={chat.title}
+            disabled={!onReorder}
+            byKeyboard={sort === 'manual'}
+          >
             {row(chat)}
           </SortableItem>
         ))}
