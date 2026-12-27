@@ -1,10 +1,12 @@
 /* global document, Image, OffscreenCanvas */
-// Puts the pictures of capture.mjs and the film of film.mjs where the site, link previews, the README and Flathub show them:
+// Puts the pictures of capture.mjs, the demo's screens and the film where the site, link previews, the README and Flathub
+// show them:
 //
 //   node scripts/showcase/publish.mjs [folder]
 //
-// The folder is the one capture.mjs wrote to; the film is in its film folder.
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+// The folder is the one capture.mjs wrote to, with the screens of demo-shots.mjs in its demo folder and the film of
+// film.mjs in its film folder.
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -13,7 +15,7 @@ const root = resolve(import.meta.dirname, '../..')
 const from = resolve(process.argv[2] ?? 'output/showcase')
 const MEDIA = 'apps/site/public/media'
 const media = join(root, MEDIA)
-mkdirSync(media, { recursive: true })
+mkdirSync(join(media, 'demo'), { recursive: true })
 
 const browser = await chromium.launch()
 try {
@@ -39,6 +41,13 @@ try {
   for (const name of ['phone-answer', 'phone-project', 'phone-pull-request', 'phone-artifact'])
     for (const look of ['dark', 'light'])
       await webp(inline(`${name}-${look}.png`), `${MEDIA}/${name}-${look}.webp`, 804)
+  for (const file of readdirSync(join(from, 'demo')).filter((name) => /^(desktop|phone)-.+\.png$/.test(name)))
+    await webp(
+      inline(`demo/${file}`),
+      `${MEDIA}/demo/${file.replace('.png', '.webp')}`,
+      file.startsWith('phone') ? 804 : 2320,
+    )
+  copyFileSync(join(from, 'demo/spots.json'), join(root, 'apps/site/src/lib/demo-spots.json'))
   await webp(inline('film/wide-poster.png'), `${MEDIA}/film.webp`, 1920)
   await webp(inline('film/tall-poster.png'), `${MEDIA}/film-tall.webp`, 1080)
 
