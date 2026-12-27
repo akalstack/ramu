@@ -87,7 +87,9 @@ export function systemErrorKind(error: unknown): SystemErrorKind {
   if (code && CODE_KINDS[code]) return CODE_KINDS[code]
   const message = systemErrorMessage(error)
   if (/\bbinary file\b/i.test(message)) return 'binary'
-  if (/too large to open|larger than [\d.]+ ?[KMG]B|must be smaller than/i.test(message)) return 'tooLarge'
+  // The third is a host from before large answers went in parts, for a file its own limit lets through.
+  if (/too large to (?:open|send|read)\b|larger than [\d.]+ ?[KMG]B|must be smaller than/i.test(message))
+    return 'tooLarge'
   if (/no such file|does not exist|no longer exists/i.test(message)) return 'missing'
   if (OFFLINE_WORDS.test(message)) return 'offline'
   return 'unknown'
@@ -210,16 +212,22 @@ export function fileProblemView(
           : // Nothing is wrong with the file: its page offers another app or a download instead.
             kind === 'tooLarge' || kind === 'binary'
             ? []
-            : ['retry', 'close']
+            : canPass(error)
+              ? ['retry', 'close']
+              : ['close']
   return {
     kind,
     title: copy.title,
-    body: copy.body,
+    body: kind === 'unknown' && !actions.includes('retry') ? 'See the details for why.' : copy.body,
     values: kind === 'offline' ? { '0': context.hostName } : {},
     actions,
     detail: (kind === 'unknown' || kind === 'denied') && detail ? detail : null,
   }
 }
+
+/** Whether reading the file again can go better: a system error or a busy file passes, a host's plain refusal does not. */
+const canPass = (error: unknown) =>
+  systemErrorCode(error) !== null || /try again|retry|timed? ?out|still being written/i.test(systemErrorMessage(error))
 
 /** Why a file could not be read, and the raw words for Details when they say more than the headline. */
 function fileProblem(error: unknown): { kind: FileProblemKind; detail: string } {

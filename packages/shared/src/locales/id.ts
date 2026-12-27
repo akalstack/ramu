@@ -8011,6 +8011,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Loading model…': 'Memuat model…',
   'Drag to turn · scroll to zoom · Escape to close': 'Seret untuk memutar · gulir untuk zoom · Escape untuk menutup',
   'Open 3D model {0}': 'Buka model 3D {0}',
+  'This model is too large to show on the phone. Open it on the computer.':
+    'Model ini terlalu besar untuk ditampilkan di ponsel. Buka di komputer.',
   'Connect to this host to open the model.': 'Hubungkan ke host ini untuk membuka model.',
   'Push this folder to a private repository on your GitHub account':
     'Kirim folder ini ke repositori privat di akun GitHub kamu',
@@ -11078,6 +11080,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Can’t reach {0}': 'Tidak bisa menghubungi {0}',
   'Check that it’s online, then retry.': 'Pastikan host online, lalu coba lagi.',
   'This file couldn’t be opened': 'File ini tidak bisa dibuka',
+  'See the details for why.': 'Lihat detailnya untuk mengetahui alasannya.',
   'Try again, or see the details.': 'Coba lagi, atau lihat detailnya.',
   'View the change': 'Lihat perubahannya',
   'Restoring…': 'Memulihkan…',

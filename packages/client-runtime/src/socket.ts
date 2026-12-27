@@ -3,6 +3,9 @@ import {
   AUTH_SCHEME,
   decodeSocketFrame,
   encodeSocketFrame,
+  MAX_ANSWER_CHARS,
+  MAX_CALL_CHARS,
+  MAX_REQUEST_BYTES,
   MAX_SOCKET_CALLS,
   OLDER_HOST_METHODS,
   PROTOCOL_HEADER,
@@ -10,6 +13,8 @@ import {
   protocolMatch,
   SOCKET_PATH,
   RESUME_HEADER,
+  socketPart,
+  SocketParts,
   UPDATE_APP_MESSAGE,
   UPDATE_HOST_MESSAGE,
 } from '@ramu/contracts'
@@ -112,6 +117,9 @@ export interface SocketInvokeOptions {
 /** Shaped like a socket-level failure so `isTransportFailure` treats it as one: the outcome of the call is unknown. */
 const lost = (message: string, notSent = false) =>
   Object.assign(new Error(message), { code: 'ECONNRESET', ...(notSent ? { notSent: true } : {}) })
+/** Counted in bytes only when it could matter: a character is at most three. */
+const fitsOneMessage = (text: string) =>
+  text.length <= MAX_REQUEST_BYTES / 3 || new TextEncoder().encode(text).length <= MAX_REQUEST_BYTES
 const refused = (message: string) => Object.assign(new Error(message), { status: 426 })
 
 /**
@@ -124,13 +132,18 @@ export class RuntimeSocket {
   private ready = false
   /** The connected host runs an older protocol: only `OLDER_HOST_METHODS` are sent to it. */
   private olderHost = false
+  /** The connected host puts together a call sent in parts. */
+  private hostReadsParts = false
   /** The host runs a newer protocol: this client has to update before it can connect. */
   private appOutdated = false
   private closed = false
   private failures = 0
   private epoch: string | null = null
   private nextId = 1
-  private readonly pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
+  private readonly pending = new Map<
+    number,
+    { resolve(value: unknown): void; reject(error: Error): void; heard?(): void }
+  >()
   /**
    * Calls the host is still running on this connection. A call the caller stopped waiting for (aborted or timed out)
    * keeps its place until the host answers, since the host's slot is only freed then.
@@ -201,10 +214,11 @@ export class RuntimeSocket {
     // A local service is reached over its unix socket or named pipe (`ws+unix:`); a remote host over ws(s).
     let target: string
     if (this.options.url.startsWith('ws+unix:'))
-      target = `${this.options.url}:${SOCKET_PATH}${this.options.onCatchUp ? '?catchup=1' : ''}`
+      target = `${this.options.url}:${SOCKET_PATH}?parts=1${this.options.onCatchUp ? '&catchup=1' : ''}`
     else {
       const url = new URL(SOCKET_PATH, this.options.url)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      url.searchParams.set('parts', '1')
       if (this.options.events === false) url.searchParams.set('events', 'none')
       if (this.options.onCatchUp) url.searchParams.set('catchup', '1')
       target = url.toString()
@@ -239,14 +253,31 @@ export class RuntimeSocket {
     const prover = this.options.prover
     this.dropReason = null
     const deadline = this.after(this.options.connectTimeoutMs ?? 10_000, () => socket.close())
+    const answers = new SocketParts(MAX_ANSWER_CHARS)
     const socket: SocketLike = this.options.factory(target, headers, {
       onopen: () => {
         this.lastHeard = Date.now()
       },
       onmessage: (text) => {
-        const frame = decodeSocketFrame(text, 'server')
+        let frame = decodeSocketFrame(text, 'server')
         if (!frame) return
         this.lastHeard = Date.now()
+        if (frame.t === 'part') {
+          const { id, last } = frame
+          const call = this.pending.get(id)
+          // Nobody waits for it any more; its slot on the host is free once the last part is in.
+          if (!call) {
+            answers.drop(id)
+            if (last) this.release(id)
+            return
+          }
+          call.heard?.()
+          const whole = answers.add(frame)
+          if (whole === null) return
+          frame = whole === 'too-large' ? null : decodeSocketFrame(whole, 'server')
+          if (frame?.t !== 'result' || frame.id !== id)
+            frame = { t: 'error', id, error: 'The answer was too large to read.' }
+        }
         if (frame.t === 'ready') {
           clearTimeout(deadline)
           this.timers.delete(deadline)
@@ -257,6 +288,7 @@ export class RuntimeSocket {
             return
           }
           this.olderHost = match === 'older-host'
+          this.hostReadsParts = frame.parts === true
           this.ready = true
           this.resynced = false
           this.everReady = true
@@ -529,19 +561,36 @@ export class RuntimeSocket {
             }
             finish(error)
           },
+          // A large answer on a slow connection is on its way for as long as its parts keep coming.
+          heard: () => {
+            clearTimeout(timer)
+            this.timers.delete(timer)
+            timer = this.after(waitMs, timedOut)
+          },
         })
         this.running.add(mine)
         this.watchLate()
         try {
-          socket.send(
-            encodeSocketFrame({
-              t: 'invoke',
-              id: mine,
-              method,
-              args,
-              ...(options.operationKey ? { operationKey: options.operationKey } : {}),
-            }),
-          )
+          const text = encodeSocketFrame({
+            t: 'invoke',
+            id: mine,
+            method,
+            args,
+            ...(options.operationKey ? { operationKey: options.operationKey } : {}),
+          })
+          // Past its limit a host closes the whole connection, so a call it cannot take is refused here.
+          const inOne = fitsOneMessage(text)
+          if (!inOne && (!this.hostReadsParts || text.length > MAX_CALL_CHARS)) {
+            this.running.delete(mine)
+            return finish(new Error('This is too large to send to the host.'))
+          }
+          if (inOne) socket.send(text)
+          else
+            for (let from: number | null = 0; from !== null;) {
+              const part = socketPart(mine, text, from)
+              socket.send(part.frame)
+              from = part.next
+            }
           sent = true
         } catch (error) {
           this.running.delete(mine)
@@ -555,10 +604,9 @@ export class RuntimeSocket {
       options.signal?.addEventListener('abort', onAbort, { once: true })
       // A push may install dependencies and run hooks first, so it outlasts a caller's shorter limit.
       const waitMs = Math.max(options.timeoutMs ?? 180_000, PUSHING_METHODS.has(method) ? PUSH_CALL_TIMEOUT_MS : 0)
-      const timer = this.after(waitMs, () =>
-        // A call that waited the whole time for a slot never reached the host, so trying it again is safe.
-        finish(lost('Background service request timed out', !sent)),
-      )
+      // A call that waited the whole time for a slot never reached the host, so trying it again is safe.
+      const timedOut = () => finish(lost('Background service request timed out', !sent))
+      let timer = this.after(waitMs, timedOut)
       queue()
     })
   }
