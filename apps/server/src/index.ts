@@ -24,7 +24,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
-import { mergeNoteText } from '@ramu/shared/mergeWait'
+import { MERGE_WAIT, mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -105,6 +105,7 @@ import { InteractiveStore } from './interactive/store'
 import { HeldFiles } from './agent/heldFiles'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
+import { serveFileStream } from './workspace/fileStreams'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
 import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMMARY } from './agent/toolGuides'
 import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from './agent/threadGuide'
@@ -304,6 +305,7 @@ import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
+import { ConflictWork } from './background/conflictWork'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -2231,6 +2233,8 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
+const conflictWork = new ConflictWork(workspace, agents)
+pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
 pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
@@ -2254,6 +2258,7 @@ mergeWaits.gaveUp = (place, url, note) =>
     url,
     /(\d+)\/?$/.exec(url)?.[1] ?? '',
     mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
+    note.text === MERGE_WAIT.conflicts,
   )
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
@@ -2296,6 +2301,7 @@ forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
+pullRequestWatches.conflictWork = conflictWork
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -3468,6 +3474,7 @@ const dispatcher = createDispatcher(
     threadCheckpoints,
     connectorTriggers,
     pullRequestWatches,
+    conflictWork,
     livePullRequests,
     pullRequestIndex,
     lifecycleFacts,
@@ -3999,7 +4006,9 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
     // From outside, whoever carries it could read the address and the file, so apps ask for files over their sealed connection.
-    if (!clientAddress(req, publicTunnel()).tunneled && serveAttachmentStream(req, res, attachmentStore)) return
+    if (!clientAddress(req, publicTunnel()).tunneled) {
+      if (serveAttachmentStream(req, res, attachmentStore) || serveFileStream(req, res)) return
+    }
     if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {

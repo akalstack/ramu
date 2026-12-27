@@ -16,6 +16,8 @@ import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { showInExplorer } from '../sidebar/explorer/explorerReveal'
 import { useWorkspace } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
+import { formatSize } from '@ramu/shared/formatSize'
+import { FilePageActions, fileActions } from './fileActions'
 
 const ICONS: Record<FileProblemKind, typeof File> = {
   missing: FileMinus2,
@@ -29,8 +31,8 @@ const ICONS: Record<FileProblemKind, typeof File> = {
 
 /**
  * What a file tab shows when its file cannot be read: a plain headline naming no path, one line on why, and the next
- * steps that fit (view the deletion in Changes, restore it, show a folder in the tree, retry, close the tab). The raw
- * error stays behind Details. A deleted file that comes back is read again by the view that shows this.
+ * steps that fit (view the deletion in Changes, restore it, show a folder in the tree, open it in another app, retry).
+ * The raw error stays behind Details. A deleted file that comes back is read again by the view that shows this.
  */
 export function FileProblem({
   error,
@@ -49,7 +51,8 @@ export function FileProblem({
 }) {
   const ws = useWorkspace()
   const pinned = useContext(PinnedTab)
-  const { id: host, invoke } = useHost()
+  const fileHost = useHost()
+  const { id: host, invoke } = fileHost
   const { name: hostName } = useHostConnection()
   const viewOnly = useViewOnly()
   const kind = fileProblemView(error, { hostName }).kind
@@ -76,6 +79,19 @@ export function FileProblem({
     reveal()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per folder problem by design
   }, [problem.kind])
+  // Nothing is wrong with the file, Ramu only has no way to show it: say what it is and where else it can go.
+  const shownElsewhere = problem.kind === 'tooLarge' || problem.kind === 'binary'
+  const { data: info } = useQuery({
+    enabled: shownElsewhere,
+    queryKey: ['file-info', host, taskId, binding.repoId, binding.cwd, path],
+    queryFn: () => call('files.info', taskId, binding.repoId, path),
+    retry: false,
+  })
+  const facts = [
+    name.includes('.', 1) ? name.slice(name.lastIndexOf('.') + 1).toUpperCase() : '',
+    info ? formatSize(info.size) : '',
+    fileHost.isLocal ? '' : t('on {0}', { '0': hostName }),
+  ].filter(Boolean)
   const Icon = ICONS[problem.kind]
   return (
     <Empty className="file-problem flex-1">
@@ -88,11 +104,13 @@ export function FileProblem({
           <span className="block truncate font-medium text-foreground" title={path}>
             {name}
           </span>
+          {shownElsewhere && facts.length > 0 && <span className="block tabular-nums">{facts.join(' · ')}</span>}
           {t(problem.body)}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <div className="flex flex-wrap items-center justify-center gap-2">
+          {shownElsewhere && <FilePageActions actions={fileActions(fileHost, taskId, binding.repoId, path)} />}
           {problem.actions.map((action) =>
             action === 'viewChange' ? (
               <Button

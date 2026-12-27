@@ -31,6 +31,7 @@ import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { systemErrorKind } from '@ramu/shared/systemErrors'
 import { FileProblem } from './FileProblem'
+import { FileBarActions, fileActions } from './fileActions'
 import { onHostChanges } from '../workspace/hostChanges'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
@@ -73,7 +74,8 @@ function TextFileView({
   const readOnly = !!view.readOnly
   const viewOnly = hostViewOnly || readOnly
   const ws = useWorkspace()
-  const { invoke, status: hostStatus } = useHost()
+  const fileHost = useHost()
+  const { invoke, status: hostStatus } = fileHost
   const { on: onHostEvent } = useHostRuntime()
   const { preferences } = useAppSettings()
   const openFileLink = useOpenFileLink(taskId)
@@ -446,10 +448,11 @@ function TextFileView({
             {viewer.label}
           </Button>
         )}
+        <FileBarActions actions={fileActions(fileHost, taskId, binding.repoId, view.path)} />
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           aria-label={t('Reload from disk')}
           title={t('Reload from disk')}
           disabled={reloading}
@@ -467,7 +470,7 @@ function TextFileView({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+            className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
             aria-pressed={wrap}
             aria-label={t('Word wrap')}
             title={t('Word wrap: {0} (⌥Z)', { '0': wrap ? 'on' : 'off' })}
