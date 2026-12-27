@@ -49,10 +49,15 @@ test('an archived thread held because it is open is not listed beside an open th
 test('archived threads from every host read as one list, newest archived first, a page at a time', () => {
   let pages = {}
   pages = withArchivedPage(pages, 'h1', { tasks: [archived('a', 30), archived('b', 10)], remaining: 1 }, true)
-  pages = withArchivedPage(pages, 'h2', { tasks: [archived('c', 20)], remaining: 0 }, true)
+  pages = withArchivedPage(pages, 'h2', { tasks: [archived('c', 20), archived('old', 3)], remaining: 0 }, true)
   assert.deepEqual(
     archivedRows(pages).map((row) => row.key),
     ['h1:a', 'h2:c', 'h1:b'],
+  )
+  // `old` waits, since the first host may still hold newer ones, unless that host cannot be reached.
+  assert.deepEqual(
+    archivedRows(pages, new Set(), (host) => host !== 'h1').map((row) => row.key),
+    ['h1:a', 'h2:c', 'h1:b', 'h2:old'],
   )
   assert.equal(moreArchived(pages), true)
   // The next page starts after the oldest read on that host; a host with none left is not asked.
@@ -61,14 +66,14 @@ test('archived threads from every host read as one list, newest archived first, 
   pages = withArchivedPage(pages, 'h1', { tasks: [archived('b', 10), archived('d', 5)], remaining: 0 }, false)
   assert.deepEqual(
     archivedRows(pages).map((row) => row.key),
-    ['h1:a', 'h2:c', 'h1:b', 'h1:d'],
+    ['h1:a', 'h2:c', 'h1:b', 'h1:d', 'h2:old'],
   )
   assert.equal(moreArchived(pages), false)
   // A refresh replaces what was read.
   pages = withArchivedPage(pages, 'h1', { tasks: [archived('a', 30)], remaining: 0 }, true)
   assert.deepEqual(
     archivedRows(pages).map((row) => row.key),
-    ['h1:a', 'h2:c'],
+    ['h1:a', 'h2:c', 'h2:old'],
   )
 })
 

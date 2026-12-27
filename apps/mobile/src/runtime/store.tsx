@@ -195,7 +195,8 @@ import { attachmentsOf } from './attachmentPreviews'
 import { withDraftAttachment } from './pendingUploads'
 import type { Attachment } from '@ramu/shared/types'
 import { settleLater } from './laterStart'
-import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
+import { isDoneThread, threadListOptions, type DoneCursor } from '@ramu/shared/doneThreads'
+import { doneBase, readDonePage, type DoneBase, type DoneFilter, type DonePage } from '@ramu/shared/donePages'
 import { heldThreads } from './archivedThreads'
 import { appRelease } from './appRelease'
 import { chatSettings } from './chatSettings'
@@ -346,10 +347,10 @@ export interface Store extends State {
   loadRequests(chatId: string): Promise<boolean>
   /** `full` re-reads every transcript (after a reconnect); otherwise chats already streaming keep their live transcript. */
   refresh(computerId: string, depth?: RefreshDepth): Promise<void>
-  /** Finished threads on each host older than every one held, read a page at a time with `loadOlderDone`. */
-  doneRemaining: Record<string, number>
-  /** Reads the next page of a host's older finished threads into `chats`. */
-  loadOlderDone(computerId: string): Promise<void>
+  /** How far down this phone holds each host's finished threads; a host not read since the app started has none. */
+  doneBases: Record<string, DoneBase>
+  /** Reads a page of a host's finished threads, which then arrive in `chats`; `limit` 0 only counts them. */
+  readDone(computerId: string, cursor: DoneCursor, limit: number, filter: DoneFilter): Promise<DonePage>
   /**
    * Reads a thread this phone does not hold (archived, or finished long ago) from its host into `chats`, and keeps it
    * there while the app runs, so a link, a notification or a tab left open finds it. False when the host has no such
@@ -633,36 +634,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const pushToken = useRef<string | null>(null)
   const [notifications, setNotifications] = useState<Store['notifications']>([])
   const [activity, setActivity] = useState<Record<string, BackgroundActivity[]>>({})
-  const [doneRemaining, setDoneRemaining] = useState<Record<string, number>>({})
-  // Older finished threads read by page, per host, so later reads of the list keep them.
-  const pagedDone = useRef(new Map<string, Set<string>>())
+  const [doneBases, setDoneBases] = useState<Record<string, DoneBase>>({})
+  // Finished threads listed or read by page since the app started, per host. Later reads of the list keep them, so one
+  // that newer ones push out of the host's list leaves no hole in this phone's.
+  const listedDone = useRef(new Map<string, Set<string>>())
+  const keepDone = (id: string, tasks: readonly { id: string; status: string; doneAt?: number | null }[]) => {
+    const kept = listedDone.current.get(id) ?? new Set<string>()
+    for (const task of tasks) if (isDoneThread(task)) kept.add(task.id)
+    listedDone.current.set(id, kept)
+  }
   // Threads opened by a link, a notification or the Archived page, per host: later reads of the list keep them,
   // archived or long finished, while the app runs.
   const openedThreads = useRef(new Map<string, Set<string>>())
-  // The oldest finished thread each host's count was read below, so the count is asked again only when it moves.
-  const doneCounted = useRef(new Map<string, string>())
-  /** Finished threads to keep listed past the newest ones: pages read, threads on screen and threads being opened. */
+  /** Finished threads to keep listed past the newest ones: those listed so far, on screen or being opened. */
   const keptThreads = (id: string, depth: RefreshDepth) => {
     const onScreen = ref.current.chats.filter(
       (chat) => chat.computerId === id && chat.sessionId && shownSessions.current.has(scoped(id, chat.sessionId)),
     )
     return [
-      ...(pagedDone.current.get(id) ?? []),
-      ...(openedThreads.current.get(id) ?? []),
-      ...onScreen.flatMap((chat) => (chat.taskId ? [chat.taskId] : [])),
       ...(typeof depth === 'object' ? depth : []),
+      ...onScreen.flatMap((chat) => (chat.taskId ? [chat.taskId] : [])),
+      ...(openedThreads.current.get(id) ?? []),
+      ...(listedDone.current.get(id) ?? []),
     ]
-  }
-  const countOlderDone = (id: string, tasks: readonly { id: string; status: string; doneAt?: number | null }[]) => {
-    const cursor = doneCursor(tasks)
-    const key = cursor ? `${cursor.doneAt}:${cursor.id}:${tasks.filter(isDoneThread).length}` : ''
-    if (doneCounted.current.get(id) === key) return
-    doneCounted.current.set(id, key)
-    if (!cursor) return setDoneRemaining((counts) => ({ ...counts, [id]: 0 }))
-    void invoke(id, 'tasks.olderDone', cursor, 0).then(
-      ({ remaining }) => setDoneRemaining((counts) => ({ ...counts, [id]: remaining })),
-      () => doneCounted.current.delete(id),
-    )
   }
   const [syncing, setSyncing] = useState<ReadonlySet<string>>(() => new Set())
   const [suspended, setSuspended] = useState<ReadonlySet<string>>(() => new Set())
@@ -1186,7 +1180,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         depth !== true && known.catalogs[id] ? known.catalogs[id] : read('agent.catalog'),
         depth !== true && known.usage[id] ? known.usage[id] : read('usage.get'),
       ])
-      countOlderDone(id, tasks)
       const newestSessions = new Map<string, AgentSessionInfo>()
       // An older host does not name each thread's session in the list, so all of them are read, helpers included.
       for (const candidate of tasks.some((task) => task.mainSession === undefined) ? await read('agent.all') : []) {
@@ -1387,6 +1380,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         catalogs: { ...s.catalogs, [id]: catalogs },
         usage: { ...s.usage, [id]: usage },
       }))
+      keepDone(id, tasks)
+      setDoneBases((bases) => ({ ...bases, [id]: doneBase(tasks, bases[id]) }))
       // After the render that shows the read, so a confirmed change never flashes back for a frame.
       setTimeout(() => {
         landedReads.current.set(id, Math.max(threadRead, landedReads.current.get(id) ?? 0))
@@ -2727,23 +2722,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       pushToken.current = null
       change((s) => ({ ...s, drafts: { ...s.drafts, 'push-enabled': '' } }))
     },
-    doneRemaining,
-    loadOlderDone: async (computerId) => {
-      const held = ref.current.chats.flatMap((chat) =>
-        chat.computerId === computerId && chat.taskId
-          ? [{ id: chat.taskId, status: chat.status, doneAt: chat.doneAt }]
-          : [],
-      )
-      const cursor = doneCursor(held)
-      if (!cursor) return
-      const page = await invoke(computerId, 'tasks.olderDone', cursor, DONE_PAGE)
-      const paged = pagedDone.current.get(computerId) ?? new Set<string>()
-      for (const task of page.tasks) paged.add(task.id)
-      pagedDone.current.set(computerId, paged)
-      // The list is read again with these kept, so each arrives as a thread like the rest, with its preview. A read
-      // already under way started without them, so this one follows it.
-      await refreshing.current.get(computerId)?.catch(() => {})
-      await refresh(computerId)
+    doneBases,
+    readDone: async (computerId, cursor, limit, filter) => {
+      const page = await readDonePage((method, ...args) => invoke(computerId, method, ...args), cursor, limit, filter)
+      const tasks = page.tasks.map(({ id, doneAt }) => ({ id, doneAt: doneAt! }))
+      if (tasks.length) {
+        keepDone(computerId, page.tasks)
+        // The list is read again with these kept, so each arrives as a thread like the rest, with its preview. A read
+        // already under way started without them, so this one follows it.
+        void (async () => {
+          await refreshing.current.get(computerId)?.catch(() => {})
+          await refresh(computerId)
+        })().catch(() => {})
+      }
+      return { tasks, remaining: page.remaining }
     },
     openThread: async (computerId, taskId) => {
       if (ref.current.chats.some((chat) => chat.computerId === computerId && chat.taskId === taskId)) return true

@@ -38,7 +38,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
+import { isDoneThread, threadListOptions, type DoneCursor } from '@ramu/shared/doneThreads'
+import { doneBase, readDonePage, type DoneBase, type DoneFilter, type DonePage } from '@ramu/shared/donePages'
 import { NO_PROJECT, type TaskStatus } from '@ramu/shared/types'
 import type {
   Project,
@@ -138,10 +139,10 @@ export interface WorkspaceApi {
   workspaces: WorktreeWorkspace[]
   composingWorkspace: string | null
   tasks: Task[]
-  /** Finished threads on the host older than every one held, read a page at a time with `loadOlderDone`. */
-  doneRemaining: number
-  /** Reads the next page of older finished threads into `tasks`. */
-  loadOlderDone(): Promise<void>
+  /** How far down this window holds the host's finished threads; undefined until its list was read. */
+  heldDone: DoneBase | undefined
+  /** Reads a page of the host's finished threads into `tasks`; `limit` 0 only counts them. */
+  readDone(cursor: DoneCursor, limit: number, filter: DoneFilter): Promise<DonePage>
   ui: WorkspaceUiState
   taskUi: Record<string, TaskUiState>
   bindings: Record<string, RepositoryBinding[]>
@@ -663,6 +664,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   )
   // Open threads, the newest finished ones and every finished one this window holds (an open tab, a page read), so a
   // finished thread never drops out from under a tab or a list that showed it.
+  const [heldDone, setHeldDone] = useState<DoneBase>()
   const listThreads = useCallback(
     async (extra: string[] = []) => {
       const read = pending.readStarted()
@@ -675,36 +677,23 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         ]),
       )
       threadReads.current.set(chats, read)
+      setHeldDone((before) => doneBase(chats, before))
       return chats
     },
     [invoke, pending],
   )
-  const [doneRemaining, setDoneRemaining] = useState(0)
-  const oldestDone = doneCursor(tasks)
-  const heldDone = tasks.filter(isDoneThread).length
-  useEffect(() => {
-    if (!oldestDone) return setDoneRemaining(0)
-    let stale = false
-    void Promise.resolve(invoke('tasks.olderDone', oldestDone, 0)).then(
-      ({ remaining }) => !stale && setDoneRemaining(remaining),
-      () => undefined,
-    )
-    return () => {
-      stale = true
-    }
-    // Asked again only when the oldest finished thread held, or how many are held, changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoke, oldestDone?.doneAt, oldestDone?.id, heldDone])
-  const loadOlderDone = useCallback(async () => {
-    const cursor = doneCursor(heldTasks.current)
-    if (!cursor) return
-    const page = await invoke('tasks.olderDone', cursor, DONE_PAGE)
-    setTasks((current) => {
-      const held = new Set(current.map((task) => task.id))
-      return [...current, ...page.tasks.filter((task) => !held.has(task.id))]
-    })
-    setDoneRemaining(page.remaining)
-  }, [invoke])
+  const readDone = useCallback(
+    async (cursor: DoneCursor, limit: number, filter: DoneFilter): Promise<DonePage> => {
+      const page = await readDonePage((method, ...args) => invoke(method, ...args), cursor, limit, filter)
+      if (page.tasks.length)
+        setTasks((current) => {
+          const held = new Set(current.map((task) => task.id))
+          return [...current, ...page.tasks.filter((task) => !held.has(task.id))]
+        })
+      return { tasks: page.tasks.map(({ id, doneAt }) => ({ id, doneAt: doneAt! })), remaining: page.remaining }
+    },
+    [invoke],
+  )
   useEffect(
     () =>
       registerWorkspaceCheckpoint(async () => {
@@ -1215,8 +1204,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       projects,
       repos,
       tasks: shownTasks,
-      doneRemaining,
-      loadOlderDone,
+      heldDone,
+      readDone,
       workspaces,
       composingWorkspace,
       ui,
@@ -1693,8 +1682,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     projects,
     repos,
     shownTasks,
-    doneRemaining,
-    loadOlderDone,
+    heldDone,
+    readDone,
     workspaces,
     composingWorkspace,
     ui,

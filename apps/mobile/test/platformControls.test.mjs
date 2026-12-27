@@ -431,6 +431,16 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/chat/threadFold') return sharedModule('chat/threadFold')
+      // A list of done threads the phone holds in full; paging them has its own test.
+      if (id.endsWith('/useDoneList'))
+        return {
+          useDoneList: ({ threads }) => ({
+            part: { rows: threads, total: threads.length, exact: true, line: null },
+            missing: [],
+            more() {},
+          }),
+        }
+      if (id === '@ramu/shared/donePages' || id === '@ramu/shared/doneThreads') return sharedModule(id.slice(13))
       if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
       if (id === '@ramu/shared/chat/toolFailure') return sharedModule('chat/toolFailure')
       // An opened call's texts have tests of their own (toolLog.test.mjs); here they are stand-ins in its box.
@@ -10507,6 +10517,8 @@ function sharedModule(path) {
       module,
       exports: module.exports,
       URL,
+      setTimeout,
+      clearTimeout,
       require: (id) =>
         sharedModule(
           id.startsWith('@ramu/shared/')
@@ -13928,7 +13940,7 @@ test('Work → Threads uses native toolbar buttons for sorting, search and New t
     '../runtime/store': {
       useStore: () => ({
         chats: [],
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -14029,10 +14041,18 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
       { id: 'a', name: 'A', status: 'online' },
       { id: 'b', name: 'B', status: 'online' },
     ],
-    doneRemaining: { b: 3, c: 9 },
+    doneBases: { a: { floor: { doneAt: 5, id: 'old' }, top: null, gen: 0 }, b: { floor: 'end', top: null, gen: 0 } },
     setDraft: (key, value) => (drafts[key] = value),
-    loadOlderDone: async (host) => void older.push(host),
+    // Host `a` holds two older ones; the page arrives in the phone's list as it is read.
+    readDone: async (host, cursor, limit, filter) => {
+      older.push([host, cursor.id, limit, filter.list, filter.chat])
+      if (!limit) return { tasks: [], remaining: 2 }
+      const page = [3, 2].map((doneAt) => ({ id: `older${doneAt}`, doneAt }))
+      store.chats = [...store.chats, ...page.map(({ id, doneAt }) => thread(id, 'a', { reportsTo: 'plan', doneAt }))]
+      return { tasks: page, remaining: 0 }
+    },
   }
+  const current = () => store
   const hooks = hookHarness()
   const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
     react: hooks.react,
@@ -14044,7 +14064,11 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
     '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
     '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
-    '../../../components/ThreadFoldLine': { MoreLine: 'MoreLine' },
+    '../../../components/ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
+    '../../../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
+    }),
     '../../../components/ChatRow': { ChatRow: 'ChatRow' },
     '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
   })
@@ -14061,11 +14085,25 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   assert.equal(rows[3].open, false)
   rows[3].onToggle()
   assert.deepEqual(drafts, { 'pref-device:fold:chat-done:a:plan': '1' })
+  // Opened with fewer than a step held, it reads on by itself from where this phone's list ends, and says how many wait.
   const open = draw().rows
+  assert.equal(open[3].count, 1)
   assert.equal(open[4].chat.taskId, 'old')
-  // Finished threads a host holds back are read from this chat's hosts only.
-  open[5].onPress()
-  assert.deepEqual(older, ['b'])
+  for (let turn = 0; turn < 5; turn++) {
+    await new Promise((done) => setTimeout(done))
+    draw()
+  }
+  assert.deepEqual(older[0], ['a', 'old', 0, 'chat', 'plan'])
+  assert.deepEqual(
+    older.filter(([, , limit]) => limit),
+    [['a', 'old', 25, 'chat', 'plan']],
+  )
+  const all = draw().rows
+  assert.equal(all[3].count, 3)
+  assert.deepEqual(
+    all.slice(4).map((row) => row.chat?.taskId ?? row),
+    ['old', 'older3', 'older2'],
+  )
   // The header pauses the chat with its threads, only where its host can.
   const header = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props.right
   assert.equal(header(), undefined)
@@ -14138,7 +14176,7 @@ test('the status filters offer only statuses with threads listed, so a failed th
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -14233,7 +14271,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [
           { id: 'a:work', computerId: 'a', name: 'work', kind: 'repo', repos: [] },
           { id: 'b:home', computerId: 'b', name: 'home', kind: 'repo', repos: [] },
@@ -18307,7 +18345,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],

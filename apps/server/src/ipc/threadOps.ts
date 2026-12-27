@@ -188,13 +188,16 @@ export function threadOps({
       })
     })
   }
-  /** Threads as the lists show them, for the ones `pick` chooses from all of them. */
-  const threadSummaries = async (pick: (tasks: HostTask[]) => HostTask[]) => {
+  /** Threads as the lists show them, for the ones `pick` chooses from those `read` gives: all of them, unless named. */
+  const threadSummaries = async (
+    pick: (tasks: HostTask[]) => HostTask[],
+    read: () => HostTask[] = () => workspace.listTasks(),
+  ) => {
     // Branches are read first: everything after the snapshot is read without yielding, so it is one moment.
-    const listed = pick(workspace.listTasks())
+    const listed = pick(read())
     const branches = listed.length ? await workspace.threadBranches(listed) : new Map<string, string>()
     const snapshotAt = nextSnapshotAt()
-    const tasks = pick(workspace.listTasks())
+    const tasks = pick(read())
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, ListedSession[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()

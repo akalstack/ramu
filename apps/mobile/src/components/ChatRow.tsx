@@ -1,3 +1,4 @@
+import { threadTime } from '@ramu/shared/doneThreads'
 import { knownProvider } from '../runtime/chatSettings'
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import { View, useWindowDimensions } from 'react-native'
@@ -354,7 +355,7 @@ export const ChatRow = memo(function ChatRow({
     ) : null
   ) : (
     <T size={font.caption} tone={tone} style={[{ fontVariant: ['tabular-nums'] }, soft]}>
-      {ago(chat.lastActiveAt)}
+      {ago(threadTime(chat))}
     </T>
   )
   // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest

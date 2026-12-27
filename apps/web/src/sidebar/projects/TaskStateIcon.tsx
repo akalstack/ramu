@@ -1,3 +1,4 @@
+import { threadTime } from '@ramu/shared/doneThreads'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
@@ -149,7 +150,7 @@ export function TaskEnd({
             className={`task-time text-caption tabular-nums ${TEXT[tone]}`}
           />
         ) : (
-          <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
+          <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(threadTime(task))}</span>
         ))}
     </span>
   )

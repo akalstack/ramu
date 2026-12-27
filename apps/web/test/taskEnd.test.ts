@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
 import { TaskEnd } from '../src/sidebar/projects/TaskStateIcon'
 
-vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
+vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en', formatLocale: () => 'en' }))
 
 const task = (extra: Partial<Task> = {}) =>
   ({ id: 't', status: 'idle', lastActiveAt: Date.now(), pinnedAt: null, ...extra }) as Task

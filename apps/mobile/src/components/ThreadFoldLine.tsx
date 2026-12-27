@@ -1,5 +1,5 @@
 import { Pressable, View } from 'react-native'
-import { foldText, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
+import { foldText, type DoneLine, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
 import { useSay } from '../i18n'
 import { useAppLanguage } from '../runtime/store'
 import { font, space, TOUCH_TARGET } from '../theme'
@@ -16,7 +16,7 @@ const INSET: Record<FoldPlace, number> = {
 /** Room at the sides of each half, for the finger. */
 const SIDE = space.s
 
-type Half = { key: string; words: FoldText; open?: boolean; onPress: () => void }
+type Half = { key: string; words: FoldText; open?: boolean; busy?: boolean; onPress: () => void }
 /** Writes a count as the reader does. */
 type Count = (value: number) => string
 
@@ -41,7 +41,7 @@ function QuietLine({ halves, place, of }: { halves: Half[]; place: FoldPlace; of
         paddingRight: space.l,
       }}
     >
-      {halves.map(({ key, words, open, onPress }, index) => {
+      {halves.map(({ key, words, open, busy, onPress }, index) => {
         const label = say(words.text, words.values)
         return (
           <View key={key} style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '100%' }}>
@@ -49,7 +49,7 @@ function QuietLine({ halves, place, of }: { halves: Half[]; place: FoldPlace; of
               accessibilityRole="button"
               // The words that show come first, so Voice Control finds the button by them.
               accessibilityLabel={`${label}, ${of}`}
-              accessibilityState={open === undefined ? undefined : { expanded: open }}
+              accessibilityState={open === undefined ? (busy ? { busy } : undefined) : { expanded: open }}
               onPress={onPress}
               style={({ pressed }) => ({
                 minWidth: TOUCH_TARGET,
@@ -121,4 +121,22 @@ export function MoreLine({
 }) {
   const count = useCount()
   return <QuietLine place={place} of={of} halves={[{ key: 'more', words: words(count), onPress }]} />
+}
+
+/** After the done threads that show: how many are to come, read in place, or that reading them failed, to try again. */
+export function MoreDoneLine({ line, of, onPress }: { line: DoneLine; of: string; onPress: () => void }) {
+  const count = useCount()
+  const half = { key: 'more', words: foldText.moreDone(line, count), busy: line.state === 'loading', onPress }
+  return <QuietLine place="threads" of={of} halves={[half]} />
+}
+
+/** Which hosts' older done threads the list is missing for now. */
+export function MissingDone({ hosts }: { hosts: readonly string[] }) {
+  const say = useSay()
+  const words = foldText.missingDone(hosts)
+  return (
+    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+      {say(words.text, words.values)}
+    </T>
+  )
 }
