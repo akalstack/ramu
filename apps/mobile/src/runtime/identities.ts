@@ -1,9 +1,9 @@
 // A host's identities on the phone, for the chips on project sections and thread headers, the identity picker in a
 // project's actions, and grouping the thread list. Read once per host and again when the host says they changed.
 import { useEffect, useState } from 'react'
-import type { IdentitySnapshot, ProjectIdentity } from '@ramu/shared/identities'
+import { chosenIdentity, identityChoices, type IdentitySnapshot, type ProjectIdentity } from '@ramu/shared/identities'
 import { useLatestStore, useStoreValue } from './store'
-import { identityChoices, identityOfProject } from './threadGroups'
+import { identityOfProject, inIdentityView } from './threadGroups'
 import { saysChanged } from './hostSubscription'
 
 // Each host's last read identities, so a chat or list mounting again shows its chips at once while they are read again.
@@ -62,29 +62,25 @@ export function projectIdentity(
   return snapshot.projects.find((entry) => entry.projectId === raw) ?? null
 }
 
-/** Which identity's work this phone shows, in Threads, Pull requests and Issues alike: all (default) or `only:<id>`. */
+/** Which identity's work this phone shows, in Threads, Pull requests and Issues alike: all (default) or `only:<key>`. */
 export const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 
 /**
- * The phone's one identity view over these hosts: the identities to choose from (null with fewer than two), the one
+ * The phone's one identity view over these hosts: the identities to choose from (none with fewer than two), the one
  * shown, a way to show only one or all again, and whether a project's work is in view. Work in no project came from an
  * account rather than a project, so it shows under every identity.
  */
 export function useIdentityView(hostIds: readonly string[]) {
   const runtime = useLatestStore()
   const snapshots = useHostsIdentities(hostIds)
-  const choices = identityChoices(snapshots, hostIds)
+  const choices = identityChoices(hostIds.map((id) => snapshots.get(id)))
   const view = useStoreValue((store) => store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all')
-  const only = choices && view.startsWith('only:') ? view.slice(5) : null
+  const only = chosenIdentity(choices, view.startsWith('only:') ? view.slice(5) : null)
   return {
     choices,
     only,
-    toggle: (identityId: string) =>
-      runtime().setDraft(IDENTITY_VIEW_KEY, only === identityId ? 'all' : `only:${identityId}`),
-    shows: (computerId: string, projectId: string | null | undefined) => {
-      if (!only || !projectId) return true
-      const identity = identityOfProject(snapshots, computerId, projectId)
-      return !identity || identity === only
-    },
+    toggle: (key: string) => runtime().setDraft(IDENTITY_VIEW_KEY, only?.key === key ? 'all' : `only:${key}`),
+    shows: (computerId: string, projectId: string | null | undefined) =>
+      !projectId || inIdentityView(identityOfProject(snapshots, computerId, projectId), only),
   }
 }

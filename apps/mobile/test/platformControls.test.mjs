@@ -237,6 +237,7 @@ function load(file, os, given = {}, globals = {}) {
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
+    '@ramu/shared/identities': realSharedModule('identities'),
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
@@ -10319,7 +10320,7 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
       './ListSearch': { ListSearch: 'ListSearch' },
       './Spinner': { Spinner: 'Spinner' },
       '../runtime/identities': {
-        useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
+        useIdentityView: () => ({ choices: [], only: null, toggle() {}, shows: () => true }),
       },
 
       '@ramu/shared/issues': load('../../../packages/shared/src/issues.ts', 'ios', {
@@ -14106,23 +14107,30 @@ test('Work → Threads lists open threads by what they need whatever their proje
   let chats = [
     thread('asked', 'a', 'a:work', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } }),
     thread('mine', 'a', 'a:work', { status: 'needs-input' }),
+    thread('there', 'b', 'b:work'),
     thread('home', 'b', 'b:home'),
     thread('busy', 'b', 'b:home', { status: 'running', startedFrom: { groupId: 'g', taskId: 'home', title: null } }),
   ]
   const snapshot = (identities, projects) => ({
-    settings: { identities: identities.map(([id, name]) => ({ id, name })) },
+    settings: {
+      identities: identities.map(([id, name]) => ({ id, name, gitAuthor: { name, email: `${name}@ada.dev` } })),
+    },
     projects: projects.map(([projectId, identityId]) => ({ projectId, identityId })),
   })
+  // Set up by hand on each host, so Work has another id on each, yet it is offered once.
   const identities = new Map([
     ['a', snapshot([['w', 'Work']], [['work', 'w']])],
     [
       'b',
       snapshot(
         [
-          ['w', 'Work'],
+          ['w2', 'Work'],
           ['h', 'Home'],
         ],
-        [['home', 'h']],
+        [
+          ['home', 'h'],
+          ['work', 'w2'],
+        ],
       ),
     ],
   ])
@@ -14154,6 +14162,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
         appPreferences: {},
         notices: {},
         drafts,
+        setDraft: (key, value) => (drafts = { [key]: value }),
         language: 'en',
         threadReads: { a: 'read', b: 'read' },
         invoke: async () => [],
@@ -14174,7 +14183,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
   const tree = render()
   // Open threads are one flat list across projects and hosts, newest first, with no uneven nesting or section for each
   // state; projects are picked in New thread, as on the desktop.
-  assert.deepEqual(rows(tree), ['label:Threads', 'asked', 'mine', 'home', 'busy'])
+  assert.deepEqual(rows(tree), ['label:Threads', 'asked', 'mine', 'there', 'home', 'busy'])
   const threadRows = tree
     .find((node) => node.props?.data && node.props?.ListHeaderComponent)
     .props.data.filter((row) => row.kind === 'chat')
@@ -14185,10 +14194,16 @@ test('Work → Threads lists open threads by what they need whatever their proje
       .filter((node) => node.type === 'Chip')
       .map((node) => node.props.label)
       .filter((label) => label.startsWith('Only')),
-    ['Only Work', 'Only Home'],
+    ['Only Home', 'Only Work'],
   )
-  drafts = { 'pref-device:identityView': 'only:w' }
-  assert.deepEqual(rows(render()), ['label:Threads', 'asked', 'mine'])
+  // Narrowed, it lists that identity's threads on both hosts; a choice remembered by id before still holds.
+  nodes(header)
+    .find((node) => node.props?.label === 'Only Work')
+    .props.onPress()
+  for (const remembered of [drafts['pref-device:identityView'], 'only:w', 'only:w2']) {
+    drafts = { 'pref-device:identityView': remembered }
+    assert.deepEqual(rows(render()), ['label:Threads', 'asked', 'mine', 'there'])
+  }
   // A long list ends its open rows in one line that holds the rest and the done ones.
   drafts = {}
   const extra = (count, name, own) =>
@@ -17185,7 +17200,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
       },
     },
     '../runtime/identities': {
-      useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
+      useIdentityView: () => ({ choices: [], only: null, toggle() {}, shows: () => true }),
     },
     '../runtime/store': {
       useStore: () => ({
