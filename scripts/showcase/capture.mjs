@@ -1,19 +1,22 @@
 // Takes every public picture of the desktop and phone apps again, in dark and light, with the made-up shop of story.mjs:
 //
 //   pnpm build && pnpm --filter @ramu/mobile build:browser
-//   node scripts/showcase/capture.mjs [folder] [--only desktop-project,phone-question]
+//   node scripts/showcase/capture.mjs [folder] [--only desktop-project,phone-question] [--tablet]
 //
 // The desktop is the built app. The phone is its page for browsers at iPhone size, which differs from the iPhone app in
 // its tab bar, glass and system fonts. See docs/contributing/pictures.md.
-/* global document */
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
+import { seen, still } from './pages.mjs'
 import { ARTIFACT, ARTIFACT_THREAD, PROJECT, PROJECT_STEPS, THREADS } from './story.mjs'
-import { openWorld } from './world.mjs'
+import { openWorld, TABLET_SIZE } from './world.mjs'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { only: { type: 'string' } } })
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { only: { type: 'string' }, tablet: { type: 'boolean', default: false } },
+})
 const out = resolve(positionals[0] ?? 'output/showcase')
 const only = values.only?.split(',')
 mkdirSync(out, { recursive: true })
@@ -23,31 +26,26 @@ const HIDDEN = '* { scrollbar-width: none !important } input[placeholder^="Searc
 
 const world = await openWorld()
 try {
-  const [{ window: desktop }, phone] = await Promise.all([world.openDesktop(), world.openPhone()])
+  const [{ window: desktop }, phone] = await Promise.all([
+    world.openDesktop(),
+    world.openPhone(values.tablet ? { size: TABLET_SIZE, scale: 2 } : {}),
+  ])
   for (const page of [desktop, phone]) page.setDefaultTimeout(8000)
   const { reminders, receipts, pricing } = THREADS
 
-  /** Text on screen; both apps keep places mounted that are out of sight. */
-  const seen = (page, words, options) => page.getByText(words, options).filter({ visible: true })
-
-  /** Every running animation at its first frame and no caret, so a picture taken again is the same picture. */
-  const still = (page) =>
-    page.evaluate(async () => {
-      await document.fonts.ready
-      document.activeElement?.blur?.()
-      for (const animation of document.getAnimations()) {
-        if (animation.effect?.getTiming().iterations === Infinity) animation.cancel()
-        else animation.finish()
-      }
-    })
   const picture = async (name, page) => {
     if (only && !only.includes(name)) return
+    if (values.tablet && page === desktop) return
     if (page === desktop) await page.mouse.move(700, 895)
     for (const colorScheme of ['dark', 'light']) {
       await page.emulateMedia({ colorScheme })
       await delay(250)
       await still(page)
-      await page.screenshot({ path: join(out, `${name}-${colorScheme}.png`), caret: 'hide', style: HIDDEN })
+      await page.screenshot({
+        path: join(out, `${values.tablet ? name.replace('phone', 'tablet') : name}-${colorScheme}.png`),
+        caret: 'hide',
+        style: HIDDEN,
+      })
     }
     await page.emulateMedia({ colorScheme: 'dark' })
     console.log(name)
@@ -70,6 +68,8 @@ try {
   await Promise.all([world.state(receipts.title, 'delivered'), world.state(pricing.title, 'asking')])
   await world.pulls()
   await Promise.all([desktop, phone].map((page) => seen(page, 'Checks passed').first().waitFor()))
+  // The notice of the question lies over the top of the screen.
+  await phone.getByRole('button', { name: 'Move to activity' }).filter({ visible: true }).first().click()
   await settle()
   await Promise.all([picture('desktop-project', desktop), picture('phone-project', phone)])
 

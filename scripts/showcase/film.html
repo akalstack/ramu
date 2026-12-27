@@ -1,0 +1,256 @@
+<!doctype html>
+<!-- The film's stage: the two devices, a camera over them, captions and the end card. film.mjs opens it once for each
+     shape and asks for one frame after another with seek(seconds). -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: Jakarta;
+        src: url('/node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2');
+        font-weight: 200 800;
+      }
+      * {
+        margin: 0;
+        box-sizing: border-box;
+      }
+      body {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: #16132a;
+        color: #fff;
+        font-family: Jakarta;
+      }
+      #world {
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+      }
+      .device {
+        position: absolute;
+        top: 0;
+        left: 0;
+        overflow: hidden;
+        background: #111113;
+        transform-origin: 0 0;
+      }
+      .device img {
+        position: absolute;
+        opacity: 0;
+      }
+      #desktop {
+        width: 1440px;
+        height: 900px;
+        border-radius: 13px;
+        box-shadow:
+          0 0 0 1px rgb(255 255 255 / 0.16),
+          0 40px 90px rgb(6 3 26 / 0.6);
+      }
+      #phone {
+        width: 426px;
+        height: 898px;
+        border: 12px solid #34343c;
+        border-radius: 62px;
+        background: #09090b;
+        box-shadow: 0 40px 90px rgb(6 3 26 / 0.75);
+      }
+      .tap {
+        position: absolute;
+        z-index: 2;
+        width: 56px;
+        height: 56px;
+        margin: -28px 0 0 -28px;
+        border-radius: 50%;
+        background: rgb(255 255 255 / 0.4);
+        opacity: 0;
+      }
+      #shade {
+        position: absolute;
+        inset: 0 0 auto;
+        background: linear-gradient(#16132a 58%, rgb(22 19 42 / 0));
+      }
+      .caption {
+        position: absolute;
+        left: 0;
+        width: 100%;
+        font-weight: 750;
+        letter-spacing: -0.03em;
+        word-spacing: 0.08em;
+        line-height: 1;
+        text-align: center;
+        opacity: 0;
+      }
+      #end {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #16132a;
+        opacity: 0;
+      }
+      #end svg {
+        width: 150px;
+        overflow: visible;
+      }
+      #end path {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 120;
+        stroke-linecap: round;
+        stroke-dasharray: 1;
+      }
+      #end circle {
+        fill: #7d6cff;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      #end b {
+        margin-top: 26px;
+        font-size: 58px;
+        font-weight: 750;
+        letter-spacing: -0.045em;
+      }
+      #end span {
+        margin-top: 6px;
+        color: #cbc4ff;
+        font-size: 25px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="world">
+      <div class="device" id="desktop"></div>
+      <div class="device" id="phone"></div>
+    </div>
+    <div id="shade"></div>
+    <div id="end">
+      <svg viewBox="240 240 540 540">
+        <path pathLength="1" d="M356 694V518C356 402 434 334 548 334" />
+        <circle cx="664" cy="622" r="72" />
+      </svg>
+      <b>Ramu</b>
+      <span>getramu.dev</span>
+    </div>
+    <script type="module">
+      import { CAMERA, CAPTIONS, DESKTOP, END, PHONE, SHAPES, TAPS, TYPED } from './film-story.mjs'
+
+      const shape = SHAPES[new URLSearchParams(location.search).get('shape')]
+      const { typing, cards, pulses, places } = await (await fetch('/shots/film.json')).json()
+      const world = document.getElementById('world')
+      const devices = { desktop: document.getElementById('desktop'), phone: document.getElementById('phone') }
+      const end = document.getElementById('end')
+      const clamp = (value) => Math.min(1, Math.max(0, value))
+      const smooth = (value) => value * value * value * (value * (value * 6 - 15) + 10)
+      const between = (time, from, to) => clamp((time - from) / (to - from))
+
+      const place = (device, name, { x = 0, y = 0, width, height }) => {
+        const image = new Image()
+        image.src = `/shots/${name}.jpg`
+        Object.assign(image.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })
+        devices[device].append(image)
+        return image
+      }
+      const stack = (device, moments, size) =>
+        moments.map(([at, name]) => ({ at, image: place(device, `${device}-${name}`, size) }))
+      const stacks = [
+        stack('desktop', DESKTOP, { width: 1440, height: 900 }),
+        stack('phone', PHONE, { width: 402, height: 874 }),
+      ]
+      const letters = Array.from({ length: typing.count }, (_, index) =>
+        place('desktop', `typing-${String(index + 1).padStart(3, '0')}`, typing),
+      )
+      const beats = Array.from({ length: pulses }, (_, index) =>
+        place('desktop', `pulse-${String(index).padStart(3, '0')}`, cards),
+      )
+      const started = DESKTOP.find(([, name]) => name === 'started')[0]
+      const afterStarted = DESKTOP.find(([, name]) => name === 'one-done')[0]
+
+      const taps = TAPS.map(([at, device, name]) => {
+        const dot = document.createElement('div')
+        dot.className = 'tap'
+        dot.style.left = `${places[name].x}px`
+        dot.style.top = `${places[name].y}px`
+        devices[device].append(dot)
+        return { at, dot }
+      })
+      const captions = CAPTIONS.map(([from, until, words]) => {
+        const line = document.createElement('p')
+        line.className = 'caption'
+        line.textContent = words
+        line.style.top = `${shape.caption.top}px`
+        line.style.fontSize = `${shape.caption.size}px`
+        document.body.insertBefore(line, end)
+        return { from, until, line }
+      })
+      document.getElementById('shade').style.height = `${shape.middle.top}px`
+      devices.phone.style.transform = `translate(${shape.phone.x}px, ${shape.phone.y}px) scale(${shape.phone.scale})`
+
+      function camera(time) {
+        const next = CAMERA.findIndex((move) => time < move.from + move.for)
+        const move = CAMERA[next === -1 ? CAMERA.length - 1 : next]
+        const before = CAMERA[Math.max(0, (next === -1 ? CAMERA.length : next) - 1)]
+        const part = smooth(between(time, move.from, move.from + move.for))
+        const [a, b] = [shape.views[before.view], shape.views[move.view]]
+        // The size changes by a steady ratio, so a move in looks as even as a move out.
+        const scale = a.scale * (b.scale / a.scale) ** part
+        const along =
+          Math.abs(b.scale - a.scale) < 0.001 ? part : (1 / scale - 1 / a.scale) / (1 / b.scale - 1 / a.scale)
+        return { scale, x: a.x + (b.x - a.x) * along, y: a.y + (b.y - a.y) * along }
+      }
+
+      /** Draws the film at a time and gives a key; two times with the same key look the same. */
+      globalThis.seek = (time) => {
+        const key = []
+        const set = (element, property, value) => {
+          key.push(value)
+          if (element.style[property] !== String(value)) element.style[property] = value
+        }
+        const view = camera(time)
+        const middle = shape.middle.top + (innerHeight - shape.middle.top - shape.middle.bottom) / 2
+        const at = [innerWidth / 2 - view.x * view.scale, middle - view.y * view.scale].map((value) => value.toFixed(3))
+        set(world, 'transform', `translate(${at[0]}px, ${at[1]}px) scale(${view.scale.toFixed(5)})`)
+        // A state fades in over the one before it, which stays whole below.
+        for (const moments of stacks)
+          moments.forEach(({ at, image }, index) => {
+            const gone = moments[index + 1] && time >= moments[index + 1].at + 0.2
+            set(image, 'opacity', gone ? 0 : index === 0 ? 1 : between(time, at, at + 0.18).toFixed(3))
+          })
+        const typed = Math.ceil(between(time, ...TYPED) * letters.length) - 1
+        letters.forEach((image, index) => {
+          const image1 = index === typed && time < started - 0.01 && time < DESKTOP[1][0]
+          set(image, 'opacity', image1 ? 1 : 0)
+        })
+        const beat = Math.floor((((time - started) / 2) % 1) * beats.length)
+        const beating = time >= started + 0.2 && time < afterStarted
+        beats.forEach((image, index) => set(image, 'opacity', beating && index === beat ? 1 : 0))
+        for (const { at, dot } of taps) {
+          const part = between(time, at - 0.22, at + 0.4)
+          set(dot, 'opacity', (part <= 0 || part >= 1 ? 0 : Math.min(1, part * 5, (1 - part) * 2.4)).toFixed(3))
+          set(dot, 'transform', `scale(${(1.25 - 0.45 * smooth(clamp(part * 2.6))).toFixed(3)})`)
+        }
+        for (const { from, until, line } of captions) {
+          const shown = smooth(between(time, from, from + 0.4)) * (1 - smooth(between(time, until - 0.3, until)))
+          set(line, 'opacity', shown.toFixed(3))
+          set(line, 'transform', `translateY(${((1 - smooth(between(time, from, from + 0.5))) * 12).toFixed(2)}px)`)
+        }
+        set(end, 'opacity', smooth(between(time, END, END + 0.5)).toFixed(3))
+        set(end.querySelector('path'), 'strokeDashoffset', (1 - smooth(between(time, END + 0.2, END + 1))).toFixed(4))
+        set(end.querySelector('path'), 'opacity', time > END + 0.24 ? 1 : 0)
+        set(end.querySelector('circle'), 'scale', smooth(between(time, END + 0.8, END + 1.2)).toFixed(4))
+        const words = smooth(between(time, END + 0.7, END + 1.2)).toFixed(3)
+        for (const line of end.querySelectorAll('b, span')) set(line, 'opacity', words)
+        return key.join()
+      }
+      await document.fonts.load('750 40px Jakarta')
+      await Promise.all([...document.images].map((image) => image.decode()))
+      seek(0)
+      globalThis.ready = true
+    </script>
+  </body>
+</html>

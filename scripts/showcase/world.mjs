@@ -30,9 +30,10 @@ const desktop = join(root, 'apps/desktop')
 const daemon = join(desktop, 'out/main/daemon.js')
 const page = join(root, 'apps/mobile/dist/browser')
 const electronPath = createRequire(join(desktop, 'package.json'))('electron')
-export const DESKTOP_SIZE = { width: 1440, height: 900 }
 /** The 6.3-inch iPhone's screen in points. */
-export const PHONE_SIZE = { width: 402, height: 874 }
+const PHONE_SIZE = { width: 402, height: 874 }
+/** The 13-inch iPad's. */
+export const TABLET_SIZE = { width: 1032, height: 1376 }
 
 const freePort = () =>
   new Promise((done) => {
@@ -328,7 +329,11 @@ async function start(base, at, closing) {
         const task = (await owner.invoke('tasks.list')).find((each) => each.title === title)
         return (task?.lifecycle?.waiting?.on === 'person' ? 'asking' : task?.lifecycle?.state) === wanted
       }),
-    send: () => owner.invoke('agent.start', taskId, MESSAGE),
+    /** The person's message. `hold` keeps Ramu from starting the threads until the cue `project:start`. */
+    send({ hold = false } = {}) {
+      if (!hold) give(at('cues'), 'project:start')
+      return owner.invoke('agent.start', taskId, MESSAGE)
+    },
     /** All three threads at work, without the seconds Ramu leaves between starts. */
     started: () =>
       eventually('the three threads start', async () => {

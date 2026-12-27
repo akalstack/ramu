@@ -176,6 +176,7 @@ export const THREADS = {
 /** The project's own agent: what it answers to the first message, and to its threads' reports. */
 export const PROJECT_STEPS = {
   first: [
+    { until: 'project:start' },
     {
       ramu: 'thread_start',
       arguments: {
