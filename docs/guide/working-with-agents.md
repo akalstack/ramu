@@ -36,6 +36,12 @@ Projects hide tool calls by default and threads show them. **Hide tool calls** i
 
 Messages Ramu sends an agent by itself are written for the agent, so a thread leaves out the ones whose news you already see elsewhere: background commands that ended (on their rows), a tool run after your approval or declined, a thread you took over, and checks passing or a pull request merging (on its chip). The rest, such as failing checks or review comments on a pull request or a thread Ramu started, show as one quiet line saying what happened, with the agent's full message behind **Details**.
 
+## Under each message
+
+Under a reply are **Copy**, **⋯** and when it was sent; the last reply always shows them, and on the desktop the others do when you point at the message. **⋯** holds the rest: **Quote in your message**, **Ask aside about this message**, **Quote in new thread** and **Fork from here** (**Start a thread from this** in a chat).
+
+The time says how long ago while that is recent, such as **20s ago**, **5m ago** or **3h ago**. After 12 hours it gives the day and time, such as **Today 06:10**, **Yesterday 18:45** or **14 Dec, 18:45**, in your language and your device's 12 or 24 hour clock. Point at it, or tap it on the phone, for the full date.
+
 ## Prompt links
 
 A `ramu://new?prompt=…` link opens New thread with the prompt in the message box, so a README, a doc or a conversation can hand you a ready-made request. Add `&project=` with a repository's name or id to choose that repository when the host has one that matches; otherwise New thread opens as it would by itself. The prompt is URL-encoded, limited to 20,000 characters and cleaned of control characters, and anything you were already writing stays below it. The link never sends anything: you read the prompt, change it if you like, and send it yourself. On the desktop it opens on the host on screen; on the phone, on the host New thread opens on.
@@ -413,7 +419,7 @@ The status bar names the checkout a thread works in: **Current checkout**, or th
 
 ## Fork from a reply
 
-**Fork from here** tries another direction from an earlier reply without changing the thread. On the desktop it is under every reply of the thread's own agent, beside Copy; on the phone, long-press a reply (or **More** on a selection). It starts **Fork: ‹title›** in the same checkout, on the same host, model, effort and access, and opens it:
+**Fork from here** tries another direction from an earlier reply without changing the thread. It is in the **⋯** menu under a reply of the thread's own agent, on the desktop and the phone. It starts **Fork: ‹title›** in the same checkout, on the same host, model, effort and access, and opens it:
 
 - On Claude Code, when the reply came from the session the thread has now, the fork is Claude's own copy of that session, cut after the reply, so it has everything the thread knew there, tool results included.
 - Otherwise the fork starts with a summary made from the conversation up to that reply: your messages and the agent's replies, without tool output, at most about 6,000 tokens. The first request and the reply are always in it; older messages that do not fit are left out.

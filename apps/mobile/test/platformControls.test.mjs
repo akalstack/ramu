@@ -61,7 +61,7 @@ import * as modelLabels from '../../../packages/shared/src/providers/modelLabel.
 import * as providerNames from '../../../packages/shared/src/providers/providers.ts'
 import * as matchWords from '../../../packages/shared/src/search/matchWords.ts'
 import { test } from 'node:test'
-import { messageActionEntries, hasMoreMessageActions } from '../src/runtime/messageActions.ts'
+import { messageActionEntries, hasMoreMessageActions } from '../../../packages/shared/src/chat/messageActions.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -6868,7 +6868,9 @@ function chatView() {
       useContext: () => openContext,
     },
     '../runtime/store': { useStore: () => store },
-    '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+    '../runtime/useMessageTime': { useMessageTime: () => '5m ago' },
+    '@ramu/shared/chat/deviceClock': { deviceClock: () => ({ full: () => 'Sunday, 27 December 2026 at 18:45:00' }) },
+    '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
@@ -6930,6 +6932,30 @@ test('mobile footer under a message keeps one line in every state', () => {
   const status = view.invoke({ type: draw, props: { ...footer.props, status: 'Sending…' } })
   assert.equal(status.props.style.minHeight, 28)
   assert.equal(find(status, 'T').props.numberOfLines, 1)
+})
+
+test('mobile footer tells when a message was sent on the open side of its buttons, and a tap gives the full date', () => {
+  const view = chatView()
+  const user = view.invoke({
+    type: view.message({ kind: 'user', id: 'u', text: 'Hi', at: 1, seq: 1 }, {}).props.children[2].type,
+    props: { at: 1, text: 'Hi', seq: 1 },
+  })
+  const draw = user.type.type ?? user.type
+  const parts = (props) => view.invoke({ type: draw, props }).props.children.props.children.filter(Boolean)
+  // The person's own row is held to the right and a reply's to the left, so a longer time never moves Copy or More.
+  assert.equal(parts(user.props)[0].type?.name, 'MessageTime')
+  const reply = parts({ at: 1, text: 'Done', copyLabel: 'Copy reply' })
+  assert.equal(reply.at(-1).type?.name, 'MessageTime')
+  assert.ok(!parts({ text: 'Done', copyLabel: 'Copy reply' }).some((part) => part.type?.name === 'MessageTime'))
+  const time = reply.at(-1)
+  let shown = view.invoke(time)
+  assert.equal(shown.props.children.props.children, '5m ago')
+  // A screen reader always reads the whole date, and the changing words are never announced.
+  assert.equal(shown.props.accessibilityLabel, 'Sunday, 27 December 2026 at 18:45:00')
+  assert.equal(shown.props.accessibilityLiveRegion, undefined)
+  shown.props.onPress()
+  shown = view.invoke(time)
+  assert.equal(shown.props.children.props.children, 'Sunday, 27 December 2026 at 18:45:00')
 })
 
 test('mobile answered questions keep the bold answer outside the collapsed original options', () => {
@@ -10757,7 +10783,7 @@ for (const os of ['ios', 'android']) {
     const commonDeps = {
       './ui': { ...components, tap() {} },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
       '../runtime/presentation': {
         afterDismissals: (run) => {
           run()
@@ -10870,7 +10896,7 @@ for (const os of ['ios', 'android']) {
     const commonDeps = {
       './ui': { ...components, tap() {} },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
       './NativeMarkdown': {
         nativeMarkdown: true,
         MessageSelectionMenuContext: selectionMenu,
