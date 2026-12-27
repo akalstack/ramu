@@ -199,6 +199,22 @@ describe('what becomes of a message sent to a thread', () => {
     }
   })
 
+  it('sends the person’s message at once while reports are being gathered, and pauses nothing', async () => {
+    vi.useFakeTimers()
+    try {
+      const done = { kind: 'thread-report' as const, taskId: 'a', title: 'A', outcome: 'completed' as const }
+      dispatcher.submitGathered('session', 'Report A in full', done, '"A" (threadId a): finished', 75_000)
+      expect(paused).toBe(false)
+      await dispatcher.submit('session', 'What is next?', 'queue', [], undefined, true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(send).toHaveBeenCalledOnce()
+      expect(send.mock.calls[0]![1]).toContain('What is next?')
+      expect(paused).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps a gathered report in the paused queue of a stopped thread', () => {
     stopped = true
     const done = { kind: 'thread-report' as const, taskId: 'a', title: 'A', outcome: 'completed' as const }

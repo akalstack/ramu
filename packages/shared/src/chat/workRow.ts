@@ -86,7 +86,7 @@ function basename(path: string): string {
 export function workRowIcon(tool: { name: string; kind: AgentToolKind; ramu?: boolean; image?: boolean }): WorkRowIcon {
   const viewsImage = isViewImageTool(tool.name)
   if (tool.ramu && !viewsImage)
-    return /(?:^|_)thread_message$/.test(tool.name)
+    return /(?:^|_)thread_(?:message|queue)$/.test(tool.name)
       ? 'message'
       : /(?:^|_)pull_request_/.test(tool.name)
         ? 'pull-request'

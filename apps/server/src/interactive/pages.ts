@@ -84,6 +84,10 @@ const shareData = (data: string): Pick<ArtifactShare, 'canAdd' | 'editor'> => {
   }
 }
 
+/** Those made in some threads' conversations, by the threads' ids as JSON. */
+const OF_THREADS =
+  "json_extract(data, '$.sessionId') IN (SELECT id FROM agent_sessions WHERE task_id IN (SELECT value FROM json_each(?)))"
+
 export class PageStore {
   constructor(
     private readonly db: Db,
@@ -183,7 +187,7 @@ export class PageStore {
    * applied here so each page holds only what the reader asked for. `kinds` are every kind the host has, for the filter.
    */
   page(
-    filter: { query?: string; kind?: ArtifactKind; pinned?: boolean },
+    filter: { query?: string; kind?: ArtifactKind; pinned?: boolean; threads?: readonly string[] },
     cursor: string | null,
     limit: number,
   ): Page<ArtifactInfo> & { kinds: ArtifactKind[] } {
@@ -200,14 +204,18 @@ export class PageStore {
       values.push(filter.kind)
     }
     if (filter.pinned) where.push('pinned > 0')
+    if (filter.threads) {
+      where.push(OF_THREADS)
+      values.push(JSON.stringify(filter.threads))
+    }
     if (after) {
-      where.push('((pinned > 0) < ? OR ((pinned > 0) = ? AND (changed_at < ? OR (changed_at = ? AND id < ?))))')
+      where.push('((pinned > 0) < ? OR ((pinned > 0) = ? AND (changed_at < ? OR (changed_at = ? AND id > ?))))')
       const [pinned, changed, id] = [Number(after[0]), Number(after[1]), after[2]!]
       values.push(pinned, pinned, changed, changed, id)
     }
     const rows = this.db
       .prepare(
-        `SELECT * FROM artifacts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY pinned > 0 DESC, changed_at DESC, id DESC LIMIT ?`,
+        `SELECT * FROM artifacts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY pinned > 0 DESC, changed_at DESC, id LIMIT ?`,
       )
       .all(...values, limit + 1) as unknown as PageRow[]
     const kinds = (this.db.prepare('SELECT DISTINCT kind FROM artifacts').all() as { kind: string }[]).map((row) =>
@@ -221,6 +229,20 @@ export class PageStore {
         (row) => this.info(row),
       ),
       kinds: [...new Set(kinds)],
+    }
+  }
+  /** How many artifacts these threads made, how many of those are pinned, and their kinds. */
+  countOf(threads: readonly string[]): { total: number; pinned: number; kinds: ArtifactKind[] } {
+    const rows = this.db
+      .prepare(
+        `SELECT kind, count(*) AS total, sum(pinned > 0) AS pinned FROM artifacts WHERE ${OF_THREADS} GROUP BY kind`,
+      )
+      .all(JSON.stringify(threads)) as { kind: string; total: number; pinned: number }[]
+    const sum = (key: 'total' | 'pinned') => rows.reduce((all, row) => all + row[key], 0)
+    return {
+      total: sum('total'),
+      pinned: sum('pinned'),
+      kinds: [...new Set(rows.map((row) => artifactKind(row.kind)))],
     }
   }
   get(id: string): ArtifactInfo {

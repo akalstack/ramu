@@ -1150,6 +1150,8 @@ type SheetProps = {
   children: ReactNode
   /** `false`: the content scrolls itself (a FlatList), so the sheet must not wrap it in a ScrollView. */
   scroll?: boolean
+  /** A few short choices: the iOS sheet is as tall as they are, as on Android, rather than half the screen. */
+  fit?: boolean
   /** Complex workflows use a full-screen layout with room for keyboard input. */
   presentation?: 'sheet' | 'screen'
   search?: SheetSearchProps

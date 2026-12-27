@@ -39,7 +39,6 @@ import {
   GitMerge,
   CalendarClock,
   GitPullRequest,
-  Paperclip,
   Globe,
   History,
   Files,
@@ -121,6 +120,7 @@ import { terminalPlaceName, type TerminalPlace } from '@ramu/shared/workspace/te
 import { PanelPlusMenu } from './PanelPlusMenu'
 import { useTerminalPlaces } from './terminalPlaces'
 import { PLACE_META, usePlaces } from './panelPlaces'
+import { heldPulls } from '@ramu/shared/chat/workList'
 import { useWorkContents } from './useWorkContents'
 import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
@@ -206,9 +206,9 @@ export const TaskPane = memo(function TaskPane({
   const focusedSession = agentViews.find((v) => v.id === state.activeAgentViewId) ?? agentViews.at(-1)
   const contents = useWorkContents(taskId, started, focusedSession?.sessionId, visible && panelShown)
   const hasAgents = !!useAgentsTabMeta(focusedSession?.sessionId ?? '').status
-  const hasPulls = contents.pullRequests.length > 0
-  const hasOutputs = contents.artifacts.length > 0 || contents.added.length > 0
-  const hasRoutines = contents.routines.length > 0
+  const hasPulls = contents.pullRequests.total > 0
+  const hasOutputs = contents.artifacts.total > 0
+  const hasRoutines = contents.routines.routines.length > 0
   const filled = useMemo(
     () =>
       new Set<ContentView | 'agents'>([
@@ -567,8 +567,9 @@ export const TaskPane = memo(function TaskPane({
     has: filled,
   })
   const openPlace = (place: PanelPlace, alreadyOpen = false) => {
-    const [only, ...others] = contents.pullRequests
-    if (place === 'pulls' && !isChat && only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
+    const own = ws.task(taskId)
+    const [only, ...others] = place === 'pulls' && !isChat && own ? heldPulls([own]) : []
+    if (only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
     else if (place === 'threads' || isContentView(place)) ws.openView(taskId, { kind: place })
     else if (place === 'agents') {
       if (focusedChat) openAgentsTab(ws, taskId, focusedChat.sessionId, '*')
@@ -988,14 +989,10 @@ export const TaskPane = memo(function TaskPane({
                                         <PullRequestsTab taskId={taskId} items={contents.pullRequests} />
                                       )}
                                       {v.kind === 'outputs' && (
-                                        <OutputsTab
-                                          taskId={taskId}
-                                          artifacts={contents.artifacts}
-                                          added={contents.added}
-                                        />
+                                        <OutputsTab taskId={taskId} items={contents.artifacts} />
                                       )}
                                       {v.kind === 'routines' && (
-                                        <RoutinesTab taskId={taskId} routines={contents.routines} />
+                                        <RoutinesTab taskId={taskId} items={contents.routines} />
                                       )}
                                       {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                       {v.kind === 'aside' && <AsideTab view={v} />}
@@ -1418,10 +1415,9 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   useLanguage()
   if (kind === 'git') return <GitBranch size={13} className="kind" />
   if (kind === 'pulls') return <GitPullRequest size={13} className="kind" />
-  if (kind === 'outputs') return <Paperclip size={13} className="kind" />
   if (kind === 'routines') return <CalendarClock size={13} className="kind" />
   if (kind === 'pull-request') return <GitPullRequest size={13} className="kind" />
-  if (kind === 'artifact') return <AppWindow size={13} className="kind" />
+  if (kind === 'outputs' || kind === 'artifact') return <AppWindow size={13} className="kind" />
   if (kind === 'conflict') return <GitMerge size={13} className="kind text-need" />
   if (kind === 'review' || kind === 'checkout') return <FileDiff size={13} className="kind" />
   if (kind === 'diff') return <FileDiff size={13} className={path ? `kind file-kind ${fileToneClass(path)}` : 'kind'} />
