@@ -225,7 +225,7 @@ export function SettingHosts({
         >
           <Menu
             label={t('Override on a host')}
-            className="h-5 rounded-(--radius-s) border-transparent bg-transparent px-1 text-caption text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover"
+            className="h-5 rounded-(--radius-s) border-transparent bg-transparent px-1 text-caption text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover"
             icon={t('Override…')}
             items={overridable.map((host) => ({
               key: host.id,

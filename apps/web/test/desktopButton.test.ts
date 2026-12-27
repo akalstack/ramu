@@ -1,8 +1,15 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Button } from '../src/components/desktop-button'
 import { SettingsFieldContext } from '../src/settings/settingsField'
+
+afterEach(cleanup)
+const openRule = () => readFileSync(join(import.meta.dirname, '../src/ui.css'), 'utf8')
 
 it('keeps settings actions disabled when their enclosing field is unavailable', () => {
   const html = renderToStaticMarkup(
@@ -74,14 +81,43 @@ it('leaves a button that opts out of the hover fill alone', () => {
   expect(list).not.toContain('hover:bg-fill-hover')
 })
 
-it('lets a toggle whose open state is its resting state keep no fill while expanded', () => {
-  const toggle = renderToStaticMarkup(
-    createElement(Button, { variant: 'ghost', 'aria-expanded': true, className: 'aria-expanded:bg-transparent' }),
+it('fills a button while its menu is open, and never a fold for being open', () => {
+  for (const variant of ['ghost', 'secondary'] as const) {
+    const list = renderToStaticMarkup(createElement(Button, { variant, 'aria-expanded': true }, 'Details'))
+      .match(/class="([^"]*)"/)![1]!
+      .split(' ')
+    expect(list).toContain('popup-open:bg-fill-hover')
+    expect(list.filter((name) => name.includes('aria-expanded:'))).toEqual([])
+  }
+})
+
+it('reads the open fill only from a button that opens something over the page', () => {
+  const css = openRule()
+  expect(css).toContain("&[aria-haspopup][aria-expanded='true']")
+  document.body.innerHTML = '<button aria-expanded="true"></button><button aria-haspopup="menu" aria-expanded="true">'
+  const [fold, menu] = [...document.querySelectorAll('button')]
+  const selector = css.match(/popup-open \(&(.*)\);/)![1]!
+  expect(fold!.matches(selector)).toBe(false)
+  expect(menu!.matches(selector)).toBe(true)
+})
+
+it('lets go of the focus a mouse click left on a fold, and keeps it for the keyboard and for a menu', () => {
+  const { getByText } = render(
+    createElement(
+      'div',
+      null,
+      createElement(Button, { 'aria-expanded': false }, 'Fold'),
+      createElement(Button, { 'aria-expanded': false, 'aria-haspopup': 'menu' }, 'Menu'),
+    ),
   )
-  expect(toggle).toContain('aria-expanded:bg-transparent')
-  expect(toggle).not.toContain('aria-expanded:bg-fill-hover')
-  const menu = renderToStaticMarkup(createElement(Button, { variant: 'ghost', 'aria-expanded': true }))
-  expect(menu).toContain('aria-expanded:bg-fill-hover')
+  const click = (name: string, detail: number) => {
+    getByText(name).focus()
+    fireEvent.click(getByText(name), { detail })
+    return document.activeElement === getByText(name)
+  }
+  expect(click('Fold', 1)).toBe(false)
+  expect(click('Fold', 0)).toBe(true)
+  expect(click('Menu', 1)).toBe(true)
 })
 
 it('stays in place when pressed, like the menu buttons beside it', () => {

@@ -898,7 +898,7 @@ function Shell() {
       <Button
         variant="ghost"
         size="icon-sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
         aria-expanded={rightShown}
         aria-pressed={rightShown}
         aria-label={rightShown ? t('Hide workspace') : t('Show workspace')}
@@ -975,7 +975,7 @@ function Shell() {
     <Button
       variant="ghost"
       size="icon-sm"
-      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center sidebar-toggle aria-expanded:bg-transparent aria-expanded:hover:bg-hover aria-expanded:text-muted-foreground aria-expanded:hover:text-foreground [&:hover:not(:disabled)]:text-foreground [-webkit-app-region:no-drag] relative overflow-visible [&_*]:[-webkit-app-region:no-drag] flex-none z-30 [-webkit-app-region:no-drag] text-muted-foreground"
+      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center sidebar-toggle [&:hover:not(:disabled)]:text-foreground [-webkit-app-region:no-drag] relative overflow-visible [&_*]:[-webkit-app-region:no-drag] flex-none z-30 [-webkit-app-region:no-drag] text-muted-foreground"
       aria-expanded={!sidebarCollapsed}
       aria-controls="workspace-sidebar"
       aria-label={sidebarCollapsed ? t('Show sidebar') : t('Hide sidebar')}

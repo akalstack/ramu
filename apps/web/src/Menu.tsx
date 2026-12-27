@@ -101,7 +101,7 @@ export function Menu({
   label,
   icon,
   items,
-  className = 'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center',
+  className = 'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center',
   align = 'start',
   header,
   disabled = false,
@@ -694,7 +694,7 @@ export function Dropdown({
       disabled={disabled || !options.length}
     >
       <SelectTrigger
-        className={`dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&.on]:bg-hover [&.control-btn]:min-h-6 [&.control-btn]:p-[3px_4px] [&.control-btn]:[border:0] [&.control-btn]:bg-transparent [&.control-btn]:text-caption [&.control-btn]:leading-[18px] [&.control-btn]:gap-[5px] [&.control-btn:hover]:bg-hover [&.control-btn.on]:bg-hover [.sidebar-scope_&_>_svg:last-child]:ml-auto [.sidebar-scope_&_>_svg:last-child]:text-muted-foreground [:is(.settings-page-content,_.routine-editor,_.routine-card,_.changes-page,_.start-page,_.dialog,_.model-settings)_&_>_svg:last-child]:text-muted-foreground flex min-w-0 items-center gap-2 min-h-7 h-auto data-[size=default]:h-auto p-[5px_10px] border-transparent rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill dark:bg-fill hover:bg-fill-hover dark:hover:bg-fill-hover aria-expanded:bg-fill-hover ${className}`}
+        className={`dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&.on]:bg-hover [&.control-btn]:min-h-6 [&.control-btn]:p-[3px_4px] [&.control-btn]:[border:0] [&.control-btn]:bg-transparent [&.control-btn]:text-caption [&.control-btn]:leading-[18px] [&.control-btn]:gap-[5px] [&.control-btn:hover]:bg-hover [&.control-btn.on]:bg-hover [.sidebar-scope_&_>_svg:last-child]:ml-auto [.sidebar-scope_&_>_svg:last-child]:text-muted-foreground [:is(.settings-page-content,_.routine-editor,_.routine-card,_.changes-page,_.start-page,_.dialog,_.model-settings)_&_>_svg:last-child]:text-muted-foreground flex min-w-0 items-center gap-2 min-h-7 h-auto data-[size=default]:h-auto p-[5px_10px] border-transparent rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill dark:bg-fill hover:bg-fill-hover dark:hover:bg-fill-hover popup-open:bg-fill-hover ${className}`}
         aria-label={label}
         title={title ?? selectedOption?.title ?? selectedOption?.label}
       >

@@ -32,7 +32,7 @@ import { askThread } from '../workspace/threadScreen'
 import { useWorkspace } from '../workspace/workspace'
 
 const CHIP =
-  'ghost h-6 min-w-0 max-w-full flex-initial justify-start gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground'
+  'ghost h-6 min-w-0 max-w-full flex-initial justify-start gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover popup-open:text-foreground'
 
 const row = (key: string, icon: ReactNode, label: string, onSelect: () => void): MenuEntry => ({
   key,

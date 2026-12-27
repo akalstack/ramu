@@ -58,7 +58,7 @@ export function StartList({
                 places={terminalPlaces}
                 onOpen={onOpenTerminal}
                 align="end"
-                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon h-9 w-7 min-w-0 flex-none justify-center p-0"
+                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon h-9 w-7 min-w-0 flex-none justify-center p-0"
               />
             )}
           </div>
