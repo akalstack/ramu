@@ -1,16 +1,12 @@
 {
-  "src/app/(tabs)/more/index.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/app/(tabs)/more/index.tsx": ["Refs: Cannot access refs during render"],
   "src/app/_layout.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/app/activity.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/app/archived.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/app/archived.tsx": ["Refs: Cannot access refs during render"],
   "src/app/artifact/[computer]/[id].tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -41,18 +37,12 @@
   "src/app/chat/[id]/scm.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/app/customize.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/app/devices.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/app/customize.tsx": ["Refs: Cannot access refs during render"],
+  "src/app/devices.tsx": ["Refs: Cannot access refs during render"],
   "src/app/explorer.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/app/first-run.tsx": [
-    "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
-  ],
+  "src/app/first-run.tsx": ["Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"],
   "src/app/folders.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -94,9 +84,7 @@
   "src/components/AnimatedMark.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/ApprovalSheet.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/ApprovalSheet.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ArtifactSettings.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -110,9 +98,7 @@
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause",
     "Todo: (BuildHIR::lowerStatement) Support ThrowStatement inside of try/catch"
   ],
-  "src/components/BrowserDefaultProfile.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/BrowserDefaultProfile.tsx": ["Refs: Cannot access refs during render"],
   "src/components/BrowserNotice.tsx": [
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
   ],
@@ -122,12 +108,8 @@
   "src/components/BulkModelSheet.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/BulkThreadActions.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/components/ChatActions.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/BulkThreadActions.tsx": ["Refs: Cannot access refs during render"],
+  "src/components/ChatActions.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ChatFindBar.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -170,15 +152,9 @@
   "src/components/DeliveryField.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/DictationControls.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/components/DragList.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/components/EnvironmentSettings.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/DictationControls.tsx": ["Refs: Cannot access refs during render"],
+  "src/components/DragList.tsx": ["Refs: Cannot access refs during render"],
+  "src/components/EnvironmentSettings.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ExplorerContentSearch.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -203,12 +179,8 @@
   "src/components/HostingStatus.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/IdentitySettings.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/components/ImageGallery.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/IdentitySettings.tsx": ["Refs: Cannot access refs during render"],
+  "src/components/ImageGallery.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ImageViewer.tsx": [
     "Immutability: This value cannot be modified",
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
@@ -216,25 +188,17 @@
   "src/components/InlineUiCard.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/InputRequests.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/components/InteractiveContent.tsx": [
-    "Immutability: Cannot access variable before it is declared"
-  ],
+  "src/components/InputRequests.tsx": ["Refs: Cannot access refs during render"],
+  "src/components/InteractiveContent.tsx": ["Immutability: Cannot access variable before it is declared"],
   "src/components/InteractiveFrame.native.tsx": [
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
   ],
-  "src/components/Keyboard.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/Keyboard.tsx": ["Refs: Cannot access refs during render"],
   "src/components/LiveActivityMonitor.tsx": [
     "Todo: (BuildHIR::lowerExpression) Handle Import expressions",
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
-  "src/components/LoginBadge.tsx": [
-    "Todo: Unexpected terminal kind `logical` for optional test block"
-  ],
+  "src/components/LoginBadge.tsx": ["Todo: Unexpected terminal kind `logical` for optional test block"],
   "src/components/MakeProjectSheet.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
@@ -245,9 +209,7 @@
     "Immutability: Cannot reassign variable after render completes",
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/MaterialSheet.android.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/MaterialSheet.android.tsx": ["Refs: Cannot access refs during render"],
   "src/components/McpServerForm.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
@@ -261,39 +223,27 @@
   "src/components/McpStatusSheet.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
-  "src/components/MediaPlayer.native.tsx": [
-    "Immutability: This value cannot be modified"
-  ],
+  "src/components/MediaPlayer.native.tsx": ["Immutability: This value cannot be modified"],
   "src/components/MediaViewer.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/MemoryManager.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/MemoryManager.tsx": ["Refs: Cannot access refs during render"],
   "src/components/MergeWaitNotice.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
   "src/components/ModelViewer.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/Motion.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/Motion.tsx": ["Refs: Cannot access refs during render"],
   "src/components/NameForm.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
   "src/components/NativeMarkdown.tsx": [
     "Todo: (BuildHIR::lowerExpression) Expected Identifier, got TemplateLiteral key in ObjectExpression"
   ],
-  "src/components/NeedsYouBadge.tsx": [
-    "Todo: (BuildHIR::lowerExpression) Handle Import expressions"
-  ],
-  "src/components/NeedsYouList.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/components/NextWaiting.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/NeedsYouBadge.tsx": ["Todo: (BuildHIR::lowerExpression) Handle Import expressions"],
+  "src/components/NeedsYouList.tsx": ["Refs: Cannot access refs during render"],
+  "src/components/NextWaiting.tsx": ["Refs: Cannot access refs during render"],
   "src/components/NoticeBanner.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -312,9 +262,7 @@
   "src/components/PlanUsage.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/PluginBrowse.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/PluginBrowse.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ProjectCommandSettings.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
@@ -359,15 +307,11 @@
   "src/components/PullRequestWritesCard.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
-  "src/components/PushRouting.tsx": [
-    "Todo: (BuildHIR::lowerExpression) Handle Import expressions"
-  ],
+  "src/components/PushRouting.tsx": ["Todo: (BuildHIR::lowerExpression) Handle Import expressions"],
   "src/components/ReviewDrafts.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
-  "src/components/ReviewFiles.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/ReviewFiles.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ReviewGuideCard.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -406,39 +350,29 @@
   "src/components/SettingsChangeCard.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
-  "src/components/SkillDirectory.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/SkillDirectory.tsx": ["Refs: Cannot access refs during render"],
   "src/components/SkillEditor.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
   "src/components/StartingThread.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/StartupScreen.tsx": [
-    "Immutability: This value cannot be modified"
-  ],
+  "src/components/StartupScreen.tsx": ["Immutability: This value cannot be modified"],
   "src/components/SwipeRow.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/TapMarks.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/TapMarks.tsx": ["Refs: Cannot access refs during render"],
   "src/components/TerminalScreen.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/TerminalSelection.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/TerminalSelection.tsx": ["Refs: Cannot access refs during render"],
   "src/components/TerminalTabs.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/components/TerminalView.native.tsx": [
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
   ],
-  "src/components/TerminalView.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/TerminalView.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ThemeLibrary.tsx": [
     "Todo: (BuildHIR::lowerExpression) Handle Import expressions",
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause",
@@ -447,9 +381,7 @@
   "src/components/ThemeProposal.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/ThreadInfo.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/ThreadInfo.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ToolLog.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -468,9 +400,7 @@
   "src/components/UndoToast.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/ViewerChrome.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/ViewerChrome.tsx": ["Refs: Cannot access refs during render"],
   "src/components/VoiceSettings.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
@@ -483,12 +413,8 @@
   "src/components/WorkArtifacts.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/WorkIssues.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/components/WorkRoutines.tsx": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/components/WorkIssues.tsx": ["Refs: Cannot access refs during render"],
+  "src/components/WorkRoutines.tsx": ["Refs: Cannot access refs during render"],
   "src/components/WorkThreads.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -507,9 +433,7 @@
   "src/components/useAttachmentThumbnail.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/useClone.ts": [
-    "Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause"
-  ],
+  "src/components/useClone.ts": ["Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause"],
   "src/components/useComputerVideo.ts": [
     "Todo: (BuildHIR::lowerExpression) Handle ??= operators in AssignmentExpression"
   ],
@@ -520,24 +444,16 @@
   "src/runtime/computerUse.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/runtime/hardwareKeys.ts": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/runtime/hardwareKeys.ts": ["Refs: Cannot access refs during render"],
   "src/runtime/issues.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/runtime/nearby.ts": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/runtime/nearby.ts": ["Refs: Cannot access refs during render"],
   "src/runtime/openFile.ts": [
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
   ],
-  "src/runtime/paste.ts": [
-    "Refs: Cannot access refs during render"
-  ],
-  "src/runtime/pendingUploads.ts": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/runtime/paste.ts": ["Refs: Cannot access refs during render"],
+  "src/runtime/pendingUploads.ts": ["Refs: Cannot access refs during render"],
   "src/runtime/pullRequestPages.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -564,9 +480,7 @@
   "src/runtime/useAccountUsage.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/runtime/useAgentDraft.ts": [
-    "Todo: (BuildHIR::lowerExpression) Handle ??= operators in AssignmentExpression"
-  ],
+  "src/runtime/useAgentDraft.ts": ["Todo: (BuildHIR::lowerExpression) Handle ??= operators in AssignmentExpression"],
   "src/runtime/useContextUsage.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -584,15 +498,11 @@
   "src/runtime/useFolderPictures.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/runtime/useHostChanges.ts": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/runtime/useHostChanges.ts": ["Refs: Cannot access refs during render"],
   "src/runtime/useHostSettings.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/runtime/usePresentation.ts": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/runtime/usePresentation.ts": ["Refs: Cannot access refs during render"],
   "src/runtime/useRecording.ts": [
     "Todo: (BuildHIR::lowerExpression) Handle UpdateExpression to variables captured within lambdas."
   ],
@@ -611,9 +521,7 @@
   "src/runtime/useWorkspaces.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/runtime/viewedFiles.ts": [
-    "Refs: Cannot access refs during render"
-  ],
+  "src/runtime/viewedFiles.ts": ["Refs: Cannot access refs during render"],
   "src/theme/index.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ]
