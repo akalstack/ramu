@@ -28,6 +28,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { Nothing } from './NeedsYouParts'
 import { Button, Card, Chip, Divider, Row, Segmented, Sheet, T, TextField, tap } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
+import { PickSheet } from './PickSheet'
 
 const GLOBAL = 'global'
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
@@ -338,7 +339,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
         ) : null}
       </Sheet>
 
-      <Sheet open={pickingHost} onClose={() => setPickingHost(false)} title={say('Host')}>
+      <PickSheet open={pickingHost} onClose={() => setPickingHost(false)} title={say('Host')}>
         <SheetGroup>
           {hosts.map((pc) => (
             <SheetOption
@@ -353,7 +354,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </View>
   )
 }

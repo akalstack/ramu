@@ -167,6 +167,7 @@ export function ExistingCheckout({
           ...others.map((checkout) => ({
             key: checkout.path,
             label: checkout.path,
+            pick: true,
             onSelect: () => void run(async () => checkout.path),
           })),
           {

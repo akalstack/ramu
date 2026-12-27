@@ -12,6 +12,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Button, Sheet, T, TextField } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { PickSheet } from './PickSheet'
 
 /** A host's saved views, read once the list opens and kept current by every change made here. */
 export function usePullRequestViews(computerId: string | null) {
@@ -118,7 +119,7 @@ export function PullRequestViewsSheet({
       </Sheet>
     )
   return (
-    <Sheet open={open} onClose={close} title={say('Saved views')}>
+    <PickSheet open={open} onClose={close} title={say('Saved views')}>
       {views.length ? (
         <SheetGroup>
           {views.map((view) => (
@@ -164,6 +165,6 @@ export function PullRequestViewsSheet({
           {error}
         </T>
       ) : null}
-    </Sheet>
+    </PickSheet>
   )
 }

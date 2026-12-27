@@ -58,7 +58,7 @@ import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
 import { LoginRow } from '../components/LoginPicker'
 import { Field, Stepper, StepsField, TimeField, WeekdayPicker } from '../components/RoutineFields'
-import { Button, Row, Segmented, Sheet, T, TextField, Toggle } from '../components/ui'
+import { Button, Row, Segmented, T, TextField, Toggle } from '../components/ui'
 import { Disclosure } from '../components/Motion'
 import {
   ConnectorRuleFields,
@@ -72,6 +72,7 @@ import { WebhookSetup } from '../components/RoutineTriggerSetup'
 import { CheckRuleFields } from '../components/CheckRuleFields'
 import { DeliveryField } from '../components/DeliveryField'
 import { TemplateField, useRoutineStarts } from '../components/RoutineTemplateField'
+import { PickSheet } from '../components/PickSheet'
 
 const UNITS = [
   { key: 'minutes', label: 'min', factor: 1 },
@@ -906,7 +907,7 @@ export default function RoutineEdit() {
         </View>
       )}
       {busy ? <Spinner style={{ position: 'absolute', alignSelf: 'center', top: 120 }} /> : null}
-      <Sheet open={projectSheet} onClose={() => setProjectSheet(false)} title={say('Repository')}>
+      <PickSheet open={projectSheet} onClose={() => setProjectSheet(false)} title={say('Repository')}>
         <SheetGroup>
           {[
             { id: NO_PROJECT, name: t.noProject },
@@ -925,7 +926,7 @@ export default function RoutineEdit() {
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </Screen>
   )
 }
