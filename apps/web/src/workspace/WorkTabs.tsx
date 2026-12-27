@@ -13,6 +13,7 @@ import { threadPullRequestMark } from '@ramu/shared/chat/threadStates'
 import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { ROUTINE_VIEW, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { Row } from '@/components/list-row'
+import { ListDetail } from '@/components/list-detail'
 import { LoadMoreRow } from '@/components/load-more-row'
 import { LoadingLine } from '@/components/loading-line'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
@@ -185,14 +186,6 @@ export function RoutinesTab({ taskId, items }: { taskId: string; items: WorkCont
   const { projects } = useWorkspace()
   const open = useRoutineBeside(taskId)
   const [view, setView] = useKeptState(`work-routines:${host}:${taskId}`, ROUTINE_VIEW)
-  if (open)
-    return (
-      <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-2 pb-3">
-        <div role="group" aria-label={t('Routines')} className="mx-auto flex max-w-[760px] flex-col gap-0.5">
-          <RoutineBeside key={open} id={open} onBack={() => setRoutineBeside(taskId, null)} />
-        </div>
-      </OverlayScrollArea>
-    )
   const entries = listedRoutines(
     host,
     items.routines,
@@ -200,33 +193,43 @@ export function RoutinesTab({ taskId, items }: { taskId: string; items: WorkCont
     (id) => projects.find((project) => project.id === id)?.name,
   )
   const shown = viewRoutines(entries, view)
+  const close = () => setRoutineBeside(taskId, null)
   return (
-    <TabList
+    <ListDetail
       label={t('Routines')}
-      tools={
-        showsRoutineTools(entries.length, view) && (
-          <RoutineToolbar entries={entries} view={view} onChange={setView} without={['host']} />
-        )
+      pane="beside"
+      onClose={close}
+      detail={open && <RoutineBeside key={open} id={open} onClose={close} />}
+      list={
+        <TabList
+          label={t('Routines')}
+          tools={
+            showsRoutineTools(entries.length, view) && (
+              <RoutineToolbar entries={entries} view={view} onChange={setView} without={['host']} />
+            )
+          }
+          note={
+            shown.length ? undefined : entries.length ? (
+              <NoMatches icon={CalendarClock} onClear={() => setView({ ...ROUTINE_VIEW, sort: view.sort })}>
+                {t('No routines match')}
+              </NoMatches>
+            ) : (
+              <QuietNote icon={CalendarClock}>{t('No routines here yet')}</QuietNote>
+            )
+          }
+        >
+          {shown.map(({ routine, lastRun }) => (
+            <RoutineRow
+              key={routine.id}
+              selected={routine.id === open}
+              id={routine.id}
+              routine={routine}
+              lastRun={lastRun}
+              onSelect={() => setRoutineBeside(taskId, routine.id)}
+            />
+          ))}
+        </TabList>
       }
-      note={
-        shown.length ? undefined : entries.length ? (
-          <NoMatches icon={CalendarClock} onClear={() => setView({ ...ROUTINE_VIEW, sort: view.sort })}>
-            {t('No routines match')}
-          </NoMatches>
-        ) : (
-          <QuietNote icon={CalendarClock}>{t('No routines here yet')}</QuietNote>
-        )
-      }
-    >
-      {shown.map(({ routine, lastRun }) => (
-        <RoutineRow
-          key={routine.id}
-          id={routine.id}
-          routine={routine}
-          lastRun={lastRun}
-          onSelect={() => setRoutineBeside(taskId, routine.id)}
-        />
-      ))}
-    </TabList>
+    />
   )
 }

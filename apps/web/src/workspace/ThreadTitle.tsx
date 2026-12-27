@@ -1,8 +1,9 @@
 import type { MouseEvent, ReactNode } from 'react'
+import { cn } from 'cn'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { ArrowLeft, ArrowUpRight, ChevronDown, PanelRight } from '@/icons'
+import { ArrowLeft, ArrowUpRight, ChevronDown, PanelRight, X } from '@/icons'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { t, useLanguage } from '../i18n'
 import { Menu, useContextMenu, type MenuEntry } from '../Menu'
@@ -77,11 +78,12 @@ export function BesideHeader({ taskId, actions }: { taskId: string; actions: Bes
   const panel = ws.workspaceVisible(taskId)
   const icon =
     'ghost flex-none justify-center border-transparent bg-transparent p-0 text-muted-foreground size-(--action-size) hover:bg-hover hover:text-foreground'
+  // In the list's place it leads back to the list; with the list beside it there is nothing to go back to, only to close.
   const back = (
     <Button
       variant="ghost"
       size="icon-sm"
-      className={icon}
+      className={cn(icon, 'in-data-[list-place=both]:hidden')}
       aria-label={t('Back to threads')}
       title={t('Back to threads')}
       onClick={actions.back}
@@ -124,6 +126,16 @@ export function BesideHeader({ taskId, actions }: { taskId: string; actions: Bes
             onClick={actions.full}
           >
             <ArrowUpRight size={16} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(icon, 'hidden in-data-[list-place=both]:inline-flex')}
+            aria-label={t('Close thread')}
+            title={t('Close thread')}
+            onClick={actions.back}
+          >
+            <X size={16} />
           </Button>
         </div>
       )}

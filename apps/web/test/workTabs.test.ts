@@ -12,12 +12,14 @@ vi.mock('../src/workspace/workspace', () => ({
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
 vi.mock('../src/git/openThreadPullRequest', () => ({ openWorkPullRequest: state.openPull }))
-vi.mock('../src/routines/RoutineBeside', () => ({}))
+vi.mock('../src/routines/RoutineBeside', () => ({
+  RoutineBeside: ({ id }: { id: string }) => createElement('article', null, id),
+}))
 vi.mock('../src/routines/RoutinesPage', async () => {
   const { Row } = await import('../src/components/list-row')
   return {
-    RoutineRow: ({ routine, onSelect }: { routine: Routine; onSelect: () => void }) =>
-      createElement(Row, { title: routine.name, lines: 2, onClick: onSelect }),
+    RoutineRow: ({ routine, selected, onSelect }: { routine: Routine; selected?: boolean; onSelect: () => void }) =>
+      createElement(Row, { title: routine.name, lines: 2, selected, onClick: onSelect }),
   }
 })
 import { OutputsTab, PullRequestsTab, RoutinesTab } from '../src/workspace/WorkTabs'
@@ -195,4 +197,16 @@ it('starts and ends the tools and the rows of every tab at the same edges, acros
       expect(at.className).not.toMatch(/mx-auto|max-w-/)
     unmount()
   }
+})
+
+it('opens a routine beside the list, which stays, and Esc closes it', async () => {
+  render(createElement(RoutinesTab, { taskId: 'beside', items: { routines, runs: [] } }))
+  fireEvent.click(screen.getByRole('button', { name: /Routine 2/ }))
+  expect(screen.getByRole('article').textContent).toBe('r2')
+  expect(titles()).toHaveLength(6)
+  fireEvent.click(screen.getByRole('button', { name: /Routine 3/ }))
+  expect(screen.getAllByRole('article').map((routine) => routine.textContent)).toEqual(['r3'])
+  fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' })
+  expect(screen.queryByRole('article')).toBeNull()
+  expect(titles()).toHaveLength(6)
 })

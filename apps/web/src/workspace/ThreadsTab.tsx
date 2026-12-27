@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   THREAD_BOARD_LABELS,
   threadBoard,
@@ -10,6 +10,7 @@ import { BOARD_VIEW, boardChoices, boardDoneFilter, narrowing, viewBoard } from 
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { ListDetail } from '@/components/list-detail'
 import { StatusGlyph } from '@/components/status-glyph'
 import { ChevronDown, CirclePause, MessagesSquare, Play } from '@/icons'
 import { notifyError } from '../chat/Notifications'
@@ -25,6 +26,8 @@ import { MoreDoneLine } from '../navigation/ThreadFoldLine'
 import { useDoneList } from '../work/doneList'
 import { useComputers } from './computers'
 import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
+import { besideThreadList, panelContent } from './paneSizes'
+import { EMPTY_TASK_UI, panelTabs } from './workspaceModel'
 import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
@@ -60,16 +63,27 @@ export function useBesideShown(host: string, chatId: string | null): (ThreadPlac
 }
 
 /**
- * A chat's Threads tab: the threads it started, in the groups of `threadBoard`, or the one opened from them in their
- * place. The conversation beside it stays as it was either way.
+ * A chat's Threads tab: the threads it started, in the groups of `threadBoard`, with the one opened from them beside the
+ * list, or in its place in a panel too narrow for both. The conversation beside the panel stays as it was either way.
  */
 export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boolean }) {
   const { id: host } = useHost()
   const beside = useBesideShown(host, taskId)
-  return beside ? (
-    <BesideSlot pane={paneKey(beside.host, beside.workspace)} visible={visible} />
-  ) : (
-    <ThreadsList host={host} chatId={taskId} />
+  const store = useWorkspaceOf(beside?.host ?? host)
+  const panel =
+    beside && store?.workspaceVisible(beside.taskId)
+      ? panelContent(panelTabs(store.taskUi[beside.workspace] ?? EMPTY_TASK_UI))
+      : null
+  return (
+    <ListDetail
+      label={t('Threads')}
+      pane="beside"
+      keeps={besideThreadList(panel)}
+      // The thread scrolls by itself, and its own title bar leads back or closes it, as Esc does (`onEscapeCover`).
+      detailClassName="overflow-hidden [scrollbar-gutter:auto]"
+      list={<ThreadsList host={host} chatId={taskId} shown={beside && `${beside.host}:${beside.taskId}`} />}
+      detail={beside && <BesideSlot pane={paneKey(beside.host, beside.workspace)} visible={visible} />}
+    />
   )
 }
 
@@ -77,12 +91,13 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
 function BesideSlot({ pane, visible }: { pane: string; visible: boolean }) {
   const slot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (visible) slot.current?.append(paneHost(pane))
+    // The thread shown before leaves with its own element, which the app keeps.
+    if (visible) slot.current?.replaceChildren(paneHost(pane))
   }, [pane, visible])
   return <div ref={slot} data-beside="" className="relative isolate flex min-h-0 min-w-0 flex-1" />
 }
 
-function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
+function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: string; shown: string | null }) {
   useLanguage()
   const threads = useChatWork().of(host, chatId)
   const [doneOpen, setDoneOpen] = useFoldChoice(`threads-tab-done:${host}:${chatId}`)
@@ -137,8 +152,15 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
       ? [{ key: 'more-done', group: null, line: done.part.line, missing: done.missing }]
       : []),
   ]
-  // Back from a thread, the list shows the row it was opened from.
-  const [reveal] = useState(() => lastOpened.get(`${host}:${chatId}`))
+  // The list comes to the open thread's row once, or back at the chat to the row last opened, and scrolls freely after.
+  const wanted = openKey ?? lastOpened.get(`${host}:${chatId}`)
+  const [revealed, setRevealed] = useState<string>()
+  const reveal = wanted === revealed ? undefined : wanted
+  const revealing = !!reveal && items.some((item) => item.key === reveal)
+  useEffect(() => {
+    if (openKey) lastOpened.set(`${host}:${chatId}`, openKey)
+    if (revealing) setRevealed(reveal)
+  }, [host, chatId, openKey, revealing, reveal])
   const { select } = useHostSelection()
   const open = useHandler((thread: PlacedThread<Task>) => {
     lastOpened.set(`${host}:${chatId}`, `${thread.host}:${thread.task.id}`)
@@ -194,7 +216,7 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
           ) : 'line' in item ? (
             <MoreDoneLine next={item.line} missing={item.missing} place="threads" onMore={done.more} />
           ) : (
-            <ThreadLine thread={item.thread} chatHost={host} open={open} />
+            <ThreadLine thread={item.thread} chatHost={host} selected={item.key === openKey} open={open} />
           )
         }
       />
@@ -280,10 +302,13 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
 const ThreadLine = memo(function ThreadLine({
   thread,
   chatHost,
+  selected,
   open,
 }: {
   thread: PlacedThread<Task>
   chatHost: string
+  /** The one open beside the list. */
+  selected: boolean
   open: (thread: PlacedThread<Task>) => void
 }) {
   const { host, task } = thread
@@ -296,7 +321,7 @@ const ThreadLine = memo(function ThreadLine({
     [iconId, iconName],
   )
   const press = useCallback(() => open({ host, task }), [open, host, task])
-  const chat = useMemo(() => ({ selected: false, open: press }), [press])
+  const chat = useMemo(() => ({ selected, open: press }), [selected, press])
   return (
     <HostScope host={host}>
       <SteadyTaskRow

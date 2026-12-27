@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { ArrowLeft } from '@/icons'
 import { t } from '../i18n'
 import { sharedPlace } from '../lib/listDetail'
-import { BESIDE_ITEMS, listCss, listRange } from '../workspace/paneSizes'
+import { BESIDE_ITEMS, listCss, listRange, type ListPane } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
 import { Button } from './desktop-button'
 
@@ -19,25 +19,33 @@ export function ListDetail({
   onBack = onClose,
   chosen = true,
   label,
+  pane = 'items',
+  keeps = BESIDE_ITEMS,
   listClassName,
+  detailClassName,
 }: {
   list: ReactNode
   /** The chosen item, or null while nothing is chosen. */
   detail: ReactNode | null
   onClose?: () => void
-  /** Leaves an item that has the whole page, where that is not the same as closing it. */
+  /** Leaves an item that has the whole page, where that is not the same as closing it. An item with its own way back has neither. */
   onBack?: () => void
   /** False while the page itself picked the item, as its first: with room for one, the list then comes first. */
   chosen?: boolean
   /** The list's name, which its way back carries too. */
   label: string
+  /** How wide the list is beside the item. */
+  pane?: ListPane
+  /** The least the item keeps beside the list; with less room it takes the list's place. */
+  keeps?: number
   listClassName?: string
+  detailClassName?: string
 }) {
-  const [fits, measure] = useRoom(listRange('items').min + BESIDE_ITEMS)
+  const [fits, measure] = useRoom(listRange(pane).min + keeps)
   const open = detail !== null && detail !== undefined && detail !== false
   const place = sharedPlace(open, fits, chosen)
   const section = useRef<HTMLElement>(null)
-  const pane = useRef<HTMLDivElement>(null)
+  const item = useRef<HTMLDivElement>(null)
   const left = useRef<HTMLElement | null>(null)
   // The keyboard goes along when one takes the other's place, and back to the row it came from.
   const was = useRef(place)
@@ -47,13 +55,13 @@ export function ListDetail({
     if (before === place) return
     const active = document.activeElement
     const lost = !active || active === document.body
-    if (place === 'detail' && (lost || section.current?.contains(active))) pane.current?.focus({ preventScroll: true })
-    else if (before === 'detail' && place === 'list' && (lost || pane.current?.contains(active)))
+    if (place === 'detail' && (lost || section.current?.contains(active))) item.current?.focus({ preventScroll: true })
+    else if (before !== 'list' && place === 'list' && (lost || item.current?.contains(active)))
       left.current?.focus({ preventScroll: true })
   }, [place])
   return (
     // min-w-0: a wide detail (a content-sized reply box, a long word) shrinks into the page instead of widening it.
-    <div ref={measure} className="flex min-h-0 min-w-0 flex-1">
+    <div ref={measure} data-list-place={place} className="flex min-h-0 min-w-0 flex-1">
       <section
         ref={section}
         aria-label={label}
@@ -64,7 +72,7 @@ export function ListDetail({
           // Hidden rather than taken away, so its scroll place, filters and folded groups are there on the way back.
           place === 'detail' && 'hidden',
         )}
-        style={place === 'both' ? { width: listCss('items') } : undefined}
+        style={place === 'both' ? { width: `min(${listCss(pane)}, 100% - ${keeps}px)` } : undefined}
         onFocus={(event) => {
           left.current = event.target
         }}
@@ -98,9 +106,12 @@ export function ListDetail({
             </div>
           )}
           <div
-            ref={pane}
+            ref={item}
             tabIndex={-1}
-            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto outline-none [scrollbar-gutter:stable]"
+            className={cn(
+              'flex min-h-0 min-w-0 flex-1 flex-col overflow-auto outline-none [scrollbar-gutter:stable]',
+              detailClassName,
+            )}
           >
             {detail}
           </div>
