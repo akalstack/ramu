@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   viewOnly: false,
   activeHost: 'studio',
   events: [] as string[],
+  calls: [] as unknown[][],
   tasks: [] as unknown[],
 }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => null }))
@@ -22,7 +23,12 @@ vi.mock('../src/workspace/computers', () => ({
   }),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({
-  useHost: () => ({ id: 'studio', status: 'connected', isLocal: true, invoke: async () => {} }),
+  useHost: () => ({
+    id: 'studio',
+    status: 'connected',
+    isLocal: true,
+    invoke: async (...call: unknown[]) => void state.calls.push(call),
+  }),
 }))
 vi.mock('../src/workspace/HostSelection', () => ({
   useHostSelection: () => ({
@@ -224,4 +230,20 @@ it('opens the thread first, then acts, from a row on any host', () => {
   state.events = []
   choose('schedule')
   expect(state.events).toEqual(['open t1', 'schedule t1'])
+})
+
+it('gives every row of a project’s menu something to do, and pauses or resumes the project itself', () => {
+  for (const [paused, label, method] of [
+    [false, 'Pause project', 'chats.pause'],
+    [true, 'Resume project', 'chats.resume'],
+  ] as const) {
+    state.calls = []
+    const entries = title({ ...chat, paused }).flatMap((entry) =>
+      entry.separator || entry.heading !== undefined ? [] : [entry],
+    )
+    expect(entries.filter((entry) => !entry.submenu && !entry.onSelect)).toEqual([])
+    const chosen = entries.find((entry) => words(read([entry]))[0] === label)!
+    chosen.onSelect!()
+    expect(state.calls).toEqual([[method, 'c1']])
+  }
 })

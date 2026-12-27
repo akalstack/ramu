@@ -31,6 +31,7 @@ function load(saved = { wrap: false }) {
       const slot = slots[index]
       return [slot.value, (next) => (slot.value = typeof next === 'function' ? next(slot.value) : next)]
     },
+    Children: { toArray: (children) => [children].flat(Infinity).filter((child) => child && child !== true) },
     useMemo: (make, deps) => {
       const index = cursor++
       if (!same(slots[index]?.deps, deps)) slots[index] = { deps, value: make() }
@@ -244,50 +245,84 @@ test('a shortened copy says that it is one', () => {
   assert.ok(words(tree).includes('Only a shortened copy of this output was saved.'))
 })
 
-test('previews cut long text to 3 and 6 lines and open on their own tab, and show short text whole', () => {
-  const { ToolLogPreview, draw } = load()
-  const opened = []
-  const preview = (props) => {
-    const tree = draw(ToolLogPreview, { failed: false, running: false, onOpen: (tab) => opened.push(tab), ...props })
-    return all(tree, (node) => node.type?.name === 'LogPreview')
-  }
-  const [input, output] = preview({ ask: { command: 'a\nb\nc\nd', fields: [] }, output: brief, summary: 'line 1…' })
-  assert.deepEqual([input.props.lines, output.props.lines], [3, 6])
-  assert.deepEqual([input.props.long, output.props.long], [true, true])
-  assert.deepEqual([input.props.count, output.props.count], [4, 2000])
-  input.props.onOpen()
-  output.props.onOpen()
-  assert.deepEqual(opened, ['input', 'output'])
-  assert.equal(input.props.command, true)
-  const short = preview({ ask: { command: 'ls', fields: [] }, output: { parts: [{ text: 'a\nb' }] }, summary: 'a\nb' })
+/** An opened call's parts, each drawn, with what a tap opened and a long press copied. */
+function opened(props) {
+  const { ToolBlock, toolLogParts, draw } = load()
+  const calls = []
+  const say = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_all, key) => values[key])
+  const parts = Array.from(
+    toolLogParts({
+      output: { parts: [] },
+      failed: false,
+      say,
+      onOpen: (tab) => calls.push(`open ${tab}`),
+      onCopy: (tab) => calls.push(`copy ${tab}`),
+      ...props,
+    }),
+  ).filter(Boolean)
+  const block = draw(ToolBlock, { empty: 'No output', children: parts })
+  return { block, calls, parts: parts.map((part) => ({ ...part.props, tree: draw(part.type, part.props) })) }
+}
+const showAll = (tree) => one(tree, 'ShowAll')
+
+test('an opened call shows the start of each part, with one control for the rest only where lines are hidden', () => {
+  const { parts, calls } = opened({ ask: { command: 'a\nb\nc\nd', fields: [] }, output: brief, summary: 'line 1…' })
   assert.deepEqual(
-    short.map((section) => section.props.long),
-    [false, false],
+    [...parts.map((part) => showAll(part.tree).props.label)],
+    ['Show all 4 lines', 'Show all 2000 lines'],
   )
-  // A failure shows its exit code and end; its whole output still opens.
-  const [failure] = preview({
+  assert.equal(parts[0].preview.text, 'a\nb\nc')
+  assert.equal(parts[1].preview.text.split('\n').length, 6)
+  for (const part of parts) showAll(part.tree).props.onPress()
+  // Copy has no button on screen: a long press, or a screen reader's action, copies the whole.
+  const text = all(parts[1].tree, (node) => node.props?.onLongPress)[0]
+  text.props.onLongPress()
+  text.props.onAccessibilityAction()
+  assert.deepEqual(calls, ['open input', 'open output', 'copy output', 'copy output'])
+  const short = opened({ ask: { command: 'ls', fields: [] }, output: { parts: [{ text: 'a\nb' }] } })
+  assert.deepEqual(
+    short.parts.map((part) => showAll(part.tree)),
+    [undefined, undefined],
+  )
+})
+
+test('code keeps its lines and scrolls sideways, sentences wrap, and a command never does', () => {
+  const sentence = 'The server it started is still running in the background, and it will stop by itself in a while.'
+  const { parts } = opened({
+    ask: { command: `echo ${sentence}`, fields: [] },
+    output: { parts: [{ text: sentence }] },
+  })
+  assert.ok(one(parts[0].tree, 'ScrollView')?.props.horizontal)
+  assert.equal(one(parts[1].tree, 'ScrollView'), undefined)
+  const code = opened({ output: { parts: [{ text: 'const a = 1' }] } }).parts[0]
+  assert.ok(one(code.tree, 'ScrollView').props.directionalLockEnabled)
+})
+
+test('a failure shows how it ended first, in the error colour, and its whole output still opens', () => {
+  const { parts } = opened({
     output: { parts: [{ text: 'start\nmiddle\nend' }] },
     summary: 'Exit code 1\nend',
     failed: true,
   })
-  assert.equal(failure.props.text, 'Exit code 1\nend')
-  assert.equal(failure.props.long, true)
-  // An object's fields are named on their own lines, and a tap on them opens the whole input.
-  const fields = all(
-    draw(ToolLogPreview, {
-      ask: { fields: [{ name: 'File path', value: 'a.ts' }] },
-      output: { parts: [] },
-      failed: false,
-      running: false,
-      onOpen: (tab) => opened.push(tab),
-    }),
-    (node) => node.type?.name === 'FieldsPreview',
-  )[0]
-  fields.props.onOpen()
-  assert.equal(opened.at(-1), 'input')
-  // Nothing to open yet.
-  assert.equal(preview({ output: { parts: [] }, running: true })[0].props.text, 'Running…')
-  assert.equal(preview({ output: { parts: [] } })[0].props.long, false)
+  assert.equal(parts[0].preview.text, 'Exit code 1\nend')
+  assert.equal(all(parts[0].tree, (node) => node.type === 'T' && node.props.tone === 'bad').length, 1)
+  assert.ok(showAll(parts[0].tree))
+})
+
+test('a call that printed nothing has no empty part; one with nothing at all says so', () => {
+  assert.equal(opened({ ask: { command: 'true', fields: [] } }).parts.length, 1)
+  const { parts, block } = opened({})
+  assert.equal(parts.length, 0)
+  assert.ok(words(block).includes('No output'))
+})
+
+test("a call's fields are named on their own lines, with Show all only when some are cut", () => {
+  const few = opened({ ask: { fields: [{ name: 'File path', value: 'a.ts' }] } }).parts[0]
+  assert.ok(words(few.tree).includes('File path'))
+  assert.equal(showAll(few.tree), undefined)
+  const many = opened({ ask: { fields: Array.from({ length: 9 }, (_, at) => ({ name: `F${at}`, value: 'x' })) } })
+  showAll(many.parts[0].tree).props.onPress()
+  assert.deepEqual(many.calls, ['open input'])
 })
 
 test('a thread row carries the command as it ran and everything the call saved', () => {

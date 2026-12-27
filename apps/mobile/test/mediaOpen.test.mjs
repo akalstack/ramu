@@ -57,6 +57,7 @@ function deps(overrides = {}) {
   return {
     calls,
     deps: {
+      computerId: 'mac',
       address: 'https://host.example/',
       sealed: false,
       invoke: async (method, ...args) => {
@@ -66,9 +67,9 @@ function deps(overrides = {}) {
         if (method === 'files.media') return { url: 'data:video/mp4;base64,AAAA' }
         return { data: '', size: 0 }
       },
-      keep: async (read, key) => {
+      keep: async (read, copyOf) => {
         await read(0)
-        return `file:///kept/${key ?? 'fresh'}`
+        return `file:///kept/${JSON.parse(copyOf.id).at(-1)}${copyOf.fixed ? '' : '?changes'}`
       },
       keepDataUrl: async () => 'file:///kept/data',
       keepDownload: async (url) => `file:///kept/download?${url}`,
@@ -104,7 +105,7 @@ test('a PDF or other attachment is always copied; files in folders use the file 
   assert.equal(calls[0][0], 'attachments.chunk')
   const files = deps()
   const result = await openMedia(files.deps, { from: 'file', taskId: 't', repoId: 'r', path: 'a/b.mp4', name: 'b.mp4' })
-  assert.equal(result.uri, 'file:///kept/fresh')
+  assert.equal(result.uri, 'file:///kept/a/b.mp4?changes')
   assert.deepEqual(files.calls.at(-1), ['files.chunk', 't', 'r', 'a/b.mp4', 0])
 })
 

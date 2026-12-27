@@ -1300,7 +1300,9 @@ function ChatView({
                 ? {}
                 : {
                     onSendNow: () => store.sendQueuedNow(chat!.id, steer.message.id),
-                    ...(steer.message.id === sendAllOn ? { onSendAll: () => store.sendAllQueuedNow(chat!.id) } : {}),
+                    ...(steer.message.id === sendAllOn
+                      ? { onSendAll: () => store.sendAllQueued(chat!.id, 'send') }
+                      : {}),
                     onEdit: () => queuedEdit.open(steer.message),
                     onRelease: () => store.holdQueued(chat!.id, steer.message.id, false),
                     onQueue: () => {
@@ -2826,6 +2828,7 @@ function ChatView({
                             ]}
                             queuePaused={chat.queuePaused}
                             queueStopped={chat.queueStopped}
+                            queueSteers={chat.queueSteers}
                             onResumeQueue={
                               chat.sessionId
                                 ? () =>
@@ -2851,7 +2854,7 @@ function ChatView({
                             onSendAllQueued={
                               offline || !sendAllIds(chat.queue ?? []).length
                                 ? undefined
-                                : () => store.sendAllQueuedNow(chat.id)
+                                : (kind) => store.sendAllQueued(chat.id, kind)
                             }
                             onSteerQueued={offline ? undefined : (q) => !onPhone(q) && store.steerQueued(chat.id, q)}
                             onEditQueued={offline ? undefined : editQueued}

@@ -21,14 +21,21 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { CircleAlert, CornerDownRight, ListEnd, ListOrdered, Pencil, RotateCcw, Send, Trash2 } from '@/icons'
 import type { QueuedMessage } from '@ramu/shared/types'
-import { oneLine, queuedText, queuedWaitText, sendable } from '@ramu/shared/chat/queueActions'
+import {
+  oneLine,
+  queuedText,
+  queuedWaitText,
+  sendable,
+  sendAllChoice,
+  type SendAllKind,
+} from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
 import { AttachmentGlimpse } from '../../../composer/Attachments'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
 import { outbox, type OutboxItem } from '../../../composer/outbox'
 import { unsentDetail, unsentReason, visibleText } from '../lib/messages'
-import { SendAllButton } from './SendAllButton'
+import { SendAllControl } from './SendAllButton'
 import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS } from '../styles'
 
 /** Runs an action and shows its failure above the message box. */
@@ -318,6 +325,8 @@ export function QueuedMessages({
   hostName,
   hostOffline,
   busyAgent,
+  paused = false,
+  steers,
   supportsSteering,
   configuring,
   readOnly = false,
@@ -339,14 +348,18 @@ export function QueuedMessages({
   hostName: string
   hostOffline: boolean
   busyAgent: boolean
+  /** The queue waits for the person to resume it. */
+  paused?: boolean
+  /** Whether the agent takes messages mid-turn, as its host says; an older host does not. */
+  steers?: boolean
   supportsSteering: boolean
   configuring: boolean
   readOnly?: boolean
   act: Act
   /** Sends a queued message now or steers it; `interrupt` stops the running turn first. */
   onSend: (messageId: string, interrupt: boolean) => void
-  /** Sends every message waiting in this conversation; left out with fewer than two. */
-  onSendAll?: () => void
+  /** Sends or steers every message waiting in this conversation; left out with fewer than two. */
+  onSendAll?: (kind: SendAllKind) => void
   /** The queued or waiting message open in the message box, if any. */
   editingId: string | null
   /** Opens a queued message in the message box to change it. */
@@ -388,9 +401,11 @@ export function QueuedMessages({
     >
       <div className="message-queue-list @container">
         {onSendAll && !readOnly && (
-          <div className="flex justify-end">
-            <SendAllButton disabled={configuring || hostOffline} onClick={onSendAll} />
-          </div>
+          <SendAllControl
+            choice={sendAllChoice({ running: busyAgent, paused, steers })}
+            disabled={configuring || hostOffline}
+            onSend={onSendAll}
+          />
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>

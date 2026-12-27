@@ -9,3 +9,10 @@ describe('file paths in inline code', () => {
       expect(inlineCodeFileLink(text)).toBeNull()
   })
 })
+
+it('names a file outside the thread’s folders from the root of the disk, and leaves the others as they are', async () => {
+  const { HOST_FILES_REPO, shownFilePath } = await import('../src/workspace/fileLinks')
+  expect(shownFilePath(HOST_FILES_REPO, 'Users/me/clip.mp4')).toBe('/Users/me/clip.mp4')
+  expect(shownFilePath(HOST_FILES_REPO, 'C:/Users/me/clip.mp4')).toBe('C:/Users/me/clip.mp4')
+  expect(shownFilePath('repo', 'src/app.ts')).toBe('src/app.ts')
+})

@@ -22,7 +22,7 @@ import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
-import type { MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
+import { shownFilePath, type MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { fileSource } from '@ramu/shared/workspace/explorer'
 import { MediaFileView, isMedia, isSvg, isTable } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
@@ -438,7 +438,7 @@ function TextFileView({
           </span>
         )}
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
-          {view.path}
+          {shownFilePath(binding.repoId, view.path)}
         </span>
         {markdown && <MarkdownViewControl mode={mode} onChange={setMode} diagram={diagram} />}
         {viewer && (

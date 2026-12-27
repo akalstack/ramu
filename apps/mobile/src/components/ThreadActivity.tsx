@@ -301,6 +301,7 @@ export function ThreadActivity({
             computerId={chat.computerId}
             paused={chat.queuePaused}
             stopped={chat.queueStopped}
+            steers={chat.queueSteers}
             onRemove={online ? (message) => latest().removeQueued(chat.id, message) : undefined}
             // Sending, steering and editing take the message out to the thread or the message box, so the sheet steps
             // aside for it; removing and reordering stay, since several may follow.
@@ -314,9 +315,9 @@ export function ThreadActivity({
             }
             onSendAll={
               online && sendAllIds(chat.queue ?? []).length
-                ? () => {
+                ? (kind) => {
                     setOpened(null)
-                    latest().sendAllQueuedNow(chat.id)
+                    latest().sendAllQueued(chat.id, kind)
                   }
                 : undefined
             }
