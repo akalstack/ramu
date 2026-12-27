@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { indonesian } from '../src/locales/id'
 import { NO_PROJECT } from '../src/types/workspace'
-import {
-  ownFolderNotice,
-  projectNamesHost,
-  projectRepositories,
-  type OwnFolder,
-} from '../src/workspace/projectPlace'
+import { ownFolderNotice, projectNamesHost, projectRepositories, type OwnFolder } from '../src/workspace/projectPlace'
 
 describe('the host in a project’s header', () => {
   it('names a project’s only host while it cannot be reached, since work waits on it', () => {
