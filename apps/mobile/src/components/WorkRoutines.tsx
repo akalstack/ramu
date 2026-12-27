@@ -4,12 +4,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CalendarClock, Plus } from '../icons'
-import type { Routine } from '@ramu/shared/types'
+import { ROUTINE_VIEW, showsRoutineTools, viewRoutines, type ListedRoutine } from '@ramu/shared/routineList'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import { runsOf, sortRoutines, VIEW_ONLY_ROUTINE_NOTICE } from '../runtime/routineModel'
+import { runsOf, VIEW_ONLY_ROUTINE_NOTICE } from '../runtime/routineModel'
 import { useSay, useT } from '../i18n'
 import { FloatingActionButton } from './FloatingActionButton'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
@@ -20,8 +20,9 @@ import { HostChip } from './HostChip'
 import { RoutineRow } from './RoutineRow'
 import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
-import { Chip, T } from './ui'
-import { filterRoutines, isReminder } from '@ramu/shared/routineTriggers'
+import { RoutineTools } from './RoutineTools'
+import { useKeptState } from '../runtime/keptState'
+import { T } from './ui'
 import { PullRefresh } from './PullRefresh'
 
 /** More → Routines: every host's routines, with New routine. */
@@ -37,23 +38,27 @@ export function WorkRoutines() {
   // still lives on, and is fired by, its own host; the row names it once there is more than one.
   const multi = store.computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
-  const [filter, setFilter] = useState<'all' | 'reminders'>('all')
+  // Kept while the app runs, so the list is as they left it when they come back.
+  const [view, setView] = useKeptState('routines-view', ROUTINE_VIEW)
   const merged = multi && allHosts
   const hosts = useMemo(
     () => (merged ? store.computers : store.computers.filter((x) => x.id === store.selected)),
     [merged, store.computers, store.selected],
   )
-  const entries = useMemo(() => {
-    const owner = new Map<Routine, string>()
-    for (const host of hosts) for (const routine of auto.of(host.id).routines) owner.set(routine, host.id)
-    return sortRoutines(filterRoutines([...owner.keys()], filter)).map((routine) => ({
-      routine,
-      computerId: owner.get(routine)!,
-    }))
-  }, [hosts, auto, filter])
-  // Reminders narrow the list only when some routine is one; a filter already on stays until it is turned off.
-  const hasReminders =
-    filter === 'reminders' || hosts.some((host) => auto.of(host.id).routines.some((routine) => isReminder(routine)))
+  const all = useMemo(
+    () =>
+      hosts.flatMap((host) => {
+        const { routines, runs } = auto.of(host.id)
+        return routines.map((routine): ListedRoutine => ({
+          host: host.id,
+          routine,
+          lastRun: runsOf(runs, routine.id)[0],
+          project: store.projects.find((project) => project.id === `${host.id}:${routine.projectId}`)?.name ?? null,
+        }))
+      }),
+    [hosts, auto, store.projects],
+  )
+  const entries = viewRoutines(all, view)
   const away = useAwayHosts(hosts)
   const offline = {
     hosts,
@@ -66,7 +71,7 @@ export function WorkRoutines() {
   const offlineEmpty = useOfflineEmpty(offline, CalendarClock)
   // Routines the phone holds show at once; only a first read from a host in reach, with none held, shows that it is loading.
   const load = useLoadState({
-    hasData: entries.length > 0,
+    hasData: all.length > 0,
     loading: !hosts.every((host) => auto.of(host.id).loaded || host.status !== 'online'),
   })
   const errors = hosts.flatMap((host) => {
@@ -112,19 +117,13 @@ export function WorkRoutines() {
         refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
         <LargeTitle>{say('Routines')}</LargeTitle>
-        {/* The host chip only once there is a host to choose; Reminders only once there are reminders to narrow to. */}
-        {multi || hasReminders ? (
+        {/* The host chip only once there is a host to choose. */}
+        {multi ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.l }}>
-            {multi ? <HostChip all={merged} onAll={setAllHosts} /> : null}
-            {hasReminders ? (
-              <Chip
-                label={say('Reminders')}
-                selected={filter === 'reminders'}
-                onPress={() => setFilter((current) => (current === 'reminders' ? 'all' : 'reminders'))}
-              />
-            ) : null}
+            <HostChip all={merged} onAll={setAllHosts} />
           </View>
         ) : null}
+        {showsRoutineTools(all.length, view) ? <RoutineTools entries={all} view={view} onChange={setView} /> : null}
         <View style={{ height: space.m }} />
         {viewOnly && (
           <T
@@ -147,17 +146,19 @@ export function WorkRoutines() {
         />
         {entries.length ? (
           <View>
-            {entries.map(({ routine, computerId }) => (
+            {entries.map(({ routine, host: computerId, lastRun }) => (
               <RoutineRow
                 key={`${computerId}:${routine.id}`}
                 computerId={computerId}
                 routine={routine}
                 offline={away.has(computerId)}
                 host={merged ? shortHostName(store.computers.find((x) => x.id === computerId)?.name ?? '') : undefined}
-                lastRun={runsOf(auto.of(computerId).runs, routine.id)[0]}
+                lastRun={lastRun}
               />
             ))}
           </View>
+        ) : all.length ? (
+          <Nothing icon={CalendarClock} title={say('No routines match')} detail={say('Try other words or filters.')} />
         ) : offlineEmpty ? (
           offlineEmpty
         ) : load.state === 'empty' ? (
