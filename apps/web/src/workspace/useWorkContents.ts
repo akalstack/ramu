@@ -6,7 +6,6 @@ import {
   workArtifacts,
   workPullRequests,
   workRoutines,
-  type AddedFile,
   type ThreadFiles,
   type WorkPullRequest,
 } from '@ramu/shared/chat/workContents'
@@ -20,15 +19,13 @@ import { useHostRuntime, useWorkspace } from './workspace'
 export interface WorkContents {
   pullRequests: WorkPullRequest<PlacedThread<Task>>[]
   artifacts: ArtifactInfo[]
-  added: AddedFile[]
   routines: Routine[]
 }
 
-const NO_FILES: ThreadFiles = { added: [], sessions: {} }
+const NO_SESSIONS: ThreadFiles['sessions'] = {}
 
 /**
- * Pull requests come from every host the threads are on; files, artifacts and routines from this one, read only while
- * `open`. An older host that cannot tell which files were added leaves them out.
+ * Pull requests come from every host the threads are on; artifacts and routines from this one, read only while `open`.
  */
 export function useWorkContents(
   taskId: string,
@@ -45,14 +42,14 @@ export function useWorkContents(
     .slice(0, FILES_THREADS)
     .map((task) => task.id)
     .join(',')
-  // A message with a file starts a turn, so the threads' states say when to look again.
+  // A new conversation starts with a turn, so the threads' states say when to look again.
   const states = here.map((task) => task.status).join(',')
-  const [files, setFiles] = useState({ ids: '', ...NO_FILES })
+  const [read, setRead] = useState({ ids: '', sessions: NO_SESSIONS })
   useEffect(() => {
     if (!open || !ids) return
     let current = true
     void invoke('agent.files', ids.split(',')).then(
-      (value) => current && setFiles({ ids, ...value }),
+      ({ sessions }) => current && setRead({ ids, sessions }),
       () => undefined,
     )
     return () => {
@@ -77,12 +74,12 @@ export function useWorkContents(
   }, [invoke, on, ids, open])
   const { pages } = usePageIndex()
   // The last read still stands while a new thread's is on its way.
-  const known = files.ids.split(',')[0] === taskId ? files : NO_FILES
+  const sessions = read.ids.split(',')[0] === taskId ? read.sessions : NO_SESSIONS
   const pullRequests = useMemo(() => workPullRequests(placed, ({ task }) => task), [placed])
   const artifacts = useMemo(
-    () => workArtifacts(pages.values(), sessionId ? { ...known.sessions, [sessionId]: taskId } : known.sessions),
-    [pages, known, sessionId, taskId],
+    () => workArtifacts(pages.values(), sessionId ? { ...sessions, [sessionId]: taskId } : sessions),
+    [pages, sessions, sessionId, taskId],
   )
   const routines = useMemo(() => workRoutines(all, new Set(ids.split(','))), [all, ids])
-  return { pullRequests, artifacts, added: known.added, routines }
+  return { pullRequests, artifacts, routines }
 }
