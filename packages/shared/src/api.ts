@@ -2595,6 +2595,8 @@ export interface RamuMethods extends ArtifactMethods {
     force: boolean,
     after: string | null,
   ): import('./issues').IssueListPart
+  /** The issues after a list's `next` or a page's, reading the trackers further as needed; there is no last page but the end. */
+  'issues.page'(filter: import('./issues').IssuePageFilter, cursor: string, limit: number): import('./issues').IssuePage
   /**
    * The trackers' own search for issues matching `query`, past what `issues.list` has read: each service is asked
    * once, and the answer is kept a minute unless `force` asks again.
