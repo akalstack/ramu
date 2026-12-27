@@ -467,6 +467,8 @@ export interface Chat extends Task {
   queuePaused?: boolean
   /** The person's Stop is what paused it. */
   queueStopped?: boolean
+  /** Whether the agent takes messages mid-turn, as its host says; an older host does not. */
+  queueSteers?: boolean
   goal: ChatGoal | null
   /** How far its transcript was when the phone last read it (`transcriptMark`); absent until read, and from older hosts. */
   readMark?: string

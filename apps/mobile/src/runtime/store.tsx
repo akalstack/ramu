@@ -132,7 +132,7 @@ import { DELIVERY_DEADLINE_MS, remainingJournal, restoreOutbox, UNANSWERED_SEND,
 import { profileSaveDelay, rowsToSave, savedOutbox, savedParts } from './profileSave'
 import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
-import { sendAllIds, withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
+import { sendAllIds, withQueueActions, type QueueAction, type SendAllKind } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import {
   heldEventApplies,
@@ -446,7 +446,7 @@ export interface Store extends State {
   /** Sends one queued message now, stopping a running turn first. */
   sendQueuedNow(id: string, message: string): void
   /** Sends every message waiting in the thread now, in order, each as its own message. */
-  sendAllQueuedNow(id: string): void
+  sendAllQueued(id: string, kind: SendAllKind): void
   /** Queued messages just steered or sent here that their host has not answered for yet. */
   queueActions: Readonly<Record<string, QueueAction>>
   /** Steers one queued message into the running turn once its active tools finish, without stopping it. */
@@ -1349,6 +1349,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           queue: queue?.kind === 'queue' ? queue.messages : [],
           queuePaused: queue?.kind === 'queue' ? !!queue.paused : false,
           queueStopped: queue?.kind === 'queue' && queue.stoppedAt !== undefined,
+          queueSteers: queue?.kind === 'queue' ? queue.steers : undefined,
           goal,
           readMark: mark,
           // A worktree's own branch, or the branch its checkout has out; a current-checkout thread has none of its own.
@@ -2645,16 +2646,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(report)
       .finally(() => setQueueActions(({ [message]: _done, ...rest }) => rest))
   }
-  const sendAll = (id: string) => {
+  const sendAll = (id: string, kind: SendAllKind) => {
     const chat = ref.current.chats.find((c) => c.id === id)
     // What the person sees waiting, without those already on their way from here.
     const ids = sendAllIds(withQueueActions(chat?.queue ?? [], queueActions))
     if (!chat?.sessionId || !ids.length) return
     setQueueActions((current) => ({
       ...current,
-      ...Object.fromEntries(ids.map((message) => [message, 'send' as const])),
+      ...Object.fromEntries(ids.map((message) => [message, kind])),
     }))
-    void invoke(chat.computerId, 'agent.sendAllQueuedNow', chat.sessionId, ids)
+    const method = kind === 'steer' ? 'agent.steerAllQueued' : 'agent.sendAllQueuedNow'
+    void invoke(chat.computerId, method, chat.sessionId, ids)
       .then(() => refresh(chat.computerId, true))
       .catch(report)
       .finally(() =>
@@ -3398,7 +3400,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     queueActions,
     sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
-    sendAllQueuedNow: sendAll,
+    sendAllQueued: sendAll,
     steerQueued: (id, message) => actOnQueued(id, message, 'steer'),
     deferQueued: (id, message) => actOnQueued(id, message, 'queue'),
     // Like the desktop: a goal that is not continuing (paused, blocked or at its turn limit) is resumed.

@@ -11268,7 +11268,11 @@ for (const os of ['ios', 'android']) {
           if (!method.startsWith('agent.')) throw new HostError('No lists in this test')
           calls.push([method, ...args])
           if (method === 'agent.get') return { settings }
-          if (['agent.configure', 'agent.sendQueuedNow', 'agent.sendAllQueuedNow'].includes(method))
+          if (
+            ['agent.configure', 'agent.sendQueuedNow', 'agent.sendAllQueuedNow', 'agent.steerAllQueued'].includes(
+              method,
+            )
+          )
             return answer.promise
         },
       },
@@ -11334,10 +11338,17 @@ for (const os of ['ios', 'android']) {
       queue: chat.id === 'a:one' ? [waitingRow('q'), waitingRow('r', { held: true }), waitingRow('s')] : chat.queue,
     }))
     store = render()
-    store.sendAllQueuedNow('a:one')
+    store.sendAllQueued('a:one', 'send')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['agent.sendAllQueuedNow', 'one', ['q', 's']])
     assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), { q: 'send', s: 'send' })
     answer.reject(new HostError('The turn is still starting.'))
+    await later()
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), {})
+    answer = deferred()
+    render().sendAllQueued('a:one', 'steer')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['agent.steerAllQueued', 'one', ['q', 's']])
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), { q: 'steer', s: 'steer' })
+    answer.resolve()
     await later()
     assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), {})
     hooks.dispose()

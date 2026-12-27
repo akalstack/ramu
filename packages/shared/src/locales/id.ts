@@ -2342,6 +2342,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Send now': 'Kirim sekarang',
   'Send all': 'Kirim semua',
   'Send every waiting message now, in order': 'Kirim semua pesan yang menunggu sekarang, sesuai urutan',
+  'Steer all': 'Arahkan semua',
+  'Send all now': 'Kirim semua sekarang',
+  'Send every waiting message after active tools finish, in order':
+    'Kirim semua pesan yang menunggu setelah alat aktif selesai, sesuai urutan',
+  'Stop the turn, then send every waiting message in order':
+    'Hentikan giliran, lalu kirim semua pesan yang menunggu sesuai urutan',
+  'More ways to send': 'Cara lain untuk mengirim',
   'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang berjalan',
   'Stop the turn and send it now': 'Hentikan giliran lalu kirim sekarang',
   'Stop turn and send now': 'Hentikan giliran dan kirim sekarang',

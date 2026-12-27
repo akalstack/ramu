@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { glimpsedFile, oneLine, queuedText, sendAllIds, withQueueActions } from '../src/chat/queueActions'
+import {
+  glimpsedFile,
+  oneLine,
+  queuedText,
+  sendAllChoice,
+  sendAllIds,
+  withQueueActions,
+} from '../src/chat/queueActions'
 import { sideChat, withPendingQuestion } from '../src/chat/sideChat'
 import type { Aside, QueuedMessage } from '../src/types'
 
@@ -32,6 +39,21 @@ it('offers Send all for two or more messages that can go now, in order', () => {
   ]
   expect(sendAllIds([message('a'), ...busy])).toEqual([])
   expect(sendAllIds([message('a'), ...busy, message('b')])).toEqual(['a', 'b'])
+})
+
+it('names what sending everything does now: steer, send, or stop the turn first', () => {
+  const at = (running: boolean, paused: boolean, steers?: boolean) => {
+    const { kind, label, hint, more } = sendAllChoice({ running, paused, steers })
+    return [label, kind, more?.label, /^Stop the turn/.test(hint)]
+  }
+  expect(at(true, false, true)).toEqual(['Steer all', 'steer', 'Send all now', false])
+  expect(at(true, false, false)).toEqual(['Send all now', 'send', undefined, true])
+  // An older host does not say, and knows only the one call.
+  expect(at(true, false)).toEqual(['Send all now', 'send', undefined, false])
+  for (const steers of [true, false, undefined])
+    expect(at(false, false, steers)).toEqual(['Send all', 'send', undefined, false])
+  expect(at(true, true, true)).toEqual(['Send all', 'send', undefined, false])
+  expect(at(true, true, false)).toEqual(['Send all', 'send', undefined, true])
 })
 
 it('shows a side question as asked until the host has its copy, so it never shows twice', () => {

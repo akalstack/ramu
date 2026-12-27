@@ -81,6 +81,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     () => new Map([...(initial?.rows ?? [])].map(([seq, item]) => [item.event, seq])),
   )
   const [queuePaused, setQueuePaused] = useState(() => !!latestQueue(initial?.events ?? [])?.paused)
+  const [queueSteers, setQueueSteers] = useState(() => latestQueue(initial?.events ?? [])?.steers)
   const [queueStopped, setQueueStopped] = useState(() => latestQueue(initial?.events ?? [])?.stoppedAt !== undefined)
   const [queued, setQueued] = useState<QueuedMessage[]>(() => latestQueue(initial?.events ?? [])?.messages ?? [])
   const [hydrating, setHydrating] = useState(() => !initial)
@@ -167,6 +168,7 @@ export function useAgentStream(sessionId: string, visible = true) {
         setQueued(queue.messages)
         setQueuePaused(!!queue.paused)
         setQueueStopped(queue.stoppedAt !== undefined)
+        setQueueSteers(queue.steers)
       }
       holdTranscript(host, sessionId, { rows: stored, cursor })
       kept.keep(host, sessionId, { rows: stored })
@@ -246,6 +248,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     setQueued(queue?.messages ?? [])
     setQueuePaused(!!queue?.paused)
     setQueueStopped(queue?.stoppedAt !== undefined)
+    setQueueSteers(queue?.steers)
     setLiveText(null)
     const caughtUp = (read: Promise<unknown>) =>
       void read
@@ -368,6 +371,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     queued,
     queuePaused,
     queueStopped,
+    queueSteers,
     hydrating,
     catchingUp,
     /** The view opened on rows kept here, which the first read may add to. */
