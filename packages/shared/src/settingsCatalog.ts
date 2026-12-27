@@ -952,7 +952,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Model picker style',
     path: '$models.defaultBarMode',
-    help: 'Pick from your presets, or pick a model and then its effort.',
+    help: 'Whether choosing a model starts from your presets or from every model. The effort is always under the list.',
     words: 'default bar mode model selection effort steps presets slider',
     options: [
       { value: 'model', label: 'Presets' },
