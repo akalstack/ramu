@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, type ComponentProps } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { CollapsibleContent } from '@/components/ui/collapsible'
 import { inTurn } from '../lib/inTurn'
 import { FindingText, foldHolds } from './unfold'
@@ -25,5 +25,16 @@ export function FoldPanel({ holds, ...props }: ComponentProps<typeof Collapsible
       setDrawn(false)
     }
   }, [searched, atOnce])
-  return <CollapsibleContent {...props} hiddenUntilFound={searched && (atOnce || drawn)} />
+  const hidden = searched && (atOnce || drawn)
+  // The panel starts to listen for a match being shown when it mounts, and one that mounted closed had nothing in the
+  // page to listen on, so Find could not open it. One with nothing in the page mounts afresh as Find draws it; one that
+  // is open keeps its place and what is open inside it.
+  const panel = useRef<HTMLDivElement>(null)
+  const [mount, setMount] = useState(0)
+  const [ready, setReady] = useState(false)
+  useLayoutEffect(() => {
+    if (hidden && !panel.current) setMount((count) => count + 1)
+    setReady(hidden)
+  }, [hidden])
+  return <CollapsibleContent key={mount} ref={panel} {...props} hiddenUntilFound={hidden && ready} />
 }

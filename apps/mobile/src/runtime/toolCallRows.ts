@@ -78,7 +78,7 @@ export function conversationRows(
   /** The line of a turn at work the person opened, by its id. */
   opened?: string,
 ): TranscriptItem[] {
-  if (display === 'shown') return items.filter((item) => !(item.kind === 'summary' && item.bare))
+  if (display === 'shown') return [...items]
   let places: Map<string, number> | undefined
   const placeOf = (item: TranscriptItem) =>
     (places ??= new Map(source.map((row, index) => [row.id, index]))).get(item.id) ?? Infinity

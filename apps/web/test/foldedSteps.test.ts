@@ -66,3 +66,13 @@ it('lets Find reach the words in it and open it, and draws nothing for words it 
   act(() => void unfoldAround(found))
   expect(line().getAttribute('aria-expanded')).toBe('true')
 })
+
+it('keeps an open line as it is when Find starts and ends', () => {
+  const folds = memory()
+  draw(folds)
+  act(() => line().click())
+  const step = box.querySelector('p')
+  draw(folds, 'pnpm')
+  draw(folds)
+  expect(box.querySelector('p')).toBe(step)
+})

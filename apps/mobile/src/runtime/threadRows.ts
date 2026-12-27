@@ -38,6 +38,7 @@ export function threadRows(
     chat.executionState ?? (chat.status === 'failed' ? 'failed' : undefined),
     held,
     chat.goal?.status === 'active',
+    toolCalls === 'hidden',
   )
   return withEventRuns(
     conversationRows(

@@ -199,6 +199,8 @@ export function foldTurns(
   held: readonly HeldTurn[] = NOTHING_HELD,
   /** A goal is active: the running turn's time is the goal's. */
   goal = false,
+  /** Tool calls are hidden: a turn whose every step would show beside its line has the line all the same, to hold them. */
+  hidden = false,
 ): TranscriptItem[] {
   const { turns, resumes } = splitTurns(items)
   const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
@@ -434,9 +436,8 @@ export function foldTurns(
         ...after,
       ]
     })
-    // With every step of the turn in view it has no line, except where hiding tool calls takes those steps out.
     const bare: TranscriptItem[] =
-      first && [...body, ...notes].some(loose)
+      hidden && first && [...body, ...notes].some(loose)
         ? [
             {
               kind: 'summary',
@@ -470,6 +471,7 @@ export function foldTurns(
       awaited,
       nextStart: startOf(turns[index + 1]),
       nextMessage: messaged(turns[index + 1]),
+      hidden,
     }
     const known = foldedTurns.get(turn[0]!)
     if (known && sameFold(known, key, turn, resumes)) return known.rows
@@ -507,6 +509,7 @@ interface FoldKey {
   awaited: readonly AgentTask[]
   nextStart: number | undefined
   nextMessage: boolean
+  hidden: boolean
 }
 const foldedTurns = new WeakMap<
   TranscriptItem,
@@ -526,6 +529,7 @@ function sameFold(
     known.awaited === key.awaited &&
     known.nextStart === key.nextStart &&
     known.nextMessage === key.nextMessage &&
+    known.hidden === key.hidden &&
     known.items.length === turn.length &&
     turn.every((item, at) => item === known.items[at] && resumes.has(item) === known.resumed[at])
   )

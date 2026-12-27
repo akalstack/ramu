@@ -425,7 +425,7 @@ export type TranscriptItem = (
        * hidden the first step left out of its older ones (see `earlier`).
        */
       live?: { from?: string; open?: string }
-      /** Every step of the turn shows beside it, so it is drawn only where tool calls are hidden and it holds them. */
+      /** The line of a turn that would have none with tool calls shown, dropped when hiding them leaves it empty. */
       bare?: true
       /** A running turn's older steps in one line ("8 earlier steps"), with the first step left open after them. */
       earlier?: { open: string }
