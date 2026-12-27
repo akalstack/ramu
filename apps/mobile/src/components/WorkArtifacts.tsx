@@ -23,6 +23,7 @@ import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ArtifactKindMark, kindIcon, kindLabel } from './ArtifactKindMark'
+import { useRightSwipe } from '../runtime/useRightSwipe'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { PullRefresh } from './PullRefresh'
 
@@ -352,8 +353,8 @@ export function WorkArtifacts() {
   )
 }
 
-/** A list row that opens on tap, offers its menu on a long press, and swipes to Delete and Pin. */
-function ArtifactRow({
+/** A list row that opens on tap, offers its menu on a long press, and swipes left to Delete and right to Pin. */
+export function ArtifactRow({
   computerId,
   page,
   onOpen,
@@ -376,17 +377,23 @@ function ArtifactRow({
   const deleteLabel = say('Delete artifact…')
   const remove = () => void commands.remove(page, onDeleted)
   const pin = () => void commands.togglePin(page)
+  // Where a swipe to the right goes back, Pin stays beside Delete.
+  const pinLeft = useRightSwipe() === 'back'
+  const pinAction = {
+    icon: page.pinned ? PinOff : Pin,
+    label: pinLeft ? pinLabel : say(page.pinned ? 'Unpin' : 'Pin'),
+    color: c.primary,
+    onPress: pin,
+  }
   return (
     <SwipeRow
       background={c.window}
       actions={
         viewOnly
           ? []
-          : [
-              { icon: Trash2, label: deleteLabel, color: c.bad, onPress: remove },
-              { icon: page.pinned ? PinOff : Pin, label: pinLabel, color: c.primary, onPress: pin },
-            ]
+          : [{ icon: Trash2, label: deleteLabel, color: c.bad, onPress: remove }, ...(pinLeft ? [pinAction] : [])]
       }
+      leading={viewOnly ? undefined : pinAction}
     >
       <Row
         accessibilityLabel={page.title}

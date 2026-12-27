@@ -306,6 +306,8 @@ A project's or thread's menu is the same wherever you open it: on the desktop, r
 
 An entry that doesn't apply is left out. An archived project or thread offers **Unarchive** and **Delete…**, with what only reads it on the desktop. A chat app's conversation stays while the app is linked, so it can be cleared but not archived or deleted. A view-only device can copy, find and read. On the phone, continuing, finding and tool calls are on the thread's own screen.
 
+On the phone, swipe a thread or project left to finish or archive it, and right to pin or unpin it. A short swipe opens the button and a long one runs it. On an iPhone with iOS 26 or later, a swipe to the right goes back on a screen you opened from another, such as a project's **Threads**, so there you pin from the row's menu.
+
 On the phone, long-press a thread and choose **Select**, then tap more threads. The header marks them done, archives or deletes them, and **×** cancels. Deleting several at once keeps any thread with a background command for its own review.
 
 In a thread on the phone, long-press a word to select it and drag the handles to select more, as on the desktop. The menu over the selection copies it, quotes it, starts a thread with it or asks aside about it, and **More** has the whole message's actions.
