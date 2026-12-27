@@ -1,4 +1,5 @@
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
+import type { MessageDispatcher } from '../src/agent/messageDispatcher'
 import { threadOutcome } from '../src/background/threadOutcome'
 import { PermissionApprovals } from '../src/agent/permissionApprovals'
 import { ToolTokens } from '../src/agent/toolTokens'
@@ -2723,6 +2724,133 @@ describe('busy agent messages', () => {
       expect(send.mock.calls.map(([text]) => text)).toEqual(['one'])
       expect(steer.mock.calls.map(([text]) => text)).toEqual(['/review', 'two'])
       expect(texts(service, session.id)).toEqual(['draft'])
+      service.stopAll()
+    })
+  })
+
+  describe('Steer all', () => {
+    const ids = (service: AgentService, id: string) => service.queued(id).map((message) => message.id)
+    const texts = (service: AgentService, id: string) => service.queued(id).map((message) => message.text)
+    const tool = { kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' } as const
+    const toolDone = { kind: 'tool-result', toolUseId: 'long', isError: false, summary: 'done' } as const
+    const rows = (service: AgentService, id: string) =>
+      service
+        .events(id)
+        .filter((event) => event.kind === 'user')
+        .slice(1)
+
+    it('waits for the running tools, then steers each message as its own, in order, and never stops the turn', async () => {
+      const { service, session, send, steer, interrupt, emit } = setup()
+      emit(tool)
+      await service.submit(session.id, 'one', 'queue')
+      await service.submit(session.id, 'two', 'steer')
+      await service.submit(session.id, 'edited', 'queue')
+      await service.submit(session.id, 'three', 'queue')
+      service.holdQueued(session.id, service.queued(session.id)[2]!.id, true)
+      const waiting = ids(service, session.id)
+      await service.steerAllQueued(session.id, waiting)
+      // Pressed again on another device: still once each.
+      await service.steerAllQueued(session.id, waiting)
+      await service.submit(session.id, 'added after', 'queue')
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(steer).not.toHaveBeenCalled()
+      emit(toolDone)
+      await until(() => steer.mock.calls.length === 3)
+      expect(steer.mock.calls.map(([text]) => text)).toEqual(['one', 'two', 'three'])
+      expect(rows(service, session.id)).toMatchObject(
+        [0, 1, 3].map((at) => ({ messageId: waiting[at], steered: true })),
+      )
+      expect(interrupt).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
+      expect(texts(service, session.id)).toEqual(['edited', 'added after'])
+      service.stopAll()
+    })
+
+    it('starts the next turn with them once, in order, when the turn ends first', async () => {
+      const { service, session, send, steer, emit, complete } = setup()
+      emit(tool)
+      for (const text of ['edited', 'one', 'two', 'later']) await service.submit(session.id, text, 'queue')
+      const waiting = ids(service, session.id)
+      service.holdQueued(session.id, waiting[0]!, true)
+      await service.steerAllQueued(session.id, waiting.slice(0, 3))
+      complete()
+      await until(() => send.mock.calls.length === 1)
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(send.mock.calls.map(([text]) => text)).toEqual(['one\n\ntwo'])
+      expect(steer).not.toHaveBeenCalled()
+      expect(rows(service, session.id)).toMatchObject([
+        { text: 'one', messageId: waiting[1] },
+        { text: 'two', messageId: waiting[2] },
+      ])
+      expect(texts(service, session.id)).toEqual(['edited', 'later'])
+      service.stopAll()
+    })
+
+    it('keeps them all, in order, when the next turn does not start', async () => {
+      const { service, session, send, emit, complete } = setup()
+      emit(tool)
+      for (const text of ['one', 'two', 'later']) await service.submit(session.id, text, 'queue')
+      await service.steerAllQueued(session.id, ids(service, session.id).slice(0, 2))
+      const fail = async () => {
+        throw new Error('No room on the disk')
+      }
+      service.reviewHooks = { begin: fail, bind: () => {}, abandon: () => {}, followup: fail }
+      complete()
+      await until(() => service.events(session.id).some((event) => event.kind === 'error'))
+      expect(send).not.toHaveBeenCalled()
+      expect(texts(service, session.id)).toEqual(['one', 'two', 'later'])
+      service.stopAll()
+    })
+
+    it('leaves them waiting when the person stops the turn first', async () => {
+      const { service, session, send, steer, emit } = setup()
+      emit(tool)
+      for (const text of ['one', 'two']) await service.submit(session.id, text, 'queue')
+      await service.steerAllQueued(session.id, ids(service, session.id))
+      await service.interrupt(session.id)
+      await until(() => ['idle', 'stopped'].includes(service.get(session.id).state))
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect([...send.mock.calls, ...steer.mock.calls]).toEqual([])
+      expect(texts(service, session.id)).toEqual(['one', 'two'])
+      service.stopAll()
+    })
+
+    it('starts one turn when it arrives after the turn ended', async () => {
+      const { service, session, send, complete } = setup()
+      for (const text of ['one', 'two']) await service.submit(session.id, text, 'queue')
+      service.holdThread(session.taskId)
+      complete()
+      await until(() => service.get(session.id).state === 'idle')
+      await service.steerAllQueued(session.id, ids(service, session.id))
+      expect(send.mock.calls.map(([text]) => text)).toEqual(['one\n\ntwo'])
+      service.stopAll()
+    })
+
+    it('leaves feedback the agent has to switch branches for, and refuses where steering would stop the turn', async () => {
+      const { service, session, steer, interrupt } = setup()
+      const dispatcher = (service as unknown as { parts: { dispatcher: MessageDispatcher } }).parts.dispatcher
+      for (const text of ['one', 'feedback', 'two']) await service.submit(session.id, text, 'queue')
+      dispatcher.updateQueue(
+        session.id,
+        service
+          .queued(session.id)
+          .map((message) => (message.text === 'feedback' ? { ...message, checkout: { cwd, branch: 'fix' } } : message)),
+      )
+      vi.spyOn(
+        dispatcher as unknown as { validateCheckout: () => Promise<string> },
+        'validateCheckout',
+      ).mockResolvedValue('main')
+      const can = vi.spyOn(dispatcher, 'canSteer').mockReturnValue(false)
+      await expect(service.steerAllQueued(session.id, ids(service, session.id))).rejects.toThrow('mid-turn')
+      dispatcher.updateQueue(session.id, service.queued(session.id))
+      const queue = () => service.events(session.id).findLast((event) => event.kind === 'queue')
+      expect(queue()).toMatchObject({ steers: false })
+      can.mockRestore()
+      await service.steerAllQueued(session.id, ids(service, session.id))
+      expect(steer.mock.calls.map(([text]) => text)).toEqual(['one', 'two'])
+      expect(texts(service, session.id)).toEqual(['feedback'])
+      expect(queue()).toMatchObject({ steers: true })
+      expect(interrupt).not.toHaveBeenCalled()
       service.stopAll()
     })
   })

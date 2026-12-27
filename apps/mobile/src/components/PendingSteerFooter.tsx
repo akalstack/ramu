@@ -1,6 +1,7 @@
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { Ellipsis, Pencil } from '../icons'
 import type { QueuedMessage } from '@ramu/shared/types'
+import { SEND_ALL_NOW } from '@ramu/shared/chat/queueActions'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { visibleText } from '../runtime/transcript'
@@ -29,7 +30,7 @@ export function PendingSteerFooter({
   /** Sends it without waiting for the current step. Left out, as the others, while the host does not have it and for
    * viewers. */
   onSendNow?: () => void
-  /** Sends every message waiting here; given to one of them only. */
+  /** Sends every message waiting here now, since they are steered already; given to one of them only. */
   onSendAll?: () => void
   onEdit?: () => void
   /** Lets go of a hold left by an edit elsewhere, or by an app closed during one. */
@@ -50,7 +51,7 @@ export function PendingSteerFooter({
     if (!first || !onCancel) return
     tap()
     const title = say('Waiting message')
-    const choices = [...(onSendAll ? [{ label: say('Send all'), run: onSendAll }] : []), first]
+    const choices = [...(onSendAll ? [{ label: say(SEND_ALL_NOW.label), run: onSendAll }] : []), first]
     if (Platform.OS === 'ios')
       ActionSheetIOS.showActionSheetWithOptions(
         {

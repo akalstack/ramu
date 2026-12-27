@@ -71,6 +71,49 @@ export function sendAllIds(queue: readonly QueuedMessage[]): string[] {
   return ids.length > 1 ? ids : []
 }
 
+/** What a press sends: `steer` waits for the running tools, `send` waits for nothing. */
+export type SendAllKind = 'steer' | 'send'
+
+/** The button above the waiting messages: what it does, its label and hint, and the choice in the menu beside it. */
+export interface SendAllChoice {
+  kind: SendAllKind
+  label: string
+  hint: string
+  more?: SendAllChoice
+}
+
+/** For messages already steered, or beside Steer all. */
+export const SEND_ALL_NOW: SendAllChoice = {
+  kind: 'send',
+  label: 'Send all now',
+  hint: 'Send every waiting message now, in order',
+}
+
+/**
+ * Which button sends everything that waits. Steer all needs a running agent that takes messages mid-turn. `steers` is
+ * the host's word on that; an older host says nothing and knows only Send all now.
+ */
+export function sendAllChoice({
+  running,
+  paused,
+  steers,
+}: {
+  running: boolean
+  paused: boolean
+  steers: boolean | undefined
+}): SendAllChoice {
+  const stops = running && steers === false
+  const hint = stops ? 'Stop the turn, then send every waiting message in order' : SEND_ALL_NOW.hint
+  if (!running || paused) return { kind: 'send', label: 'Send all', hint }
+  if (!steers) return { ...SEND_ALL_NOW, hint }
+  return {
+    kind: 'steer',
+    label: 'Steer all',
+    hint: 'Send every waiting message after active tools finish, in order',
+    more: SEND_ALL_NOW,
+  }
+}
+
 /** What a row of feedback that cannot go out yet says: the short label, and what to do about it. */
 export function queuedWaitText(
   { reason, branch, on = '' }: QueuedWait,

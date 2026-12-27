@@ -28,7 +28,7 @@ it('offers to send a waiting steer now, beside moving it to the queue and cancel
   expect(html).toContain('aria-label="Cancel message"')
 })
 
-it('offers Send all beside Send now only where it is given, and not while the message is on its way', () => {
+it('offers Send all now beside Send now only where it is given, and not while the message is on its way', () => {
   const all = (message: object) =>
     renderToStaticMarkup(
       createElement(PendingSteer, {
@@ -38,7 +38,7 @@ it('offers Send all beside Send now only where it is given, and not while the me
         onSendAll() {},
       }),
     )
-  expect(all({})).toContain('Send all</button>')
+  expect(all({})).toContain('Send all now</button>')
   expect(all({ sending: true })).not.toContain('Send all')
   expect(draw({})).not.toContain('Send all')
 })

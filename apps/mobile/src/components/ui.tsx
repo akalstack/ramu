@@ -289,6 +289,7 @@ export function Button({
   accessibilityHint,
   icon: I,
   onPress,
+  onPressIn,
   onLongPress,
   kind = 'primary',
   size = 'default',
@@ -302,6 +303,8 @@ export function Button({
   accessibilityHint?: string
   icon?: Icon
   onPress?: () => void
+  /** The finger came down, for a button whose meaning can change before it lifts. */
+  onPressIn?: () => void
   onLongPress?: () => void
   kind?: ButtonKind
   size?: ButtonSize
@@ -344,6 +347,7 @@ export function Button({
         if (decision) committed(decision)
         onPress?.()
       }}
+      onPressIn={onPressIn}
       onLongPress={onLongPress}
       style={({ pressed }) => [
         link

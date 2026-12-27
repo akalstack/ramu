@@ -31,7 +31,7 @@ vi.mock('@dnd-kit/sortable', () => ({
   arrayMove: () => ['b', 'a'],
 }))
 const { QueuedMessages, queuedModeLabel } = await import('../src/views/agent/components/QueuedMessages')
-const render = (readOnly: boolean, editingId: string | null = null, onSendAll?: () => void) =>
+const render = (readOnly: boolean, editingId: string | null = null, onSendAll?: () => void, turn: object = {}) =>
   renderToStaticMarkup(
     createElement(QueuedMessages, {
       sessionId: 's',
@@ -55,6 +55,7 @@ const render = (readOnly: boolean, editingId: string | null = null, onSendAll?: 
       onEditPending: vi.fn(),
       editingId,
       onEdit: vi.fn(),
+      ...turn,
     }),
   )
 // Named by its own words rather than a label.
@@ -93,6 +94,17 @@ it('has one Send all above the rows, and none for a viewer', () => {
   expect(render(false, null, () => {}).match(/Send all<\/button>/g)).toHaveLength(1)
   expect(render(false)).not.toContain('Send all')
   expect(render(true, null, () => {})).not.toContain('Send all')
+})
+
+it('steers all while an agent that takes messages mid-turn works, with Send all now in the menu beside it', () => {
+  const all = (turn: object) => render(false, null, () => {}, { busyAgent: true, ...turn })
+  expect(all({ steers: true })).toContain('Steer all</button>')
+  expect(all({ steers: true })).toContain('aria-label="More ways to send"')
+  for (const steers of [false, undefined]) {
+    expect(all({ steers })).toContain('Send all now</button>')
+    expect(all({ steers })).not.toContain('More ways to send')
+  }
+  expect(all({ steers: true, paused: true })).toContain('Send all</button>')
 })
 
 it('marks the message open in the message box and keeps it from being sent or edited twice', () => {

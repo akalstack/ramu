@@ -2805,6 +2805,11 @@ export interface RamuMethods extends ArtifactMethods {
    * turn. Ids no longer waiting are ignored, and messages queued since stay.
    */
   'agent.sendAllQueuedNow'(sessionId: string, messageIds: string[]): void
+  /**
+   * Steers these queued messages into the running turn once its running tools finish, in the queue's order and each as
+   * its own message, never stopping the turn. If it ends first they start the next one together.
+   */
+  'agent.steerAllQueued'(sessionId: string, messageIds: string[]): void
   'agent.interrupt'(sessionId: string): void
   /**
    * Try again now for a thread held at a usage limit: re-checks usage and, only if there is room or the provider has no

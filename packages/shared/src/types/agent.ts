@@ -536,6 +536,11 @@ export interface QueuedMessage {
   about?: string
   /** On a note an earlier version queued for the turn then running: dropped once that turn ends rather than starting one. */
   whileWorking?: true
+  /**
+   * Steered with Steer all: it goes into the turn as a message of its own, and if that turn ends first it starts the next
+   * one with the others steered that way.
+   */
+  together?: true
   /** The person is editing it; it is not sent until they save or remove it. */
   held?: boolean
   /** Only on the device that just sent it now, until its host answers. */
@@ -729,6 +734,11 @@ type AgentEventBody =
       paused?: boolean
       /** When the person's Stop paused it; absent when something else did. */
       stoppedAt?: number
+      /**
+       * Whether the agent takes messages mid-turn without stopping. A host that says so also knows
+       * `agent.steerAllQueued`; an older one leaves it out.
+       */
+      steers?: boolean
     }
   /** The thread that started this one resumed its paused messages, when the person asked it to. */
   | { kind: 'queue-resumed'; by: { taskId: string; title: string } }
