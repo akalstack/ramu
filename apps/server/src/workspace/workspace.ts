@@ -94,6 +94,31 @@ const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stop
  */
 const PLACE_KEY = 'thread-place:'
 
+const CHANNEL = `(SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel`
+
+const STARTED_FROM = `(SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
+      'host', l.source_host)
+    FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id
+      -- A thread started with nothing to report back to (depth 0, no source) counts as the person's own.
+      AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL OR l.depth > 0)) AS startedFrom`
+
+const REPORTS_AND_AWAY = `COALESCE(
+    (SELECT l.source_task_id FROM thread_links l JOIN agent_sessions ls ON ls.id = l.source_session_id
+      -- A thread parked until there is room or another thread lands reports once it starts, so it lists under its
+      -- chat from the moment it is made rather than appearing there only when its agent begins.
+      WHERE l.target_task_id = t.id
+        AND (l.target_session_id IS NOT NULL OR EXISTS (SELECT 1 FROM app_state p WHERE p.key = 'room-start:' || t.id))
+        AND ${takesReports('ls.state', 'l.source_task_id')}),
+    (SELECT f.follower_task_id FROM thread_followers f WHERE f.target_task_id = t.id
+      AND ${takesReports(
+        `(SELECT fs.state FROM agent_sessions fs WHERE fs.task_id = f.follower_task_id AND fs.parent_session_id IS NULL
+        ORDER BY fs.created_at DESC, fs.rowid DESC LIMIT 1)`,
+        'f.follower_task_id',
+      )}
+      ORDER BY f.created_at LIMIT 1)) AS reportsTo,
+  (SELECT json_group_array(r.remote_task_id) FROM remote_threads r
+    WHERE r.source_task_id = t.id AND r.state = 'started' AND r.remote_task_id IS NOT NULL) AS startedElsewhere`
+
 const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
   (SELECT CAST(p.value AS INTEGER) FROM app_state p WHERE p.key = '${PLACE_KEY}' || t.id) AS position,
   t.archived_at AS archivedAt, t.archived_by AS archivedBy,
@@ -111,7 +136,7 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
   EXISTS (SELECT 1 FROM bindings b JOIN created_branches c ON c.repo_id = b.repo_id AND c.name = b.task_branch
     WHERE b.task_id = t.workspace_id AND c.from_title = 1) AS branchFromTitle,
   (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
-  (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
+  ${CHANNEL},
   EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-kept-thread:' || t.id) AS kept,
   CASE
     WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'thread-instructions:' || t.id) THEN 'started'
@@ -123,29 +148,10 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
     THEN COALESCE((SELECT json_array_length(value) FROM app_state WHERE key = 'chat-context:' || t.id), 0)
   END AS contextItems,
-  (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
-      'host', l.source_host)
-    FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id
-      -- A thread started with nothing to report back to (depth 0, no source) counts as the person's own.
-      AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL OR l.depth > 0)) AS startedFrom,
+  ${STARTED_FROM},
   (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
     FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
-  COALESCE(
-    (SELECT l.source_task_id FROM thread_links l JOIN agent_sessions ls ON ls.id = l.source_session_id
-      -- A thread parked until there is room or another thread lands reports once it starts, so it lists under its
-      -- chat from the moment it is made rather than appearing there only when its agent begins.
-      WHERE l.target_task_id = t.id
-        AND (l.target_session_id IS NOT NULL OR EXISTS (SELECT 1 FROM app_state p WHERE p.key = 'room-start:' || t.id))
-        AND ${takesReports('ls.state', 'l.source_task_id')}),
-    (SELECT f.follower_task_id FROM thread_followers f WHERE f.target_task_id = t.id
-      AND ${takesReports(
-        `(SELECT fs.state FROM agent_sessions fs WHERE fs.task_id = f.follower_task_id AND fs.parent_session_id IS NULL
-        ORDER BY fs.created_at DESC, fs.rowid DESC LIMIT 1)`,
-        'f.follower_task_id',
-      )}
-      ORDER BY f.created_at LIMIT 1)) AS reportsTo,
-  (SELECT json_group_array(r.remote_task_id) FROM remote_threads r
-    WHERE r.source_task_id = t.id AND r.state = 'started' AND r.remote_task_id IS NOT NULL) AS startedElsewhere`
+  ${REPORTS_AND_AWAY}`
 
 /**
  * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
@@ -805,6 +811,24 @@ export class Workspace {
     const sql = `SELECT ${TASK_COLUMNS} FROM tasks t ${projectId ? 'WHERE project_id = ?' : ''} ORDER BY created_at`
     const stmt = this.db.prepare(sql)
     return this.withPause(((projectId ? stmt.all(projectId) : stmt.all()) as unknown as Task[]).map(taskOf))
+  }
+
+  /** These threads as `listTasks` gives them, for a page of a long list. */
+  tasksById(ids: readonly string[]): Task[] {
+    const sql = `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY created_at`
+    return this.withPause((this.db.prepare(sql).all(JSON.stringify(ids)) as unknown as Task[]).map(taskOf))
+  }
+
+  /** What decides which list each thread that is not archived is in, and when it was done: a fraction of `listTasks`. */
+  listPlaces() {
+    const sql = `SELECT t.id, t.project_id AS projectId, t.title, t.status, t.done_at AS doneAt, ${CHANNEL},
+      ${STARTED_FROM}, ${REPORTS_AND_AWAY}
+      FROM tasks t WHERE t.status != 'archived' ORDER BY created_at`
+    type Place = Pick<
+      Task,
+      'id' | 'projectId' | 'title' | 'status' | 'doneAt' | 'channel' | 'startedFrom' | 'reportsTo' | 'startedElsewhere'
+    >
+    return (this.db.prepare(sql).all() as unknown as Task[]).map((row): Place => taskOf(row))
   }
 
   /**

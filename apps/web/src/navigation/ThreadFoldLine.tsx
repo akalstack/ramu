@@ -1,6 +1,6 @@
 import { useRef, type MouseEvent } from 'react'
 import { cn } from 'cn'
-import { foldText, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
+import { foldText, type DoneLine, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
 import { Button } from '@/components/desktop-button'
 import { formatCount, t, useLanguage } from '../i18n'
 import { releasePointerFocus } from '../lib/pointerFocus'
@@ -74,20 +74,44 @@ export function ThreadFoldLine({
   )
 }
 
-/** After the done threads that show: the next step of a long list. */
-export function MoreDoneLine({ hidden, place, onMore }: { hidden: number; place: Place; onMore: () => void }) {
+/**
+ * After the done threads that show: the next step of a long list, read in place. It says when that failed, to try again
+ * by the same press, and which hosts' older threads are `missing` for now.
+ */
+export function MoreDoneLine({
+  next,
+  missing,
+  place,
+  onMore,
+}: {
+  next: DoneLine | null
+  missing: readonly string[]
+  place: Place
+  onMore: () => void
+}) {
   useLanguage()
   const foldRows = useFoldRows()
   const line = useRef<HTMLDivElement>(null)
-  if (!hidden) return null
-  const words = foldText.moreDone(hidden, formatCount)
-  return (
+  const away = foldText.missingDone(missing)
+  const note = missing.length ? (
+    <p
+      className="truncate py-1 text-caption text-(--text-3)"
+      style={{ paddingLeft: TITLE_AT[place] }}
+      title={t(away.text, away.values)}
+    >
+      {t(away.text, away.values)}
+    </p>
+  ) : null
+  if (!next) return note
+  const words = foldText.moreDone(next, formatCount)
+  const button = (
     <div
       ref={line}
       className="fold-line flex h-6 min-w-0 flex-none items-center"
       style={{ paddingLeft: TITLE_AT[place] - SIDE }}
     >
       <FoldButton
+        busy={next.state === 'loading'}
         onClick={(event) => {
           const list = line.current?.parentElement
           foldRows(onMore, null)
@@ -100,17 +124,28 @@ export function MoreDoneLine({ hidden, place, onMore }: { hidden: number; place:
       </FoldButton>
     </div>
   )
+  return note ? (
+    <>
+      {button}
+      {note}
+    </>
+  ) : (
+    button
+  )
 }
 
 function FoldButton({
   open,
   current,
+  busy,
   onClick,
   children,
 }: {
   open?: boolean
   /** The thread on screen is held in here, so the button takes the selected row's text colour. */
   current?: boolean
+  /** Its press is being carried out; it keeps the focus and takes no other. */
+  busy?: boolean
   onClick: (event: MouseEvent<HTMLElement>) => void
   children: string
 }) {
@@ -120,6 +155,8 @@ function FoldButton({
       size="sm"
       aria-expanded={open}
       aria-current={current}
+      aria-busy={busy || undefined}
+      aria-disabled={busy || undefined}
       className="min-w-0 shrink font-normal text-(--text-3) tabular-nums aria-expanded:bg-transparent aria-expanded:text-(--text-3) hover:aria-expanded:bg-fill-hover hover:aria-expanded:text-foreground aria-[current=true]:text-foreground focus-visible:ring-2 focus-visible:ring-inset"
       onClick={(event) => {
         releasePointerFocus(event)

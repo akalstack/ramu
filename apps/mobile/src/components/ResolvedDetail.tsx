@@ -3,11 +3,20 @@ import { View } from 'react-native'
 import { font, radius, space, useTheme } from '../theme'
 import { T } from './ui'
 
-/** The box a settled request's detail sits in, the tool rows' code background. */
+/** The box a settled request's detail sits in, drawn as an opened tool call's. */
 export function ResolvedBox({ children }: { children: ReactNode }) {
   const { c } = useTheme()
   return (
-    <View style={{ padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s, gap: space.s }}>
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: c.line,
+        borderRadius: radius.row,
+        paddingHorizontal: space.m,
+        paddingVertical: space.s,
+        gap: space.s,
+      }}
+    >
       {children}
     </View>
   )

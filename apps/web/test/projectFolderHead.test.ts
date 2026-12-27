@@ -5,7 +5,7 @@ const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.m
 
 it('renders the desktop Threads section as a flat list without project folder groups', () => {
   const sidebar = source('navigation/SidebarThreads.tsx')
-  expect(sidebar).toContain('<ThreadRows tasks={rest} {...props} />')
+  expect(sidebar).toContain('<ThreadRows')
   expect(sidebar).not.toContain('ProjectFolder')
   expect(sidebar).not.toContain('ProjectThreads')
 })

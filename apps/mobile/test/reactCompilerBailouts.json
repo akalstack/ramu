@@ -228,9 +228,6 @@
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/components/MemoryManager.tsx": ["Refs: Cannot access refs during render"],
-  "src/components/TurnMemoryRow.tsx": [
-    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
-  ],
   "src/components/MergeWaitNotice.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
@@ -397,6 +394,9 @@
     "Todo: (BuildHIR::lowerExpression) Handle UpdateExpression to variables captured within lambdas.",
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
+  "src/components/TurnMemoryRow.tsx": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
+  ],
   "src/components/UndoToast.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -491,6 +491,9 @@
   "src/runtime/useDictation.ts": [
     "Refs: Cannot access refs during render",
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
+  ],
+  "src/runtime/useDoneList.ts": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/runtime/useFolderPictures.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"

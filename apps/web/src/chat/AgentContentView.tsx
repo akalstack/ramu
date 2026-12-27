@@ -208,10 +208,13 @@ export function AgentContentView({
   content,
   taskId,
   plainText = false,
+  failed = false,
 }: {
   content: AgentContent[]
   taskId?: string
   plainText?: boolean
+  /** The call that returned it failed, so plain text shows how it ended first, in the error colour. */
+  failed?: boolean
 }) {
   useLanguage()
   // Stable component identities: fresh ones on every render would remount each picture, closing its open viewer.
@@ -231,7 +234,7 @@ export function AgentContentView({
   )
   const drawText = (text: string) =>
     plainText ? (
-      <ToolPrinted text={text} className="agent-content-text" />
+      <ToolPrinted text={text} failed={failed} className="agent-content-text" />
     ) : (
       // Tool output keeps its line breaks, which Markdown would otherwise join into one paragraph.
       <MarkdownText

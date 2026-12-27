@@ -3,7 +3,16 @@ import { cn } from 'cn'
 import { Check, Copy } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
-import { diffLines, type ToolAsk } from '@ramu/shared/chat/toolLog'
+import {
+  ASKED_LINES,
+  diffLines,
+  failureText,
+  lineCount,
+  PRINTED_LINES,
+  showAllLabel,
+  toolPreview,
+  type ToolAsk,
+} from '@ramu/shared/chat/toolLog'
 import { errorText } from '../lib/errors'
 import { useColorizedLines } from '../editor/colorize'
 import { t, useLanguage } from '../i18n'
@@ -14,6 +23,62 @@ const MAX_COLORED = 10_000
 /** Text of a tool as it was printed. Its right side is kept free for the copy button, so nothing moves around it. */
 export const TOOL_TEXT_CLASS =
   'm-0 overflow-auto scroll-fade-y whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption'
+
+/** The desktop has room for more of each part than the phone. */
+const ROOM = 2
+
+/**
+ * A part's text: its first lines, then one control for the rest, which opens in place and scrolls. Code and lists keep
+ * their lines and scroll sideways as one piece; sentences wrap. `start` is shown first in place of the text's own start.
+ */
+function CutText({
+  text,
+  limit,
+  start,
+  prose,
+  className,
+  children,
+}: {
+  text: string
+  limit: number
+  start?: string
+  /** False for a command, which never wraps; otherwise read from the text. */
+  prose?: false
+  className?: string
+  children: (text: string) => ReactNode
+}) {
+  useLanguage()
+  const [whole, setWhole] = useState(false)
+  const preview = useMemo(() => {
+    const cut = toolPreview(start ?? text, limit * ROOM, lineCount(text), prose)
+    return start === undefined ? cut : { ...cut, cut: cut.text.trim() !== text.trim() }
+  }, [text, limit, start, prose])
+  return (
+    <>
+      <pre
+        className={cn(
+          TOOL_TEXT_CLASS,
+          !preview.prose && 'whitespace-pre [overflow-wrap:normal]',
+          whole ? 'max-h-[420px]' : 'overflow-y-hidden',
+          className,
+        )}
+      >
+        {children(whole ? text : preview.text)}
+      </pre>
+      {preview.cut && (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="mb-1 ml-1 font-normal text-muted-foreground"
+          aria-expanded={whole}
+          onClick={() => setWhole(!whole)}
+        >
+          {whole ? t('Show less') : showAllLabel(preview, t)}
+        </Button>
+      )}
+    </>
+  )
+}
 
 /** Text with its own copy button in the corner. `label` names the part for a screen reader; nothing on screen does. */
 export function ToolPart({
@@ -73,15 +138,23 @@ function ColoredCommand({ command }: { command: string }) {
   return <span className="monaco-colorized" dangerouslySetInnerHTML={{ __html: lines.join('<br/>') }} />
 }
 
-/** A command as it ran, in a quiet box of its own with the prompt before it. */
-export function CommandBox({ command, className }: { command: string; className?: string }) {
+/** A command as it ran, with the prompt before it. `boxed` where no card is around it. */
+export function CommandBox({
+  command,
+  boxed = false,
+  className,
+}: {
+  command: string
+  boxed?: boolean
+  className?: string
+}) {
   useLanguage()
   return (
     <ToolPart
       label={t('Input')}
       copyLabel={t('Copy command')}
       copy={command}
-      className={cn('rounded-(--radius-s) border border-border', className)}
+      className={cn(boxed && 'rounded-(--radius-s) border border-border', className)}
     >
       <span
         aria-hidden="true"
@@ -89,23 +162,27 @@ export function CommandBox({ command, className }: { command: string; className?
       >
         $
       </span>
-      <pre className={cn(TOOL_TEXT_CLASS, 'max-h-48 py-[7px] pr-9 pl-6 text-foreground')}>
-        {command.length > MAX_COLORED ? command : <ColoredCommand command={command} />}
-      </pre>
+      <CutText text={command} limit={ASKED_LINES} prose={false} className="py-[7px] pr-9 pl-6 text-foreground">
+        {(shown) => (shown.length > MAX_COLORED ? shown : <ColoredCommand command={shown} />)}
+      </CutText>
     </ToolPart>
   )
 }
 
-/** What a call was given: its command in a box, an object as named fields, anything else as the text it was. */
-export function ToolAsked({ ask, className }: { ask: ToolAsk; className?: string }) {
+/** What a call was given: its command, an object as named fields, anything else as the text it was. */
+export function ToolAsked({ ask, boxed, className }: { ask: ToolAsk; boxed?: boolean; className?: string }) {
   useLanguage()
   return (
-    <div className={cn('tool-input flex min-w-0 flex-col gap-2', className)}>
-      {ask.command !== undefined && <CommandBox command={ask.command} />}
+    <div className={cn('tool-input flex min-w-0 flex-col', boxed && 'gap-2', className)}>
+      {ask.command !== undefined && <CommandBox command={ask.command} boxed={boxed} />}
       {ask.fields.length > 0 && (
         <dl
           aria-label={ask.command === undefined ? t('Input') : undefined}
-          className="m-0 max-h-64 space-y-1 overflow-auto scroll-fade-y text-caption"
+          className={cn(
+            'm-0 max-h-64 space-y-1 overflow-auto scroll-fade-y text-caption',
+            !boxed && 'px-2.5 py-[7px]',
+            !boxed && ask.command !== undefined && 'border-t border-border',
+          )}
         >
           {ask.fields.map(({ name, value }) => (
             <div key={name} className="flex gap-3">
@@ -119,7 +196,13 @@ export function ToolAsked({ ask, className }: { ask: ToolAsk; className?: string
       )}
       {ask.text !== undefined && (
         <ToolPart label={t('Input')} copyLabel={t('Copy input')} copy={ask.text}>
-          <pre className={cn(TOOL_TEXT_CLASS, 'max-h-48 py-1 pr-9 text-foreground')}>{ask.text}</pre>
+          <CutText
+            text={ask.text}
+            limit={ASKED_LINES}
+            className={cn('pr-9 text-foreground', boxed ? 'py-1' : 'px-2.5 py-[7px]')}
+          >
+            {(shown) => shown}
+          </CutText>
         </ToolPart>
       )}
     </div>
@@ -162,19 +245,32 @@ export function PrintedText({ text }: { text: string }) {
   return parts
 }
 
-/** What a call printed, plain, with its copy button. */
-export function ToolPrinted({ text, className }: { text: string; className?: string }) {
+/** What a call printed, plain, with its copy button. A failure shows how it ended first, in the error colour. */
+export function ToolPrinted({
+  text,
+  failed = false,
+  className,
+}: {
+  text: string
+  failed?: boolean
+  className?: string
+}) {
   useLanguage()
   return (
     <ToolPart label={t('Output')} copyLabel={t('Copy output')} copy={text}>
-      <pre className={cn(TOOL_TEXT_CLASS, 'tool-printed max-h-[260px] py-1 pr-9 text-muted-foreground', className)}>
-        <PrintedText text={text} />
-      </pre>
+      <CutText
+        text={text}
+        limit={PRINTED_LINES}
+        start={failed ? failureText(text, PRINTED_LINES * ROOM) : undefined}
+        className={cn('tool-printed py-[7px] pr-9 pl-2.5', failed ? 'text-bad' : 'text-muted-foreground', className)}
+      >
+        {(shown) => <PrintedText text={shown} />}
+      </CutText>
     </ToolPart>
   )
 }
 
 /** Said in place of what a call printed: it still runs, or printed nothing. */
 export function ToolSays({ children }: { children: ReactNode }) {
-  return <p className="tool-says m-0 py-1 text-caption text-muted-foreground">{children}</p>
+  return <p className="tool-says m-0 px-2.5 py-[7px] text-caption text-muted-foreground">{children}</p>
 }

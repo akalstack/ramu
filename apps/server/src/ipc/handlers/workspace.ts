@@ -20,11 +20,13 @@ import type { FinishedWork, ThreadFolder } from '@ramu/shared/types'
 import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
 import {
   doneOrder,
+  isDoneThread,
   listedThreads,
   olderDoneThreads,
   type DoneCursor,
   type ThreadListOptions,
 } from '@ramu/shared/doneThreads'
+import { doneThreadsIn, type DoneFilter } from '@ramu/shared/donePages'
 import {
   DEFAULT_AGENT_SETTINGS,
   type ModelPreferences,
@@ -59,6 +61,16 @@ const threadListOptions = z
   .object({ recentDone: z.number().int().min(0).max(500), keep: z.array(id).max(2000).optional() })
   .strict()
 const doneCursorSchema = z.object({ doneAt: z.number().int().nonnegative(), id }).strict()
+const doneFilterSchema = z
+  .object({
+    list: z.enum(['all', 'threads', 'chat']),
+    chat: id.optional(),
+    roots: z.array(id).max(2000).optional(),
+    inAppChats: z.boolean().optional(),
+    projects: z.array(id).max(2000).optional(),
+    query: z.string().max(200).optional(),
+  })
+  .strict()
 const archivedCursorSchema = z.object({ archivedAt: z.number().int().nonnegative(), id }).strict()
 const archivedBySchema = z.union([
   z.object({ kind: z.literal('person') }).strict(),
@@ -507,6 +519,23 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
           remaining = older.remaining
           return older.page
         })
+        return { tasks: tasks.sort(doneOrder), remaining }
+      },
+    },
+    'tasks.donePage': {
+      args: z.tuple([doneCursorSchema.nullable(), z.number().int().min(0).max(50), doneFilterSchema]),
+      run: async (cursor: DoneCursor | null, limit: number, filter: DoneFilter) => {
+        const names = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
+        const listed = doneThreadsIn(workspace.listPlaces(), filter, (projectId) => names.get(projectId))
+        const { page, remaining } = olderDoneThreads(listed, cursor, limit)
+        const ids = page.map((task) => task.id)
+        // One that reopened since the page was picked is no longer among the finished ones.
+        const tasks = ids.length
+          ? await threadSummaries(
+              (all) => all.filter(isDoneThread),
+              () => workspace.tasksById(ids),
+            )
+          : []
         return { tasks: tasks.sort(doneOrder), remaining }
       },
     },

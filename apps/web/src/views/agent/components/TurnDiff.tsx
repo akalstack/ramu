@@ -10,9 +10,7 @@ export function TurnDiff({ diff }: { diff: string }) {
   return (
     <TranscriptRow label={t('Changes in this turn')} icon={<BookOpen />} title={t('Changes in this turn')} holds={diff}>
       <div className={`${TOOL_CARD_CLASS} w-full`}>
-        <div className="p-2.5">
-          <ToolPrinted text={diff} />
-        </div>
+        <ToolPrinted text={diff} />
       </div>
     </TranscriptRow>
   )

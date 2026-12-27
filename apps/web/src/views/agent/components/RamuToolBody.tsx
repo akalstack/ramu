@@ -42,11 +42,11 @@ export function RamuToolBody({
           ))}
         </dl>
       )}
-      <div className={`flex flex-col gap-1.5 p-2.5 ${row.facts.length > 0 ? 'border-t border-border' : ''}`}>
+      <div className={`flex flex-col divide-y divide-border ${row.facts.length > 0 ? 'border-t border-border' : ''}`}>
         {ask && <ToolAsked ask={ask} />}
         {output ? (
-          <ToolPrinted text={output} className={failed ? 'text-bad' : undefined} />
-        ) : (
+          <ToolPrinted text={output} failed={failed} />
+        ) : ask || row.facts.length ? null : (
           <ToolSays>{translate(!result && running ? 'Running…' : 'No output')}</ToolSays>
         )}
       </div>

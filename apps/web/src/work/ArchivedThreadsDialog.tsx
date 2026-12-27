@@ -70,6 +70,8 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   const [archives, setArchives] = useState<Record<string, HostArchive>>({})
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [loading, setLoading] = useState(0)
+  // Hosts whose next page could not be read, which the others' rows do not wait for.
+  const [unread, setUnread] = useState<readonly string[]>([])
   const [failed, setFailed] = useState<{ offline: boolean } | null>(null)
   const connected = hosts.filter((host) => host.status === 'connected').map((host) => host.id)
   const connectedKey = connected.join(',')
@@ -97,6 +99,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
         for (const page of pages) if (page.archive) next[page.host] = page.archive
         return next
       })
+      setUnread(pages.flatMap((page) => (page.archive ? [] : [page.host])))
       const error = pages.find((page) => page.error)?.error
       setFailed(error === undefined ? null : { offline: isOfflineError(error) })
     } finally {
@@ -159,7 +162,11 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
     })
   }
 
-  const rows = archivedRows(archives, hidden)
+  const rows = archivedRows(
+    archives,
+    hidden,
+    (host) => !unread.includes(host) && hosts.some((entry) => entry.id === host && entry.status === 'connected'),
+  )
   const load = useLoadState({
     hasData: rows.length > 0,
     loading: loading > 0,

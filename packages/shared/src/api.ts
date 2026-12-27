@@ -1593,10 +1593,19 @@ export interface RamuMethods extends ArtifactMethods {
   'workspaces.rename'(workspaceId: string, name: string, before: string): WorktreeWorkspace
   /** Removes a worktree workspace no thread uses: its clean worktrees and its record, keeping the branches. */
   'workspaces.remove'(workspaceId: string): void
-  /** Every thread; with options, open threads, the newest finished ones and those kept, the rest paged by `tasks.olderDone`. */
+  /** Every thread; with options, open threads, the newest finished ones and those kept, the rest paged by `tasks.donePage`. */
   'tasks.list'(options?: import('./doneThreads').ThreadListOptions): Task[]
-  /** Finished threads after the cursor, newest first, and how many are left after them; `limit` 0 reads only the count. */
+  /** For apps from before `tasks.donePage`: finished threads of any list after the cursor, newest first, and how many are left after them; `limit` 0 reads only the count. */
   'tasks.olderDone'(cursor: import('./doneThreads').DoneCursor, limit: number): { tasks: Task[]; remaining: number }
+  /**
+   * The finished threads of one list after the cursor (from the newest when null), newest first, and how many of that
+   * list are left after them; `limit` 0 reads only the count.
+   */
+  'tasks.donePage'(
+    cursor: import('./doneThreads').DoneCursor | null,
+    limit: number,
+    filter: import('./donePages').DoneFilter,
+  ): { tasks: Task[]; remaining: number }
   'tasks.agentDefaults'(
     projectId: string,
     defaultProvider: AgentSettings['provider'],

@@ -100,6 +100,13 @@ describe('pull request pages', () => {
     expect(merged[0]!.pullRequests.map((entry) => entry.number)).toEqual([9, 8, 4])
     expect(merged[0]!.more).toEqual({})
     expect(hasMorePullRequests(merged, 'open')).toBe(false)
+    // One that changed between two added pages is listed once.
+    const again = addPullRequestPages(more, [
+      { repoId: 'a', pullRequests: [pr(4), pr(3)], threads: {}, local: {}, cursor: null },
+    ])
+    expect(withMorePullRequests(base, again, 'open')[0]!.pullRequests.map((entry) => entry.number)).toEqual([
+      9, 8, 4, 3,
+    ])
     // Nothing more to read keeps what was added.
     expect(await readMorePullRequests(base, more, 'open', async () => [])).toBe(more)
     expect(asked).toHaveLength(1)

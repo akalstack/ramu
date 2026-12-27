@@ -431,7 +431,27 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/chat/threadFold') return sharedModule('chat/threadFold')
+      // A list of done threads the phone holds in full; paging them has its own test.
+      if (id.endsWith('/useDoneList'))
+        return {
+          useDoneList: ({ threads }) => ({
+            part: { rows: threads, total: threads.length, exact: true, line: null },
+            missing: [],
+            more() {},
+          }),
+        }
+      if (id === '@ramu/shared/donePages' || id === '@ramu/shared/doneThreads') return sharedModule(id.slice(13))
       if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
+      if (id === '@ramu/shared/chat/toolFailure') return sharedModule('chat/toolFailure')
+      // An opened call's texts have tests of their own (toolLog.test.mjs); here they are stand-ins in its box.
+      if (id === './ToolLog')
+        return {
+          ToolBlock: 'ToolBlock',
+          ToolPart: 'ToolPart',
+          ShowAll: 'ShowAll',
+          ToolLogSheet: 'ToolLogSheet',
+          toolLogParts: ({ failed }) => [{ type: 'LogPart', props: { failed } }],
+        }
       if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
       // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
       if (id === '@ramu/shared/chat/lastMessagePreview')
@@ -1758,6 +1778,26 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
   assert.equal(options.scrollEdgeEffects.top, 'soft')
   // On a 400pt phone the title gets what the back button and both actions leave: 400 − 64 − 56 − 2 × 52.
   assert.ok(nodes(tree).some((node) => node.props?.style?.width === 176))
+})
+
+test('every header button names the icon the iOS bar draws, and the bar draws that one', () => {
+  const screen = load('components/Screen.tsx', 'ios')
+  const { jsx } = require('react/jsx-runtime')
+  let pressed = 0
+  const tree = screen.Header({
+    title: 'Threads',
+    right: jsx(screen.HeaderButton, {
+      icon: 'CirclePause',
+      systemIcon: 'pause.circle',
+      label: 'Pause project',
+      onPress: () => pressed++,
+    }),
+  })
+  const button = find(tree, 'ToolbarButton')
+  assert.equal(button.props.icon, 'pause.circle')
+  assert.equal(button.props.accessibilityLabel, 'Pause project')
+  button.props.onPress()
+  assert.equal(pressed, 1)
 })
 
 test('computer video does not evaluate WebRTC exports when its native module is absent', () => {
@@ -9683,7 +9723,7 @@ test('compact thread titles use the available width, wrap, and reveal the comple
     subtitle: 'ramu',
     right: jsxs(require('react').Fragment, {
       children: [
-        jsx(screen.HeaderButton, { icon: 'GitBranch', label: 'Source Control' }),
+        jsx(screen.HeaderButton, { icon: 'GitBranch', systemIcon: 'arrow.triangle.branch', label: 'Source Control' }),
         jsx(screen.HeaderMenu, { label: 'Thread actions', actions: [], onPress() {} }),
       ],
     }),
@@ -10477,6 +10517,8 @@ function sharedModule(path) {
       module,
       exports: module.exports,
       URL,
+      setTimeout,
+      clearTimeout,
       require: (id) =>
         sharedModule(
           id.startsWith('@ramu/shared/')
@@ -13898,7 +13940,7 @@ test('Work → Threads uses native toolbar buttons for sorting, search and New t
     '../runtime/store': {
       useStore: () => ({
         chats: [],
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -13999,10 +14041,18 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
       { id: 'a', name: 'A', status: 'online' },
       { id: 'b', name: 'B', status: 'online' },
     ],
-    doneRemaining: { b: 3, c: 9 },
+    doneBases: { a: { floor: { doneAt: 5, id: 'old' }, top: null, gen: 0 }, b: { floor: 'end', top: null, gen: 0 } },
     setDraft: (key, value) => (drafts[key] = value),
-    loadOlderDone: async (host) => void older.push(host),
+    // Host `a` holds two older ones; the page arrives in the phone's list as it is read.
+    readDone: async (host, cursor, limit, filter) => {
+      older.push([host, cursor.id, limit, filter.list, filter.chat])
+      if (!limit) return { tasks: [], remaining: 2 }
+      const page = [3, 2].map((doneAt) => ({ id: `older${doneAt}`, doneAt }))
+      store.chats = [...store.chats, ...page.map(({ id, doneAt }) => thread(id, 'a', { reportsTo: 'plan', doneAt }))]
+      return { tasks: page, remaining: 0 }
+    },
   }
+  const current = () => store
   const hooks = hookHarness()
   const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
     react: hooks.react,
@@ -14014,7 +14064,11 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
     '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
     '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
-    '../../../components/ThreadFoldLine': { MoreLine: 'MoreLine' },
+    '../../../components/ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
+    '../../../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
+    }),
     '../../../components/ChatRow': { ChatRow: 'ChatRow' },
     '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
   })
@@ -14031,11 +14085,25 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   assert.equal(rows[3].open, false)
   rows[3].onToggle()
   assert.deepEqual(drafts, { 'pref-device:fold:chat-done:a:plan': '1' })
+  // Opened with fewer than a step held, it reads on by itself from where this phone's list ends, and says how many wait.
   const open = draw().rows
+  assert.equal(open[3].count, 1)
   assert.equal(open[4].chat.taskId, 'old')
-  // Finished threads a host holds back are read from this chat's hosts only.
-  open[5].onPress()
-  assert.deepEqual(older, ['b'])
+  for (let turn = 0; turn < 5; turn++) {
+    await new Promise((done) => setTimeout(done))
+    draw()
+  }
+  assert.deepEqual(older[0], ['a', 'old', 0, 'chat', 'plan'])
+  assert.deepEqual(
+    older.filter(([, , limit]) => limit),
+    [['a', 'old', 25, 'chat', 'plan']],
+  )
+  const all = draw().rows
+  assert.equal(all[3].count, 3)
+  assert.deepEqual(
+    all.slice(4).map((row) => row.chat?.taskId ?? row),
+    ['old', 'older3', 'older2'],
+  )
   // The header pauses the chat with its threads, only where its host can.
   const header = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props.right
   assert.equal(header(), undefined)
@@ -14051,6 +14119,27 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     ['a', 'chats.pause', 'plan'],
     ['a', 'chats.resume', 'plan'],
   ])
+  // The iOS bar draws it as what it does, not as a ••• menu, and one tap acts.
+  const bar = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props
+  assert.equal(header().props.systemIcon, 'play.circle')
+  assert.equal(bar().subtitle, 'Paused · plan')
+  store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused: false } : chat))
+  assert.equal(header().props.systemIcon, 'pause.circle')
+  assert.equal(bar().subtitle, 'plan')
+  assert.equal(header().props.disabled, false)
+  // Its host out of reach: nothing could happen, so it cannot be pressed.
+  store.computers[0].status = 'offline'
+  assert.equal(header().props.disabled, true)
+  store.computers[0].status = 'online'
+  // Nothing to pause: no button, unless the project is paused and can go on.
+  const chats = store.chats
+  for (const others of [[], [thread('old', 'a', { reportsTo: 'plan', doneAt: 5 })]]) {
+    store.chats = [{ ...plan, paused: false }, ...others]
+    assert.equal(header(), undefined)
+    store.chats = [{ ...plan, paused: true }, ...others]
+    assert.equal(header().props.label, 'Resume project')
+  }
+  store.chats = chats
   // A chat with no threads says so in one line.
   store.chats = [plan]
   const empty = draw()
@@ -14087,7 +14176,7 @@ test('the status filters offer only statuses with threads listed, so a failed th
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -14182,7 +14271,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [
           { id: 'a:work', computerId: 'a', name: 'work', kind: 'repo', repos: [] },
           { id: 'b:home', computerId: 'b', name: 'home', kind: 'repo', repos: [] },
@@ -18172,7 +18261,7 @@ test('a split button rests as a primary Button while its menu half still opens t
   assert.equal(menu, 1)
 })
 
-test("a running command's Run in background tag sits beside the row's button, so pressing it never opens the row", () => {
+test("a running command's row is its button alone, and its opened block offers Run in background", () => {
   const view = chatView()
   const running = {
     kind: 'tool',
@@ -18184,17 +18273,23 @@ test("a running command's Run in background tag sits beside the row's button, so
     status: 'in_progress',
     detail: 'listening',
   }
-  const tree = view.block(running)
-  const presses = nodes(tree).filter((node) => node.type === 'Pressable' || node.type?.name === 'Pressable')
-  const row = presses.find((node) => node.props.accessibilityState?.expanded !== undefined)
-  // The tag is the quiet link component: a link beside the row's button that says it is moving while Claude answers.
-  const tag = nodes(tree).find((node) => node.type?.name === 'QuietLink' && node.props.label === 'Run in background')
-  assert.ok(row && tag)
-  assert.equal(tag.props.busyLabel, 'Moving to background…')
-  assert.equal(typeof tag.props.onPress, 'function')
-  // Not nested: the tag is nowhere inside the row's own button.
+  const row = () => find(view.block(running), 'Pressable')
+  const tag = () =>
+    nodes(view.block(running)).find(
+      (node) => node.type?.name === 'QuietLink' && node.props.label === 'Run in background',
+    )
+  // Running, done or failed, the row is as tall and laid out the same.
+  const layout = (item) => JSON.stringify(find(view.block(item), 'Pressable').props.style)
+  assert.equal(layout(running), layout({ ...running, status: 'completed' }))
+  assert.equal(layout(running), layout({ ...running, status: 'failed' }))
+  // Closed, nothing sits beside the title, so its chevron stays in the column every row's is in.
+  assert.equal(tag(), undefined)
+  row().props.onPress()
+  assert.equal(tag().props.busyLabel, 'Moving to background…')
+  assert.equal(typeof tag().props.onPress, 'function')
+  // Never inside the row's own button.
   assert.equal(
-    nodes(row).some((node) => node === tag),
+    nodes(row()).some((node) => node.type?.name === 'QuietLink'),
     false,
   )
 })
@@ -18250,7 +18345,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
