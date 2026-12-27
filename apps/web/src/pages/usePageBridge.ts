@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { readInteractiveState, type InteractiveState } from '@ramu/shared/interactive'
+import { readPickReport, type PickCommand, type PickReport } from '@ramu/shared/artifactPicker'
 import type { ArtifactRun, ArtifactStat } from '@ramu/shared/artifacts'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
-
-export interface PickedElement {
-  selector: string
-  text: string
-  html: string
-}
 
 interface FrameFunction {
   name: string
@@ -42,7 +37,7 @@ export function usePageBridge({
   frame,
   instance,
   stateRevision,
-  onPicked,
+  onPick,
   onError,
   onStartThread,
   onSummary,
@@ -54,7 +49,8 @@ export function usePageBridge({
   frame: RefObject<HTMLIFrameElement | null>
   instance: string
   stateRevision: RefObject<number>
-  onPicked(element: PickedElement): void
+  /** What picking for Edit reports: a choice, where it moved to, or that it ended. */
+  onPick?(report: PickReport): void
   onError(message: string): void
   /** Asks the person before a page hands work to a thread; resolves to whether they agreed. */
   onStartThread(prompt: string): Promise<boolean>
@@ -117,7 +113,8 @@ export function usePageBridge({
         const result = m.value as { id: string; value?: unknown; error?: string }
         void invoke('artifacts.runReply', result.id, result.value ?? null, result.error).catch(() => {})
       }
-      if (m.type === 'picked' && m.value && typeof m.value === 'object') onPicked(m.value as PickedElement)
+      const pick = m.type === 'picked' && readPickReport(m.value)
+      if (pick) onPick?.(pick)
       if (m.type === 'refresh' && m.value && typeof m.value === 'object') {
         const value = m.value as Partial<PageRefresh>
         if (Number.isFinite(value.at) && Number.isFinite(value.every))
@@ -205,7 +202,7 @@ export function usePageBridge({
     stateRevision,
     post,
     answer,
-    onPicked,
+    onPick,
     onError,
     onStartThread,
     onSummary,
@@ -247,8 +244,8 @@ export function usePageBridge({
   // A new frame sets its own refresh again.
   useEffect(() => setRefresh(null), [instance])
   return {
-    /** Starts pick mode in the frame for Edit; the next click reports its element instead of acting. */
-    pick: (active: boolean) => post('pick', active),
+    /** Choosing an element for Edit: starts and ends it, and moves the choice. */
+    pick: useCallback((command: PickCommand) => void post('pick', command), [post]),
     /** Puts values another device saved into the frame. */
     restore: (state: InteractiveState | null) => post('restore', state),
     confirm,
