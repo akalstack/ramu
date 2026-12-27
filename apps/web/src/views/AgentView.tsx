@@ -161,6 +161,7 @@ import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
 import { composerInset } from './agent/lib/composerInset'
+import { findInset } from './agent/lib/findInset'
 import { WorkRowIcon } from './agent/components/ToolIcon'
 import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
@@ -1711,6 +1712,7 @@ export const AgentView = memo(function AgentView({
                 )}
                 {finding && (
                   <ChatFind
+                    ref={visible ? findInset : undefined}
                     // The title bar floats over the conversation.
                     className="top-[calc(var(--pane-bar-h,0px)+8px)]"
                     root={scroller}

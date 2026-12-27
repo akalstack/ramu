@@ -80,6 +80,10 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         aria-label={t('Thread summary')}
         title={t('Thread summary')}
         aria-expanded={open}
+        // Opened or closed while the person types in the find bar, it leaves the keyboard there.
+        onMouseDown={(event) => {
+          if (document.activeElement?.closest('.chat-find-bar')) event.preventDefault()
+        }}
         onClick={() => setSummaryPane(!open)}
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || !open || covered) return
@@ -171,7 +175,8 @@ function SummaryRows({ taskId }: { taskId: string }) {
 }
 
 /**
- * The summary's card over the top right of the chat, between the title bar and the message box. It takes no room from the
+ * The summary's card over the top right of the chat, between the title bar, or the find bar while that is open, and the
+ * message box. It takes no room from the
  * conversation, so opening it moves nothing, and in a very narrow chat it leaves a strip of the messages in view.
  */
 export function SummaryPane({
@@ -185,7 +190,7 @@ export function SummaryPane({
   useLanguage()
   const pane = useRef<HTMLElement>(null)
   const phase = appear?.['data-appear']
-  // The card grows out of its button, wherever the title bar has it. The pane around it never moves, so it is measured.
+  // The card grows out of its button, wherever the title bar has it. The pane around it has no motion, so it is measured.
   useLayoutEffect(() => {
     const button = pane.current?.closest('.task-pane')?.querySelector('[data-summary-button]')
     if (!pane.current || !button || phase === 'still') return
@@ -213,7 +218,7 @@ export function SummaryPane({
     // It is only as tall as it needs, and ends in line with the icon of the title bar's last button.
     <aside
       ref={pane}
-      className="summary-pane pointer-events-none absolute top-(--pane-bar-h,0px) right-0 bottom-(--chat-foot,0px) z-10 flex min-h-0 max-w-[calc(100%-72px)] flex-col items-stretch pt-2 pr-(--title-bar-icon-inset) pb-2"
+      className="summary-pane pointer-events-none absolute top-[var(--chat-find-foot,var(--pane-bar-h,0px))] right-0 bottom-(--chat-foot,0px) z-10 flex min-h-0 max-w-[calc(100%-72px)] flex-col items-stretch pt-2 pr-(--title-bar-icon-inset) pb-2"
       style={{ width: listCss('summary') }}
       aria-label={t('Thread summary')}
     >
