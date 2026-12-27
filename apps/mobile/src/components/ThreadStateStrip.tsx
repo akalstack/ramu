@@ -15,6 +15,7 @@ import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { routineReminder } from '@ramu/shared/reminders'
 import type { ParkedThread, PullRequestCreation, TaskPullRequest } from '@ramu/shared/types'
 import { CircleCheck, CirclePause, Clock3, GitPullRequest, Hourglass, Target } from '../icons'
+import { pausedByLine } from '@ramu/shared/chat/chatPause'
 import { ago, useSay } from '../i18n'
 import { limitWaitOf } from '../runtime/limitTray'
 import { useHeldThreads, useTriageItems } from '../runtime/needsYouWaiting'
@@ -23,7 +24,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { usePullRequestCreations } from '../runtime/pullRequestCreations'
 import { markStatesSeen, useStateSeen } from '../runtime/seenStates'
 import { pullRequestRoute } from '../runtime/splitLayout'
-import { useLatestStore, useStore } from '../runtime/store'
+import { useAppLanguage, useLatestStore, useStore } from '../runtime/store'
 import { runChatAction } from '../runtime/threadActions'
 import { chatStates, saysGoal } from '../runtime/threadStates'
 import { showError } from '../runtime/toast'
@@ -138,19 +139,23 @@ export function ThreadStateStrip({
   // What runs all the same while the chat is paused, read once the pause shows.
   const pausedChat = states.some((state) => state.kind === 'paused' && state.chat)
   const [stillRunning, setStillRunning] = useState('')
+  const [pausedBy, setPausedBy] = useState('')
+  const language = useAppLanguage()
   useEffect(() => {
     if (!pausedChat || !online) return
     let gone = false
     void latest()
       .invoke(chat.computerId, 'chats.pauseState', chat.taskId)
-      .then(({ running }) => {
-        if (!gone) setStillRunning(running.map((thread) => `${thread.title} (${thread.host})`).join(', '))
+      .then(({ running, ...pause }) => {
+        if (gone) return
+        setPausedBy(pausedByLine(pause, language))
+        setStillRunning(running.map((thread) => `${thread.title} (${thread.host})`).join(', '))
       })
       .catch(() => {})
     return () => {
       gone = true
     }
-  }, [pausedChat, online, latest, chat.computerId, chat.taskId])
+  }, [pausedChat, online, latest, chat.computerId, chat.taskId, language])
 
   // Behind another state a finished one was only counted, so it waits for its turn.
   useSeenOnLeaving(chat.id, first?.tier === 'finished' ? finishedStateKeys(states) : [])
@@ -355,6 +360,7 @@ export function ThreadStateStrip({
             : null,
           details: state.chat ? (
             <>
+              {pausedBy ? <DetailText>{pausedBy}</DetailText> : null}
               {still ? <DetailText>{still}</DetailText> : null}
               <DetailText>{words.detail}</DetailText>
               <DetailText>{say('Development servers and other commands left running keep running.')}</DetailText>

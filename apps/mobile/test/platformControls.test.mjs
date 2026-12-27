@@ -277,6 +277,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
+    '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => 'row' },
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
       useReadableColumn: () => ({ gutter: 0, onLayout() {}, contentContainerStyle: (style) => style }),
@@ -8198,6 +8199,7 @@ for (const os of ['ios', 'android']) {
       threadOffline: 'Offline · last-known activity',
       offline: 'Offline',
     }
+    let commands = {}
     let hosts = []
     let threads = []
     const { ChatRow } = load('components/ChatRow.tsx', os, {
@@ -8231,7 +8233,7 @@ for (const os of ['ios', 'android']) {
           notices: { a: [{ kind: 'done', sessionId: 's' }] },
         }),
       },
-      './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
+      './ChatActions': { useChatCommands: () => commands, ChatActionsSheet: 'ChatActionsSheet' },
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
@@ -8257,6 +8259,25 @@ for (const os of ['ios', 'android']) {
       items: [],
       inputSummary: { count: 1, approvals: 1, requests: [] },
     }
+    // Swiping right pins what its menu pins: a thread, a project, a chat app's conversation.
+    let pins = 0
+    const swipe = (extra, access = {}) => {
+      commands = { togglePin: async () => void pins++, ...access }
+      const drawn = ChatRow({ chat: { ...chat, ...extra } })
+      const { leading } = find(drawn, 'SwipeRow').props
+      // A screen reader has it as an action of the row.
+      assert.equal(find(drawn, 'Row').props.accessibilityActions.length, leading ? 1 : 0)
+      return leading
+    }
+    swipe({}).onPress()
+    assert.equal(pins, 1)
+    assert.equal(swipe({}).label, 'Pin')
+    assert.equal(swipe({}, { pinned: true }).label, 'Unpin')
+    assert.equal(swipe({ channel: { id: 'tg', name: 'Telegram', kept: true } }).label, 'Pin')
+    assert.equal(swipe({ pending: true }), undefined)
+    assert.equal(swipe({}, { viewOnly: true }), undefined)
+    assert.equal(swipe({}, { archived: true }), undefined)
+    commands = {}
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No repository')
@@ -14043,6 +14064,42 @@ test('iOS dialogs use a native sheet, navigation stack, close action and scroll-
   )
 })
 
+test('an iPhone sheet that fits its content is as tall as it is, once measured', () => {
+  const hooks = hookHarness()
+  const { NativeSheet } = load('components/NativeSheet.ios.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react },
+    './hostedWidth': load('components/hostedWidth.ts', 'ios', { react: { ...require('react'), ...hooks.react } }),
+    '@expo/ui/swift-ui': {
+      NavigationStack: 'SwiftStack',
+      RNHostView: 'RNHost',
+      Toolbar: Object.assign(() => null, { Content: 'SwiftToolbarContent' }),
+    },
+    '@expo/ui/swift-ui/modifiers': new Proxy(
+      {},
+      {
+        get:
+          (_, name) =>
+          (...args) => ({ name, args }),
+      },
+    ),
+  })
+  const draw = () => hooks.render(() => NativeSheet({ open: true, fit: true, onClose() {}, children: 'Choices' }))
+  const detents = (tree) =>
+    JSON.parse(
+      JSON.stringify(find(tree, 'SwiftStack').props.modifiers.find((m) => m.name === 'presentationDetents').args[0]),
+    )
+  const measure = (height) =>
+    find(draw(), 'RNHost').props.children.props.onLayout({ nativeEvent: { layout: { width: 390, height } } })
+  assert.deepEqual(detents(draw()), ['medium', 'large'])
+  measure(120)
+  const [short] = detents(draw())
+  measure(200)
+  const [taller] = detents(draw())
+  assert.ok(short.height > 120)
+  assert.equal(taller.height - short.height, 80)
+  hooks.dispose()
+})
+
 test("an iPhone sheet's content keeps taking taps one level down, where its toolbar gains Back", () => {
   const native = {
     Host: 'SwiftHost',
@@ -14276,6 +14333,7 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   const current = () => store
   const hooks = hookHarness()
   const kept = {}
+  const toasts = []
   const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
     react: hooks.react,
     'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
@@ -14285,6 +14343,10 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     },
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
     '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
+    '../../../runtime/pauseProject': load('runtime/pauseProject.ts', 'ios', {
+      '@ramu/shared/chat/chatPause': sharedModule('chat/chatPause'),
+      './toast': { showToast: (...toast) => toasts.push(toast), showError() {} },
+    }),
     '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
     '../../../components/ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
     '../../../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
@@ -14346,9 +14408,15 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     await new Promise((done) => setTimeout(done))
   }
   assert.deepEqual(asked, [
-    ['a', 'chats.pause', 'plan'],
+    ['a', 'chats.pauseFrom', 'plan', 'threads'],
     ['a', 'chats.resume', 'plan'],
   ])
+  // Pausing offers to take it back at once.
+  assert.equal(toasts.length, 1)
+  assert.equal(toasts[0][0], 'projectPaused')
+  asked.length = 0
+  toasts[0][1].run()
+  assert.deepEqual(asked, [['a', 'chats.resume', 'plan']])
   // The iOS bar draws it as what it does, not as a ••• menu, and one tap acts.
   const bar = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props
   assert.equal(header().props.systemIcon, 'play.circle')
@@ -18081,6 +18149,85 @@ test('the offline line opens to each host, when it was last read and Try again, 
   floating.hooks.dispose()
 })
 
+test('a swipe to the right is the row’s on a first screen, and goes back from iOS 26 on a screen opened from another', () => {
+  const side = (os, version, key) =>
+    load('runtime/useRightSwipe.ts', os, {
+      'react-native': { Platform: { OS: os, Version: version } },
+      'expo-router': {
+        useRoute: () => ({ key }),
+        useNavigation: () => ({ getState: () => ({ routes: [{ key: 'list' }, { key: 'project' }] }) }),
+      },
+    }).useRightSwipe()
+  assert.equal(side('ios', '26.1', 'list'), 'row')
+  assert.equal(side('ios', '26.1', 'project'), 'back')
+  assert.equal(side('ios', '18.5', 'project'), 'row-past-edge')
+  assert.equal(side('android', 36, 'project'), 'row-past-edge')
+})
+
+test('a row offers its right-swipe action only where that swipe is not Back, and then lets the finger go', () => {
+  const offers = (rightSwipe, props) => {
+    const hooks = hookHarness()
+    const gesture = {}
+    const chain = new Proxy(gesture, { get: (_, name) => (value) => ((gesture[name] = value), chain) })
+    const { SwipeRow } = load('components/SwipeRow.tsx', 'ios', {
+      react: hooks.react,
+      './Motion': { useReducedMotion: () => false },
+      'react-native-reanimated': {
+        default: { View: 'Animated.View' },
+        useSharedValue: (value) => ({ value }),
+        useAnimatedStyle: () => ({}),
+      },
+      '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => rightSwipe },
+      'react-native-gesture-handler': { Gesture: { Pan: () => chain }, GestureDetector: 'GestureDetector' },
+    })
+    const tree = hooks.render(() => SwipeRow({ background: 'window', children: null, ...props }))
+    const labels = nodes(tree)
+      .filter((node) => node.props?.accessibilityRole === 'button')
+      .map((node) => node.props.accessibilityLabel)
+    hooks.dispose()
+    return { labels, set: { ...gesture } }
+  }
+  const action = (label) => ({ icon: 'Icon', label, color: 'primary', onPress() {} })
+  const both = { actions: [action('Archive')], leading: action('Pin') }
+  const first = offers('row', both)
+  assert.deepEqual(first.labels, ['Pin', 'Archive'])
+  assert.deepEqual([...first.set.activeOffsetX], [-10, 10])
+  assert.equal(first.set.hitSlop, 0)
+  // On an opened screen the edge still goes back.
+  assert.equal(offers('row-past-edge', both).set.hitSlop.left, -24)
+  const back = offers('back', both)
+  assert.deepEqual(back.labels, ['Archive'])
+  assert.equal(back.set.activeOffsetX, -10)
+  assert.equal(back.set.failOffsetX, 10)
+  // With nothing to do on either side the row takes no swipe at all.
+  assert.equal(offers('row', {}).set.enabled, false)
+  assert.equal(offers('row', { leading: action('Pin') }).set.enabled, true)
+})
+
+test('an artifact pins with a swipe to the right, and keeps Pin beside Delete where that swipe goes back', () => {
+  for (const [rightSwipe, access, left, right] of [
+    ['row', 'owner', ['Delete artifact…'], 'Pin'],
+    ['back', 'owner', ['Delete artifact…', 'Pin to top'], undefined],
+    ['row', 'viewer', [], undefined],
+  ]) {
+    const pinned = []
+    const { ArtifactRow } = load('components/WorkArtifacts.tsx', 'ios', {
+      '../runtime/store': { useStore: () => ({ computers: [{ id: 'a', access }] }) },
+      '../runtime/useRightSwipe': { useRightSwipe: () => rightSwipe },
+      './artifactCommands': { useArtifactCommands: () => ({ togglePin: async (page) => pinned.push(page.id) }) },
+      './SwipeRow': { SwipeRow: 'SwipeRow' },
+      './ui': { Row: 'Row', T: 'T', tap() {} },
+    })
+    const row = ArtifactRow({ computerId: 'a', page: { id: 'p', title: 'Budget' }, children: null })
+    assert.deepEqual([...row.props.actions.map((action) => action.label)], left)
+    if (rightSwipe === 'row') {
+      assert.equal(row.props.leading?.label, right)
+      row.props.leading?.onPress()
+      assert.equal(pinned.length, right ? 1 : 0)
+    }
+  }
+})
+
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
   const hooks = hookHarness()
   const asked = []
@@ -18703,19 +18850,17 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
       },
       './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
     }).useNewWork(hosts, 'a')
-  const groups = (work) => work.sheet.props.children.props.children.filter(Boolean)
+  const options = (work) =>
+    nodes(work.sheet).filter((node) => node.type?.name === 'SheetOption' || node.type === 'SheetOption')
+  const titles = (work) => options(work).map((option) => option.props.title)
   const on = newWork(true)
   assert.equal(on.label, 'New project or thread')
   assert.equal(on.chats, true)
-  // One host: nothing to choose, so only the two kinds of work.
-  assert.equal(groups(on).length, 1)
-  const options = groups(on)[0].props.children.map((option) => option.props.title)
-  assert.equal(options.join(' | '), 'New project | New thread')
-  // Several hosts: the sheet says where the chat runs, the preferred host that keeps chats, as New thread names its host.
+  assert.deepEqual(titles(on), ['New project', 'New thread'])
+  // Several hosts add nothing: New project's own screen says where it runs and picks another.
   const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
-  const runsOn = groups(several)[1]
-  assert.equal(runsOn.props.title, 'Project runs on')
-  assert.equal(runsOn.props.children.props.title, 'Mac mini')
+  assert.deepEqual(titles(several), ['New project', 'New thread'])
+  assert.equal(several.sheet.props.fit, true)
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
   assert.equal(off.sheet, null)
@@ -18740,7 +18885,7 @@ test('New chat opens its screen on the host picked, without making a chat there'
     },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   }).useNewWork(['a'], 'a')
-  const [newChat] = work.sheet.props.children.props.children.filter(Boolean)[0].props.children
+  const [newChat] = work.sheet.props.children.props.children
   newChat.props.onPress()
   assert.equal(JSON.stringify(pushed), JSON.stringify([{ pathname: '/new-chat', params: { host: 'a' } }]))
   assert.deepEqual(calls, [])
@@ -18807,37 +18952,91 @@ test('the start screen of a chat draws its greeting and no shortcut buttons', ()
   assert.doesNotMatch(drawn, /onPress/)
 })
 
-test('New chat’s host list greys out away hosts and those with chats turned off', () => {
-  const states = [true, () => {}]
-  const work = load('components/ChatsSection.tsx', 'ios', {
-    // The sheet open on its host list.
-    react: { ...require('react'), useState: () => states, useCallback: (callback) => callback },
-    'expo-router': { useRouter: () => ({ push: () => {} }) },
-    '../runtime/store': {
-      useStore: () => ({
-        appPreferences: { a: { inAppChat: true }, b: { inAppChat: false }, c: { inAppChat: true } },
-        invoke: async () => ({}),
-        computers: [
-          { id: 'a', name: 'Mac mini', status: 'online' },
-          { id: 'b', name: 'Server', status: 'online' },
-          { id: 'c', name: 'Laptop', status: 'offline' },
-        ],
-        isOnline: (id) => id !== 'c',
-      }),
-    },
-    '../i18n': { useT: () => ({ online: 'Online', offline: 'Offline' }), useSay: () => (text) => text },
-    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
-  }).useNewWork(['a', 'b', 'c'], 'a')
-  const hosts = work.sheet.props.children.props.children.map((option) => ({
-    title: option.props.title,
-    help: option.props.help,
-    disabled: option.props.disabled,
-  }))
-  assert.deepEqual(hosts, [
-    { title: 'Mac mini', help: 'Online', disabled: false },
-    { title: 'Server', help: 'Projects off', disabled: true },
-    { title: 'Laptop', help: 'Offline', disabled: true },
-  ])
+test('New project names its host only with several, and its list greys out those that cannot take one', () => {
+  const paired = [
+    { id: 'a', name: 'Mac mini', status: 'online' },
+    { id: 'b', name: 'Server', status: 'online' },
+    { id: 'c', name: 'Laptop', status: 'offline' },
+  ]
+  const screen = (computers) => {
+    const hooks = hookHarness()
+    const picked = []
+    const store = {
+      computers,
+      selected: 'a',
+      drafts: {},
+      defaults: {},
+      projects: [],
+      language: 'en',
+      isOnline: (id) => id !== 'c',
+      setDraft() {},
+    }
+    const { default: NewChat } = load('app/new-chat.tsx', 'ios', {
+      react: { ...require('react'), ...hooks.react },
+      'expo-router': { useRouter: () => ({ push() {} }), useLocalSearchParams: () => ({ host: 'a' }) },
+      '../runtime/store': { useStore: () => store, useLatestStore: () => () => store, scoped: (_host, id) => id },
+      '../i18n': {
+        useT: () => ({ online: 'Online', offline: 'Offline', computers: 'Hosts' }),
+        useSay: () => (text) => text,
+      },
+      '@ramu/shared/chat/chatContext': realSharedModule('chat/chatContext'),
+      '../components/ChatsSection': { useInAppChat: () => (id) => id !== 'b' },
+      '../components/ChatStartView': { ChatStartView: 'ChatStartView' },
+      '../components/Composer': { Composer: 'Composer' },
+      '../components/IssueNotice': { IssueNotice: 'IssueNotice' },
+      '../components/Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+      '../components/Motion': { SentArrive: 'SentArrive', Shimmer: 'Shimmer' },
+      '../components/Outbox': { SENT_ROW: {}, SentBubble: 'SentBubble' },
+      '../components/ReadableColumn': { ReadableColumn: 'ReadableColumn' },
+      '../components/Screen': { Header: 'Header', Screen: 'Screen' },
+      '../components/SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../components/Transcript': { ChatDateLabel: 'ChatDateLabel' },
+      '../components/TrayButton': { TrayButton: 'TrayButton' },
+      '../components/ui': { Sheet: 'Sheet', T: 'T' },
+      '../runtime/attachmentPreviews': { attachmentsOf: () => [] },
+      '../runtime/newChat': {
+        chatSentOn() {},
+        newChatDraftKey: (id) => `${id}:new-chat`,
+        noteOpenedChat() {},
+        openedChat: () => ({ host: 'a', missed: null, standIn: false }),
+        pickChatHost: (_store, id) => picked.push(id),
+        whereNewChat: () => null,
+      },
+      '../runtime/newChatContext': { newChatContext: () => [], setNewChatContext() {}, useNewChatContext: () => [] },
+      '../runtime/issueProject': {
+        hostRepositories: () => [],
+        issueHosts: () => [],
+        projectIssues: new Map(),
+        useIssueProjects: () => () => true,
+        issueFrom: () => ({}),
+        useProjectIssue: () => null,
+      },
+      '../runtime/startChat': { startChat: async () => 'chat' },
+      '../runtime/useAgentDraft': { useAgentDraft: () => ({ settings: {}, change() {} }) },
+    })
+    const draw = () => hooks.render(() => NewChat())
+    const chip = () => nodes(find(draw(), 'Composer').props.header).find((node) => node.props?.label === 'Mac mini')
+    return { draw, chip, picked, dispose: hooks.dispose }
+  }
+  const single = screen(paired.slice(0, 1))
+  assert.equal(single.chip(), undefined)
+  single.dispose()
+  const several = screen(paired)
+  several.chip().props.onPress()
+  const sheet = find(several.draw(), 'Sheet')
+  assert.equal(sheet.props.open, true)
+  const options = nodes(sheet).filter((node) => node.type === 'SheetOption')
+  assert.deepEqual(
+    options.map(({ props }) => [props.title, props.help, props.selected, props.disabled]),
+    [
+      ['Mac mini', 'Online', true, false],
+      ['Server', 'Projects off', false, true],
+      ['Laptop', 'Offline', false, true],
+    ],
+  )
+  options[0].props.onPress()
+  assert.deepEqual(several.picked, ['a'])
+  several.dispose()
 })
 
 /** The real reload hook over a host's event listeners, which the test fires. */

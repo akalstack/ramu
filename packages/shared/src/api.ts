@@ -2227,6 +2227,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** The chats on linked chat apps a routine can post in, groups and direct ones. */
   /** Stops a chat's turn and its threads', and holds what would start more until Resume. */
   'chats.pause'(taskId: string): import('./chat/chatPause').PauseState
+  /** The same, with the button it was pressed on; a host from before it knows only `chats.pause` (see `pauseProject`). */
+  'chats.pauseFrom'(
+    taskId: string,
+    button: import('./chat/chatPause').PauseButton,
+  ): import('./chat/chatPause').PauseState
   'chats.resume'(taskId: string): import('./chat/chatPause').PauseState
   'chats.pauseState'(taskId: string): import('./chat/chatPause').PauseState
   'channels.chatTargets'(): ChatTarget[]

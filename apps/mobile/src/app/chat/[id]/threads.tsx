@@ -17,6 +17,7 @@ import { useKeptState } from '../../../runtime/keptState'
 import { useLatestStore, useStoreFields } from '../../../runtime/store'
 import { threadProjectName } from '../../../runtime/threadProjects'
 import type { Chat } from '../../../runtime/types'
+import { pauseWithUndo } from '../../../runtime/pauseProject'
 import { useDoneList } from '../../../runtime/useDoneList'
 import { useWorkHosts } from '../../../runtime/useWorkContents'
 import { queuedByThread, waitingOutbox } from '../../../runtime/waitingOutbox'
@@ -112,8 +113,8 @@ export default function ChatThreadsScreen() {
   const [changing, setChanging] = useState(false)
   const togglePause = () => {
     setChanging(true)
-    void latest()
-      .invoke(host, paused ? 'chats.resume' : 'chats.pause', id.slice(host.length + 1))
+    const taskId = id.slice(host.length + 1)
+    void (paused ? latest().invoke(host, 'chats.resume', taskId) : pauseWithUndo(latest(), host, taskId, 'threads'))
       .catch((error: unknown) =>
         Alert.alert(
           say(paused ? 'Resume project' : 'Pause project'),
