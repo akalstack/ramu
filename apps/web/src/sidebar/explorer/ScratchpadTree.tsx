@@ -18,6 +18,8 @@ import { copyText } from '../../ipc'
 import { Dialog, Dropdown, Menu, timeAgo, useContextMenu, type MenuEntry } from '../../Menu'
 import { notifyError } from '../../chat/Notifications'
 import { errorText } from '../../lib/errors'
+import { revealLabel } from '../../lib/systemNames'
+import { fileActionEntries, fileActions } from '../../views/fileActions'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { useHost } from '../../workspace/HostProvider'
 import { usePaneLive } from '../../lib/paneLive'
@@ -102,8 +104,7 @@ export function ScratchpadSection({
     ws.openView(taskId, { kind: 'file', repoId: scratchpadRepoId(taskId), path: file.path, preview })
     listPicked()
   }
-  const reveal = (file: ScratchpadFile | null) =>
-    void host.invoke('files.reveal', taskId, SCRATCHPAD_REPO, file?.path ?? '').catch(fail)
+  const revealFolder = () => void host.invoke('files.reveal', taskId, SCRATCHPAD_REPO, '').catch(fail)
   const askMove = (file: ScratchpadFile) =>
     folders[0] && setPending({ kind: 'move', file, repoId: folders[0].repoId, target: file.path })
   const run = async () => {
@@ -145,21 +146,7 @@ export function ScratchpadSection({
       ),
       onSelect: () => void copyText(absolute(file)).catch(fail),
     },
-    // Finder shows only this computer's disk.
-    ...(host.isLocal
-      ? [
-          {
-            key: 'reveal',
-            label: (
-              <>
-                <FolderOpen size={14} />
-                {t('Reveal in Finder')}
-              </>
-            ),
-            onSelect: () => reveal(file),
-          },
-        ]
-      : []),
+    ...fileActionEntries(fileActions(host, taskId, SCRATCHPAD_REPO, file.path)),
     { key: 'separator', separator: true },
     {
       key: 'move',
@@ -203,10 +190,10 @@ export function ScratchpadSection({
             label: (
               <>
                 <FolderOpen size={14} />
-                {t('Reveal in Finder')}
+                {revealLabel()}
               </>
             ),
-            onSelect: () => reveal(null),
+            onSelect: revealFolder,
           },
         ]
       : []),

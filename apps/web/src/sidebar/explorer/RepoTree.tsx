@@ -27,6 +27,7 @@ import {
   type TreeAction,
   type TreeItems,
 } from './shared'
+import { downloadToThisComputer } from './download'
 import { copyBetweenHosts } from './transfer'
 import { withTransferToast } from './transferToast'
 import { TreeCaret } from './TreeCaret'
@@ -335,24 +336,9 @@ export function RepoTree({
   }
   /** Copies items of this remote host into this computer's Downloads folder and shows them there. */
   const download = (entries: DirEntry[]) =>
-    void withTransferToast<string[]>(
-      {
-        running: t('Downloading to this computer…'),
-        done: (result) =>
-          result.length === 1
-            ? t('Saved {0} to Downloads', { 0: result[0]! })
-            : t('Saved {0} items to Downloads', { 0: result.length }),
-      },
-      (signal, onProgress) =>
-        copyBetweenHosts({
-          from: host.id,
-          source: { taskId, repoId: binding.repoId, paths: outermost(entries.map((entry) => entry.path)) },
-          to: LOCAL_HOST,
-          target: { downloads: true },
-          signal,
-          onProgress,
-        }),
-    ).catch(fail)
+    void downloadToThisComputer(host.id, taskId, binding.repoId, outermost(entries.map((entry) => entry.path))).catch(
+      fail,
+    )
   // Hovering a closed folder while dragging opens it, so a drop can reach any depth.
   const springTimer = useRef<{ path: string; timer: number } | null>(null)
   const cancelSpring = () => {
@@ -541,7 +527,6 @@ export function RepoTree({
       download,
       systemFiles,
       copy,
-      fail,
     }),
   )
   const confirmAction = async () => {

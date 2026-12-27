@@ -70,3 +70,13 @@ export const isOldOfficeFile = (name: string) => /\.(doc|xls)$/i.test(name)
 /** Whether a kind of file is read as pages or tables rather than looked at or played. */
 export const isDocumentKind = (kind: MediaKind | null): kind is 'pdf' | 'word' | 'sheet' =>
   kind === 'pdf' || kind === 'word' || kind === 'sheet'
+
+/**
+ * The address the desktop app streams a video or audio file of a thread's folders from, on this computer or another
+ * host. `revision` makes it a new one when the file changed.
+ */
+export const folderFileUrl = (
+  file: { hostId: string; taskId: string; repoId: string; path: string },
+  revision: number,
+): string =>
+  `ramu-media://file/?${new URLSearchParams({ host: file.hostId, thread: file.taskId, folder: file.repoId, path: file.path, v: String(revision) })}`
