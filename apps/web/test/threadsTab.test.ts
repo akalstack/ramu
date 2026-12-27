@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DoneFilter } from '@ramu/shared/donePages'
@@ -58,6 +58,7 @@ vi.mock('../src/sidebar/projects/TaskRow', () => ({
 }))
 import { ThreadsTab } from '../src/workspace/ThreadsTab'
 import { paneHost, paneKey, setBesideThread, setSwitchSlot } from '../src/workspace/besideThreads'
+import { PaneHome } from '../src/workspace/PaneSlots'
 import { besideThreadList, listRange } from '../src/workspace/paneSizes'
 
 const placed = (id: string, projectId: string, more: Partial<Task> = {}) => ({
@@ -105,7 +106,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
-const open = () => render(createElement(ThreadsTab, { taskId: `chat${chat}`, visible: true }))
+/** Every thread's pane has its own place in the window, as `App` gives it, to go back to when another takes over. */
+const homes = () =>
+  ['a', 'b', 'c', 'd', 'e', 'f', 'old1', 'old2'].map((id) =>
+    createElement(PaneHome, { key: id, pane: paneKey('mac', id), away: true, children: null }),
+  )
+const tab = () =>
+  createElement(
+    Fragment,
+    null,
+    createElement('div', { hidden: true }, homes()),
+    createElement(ThreadsTab, { taskId: `chat${chat}`, visible: true }),
+  )
+const open = () => render(tab())
 const rows = () => [...document.querySelectorAll('.task-row')].map((row) => row.textContent)
 const search = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } })
 
@@ -218,7 +231,7 @@ it('steps through the open threads in the list’s order, steady while they chan
   expect(document.activeElement).toBe(headers[1]!.querySelector('[data-step="next"]'))
   // The next one starts working and leads the list; it is still the next one here.
   state.tasks = [placed('c', 'p2', { status: 'running' }), ...state.tasks.filter((_, at) => at !== 2)]
-  view.rerender(createElement(ThreadsTab, { taskId: `chat${chat}`, visible: true }))
+  view.rerender(tab())
   expect(rows()[0]).toBe('Fix c')
   step('Next thread')
   expect(shownThread()).toBe(paneHost(paneKey('mac', 'c')))
