@@ -6,7 +6,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { CommandBox, ToolAsked, ToolPrinted } from '../src/chat/ToolText'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
-const colored = vi.hoisted(() => vi.fn<(source: string) => string[] | null>(() => null))
+const colored = vi.hoisted(() => vi.fn<(source: string, language?: string) => string[] | null>(() => null))
+const copy = vi.hoisted(() => vi.fn(async (_text: string) => {}))
+vi.mock('../src/ipc', () => ({ copyText: copy }))
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    observe() {}
+    disconnect() {}
+  },
+)
 vi.mock('../src/editor/colorize', () => ({ useColorizedLines: colored }))
 
 afterEach(cleanup)
@@ -64,4 +73,47 @@ it('shows how a failure ended first, in the error colour', () => {
   expect(printed.className).toContain('text-bad')
   expect(printed.textContent).toMatch(/^Exit code 1\n[^]*boom$/)
   expect(printed.textContent).not.toContain('step 0\n')
+})
+
+it('colours a script in its own language and keeps every character and line break', () => {
+  colored.mockImplementation((source) =>
+    source.split('\n').map((line) => `<span>${line.replace(/ /g, '\u00a0')}</span>`),
+  )
+  const command = "python3 - <<'E'\nprint( 1 )\nE"
+  render(createElement(CommandBox, { command }))
+  expect(colored.mock.calls).toContainEqual(['print( 1 )', 'py'])
+  // The same text as before its colours came, so nothing moves and a selection copies the real spaces.
+  expect(document.querySelector('pre')!.textContent).toBe(command)
+  colored.mockReset()
+  colored.mockImplementation(() => null)
+})
+
+it('colours only fields and outputs whose language is known', () => {
+  colored.mockClear()
+  render(
+    createElement(ToolAsked, {
+      tool: 'Write',
+      ask: {
+        fields: [
+          { name: 'File path', value: 'a.py' },
+          { name: 'Content', value: 'x = 1' },
+          { name: 'Note', value: 'const a = 1' },
+        ],
+      },
+    }),
+  )
+  expect(colored.mock.calls).toEqual([['x = 1', 'py']])
+  colored.mockClear()
+  render(createElement(ToolPrinted, { text: 'const a = 1' }))
+  render(createElement(ToolPrinted, { text: '{"a": 1}', failed: true }))
+  render(createElement(ToolPrinted, { text: '{"a": tr' }))
+  expect(colored).not.toHaveBeenCalled()
+  render(createElement(ToolPrinted, { text: '{"a": 1}' }))
+  expect(colored).toHaveBeenCalledWith('{"a": 1}', 'json')
+})
+
+it('copies a list exactly as it was given, not as it is laid out', async () => {
+  render(createElement(ToolAsked, { ask: { fields: [], text: '[\n  1\n]', source: '[1]' } }))
+  fireEvent.click(screen.getByRole('button', { name: 'Copy input' }))
+  await vi.waitFor(() => expect(copy).toHaveBeenCalledWith('[1]'))
 })

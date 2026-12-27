@@ -5,6 +5,8 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as terminalLinks from '../../../packages/shared/src/workspace/terminalLinks.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
+import * as toolLanguage from '../../../packages/shared/src/chat/toolLanguage.ts'
+import * as highlight from '../src/runtime/highlight.ts'
 import { transcript } from '../src/runtime/transcript.ts'
 
 const compile = (path) =>
@@ -74,7 +76,9 @@ function load(saved = { wrap: false }) {
         '../runtime/feedback': { copyText: async (text) => copied.push(text) },
         '../runtime/logWrap': logWrap,
         '../runtime/toolLog': reader,
-        './Code': { CodeTokens: 'CodeTokens', highlightLines: () => null },
+        '@ramu/shared/chat/toolLanguage': toolLanguage,
+        '../runtime/highlight': highlight,
+        './Code': { CodeTokens: 'CodeTokens' },
         '../theme': {
           font: numbers,
           radius: numbers,
@@ -401,4 +405,78 @@ test('addresses and file paths in a command’s output open when tapped, and its
   assert.deepEqual(opened, [['url', 'http://localhost:3000/']])
   assert.ok(words(row).join('').includes('Local: '))
   assert.ok(one(tree, 'Stop'))
+})
+
+/** Each coloured row of a drawn tree, its text and whether any of it has a colour. */
+const colored = (tree) =>
+  all(tree, (node) => node.type === 'CodeTokens').map(({ props }) => ({
+    text: props.tokens.map((token) => token.text).join(''),
+    colored: props.tokens.some((token) => token.scope),
+  }))
+/** Draws the parts of a call and the components in them. */
+const drawParts = (component, props) => {
+  const expand = (node) => {
+    if (!node || typeof node !== 'object') return node
+    if (typeof node.type === 'function') return expand(node.type(node.props.children ? node.props : { ...node.props }))
+    if (Array.isArray(node)) return { type: 'list', props: {}, children: node.map(expand) }
+    return { ...node, children: (node.children ?? []).map(expand) }
+  }
+  const say = (text) => text
+  return component.draw(() => ({
+    type: 'parts',
+    props: {},
+    children: component
+      .toolLogParts({ output: { parts: [] }, failed: false, say, onCopy() {}, onOpen() {}, ...props })
+      .map(expand),
+  }))
+}
+
+test('an opened call colours a command, JSON, code its file names, a file it read and a diff, and leaves words plain', () => {
+  const parts = (props) => {
+    const component = load()
+    return colored(drawParts(component, props)).filter((row) => row.colored)
+  }
+  const output = (text) => ({ parts: [{ text }] })
+  assert.equal(parts({ ask: { command: 'echo "a"', fields: [] } })[0].text, 'echo "a"')
+  assert.ok(parts({ ask: toolLog.toolAsk('[{"a":1}]', false) }).length)
+  const write = toolLog.toolAsk('{"file_path":"a.py","content":"def a(): pass"}', false)
+  assert.equal(parts({ ask: write }).at(-1).text, 'def a(): pass')
+  // The path has its own line on the phone, so the field that names it is not among those drawn.
+  assert.equal(parts({ ask: { fields: write.fields.slice(1) }, file: 'a.py' }).length, 1)
+  assert.equal(parts({ output: output('12→const a = 1'), file: 'a.ts', read: true })[0].text, '12→const a = 1')
+  assert.ok(parts({ output: output('{"ok": true}') }).length)
+  assert.ok(parts({ output: output('@@ -1 +1 @@\n-old\n+new') }).length)
+  // Words, an output that only looks like JSON, a failure and a file of prose.
+  assert.equal(parts({ ask: toolLog.toolAsk('{"prompt":"const a = 1"}', false) }).length, 0)
+  assert.equal(parts({ output: output('{"ok": tr') }).length, 0)
+  assert.equal(parts({ output: output('{"ok": true}'), failed: true }).length, 0)
+  assert.equal(parts({ output: output('1→const a'), file: 'a.md', read: true }).length, 0)
+})
+
+test('the whole input is coloured line by line as it is laid out, and copied exactly as it was given', () => {
+  const { ToolLogSheet, draw, copied } = load()
+  const input = '[{"name":"a"},{"name":"b"}]'
+  const tree = draw(ToolLogSheet, sheet({ tab: 'input', input, ask: toolLog.toolAsk(input, false) }))
+  const list = one(tree, 'FlatList').props
+  const rows = list.data.map((item, index) => list.renderItem({ item, index }))
+  assert.equal(rows.length, 8)
+  assert.deepEqual(
+    colored({ type: 'rows', props: {}, children: rows }).map((row) => row.text),
+    list.data.map((item) => item.text),
+  )
+  action(tree, 'Copy').props.onPress()
+  assert.deepEqual(copied, [input])
+})
+
+test('a very long input stays plain, and so does a line cut over several rows', () => {
+  assert.equal(highlight.highlightSections([{ text: 'echo a\n'.repeat(2_000), language: 'sh' }]), null)
+  const { ToolLogSheet, draw } = load()
+  const input = `echo "${'x'.repeat(1_500)}"\necho "b"`
+  const tree = draw(ToolLogSheet, sheet({ tab: 'input', input, ask: { command: input, fields: [] } }))
+  const list = one(tree, 'FlatList').props
+  const rows = list.data.map((item, index) => list.renderItem({ item, index }))
+  assert.deepEqual(
+    colored({ type: 'rows', props: {}, children: rows }).map((row) => row.text),
+    ['echo "b"'],
+  )
 })
