@@ -179,7 +179,8 @@ import {
 import { useAppLanguage, useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
-import { formatChatDate } from '@ramu/shared/chat/chatDates'
+import { deviceClock } from '@ramu/shared/chat/deviceClock'
+import { useMessageTime } from '../runtime/useMessageTime'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { elementAttachmentLabel } from '@ramu/shared/chat/elementContext'
@@ -223,7 +224,7 @@ import {
   messageActionEntries,
   type MessageActionContext,
   type MessageActionKind,
-} from '../runtime/messageActions'
+} from '@ramu/shared/chat/messageActions'
 
 /** The icon for each mark a row of work can wear (see `workRowIcon`): the same icons the desktop draws. */
 const workIcons: Record<Exclude<WorkRowMark, 'ramu'>, Icon> = {
@@ -376,7 +377,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
 }
 
 interface MessageSheetTarget {
-  /** When it was sent. The turn's group time sits above the messages; this one's own time is told here. */
+  /** When it was sent, told at the top of the sheet. */
   at?: number
   text: string
   from: 'user' | 'assistant'
@@ -529,7 +530,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   )
 }
 
-/** When a message was sent, at the top of its menu: the one place a single message's time is shown. */
+/** When a message was sent, at the top of its menu. */
 function MessageSentAt({ at }: { at: number }) {
   const language = useAppLanguage()
   return (
@@ -538,7 +539,7 @@ function MessageSentAt({ at }: { at: number }) {
       tone="text2"
       style={{ textAlign: 'center', paddingBottom: space.s, fontVariant: ['tabular-nums'] }}
     >
-      {formatChatDate(at, Date.now(), language)}
+      {deviceClock(language).full(at)}
     </T>
   )
 }
@@ -853,8 +854,35 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
   )
 }
 
-/** The row under a message: Copy and More (⋯) (or Edit for outbox); one height in every state. Its time is told by the message's menu, under the turn's group time. */
+/** How long ago a message was sent, then its day and time; a tap shows the full date, and another goes back. */
+function MessageTime({ at }: { at: number }) {
+  const language = useAppLanguage()
+  const say = useSay()
+  const text = useMessageTime(at, language)
+  const [whole, setWhole] = useState(false)
+  const full = deviceClock(language).full(at)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={full}
+      accessibilityHint={say(whole ? 'Shows how long ago it was sent' : 'Shows the full date and time')}
+      hitSlop={8}
+      onPress={() => setWhole(!whole)}
+      style={{ flexShrink: 1 }}
+    >
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+        {whole ? full : text}
+      </T>
+    </Pressable>
+  )
+}
+
+/**
+ * The row under a message: its time, Copy and More (⋯) (or Edit for outbox); one height in every state. The time stands
+ * on the open side of the row, so its changing width never moves the buttons.
+ */
 export const MessageFooter = memo(function MessageFooter({
+  at,
   text,
   copyLabel,
   end = false,
@@ -862,6 +890,8 @@ export const MessageFooter = memo(function MessageFooter({
   onEdit,
   onMore,
 }: {
+  /** When it was sent; without it the row has no time. */
+  at?: number
   text: string
   copyLabel: string
   /** Lined up at the right, under the person's own bubble. */
@@ -881,6 +911,7 @@ export const MessageFooter = memo(function MessageFooter({
     const timer = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(timer)
   }, [copied])
+  const time = at ? <MessageTime at={at} /> : null
   return (
     <View
       style={{
@@ -900,6 +931,7 @@ export const MessageFooter = memo(function MessageFooter({
         status
       ) : (
         <>
+          {end ? time : null}
           <IconButton
             icon={copied ? Check : Copy}
             tone={copied ? 'ok' : 'text2'}
@@ -922,19 +954,21 @@ export const MessageFooter = memo(function MessageFooter({
           {onMore ? (
             <IconButton icon={Ellipsis} tone="text2" label={say('More actions')} size={28} onPress={onMore} />
           ) : null}
+          {end ? null : time}
         </>
       )}
     </View>
   )
 })
 
-/** Under a turn's last answer: Copy and More (⋯). */
+/** Under a turn's last answer: Copy, More (⋯) and its time. */
 function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: number }) {
   const say = useSay()
   const menu = useContext(MessageMenu)
   const showMore = !!menu && hasMoreMessageActions({ text, from: 'assistant', seq }, menuActionContext(menu))
   return (
     <MessageFooter
+      at={at}
       text={text}
       copyLabel={say('Copy reply')}
       onMore={showMore ? () => menu.openActions?.({ at, text, from: 'assistant', seq }) : undefined}
@@ -942,7 +976,7 @@ function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: numbe
   )
 }
 
-/** The person's own message: Copy and More (⋯) with Change message and the rest. */
+/** The person's own message: its time, Copy and More (⋯) with Change message and the rest. */
 function UserFooter({
   at,
   text,
@@ -962,6 +996,7 @@ function UserFooter({
   return (
     <MessageFooter
       end
+      at={at}
       text={text}
       copyLabel={say('Copy message')}
       onMore={showMore ? () => menu.openActions?.({ at, text, from: 'user', seq, files, via }) : undefined}
@@ -2325,7 +2360,7 @@ function ToolRow({
   const copyLog = async (tab: LogTab) => {
     const text =
       tab === 'input'
-        ? (item.ask?.command ?? item.ask?.text ?? item.input)
+        ? (item.ask?.command ?? item.ask?.source ?? item.ask?.text ?? item.input)
         : await readToolLog(output.parts, references.toolText ?? noToolText)
     if (text) await copyText(text)
     else setLog(tab)
@@ -2464,6 +2499,9 @@ function ToolRow({
               ? toolLogParts({
                   // The path has its own line above, and an edit's words are its diff.
                   ask: diffs.length ? undefined : askedBeside(item.ask, filePath),
+                  tool: item.source.name,
+                  file: filePath,
+                  read: item.file?.verb === 'Read',
                   output,
                   summary: knownToolFailure(item.detail, say) ?? item.detail,
                   failed,
@@ -2507,6 +2545,9 @@ function ToolRow({
           title={title}
           input={item.input}
           output={output}
+          ask={item.ask}
+          tool={item.source.name}
+          file={item.file?.verb === 'Read' ? filePath : undefined}
           read={references.toolText ?? noToolText}
         />
       ) : null}

@@ -229,7 +229,7 @@ export function SectionFrame({
           variant="ghost"
           size="sm"
           // The arrow and label stand in the columns of the rows' arrows and icons.
-          className="min-w-0 flex-1 justify-start gap-1.5 px-2 font-medium text-muted-foreground hover:text-foreground aria-expanded:bg-transparent"
+          className="min-w-0 flex-1 justify-start gap-1.5 px-2 font-medium text-muted-foreground hover:text-foreground"
           aria-expanded={!folded}
           title={title}
           onClick={toggle}

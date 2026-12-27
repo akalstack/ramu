@@ -29,7 +29,8 @@ import type { ConnectorDefinition, ConnectorKey } from './definition'
 import { OAUTH_REFERENCE_NAME } from './mcp/oauth'
 import { SUITES } from './suites/catalog'
 import { suiteApi, suitePartClient, type Suite, type SuiteApi, type SuitePart } from './suites/suite'
-import { KeyRefused, TRACKERS, type TrackerRead } from './trackers'
+import { KeyRefused, TRACKERS, type TrackerIssue, type TrackerSearch } from './trackers'
+import type { ListCursor } from '@ramu/shared/listPages'
 
 export const CONNECTORS_STATE = 'connectors:v1'
 
@@ -107,6 +108,8 @@ export interface PluginConnectorDefinition {
 }
 
 /** One issue a built-in tracker listed. */
+const connectorRow = (issue: TrackerIssue): ConnectorIssueRow => ({ ...issue, id: issue.url, closed: null })
+
 export interface ConnectorIssueRow {
   id: string
   key: string
@@ -901,6 +904,12 @@ export class ConnectorService {
     return record?.enabled ? this.secret(record) : null
   }
 
+  private async signedInKey(name: BuiltInTracker) {
+    const key = await this.trackerKey(name)
+    if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
+    return key
+  }
+
   /** Whether a tracker is on and its key is saved, so its issues can be read and linked. */
   trackerReady(name: BuiltInTracker): boolean {
     const record = this.byName(name)
@@ -918,9 +927,7 @@ export class ConnectorService {
   /** Links a pull request on a tracker's issue with its saved key. */
   async linkPullRequest(tracker: string, issue: { key: string; url: string }, pr: { url: string; title: string }) {
     if (!isBuiltInTracker(tracker)) throw new Error(`Ramu does not link pull requests on ${tracker} issues.`)
-    const key = await this.trackerKey(tracker)
-    if (!key) throw new Error(`${TRACKERS[tracker].label} is not signed in on this host.`)
-    return TRACKERS[tracker].linkPullRequest(key, this.fetcher, issue.key, pr)
+    return TRACKERS[tracker].linkPullRequest(await this.signedInKey(tracker), this.fetcher, issue.key, pr)
   }
 
   /** Where Work → Issues reads issues from connectors: each signed-in tracker (Jira, Linear). */
@@ -932,23 +939,22 @@ export class ConnectorService {
     }))
   }
 
-  /** The issues a signed-in tracker lists: the open ones, and the last month's finished ones when asked. */
+  /** One page of the issues a signed-in tracker lists, in the cursor's state and from where it points. */
   async trackerIssues(
     name: BuiltInTracker,
-    limit: number,
-    closed: boolean,
-    search?: TrackerRead['search'],
-  ): Promise<ConnectorIssueRow[]> {
-    const key = await this.trackerKey(name)
-    if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
-    const issues = await TRACKERS[name].issues(key, this.fetcher, { limit, closed, search })
-    return issues.map((issue) => ({ ...issue, id: issue.url, closed: null }))
+    cursor: ListCursor,
+  ): Promise<{ issues: ConnectorIssueRow[]; cursor: ListCursor | null }> {
+    const page = await TRACKERS[name].issues(await this.signedInKey(name), this.fetcher, cursor)
+    return { issues: page.issues.map(connectorRow), cursor: page.cursor }
+  }
+
+  /** A signed-in tracker's own search. */
+  async searchTrackerIssues(name: BuiltInTracker, search: TrackerSearch, limit: number): Promise<ConnectorIssueRow[]> {
+    return (await TRACKERS[name].search(await this.signedInKey(name), this.fetcher, search, limit)).map(connectorRow)
   }
 
   /** One of a signed-in tracker's issues in full. */
   async trackerIssue(name: BuiltInTracker, issueKey: string): Promise<IssueDetail> {
-    const key = await this.trackerKey(name)
-    if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
-    return TRACKERS[name].issue(key, this.fetcher, issueKey)
+    return TRACKERS[name].issue(await this.signedInKey(name), this.fetcher, issueKey)
   }
 }

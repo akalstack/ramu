@@ -164,8 +164,8 @@ const FILE_PROBLEM_COPY: Readonly<Record<FileProblemKind, { title: string; body:
     body: 'The host doesn’t give Ramu permission to open it. Change its permissions there, then retry.',
   },
   folder: { title: 'This is a folder', body: 'Folders open in the file tree.' },
-  tooLarge: { title: 'This file is too large to open here', body: 'Open it on the host with an app made for it.' },
-  binary: { title: 'This file can’t be shown as text', body: 'It holds binary data, such as an image or an archive.' },
+  tooLarge: { title: 'This file can’t be shown here', body: 'It’s too large to open in Ramu.' },
+  binary: { title: 'This file can’t be shown here', body: 'Ramu has no viewer for this kind of file.' },
   offline: { title: 'Can’t reach {0}', body: 'Check that it’s online, then retry.' },
   unknown: { title: 'This file couldn’t be opened', body: 'Try again, or see the details.' },
 }
@@ -207,8 +207,9 @@ export function fileProblemView(
         ? ['reveal', 'close']
         : kind === 'offline'
           ? ['retry']
-          : kind === 'tooLarge' || kind === 'binary'
-            ? ['close']
+          : // Nothing is wrong with the file: its page offers another app or a download instead.
+            kind === 'tooLarge' || kind === 'binary'
+            ? []
             : ['retry', 'close']
   return {
     kind,

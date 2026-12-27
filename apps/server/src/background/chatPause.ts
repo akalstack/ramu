@@ -1,4 +1,4 @@
-import type { PauseState, StillRunning } from '@ramu/shared/chat/chatPause'
+import type { PausedBy, PauseState, StillRunning } from '@ramu/shared/chat/chatPause'
 import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
@@ -48,7 +48,11 @@ export class ChatPause {
 
   state(taskId: string): PauseState {
     const record = pauseRecord(this.db, taskId)
-    return { paused: !!record, running: record?.running ?? [] }
+    return {
+      paused: !!record,
+      running: record?.running ?? [],
+      ...(record?.by ? { at: record.at, by: record.by } : {}),
+    }
   }
 
   /** Whether the thread's work is held or about to go on, so it has no outcome to report yet. */
@@ -61,19 +65,29 @@ export class ChatPause {
     )
   }
 
-  /** A person's pause of one of their chats in the app. */
-  async pauseChat(taskId: string): Promise<PauseState> {
+  /** A person's pause of one of their projects, with where they pressed it. Nothing else pauses a project. */
+  async pauseChat(taskId: string, by: PausedBy): Promise<PauseState> {
     if (!isInAppChat(this.db, taskId)) throw new Error('Only a project can be paused this way.')
-    return this.pause(taskId)
+    return this.hold(taskId, by)
   }
 
-  /**
-   * Stops what `root` and the threads under it are doing and holds everything that would start more. Also how a paired
-   * host's chat pauses a thread it started here.
-   */
-  async pause(root: string): Promise<PauseState> {
+  /** A paired host's paused project pauses a thread it started here. */
+  async pause(taskId: string): Promise<PauseState> {
+    if (isInAppChat(this.db, taskId)) throw new Error('Only a person can pause a project.')
+    return this.hold(taskId)
+  }
+
+  /** Stops what `root` and the threads under it are doing and holds everything that would start more. */
+  private async hold(root: string, by?: PausedBy): Promise<PauseState> {
     if (pauseRecord(this.db, root)) return this.state(root)
-    const record: PauseRecord = { at: Date.now(), stopped: [], goals: [], remote: [], running: [] }
+    const record: PauseRecord = {
+      at: Date.now(),
+      ...(by ? { by } : {}),
+      stopped: [],
+      goals: [],
+      remote: [],
+      running: [],
+    }
     const save = () => this.host.workspace.setAppState(pauseKey(root), record)
     // Held from here on, so nothing new starts while the running turns are being stopped.
     save()

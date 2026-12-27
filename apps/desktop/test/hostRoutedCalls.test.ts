@@ -25,6 +25,7 @@ const THIS_WINDOW_METHODS = new Set([
   'attachments.reveal',
   'attachments.saveFrom',
   'attachments.saveImage',
+  'files.open',
   'files.reveal',
   'repos.pick',
   'term.menu',
@@ -61,9 +62,10 @@ const staysHere = (method: string) =>
 const OWN_HOST_ONLY = new Set([
   // "Reveal in Finder" is offered for this computer's folders only.
   'composer/ThreadPlaceRow.tsx files.reveal',
-  'sidebar/explorer/HostFolderTree.tsx files.reveal',
   'sidebar/explorer/ScratchpadTree.tsx files.reveal',
-  'views/MediaFileView.tsx files.reveal',
+  // `fileActions` offers these for a file on this computer, and Download for one on another host.
+  'views/fileActions.tsx files.open',
+  'views/fileActions.tsx files.reveal',
   'workspace/ProjectPlace.tsx files.reveal',
   'workspace/useOpenFileLink.ts files.reveal',
   // Linking a host is offered on this window's own threads only.

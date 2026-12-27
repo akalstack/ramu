@@ -67,6 +67,8 @@ When it can't tell, it asks, offering **No repository**, **Ask in a project** (y
 
 Filter by state, tracker, repository and identity. **Clear filters** (⌥⌘F, or Ctrl+Alt+F) shows everything again, here and on every other page with filters. Issues are grouped into **Assigned to you**, **In your repositories** and **Elsewhere, involving you**. Each row shows the key, status, **Yours** when assigned to you, the repository and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
 
+**Load more issues** adds the next ones below, newest change first over every tracker and host, as far back as each tracker goes; with a filter on, it reads only where matching issues can be. A computer that can't be reached keeps the others going, and pressing again tries it again.
+
 **Search** (`/` on desktop) filters the loaded issues as you type and, once you pause, asks each service's own search, so it also finds older issues the list has not loaded, within the state shown. A number finds that issue. GitHub and GitLab search the same places the list reads; Jira and Linear search the issues the list covers, with no age limit on closed ones. A host that is offline, or runs an older Ramu, is searched only in the issues already loaded, and the page says so.
 
 Choosing an issue shows it in full, with its formatting: who opened it, assignees, priority, labels and milestone, its description, and its latest comments, with a link to the rest on the tracker. When the tracker or the host can't be reached, the start of the description still shows.
@@ -122,7 +124,7 @@ In the thread itself, the line above the message box says why it needs you, with
 What is true of a thread now stays in one row above the message box, on the desktop and the phone, however far you scroll. What happened stays in the conversation. The row holds:
 
 - what needs you, as above
-- its pull request, with its checks, conflicts, a queued or automatic merge, and **Open PR**
+- its pull request, with its checks, conflicts, a queued or automatic merge, and **Open PR**, plus **Resolve conflicts** while it has some
 - **Ready for a pull request** with **Create pull request**, and one being created or that could not be
 - a usage limit, its own or that of threads it started
 - messages paused by a **Stop**, with **Resume messages**, and a paused or blocked goal, with **Resume goal**

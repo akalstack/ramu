@@ -302,6 +302,8 @@ export default function PullRequestScreen() {
   const overlaid = writePlace(computerId, url)
   const shownWritesNow = useShownWrites()
   const pr = readPr && pullRequestWithWrites(readPr, shownWritesNow, overlaid)
+  const conflicts = pr?.mergeable === 'conflicts'
+  const resolving = conflicts ? list?.resolving?.[url] : undefined
   const viewer = list?.viewer ?? null
   const threads = readThreads && threadsWithWrites(readThreads, shownWritesNow, overlaid, viewer)
   const [threadsError, setThreadsError] = useState<string | null>(null)
@@ -640,13 +642,24 @@ export default function PullRequestScreen() {
     return true
   }
 
-  /** The service updates the branch when it can; otherwise the thread's checkout merges the base in and pushes. */
+  /** The service updates the branch when it can; otherwise the host merges the base in, or gives it to an agent. */
   const updateBranch = () =>
     run(
       'update-branch',
       async () => {
         setNotice(null)
-        const result = await store.invoke(computerId, 'forge.updateBranch', taskId, repoId, url)
+        const result = await store.invoke(
+          computerId,
+          'forge.updateBranch',
+          taskId,
+          repoId,
+          url,
+          store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
+        )
+        // Its button now names that thread; a new one is not in the lists yet.
+        if (result.where === 'thread' && result.taskId)
+          return void (await store.refresh(computerId, new Set([result.taskId])).catch(() => {}))
+        // An older host leaves the merge stopped in the thread's checkout for the person.
         if (result.conflicts && result.taskId) {
           setNotice(
             say(
@@ -662,7 +675,7 @@ export default function PullRequestScreen() {
           })
         } else if (result.pushed) setNotice(say('The base branch was merged in and pushed.'))
       },
-      { kind: 'action', action: { kind: 'update-branch' } },
+      conflicts ? 'pull-request' : { kind: 'action', action: { kind: 'update-branch' } },
     )
 
   const openTask = (hostTaskId: string) =>
@@ -1038,17 +1051,36 @@ export default function PullRequestScreen() {
     ? null
     : canFinishReview && (tab === 'files' || pending.length > 0)
       ? finishPrimary
-      : open && canWrite && stepAction
-        ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
-        : open && canWrite && outside
-          ? { key: 'clone', icon: FolderGit2, title: say('Clone'), onPress: cloneAsProject }
-          : open && canWrite && mergeOffer !== 'none'
-            ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
-            : canFinishReview
-              ? finishPrimary
-              : pr.state === 'closed' && canWrite
-                ? { key: 'reopen', icon: RotateCcw, title: say('Reopen'), onPress: () => void act({ kind: 'reopen' }) }
-                : null
+      : open && resolving
+        ? {
+            key: 'resolve-conflicts',
+            icon: MessagesSquare,
+            title: say('Resolving in {0}', { 0: resolving.title }),
+            onPress: () => openTask(resolving.taskId),
+          }
+        : open && canWrite && conflicts && busy === 'update-branch'
+          ? {
+              key: 'resolve-conflicts',
+              icon: RotateCcw,
+              title: say('Merging {0} in…', { 0: pr.baseBranch }),
+              onPress: () => {},
+            }
+          : open && canWrite && stepAction
+            ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
+            : open && canWrite && outside
+              ? { key: 'clone', icon: FolderGit2, title: say('Clone'), onPress: cloneAsProject }
+              : open && canWrite && mergeOffer !== 'none'
+                ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
+                : canFinishReview
+                  ? finishPrimary
+                  : pr.state === 'closed' && canWrite
+                    ? {
+                        key: 'reopen',
+                        icon: RotateCcw,
+                        title: say('Reopen'),
+                        onPress: () => void act({ kind: 'reopen' }),
+                      }
+                    : null
   // Everything the bar's button is not, so nothing the desktop offers is out of reach; links work offline too.
   const stateEntries: (MenuEntry | null)[] =
     pr && open && canWrite
@@ -1096,6 +1128,7 @@ export default function PullRequestScreen() {
             : null,
           primary?.key !== 'update-branch' &&
           primary?.key !== 'resolve-conflicts' &&
+          !resolving &&
           (pr.mergeable === 'behind' || (pr.mergeable === 'conflicts' && !outside))
             ? {
                 key: 'update',
@@ -1506,11 +1539,9 @@ export default function PullRequestScreen() {
                       </Card>
                     ) : null
                   })()}
-                  {open && pr.mergeable === 'conflicts' && canWrite && !outside ? (
+                  {open && conflicts && canWrite && !outside && !resolving ? (
                     <T size={font.caption} tone="text2">
-                      {say(
-                        'Merges the base branch in the thread working on it, so you can resolve the conflicts there',
-                      )}
+                      {say('Merges the base branch in and pushes. An agent takes the conflicts Ramu cannot settle')}
                     </T>
                   ) : null}
                   {/* Who reviews it, who owns it and how it is filed, each changed from a searchable sheet. */}

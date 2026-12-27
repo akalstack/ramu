@@ -175,3 +175,23 @@ it('offers to cancel a re-run that waits for its run to end, in place of Re-run'
   expect(labels).toContain('Cancel re-run')
   expect(labels).not.toContain('Re-run')
 })
+
+it('shows the merge running, then the thread the conflicts went to', () => {
+  const props = {
+    pr: pr({ mergeable: 'conflicts', checks: 'success', openThreads: 0 }),
+    openThreads: 0,
+    step: 'resolve-conflicts' as const,
+    onStep: vi.fn(),
+    onOpenThread: vi.fn(),
+  }
+  renderToStaticMarkup(createElement(PullRequestReadiness, { ...props, busy: true, resolving: 'merging' }))
+  expect(state.buttons.find((button) => button.label === 'Merging main in…')?.disabled).toBe(true)
+  state.buttons = []
+  const html = renderToStaticMarkup(
+    createElement(PullRequestReadiness, { ...props, busy: false, resolving: { taskId: 'lists', title: 'Lists' } }),
+  )
+  expect(html).toContain('Resolving in Lists')
+  expect(state.buttons.map((button) => button.label)).not.toContain('Resolve conflicts')
+  state.buttons.find((button) => button.label === 'Open')!.onClick!({} as never)
+  expect(props.onOpenThread).toHaveBeenCalledWith('lists')
+})

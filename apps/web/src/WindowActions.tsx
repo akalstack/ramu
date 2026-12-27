@@ -312,7 +312,7 @@ function ActionDialog({
                   variant="ghost"
                   size="sm"
                   type="button"
-                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
+                  className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover small"
                   onClick={() => setKeys('')}
                 >
                   {t('Clear')}
@@ -333,7 +333,7 @@ function ActionDialog({
               <Button
                 variant="ghost"
                 type="button"
-                className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover danger-text"
+                className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover danger-text"
                 disabled={busy || Boolean(action.source)}
                 onClick={() => void save(actions.filter((current) => current.id !== action.id))}
               >

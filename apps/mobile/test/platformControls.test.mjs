@@ -61,7 +61,7 @@ import * as modelLabels from '../../../packages/shared/src/providers/modelLabel.
 import * as providerNames from '../../../packages/shared/src/providers/providers.ts'
 import * as matchWords from '../../../packages/shared/src/search/matchWords.ts'
 import { test } from 'node:test'
-import { messageActionEntries, hasMoreMessageActions } from '../src/runtime/messageActions.ts'
+import { messageActionEntries, hasMoreMessageActions } from '../../../packages/shared/src/chat/messageActions.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -218,6 +218,8 @@ function load(file, os, given = {}, globals = {}) {
     presentSurface: () => ({ closing() {}, dismissed() {} }),
     closeSurfaces() {},
   }
+  // A list's first rows, with no Show more; the hook has its own test below.
+  const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
   const mocks = {
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
@@ -256,6 +258,8 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/offlineHosts': offlineHosts,
     // Screens with no command to move; the hook and the button have their own tests below.
     '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
+    './usePaged': firstRows,
+    '../components/usePaged': firstRows,
     './QuietLink': { QuietLink: function QuietLink() {} },
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
@@ -277,6 +281,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
+    '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => 'row' },
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
       useReadableColumn: () => ({ gutter: 0, onLayout() {}, contentContainerStyle: (style) => style }),
@@ -442,6 +447,9 @@ function load(file, os, given = {}, globals = {}) {
             more() {},
           }),
         }
+      // What a project's lists hold, and how they are searched, are rules both apps share, used as they are.
+      if (/^@ramu\/shared\/chat\/(workList|workPages|workViews|workContents|bulkModelChange)$/.test(id))
+        return sharedModule(id.slice(13))
       if (id === '@ramu/shared/donePages' || id === '@ramu/shared/doneThreads') return sharedModule(id.slice(13))
       if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
       if (id === '@ramu/shared/chat/toolFailure') return sharedModule('chat/toolFailure')
@@ -1700,6 +1708,124 @@ test('Android top bars lay leading items in a row, and the main create action fl
   const floating = ios.FloatingActionButton({ ...action, everywhere: true, extended: true })
   assert.ok(find(floating, 'Pressable'))
   assert.ok(nodes(floating).some((node) => node.props?.children === 'New thread'))
+  // At work it says so with a spinner in the icon's place, and takes no second press.
+  const busy = ios.FloatingActionButton({
+    ...action,
+    label: 'Copying… 40%',
+    everywhere: true,
+    extended: true,
+    busy: true,
+  })
+  assert.equal(find(busy, 'Pressable').props.disabled, true)
+  assert.deepEqual({ ...find(busy, 'Pressable').props.accessibilityState }, { disabled: true, busy: true })
+  assert.ok(find(busy, 'Spinner'))
+  assert.ok(!nodes(busy).some((node) => node.type === 'SquarePen'))
+})
+
+/** The open file's hook on a host that streams, with the copy it makes for sharing under the test's control. */
+function openedMedia() {
+  const hooks = hookHarness()
+  const calls = { opened: [], shared: [], failed: [] }
+  const copy = {}
+  const { useOpenedMedia, shareLabel } = load(
+    'components/MediaViewer.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '../i18n': { useSay: () => english },
+      '../runtime/store': {
+        useStore: () => ({ computers: [{ id: 'a', address: 'mac' }], invoke: async () => null }),
+      },
+      '../runtime/feedback': { failed: (error) => calls.failed.push(error) },
+      '../runtime/mediaKeep': {
+        keepMedia: ({ onProgress, signal }) => {
+          Object.assign(copy, { onProgress, signal })
+          return new Promise((resolve, reject) => Object.assign(copy, { resolve, reject }))
+        },
+        stillKept: () => true,
+        shareMedia: async (uri, name) => calls.shared.push([uri, name]) > 0,
+      },
+      '../runtime/mediaSource': {
+        openMedia: async (host, _request, { copy: whole }) => {
+          calls.opened.push(whole)
+          return whole ? { uri: await host.keep(), streamed: false } : { uri: 'http://mac/clip', streamed: true }
+        },
+      },
+      './ModelViewer': {},
+      './SmoothImage': {},
+      './MediaPlayer': {},
+      './PdfView': {},
+      './ViewerChrome': {},
+      './ui': {},
+    },
+    { AbortController, Error },
+  )
+  const request = { from: 'file', name: 'clip.mp4' }
+  const render = () => hooks.render(() => useOpenedMedia('a', request, true))
+  return { hooks, calls, copy, render, label: () => shareLabel(render().sharing, english) }
+}
+
+test('sharing a video that plays copies it once, says how far, and leaves it playing', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  const first = render().share()
+  await settle()
+  assert.equal(label(), 'Opening…')
+  copy.onProgress(40, 100)
+  assert.equal(label(), 'Copying to this device… 40%')
+  assert.equal(render().state.source.uri, 'http://mac/clip')
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  copy.resolve('file:///clip.mp4')
+  await first
+  assert.deepEqual(calls.shared, [['file:///clip.mp4', 'clip.mp4']])
+  assert.equal(label(), 'Share or save')
+  // The phone has it now: sharing again copies nothing.
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  assert.equal(calls.shared.length, 2)
+  hooks.dispose()
+})
+
+test('a copy for sharing that fails says so in one line and keeps the file on screen', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  const sharing = render().share()
+  await settle()
+  copy.reject(new Error('The connection was lost.'))
+  await sharing
+  assert.deepEqual(calls.failed, ['The connection was lost.'])
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  hooks.dispose()
+})
+
+test('an opened file has one way to share it: floating over what plays or shows, else the button it already has', () => {
+  const buttons = (kind, os = 'ios') => {
+    const { FileMedia } = load('components/FileMedia.tsx', os, {
+      '../i18n': { useSay: () => english },
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 80 },
+      './MediaViewer': {
+        MediaBody: 'MediaBody',
+        shareLabel: () => 'Share or save',
+        useOpenedMedia: () => ({ state: { phase: 'ready' }, sharing: null, retry() {}, share() {} }),
+      },
+    })
+    const tree = FileMedia({ computerId: 'a', request: { from: 'file', name: 'x' }, kind })
+    const floating = nodes(tree).filter((node) => node.type === 'FloatingActionButton')
+    // What it floats over keeps room beneath, so nothing ends behind the button.
+    assert.equal(find(tree, 'MediaBody').props.bottomRoom >= 80, floating.length > 0)
+    return floating.length
+  }
+  for (const kind of ['video', 'audio', 'image', 'pdf']) assert.equal(buttons(kind), 1, kind)
+  assert.equal(buttons('video', 'android'), 1)
+  // Android hands documents to another app from the middle of the screen; a file nothing shows has its button there too.
+  assert.equal(buttons('pdf', 'android'), 0)
+  assert.equal(buttons(null), 0)
 })
 
 test('iOS composite titles use a bounded leading item in the native bar', () => {
@@ -2064,6 +2190,13 @@ for (const os of ['android', 'ios']) {
           findSettings: () => [],
           findPlaces: (_places, query) =>
             query === 'usage' ? [{ key: 'usage', label: 'Usage and limits', pathname: '/usage' }] : [],
+        },
+        // Threads only the hosts hold are asked for by `useSearchPages`, tested on its own.
+        '../runtime/archivedThreads': { archivedRows: () => [], nextArchivedCursor: () => null },
+        '../runtime/searchPages': {
+          useSearchPages: () => ({ pages: {}, more: false, loading: false, loadMore() {} }),
+          doneRows: () => [],
+          nextDoneCursor: () => null,
         },
         '../runtime/places': { SEARCH_PLACES: [] },
         '../runtime/settingsModel': { settingsHref: () => '/settings' },
@@ -6867,7 +7000,9 @@ function chatView() {
       useContext: () => openContext,
     },
     '../runtime/store': { useStore: () => store },
-    '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+    '../runtime/useMessageTime': { useMessageTime: () => '5m ago' },
+    '@ramu/shared/chat/deviceClock': { deviceClock: () => ({ full: () => 'Sunday, 27 December 2026 at 18:45:00' }) },
+    '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
@@ -6929,6 +7064,30 @@ test('mobile footer under a message keeps one line in every state', () => {
   const status = view.invoke({ type: draw, props: { ...footer.props, status: 'Sending…' } })
   assert.equal(status.props.style.minHeight, 28)
   assert.equal(find(status, 'T').props.numberOfLines, 1)
+})
+
+test('mobile footer tells when a message was sent on the open side of its buttons, and a tap gives the full date', () => {
+  const view = chatView()
+  const user = view.invoke({
+    type: view.message({ kind: 'user', id: 'u', text: 'Hi', at: 1, seq: 1 }, {}).props.children[2].type,
+    props: { at: 1, text: 'Hi', seq: 1 },
+  })
+  const draw = user.type.type ?? user.type
+  const parts = (props) => view.invoke({ type: draw, props }).props.children.props.children.filter(Boolean)
+  // The person's own row is held to the right and a reply's to the left, so a longer time never moves Copy or More.
+  assert.equal(parts(user.props)[0].type?.name, 'MessageTime')
+  const reply = parts({ at: 1, text: 'Done', copyLabel: 'Copy reply' })
+  assert.equal(reply.at(-1).type?.name, 'MessageTime')
+  assert.ok(!parts({ text: 'Done', copyLabel: 'Copy reply' }).some((part) => part.type?.name === 'MessageTime'))
+  const time = reply.at(-1)
+  let shown = view.invoke(time)
+  assert.equal(shown.props.children.props.children, '5m ago')
+  // A screen reader always reads the whole date, and the changing words are never announced.
+  assert.equal(shown.props.accessibilityLabel, 'Sunday, 27 December 2026 at 18:45:00')
+  assert.equal(shown.props.accessibilityLiveRegion, undefined)
+  shown.props.onPress()
+  shown = view.invoke(time)
+  assert.equal(shown.props.children.props.children, 'Sunday, 27 December 2026 at 18:45:00')
 })
 
 test('mobile answered questions keep the bold answer outside the collapsed original options', () => {
@@ -8195,6 +8354,7 @@ for (const os of ['ios', 'android']) {
       threadOffline: 'Offline · last-known activity',
       offline: 'Offline',
     }
+    let commands = {}
     let hosts = []
     let threads = []
     const { ChatRow } = load('components/ChatRow.tsx', os, {
@@ -8228,7 +8388,7 @@ for (const os of ['ios', 'android']) {
           notices: { a: [{ kind: 'done', sessionId: 's' }] },
         }),
       },
-      './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
+      './ChatActions': { useChatCommands: () => commands, ChatActionsSheet: 'ChatActionsSheet' },
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
@@ -8254,6 +8414,25 @@ for (const os of ['ios', 'android']) {
       items: [],
       inputSummary: { count: 1, approvals: 1, requests: [] },
     }
+    // Swiping right pins what its menu pins: a thread, a project, a chat app's conversation.
+    let pins = 0
+    const swipe = (extra, access = {}) => {
+      commands = { togglePin: async () => void pins++, ...access }
+      const drawn = ChatRow({ chat: { ...chat, ...extra } })
+      const { leading } = find(drawn, 'SwipeRow').props
+      // A screen reader has it as an action of the row.
+      assert.equal(find(drawn, 'Row').props.accessibilityActions.length, leading ? 1 : 0)
+      return leading
+    }
+    swipe({}).onPress()
+    assert.equal(pins, 1)
+    assert.equal(swipe({}).label, 'Pin')
+    assert.equal(swipe({}, { pinned: true }).label, 'Unpin')
+    assert.equal(swipe({ channel: { id: 'tg', name: 'Telegram', kept: true } }).label, 'Pin')
+    assert.equal(swipe({ pending: true }), undefined)
+    assert.equal(swipe({}, { viewOnly: true }), undefined)
+    assert.equal(swipe({}, { archived: true }), undefined)
+    commands = {}
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No repository')
@@ -9066,11 +9245,15 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       isOnline: () => true,
       subscribe: () => () => {},
       invoke: async (host, method, ...args) => {
+        // A host on 1.1.0, which reads no such page.
+        if (method.startsWith('work.')) throw new Error(`Unknown method ${method}`)
         const answer = await invoke(host, method, ...args)
         if (Array.isArray(answer) || answer.added) return answer
         return { 'routines.list': [], 'agent.files': { added: [], sessions: {} } }[method] ?? answer
       },
     }
+    // One getter, as the real store's is.
+    const latest = () => store
     const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
@@ -9084,13 +9267,20 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       './PullRequestParts': { StateBadge: 'StateBadge' },
       'expo-router': { useRouter: () => ({ push() {} }) },
       '../runtime/store': {
-        useLatestStore: () => () => store,
+        useLatestStore: () => latest,
         useStoreFields: (select) => select({ ...store, chats: [chat, ...(chat.threads ?? [])], language: 'en' }),
       },
-      '../runtime/chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      '../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+        react: summaryModules.react,
+        './store': {
+          useLatestStore: () => latest,
+          useStoreFields: (select) =>
+            select({ ...store, computers: [{ id: 'a', status: 'online' }], chats: [chat, ...(chat.threads ?? [])] }),
+        },
+        './chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      }),
       '../runtime/openPullRequest': { openPullRequestLink() {} },
       '../runtime/routineModel': { nextRunText: () => 'Tomorrow' },
-      '@ramu/shared/chat/workContents': sharedModule('chat/workContents'),
       '@ramu/shared/chat/conversations': { isConversation: (thread) => !!thread.channel },
       ...summaryModules,
     })
@@ -9207,6 +9397,106 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     .filter((node) => node.type === 'SheetOption')
     .map((node) => node.props.title)
   assert.deepEqual(names, ['#241 Tidy', 'Page 2', 'Page 1', 'Nightly'])
+})
+
+test('a project’s pull requests, artifacts and routines open on a page of their own with search, filters and the next page', async () => {
+  const hooks = hookHarness()
+  const pushed = []
+  const asked = []
+  const pull = (number) => ({
+    pullRequest: {
+      url: `https://github.com/acme/api/pull/${number}`,
+      number,
+      title: `Change ${number}`,
+      state: 'merged',
+    },
+    threadId: `t${number}`,
+    threadTitle: `Thread ${number}`,
+    updatedAt: 100 - number,
+  })
+  const all = Array.from({ length: 9 }, (_, index) => pull(index))
+  const store = {
+    chats: [{ id: 'a:plan', taskId: 'plan', computerId: 'a', title: 'Plan', channel: { id: 'x' }, items: [] }],
+    projects: [],
+    computers: [{ id: 'a', name: 'A', status: 'online' }],
+    subscribe: () => () => {},
+    invoke: async (_host, method, _scope, filter, cursor) => {
+      if (method !== 'work.pullRequests')
+        return method.startsWith('routines') || method === 'work.routines'
+          ? []
+          : { items: [], next: null, total: 0, values: { pinned: false, kinds: [] } }
+      asked.push([filter.state ?? '', cursor])
+      const items = filter.state === 'open' ? [] : cursor ? all.slice(6) : all.slice(0, 6)
+      return {
+        items,
+        next: cursor || !items.length ? null : { at: 95, id: items.at(-1).pullRequest.url, cursor: 'c' },
+        total: 9,
+        values: { states: ['open', 'merged'], checks: [], repositories: ['acme/api'] },
+      }
+    },
+  }
+  // One getter, as the real store's is.
+  const latest = () => store
+  const kept = {}
+  const given = {
+    react: hooks.react,
+    'expo-router': {
+      useLocalSearchParams: () => ({ id: 'a:plan', kind: 'pulls' }),
+      useRouter: () => ({ push: (to) => pushed.push(to) }),
+    },
+    '../../../runtime/store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
+    '../../../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
+      './chatBoards': { chatBoard: () => ({ threads: [] }) },
+    }),
+    '../../../runtime/keptState': {
+      useKeptState: (key, initial) => [kept[key] ?? initial, (next) => (kept[key] = next)],
+    },
+    '../../../runtime/openPullRequest': {
+      openPullRequestLink: (_store, _router, host, url) => pushed.push([host, url]),
+    },
+    '../../../components/ListTools': { ListTools: 'ListTools' },
+    '../../../components/LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
+    '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+  }
+  const { default: ChatWorkScreen } = load('app/chat/[id]/work.tsx', 'ios', given)
+  // The screen, then the one list it draws, as one component.
+  const draw = () =>
+    hooks.render(() => {
+      const screen = ChatWorkScreen()
+      const { type, props } = nodes(screen).find((node) => node.props?.contents)
+      const list = type(props)
+      return list.type(list.props)
+    })
+  draw()
+  for (let turn = 0; turn < 5; turn++) {
+    await new Promise((done) => setTimeout(done))
+    draw()
+  }
+  const shown = () => draw().props.data.map((row) => row.pullRequest.number)
+  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5])
+  const tools = () => nodes(draw().props.ListHeaderComponent).find((node) => node.type === 'ListTools').props
+  assert.deepEqual([...tools().filters.map(({ key }) => key)], ['state'])
+  const more = () => draw().props.ListFooterComponent.props
+  assert.equal(more().label, 'Load more pull requests')
+  more().onLoadMore()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5, 6, 7, 8])
+  assert.equal(more().more, false)
+  // Choosing a filter starts again from the first page on the host.
+  tools().onChange('state', 'open')
+  draw()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.deepEqual(asked.at(-1), ['open', null])
+  assert.deepEqual([...shown()], [])
+  assert.equal(draw().props.ListEmptyComponent.props.title, 'No pull requests match these filters')
+  tools().onClear()
+  draw()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.equal(shown().length, 6)
+  hooks.dispose()
 })
 
 test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {
@@ -10372,9 +10662,13 @@ test('the Routines tab searches and filters as the desktop does, and says when n
     react: sheet.react,
     '@ramu/shared/routineList': routineList,
     '../i18n': { useSay: () => (text) => text },
-    './ListSearch': { ListSearch: 'ListSearch' },
-    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-    './ui': { Chip: 'Chip', Sheet: 'Sheet' },
+    './ListTools': load('components/ListTools.tsx', 'ios', {
+      react: sheet.react,
+      '../i18n': { useSay: () => (text) => text },
+      './ListSearch': { ListSearch: 'ListSearch' },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      './ui': { Chip: 'Chip', Sheet: 'Sheet' },
+    }),
   })
   const { WorkRoutines } = load('components/WorkRoutines.tsx', 'ios', {
     react: hooks.react,
@@ -10419,7 +10713,11 @@ test('the Routines tab searches and filters as the desktop does, and says when n
 
   // The chips offer what the routines differ in; choosing in the sheet sets it and closes the sheet.
   let view = { ...routineList.ROUTINE_VIEW }
-  const draw = () => sheet.render(() => tools.RoutineTools({ entries, view, onChange: (next) => (view = next) }))
+  const draw = () =>
+    sheet.render(() => {
+      const { type, props } = tools.RoutineTools({ entries, view, onChange: (next) => (view = next) })
+      return type(props)
+    })
   const chipLabels = () =>
     nodes(tree)
       .filter((node) => node.type === 'Chip')
@@ -10469,14 +10767,12 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
       },
       '../runtime/issues': {
         useHostIssues: () => ({
-          more: false,
-          loadingMore: false,
           capped: [],
           reading: [],
-          loadMore: async () => {},
           ...issues,
-          reload: async () => {},
+          reload: async () => new Map(),
         }),
+        useIssuePages: (lists) => ({ lists, more: false, loading: false, error: null, loadMore() {}, refresh() {} }),
         useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
       },
       './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
@@ -10738,7 +11034,7 @@ for (const os of ['ios', 'android']) {
     const commonDeps = {
       './ui': { ...components, tap() {} },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
       '../runtime/presentation': {
         afterDismissals: (run) => {
           run()
@@ -10851,7 +11147,7 @@ for (const os of ['ios', 'android']) {
     const commonDeps = {
       './ui': { ...components, tap() {} },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
       './NativeMarkdown': {
         nativeMarkdown: true,
         MessageSelectionMenuContext: selectionMenu,
@@ -14173,6 +14469,7 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     ],
     drafts,
     outbox: [],
+    projects: [{ id: 'p', computerId: 'a', name: 'api' }],
     computers: [
       { id: 'a', name: 'A', status: 'online' },
       { id: 'b', name: 'B', status: 'online' },
@@ -14190,6 +14487,8 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   }
   const current = () => store
   const hooks = hookHarness()
+  const kept = {}
+  const toasts = []
   const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
     react: hooks.react,
     'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
@@ -14199,12 +14498,24 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     },
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
     '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
+    '../../../runtime/pauseProject': load('runtime/pauseProject.ts', 'ios', {
+      '@ramu/shared/chat/chatPause': sharedModule('chat/chatPause'),
+      './toast': { showToast: (...toast) => toasts.push(toast), showError() {} },
+    }),
     '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
     '../../../components/ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
     '../../../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
       react: hooks.react,
       './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
     }),
+    '../../../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
+    }),
+    '../../../runtime/keptState': {
+      useKeptState: (_key, initial) => [kept.view ?? initial, (view) => (kept.view = view)],
+    },
+    '../../../components/ListTools': { ListTools: 'ListTools' },
     '../../../components/ChatRow': { ChatRow: 'ChatRow' },
     '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
   })
@@ -14252,9 +14563,15 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     await new Promise((done) => setTimeout(done))
   }
   assert.deepEqual(asked, [
-    ['a', 'chats.pause', 'plan'],
+    ['a', 'chats.pauseFrom', 'plan', 'threads'],
     ['a', 'chats.resume', 'plan'],
   ])
+  // Pausing offers to take it back at once.
+  assert.equal(toasts.length, 1)
+  assert.equal(toasts[0][0], 'projectPaused')
+  asked.length = 0
+  toasts[0][1].run()
+  assert.deepEqual(asked, [['a', 'chats.resume', 'plan']])
   // The iOS bar draws it as what it does, not as a ••• menu, and one tap acts.
   const bar = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props
   assert.equal(header().props.systemIcon, 'play.circle')
@@ -14276,6 +14593,24 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     assert.equal(header().props.label, 'Resume project')
   }
   store.chats = chats
+  // Long enough to look through: tools above the list, whose search opens the done threads that fit.
+  store.chats = [plan, ...['a1', 'a2', 'a3', 'a4', 'a5', 'gone'].map((id) => thread(id, 'a', { reportsTo: 'plan' }))]
+  store.chats.at(-1).doneAt = 4
+  drafts['pref-device:fold:chat-done:a:plan'] = '0'
+  const tools = () => draw().list.props.ListHeaderComponent
+  const titles = () =>
+    draw()
+      .rows.map((row) => row.title ?? row.chat?.taskId)
+      .filter(Boolean)
+  assert.equal(tools().type, 'ListTools')
+  assert.deepEqual(JSON.parse(JSON.stringify(tools().props.filters.map(({ key }) => key))), ['state'])
+  assert.ok(!titles().includes('gone'))
+  tools().props.onChange('query', 'gone')
+  assert.deepEqual(titles(), ['Done', 'gone'])
+  tools().props.onChange('query', 'nothing like it')
+  assert.equal(draw().list.props.ListEmptyComponent.props.title, 'No threads match these filters')
+  tools().props.onClear()
+  assert.equal(titles().length, 7)
   // A chat with no threads says so in one line.
   store.chats = [plan]
   const empty = draw()
@@ -16288,6 +16623,26 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   hooks.dispose()
 })
 
+test('a long list the phone holds shows its first rows, Show more adds the next, and a new search starts over', () => {
+  const hooks = hookHarness()
+  const { usePaged } = load('components/usePaged.tsx', 'ios', {
+    react: hooks.react,
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
+    './ui': { Button: 'Button' },
+  })
+  const items = Array.from({ length: 120 }, (_, index) => index)
+  const draw = (search = '') => hooks.render(() => usePaged(items, 50, search))
+  assert.equal(draw().shown.length, 50)
+  assert.equal(draw().more.props.title, 'Show 50 more')
+  draw().more.props.onPress()
+  assert.equal(draw().more.props.title, 'Show 20 more')
+  draw().more.props.onPress()
+  assert.deepEqual(draw().shown, items)
+  assert.equal(draw().more, null)
+  assert.equal(draw('words').shown.length, 50)
+  hooks.dispose()
+})
+
 const memoryRowShared = {
   '@ramu/shared/learningReviews': await import('../../../packages/shared/src/learningReviews.ts'),
   '@ramu/shared/chat/memoryRow': await import('../../../packages/shared/src/chat/memoryRow.ts'),
@@ -17731,8 +18086,40 @@ async function pullRequestScreen(given = {}) {
     },
     { setInterval: () => 0, clearInterval() {} },
   ).default
-  return { hooks, host, calls, drafts, draftRuntime, prSummary, render: () => hooks.render(() => PullRequestScreen()) }
+  return {
+    hooks,
+    host,
+    calls,
+    drafts,
+    draftRuntime,
+    prSummary,
+    keptList,
+    render: () => hooks.render(() => PullRequestScreen()),
+  }
 }
+
+test('Resolve conflicts on the phone runs once, then names the thread it went to and opens it', async () => {
+  const { hooks, calls, prSummary, keptList, render } = await pullRequestScreen()
+  Object.assign(prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  const primary = () => find(render(), 'PullRequestActionBar').props.primary
+  assert.equal(primary().title, 'Resolve conflicts')
+  primary().onPress()
+  assert.equal(primary().title, 'Merging main in…')
+  primary().onPress()
+  await new Promise((resolve) => setTimeout(resolve))
+  assert.equal(calls.filter(([method]) => method === 'forge.updateBranch').length, 1)
+  keptList.resolving = { [prSummary.url]: { taskId: 'lists', title: 'Lists' } }
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  after.keptList.resolving = keptList.resolving
+  const shown = find(after.render(), 'PullRequestActionBar').props.primary
+  assert.equal(shown.title, 'Resolving in Lists')
+  shown.onPress()
+  assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
+  after.hooks.dispose()
+})
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
   const { hooks, host, calls, drafts, draftRuntime, prSummary, render } = await pullRequestScreen()
@@ -17969,6 +18356,85 @@ test('the offline line opens to each host, when it was last read and Try again, 
   floating.hooks.dispose()
 })
 
+test('a swipe to the right is the row’s on a first screen, and goes back from iOS 26 on a screen opened from another', () => {
+  const side = (os, version, key) =>
+    load('runtime/useRightSwipe.ts', os, {
+      'react-native': { Platform: { OS: os, Version: version } },
+      'expo-router': {
+        useRoute: () => ({ key }),
+        useNavigation: () => ({ getState: () => ({ routes: [{ key: 'list' }, { key: 'project' }] }) }),
+      },
+    }).useRightSwipe()
+  assert.equal(side('ios', '26.1', 'list'), 'row')
+  assert.equal(side('ios', '26.1', 'project'), 'back')
+  assert.equal(side('ios', '18.5', 'project'), 'row-past-edge')
+  assert.equal(side('android', 36, 'project'), 'row-past-edge')
+})
+
+test('a row offers its right-swipe action only where that swipe is not Back, and then lets the finger go', () => {
+  const offers = (rightSwipe, props) => {
+    const hooks = hookHarness()
+    const gesture = {}
+    const chain = new Proxy(gesture, { get: (_, name) => (value) => ((gesture[name] = value), chain) })
+    const { SwipeRow } = load('components/SwipeRow.tsx', 'ios', {
+      react: hooks.react,
+      './Motion': { useReducedMotion: () => false },
+      'react-native-reanimated': {
+        default: { View: 'Animated.View' },
+        useSharedValue: (value) => ({ value }),
+        useAnimatedStyle: () => ({}),
+      },
+      '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => rightSwipe },
+      'react-native-gesture-handler': { Gesture: { Pan: () => chain }, GestureDetector: 'GestureDetector' },
+    })
+    const tree = hooks.render(() => SwipeRow({ background: 'window', children: null, ...props }))
+    const labels = nodes(tree)
+      .filter((node) => node.props?.accessibilityRole === 'button')
+      .map((node) => node.props.accessibilityLabel)
+    hooks.dispose()
+    return { labels, set: { ...gesture } }
+  }
+  const action = (label) => ({ icon: 'Icon', label, color: 'primary', onPress() {} })
+  const both = { actions: [action('Archive')], leading: action('Pin') }
+  const first = offers('row', both)
+  assert.deepEqual(first.labels, ['Pin', 'Archive'])
+  assert.deepEqual([...first.set.activeOffsetX], [-10, 10])
+  assert.equal(first.set.hitSlop, 0)
+  // On an opened screen the edge still goes back.
+  assert.equal(offers('row-past-edge', both).set.hitSlop.left, -24)
+  const back = offers('back', both)
+  assert.deepEqual(back.labels, ['Archive'])
+  assert.equal(back.set.activeOffsetX, -10)
+  assert.equal(back.set.failOffsetX, 10)
+  // With nothing to do on either side the row takes no swipe at all.
+  assert.equal(offers('row', {}).set.enabled, false)
+  assert.equal(offers('row', { leading: action('Pin') }).set.enabled, true)
+})
+
+test('an artifact pins with a swipe to the right, and keeps Pin beside Delete where that swipe goes back', () => {
+  for (const [rightSwipe, access, left, right] of [
+    ['row', 'owner', ['Delete artifact…'], 'Pin'],
+    ['back', 'owner', ['Delete artifact…', 'Pin to top'], undefined],
+    ['row', 'viewer', [], undefined],
+  ]) {
+    const pinned = []
+    const { ArtifactRow } = load('components/WorkArtifacts.tsx', 'ios', {
+      '../runtime/store': { useStore: () => ({ computers: [{ id: 'a', access }] }) },
+      '../runtime/useRightSwipe': { useRightSwipe: () => rightSwipe },
+      './artifactCommands': { useArtifactCommands: () => ({ togglePin: async (page) => pinned.push(page.id) }) },
+      './SwipeRow': { SwipeRow: 'SwipeRow' },
+      './ui': { Row: 'Row', T: 'T', tap() {} },
+    })
+    const row = ArtifactRow({ computerId: 'a', page: { id: 'p', title: 'Budget' }, children: null })
+    assert.deepEqual([...row.props.actions.map((action) => action.label)], left)
+    if (rightSwipe === 'row') {
+      assert.equal(row.props.leading?.label, right)
+      row.props.leading?.onPress()
+      assert.equal(pinned.length, right ? 1 : 0)
+    }
+  }
+})
+
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
   const hooks = hookHarness()
   const asked = []
@@ -18055,7 +18521,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
     // The viewer that offers a file with no text to be shared is drawn on its own.
     './MediaViewer': {
       MediaBody: 'MediaBody',
-      useOpenedMedia: () => ({ state: { phase: 'idle' }, retry() {}, share() {} }),
+      useOpenedMedia: () => ({ state: { phase: 'idle' }, sharing: null, retry() {}, share() {} }),
     },
   })
   const file = { id: 'att-1', name: 'build.log', mimeType: 'text/plain', size: 17 }

@@ -2,7 +2,7 @@
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
 import { randomUUID } from 'node:crypto'
 import type { MessageOrigin } from '@ramu/shared/types'
-import { exemptFromPause, heldByPause } from './workspace/chatPause'
+import { answersWhilePaused, exemptFromPause, heldByPause } from './workspace/chatPause'
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import type { ReadJob } from './agent/readQueries'
 import { commandOutput } from './agent/commandOutput'
@@ -410,6 +410,7 @@ export class AgentService {
       folderDue: (id: string) => this.folderDue?.(id) ?? null,
       pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
       pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
+      pauseAnswers: (id: string) => answersWhilePaused(this.db, this.get(id).taskId),
       markStop: (id: string, mark: StopMark | null) => this.markStop(id, mark),
       threadArchived: (...a) => parts.store.threadArchived(...a),
       queued: (...a) => parts.store.queued(...a),
@@ -1463,6 +1464,18 @@ export class AgentService {
 
   sendAllQueuedNow(...args: Parameters<MessageDispatcher['sendAllQueuedNow']>) {
     return this.parts.dispatcher.sendAllQueuedNow(...args)
+  }
+
+  sendForAgent(...args: Parameters<MessageDispatcher['sendForAgent']>) {
+    return this.parts.dispatcher.sendForAgent(...args)
+  }
+
+  heldFromAgents(...args: Parameters<MessageDispatcher['heldFromAgents']>) {
+    return this.parts.dispatcher.heldFromAgents(...args)
+  }
+
+  rewriteQueued(...args: Parameters<MessageDispatcher['rewriteQueued']>) {
+    return this.parts.dispatcher.rewriteQueued(...args)
   }
 
   steerAllQueued(...args: Parameters<MessageDispatcher['steerAllQueued']>) {

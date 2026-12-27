@@ -43,7 +43,7 @@ export function RamuToolBody({
         </dl>
       )}
       <div className={`flex flex-col divide-y divide-border ${row.facts.length > 0 ? 'border-t border-border' : ''}`}>
-        {ask && <ToolAsked ask={ask} />}
+        {ask && <ToolAsked ask={ask} tool={normalized.name} />}
         {output ? (
           <ToolPrinted text={output} failed={failed} />
         ) : ask || row.facts.length ? null : (

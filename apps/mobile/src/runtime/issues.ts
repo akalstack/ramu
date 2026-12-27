@@ -1,23 +1,16 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import {
-  ISSUE_PAGE_MAX,
-  ISSUE_SEARCH_DEBOUNCE,
-  issueListLimit,
-  issueSearchTerm,
-  type IssueList,
-} from '@ramu/shared/issues'
+import { ISSUE_SEARCH_DEBOUNCE, issueSearchTerm, type IssueList, type IssuePageFilter } from '@ramu/shared/issues'
+import { ISSUE_LIST_LIMIT, issuePagesKey, issuePagesOf, type IssuePages } from '@ramu/shared/issuePages'
 import { followIssueList } from '@ramu/shared/listParts'
 import { contentStorage } from '../storage'
-import { ISSUE_LIMIT, issueLists, type IssueListState } from './issueLists'
-import { useStore } from './store'
+import { issueLists, type IssueListState } from './issueLists'
+import { useLatestStore, useStore } from './store'
 
 /** The hosts keep their own short cache; this only decides how often the phone asks them again. */
 const EVERY = 120_000
 
 const issues = issueLists(contentStorage)
-/** Pages Load more reached per state while the app runs; every read of that state asks for them all. */
-const pages = new Map<IssueListState, number>()
 
 /**
  * Every paired host's issues for one state as this phone last read them, read again from the online hosts every couple
@@ -31,14 +24,13 @@ export function useHostIssues(state: IssueListState) {
     .filter((pc) => pc.status === 'online')
     .map((pc) => pc.id)
     .join(',')
-  const [loadingMore, setLoadingMore] = useState(false)
   const read = useCallback(
-    (force: boolean, due = false) =>
+    (force: boolean) =>
       issues.read(
         online.split(',').filter(Boolean),
         state,
         (host, skipCache, arriving) => {
-          const filter = { state, limit: issueListLimit(ISSUE_LIMIT, pages.get(state) ?? 1) }
+          const filter = { state, limit: ISSUE_LIST_LIMIT }
           return followIssueList({
             ...arriving,
             part: (after) => store.invoke(host, 'issues.listPart', filter, skipCache && after === null, after),
@@ -46,7 +38,6 @@ export function useHostIssues(state: IssueListState) {
           })
         },
         force,
-        due,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the online hosts and state; invoke is stable
     [online, state],
@@ -74,30 +65,63 @@ export function useHostIssues(state: IssueListState) {
         : []
     },
   )
-  const limit = issueListLimit(ISSUE_LIMIT, pages.get(state) ?? 1)
   return {
     lists,
-    /** Whether a host has issues past what it sent: Load more asks every host for a larger page. */
-    more: limit < ISSUE_PAGE_MAX && lists.some(({ list, stale }) => !stale && list.more),
-    loadingMore,
     /** Trackers still being read, by name. */
     reading: [...new Set(lists.flatMap(({ list }) => list.reading?.map((tracker) => tracker.name) ?? []))],
-    /** Trackers whose lists hold only their first issues. */
-    capped: [...new Set(lists.flatMap(({ list }) => list.capped ?? []))],
-    loadMore: async () => {
-      pages.set(state, (pages.get(state) ?? 1) + 1)
-      setLoadingMore(true)
-      try {
-        await read(false, true)
-      } finally {
-        setLoadingMore(false)
-      }
-    },
+    /** Trackers an older host holds only the first issues of; the others read on. */
+    capped: [...new Set(lists.flatMap(({ list }) => (list.next === undefined ? (list.capped ?? []) : [])))],
     // Only a page with nothing kept waits; kept lists show while the hosts read again.
     loaded: lists.length > 0 || onlineHosts.every((host) => issues.settled(host, state)),
     /** Whether a paired host has a tracker connected, as last read for any state; kept while the hosts read again. */
     available: issues.available(store.computers.map((pc) => pc.id)) || lists.some(({ list }) => list.available),
-    reload: () => read(true),
+    /** The hosts' lists as they are once read again. */
+    reload: async () => {
+      await read(true)
+      return new Map(
+        online.split(',').flatMap((host) => {
+          const list = issues.get(host, state)
+          return list ? [[host, list] as const] : []
+        }),
+      )
+    },
+  }
+}
+
+/**
+ * What shows of the hosts' issues, and Load more, which reads the hosts' next ones below them. It starts from the
+ * newest again when the state or a filter changes.
+ */
+export function useIssuePages(
+  held: readonly { host: string; list: IssueList; stale: boolean }[],
+  filterOf: (host: string, list: IssueList) => IssuePageFilter,
+) {
+  const runtime = useLatestStore()
+  const key = issuePagesKey(held.map(({ host, list }) => [host, filterOf(host, list)] as const))
+  const pages = useMemo(
+    () => issuePagesOf((host, method, ...args) => runtime().invoke(host, method, ...args), key),
+    [key, runtime],
+  )
+  useSyncExternalStore(pages.subscribe, pages.state)
+  const entries = held.map(({ host, list, stale }) => ({ host, list, away: stale }))
+  const { lists, more } = pages.view(entries)
+  // A filter whose issues all lie further down reads on by itself, once.
+  const looked = useRef<IssuePages | null>(null)
+  const empty = more && !lists.some(({ list }) => list.issues.length || list.reading)
+  useEffect(() => {
+    if (!empty || looked.current === pages) return
+    looked.current = pages
+    void pages.more()
+  }, [empty, pages])
+  return {
+    lists,
+    more,
+    loading: pages.loading,
+    error: pages.error,
+    loadMore: pages.more,
+    /** Reads again what Load more had reached, once the lists were read again. */
+    refresh: (fresh: ReadonlyMap<string, IssueList>) =>
+      pages.refresh(entries.map((entry) => ({ ...entry, list: fresh.get(entry.host) ?? entry.list }))),
   }
 }
 
