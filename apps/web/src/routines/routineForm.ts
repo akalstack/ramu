@@ -161,11 +161,6 @@ export function saveProblem(form: {
   return null
 }
 
-/** Soonest next run first; routines with nothing upcoming go last. */
-export function byNextRun(routines: Routine[]): Routine[] {
-  return [...routines].sort((x, y) => (x.nextRunAt ?? Infinity) - (y.nextRunAt ?? Infinity))
-}
-
 export const isProblemRun = (status: string) => status === 'failed' || status === 'interrupted'
 
 type Say = (text: string, values?: TranslationValues) => string
