@@ -2,12 +2,14 @@ import { expect, it } from 'vitest'
 import {
   compactionsAtWork,
   dividerEvent,
+  dividerFit,
   dividerShown,
   threadDivider,
   withoutOpeningChanges,
   type DividerEvent,
   type DividerNames,
 } from '../src/chat/threadDivider'
+import { translate } from '../src/i18n'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentSettings } from '../src/types'
 
 const opus: AgentSettings = {
@@ -48,15 +50,25 @@ const line = (...events: DividerEvent[]) => threadDivider(events, names, say)
 it('names a model once when only its effort changed, with the provider mark on it', () => {
   const divider = line(change(opus, high))!
   expect(divider.text).toBe('Opus 5.6 · Medium → High')
-  expect(divider.parts[0]).toEqual([{ text: 'Opus 5.6', provider: 'claude-code' }])
+  expect(divider.parts[0]).toMatchObject([
+    { text: 'Opus 5.6', provider: 'claude-code', cut: 'first' },
+    { text: ' · ' },
+    { text: 'Medium', cut: 'first' },
+    { text: ' → ' },
+    { text: 'High', cut: 'last' },
+  ])
   expect(divider.back).toEqual({ settings: opus, label: 'Medium' })
 })
 
 it('marks both providers of a move between them, and nothing else that has no model in it', () => {
   const divider = line(change(high, gpt, { handoff: true, reason: 'Claude usage limit reached' }))!
-  expect(divider.text).toBe('Opus 5.6 → GPT-5.5')
-  expect(divider.parts[0]!.map((word) => word.provider)).toEqual(['claude-code', undefined, 'codex'])
-  expect(divider.facts).toEqual(['Claude usage limit reached'])
+  expect(divider.text).toBe('Switched to GPT-5.5 · limit reached')
+  expect(divider.parts[0]!.filter((word) => word.provider)).toEqual([
+    { text: 'GPT-5.5', provider: 'codex', cut: 'last' },
+  ])
+  expect(divider.facts).toEqual(['Opus 5.6 → GPT-5.5', 'Claude usage limit reached'])
+  const chosen = line(change(high, gpt, { handoff: true }))!
+  expect(chosen.parts[0]!.map((word) => word.provider)).toEqual(['claude-code', undefined, 'codex'])
   const access = line(change(opus, { ...opus, access: 'full' }))!
   expect(access.text).toBe('Auto → Full access')
   expect(access.parts.flat().some((word) => word.provider)).toBe(false)
@@ -118,4 +130,134 @@ it('folds a compaction only when the agent went on after it', () => {
   const is = { compaction: (item: string) => item.startsWith('c'), work: (item: string) => item.startsWith('w') }
   expect([...compactionsAtWork(['w1', 'c1', 'w2', 'c2'], is)]).toEqual(['c1'])
   expect(compactionsAtWork(['c1'], is).size).toBe(0)
+})
+
+/** Each line the host's events come to, short enough for a narrow panel, with the rest in what opens. */
+const host = (reason: string, previous = opus, next = previous, extra: object = {}) =>
+  change(previous, next, { reason, handoff: true, ...extra } as Partial<Extract<DividerEvent, { kind: 'settings' }>>)
+const cause = (name: string) => ({ handoffInfo: { cause: name, mode: 'full' } })
+const LINES: [string, DividerEvent, string, string][] = [
+  [
+    'limit reached',
+    host(
+      'Claude Code usage limit reached (5-hour limit was reached (resets 14:00)) — continuing with Codex',
+      high,
+      gpt,
+    ),
+    'Switched to GPT-5.5 · limit reached',
+    'Beralih ke GPT-5.5 · batas tercapai',
+  ],
+  [
+    'limit near',
+    host("Claude Code's weekly limit had 8% left (resets Mon 09:00) — continuing with Codex", high, gpt),
+    'Switched to GPT-5.5 · limit almost reached',
+    'Beralih ke GPT-5.5 · batas hampir tercapai',
+  ],
+  [
+    'way back',
+    host('Claude Code has room again — switching back', gpt, high),
+    'Back to Opus 5.6 · limit reset',
+    'Kembali ke Opus 5.6 · batas direset',
+  ],
+  [
+    'login off',
+    host('Claude Code login turned off — continuing on your other Claude Code login', opus, {
+      ...opus,
+      accountId: 'hidden',
+    }),
+    'Login changed · login turned off',
+    'Login diganti · login dimatikan',
+  ],
+  [
+    'rewound',
+    host(
+      'Rewound to before an edited message — the next message continues from the conversation above',
+      opus,
+      opus,
+      cause('rewind'),
+    ),
+    'Rewound to an earlier message',
+    'Kembali ke pesan sebelumnya',
+  ],
+  [
+    'fresh',
+    host('Started a fresh session — the last few messages carry over', opus, opus, cause('fresh')),
+    'Started a fresh session',
+    'Mulai sesi baru',
+  ],
+  ['worktree gone', host('Its worktree was removed to free up space'), 'Worktree removed', 'Worktree dihapus'],
+  ['repository gone', host('Its repository was disconnected'), 'Repository disconnected', 'Repositori dilepas'],
+  ['project again', host('Made a project again'), 'Made a project again', 'Kembali jadi proyek'],
+  ['new repository', host('Moved into the new repository shop'), 'Moved to shop', 'Pindah ke shop'],
+  ['unknown handoff', host('The saved session could not be read'), 'Context handoff', 'Serah terima konteks'],
+  [
+    'folder',
+    host('Moved to /work/copies/other', opus, opus, { movedTo: '/work/copies/other' }),
+    'Moved to other',
+    'Pindah ke other',
+  ],
+  [
+    'branch',
+    host('Moved to /w/a', opus, opus, { movedTo: '/w/a', movedBranch: 'feat/summary-threads' }),
+    'Moved to feat/summary-threads',
+    'Pindah ke feat/summary-threads',
+  ],
+  [
+    'continued',
+    host('Continued in a fresh session', opus, opus, cause('continued')),
+    'Continued in a fresh session',
+    'Dilanjutkan di sesi baru',
+  ],
+  ['restarted', { kind: 'recovery', state: 'resumed' }, 'Resumed after restart', 'Dilanjutkan setelah mulai ulang'],
+  ['slept', { kind: 'host-slept', from: 14, to: 15 }, 'Host slept 14:00–15:00', 'Host tertidur 14:00–15:00'],
+  ['files', { kind: 'file-restore', userSeq: 9, fileCount: 3 }, 'Restored 3 files', '3 file dipulihkan'],
+  ['compacted', compacted(), 'Compacted · 373K → 16K', 'Diringkas · 373K → 16K'],
+  [
+    'idle compaction',
+    compacted({ automatic: true }),
+    'Compacted automatically · 373K → 16K',
+    'Diringkas otomatis · 373K → 16K',
+  ],
+  ['cancelled', compacted({ state: 'cancelled' }), 'Compaction cancelled', 'Peringkasan dibatalkan'],
+  [
+    'unknown end',
+    compacted({ state: 'unknown', providerStatus: 'stopped_by_policy_of_the_provider' }),
+    'Compaction ended',
+    'Peringkasan berakhir',
+  ],
+]
+
+it.each(LINES)('%s: one short fact in English and Indonesian', (_, event, english, indonesian) => {
+  const divider = threadDivider([event], names, say)!
+  expect(divider.text).toBe(english)
+  expect(threadDivider([event], names, (text, values) => translate('id', text, values))!.text).toBe(indonesian)
+  for (const text of [english, indonesian]) expect(text.length).toBeLessThanOrEqual(44)
+})
+
+it('keeps whole paths, reasons and emails for the person who opens the line', () => {
+  const moved = line(LINES.find(([name]) => name === 'branch')![1])!
+  expect(moved.facts).toEqual(['/w/a'])
+  const slept = line(LINES.find(([name]) => name === 'slept')![1])!
+  expect(slept.facts).toEqual(['The work went on when it woke.'])
+  const mailed = line(change(opus, { ...opus, accountId: 'me@example.com' }))!
+  expect(mailed.text).toBe('Login changed')
+  expect(mailed.facts).toEqual(['Main → me@example.com'])
+  expect(line(LINES.at(-1)![1])!.facts).toEqual(['The provider said: stopped_by_policy_of_the_provider'])
+  expect(line(LINES.find(([name]) => name === 'project again')![1])!.facts).toEqual([])
+})
+
+it('puts the most important first: model, login, place, access, effort, then the compaction', () => {
+  const all = line(compacted(), change(opus, opus, { movedTo: '/w/other' }), change(opus, { ...gpt, access: 'full' }))!
+  expect(all.text).toBe(
+    'Opus 5.6 → GPT-5.5 · Moved to other · Auto → Full access · Medium → High · Compacted 373K → 16K',
+  )
+})
+
+it('leaves out the least important parts that do not fit, never the first', () => {
+  expect(dividerFit([100, 50, 40], 240, 10, 15)).toEqual({ count: 3, cut: false })
+  expect(dividerFit([100, 50, 40], 200, 10, 15)).toEqual({ count: 2, cut: true })
+  // "+2" needs room of its own.
+  expect(dividerFit([100, 50, 40], 165, 10, 15)).toEqual({ count: 1, cut: true })
+  expect(dividerFit([300, 50], 200, 10, 15)).toEqual({ count: 1, cut: true })
+  expect(dividerFit([300], 200, 10, 15)).toEqual({ count: 1, cut: true })
 })

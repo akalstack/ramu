@@ -328,16 +328,21 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         detail: CLAUDE_CREDENTIAL_HELD_DETAIL,
         detailIsCopy: true,
       })
+    else if (e.kind === 'file-restore')
+      items.push({
+        kind: 'note',
+        id,
+        divider: e,
+        icon: 'recovery',
+        ...(e.fileCount === 1 ? noteTitle('Restored 1 file') : noteTitle('Restored {0} files', { 0: e.fileCount })),
+      })
     else if (e.kind === 'host-slept')
       items.push({
         kind: 'note',
         id,
-        quiet: true,
+        divider: e,
         icon: 'recovery',
-        ...noteTitle('The host slept {0}–{1} · work went on when it woke', {
-          0: clockTime(e.from),
-          1: clockTime(e.to),
-        }),
+        ...noteTitle('Host slept {0}–{1}', { 0: clockTime(e.from), 1: clockTime(e.to) }),
       })
     else if (e.kind === 'user')
       items.push({
@@ -610,7 +615,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         id,
         divider: e,
         icon: 'folder',
-        ...noteTitle('Moved to {0}', { 0: folderName(e.movedTo) }),
+        ...noteTitle('Moved to {0}', { 0: e.movedBranch ?? folderName(e.movedTo) }),
         detail: e.movedTo,
       })
     else if (e.kind === 'settings')
@@ -667,7 +672,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           : e.state === 'cancelled'
             ? noteTitle('Compaction cancelled')
             : e.state === 'unknown'
-              ? noteTitle('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
+              ? noteTitle('Compaction ended')
               : e.automatic
                 ? sizes
                   ? noteTitle('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })

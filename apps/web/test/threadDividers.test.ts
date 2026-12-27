@@ -89,7 +89,33 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   box.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
+
+/** A transcript `width` wide, where every letter takes `letter` pixels, as jsdom has no layout. */
+function sized(width: number, letter = 6) {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    measureText: (text: string) => ({ width: text.length * letter }),
+  } as unknown as null)
+  let update = () => {}
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(changed: () => void) {
+        update = changed
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  /** The text size changes while the line keeps its width. */
+  return (next: number) => {
+    letter = next
+    act(() => update())
+  }
+}
 
 /** One finished turn with these events after the person's message. */
 function draw(events: AgentEvent[], toolCalls: ToolCallDisplay = 'shown') {
@@ -161,11 +187,14 @@ it('reads two changes as one once the note between them is folded away', () => {
 it('opens the reason and the summary from its own words, and has no button with nothing to read', () => {
   draw([say('Done.', 4_000), change(high, other, 'Claude 5-hour limit reached'), compacted])
   const words = box.querySelector<HTMLButtonElement>('[data-thread-divider] button[aria-expanded]')!
-  expect(words.textContent).toContain('GPT-5.5')
+  expect(words.textContent).toContain('limit reached')
+  expect(words.hasAttribute('title')).toBe(false)
   expect(box.textContent).not.toContain('We fixed the menu.')
   act(() => words.click())
   expect(box.textContent).toContain('Claude 5-hour limit reached')
   expect(box.textContent).toContain('We fixed the menu.')
+  // The way it went is there too, not only where it ended.
+  expect(box.textContent).toContain('Opus 5.6 → GPT-5.5')
   draw([say('Done.', 4_000), change(medium, high)])
   expect(box.querySelector('[data-thread-divider] button[aria-expanded]')).toBeNull()
 })
@@ -187,4 +216,50 @@ it('says when a change that waits applies, and lets the person cancel it', () =>
   expect(dividers()).toEqual(['Opus 5.6 · Medium → High · Applies when you send'])
   act(() => box.querySelector('button')!.click())
   expect(onCancel).toHaveBeenCalledOnce()
+})
+
+const words = () => box.querySelector<HTMLElement>('[data-thread-divider] [aria-expanded]')
+const LONG = 'openrouter/qwen/qwen3-coder-480b-a35b-instruct-2507:free'
+const lines = () => [...box.querySelectorAll('[data-thread-divider] p')].map((line) => line.textContent)
+
+it('says only the most important in a narrow panel, and opens all of it, one per line', () => {
+  sized(320)
+  const settings = { ...other, access: 'full' } as AgentSettings
+  draw([say('Done.', 4_000), change(high, settings), { ...compacted, summary: [] } as AgentEvent])
+  expect(words()!.textContent).toBe('Opus 5.6 → GPT-5.5 · +2')
+  // A screen reader hears all of it.
+  expect(dividers()).toEqual(['Opus 5.6 → GPT-5.5 · auto → full · Compacted 373K → 16K'])
+  act(() => words()!.click())
+  expect(lines()).toEqual(['Opus 5.6 → GPT-5.5', 'auto → full', 'Compacted 373K → 16K', '373,000 → 16,000 tokens'])
+})
+
+it('shows less of it with large text, at the same width', () => {
+  const textSize = sized(400)
+  draw([say('Done.', 4_000), change(high, { ...other, access: 'full' } as AgentSettings)])
+  expect(words()).toBeNull()
+  textSize(10)
+  expect(words()!.textContent).toBe('Opus 5.6 → GPT-5.5 · +1')
+})
+
+it('cuts a long model id in its middle, the earlier one first, and opens it whole', () => {
+  sized(320)
+  const long = { ...high, provider: 'opencode', model: LONG } as AgentSettings
+  draw([say('Done.', 4_000), change(high, long)])
+  expect(words()!.querySelector('[aria-hidden]')).not.toBeNull()
+  const [before, now] = [...words()!.querySelectorAll('span[aria-label]')].map((name) => name.parentElement!)
+  expect(before!.className).toContain('shrink-[1000]')
+  // Its end is a piece of its own, which never shrinks.
+  expect(now!.querySelector('.flex-none:not(img)')!.textContent).toBe('ct-2507:free')
+  act(() => words()!.click())
+  expect(lines()).toEqual([`Opus 5.6 → ${LONG}`])
+})
+
+it('keeps the end of a long branch, and the whole folder where it opens', () => {
+  sized(320)
+  const folder = '/Users/someone/Projects/copies/feat-a-very-long-branch-name-for-the-summary-threads'
+  const branch = 'feat/a-very-long-branch-name-for-the-summary-threads'
+  draw([say('Done.', 4_000), { ...change(high, high), movedTo: folder, movedBranch: branch } as AgentEvent])
+  expect(words()!.textContent).toBe(`Moved to ${branch}`)
+  act(() => words()!.click())
+  expect(lines()).toEqual([`Moved to ${branch}`, folder])
 })

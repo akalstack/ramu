@@ -1,7 +1,18 @@
-import { Fragment, type ReactNode } from 'react'
-import { needsAccess, threadDivider, type DividerEvent, type DividerNames } from '@ramu/shared/chat/threadDivider'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { cn } from 'cn'
+import {
+  DIVIDER_SHARE,
+  dividerFit,
+  needsAccess,
+  threadDivider,
+  type DividerEvent,
+  type DividerNames,
+  type DividerWord,
+  type ThreadDivider,
+} from '@ramu/shared/chat/threadDivider'
 import type { AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { MiddleCut } from '@/components/middle-cut'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight, RotateCcw, AlertTriangle } from '@/icons'
 import { accessName } from '../../../chat/AgentControls'
@@ -67,44 +78,81 @@ export function ThreadDividerRow({
     event.kind === 'settings' && event.handoff ? (handoffLine(event.handoffInfo, t) ?? []) : [],
   )
   const facts = [...divider.facts, ...handoffs]
-  const more = facts.length > 0 || !!divider.summary
   const text = note ? `${divider.text} · ${note}` : divider.text
+  const undo = back && divider.back && (back.label ?? t('Change back to {0}', { 0: divider.back.label }))
+  return (
+    <DividerRow
+      parts={note ? [...divider.parts, [{ text: note }]] : divider.parts}
+      text={text}
+      facts={facts}
+      summary={divider.summary}
+      open={open}
+      setOpen={setOpen}
+      action={
+        undo && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="absolute start-full ms-1 bg-(--surface) opacity-0 group-hover/divider:opacity-100 focus-visible:opacity-100"
+            aria-label={undo}
+            title={undo}
+            onClick={() => back!.run(divider.back!.settings)}
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
+        )
+      }
+    />
+  )
+}
+
+/** The line itself: as many parts as its width has room for, and its words a button once something is left out. */
+function DividerRow({
+  parts,
+  text,
+  facts,
+  summary,
+  open,
+  setOpen,
+  action,
+}: Pick<ThreadDivider, 'parts' | 'text' | 'facts' | 'summary'> & {
+  open: boolean
+  setOpen: (open: boolean) => void
+  action: ReactNode
+}) {
+  const [line, { count, cut }] = useDividerFit(parts)
+  const more = facts.length > 0 || !!summary || cut
+  const left = parts.length - count
   const words = (
-    <span className="min-w-0 truncate tabular-nums">
-      {divider.parts.map((part, index) => (
+    <span className="flex min-w-0 whitespace-pre tabular-nums">
+      {parts.slice(0, count).map((part, index) => (
         <Fragment key={index}>
-          {index > 0 && ' · '}
+          {index > 0 && <span className="flex-none"> · </span>}
           {part.map((word, at) => (
-            <Fragment key={at}>
-              {at > 0 && ' '}
-              {word.provider && (
-                <ProviderIcon provider={word.provider} size={12} className="mr-1 inline-block align-[-2px]" />
-              )}
-              {word.text}
-            </Fragment>
+            <DividerWords key={at} word={word} />
           ))}
         </Fragment>
       ))}
-      {note && ` · ${note}`}
+      {left > 0 && <span className="flex-none"> · +{left}</span>}
     </span>
   )
-  const undo = back && divider.back && (back.label ?? t('Change back to {0}', { 0: divider.back.label }))
   return (
     <Collapsible open={more && open} onOpenChange={setOpen} className="group/divider min-w-0" data-thread-divider="">
-      <DividerLine label={text}>
-        <span className="relative flex min-w-0 items-center" title={divider.exact ? `${text}\n${divider.exact}` : text}>
+      <DividerLine label={text} ref={line}>
+        <span className="relative flex max-w-4/5 min-w-0 items-center">
           {more ? (
             <CollapsibleTrigger
               render={
                 <Button
                   variant="ghost"
-                  className="group/words h-auto min-w-0 gap-1 border-0 p-0 text-caption font-normal text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent"
+                  aria-label={text}
+                  className="group/words h-auto min-w-0 shrink gap-1 border-0 p-0 text-caption font-normal text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent"
                 />
               }
             >
               {words}
               <ChevronRight
-                size={11}
+                size={CHEVRON}
                 aria-hidden="true"
                 className="flex-none [transition:transform_0.15s_var(--ease)] group-aria-expanded/words:rotate-90"
               />
@@ -115,31 +163,20 @@ export function ThreadDividerRow({
               {words}
             </span>
           )}
-          {undo && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="absolute start-full ms-1 bg-(--surface) opacity-0 group-hover/divider:opacity-100 focus-visible:opacity-100"
-              aria-label={undo}
-              title={undo}
-              onClick={() => back!.run(divider.back!.settings)}
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
-          )}
+          {action}
         </span>
       </DividerLine>
       {more && (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[facts, divider.summary]}>
-          <div className="flex min-w-0 flex-col gap-1.5 pt-1 pb-2 text-caption text-muted-foreground">
-            {facts.map((fact) => (
-              <p key={fact} className="m-0 text-center [overflow-wrap:anywhere]">
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[facts, summary]}>
+          <div className="flex min-w-0 flex-col gap-1.5 pt-1 pb-2 text-caption text-muted-foreground select-text">
+            {[...(cut ? parts.map((part) => part.map((word) => word.text).join('')) : []), ...facts].map((fact) => (
+              <p key={fact} className="m-0 [overflow-wrap:anywhere]">
                 {fact}
               </p>
             ))}
-            {divider.summary && (
+            {summary && (
               <MarkdownText density="compact" className={THOUGHT_BODY_CLASS}>
-                {divider.summary}
+                {summary}
               </MarkdownText>
             )}
           </div>
@@ -147,6 +184,61 @@ export function ThreadDividerRow({
       )}
     </Collapsible>
   )
+}
+
+const MARK = 12
+const CHEVRON = 11
+
+/** An earlier value gives way first, what it is now only once that is gone; the words around them never do. */
+function DividerWords({ word }: { word: DividerWord }) {
+  const mark = word.provider && (
+    <ProviderIcon provider={word.provider} size={MARK} className="mr-1 inline-block flex-none self-center" />
+  )
+  if (!word.cut) return <span className="flex-none">{word.text}</span>
+  return (
+    <span className={cn('flex', word.cut === 'first' ? 'min-w-[4ch] shrink-[1000]' : 'min-w-0')}>
+      {mark}
+      <MiddleCut text={word.text} />
+    </span>
+  )
+}
+
+/**
+ * How many parts the line has room for, measured in its own font whenever its width or the text size changes. Without a
+ * size to go by, as before it is drawn, all of them show.
+ */
+function useDividerFit(parts: readonly DividerWord[][]) {
+  const line = useRef<HTMLDivElement>(null)
+  const key = JSON.stringify(parts)
+  const [measured, setMeasured] = useState<{ key: string; count: number; cut: boolean } | null>(null)
+  useLayoutEffect(() => {
+    const element = line.current
+    const context = element && document.createElement('canvas').getContext('2d')
+    if (!element || !context || typeof ResizeObserver === 'undefined') return
+    const words = JSON.parse(key) as DividerWord[][]
+    const update = () => {
+      if (!element.clientWidth) return
+      const style = getComputedStyle(element)
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      const width = (text: string) => context.measureText(text).width
+      const next = dividerFit(
+        words.map((part) => part.reduce((sum, word) => sum + width(word.text) + (word.provider ? MARK + 4 : 0), 0)),
+        element.clientWidth * DIVIDER_SHARE - CHEVRON - 4,
+        width(' · '),
+        width('+9'),
+      )
+      setMeasured((was) =>
+        was?.key === key && was.count === next.count && was.cut === next.cut ? was : { key, ...next },
+      )
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    // The words change height with the text size, which may leave the line as wide as it was.
+    if (element.children[1]) observer.observe(element.children[1])
+    return () => observer.disconnect()
+  }, [key])
+  return [line, measured?.key === key ? measured : { count: parts.length, cut: false }] as const
 }
 
 /** The transcript's own divider: a run of events, the way back while it does something, and what the person must see to. */
