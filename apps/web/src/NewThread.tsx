@@ -1506,6 +1506,7 @@ export function NewThread({
                             </span>
                           ),
                           title: worktreeTitle(w),
+                          pick: true,
                           onSelect: () => {
                             workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
                           },

@@ -357,17 +357,6 @@ export function problemPlace(
   return validateInput({ ...input, steps: [] }, now, 'en', kind) ? 'when' : 'steps'
 }
 
-/** Active routines first (soonest next run on top), then paused, then completed. */
-export function sortRoutines(routines: Routine[]): Routine[] {
-  const rank = { active: 0, paused: 1, completed: 2 } as const
-  return [...routines].sort(
-    (a, b) =>
-      rank[a.state] - rank[b.state] ||
-      (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) ||
-      a.name.localeCompare(b.name),
-  )
-}
-
 export { runTone } from '@ramu/shared/routineRuns'
 
 export const RUN_LABELS: Record<RoutineRun['status'], Record<Lang, string>> = {

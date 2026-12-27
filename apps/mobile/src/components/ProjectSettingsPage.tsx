@@ -45,6 +45,7 @@ import { confirmDisconnect, readRepositoryUses } from './confirmDisconnect'
 import { archivableChats, confirmRemoveProject } from './projectActionRuns'
 import { Sheet, T } from './ui'
 import { SheetSlot } from './SheetSlot'
+import { PickSheet } from './PickSheet'
 
 type Finished =
   { state: 'loading' } | { state: 'ready'; value: ProjectFinishedWork } | { state: 'old' } | { state: 'error' }
@@ -364,7 +365,7 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
       </SheetSlot>
       <SheetSlot>
         {open === 'identity' && identity && identities ? (
-          <Sheet open title={say('Identity')} onClose={() => setOpen(null)}>
+          <PickSheet open title={say('Identity')} onClose={() => setOpen(null)}>
             <SheetGroup>
               {identities.settings.identities.map((entry) => (
                 <SheetOption
@@ -391,7 +392,7 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
                 />
               ) : null}
             </SheetGroup>
-          </Sheet>
+          </PickSheet>
         ) : null}
       </SheetSlot>
     </View>

@@ -13,8 +13,9 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Field } from './RoutineFields'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Sheet, T, TextField } from './ui'
+import { Button, T, TextField } from './ui'
 import { font } from '../theme'
+import { PickSheet } from './PickSheet'
 
 /** Where a routine's message goes: to the person, or into a chat of an app linked to the computer. */
 export function DeliveryField({
@@ -89,7 +90,7 @@ export function DeliveryField({
           onChangeText={(text) => onChange(typedChatTarget(typing, text))}
         />
       ) : null}
-      <Sheet open={open} onClose={() => setOpen(false)} title={say('Send to')}>
+      <PickSheet open={open} onClose={() => setOpen(false)} title={say('Send to')}>
         <SheetGroup>
           <SheetOption icon={MessagesSquare} title={say('Me')} selected={!value} onPress={() => pick()} />
         </SheetGroup>
@@ -112,7 +113,7 @@ export function DeliveryField({
             ) : null}
           </SheetGroup>
         ))}
-      </Sheet>
+      </PickSheet>
     </Field>
   )
 }

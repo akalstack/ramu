@@ -97,6 +97,7 @@ import { WorkspaceNameSheet } from '../components/WorkspaceNameSheet'
 import { TrayButton } from '../components/TrayButton'
 import { saysChanged } from '../runtime/hostSubscription'
 import { afterDismissals } from '../runtime/presentation'
+import { PickSheet } from '../components/PickSheet'
 
 export default function NewChat() {
   const say = useSay()
@@ -1135,7 +1136,7 @@ export default function NewChat() {
         </ReadableColumn>
       </KeyboardPadding>
 
-      <Sheet open={picker === 'issue'} onClose={() => setPicker(null)} title={say('Start from an issue')}>
+      <PickSheet open={picker === 'issue'} onClose={() => setPicker(null)} title={say('Start from an issue')}>
         <SheetGroup>
           <SheetOption icon={X} title={say('No issue')} selected={!issue} onPress={() => void pickIssue(null)} />
           {issues === null ? <LoadingLine /> : null}
@@ -1163,8 +1164,8 @@ export default function NewChat() {
             </T>
           ) : null}
         </SheetGroup>
-      </Sheet>
-      <Sheet open={picker === 'host'} onClose={() => setPicker(null)} title={t.computers}>
+      </PickSheet>
+      <PickSheet open={picker === 'host'} onClose={() => setPicker(null)} title={t.computers}>
         <SheetGroup>
           {computers.map((computer) => (
             <SheetOption
@@ -1214,7 +1215,7 @@ export default function NewChat() {
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
       <Sheet open={picker === 'choice'} onClose={() => setPicker(null)} title={say('Choose a repository')}>
         <SheetGroup
           footer={say(

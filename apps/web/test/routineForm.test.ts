@@ -5,7 +5,6 @@ import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Routine, type RoutineRule } fr
 import {
   RULE_KINDS,
   RUN_LABELS,
-  byNextRun,
   saveProblem,
   defaultRoutineInput,
   threadRoutineInput,
@@ -112,12 +111,6 @@ describe('saving', () => {
 })
 
 describe('the routine list', () => {
-  const entry = (id: string, nextRunAt: number | null) => ({ id, nextRunAt }) as Routine
-  it('lists the soonest run first and routines with nothing upcoming last, without changing the input', () => {
-    const input = [entry('late', 30), entry('none', null), entry('soon', 10)]
-    expect(byNextRun(input).map((s) => s.id)).toEqual(['soon', 'late', 'none'])
-    expect(input.map((s) => s.id)).toEqual(['late', 'none', 'soon'])
-  })
   it('marks failed and interrupted runs as problems', () => {
     expect(isProblemRun('failed')).toBe(true)
     expect(isProblemRun('interrupted')).toBe(true)

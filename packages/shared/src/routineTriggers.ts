@@ -182,7 +182,7 @@ export function connectorRule(event: ConnectorEvent, options: Omit<ConnectorTrig
 export const untimedRule = (rule: RoutineRule) =>
   rule.kind === 'webhook' || rule.kind === 'forge' || rule.kind === 'connector' || rule.kind === 'checks'
 
-/** A reminder is a routine with a message for the person; the Reminders filter lists those. */
+/** A reminder is a routine with a message for the person; choosing Reminders in the list shows those. */
 export const isReminder = (routine: Pick<Routine, 'message'>) => !!routine.message?.trim()
 
 /** Whether a routine repeats on a clock, so changing its time asks **Just the next one** or **All from now**. */
@@ -311,7 +311,3 @@ export function asksWhichTimes(before: Routine | undefined, after: RoutineInput)
     JSON.stringify(before.rule) !== JSON.stringify(after.rule)
   )
 }
-
-/** Reminders, or every routine: the filter above the list. */
-export const filterRoutines = (routines: Routine[], filter: 'all' | 'reminders') =>
-  filter === 'reminders' ? routines.filter(isReminder) : routines

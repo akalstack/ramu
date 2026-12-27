@@ -1,3 +1,6 @@
+import { ROUTINE_VIEW, routineNarrowing, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
+import { useKeptState } from '../lib/folds'
+import { listedRoutines, RoutineToolbar } from './RoutineTools'
 import { HostLabel } from '@/components/host-picker'
 import { GHOST_BUTTON_CLASS } from '@/components/button-classes'
 import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
@@ -33,7 +36,7 @@ import {
   Zap,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
-import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
+import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { DETAIL_COLUMN_CLASS, DetailHeader, PageHeader, ToolbarButton } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
@@ -91,7 +94,6 @@ import { notifyError } from '../chat/Notifications'
 import { useHostSelection } from '../workspace/HostSelection'
 import { formatKeys } from '../commands'
 import {
-  byNextRun,
   describeRule,
   saveProblem,
   type SaveProblem,
@@ -131,11 +133,13 @@ import {
 import { ForgeTriggerFields } from './ForgeTriggerFields'
 import { CheckTriggerFields, checkStatusLine } from './CheckTriggerFields'
 import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from './RoutineOptions'
-import { asksWhichTimes, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
+import { asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
 import { onRoutineChanges } from '../workspace/hostChanges'
 import { onHostEvent } from '../workspace/workspace'
+import { typing } from '../lib/typing'
+import { useSlashSearch } from '../lib/useSlashSearch'
 
 export function formatRoutineTime(at: number | null, zone: string): string {
   return at === null
@@ -190,11 +194,6 @@ type RoutineEditing = {
   templates?: boolean
 }
 
-/** Whether a key press belongs to a field being typed in, which the list's own keys leave alone. */
-const typing = (target: EventTarget) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || !!target.closest('input, textarea, select, [role="combobox"], [role="menu"]'))
-
 /**
  * Routines: every routine across the listed hosts in a list grouped by host (an offline one listed as last seen), the
  * copies this host stands by for, and the chosen routine beside the list with its schedule, runs and actions, or the
@@ -229,9 +228,13 @@ export function RoutinesPage({
   }, [])
   const [picked, setPicked] = useState<RoutinePick | null>(null)
   const [editing, setEditing] = useState<RoutineEditing | null>(null)
-  const [filter, setFilter] = useState<'all' | 'reminders'>('all')
+  // Kept while the window runs, so the list is as they left it when they come back.
+  const [view, setView] = useKeptState('routines-view', ROUTINE_VIEW)
   const [busy, setBusy] = useState(false)
   const list = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  useSlashSearch(page, search)
   useEffect(() => {
     if (!createRequested) return
     setEditing({ host: newHost, target: 'new' })
@@ -268,21 +271,29 @@ export function RoutinesPage({
     },
   }
   const offlineEmpty = useOfflineEmpty(offline, <CalendarClock />)
-  const listed = hosts.map((host) => ({
-    ...host,
-    routines: byNextRun(filterRoutines(data[host.id]?.routines ?? [], filter)),
-    runs: data[host.id]?.runs ?? [],
-  }))
+  const stores = useWorkspacesOf(hosts.map((host) => host.id))
+  const entries = hosts.flatMap((host, index) =>
+    listedRoutines(
+      host.id,
+      data[host.id]?.routines ?? [],
+      data[host.id]?.runs ?? [],
+      (id) => stores[index]?.projects.find((project) => project.id === id)?.name,
+    ),
+  )
+  const matching = viewRoutines(entries, view)
+  const listed = hosts.map((host) => ({ ...host, entries: matching.filter((entry) => entry.host === host.id) }))
+  const narrowed = routineNarrowing(view) > 0
+  const nothingMatches = narrowed && entries.length > 0 && !matching.length
   const load = useLoadState({
     hasData: hosts.some((host) => !!data[host.id]?.routines.length),
     loading: hosts.some((host) => !data[host.id]?.known),
   })
   const none = load.state === 'empty'
-  const copies = (showOwn && filter === 'all' && data[own]?.failover?.copies) || []
+  const copies = (showOwn && !narrowed && data[own]?.failover?.copies) || []
   // With nothing to list, the editor takes the page instead of sitting beside an empty column.
   const alone = !!editing && none && !copies.length
   // The list's order, which the arrow keys walk; with nothing chosen the first routine is the one shown.
-  const order = listed.flatMap((host) => host.routines.map((routine) => ({ host: host.id, id: routine.id })))
+  const order = listed.flatMap((host) => host.entries.map(({ routine }) => ({ host: host.id, id: routine.id })))
   const shown =
     (picked && order.find((entry) => entry.host === picked.host && entry.id === picked.id)) ?? order[0] ?? null
   const shownData = shown ? data[shown.host] : undefined
@@ -330,7 +341,7 @@ export function RoutinesPage({
   }
 
   return (
-    <div className="routines-page flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+    <div ref={page} className="routines-page flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       {hosts.map((host) => (
         <HostProvider key={host.id} hostId={host.id}>
           {host.id === own ? (
@@ -343,17 +354,6 @@ export function RoutinesPage({
       <PageHeader
         icon={CalendarClock}
         title={t('Routines')}
-        tabs={
-          <PageTabs
-            label={t('Show')}
-            value={filter}
-            onChange={setFilter}
-            tabs={[
-              { value: 'all', label: t('All') },
-              { value: 'reminders', label: t('Reminders') },
-            ]}
-          />
-        }
         actions={
           <>
             <ToolbarButton
@@ -393,50 +393,71 @@ export function RoutinesPage({
         }}
         chosen={!!editing || (!!picked && shown?.id === picked.id && shown.host === picked.host)}
         list={
-          <div
-            ref={list}
-            role="list"
-            aria-label={t('Routines')}
-            className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
-          >
-            <OfflineHostsLine
-              {...offline}
-              note={t('Its routines run once it is back, unless another host stands by for them.')}
-            />
-            {offlineEmpty}
-            {load.state === 'first-load' && <LoadingLine />}
-            {listed
-              .filter((host) => host.routines.length)
-              .map((host) => (
-                <RowSection
-                  key={host.id}
-                  title={host.name}
-                  lead={<HostDot offline={away.has(host.id)} />}
-                  count={host.routines.length}
-                >
-                  {host.routines.map((routine) => (
-                    <RoutineRow
-                      key={`${host.id}:${routine.id}`}
-                      id={`${host.id}:${routine.id}`}
-                      routine={routine}
-                      lastRun={host.runs.find((run) => run.routineId === routine.id)}
-                      selected={!editing && shown?.host === host.id && shown.id === routine.id}
-                      offline={away.has(host.id)}
-                      onSelect={() => choose({ host: host.id, id: routine.id })}
-                    />
-                  ))}
-                </RowSection>
-              ))}
-            {copies.length > 0 && <StandbyCopies copies={copies} />}
-            {none && !editing && !offlineEmpty && (
-              <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
+          <>
+            {showsRoutineTools(entries.length, view) && (
+              <RoutineToolbar
+                entries={entries}
+                view={view}
+                onChange={setView}
+                hostName={(id) => hosts.find((host) => host.id === id)?.name ?? id}
+                searchRef={search}
+              />
             )}
-            {load.state !== 'first-load' && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
-              <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
-                {t('No reminders. Say "remind me…" in a project, or give a routine a message for you.')}
-              </p>
-            )}
-          </div>
+            <div
+              ref={list}
+              role="list"
+              aria-label={t('Routines')}
+              className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
+            >
+              <OfflineHostsLine
+                {...offline}
+                note={t('Its routines run once it is back, unless another host stands by for them.')}
+              />
+              {offlineEmpty}
+              {load.state === 'first-load' && <LoadingLine />}
+              {listed
+                .filter((host) => host.entries.length)
+                .map((host) => (
+                  <RowSection
+                    key={host.id}
+                    title={host.name}
+                    lead={<HostDot offline={away.has(host.id)} />}
+                    count={host.entries.length}
+                  >
+                    {host.entries.map(({ routine, lastRun }) => (
+                      <RoutineRow
+                        key={`${host.id}:${routine.id}`}
+                        id={`${host.id}:${routine.id}`}
+                        routine={routine}
+                        lastRun={lastRun}
+                        selected={!editing && shown?.host === host.id && shown.id === routine.id}
+                        offline={away.has(host.id)}
+                        onSelect={() => choose({ host: host.id, id: routine.id })}
+                      />
+                    ))}
+                  </RowSection>
+                ))}
+              {copies.length > 0 && <StandbyCopies copies={copies} />}
+              {none && !editing && !offlineEmpty && (
+                <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
+              )}
+              {nothingMatches && (
+                <Empty className={PAGE_EMPTY_CLASS}>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CalendarClock />
+                    </EmptyMedia>
+                    <EmptyTitle>{t('No routines match')}</EmptyTitle>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="secondary" onClick={() => setView({ ...ROUTINE_VIEW, sort: view.sort })}>
+                      {t('Clear filters')}
+                    </Button>
+                  </EmptyContent>
+                </Empty>
+              )}
+            </div>
+          </>
         }
         detail={
           editing || (shownRoutine && shown && shownData) ? (
