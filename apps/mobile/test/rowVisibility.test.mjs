@@ -26,3 +26,19 @@ test('rows hear about what came into view and left it until they stop listening'
   visibility.show(['a'])
   assert.deepEqual(seen, [true, false])
 })
+
+test('a row that takes over the key of one on screen is on screen, though the list reports no change', () => {
+  const keys = new Map()
+  const visibility = createRowVisibility((id) => keys.get(id) ?? id)
+  visibility.focus(true)
+  visibility.show(['turn-top:pending:a'])
+  assert.equal(visibility.has('summary-4'), false)
+  // The host's counting row arrives under the same key.
+  keys.set('summary-4', 'turn-top:pending:a')
+  assert.equal(visibility.has('summary-4'), true)
+  // The list reports it under its own id the next time the reader scrolls.
+  visibility.show(['summary-4', 'reply'])
+  assert.equal(visibility.has('summary-4'), true)
+  visibility.show(['reply'])
+  assert.equal(visibility.has('summary-4'), false)
+})

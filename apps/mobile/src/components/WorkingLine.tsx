@@ -45,8 +45,8 @@ export function WorkingLine({
   /** The host has the message but has not yet said its turn started: it reads as working, so the line never blanks. */
   starting?: boolean
   inline?: boolean
-  /** Inline only: the row at the top of the running turn that counts its time, and which rows are on screen. */
-  clock?: { rows: RowVisibility; id: string | undefined }
+  /** Inline only: the row at the top of the running turn, since when it counts, and which rows are on screen. */
+  clock?: { rows: RowVisibility; id: string | undefined; since?: number }
   /** Inline only: tool calls are hidden, so the line says the latest one. */
   callShown?: boolean
   onPress?(): void
@@ -58,10 +58,12 @@ export function WorkingLine({
   const say = (text: string, values?: Record<string, string | number | Ordinal>) => translate(language, text, values)
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const running = chat.status === 'running' && online
-  const since = chat.turnStartedAt ?? null
+  // The time the row at the top counts from, so the two never differ as one takes over from the other.
+  const since = clock?.since ?? chat.turnStartedAt ?? null
   const clockSeen = useSyncExternalStore(clock?.rows.subscribe ?? never, () => !!clock?.id && clock.rows.has(clock.id))
   // A row just added is reported on screen a moment later, so only one that stays away counts as out of view.
-  const clockAway = useDelayedStatus(chat.id, clock?.id && !clockSeen ? 'away' : null) !== null
+  // Keyed by that row: a turn just sent never starts as out of view because the one before it was.
+  const clockAway = useDelayedStatus(clock?.id ?? chat.id, clock?.id && !clockSeen ? 'away' : null) !== null
   const clockShown = !!clock?.id && !clockAway
   const call =
     callShown && running && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working' ? chat.call : null

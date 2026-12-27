@@ -8889,9 +8889,10 @@ test('the phone’s line at the end of a running chat says what the desktop’s 
     render()
     return find(render(), 'Shimmer')?.props.children
   }
-  assert.equal(line(running, true), 'Working')
+  // The top says so already: one working line, not two.
+  assert.equal(line(running, true), undefined)
   assert.equal(line(running, false), 'Working for 2h 05m')
-  assert.equal(line(goal, true), 'Working on goal')
+  assert.equal(line(goal, true), undefined)
   assert.equal(line(goal, false), 'Working on goal for 2h 05m')
   assert.equal(line({ ...goal, thinking: true }, true), 'Thinking')
   assert.equal(line({ ...running, compacting: true }, true), 'Compacting context…')
@@ -8899,7 +8900,7 @@ test('the phone’s line at the end of a running chat says what the desktop’s 
   assert.equal(line({ ...running, activityLabel: 'Starting…' }, true), 'Starting…')
   assert.equal(line({ ...running, status: 'idle' }, true, { sending: true }), 'Sending…')
   // The host has the message and has not reported the turn yet.
-  assert.equal(line({ ...running, status: 'idle' }, true, { starting: true }), 'Working')
+  assert.equal(line({ ...running, status: 'idle' }, true, { starting: true }), undefined)
   const hidden = { ...goal, call: { words: 'Run tests', icon: 'terminal' } }
   assert.equal(line(hidden, true, { callShown: true }), 'Run tests')
   assert.equal(line(hidden, false, { callShown: true }), 'Run tests · 2h 05m')
