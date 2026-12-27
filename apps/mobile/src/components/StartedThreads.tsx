@@ -2,7 +2,6 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { cardAgent, threadNote } from '@ramu/shared/chat/threadCard'
-import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { questionPreview } from '@ramu/shared/chat/questions'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
@@ -226,7 +225,7 @@ function StartedActions({ threads, chat }: { threads: StartedThread[]; chat: Cha
 /**
  * One thread, from its start to its report, as on the desktop: a card that opens it, with its title and state, where it
  * runs and its pull request, then what it asks or why it failed. Its arrow shows where its work stands and its report
- * with the pictures in it. Once its card is further up (`later`), what comes since is one small line.
+ * with the pictures in it. Once its card is further up (`later`), what comes since is a card that says only that.
  */
 function ThreadRow({
   thread,
@@ -248,7 +247,7 @@ function ThreadRow({
   items?: readonly TranscriptItem[]
   chat: Chat
   answerForm?: AnswerForm
-  /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
+  /** Its card is further up, so this one says only what came since, unless it needs the person. */
   later?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
@@ -275,7 +274,7 @@ function ThreadRow({
       : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === named.taskId)
   const goal = live ? (live.goal ?? live.goalState) : undefined
   const lifecycle = live ? threadLifecycle(live, goal, live.lifecycle) : null
-  // A small line says what came then; how the thread stands now is on its card.
+  // A later card says what came then; how the thread stands now is on the first one.
   const then = later && !!report && !question?.open
   const view = threadRowView(
     {
@@ -376,7 +375,6 @@ function ThreadRow({
   const begun = later && view.begun
   const mark = begun ? 'started' : view.mark
   const asks = writable && !!view.ask && !!(form || go)
-  const small = later && !asks
   const notedThreads = useNotedThreads(chat)
   const [undone, setUndone] = useState(false)
   const notedItem = items?.find((entry) => entry.kind === 'note' && entry.id === news?.note)
@@ -389,24 +387,22 @@ function ThreadRow({
         label={[name, view.state, ...refs.map((pr) => pr.label), view.line?.text ?? note].filter(Boolean).join(', ')}
         glyph={mark ? undefined : view.glyph}
         icon={mark ? <EventIcon mark={mark} /> : undefined}
-        lead={small && begun ? say(EVENT_MARKS.started.label) : undefined}
         state={{ text: view.state, tone: view.tone }}
         title={name}
         titleLines={2}
         asks={asks}
-        card={!small}
+        card
         meta={[say('Thread'), place.project, host && say('on {0}', { 0: host })]}
-        onPress={small ? undefined : go}
-        hint={go && !small ? say('Open thread') : undefined}
+        onPress={go}
+        hint={go ? say('Open thread') : undefined}
         note={note}
         ongoing={view.ongoing}
         line={view.line}
         at={at}
         // Merge is offered only once the checks passed, so beside it the chip would only take the room.
         aside={
-          (small && place.project) || refs.length ? (
+          refs.length ? (
             <>
-              {small && place.project ? <ThreadPlaceLine place={{ project: place.project }} project={project} /> : null}
               {refs.map((pr) => (
                 <Fragment key={pr.url}>
                   <T size={font.caption} tone="accent" onPress={() => void openLink(pr.url)}>
@@ -449,8 +445,6 @@ function ThreadRow({
                 expanded={form ? answering : undefined}
                 onPress={form ? () => setAnswering(!answering) : go!}
               />
-            ) : small && go ? (
-              <RowAction label={say('Open')} hint={say('Open thread')} onPress={go} />
             ) : null}
             {undoable ? (
               <UndoNote
@@ -652,6 +646,8 @@ export function ThreadQuestionRow({
       icon={<MessageCircleQuestion size={14} color={c.text2} />}
       state={{ text: ended, tone: 'muted' }}
       title={item.title}
+      card
+      meta={[say('Question')]}
       note={questionPreview(item.dependsOn || item.questions[0]?.question || '')}
       hint={say('Open thread')}
       onPress={() =>

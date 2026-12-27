@@ -26,7 +26,7 @@ export function EarlierSteps({
   useLanguage()
   const [open, setOpen] = useFold([memoryKey], inside)
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className={TOOL_GROUP_CLASS} data-step="">
+    <Collapsible open={open} onOpenChange={setOpen} className={TOOL_GROUP_CLASS} data-step="" data-earlier-steps="">
       <CollapsibleTrigger render={<Button variant="ghost" className={TOOL_GROUP_TRIGGER_CLASS} />}>
         <span className={TOOL_GROUP_LABEL_CLASS}>{earlierStepsLabel(steps, t)}</span>
         <ChevronRight size={TOOL_GROUP_CARET_SIZE} className={CARET_CLASS} aria-hidden="true" />

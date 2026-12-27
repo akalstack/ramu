@@ -30,7 +30,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
 import { ActivityText } from './Motion'
-import { ROW_FILL, RowAction, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
+import { QuietCard, ROW_FILL, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
@@ -261,7 +261,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
     />
   )
   // One sub-agent is its own row: a header naming it again above it said the same thing twice.
-  if (agents.length === 1 && !item.earlier) return row(agents[0]!)
+  if (agents.length === 1 && !item.earlier) return <QuietCard>{row(agents[0]!)}</QuietCard>
   // One sub-agent is named, as its row is on the desktop; a count is only for a group.
   const title = `${agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}${
     item.earlier ? ` · ${say('Earlier activity')}` : ''
@@ -276,6 +276,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       state={failed ? { text: failed, tone: 'bad' } : undefined}
       note={note}
       ongoing={counts.active + counts.waiting > 0}
+      card
       memoryKey={`agents:${item.id}`}
       startsOpen={helperGroupStartsOpen(agents)}
     >
@@ -374,7 +375,7 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
 
 /**
  * What a sub-agent sent back, as one row: its model's icon, its name and role, how it ended and the first line of its
- * words, which the row opens to. Open leads to that agent.
+ * words, which its arrow opens to. A press leads to that agent.
  */
 export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kind: 'report' }>; chat: Chat }) {
   const { language } = useStore()
@@ -393,11 +394,8 @@ export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kin
       aside={agent ? <RoleTag task={agent} /> : undefined}
       line={first ? { text: first, tone: item.verb === 'failed' ? 'bad' : 'muted', preview: true } : undefined}
       memoryKey={`report:${item.id}`}
-      actions={
-        agent ? (
-          <RowAction label={translate(language, 'Open')} onPress={() => openHelper(agent.agentId ?? agent.id)} />
-        ) : null
-      }
+      card
+      onPress={agent ? () => openHelper(agent.agentId ?? agent.id) : undefined}
     >
       {more ? <Markdown text={item.body} density="compact" /> : null}
     </TranscriptRow>

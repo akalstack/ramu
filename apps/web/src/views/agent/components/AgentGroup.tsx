@@ -19,6 +19,7 @@ import { TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 import { useRememberedOpen } from '../lib/openRows'
 import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
+import { CARD_SURFACE } from '../../../chat/TranscriptRow'
 
 /** The group line's counts, in the order a person acts on them: what waits on them, what works, then how the rest ended. */
 const COUNTS: { glyph: StatusKind; label: string; tone: string }[] = [
@@ -69,7 +70,12 @@ export function AgentGroup({
       ? helperModelLabel({ ...tasks[0]!, name: '' }, translate)
       : ''
   return (
-    <Collapsible className="agent-group text-control" open={open} onOpenChange={setOpen}>
+    <Collapsible
+      className={cn('agent-group p-1 text-control', CARD_SURFACE)}
+      data-card=""
+      open={open}
+      onOpenChange={setOpen}
+    >
       <CollapsibleTrigger
         render={
           <Button

@@ -56,7 +56,7 @@ it('settles a submitted MCP form to one line that opens to its message and what 
     pending: false,
   }
   const closed = draw('elicitation:e1', false, createElement(ElicitationCard, props))
-  expect(rowText(closed)).toContain('Submitted · Linear')
+  expect(rowText(closed)).toMatch(/^Linear.*Submitted$/)
   expect(rowText(closed)).toContain('Pick the team that owns this issue')
   expect(closed).toContain('aria-expanded="false"')
   expect(closed).not.toContain('<fieldset')
@@ -78,7 +78,7 @@ it('opens a declined form to the fields it asked for, with no values', () => {
       pending: false,
     }),
   )
-  expect(rowText(opened)).toContain('Declined · Linear')
+  expect(rowText(opened)).toMatch(/^Linear.*Declined/)
   expect(opened).toContain('>Fields<')
   expect(opened).not.toContain('Engineering')
 })
@@ -94,7 +94,7 @@ it('settles a secret request to one line that opens to why and where, never a va
   }
   const props = { sessionId: 's', request, pending: false, outcome: 'saved-env' }
   const closed = draw('secret:k1', false, createElement(SecretRequestCard, props))
-  expect(rowText(closed)).toContain('Saved and kept as VERCEL_TOKEN · Vercel token')
+  expect(rowText(closed)).toContain('Vercel token · Saved and kept as VERCEL_TOKEN')
   expect(closed).not.toContain('type="password"')
   const opened = draw('secret:k1', true, createElement(SecretRequestCard, props))
   expect(opened).toContain('Deploys the preview')

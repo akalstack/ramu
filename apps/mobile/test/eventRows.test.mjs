@@ -9,7 +9,7 @@ registerHooks({
       ? next(`${specifier}.ts`, context)
       : next(specifier, context),
 })
-const { closeRows, withEventRuns } = await import('../src/runtime/eventRows.ts')
+const { closeRows, followingRows, stepRows, withEventRuns } = await import('../src/runtime/eventRows.ts')
 const { findInRows } = await import('../src/runtime/chatFind.ts')
 const { openKeysOf } = await import('../src/runtime/openFolds.ts')
 
@@ -140,4 +140,20 @@ test('settings changed and changed back leave no divider and no gap, and what el
 test('Find reaches the words of a divider, with nothing to open', () => {
   const [run] = draw([text('x'), change('a', opus, high), compacted]).slice(1)
   assert.deepEqual(findInRows([run], 'Changed a')[0].folds, [])
+})
+
+test('messages from one sender with nothing between them share its header', () => {
+  const from = { kind: 'thread-message', taskId: 'plan', title: 'Plan', detail: 'Go' }
+  const told = (id, more = {}) => ({ kind: 'user', id, text: 'Go', from: { ...from, ...more } })
+  const own = (id) => ({ kind: 'user', id, text: 'Go' })
+  const following = (rows) => [...followingRows(rows, rows)]
+  assert.deepEqual(following([told('a'), told('b'), told('c', { taskId: 'other' })]), ['b'])
+  assert.deepEqual(following([told('a'), text('t'), told('b')]), [])
+  assert.deepEqual(following([own('a'), own('b')]), [])
+})
+
+test('the line that folds older steps stands close to whatever follows it', () => {
+  const top = { kind: 'summary', id: 'top', live: { from: 'm' }, items: [] }
+  const earlier = { kind: 'summary', id: 'earlier', earlier: { open: 'x' }, items: [text('x')] }
+  assert.deepEqual(stepRows([top, { kind: 'user', id: 'm', text: 'Go' }, earlier, note('n')]), ['earlier'])
 })

@@ -86,11 +86,13 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
       : say('Posts on {0}', { '0': FORGE_NAMES[card.service] })) +
     (card.role === 'reviewer' ? ` · ${say('someone else’s pull request')}` : '')
   const only = card.items.length === 1
+  const asks = card.items.some((item) => item.state === 'waiting')
   const openPullRequest = <RowAction label={say('Open')} hint={name} onPress={() => void openLink(card.url)} />
   const rows = card.items.map((item) => (
     <WriteRow
       key={item.id}
       item={item}
+      asksAround={asks && !only}
       memoryKey={`pull-request-write:${card.id}:${item.id}`}
       on={only ? name : undefined}
       account={only ? account : undefined}
@@ -118,7 +120,8 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
       title={name}
       icon={<GitPullRequest size={14} color={c.text2} />}
       note={account}
-      asks={card.items.some((item) => item.state === 'waiting')}
+      asks={asks}
+      cards={!asks}
       actions={openPullRequest}
     >
       {rows}
@@ -145,6 +148,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
 /** One write: its state and what it is, the exact words it posts open until it is settled, and its choices under it. */
 function WriteRow({
   item,
+  asksAround,
   memoryKey,
   on,
   account,
@@ -159,6 +163,8 @@ function WriteRow({
   onUndo,
 }: {
   item: PullRequestWriteItem
+  /** It is on a card that asks, which is the surface for its rows. */
+  asksAround: boolean
   memoryKey: string
   /** The pull request, the account it posts as and the way there, when no group above says them. */
   on?: string
@@ -234,6 +240,7 @@ function WriteRow({
       note={[detail, on].filter(Boolean).join(' · ')}
       ongoing={open || held}
       asks={!!on && item.state === 'waiting'}
+      card={!asksAround && item.state !== 'waiting'}
       memoryKey={memoryKey}
       actions={
         !open && item.state === 'posted' && item.undoable ? (

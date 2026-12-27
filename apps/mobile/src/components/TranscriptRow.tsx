@@ -26,6 +26,11 @@ function useSurface(asks: boolean, card = false) {
     : undefined
 }
 
+/** A quiet card around what draws itself, such as a sub-agent's row, on the surface every card has. */
+export function QuietCard({ children }: { children: ReactNode }) {
+  return <View style={[useSurface(false, true), { paddingHorizontal: CARD_FILL.paddingHorizontal }]}>{children}</View>
+}
+
 /** The room beside what is in a card, and the corners of its pressed fill: the card's own, inside its 1pt border. */
 const CARD_FILL = { paddingHorizontal: space.m, borderRadius: radius.card - 1 } as const
 
@@ -338,7 +343,7 @@ export function TranscriptRow({
   )
 }
 
-function RowTime({ at }: { at: number }) {
+export function RowTime({ at }: { at: number }) {
   return (
     <T
       size={font.caption}
