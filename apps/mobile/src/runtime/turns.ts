@@ -112,8 +112,9 @@ export interface HeldTurn {
 
 /** Where the running turn's open steps begin in its rows, for `HeldTurn`. */
 export function openStep(rows: readonly TranscriptItem[]): Pick<HeldTurn, 'open'> {
-  const line = rows.findLast((row) => row.kind === 'summary' && !!row.earlier)
-  return line?.kind === 'summary' && line.earlier ? { open: line.earlier.open } : {}
+  const line = rows.findLast((row) => row.kind === 'summary' && !!(row.earlier ?? row.live?.open))
+  const open = line?.kind === 'summary' ? (line.earlier?.open ?? line.live?.open) : undefined
+  return open === undefined ? {} : { open }
 }
 
 const NOTHING_HELD: readonly HeldTurn[] = []
@@ -121,6 +122,10 @@ const NOTHING_HELD: readonly HeldTurn[] = []
 /** The agent's calls, here, starting sub-agents (whose card stands for the call) or left on the host until opened. */
 const madeCalls = (item: TranscriptItem) =>
   item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'earlier-work' && item.steps > 0)
+
+/** A step the finished turn's line does not fold: a call that failed or was declined, or a sub-agent that did. */
+const loose = (item: TranscriptItem) =>
+  item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'note' && !!item.command)
 
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
@@ -429,7 +434,31 @@ export function foldTurns(
         ...after,
       ]
     })
-    return [...(user ? [user] : []), ...shown, ...wakeSteps, ...notes]
+    // With every step of the turn in view it has no line, except where hiding tool calls takes those steps out.
+    const bare: TranscriptItem[] =
+      first && [...body, ...notes].some(loose)
+        ? [
+            {
+              kind: 'summary',
+              id: `summary-${user?.id ?? index}`,
+              label: total,
+              ...(going && counting
+                ? { running: counting }
+                : resumed && startedAt !== undefined
+                  ? {
+                      running: {
+                        since: startedAt,
+                        text: workingHeadline(say, { ...resumedOpts, elapsed: '{0}', goal }),
+                      },
+                    }
+                  : {}),
+              ...(going ? { live: wakeSteps[0] ? { from: wakeSteps[0].id } : {} } : {}),
+              bare: true,
+              items: [],
+            },
+          ]
+        : []
+    return [...(user ? [user] : []), ...bare, ...shown, ...wakeSteps, ...notes]
   }
   const segments = turns.map((turn, index) => {
     if (index === turns.length - 1 || held.some((entry) => entry.turn === turn[0]!.id)) return fold(turn, index)

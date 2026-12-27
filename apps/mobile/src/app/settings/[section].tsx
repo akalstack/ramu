@@ -197,7 +197,7 @@ function TranscriptSettings() {
         <ToggleRow
           title={say('Show tool calls in projects')}
           help={say(
-            'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+            'Off by default. Each reply keeps one line you can open to see the steps. Saved on this device only.',
           )}
           value={chatToolCallDisplayOf(drafts[CHAT_TOOL_CALLS_KEY]) === 'shown'}
           onChange={(on) => setDraft(CHAT_TOOL_CALLS_KEY, on ? CHAT_TOOL_CALLS_SHOWN : '')}

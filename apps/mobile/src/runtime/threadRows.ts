@@ -24,6 +24,8 @@ export function threadRows(
   say: (text: string, values?: TranslationValues) => string,
   /** The turns at work since the reader scrolled up, drawn as they were until they are back at the end. */
   held?: readonly HeldTurn[],
+  /** The line of the turn at work, while the person has it open (see `conversationRows`). */
+  opened?: string,
 ): TranscriptItem[] {
   const running = rowsShowRun(chat.items, chat.status === 'running', nextSent)
   const turns = foldTurns(
@@ -48,7 +50,8 @@ export function threadRows(
         chat.items,
       ),
       toolCalls,
-      say,
+      chat.items,
+      opened,
     ),
     chat.items,
   )

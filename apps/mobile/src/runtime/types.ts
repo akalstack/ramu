@@ -420,8 +420,13 @@ export type TranscriptItem = (
        * `text` is translated already, except its `{0}`, which takes the time.
        */
       running?: { since: number; text: string }
-      /** The top of a turn drawn at work: the first of its steps shown as they come, or none yet. */
-      live?: { from?: string }
+      /**
+       * The top of a turn drawn at work: the first of its steps shown as they come, or none yet, and with tool calls
+       * hidden the first step left out of its older ones (see `earlier`).
+       */
+      live?: { from?: string; open?: string }
+      /** Every step of the turn shows beside it, so it is drawn only where tool calls are hidden and it holds them. */
+      bare?: true
       /** A running turn's older steps in one line ("8 earlier steps"), with the first step left open after them. */
       earlier?: { open: string }
       items: TranscriptItem[]

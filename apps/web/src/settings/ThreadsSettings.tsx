@@ -135,7 +135,7 @@ function TranscriptSettings() {
         <SettingsLabel
           title={t('Show tool calls in projects')}
           help={t(
-            'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+            'Off by default. Each reply keeps one line you can open to see the steps. Saved on this device only.',
           )}
         />
         <Switch

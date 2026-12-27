@@ -2318,8 +2318,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reading a web page': 'Membaca halaman web',
   Transcript: 'Transkrip',
   'Show tool calls in projects': 'Tampilkan pemanggilan alat di proyek',
-  'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.':
-    'Mati secara bawaan: proyek hanya menampilkan percakapannya. Nyalakan untuk melihat langkah agent juga. Disimpan di perangkat ini saja.',
+  'Off by default. Each reply keeps one line you can open to see the steps. Saved on this device only.':
+    'Mati secara bawaan. Setiap balasan punya satu baris yang bisa dibuka untuk melihat langkahnya. Disimpan di perangkat ini saja.',
+  'Show the steps so far': 'Tampilkan langkah sejauh ini',
+  'Hide the steps': 'Sembunyikan langkahnya',
   'Show tool calls in threads': 'Tampilkan pemanggilan alat di thread',
   'Turn off to read only the conversation in threads: your messages, the agent’s replies and what needs you. Saved on this device only.':
     'Matikan untuk membaca percakapannya saja di thread: pesanmu, balasan agent, dan yang butuh kamu. Disimpan di perangkat ini saja.',
