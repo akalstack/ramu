@@ -16,6 +16,7 @@ import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { invoke } from '../../ipc'
 import type { MenuEntry } from '../../Menu'
+import { fileActionEntries, fileActions } from '../../views/fileActions'
 import { formatKeys } from '../../commands'
 import type { useWorkspace } from '../../workspace/workspace'
 import { baseName, parentOf } from './paths'
@@ -295,20 +296,11 @@ export function explorerMenuEntries({
         ...(target.path ? downloadEntry([target]) : []),
         // Finder shows only this computer's disk; another host's entry is already shown here, in its files.
         ...(isLocal
-          ? [
-              {
-                key: 'reveal',
-                label: (
-                  <>
-                    <FolderOpen size={14} />
-                    {t('Reveal in Finder')}
-                  </>
-                ),
-                onSelect: () => {
-                  void invoke('files.reveal', taskId, binding.repoId, target.path).catch(fail)
-                },
-              },
-            ]
+          ? fileActionEntries(
+              fileActions({ id: hostId, isLocal, invoke }, taskId, binding.repoId, target.path).filter(
+                (action) => action.key === 'reveal' || target.kind === 'file',
+              ),
+            )
           : []),
         {
           key: 'copy-path',

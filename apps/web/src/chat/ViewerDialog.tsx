@@ -61,9 +61,12 @@ export function ViewerAction({
   icon,
   label,
   run,
+  iconOnly = false,
 }: {
   icon: ReactNode
   label: string
+  /** Shows the label as the button's tip, where a narrow pane has no room for it. */
+  iconOnly?: boolean
   /** Resolves false when nothing happened, such as a cancelled save, so no tick shows. */
   run: () => Promise<unknown>
 }) {
@@ -71,27 +74,29 @@ export function ViewerAction({
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
   const timer = useRef<number>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={state === 'busy'}
-      onClick={() => {
-        setState('busy')
-        run().then(
-          (result) => {
-            setState(result === false ? 'idle' : 'done')
-            window.clearTimeout(timer.current)
-            timer.current = window.setTimeout(() => setState('idle'), 1400)
-          },
-          (error) => {
-            setState('idle')
-            notifyError(errorText(error), label)
-          },
-        )
-      }}
-    >
-      {state === 'done' ? <Check size={14} className="text-ok" /> : icon}
+  const press = () => {
+    setState('busy')
+    run().then(
+      (result) => {
+        setState(result === false ? 'idle' : 'done')
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => setState('idle'), 1400)
+      },
+      (error) => {
+        setState('idle')
+        notifyError(errorText(error), label)
+      },
+    )
+  }
+  const shown = state === 'done' ? <Check size={14} className="text-ok" /> : icon
+  const busy = state === 'busy'
+  return iconOnly ? (
+    <Button variant="ghost" size="icon-xs" aria-label={label} title={label} disabled={busy} onClick={press}>
+      {shown}
+    </Button>
+  ) : (
+    <Button variant="ghost" size="sm" disabled={busy} onClick={press}>
+      {shown}
       {label}
     </Button>
   )

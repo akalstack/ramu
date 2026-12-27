@@ -3,10 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { MEDIA_CHUNK_BYTES } from '@ramu/shared/mediaFile'
+import { folderFileUrl, MEDIA_CHUNK_BYTES } from '@ramu/shared/mediaFile'
 import { mediaResponse } from '@ramu/client-runtime/hostFiles'
 import { saveParts } from '../src/main/attachmentActions'
-import { parseMediaUrl } from '../src/main/hostFiles'
+import { parseFolderFileUrl, parseMediaUrl } from '../src/main/hostFiles'
 
 let dir: string
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'ramu-host-files-'))))
@@ -97,4 +97,29 @@ it('plays only audio and video, by an address it made', () => {
     'nonsense',
   ])
     expect(parseMediaUrl(bad)).toBeNull()
+})
+
+it('names a file of a folder by its host, thread, folder and path, and plays only audio and video', () => {
+  const file = { hostId: 'local', taskId: 't1', repoId: 'r1', path: 'my clips/été & co?#1.mp4' }
+  expect(parseFolderFileUrl(folderFileUrl(file, 3))).toEqual({ ...file, mimeType: 'video/mp4' })
+  // The same file after a change is another address, so the player reads it again.
+  expect(folderFileUrl(file, 3)).not.toBe(folderFileUrl(file, 4))
+  for (const path of ['page.html', 'script.js', 'picture.svg', 'notes'])
+    expect(parseFolderFileUrl(folderFileUrl({ ...file, path }, 0))).toBeNull()
+  expect(parseFolderFileUrl('ramu-media://attachment/ab12/x?type=video%2Fmp4')).toBeNull()
+  expect(parseMediaUrl(folderFileUrl(file, 0))).toBeNull()
+})
+
+it('seeks to the end of a file of several gigabytes without reading what comes before', async () => {
+  const size = 3 * 1024 ** 3
+  const asked: number[] = []
+  const read = async (offset: number) => {
+    asked.push(offset)
+    const length = Math.min(MEDIA_CHUNK_BYTES, size - offset)
+    return { data: Buffer.alloc(length, 7).toString('base64'), size, modifiedAt: 1 }
+  }
+  const response = await mediaResponse(`bytes=${size - 10}-`, 'video/mp4', read)
+  expect(response.headers.get('content-range')).toBe(`bytes ${size - 10}-${size - 1}/${size}`)
+  expect(await body(response)).toHaveLength(10)
+  expect(asked).toEqual([size - 10])
 })

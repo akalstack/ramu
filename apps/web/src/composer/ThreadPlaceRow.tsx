@@ -17,6 +17,7 @@ import {
 } from '@/icons'
 import { openChatContext } from '../chat/openInstructions'
 import { notifyError } from '../chat/Notifications'
+import { revealLabel } from '../lib/systemNames'
 import { SwitchBranch } from '../git/SwitchBranch'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
@@ -77,7 +78,7 @@ function FolderMenu({ task }: { task: Task }) {
     const look = [
       ...(isLocal && only
         ? [
-            row('reveal', <FolderOpen size={14} />, t('Reveal in Finder'), () => {
+            row('reveal', <FolderOpen size={14} />, revealLabel(), () => {
               void invoke('files.reveal', task.id, only.repoId, '').catch(fail)
             }),
           ]

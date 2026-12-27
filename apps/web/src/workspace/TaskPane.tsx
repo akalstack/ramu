@@ -1,6 +1,7 @@
 import { shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
+import { fileActionEntries, fileActions } from '../views/fileActions'
 import { ComposerStack } from '../composer/ComposerStack'
 import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
@@ -1215,7 +1216,8 @@ function FileTab({
 }) {
   useLanguage()
   const ws = useWorkspace()
-  const { id: hostId } = useHost()
+  const host = useHost()
+  const hostId = host.id
   const workspaceId = ws.workspaceOf(taskId)
   const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads' && tab.id !== tab.kind)
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
@@ -1273,6 +1275,9 @@ function FileTab({
       onSelect: () => ws.reopenClosedView(taskId),
     },
     { key: 'reveal-separator', separator: true },
+    ...(view.kind === 'file'
+      ? fileActionEntries(fileActions(host, view.taskId ?? taskId, view.repoId, view.path))
+      : []),
     ...(view.kind === 'file' || view.kind === 'diff'
       ? [
           {

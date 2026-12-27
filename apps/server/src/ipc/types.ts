@@ -163,7 +163,10 @@ export interface RuntimeHost {
   /** The current call comes from a paired device with view-only access. */
   callerIsViewer?(): boolean
   send(channel: string, payload: unknown): void
-  native(method: 'pickExecutable' | 'pickDirectory' | 'pickAttachments' | 'reveal', path?: string): Promise<unknown>
+  native(
+    method: 'pickExecutable' | 'pickDirectory' | 'pickAttachments' | 'reveal' | 'open',
+    path?: string,
+  ): Promise<unknown>
   /** This host's own desktop app, when it is open: whether it is, and asking it to install a prepared update. */
   desktopApp?: {
     attached(): boolean

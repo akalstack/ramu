@@ -2014,6 +2014,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** Whether an agent is writing in this checkout, so a rename, move or delete can collide with its work. */
   'files.writer'(taskId: string, repoId: string): { active: boolean }
   'files.reveal'(taskId: string, repoId: string, path: string): void
+  /** Opens a file in the app this computer uses for it. Refused for programs, scripts and installers. */
+  'files.open'(taskId: string, repoId: string, path: string): void
+  'files.info'(taskId: string, repoId: string, path: string): { size: number }
+  /** An address on this host that streams a video or audio file to a player, for a connection that is not sealed. */
+  'files.stream'(taskId: string, repoId: string, path: string): { path: string }
   'files.explorerBindings'(context: string): RepositoryBinding[]
   /**
    * The pull requests a chat's threads link, finished threads included, the open ones first and then the latest updated.

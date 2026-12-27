@@ -12,10 +12,12 @@ export function FileMedia({
   computerId,
   request,
   kind,
+  tooLarge = false,
 }: {
   computerId: string
   request: MediaRequest
   kind: MediaKind | null
+  tooLarge?: boolean
 }) {
   const say = useSay()
   const { state, retry, share } = useOpenedMedia(computerId, request, kind !== null && kind !== 'model')
@@ -26,6 +28,7 @@ export function FileMedia({
           computerId={computerId}
           request={request}
           kind={kind}
+          tooLarge={tooLarge}
           opened={state}
           retry={retry}
           share={() => void share()}
