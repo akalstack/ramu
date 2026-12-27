@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   contextMenu: () => {},
   waiting: null as { count: number; attention: boolean } | null,
   renaming: false,
+  viewOnly: false,
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -76,14 +77,11 @@ vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
   useStateIconIsPullRequest: () => false,
-  TaskEnd: ({
-    children,
-  }: {
-    children: ReactNode | ((end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode)
-  }) => {
-    const time = createElement('span', { key: 'time', className: 'task-time' }, 'time')
-    return typeof children === 'function' ? children(time, { mark: null, time }) : [children, time]
-  },
+  TaskEnd: ({ children }: { children: (end: ReactNode) => ReactNode }) =>
+    children(createElement('span', { key: 'time', className: 'task-time' }, 'time')),
+}))
+vi.mock('../src/composer/useHostWriteAccess', () => ({
+  useHostWriteAccess: () => ({ viewOnly: state.viewOnly, canWrite: () => !state.viewOnly }),
 }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('../src/sidebar/projects/AgentStack', () => ({ AgentStack: () => createElement('span', {}, 'agent-icon') }))
@@ -117,7 +115,10 @@ const remoteStore = () => ({
 })
 const elements = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
   if (!isValidElement<Record<string, unknown>>(node)) return []
-  return [node, ...[node.props.children].flat(Infinity).flatMap((child) => elements(child as ReactNode))]
+  const inside = node.props.children
+  // The end of a row's first line is drawn through a function (TaskEnd).
+  const children = typeof inside === 'function' ? inside(null) : inside
+  return [node, ...[children].flat(Infinity).flatMap((child) => elements(child as ReactNode))]
 }
 beforeEach(() => {
   state.computers = null
@@ -126,6 +127,7 @@ beforeEach(() => {
   state.store = remoteStore()
   state.waiting = null
   state.renaming = false
+  state.viewOnly = false
   state.hostInvoke.mockImplementation(async (method: string) =>
     method === 'tasks.doneImpact'
       ? { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
@@ -270,20 +272,19 @@ it('keeps every icon in one group at the right edge: under the time on two-line 
   const line = renderToStaticMarkup(
     elements(plain).find((node) => String(node.props.className).startsWith('task-head'))!,
   )
-  expect(line).toMatch(/time<\/span><span class="task-trailing[^"]*">.*<span>agent-icon<\/span><\/span><\/span>$/)
-  expect(line.indexOf('time</span>')).toBeLessThan(line.indexOf('task-trailing'))
+  expect(line).toMatch(
+    /<\/span><span class="task-trailing[^"]*">.*<span>agent-icon<\/span><\/span><\/span><span class="task-actions/,
+  )
+  expect(line.indexOf('task-time')).toBeLessThan(line.lastIndexOf('task-trailing'))
 })
 
-it('shows the provider mark in one place on a chat and a thread: right before the buttons', () => {
+it('names no provider on a project’s or a thread’s row, whose card does when it matters', () => {
   const chat = { selected: false, open: vi.fn() }
   for (const props of [
     { inChats: true, summary: [{ group: 'working' as const, text: '{0} working', values: { 0: 1 } }] },
     { projectName: 'Shop' },
-  ]) {
-    const html = renderToStaticMarkup(TaskRow({ task, wide: true, chat, ...props }))
-    expect(html.match(/agent-icon/g)).toHaveLength(1)
-    expect(html).toMatch(/agent-icon<\/span><\/span><button[^>]*aria-label="(Thread|Chat) actions"/)
-  }
+  ])
+    expect(renderToStaticMarkup(TaskRow({ task, wide: true, chat, ...props }))).not.toContain('agent-icon')
 })
 
 it('counts the messages waiting for its host, and marks them when one needs attention', () => {
@@ -438,22 +439,26 @@ it('leaves the project chip out of a no-project thread, keeping its fact alone',
   expect(bare).not.toMatch(/task-place|task-fact|task-branch/)
 })
 
-it('ends a wide row’s first line with its time, then the actions that replace it, so the title truncates before them', () => {
-  const html = renderToStaticMarkup(
-    TaskRow({ task: { ...task, title: 'A long title' }, projectName: 'ramu', wide: true }),
-  )
-  // In the line's flow rather than laid over its end: title, time, then the hover actions, all before the second line.
-  expect(html).toMatch(/A long title.*task-time.*row-actions[^"]*task-actions.*Mark thread done.*ramu/)
-  expect(html).not.toMatch(/task-actions[^"]*absolute/)
-  // Hover and keyboard focus swap the time for the actions alike; the time leaves the line instead of holding its space.
-  const row = elements(TaskRow({ task, wide: true })).find((node) => node.props.role === 'button')!
-  for (const state of ['hover', 'is(:focus-visible,:has(:focus-visible))']) {
-    expect(row.props.className).toContain(`[&:${state}_.task-trailing]:hidden`)
-    expect(row.props.className).toContain(`[&:${state}_.task-actions]:flex`)
-  }
-  expect(row.props.className).not.toMatch(/task-trailing\]:invisible/)
+it('ends a wide row’s first line in one slot, where the actions take the place of the mark and time without moving it', () => {
+  const draw = () =>
+    renderToStaticMarkup(
+      TaskRow({ task: { ...task, status: 'running', title: 'A long title' }, projectName: 'ramu', wide: true }),
+    )
+  const html = draw()
+  expect(html).toMatch(/A long title.*task-end.*task-rest.*task-time.*task-actions.*Mark thread done.*ramu/)
+  // Both stay laid out in one grid cell, so the slot is as wide at rest as on hover; hidden actions take no focus.
+  expect(html).toMatch(/task-end grid[^"]*\*:\[grid-area:1\/1\]/)
+  const shown = 'group-[:is(:hover,:focus-visible,:has(:focus-visible),[data-menu-open])]/row:'
+  const classOf = (name: string) =>
+    new RegExp(`class="(${name}[^"]*)"`).exec(html)![1]!.replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+  expect(classOf('task-rest').split(' ')).toContain(`${shown}opacity-0`)
+  expect(classOf('task-actions').split(' ')).toEqual(expect.arrayContaining(['invisible', `${shown}visible`]))
   // A mouse click focuses what it hits; that alone must not keep the buttons out.
-  expect(row.props.className).not.toContain('focus-within')
+  expect(html).not.toContain('focus-within')
+  // A device that may only read the host has no actions, so its mark and time stay.
+  state.viewOnly = true
+  expect(draw()).not.toContain('task-actions')
+  expect(draw()).not.toContain('row:opacity-0')
 })
 
 it('ends a wide row’s second line with its state word in its colour, after its project and fact', () => {
@@ -663,7 +668,7 @@ it.each([
   const html = renderToStaticMarkup(TaskRow(shown))
   // The field is exactly the title line's 20px, whatever the page's field rules say.
   expect(html).toMatch(/inline-edit[^"]*h-5![^"]*min-h-5!/)
-  expect(html).not.toMatch(/row-actions[^\]]*task-actions|Mark thread done|task-time|agent-icon/)
+  expect(html).not.toMatch(/task-actions|Mark thread done|task-time|agent-icon/)
   if (detail) expect(html).toContain('task-detail')
 })
 
