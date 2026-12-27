@@ -151,7 +151,7 @@ function RepositoryChanges({
     [binding.repoName],
   )
   const data = useRepositoryData(taskId, binding, reportError)
-  const { status, loading, commits, refresh } = data
+  const { status, loading, commits, commitPages, refresh } = data
   const git = useChangesGit({ taskId, binding, data, reportError })
   const [settings] = useAgentSettings(taskId)
   const totals = useGitChanges(taskId, [binding], true)
@@ -261,7 +261,8 @@ function RepositoryChanges({
         </>
       ) : (
         <CommitList
-          commits={commits}
+          commits={commitPages.commits(commits)}
+          pages={commitPages}
           branch={status?.branch ?? null}
           loading={loading}
           onPick={(entry) =>

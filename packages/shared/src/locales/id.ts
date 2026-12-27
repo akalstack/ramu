@@ -11388,6 +11388,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open in Memory': 'Buka di Memori',
   'Load more pull requests': 'Muat pull request lainnya',
   'Load more issues': 'Muat issue lainnya',
+  'Load more commits': 'Muat commit lainnya',
   'Could not load more: {0}': 'Tidak bisa memuat lagi: {0}',
   'Showing the first {0} pull requests of {1}': 'Menampilkan {0} pull request pertama dari {1}',
   'Showing only the first issues from {0}': 'Hanya menampilkan issue pertama dari {0}',
