@@ -1333,6 +1333,19 @@ export interface RamuMethods extends ArtifactMethods {
   /** From the live view window or an artifact's own window: bring the main window forward on that thread. */
   'live.open'(hostId: string, taskId: string): void
   'live.close'(): void
+  /** Files of other hosts being saved to this computer's Downloads, and the ones just saved. Desktop only. */
+  'hostDownloads.list'(): import('./hostDownload').HostDownload[]
+  /** Starts saving one, or answers with the download of it already under way. */
+  'hostDownloads.start'(hostId: string, taskId: string, repoId: string, path: string): string
+  /** Goes on with a failed one from where it stopped. */
+  'hostDownloads.retry'(id: string): void
+  /** Stops one and removes what was saved so far. */
+  'hostDownloads.cancel'(id: string): void
+  /** Forgets a finished or failed one; a finished file stays. */
+  'hostDownloads.dismiss'(id: string): void
+  /** Opens a finished one in its app. Refused for programs, scripts and installers. */
+  'hostDownloads.open'(id: string): void
+  'hostDownloads.reveal'(id: string): void
   /** Artifacts installed as apps on this desktop: each has a launcher that opens it in its own window. Desktop only. */
   'artifactApps.list'(): import('./artifacts').InstalledArtifactApp[]
   /**
@@ -3013,6 +3026,8 @@ export type PushEvents = {
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
   'live:open': { hostId: string; taskId: string }
+  /** A download from another host moved on, ended or was cancelled. */
+  'host-downloads:changed': Record<string, never>
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
   /** Routines, watches or reviews changed; `scope: 'reviews'` when only a thread's recorded changes did. */

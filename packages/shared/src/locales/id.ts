@@ -6199,7 +6199,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Downloading to this computer…': 'Mengunduh ke komputer ini…',
   'Saved {0} to Downloads': '{0} disimpan ke Unduhan',
   'Saved {0} items to Downloads': '{0} item disimpan ke Unduhan',
-  'Download to this computer': 'Unduh ke komputer ini',
   'Paste {0}': 'Tempel {0}',
   'Paste {0} items': 'Tempel {0} item',
   '{0} of {1} files · {2} of {3}': '{0} dari {1} file · {2} dari {3}',
@@ -12936,4 +12935,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No app on this computer could open this file.': 'Tidak ada aplikasi di komputer ini yang bisa membuka file ini.',
   'Ramu doesn’t open programs, scripts or installers. Show the file in its folder instead.':
     'Ramu tidak membuka program, skrip, atau penginstal. Tampilkan filenya di foldernya saja.',
+  'The download failed.': 'Unduhan gagal.',
+  'Waiting for {0}. The download goes on when it is back.':
+    'Menunggu {0}. Unduhan dilanjutkan begitu tersambung lagi.',
+  'This computer’s disk is full. Free some space, then try again.':
+    'Disk komputer ini penuh. Kosongkan sedikit ruang, lalu coba lagi.',
+  'This file is no longer on that host.': 'File ini sudah tidak ada di host itu.',
+  'That host has been out of reach for a while.': 'Host itu sudah lama tidak bisa dihubungi.',
+  'The file changed while it was being read. Try again.': 'File berubah saat sedang dibaca. Coba lagi.',
+  'Too many files of that name are in Downloads.': 'Terlalu banyak file dengan nama itu di Unduhan.',
 }

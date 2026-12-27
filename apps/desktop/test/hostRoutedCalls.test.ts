@@ -16,6 +16,7 @@ const THIS_WINDOW_DOMAINS = new Set([
   'browser',
   'clipboard',
   'computers',
+  'hostDownloads',
   'live',
   'terminalCommand',
 ])
