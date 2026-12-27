@@ -142,7 +142,7 @@ export function ElicitationCard({
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
+                          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover small"
                           onClick={() => update('')}
                         >
                           {t('Clear')}
@@ -190,7 +190,7 @@ export function ElicitationCard({
               </Button>
               <Button
                 variant="ghost"
-                className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover"
+                className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover"
                 disabled={busy}
                 onClick={() => void submit('cancel')}
               >
