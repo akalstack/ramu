@@ -8,6 +8,7 @@ import {
   type ThreadBoardGroup,
   type ThreadBoardSection,
 } from '@ramu/shared/chat/threadBoard'
+import type { DoneLine, DonePart } from '@ramu/shared/chat/threadFold'
 import { rowGoal } from './rowGoal'
 import type { Chat } from './types'
 
@@ -72,28 +73,39 @@ export function threadsButton(board: ChatBoard): { open: number; needsYou: numbe
   return { open: board.threads.length - countOf(board, 'done'), needsYou: countOf(board, 'needs-you') }
 }
 
-/** One row of the Threads list. `older` reads more done threads from the hosts that hold some back. */
+/** One row of the Threads list. `older` adds the next done threads; `missing` names hosts whose older ones are not here. */
 export type BoardRow =
   | { kind: 'head'; key: string; group: ThreadBoardGroup; count: number; folded?: boolean }
   | { kind: 'thread'; key: string; chat: Chat }
-  | { kind: 'older'; key: string }
+  | { kind: 'older'; key: string; line: DoneLine }
+  | { kind: 'missing'; key: string; hosts: readonly string[] }
 
-/** The list as flat rows, so only those on screen are drawn. Done opens to all of its threads and closes to its heading. */
-export function boardRows({ sections }: ChatBoard, doneOpen: boolean, older: boolean): BoardRow[] {
-  return sections.flatMap(({ group, threads }): BoardRow[] => {
-    const done = group === 'done'
-    const head: BoardRow = {
-      kind: 'head',
-      key: `head:${group}`,
-      group,
-      count: threads.length,
-      ...(done ? { folded: !doneOpen } : null),
-    }
-    if (done && !doneOpen) return [head]
-    return [
-      head,
-      ...threads.map((chat): BoardRow => ({ kind: 'thread', key: chat.id, chat })),
-      ...(done && older ? [{ kind: 'older', key: 'older' } as const] : []),
-    ]
-  })
+/** The chat's done threads this phone holds. */
+export const boardDone = ({ sections }: ChatBoard): readonly Chat[] =>
+  sections.find(({ group }) => group === 'done')?.threads ?? NONE.threads
+
+/**
+ * The list as flat rows, so only those on screen are drawn. Done opens to its threads a step at a time (`done`, from
+ * `useDoneList`) and closes to its heading.
+ */
+export function boardRows(
+  { sections }: ChatBoard,
+  doneOpen: boolean,
+  done: DonePart<Chat>,
+  missing: readonly string[],
+): BoardRow[] {
+  const thread = (chat: Chat): BoardRow => ({ kind: 'thread', key: chat.id, chat })
+  return [
+    ...sections.flatMap(({ group, threads }): BoardRow[] =>
+      group === 'done'
+        ? []
+        : [{ kind: 'head', key: `head:${group}`, group, count: threads.length }, ...threads.map(thread)],
+    ),
+    ...(done.total
+      ? [{ kind: 'head', key: 'head:done', group: 'done', count: done.total, folded: !doneOpen } as const]
+      : []),
+    ...(doneOpen ? done.rows.map(thread) : []),
+    ...(doneOpen && done.line ? [{ kind: 'older', key: 'older', line: done.line } as const] : []),
+    ...(doneOpen && missing.length ? [{ kind: 'missing', key: 'missing', hosts: missing } as const] : []),
+  ]
 }

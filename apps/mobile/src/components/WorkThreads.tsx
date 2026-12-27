@@ -14,7 +14,7 @@ import {
   pinnedSplit,
 } from '../runtime/threadGroups'
 import {
-  DONE_SHOWN,
+  type DoneLine,
   foldText,
   pickedThreadList,
   THREADS_SHOWN,
@@ -24,7 +24,8 @@ import {
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
-import type { ConversationGroup } from '@ramu/shared/chat/conversations'
+import { isConversation, isInAppChat, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { startedAway, type DoneFilter } from '@ramu/shared/donePages'
 import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { projectSettingsHref } from '../runtime/projectSettingsModel'
@@ -48,14 +49,15 @@ import {
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useLatestStore, useStore } from '../runtime/store'
-import type { Chat } from '../runtime/types'
+import { STANDALONE, type Chat } from '../runtime/types'
+import { useDoneList } from '../runtime/useDoneList'
 import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
-import { MoreLine, ThreadFoldLine, type FoldPlace } from './ThreadFoldLine'
+import { MissingDone, MoreDoneLine, MoreLine, ThreadFoldLine, type FoldPlace } from './ThreadFoldLine'
 import { Button, Chip, SectionLabel, Sheet, T } from './ui'
 import { FirstRunCard } from './FirstRunCard'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -96,8 +98,9 @@ type HomeRow = { key: string } & Position &
       }
     // What a list keeps back, on one line after its open rows; the keys name its halves for `partOpen`.
     | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; moreKey: string; doneKey: string }
-    // The next done threads of a long list; `last` when the ones after these are still on their hosts.
-    | { kind: 'done-more'; count: number; last?: boolean }
+    // The next done threads of a long list, and the hosts whose older ones are missing for now.
+    | { kind: 'done-more'; line: DoneLine }
+    | { kind: 'done-missing'; hosts: string[] }
     // More of the flat filtered list.
     | { kind: 'more'; count: number }
     | { kind: 'chats-head'; host: string; folded: boolean; attention: 'needs-you' | 'running' | null }
@@ -181,12 +184,9 @@ export function WorkThreads() {
       computers.filter((host) => merged || host.id === selected).map((host) => store.refresh(host.id).catch(() => {})),
     ).finally(() => setPulling(false))
   }
-  const [loadingOlder, setLoadingOlder] = useState(false)
 
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed'
   const [filter, setFilter] = useState<StatusFilter>('all')
-  // How many done threads the open Done shows, a step at a time.
-  const [doneShown, setDoneShown] = useState(DONE_SHOWN)
   // A project by name, as on the desktop, so the same project on several hosts is one choice.
   const [project, setProject] = useState<string | null>(null)
   const [pickingProject, setPickingProject] = useState(false)
@@ -256,7 +256,6 @@ export function WorkThreads() {
   const toggle = (key: string) => {
     // A group opens at once: this list is toggled many times a day, and the rows are virtualised.
     setDraft(PART_KEY + key, partOpen(key) ? '0' : '1')
-    if (key === DONE_KEY) setDoneShown(DONE_SHOWN)
   }
   // The folded chat app groups as one value, so typing a draft elsewhere does not build the list again.
   const foldedApps = Object.keys(drafts ?? {})
@@ -286,14 +285,49 @@ export function WorkThreads() {
   )
   // A thread marked done leaves its project (and Pinned) for one Done section at the bottom.
   const { open, done } = useMemo(() => splitDone(chatsPart.rest), [chatsPart.rest])
-  // Hosts that hold back older finished threads; the Done section counts them and reads them a page at a time.
-  const olderDone = useMemo(
-    () =>
-      (merged ? store.computers.map((computer) => computer.id) : [selected])
-        .map((id) => ({ id, count: store.doneRemaining[id] ?? 0 }))
-        .filter((host) => host.count > 0),
-    [merged, store.computers, store.doneRemaining, selected],
-  )
+  // The same threads as `done`, for each host to count and page its own.
+  const doneFilter = (host: string): DoneFilter => {
+    const leads = chats.filter(
+      (chat) =>
+        isConversation(chat) &&
+        shownHosts.includes(chat.computerId) &&
+        !(isInAppChat(chat) && inAppOn(chat.computerId) === false),
+    )
+    const inView = (projectId: string) => inIdentityView(identityOfProject(identities, host, projectId), only)
+    return {
+      list: shownProject === null ? 'threads' : 'all',
+      ...(shownProject === null
+        ? {
+            roots: startedAway([
+              {
+                tasks: leads,
+                work: Object.fromEntries(leads.map((chat) => [chat.id, chatBoard(chats, chat.id).threads])),
+              },
+            ]),
+          }
+        : {}),
+      ...(inAppOn(host) === false ? { inAppChats: false } : {}),
+      ...(shownProject === null && !only
+        ? {}
+        : {
+            projects: [
+              ...projects.flatMap((entry) =>
+                entry.computerId === host && (shownProject === null || entry.name === shownProject) && inView(entry.id)
+                  ? [entry.id.slice(host.length + 1)]
+                  : [],
+              ),
+              ...(shownProject === null && inView(STANDALONE) ? [STANDALONE] : []),
+            ],
+          }),
+    }
+  }
+  const older = useDoneList({
+    key: JSON.stringify([shownProject, only]),
+    hosts: shownHosts,
+    threads: done,
+    choice: partOpen(DONE_KEY),
+    filterOf: doneFilter,
+  })
   const live = scoped
   // Each status lists only threads not marked done, so it counts only those: a failed thread marked done is dealt with.
   const unfinished = live.filter((x) => !x.doneAt)
@@ -378,20 +412,18 @@ export function WorkThreads() {
     const runs = collapseRoutineRuns(unpinned, (chat) => !!chat.sessionId && unread.has(chat.sessionId))
     // What needs the person, works or waits for room is never held back.
     const keep = (chat: Chat) => staysInView(chat, rowGoal(chat))
-    const older = olderDone.reduce((sum, host) => sum + host.count, 0)
     // Folded runs are held back too, so opening shows them as well.
     const list = pickedThreadList(
       {
         open: unpinned,
         atRest: runs.visible.filter((chat, index) => index < THREADS_SHOWN || keep(chat)),
-        done,
-        older,
+        done: older.part,
       },
-      { moreLive: partOpen(OPEN_KEY), doneOpen: partOpen(DONE_KEY), doneShown },
+      { moreLive: partOpen(OPEN_KEY), doneOpen: partOpen(DONE_KEY) },
     )
     const all = list.live.length === unpinned.length
     // One flat Threads section, as on the desktop: open threads, then the line that holds the rest and the done ones.
-    if (unpinned.length || done.length) out.push({ key: 'label:open', kind: 'label', text: 'Threads' })
+    if (unpinned.length || older.part.total) out.push({ key: 'label:open', kind: 'label', text: 'Threads' })
     group('open', [
       ...list.live.map(
         (chat) =>
@@ -417,16 +449,8 @@ export function WorkThreads() {
     ])
     group('done', [
       ...list.done.map((chat) => ({ key: chat.id, kind: 'chat', chat }) as HomeRow),
-      ...(list.doneHidden
-        ? [
-            {
-              key: 'more',
-              kind: 'done-more',
-              count: list.doneHidden,
-              last: list.doneHidden - older < DONE_SHOWN,
-            } as HomeRow,
-          ]
-        : []),
+      ...(list.doneLine ? [{ key: 'more', kind: 'done-more', line: list.doneLine } as HomeRow] : []),
+      ...(older.missing.length ? [{ key: 'missing', kind: 'done-missing', hosts: older.missing } as HomeRow] : []),
     ])
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
@@ -434,8 +458,8 @@ export function WorkThreads() {
     chatsPart.rows,
     open,
     sort,
-    done,
-    olderDone,
+    older.part,
+    older.missing,
     historyLimit,
     filtering,
     filter,
@@ -445,7 +469,6 @@ export function WorkThreads() {
     identityView,
     computers,
     partOpen,
-    doneShown,
     t,
     scoped,
     store.language,
@@ -509,20 +532,9 @@ export function WorkThreads() {
           onDone={() => toggle(row.doneKey)}
         />
       ) : row.kind === 'done-more' ? (
-        <MoreLine
-          words={(count) => (loadingOlder && row.last ? { text: 'Loading…' } : foldText.moreDone(row.count, count))}
-          place="threads"
-          of={say('Threads')}
-          onPress={() => {
-            if (row.last && loadingOlder) return
-            setDoneShown((shown) => shown + DONE_SHOWN)
-            if (!row.last || !olderDone.length) return
-            setLoadingOlder(true)
-            void Promise.all(olderDone.map((host) => store.loadOlderDone(host.id)))
-              .catch(() => {})
-              .finally(() => setLoadingOlder(false))
-          }}
-        />
+        <MoreDoneLine line={row.line} of={say('Threads')} onPress={older.more} />
+      ) : row.kind === 'done-missing' ? (
+        <MissingDone hosts={row.hosts} />
       ) : row.kind === 'chats-head' ? (
         <ChatsHead
           host={row.host}

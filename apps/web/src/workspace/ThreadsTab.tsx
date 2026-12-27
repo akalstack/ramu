@@ -18,12 +18,19 @@ import { useHandler } from '../lib/steadyProps'
 import { VirtualList } from '../lib/VirtualList'
 import { TaskRow } from '../sidebar/projects/TaskRow'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
+import type { DoneLine } from '@ramu/shared/chat/threadFold'
+import { startedAway } from '@ramu/shared/donePages'
+import { ownHostId } from '../hosts'
+import { ramuHosts } from '../navigation/hostGroups'
+import { MoreDoneLine } from '../navigation/ThreadFoldLine'
+import { useDoneList } from '../work/doneList'
+import { useComputers } from './computers'
 import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
 import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
 import { useHostSelection } from './HostSelection'
-import { HostScope, useWorkspace, useWorkspaceOf } from './workspace'
+import { HostScope, useWorkspace, useWorkspaceOf, useWorkspacesOf } from './workspace'
 
 const SteadyTaskRow = memo(TaskRow)
 
@@ -31,9 +38,12 @@ const HEAD_HEIGHT = 32
 const ROW_HEIGHT = 50
 
 type Item =
-  { key: string; group: ThreadBoardGroup; count: number } | { key: string; group: null; thread: PlacedThread<Task> }
+  | { key: string; group: ThreadBoardGroup; count: number }
+  | { key: string; group: null; thread: PlacedThread<Task> }
+  | { key: string; group: null; line: DoneLine | null; missing: readonly string[] }
 
-const itemHeight = (item: Item) => (item.group ? HEAD_HEIGHT : ROW_HEIGHT)
+const itemHeight = (item: Item) =>
+  item.group ? HEAD_HEIGHT : 'thread' in item ? ROW_HEIGHT : (item.line ? 24 : 0) + (item.missing.length ? 24 : 0)
 const itemKey = (item: Item) => item.key
 
 /** The thread open beside a chat, once its host's store can show it; null while the Threads tab shows the list. */
@@ -79,23 +89,37 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
       threads: tasks.map((task) => ({ host: hostOf.get(task)!, task })),
     }))
   }, [threads])
-  const items = useMemo<Item[]>(
-    () =>
-      sections.flatMap(({ group, threads: placed }) => [
-        { key: group, group, count: placed.length },
-        ...(group === 'done' && !doneOpen
-          ? []
-          : placed.map((thread) => ({
-              key: `${thread.host}:${thread.task.id}`,
-              group: null,
-              thread,
-            }))),
-      ]),
-    [sections, doneOpen],
+  const store = useWorkspace()
+  const chat = store.task(chatId)
+  // The threads it started on other hosts, which only those hosts know the older ones of.
+  const roots = chat ? startedAway([{ tasks: [chat], work: { [chat.id]: threads.map((thread) => thread.task) } }]) : []
+  const computers = useComputers()?.computers ?? []
+  const seen = new Set(threads.map((thread) => thread.host))
+  const others = ramuHosts(computers, ownHostId()).filter(
+    ({ id, status }) => id !== host && (seen.has(id) || status !== 'offline'),
   )
+  const hosts = [host, ...(roots.length ? others.map(({ id }) => id) : [])]
+  const done = useDoneList({
+    key: `${host}:${chatId}`,
+    hosts,
+    stores: useWorkspacesOf(hosts),
+    threads: sections.find(({ group }) => group === 'done')?.threads ?? [],
+    choice: !!doneOpen,
+    filterOf: (on) => ({ list: 'chat', ...(on === host ? { chat: chatId } : { roots }) }),
+  })
+  const row = (thread: PlacedThread<Task>): Item => ({ key: `${thread.host}:${thread.task.id}`, group: null, thread })
+  const items: Item[] = [
+    ...sections.flatMap(({ group, threads: placed }): Item[] =>
+      group === 'done' ? [] : [{ key: group, group, count: placed.length }, ...placed.map(row)],
+    ),
+    ...(done.part.total ? [{ key: 'done', group: 'done' as const, count: done.part.total }] : []),
+    ...(doneOpen ? done.part.rows.map(row) : []),
+    ...(doneOpen && (done.part.line || done.missing.length)
+      ? [{ key: 'more-done', group: null, line: done.part.line, missing: done.missing }]
+      : []),
+  ]
   // Back from a thread, the list shows the row it was opened from.
   const [reveal] = useState(() => lastOpened.get(`${host}:${chatId}`))
-  const store = useWorkspace()
   const { select } = useHostSelection()
   const open = useHandler((thread: PlacedThread<Task>) => {
     lastOpened.set(`${host}:${chatId}`, `${thread.host}:${thread.task.id}`)
@@ -103,7 +127,6 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
     if (thread.host === host) store.openBeside(chatId, { host: thread.host, taskId: thread.task.id })
     else select(thread.host, { kind: 'task', taskId: thread.task.id })
   })
-  const chat = store.task(chatId)
   const { viewOnly } = useHostWriteAccess()
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
@@ -129,6 +152,8 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
               onToggle={() => setDoneOpen(!doneOpen)}
               end={pausable && item === items[0] ? <PauseChat chatId={chatId} paused={!!chat.paused} /> : null}
             />
+          ) : 'line' in item ? (
+            <MoreDoneLine next={item.line} missing={item.missing} place="threads" onMore={done.more} />
           ) : (
             <ThreadLine thread={item.thread} chatHost={host} open={open} />
           )

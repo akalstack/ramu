@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
-const { boardRows, chatBoard, threadsButton } = appModule('runtime/chatBoards')
+const { boardDone, boardRows, chatBoard, threadsButton } = appModule('runtime/chatBoards')
 const { queuedByThread, waitingOutbox } = appModule('runtime/waitingOutbox')
 
 // As the phone holds a thread: `id` names the host too, while the host's links (`reportsTo`, `startedFrom`) do not.
@@ -36,10 +36,25 @@ test('a chat’s list holds its threads on every host, Done closed to its count,
     thread('own'),
   ]
   const board = chatBoard(chats, 'a:chat')
-  assert.deepEqual(shape(boardRows(board, false, true)), ['needs-you:1', 'asks', 'working:2', 'runs', 'away', 'done:2'])
-  assert.deepEqual(shape(boardRows(board, true, true)).slice(-4), ['done:2', 'old', 'older', 'older'])
-  assert.equal(boardRows(board, true, true).at(-1).kind, 'older')
-  assert.equal(boardRows(board, true, false).at(-1).kind, 'thread')
+  const part = { rows: boardDone(board), total: 9, exact: true, line: { state: 'ready', count: 7 } }
+  assert.deepEqual(shape(boardRows(board, false, part, ['Mac'])), [
+    'needs-you:1',
+    'asks',
+    'working:2',
+    'runs',
+    'away',
+    'done:9',
+  ])
+  assert.deepEqual(shape(boardRows(board, true, part, ['Mac'])).slice(-5), [
+    'done:9',
+    'old',
+    'older',
+    'older',
+    'missing',
+  ])
+  assert.equal(boardRows(board, true, { ...part, line: null }, []).at(-1).kind, 'thread')
+  // One whose done threads are all still on the host has its Done all the same.
+  assert.deepEqual(shape(boardRows(chatBoard([], 'a:chat'), false, { ...part, rows: [] }, [])), ['done:9'])
   assert.deepEqual(
     board.status.map((part) => part.text),
     ['{0} working', '1 needs you'],

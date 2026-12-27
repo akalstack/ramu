@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router'
 import { AppWindow, Pin, PinOff, Search, Trash2, Upload } from '../icons'
 import { ARTIFACT_KINDS, type ArtifactInfo, type ArtifactKind } from '@ramu/shared/artifacts'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { appendPage, mergedPages } from '@ramu/shared/paging'
+import { appendPage, mergedPages, PAGE_LIMIT_MAX } from '@ramu/shared/paging'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { ago, useSay } from '../i18n'
@@ -99,7 +99,9 @@ export function WorkArtifacts() {
       if (more && (!cursor || loading.current.has(computerId))) return
       loading.current.add(computerId)
       try {
-        const page = await invoke(computerId, 'artifacts.page', filter, cursor ?? null, ARTIFACT_PAGE).catch(
+        // A list read again after a change keeps as many rows as it showed.
+        const size = more ? ARTIFACT_PAGE : Math.min(PAGE_LIMIT_MAX, Math.max(ARTIFACT_PAGE, shown?.items.length ?? 0))
+        const page = await invoke(computerId, 'artifacts.page', filter, cursor ?? null, size).catch(
           async (error: unknown) => {
             // A host too old to page gives its whole list, filtered here.
             if (cursor) throw error
@@ -160,7 +162,8 @@ export function WorkArtifacts() {
   const rows = mergedPages(
     hosts.map((host) => ({
       items: (pages[host.id]?.items ?? []).map((page) => ({ page, host })),
-      next: pages[host.id]?.next ?? null,
+      // One that is away cannot hold back the others.
+      next: host.status === 'online' ? (pages[host.id]?.next ?? null) : null,
     })),
     (a, b) => byListOrder(a.page, b.page),
   ).filter(

@@ -22,7 +22,7 @@ The phone has five tabs: **Work** (your projects and threads), **Needs you**, **
 The sidebar lists your projects and every host's threads, with or without a repository:
 
 - **Filter** narrows the list to threads that need you or are running, or to a repository, identity or host. The **×** beside it, or ⌥⌘F (Ctrl+Alt+F), clears the search and every filter. Archived threads are never listed here; see [Archived projects and threads](working-with-agents.md#archived-projects-and-threads).
-- Pinned threads come first, then those that need you, are working, are waiting and are finished. Choose **Sort by dragging** in **Filter** to set your own order. Done threads fold at the bottom and open ten at a time.
+- Pinned threads come first, then those that need you, are working, are waiting and are finished. Choose **Sort by dragging** in **Filter** to set your own order. Done threads fold at the bottom and open ten at a time, newest first.
 - A project is one row that says how its threads stand. They list [beside the project](channels.md#a-projects-threads).
 - Threads started while their host was away show **Starts when … is back**.
 - Hover a row to see who started it and which agents worked in it.
