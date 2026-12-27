@@ -16,10 +16,10 @@ It takes about a minute. The desktop pictures are 1440 × 900 points at twice th
 ```sh
 node scripts/showcase/film.mjs                  # into output/showcase/film
 node scripts/showcase/film.mjs --keep-shots     # draws it again without opening the apps
-node scripts/showcase/film.mjs --stills 4,13.4  # only these moments, as pictures
+node scripts/showcase/film.mjs --stills 4,22.9  # only these moments, as pictures
 ```
 
-`film-shots.mjs` takes a still of both apps for each moment of the story, and `film.html` moves a camera over them. `film-story.mjs` holds every time, caption and camera position. It needs `ffmpeg` with x264 and SVT-AV1. A full render takes several minutes and most of the processor, so run it alone.
+`film-shots.mjs` takes a still of both apps for each moment of the story and notes where the message box, the thread cards and the answers sit. `film.html` lifts those pieces off the stills and moves them. `film-story.mjs` holds every time, line of text, colour and position, for both shapes. It needs `ffmpeg` with x264 and SVT-AV1. A full render takes several minutes and most of the processor, so run it alone.
 
 It writes a 2560 × 1440 master at 60 frames a second, a tall cut for narrow screens, the site's smaller files, a poster for each shape and a short GIF. The film has no sound. The masters stay out of Git.
 

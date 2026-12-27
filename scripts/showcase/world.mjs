@@ -53,7 +53,8 @@ export async function eventually(what, check, seconds = 20) {
   }
 }
 
-export async function openWorld() {
+/** `now` keeps the real time, for a device whose clock the pictures cannot set. */
+export async function openWorld({ now = false } = {}) {
   for (const [file, build] of [
     [daemon, 'pnpm build'],
     [join(page, 'index.html'), 'pnpm --filter @ramu/mobile build:browser'],
@@ -67,14 +68,14 @@ export async function openWorld() {
     for (const step of closing.splice(0).reverse()) await Promise.resolve(step()).catch(() => {})
   }
   try {
-    return { ...(await start(base, at, closing)), close }
+    return { ...(await start(base, at, closing, now)), close }
   } catch (error) {
     await close()
     throw error
   }
 }
 
-async function start(base, at, closing) {
+async function start(base, at, closing, now) {
   for (const folder of ['bin', 'home', 'profile', 'worktrees', 'code', 'github']) mkdirSync(at(folder))
   writeFileSync(at('bin/gh'), '#!/bin/sh\nif [ "$1 $2" = "auth token" ]; then echo showcase; exit 0; fi\nexit 1\n')
   // The service puts the login shell's folders first on its PATH; this shell keeps the run's own there.
@@ -118,7 +119,7 @@ async function start(base, at, closing) {
   const socketPath = at(
     `ramu-${process.getuid()}-${createHash('sha256').update(at('profile')).digest('hex').slice(0, 20)}.sock`,
   )
-  const shift = STARTS_AT - Date.now()
+  const shift = now ? 0 : STARTS_AT - Date.now()
   const env = {
     ...clean,
     RAMU_USER_DATA: at('profile'),
@@ -268,6 +269,16 @@ async function start(base, at, closing) {
     return browser
   }
 
+  /** A link that pairs one more device, as `ramu pair` gives it. */
+  function pairOffer() {
+    const cli = join(desktop, 'out/main/cli.js')
+    const offer = execFileSync(electronPath, [cli, 'pair', '--json', '--url', hostUrl], {
+      env: { ...env, ELECTRON_RUN_AS_NODE: '1', RAMU_TERMINAL_COMMAND: '1' },
+      encoding: 'utf8',
+    })
+    return JSON.parse(offer)
+  }
+
   async function openPhone({ appearance = 'dark', scale = 3, size = PHONE_SIZE } = {}) {
     const browser = await (served ??= servePhone())
     const context = await browser.newContext({
@@ -283,13 +294,8 @@ async function start(base, at, closing) {
       timezoneId: 'UTC',
     })
     await context.addInitScript(clock)
-    const cli = join(desktop, 'out/main/cli.js')
-    const offer = execFileSync(electronPath, [cli, 'pair', '--json', '--url', hostUrl], {
-      env: { ...env, ELECTRON_RUN_AS_NODE: '1', RAMU_TERMINAL_COMMAND: '1' },
-      encoding: 'utf8',
-    })
     const phone = await context.newPage()
-    await phone.goto(JSON.parse(offer).browserLink)
+    await phone.goto(pairOffer().browserLink)
     const name = phone.getByRole('textbox').first()
     if (await name.isVisible().catch(() => false)) await name.fill(PHONE)
     await phone.getByRole('button', { name: 'Pair', exact: true }).click({ timeout: 20_000 })
@@ -304,6 +310,9 @@ async function start(base, at, closing) {
     pageUrl,
     openDesktop,
     openPhone,
+    pairOffer,
+    /** Starts the tunnel to the host and the phone's page, whose certificate is the `cert` file in `base`. */
+    serve: () => (served ??= servePhone()),
     log: () => log,
     cue: (word) => give(at('cues'), word),
     /** Lets time pass at once, for the service and both devices alike. */

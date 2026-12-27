@@ -1,88 +1,87 @@
-// When everything in the film happens, in seconds. film.html draws it and film.mjs turns it into files.
+// When everything in the film happens, in seconds, and where it stands. film.html draws it and film.mjs turns it into files.
 
-export const LENGTH = 30.5
-/** The moment each shape's poster shows. The tall one is seen small, so it is the phone's own. */
-export const POSTERS = { wide: 13.4, tall: 18.5 }
+export const LENGTH = 28
+/** The moment each shape's poster shows, and the part a README plays by itself. */
+export const POSTERS = { wide: 22.9, tall: 22.9 }
+export const LOOP = { from: 9.2, length: 10.6 }
 
-/** What each device shows from a time on: a still from film-shots.mjs. */
-export const DESKTOP = [
-  [0, 'empty'],
-  [6.5, 'typed'],
-  [7.1, 'sent'],
-  [8.2, 'started'],
-  [11.2, 'one-done'],
-  [12.6, 'asking'],
-  [19.9, 'answered'],
-  [22.4, 'two-done'],
-  [24, 'done'],
-]
-export const PHONE = [
-  [0, 'empty'],
-  [7.3, 'sent'],
-  [8.35, 'started'],
-  [11.3, 'one-done'],
-  [12.75, 'asking'],
-  [16.4, 'question'],
-  [17.9, 'chosen'],
-  [19.7, 'answered'],
-  [22.5, 'two-done'],
-  [24.1, 'done'],
-]
-export const TYPED = [1.9, 6.4]
-export const TAPS = [
-  [7, 'desktop', 'send'],
-  [16.3, 'phone', 'answer'],
-  [17.8, 'phone', 'choice'],
-  [19.5, 'phone', 'submit'],
-]
-export const CAPTIONS = [
-  [0.4, 6.9, 'Say it once.'],
-  [8, 12.4, 'A thread starts for each job.'],
-  [12.7, 15.7, 'One has a question.'],
-  [15.9, 19.8, 'Answer from your phone.'],
-  [20.4, 23.7, 'The work carries on.'],
-  [24, 27.2, 'Checks pass. You merge.'],
-]
-/** Where the camera goes, from when and for how long; it rests in between. */
-export const CAMERA = [
-  { view: 'both', from: 0, for: 0.01 },
-  { view: 'message', from: 0.7, for: 1.3 },
-  { view: 'threads', from: 7, for: 1.4 },
-  { view: 'phone', from: 13.6, for: 1.6 },
-  { view: 'threads', from: 20, for: 1.5 },
-  { view: 'both', from: 25.2, for: 1.6 },
-]
-export const END = 27.4
+export const TIMES = {
+  lines: [0.45, 1.1, 1.75],
+  gather: 2.45,
+  typing: [3.15, 5.25],
+  send: 5.75,
+  threads: 6.3,
+  /** A thread finishes, then another asks. */
+  finished: 8.6,
+  asking: 9.7,
+  phone: 11,
+  answer: 12.55,
+  choice: 13.95,
+  submit: 14.95,
+  back: 15.2,
+  second: 16.9,
+  third: 17.9,
+  devices: 19.8,
+  leave: 23.7,
+  name: 24.3,
+}
+export const LINES = ['Customers forget', 'Receipts cut off', 'Pricing needs a plan']
 
-/** Each shape of the film: its size in points, where the phone stands, and what the camera looks at (a point of the
-    desktop's own 1440 × 900) in each view. */
+const NIGHT = '#16132a'
+const INK = '#17132e'
+/** The colours that flood in, each from a place on screen. */
+export const COLORS = {
+  night: NIGHT,
+  ink: INK,
+  lilac: '#ece6ff',
+  violet: '#5b4ae0',
+  accent: '#7d6cff',
+  amber: '#ffd27a',
+  mint: '#b9f2d0',
+}
+
+/** Each shape of the film: its size in points and where its parts stand. `list` is the device whose thread cards it shows. */
 export const SHAPES = {
   wide: {
     width: 1280,
     height: 720,
     scale: 2,
-    caption: { top: 36, size: 46 },
-    middle: { top: 118, bottom: 28 },
-    phone: { x: 1236, y: 92, scale: 0.94 },
-    views: {
-      both: { x: 818, y: 468, scale: 0.6 },
-      message: { x: 845, y: 420, scale: 1.3 },
-      threads: { x: 1052, y: 411, scale: 0.88 },
-      phone: { x: 1330, y: 343, scale: 1.1 },
-    },
+    list: 'desktop',
+    lines: { size: 112, step: 138 },
+    say: { words: ['Say it once.'], x: 640, y: 170, size: 84, align: 'center' },
+    composer: { x: 640, y: 420, from: 1.66, to: 1.45, slide: 14 },
+    threads: { x: 196, y: 262, scale: 1.32, gap: 24, stem: 112 },
+    each: { words: ['A thread for each job.'], x: 160, y: 176, size: 68, align: 'left' },
+    asks: { words: ['One has a question.'], x: 160, y: 176, size: 68, align: 'left' },
+    anywhere: { words: ['Answer from', 'anywhere.'], x: 84, y: 330, size: 88, align: 'left' },
+    phone: { x: 930, y: 44, scale: 0.98, near: 1.1, turn: -9, notice: 1.3, aside: -46 },
+    options: { x: 884, scale: 1.36, gap: 11 },
+    back: { x: 640, y: 424, scale: 1.32 },
+    carries: { words: ['The work carries on.'], x: 640, y: 170, size: 72, align: 'center' },
+    merge: { words: ['Checks pass. You merge.'], x: 640, y: 170, size: 72, align: 'center' },
+    pocket: { words: ['On your desk and in your pocket.'], x: 640, y: 72, size: 54, align: 'center' },
+    devices: { desktop: { x: 88, y: 132, scale: 0.625 }, phone: { x: 936, y: 178, scale: 0.6 } },
+    name: { x: 640, y: 292, size: 170 },
   },
   tall: {
     width: 540,
     height: 675,
     scale: 2,
-    caption: { top: 34, size: 35 },
-    middle: { top: 96, bottom: 18 },
-    phone: { x: 830, y: 660, scale: 1.4 },
-    views: {
-      both: { x: 720, y: 950, scale: 0.295 },
-      message: { x: 845, y: 420, scale: 0.7 },
-      threads: { x: 850, y: 480, scale: 0.68 },
-      phone: { x: 1128, y: 1060, scale: 0.72 },
-    },
+    list: 'phone',
+    lines: { size: 51, step: 68 },
+    say: { words: ['Say it once.'], x: 270, y: 216, size: 62, align: 'center' },
+    composer: { x: 270, y: 396, from: 1.2, to: 0.71, slide: 0 },
+    threads: { x: 86, y: 232, scale: 1.17, gap: 18, stem: 42 },
+    each: { words: ['A thread for each job.'], x: 74, y: 164, size: 41, align: 'left' },
+    asks: { words: ['One has a question.'], x: 74, y: 164, size: 41, align: 'left' },
+    anywhere: { words: ['Answer from', 'anywhere.'], x: 270, y: 92, size: 54, align: 'center' },
+    phone: { x: 270, y: 178, scale: 0.86, near: 0.96, turn: 0, notice: 1.28, aside: 0 },
+    options: { x: 270, scale: 1.36, gap: 9 },
+    back: { x: 270, y: 385, scale: 1.3 },
+    carries: { words: ['The work', 'carries on.'], x: 270, y: 128, size: 54, align: 'center' },
+    merge: { words: ['Checks pass.', 'You merge.'], x: 270, y: 128, size: 54, align: 'center' },
+    pocket: { words: ['On your desk', 'and in your pocket.'], x: 270, y: 92, size: 46, align: 'center' },
+    devices: { desktop: { x: 24, y: 206, scale: 0.4 }, phone: { x: 300, y: 262, scale: 0.44 } },
+    name: { x: 270, y: 282, size: 140 },
   },
 }
