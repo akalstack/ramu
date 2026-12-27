@@ -316,7 +316,9 @@ On the phone, swipe a thread or project left to finish or archive it, and right 
 
 On the phone, long-press a thread and choose **Select**, then tap more threads. The header marks them done, archives or deletes them, and **×** cancels. Deleting several at once keeps any thread with a background command for its own review.
 
-In a thread on the phone, long-press a word to select it and drag the handles to select more, as on the desktop. The menu over the selection copies it, quotes it, starts a thread with it or asks aside about it, and **More** has the whole message's actions.
+In a thread on the phone, long-press a word to select it and drag the handles to select more, as on the desktop. The menu over the selection copies it, quotes it, starts a thread with it or asks aside about it, and **More** has the whole message's actions. A selection runs across paragraphs and lists; a table cell and a code block each keep their own. To select across those, choose **More → Select text**, which opens the whole message as plain text.
+
+A table in a message on the phone has **⋯** at its top right with **Copy table** (for a spreadsheet or a document), **Copy as Markdown** and **Copy as CSV**. A long press on an empty part of the table opens the same menu.
 
 A quote, a tagged file or another reference in the message box opens when you press it. A quote shows in full with **Show in conversation** (which scrolls to the message it came from and marks it) and **Remove**. A file offers **Open** and **Copy path**. On the phone a quote opens from its chip above the message box, and a tagged file offers **Open** while the cursor is in it. A quote in a message you sent opens the same way on both, without **Remove**; **Show in conversation** looks before that message. A message further back than what is on screen is loaded first. If it can’t be shown, Ramu says why: it was cleared or edited, or its host can’t be read.
 

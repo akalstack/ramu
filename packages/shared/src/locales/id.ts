@@ -12941,4 +12941,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No app on this computer could open this file.': 'Tidak ada aplikasi di komputer ini yang bisa membuka file ini.',
   'Ramu doesn’t open programs, scripts or installers. Show the file in its folder instead.':
     'Ramu tidak membuka program, skrip, atau penginstal. Tampilkan filenya di foldernya saja.',
+  'Table actions': 'Tindakan tabel',
+  'Copy as CSV': 'Salin sebagai CSV',
+  'Bullet point': 'Poin',
+  'Nested bullet point': 'Poin bertingkat',
+  'List item {n}': 'Butir {n}',
+  'Nested list item {n}': 'Butir bertingkat {n}',
+  'Nested quote': 'Kutipan bertingkat',
+  'Row {n}: {content}': 'Baris {n}: {content}',
+  'Wrap lines': 'Lipat baris',
+  'Do not wrap lines': 'Jangan lipat baris',
+  Links: 'Tautan',
+  Images: 'Gambar',
 }

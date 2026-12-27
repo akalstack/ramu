@@ -11198,7 +11198,7 @@ for (const os of ['ios', 'android']) {
     provider = renderProvider()
     const lockedSheet = provider.props.children[1]
     const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
-    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Select text', 'Quote in new thread'])
     for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
       pressOption(openTree, label)
     assert.deepEqual(calls, [])
@@ -18647,7 +18647,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   let tree = render()
   assert.equal(find(tree, 'Sheet').props.open, true)
   assert.equal(find(tree, 'Sheet').props.title, 'build.log')
-  assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === 'line one\nline two'))
+  assert.ok(nodes(tree).some((node) => node.type !== 'T' && node.props?.children === 'line one\nline two'))
   assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['a', 'attachments.text', 'att-1']])
   // A PDF or an archive has no text to show.
   answer = null

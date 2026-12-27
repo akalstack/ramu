@@ -16,6 +16,7 @@ import {
   SKILL_SCHEME,
   THREAD_SCHEME,
 } from '../runtime/nativeMarkdownSource'
+import { tableCsv } from '../runtime/messageText'
 import { FIND_SCHEME } from '../runtime/textMark'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { radius, useTheme } from '../theme'
@@ -292,6 +293,30 @@ export function NativeMarkdown({
         : undefined,
     [menu, say],
   )
+  const menuLabels = useMemo(
+    () => ({
+      copy: { label: say('Copy') },
+      copyAsMarkdown: { label: say('Copy as Markdown') },
+      table: { menu: say('Table actions'), copy: say('Copy table'), copyAsCsv: say('Copy as CSV') },
+    }),
+    [say],
+  )
+  // The view names its parts to a screen reader in English unless told otherwise; it fills in {n} and {content} itself.
+  const spoken = useMemo(
+    () => ({
+      list: {
+        bulletPoint: say('Bullet point'),
+        nestedBulletPoint: say('Nested bullet point'),
+        orderedItem: say('List item {n}'),
+        nestedOrderedItem: say('Nested list item {n}'),
+      },
+      blockquote: { quote: say('Quote'), nestedQuote: say('Nested quote') },
+      table: { row: say('Row {n}: {content}') },
+      codeBlock: { wrap: say('Wrap lines'), unwrap: say('Do not wrap lines') },
+      rotor: { headings: say('Headings'), links: say('Links'), images: say('Images') },
+    }),
+    [say],
+  )
   return (
     <View style={{ opacity: muted ? 0.8 : 1 }}>
       <EnrichedMarkdownText
@@ -305,10 +330,13 @@ export function NativeMarkdown({
         streamingAnimation={streaming}
         enableTaskListItemToggle={false}
         contextMenuItems={menuItems}
-        selectionMenuConfig={{ copy: { label: say('Copy') }, copyAsMarkdown: { label: say('Copy as Markdown') } }}
+        selectionMenuConfig={menuLabels}
+        accessibilityLabels={spoken}
         // The view copies the Markdown it draws, where references are the app's own links; the clipboard then gets the
-        // text as written instead.
+        // text as written instead. A table's own menu hands over the table to copy.
         onSelectionCopy={({ text, format }) => {
+          if (format === 'tableCsv') return void copyText(tableCsv(copiedMarkdown(text, marked)))
+          if (format === 'tableMarkdown') return void copyText(copiedMarkdown(text, marked).trimEnd())
           if (format !== 'markdown') return
           const written = copiedMarkdown(text, marked)
           if (written !== text) void copyText(written)

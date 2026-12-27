@@ -43,22 +43,51 @@ const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s
 
 /**
  * Explicit references (`@file`, `$skill`) become links, so the native view draws and opens them; fenced and inline code
- * are left alone, as chatReferences skips them. Workspace images need the host to fetch them, which this view cannot,
- * so a reply with one inside a paragraph keeps the React Native renderer; one alone on its line is split out instead.
+ * are left alone, as chatReferences skips them. A workspace image needs the host to fetch it, which this view cannot:
+ * one alone on its line is split out and drawn as an image, one inside a paragraph opens from a file chip.
  * `linked` says whether a path the reply names opens anything; one that does not stays code, or the words of its link.
  */
-export function nativeMarkdownSource(text: string, linked: (href: string) => boolean = () => true): string | null {
-  const inline = text
-    .split('\n')
-    .some((line) => !IMAGE_LINE.test(line) && /!\[[^\]]*\]\((?!https?:|data:image\/)/i.test(line))
-  if (inline) return null
+export function nativeMarkdownSource(text: string, linked: (href: string) => boolean = () => true): string {
   return chatReferences(text)
     .map((part) =>
       part.kind === 'text'
-        ? linkInlineFiles(part.text, linked)
+        ? writeForView(linkInlineFiles(part.text, linked))
         : part.kind === 'skill'
           ? `[${part.text}](${SKILL_SCHEME}${encodeURIComponent(part.target)})`
           : `[${part.text}](${FILE_SCHEME}${encodeURIComponent(part.target)})`,
+    )
+    .join('')
+}
+
+/** Inline code, which stays as written; a line break; or an image (its words, where it is). */
+const VIEW_PART = /(`+)[^`\n]+?\1(?!`)|<br\s*\/?>|!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"'\n]*["'])?\s*\)/gi
+
+/**
+ * What the native view reads differently from the desktop, outside code: it shows `<br>` as written, which is the only
+ * line break a table cell can hold, and cannot fetch a workspace image inside a paragraph.
+ */
+function writeForView(text: string): string {
+  return text
+    .split(FENCED)
+    .map((piece, index) =>
+      index % 2
+        ? piece
+        : piece
+            .split('\n')
+            .map((line) =>
+              IMAGE_LINE.test(line)
+                ? line
+                : line.replace(
+                    VIEW_PART,
+                    (whole, ticks: string | undefined, words: string, src: string | undefined) => {
+                      if (ticks !== undefined) return whole
+                      if (src === undefined) return '&#10;'
+                      if (/^(https?:|data:image\/)/i.test(src)) return whole
+                      return `[${words || src}](${FILE_SCHEME}${encodeURIComponent(src)})`
+                    },
+                  ),
+            )
+            .join('\n'),
     )
     .join('')
 }
@@ -161,14 +190,14 @@ function linkInlineFiles(text: string, linked: (href: string) => boolean): strin
 
 export type MarkdownPart =
   | { kind: 'text'; source: string }
-  | { kind: 'code'; source: string; lang?: string }
+  | { kind: 'code'; source: string; lang?: string; /** Its closing fence is not written yet. */ open?: boolean }
   | { kind: 'image'; src: string; alt: string }
 
 /**
- * A reply cut around its closed fenced code blocks and the images alone on their lines. The native text view lays code
+ * A reply cut around its fenced code blocks and the images alone on their lines. The native text view lays code
  * out with the prose, with no file header and no sideways scroll, and cannot open an image, so each is drawn as its own
  * block instead, also inside a list item, as the desktop and the React Native renderer draw them. A fence still being
- * written (no closing marker yet) stays in the text.
+ * written runs to the end, so its block is the same one from its first line to its last.
  */
 export function splitCodeFences(source: string): MarkdownPart[] {
   const parts: MarkdownPart[] = []
@@ -198,14 +227,56 @@ export function splitCodeFences(source: string): MarkdownPart[] {
       const close = /^\s*(`{3,}|~{3,})\s*$/.exec(candidate)
       return !!close && close[1]![0] === fence[0] && close[1]!.length >= fence.length
     })
-    if (end < 0) {
-      text.push(...lines.slice(index))
-      break
-    }
     flush()
-    parts.push({ kind: 'code', source: lines.slice(index + 1, end).join('\n'), ...(open[3] ? { lang: open[3] } : {}) })
-    index = end
+    const last = end < 0 ? lines.length : end
+    parts.push({
+      kind: 'code',
+      source: lines.slice(index + 1, last).join('\n'),
+      ...(open[3] ? { lang: open[3] } : {}),
+      ...(end < 0 ? { open: true } : {}),
+    })
+    index = last
   }
   flush()
   return parts
+}
+
+const FENCE_LINE = /^\s*(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/
+const ROW = /^\s*\|/
+const rowCells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+
+/**
+ * The end of a reply still being written, held back while what it starts cannot be drawn yet: a fence's own line, and a
+ * table's heading until its divider arrives, which would otherwise show their raw marks for a moment. A divider half
+ * written is completed, so the table appears once and only grows.
+ */
+export function holdPartial(text: string): string {
+  const lines = text.split('\n')
+  let fence: string | null = null
+  for (const line of lines.slice(0, -1)) {
+    const mark = FENCE_LINE.exec(line)
+    if (!mark) continue
+    if (!fence) fence = mark[1]!
+    else if (!mark[2] && mark[1]![0] === fence[0] && mark[1]!.length >= fence.length) fence = null
+  }
+  const last = lines.at(-1)!
+  if (fence) return /^\s*(`{1,2}|~{1,2})$/.test(last) ? lines.slice(0, -1).join('\n') : text
+  if (/^\s*(`{1,2}|~{1,2}|(`{3,}|~{3,})[^`]*)$/.test(last)) return lines.slice(0, -1).join('\n')
+  // The line the table would start at: the last one, or the one above a divider or an empty line being written.
+  const above = lines.at(-2)
+  const starts = (index: number) => !ROW.test(lines[index - 1] ?? '')
+  if (ROW.test(last) && starts(lines.length - 1)) return lines.slice(0, -1).join('\n')
+  if (above === undefined || !ROW.test(above) || !starts(lines.length - 2)) return text
+  if (!last.trim()) return last === '' ? lines.slice(0, -2).join('\n') : text
+  if (!/^\s*\|[\s|:-]*$/.test(last)) return text
+  const written = rowCells(last)
+  const divider = rowCells(above).map((_, index) => {
+    const cell = (written[index] ?? '').trim()
+    return /^:?-+:?$/.test(cell) ? cell : cell.startsWith(':') ? ':--' : '---'
+  })
+  return [...lines.slice(0, -1), `| ${divider.join(' | ')} |`].join('\n')
 }

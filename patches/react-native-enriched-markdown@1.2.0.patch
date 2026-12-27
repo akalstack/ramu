@@ -1,3 +1,898 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
+index 6e970c2cb0492fa23b0003890ece6b6f4ba941d0..4ed6a7a28009edfd1cb48c69a084ed564d9f6047 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
+@@ -46,6 +46,7 @@ import com.swmansion.enriched.markdown.utils.common.animatorDurationScale
+ import com.swmansion.enriched.markdown.utils.common.isReducedMotionEnabled
+ import com.swmansion.enriched.markdown.utils.text.TailFadeInAnimator
+ import com.swmansion.enriched.markdown.utils.text.view.ImagePressHost
++import com.swmansion.enriched.markdown.utils.text.view.BlockSelection
+ import com.swmansion.enriched.markdown.utils.text.view.OnSelectionCopy
+ import com.swmansion.enriched.markdown.utils.text.view.SelectionCopyFormat
+ import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
+@@ -124,6 +125,8 @@ class EnrichedMarkdown(
+       renderPending = true
+     }
+   private var renderPending: Boolean = false
++  private var pillContentChanged = false
++  private var committedMarkdown = ""
+ 
+   var currentMarkdown: String = ""
+     private set
+@@ -195,7 +198,20 @@ class EnrichedMarkdown(
+       }
+     }
+ 
+-  private val dynamicProps = DynamicBlockProps()
++  private val dynamicProps =
++    DynamicBlockProps().apply {
++      onTableCopy = { markdown, format -> forwardSelectionCopy(markdown, format, 0, 0) }
++      blockSelection =
++        BlockSelection(
++          selectable = { selectable },
++          customItemTexts = { contextMenuItemTexts },
++          menuConfig = { selectionMenuConfig },
++          selectionColor = { selectionColor },
++          selectionHandleColor = { selectionHandleColor },
++          onCustomItemPress = ::forwardContextMenuItemPress,
++          onSelectionCopy = ::forwardSelectionCopy,
++        )
++    }
+ 
+   var enableBlockContextMenu: Boolean
+     get() = dynamicProps.enableBlockContextMenu
+@@ -317,8 +333,10 @@ class EnrichedMarkdown(
+     if (linkPillContent == content) return
+     linkPillContent = content
+     markdownStyle?.linkPillContent = content
++    // Ramu: with new text the changed segments are drawn again anyway, as on iOS; making every view anew dropped the
++    // selection each time a streamed reply named another file. Settled in commitProps, once both props are known.
++    pillContentChanged = true
+     // A label can change the pill's width and so the wrapped height.
+-    dirtyFlags += DirtyFlag.RECREATE_SEGMENTS
+     dirtyFlags += DirtyFlag.FORCE_HEIGHT
+     renderPending = true
+   }
+@@ -326,6 +344,9 @@ class EnrichedMarkdown(
+   fun commitProps() {
+     if (isDisposed) return
+     MeasurementStore.updateFontScalingSettings(id, allowFontScaling, maxFontSizeMultiplier)
++    if (pillContentChanged && currentMarkdown == committedMarkdown) dirtyFlags += DirtyFlag.RECREATE_SEGMENTS
++    pillContentChanged = false
++    committedMarkdown = currentMarkdown
+     if (renderPending) {
+       renderPending = false
+       scheduleRenderIfNeeded()
+@@ -501,6 +522,9 @@ class EnrichedMarkdown(
+     selectionMenuConfig = config
+     dynamicProps.copyLabel = config.copyLabel
+     dynamicProps.copyAsMarkdownLabel = config.copyAsMarkdownLabel
++    dynamicProps.tableMenuLabel = config.tableMenuLabel
++    dynamicProps.copyTableLabel = config.copyTableLabel
++    dynamicProps.copyTableAsCsvLabel = config.copyTableAsCsvLabel
+     segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
+       it.selectionMenuConfig = config
+     }
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
+index 623ef07b6fd7432bd123296bb3473d87339f96fc..bc90d2a917517bb38bc9e70bf9ae88c6564ac7a0 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
+@@ -20,6 +20,7 @@ import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForCheckboxT
+ import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
+ import com.swmansion.enriched.markdown.utils.text.view.createSelectionActionModeCallback
+ import com.swmansion.enriched.markdown.utils.text.view.refreshSelectionControllers
++import com.swmansion.enriched.markdown.utils.text.view.setTextKeepingSelection
+ import com.swmansion.enriched.markdown.utils.text.view.setupAsMarkdownTextView
+ 
+ class EnrichedMarkdownInternalText
+@@ -78,7 +79,7 @@ class EnrichedMarkdownInternalText
+     }
+ 
+     fun applyStyledText(styledText: CharSequence) {
+-      text = styledText
++      setTextKeepingSelection(styledText)
+ 
+       if (movementMethod !is LinkLongPressMovementMethod) {
+         movementMethod = LinkLongPressMovementMethod.createInstance()
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/segments/CodeBlockContainerView.kt b/android/src/main/java/com/swmansion/enriched/markdown/segments/CodeBlockContainerView.kt
+index 604eac25c8409902edb045e2233d14a0e7e88d82..cf57d959752a2cad5eff7cf0e7eb8df26822f033 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/segments/CodeBlockContainerView.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/segments/CodeBlockContainerView.kt
+@@ -34,6 +34,8 @@ import com.swmansion.enriched.markdown.utils.common.CodeBlockHighlighter
+ import com.swmansion.enriched.markdown.utils.common.CodeBlockNode
+ import com.swmansion.enriched.markdown.utils.text.extensions.applyCodeBlockTextStyle
+ import com.swmansion.enriched.markdown.utils.text.span.SPAN_FLAGS_EXCLUSIVE_EXCLUSIVE
++import com.swmansion.enriched.markdown.utils.text.view.SelectableBlockTextView
++import com.swmansion.enriched.markdown.utils.text.view.setTextKeepingSelection
+ import com.swmansion.enriched.markdown.views.ContextMenuPopup
+ import com.swmansion.enriched.markdown.views.CopyGlyph
+ import com.swmansion.enriched.markdown.views.WrapGlyph
+@@ -121,7 +123,7 @@ class CodeBlockContainerView(
+   var onWrapToggle: ((CodeBlockContainerView) -> Unit)? = null
+ 
+   private val textView =
+-    AppCompatTextView(context).apply {
++    SelectableBlockTextView(context).apply {
+       includeFontPadding = false
+       setLineSpacing(0f, 1f)
+       breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+@@ -238,6 +240,10 @@ class CodeBlockContainerView(
+   }
+ 
+   fun applyCodeBlockNode(node: MarkdownASTNode) {
++    // Ramu: a long press on the code selects in it; the menu for all of it stays on the header.
++    if (!textView.isTextSelectable && textView.enableSelection(dynamicProps.blockSelection)) {
++      textView.setOnLongClickListener(null)
++    }
+     code = CodeBlockNode.extractCode(node)
+     fenceChar = CodeBlockNode.fenceChar(node)
+ 
+@@ -256,7 +262,7 @@ class CodeBlockContainerView(
+     if (!pending) {
+       CodeBlockHighlighter.highlight(plainCode, code, language, codeBlockStyle)
+     }
+-    textView.text = plainCode
++    textView.setTextKeepingSelection(plainCode)
+   }
+ 
+   override fun onMeasure(
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/segments/SegmentViewCreators.kt b/android/src/main/java/com/swmansion/enriched/markdown/segments/SegmentViewCreators.kt
+index 39a9fd93e69b613b5745ac940c18d02b77ea5e80..44775337c0b0b3af642345566e2b2d38464461e2 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/segments/SegmentViewCreators.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/segments/SegmentViewCreators.kt
+@@ -13,7 +13,9 @@ import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+ import com.swmansion.enriched.markdown.styles.StyleConfig
+ import com.swmansion.enriched.markdown.utils.common.BreakStrategyUtils
+ import com.swmansion.enriched.markdown.utils.common.FeatureFlags
++import com.swmansion.enriched.markdown.utils.text.view.BlockSelection
+ import com.swmansion.enriched.markdown.utils.text.view.OnSelectionCopy
++import com.swmansion.enriched.markdown.utils.text.view.SelectionCopyFormat
+ import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
+ import com.swmansion.enriched.markdown.utils.text.view.applySelectionColors
+ 
+@@ -38,6 +40,17 @@ class DynamicBlockProps {
+   var enableCodeBlockPress: Boolean = false
+   var copyLabel: String = ""
+   var copyAsMarkdownLabel: String = ""
++
++  // Ramu: the menu at a table's top right; without a label for the button a table has none.
++  var tableMenuLabel: String = ""
++  var copyTableLabel: String = ""
++  var copyTableAsCsvLabel: String = ""
++
++  /** Hands a table's Markdown to the app, which writes the clipboard in the given format. */
++  var onTableCopy: ((markdown: String, format: SelectionCopyFormat) -> Unit)? = null
++
++  /** Makes the words of table cells and of code in quotes selectable, with the message's own menu. */
++  var blockSelection: BlockSelection? = null
+   var onCopyPress: ((code: String, language: String) -> Unit)? = null
+   var onCodeBlockPress: ((code: String, language: String) -> Unit)? = null
+ }
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/segments/TableContainerView.kt b/android/src/main/java/com/swmansion/enriched/markdown/segments/TableContainerView.kt
+index 3139c3dda1c5c46fd24e91edca489e60d18b5e4b..fb1428087cf684a177433d596b29023d97107d1f 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/segments/TableContainerView.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/segments/TableContainerView.kt
+@@ -20,6 +20,7 @@ import android.view.MotionEvent
+ import android.view.View
+ import android.widget.FrameLayout
+ import android.widget.HorizontalScrollView
++import android.widget.PopupMenu
+ import androidx.core.view.ViewCompat
+ import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
+ import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+@@ -37,7 +38,10 @@ import com.swmansion.enriched.markdown.utils.text.conversion.HTMLGenerator
+ import com.swmansion.enriched.markdown.utils.text.extensions.replaceMathSpansWithPlaceholders
+ import com.swmansion.enriched.markdown.utils.text.span.prepareWidthAwareSpans
+ import com.swmansion.enriched.markdown.utils.text.view.LinkLongPressMovementMethod
++import com.swmansion.enriched.markdown.utils.text.view.SelectableBlockTextView
++import com.swmansion.enriched.markdown.utils.text.view.SelectionCopyFormat
+ import com.swmansion.enriched.markdown.utils.text.view.cancelJSTouchForLinkTap
++import com.swmansion.enriched.markdown.utils.text.view.setTextKeepingSelection
+ import com.swmansion.enriched.markdown.views.ContextMenuPopup
+ import kotlin.math.ceil
+ import kotlin.math.max
+@@ -89,18 +93,10 @@ class TableContainerView(
+     durationMs: Long,
+   ) {
+     if (rowCount <= previousRowCount) return
+-    val grid = gridContainer
+-    val childCount = grid.childCount
+-    if (childCount == 0 || rowCount == 0) return
+-
+-    val colCount = childCount / rowCount
+-    if (colCount == 0) return
+-
+-    val firstNewCellIndex = previousRowCount * colCount
+-    for (i in firstNewCellIndex until childCount) {
+-      val cell = grid.getChildAt(i) ?: continue
+-      cell.alpha = 0f
+-      cell
++    for (placed in placedCells) {
++      if (placed.row < previousRowCount) continue
++      placed.background.alpha = 0f
++      placed.background
+         .animate()
+         .alpha(1f)
+         .setDuration(durationMs)
+@@ -108,6 +104,22 @@ class TableContainerView(
+     }
+   }
+ 
++  private class PlacedCell(
++    val row: Int,
++    val column: Int,
++    val background: CellBackgroundView,
++    val text: CellTextView?,
++  )
++
++  private val placedCells = mutableListOf<PlacedCell>()
++
++  // Ramu: the strip above the grid that holds the table's menu button, so the button never covers a heading.
++  private val menuHeight = menuStripHeight(context)
++  private val menuButton =
++    MenuButton(context, tableStyle.color).apply {
++      setOnClickListener { view -> showTableMenu(view) }
++    }
++
+   private var rows: List<List<TableCellData>> = emptyList()
+   private var columnCount = 0
+   private var columnWidths = emptyList<Float>()
+@@ -119,6 +131,7 @@ class TableContainerView(
+   init {
+     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+     addView(scrollView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
++    addView(menuButton, LayoutParams(ceil(MENU_BUTTON_WIDTH * density).toInt(), menuHeight))
+   }
+ 
+   fun applyTableNode(tableNode: MarkdownASTNode) {
+@@ -181,8 +194,21 @@ class TableContainerView(
+     }
+ 
+   private fun renderGrid() {
+-    gridContainer.removeAllViews()
++    // Ramu: the cell with a selection stays in place while its selected words did, so new rows do not take it away.
++    val kept =
++      placedCells.firstOrNull { placed ->
++        val text = placed.text ?: return@firstOrNull false
++        val next = rows.getOrNull(placed.row)?.getOrNull(placed.column)?.attributedText
++        next != null && text.hasSelection() &&
++          next.startsWith(text.text.substring(0, max(text.selectionStart, text.selectionEnd)))
++      }
++    placedCells.clear()
++    for (index in gridContainer.childCount - 1 downTo 0) {
++      if (gridContainer.getChildAt(index) !== kept?.background) gridContainer.removeViewAt(index)
++    }
+     gridContainer.configure(totalTableWidth, totalTableHeight, tableStyle)
++    menuButton.visibility = if (hasTableMenu) View.VISIBLE else View.GONE
++    menuButton.contentDescription = dynamicProps.tableMenuLabel
+ 
+     var yOffset = 0f
+     var bodyRowIndex = 0
+@@ -209,22 +235,22 @@ class TableContainerView(
+             xOffset
+           }
+ 
++        val stays = kept?.takeIf { it.row == rowIndex && it.column == col }
+         val cellBg =
+-          CellBackgroundView(context).apply {
++          (stays?.background ?: CellBackgroundView(context)).apply {
+             configure(rowBg, tableStyle.borderColor, tableStyle.borderWidth)
+             setOnLongClickListener { view -> showContextMenu(view) }
+             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+           }
+-
+-        gridContainer.addView(
+-          cellBg,
++        val cellParams =
+           LayoutParams(ceil(columnWidth + tableStyle.borderWidth).toInt(), ceil(rowHeight + tableStyle.borderWidth).toInt()).apply {
+             leftMargin = ceil(cellX).toInt()
+             topMargin = ceil(yOffset).toInt()
+-          },
+-        )
++          }
++        if (stays == null) gridContainer.addView(cellBg, cellParams) else cellBg.layoutParams = cellParams
+ 
+-        if (col < row.size) addTextToCell(cellBg, row[col], columnWidth, rowHeight)
++        val cellText = if (col < row.size) addTextToCell(cellBg, row[col], columnWidth, stays?.text) else null
++        placedCells += PlacedCell(rowIndex, col, cellBg, cellText)
+         if (!isRtl) xOffset += columnWidth
+       }
+ 
+@@ -243,7 +269,18 @@ class TableContainerView(
+     yOffset: Float,
+     rowHeight: Float,
+   ) {
+-    val joinedContent = row.joinToString(", ") { it.plainText }
++    // Ramu: a cell is read after its column's heading, which a listener cannot look up at.
++    val headings = rows.firstOrNull()?.takeIf { it.firstOrNull()?.isHeader == true }.orEmpty()
++    val joinedContent =
++      row
++        .mapIndexedNotNull { column, cell ->
++          val heading = headings.getOrNull(column)?.plainText.orEmpty()
++          when {
++            cell.plainText.isEmpty() -> null
++            cell.isHeader || heading.isEmpty() -> cell.plainText
++            else -> "$heading: ${cell.plainText}"
++          }
++        }.joinToString(", ")
+     val description =
+       accessibilityLabels.tableRow
+         .replace("{n}", (rowIndex + 1).toString())
+@@ -276,11 +313,15 @@ class TableContainerView(
+     container: CellBackgroundView,
+     data: TableCellData,
+     width: Float,
+-    height: Float,
+-  ) {
++    reused: CellTextView?,
++  ): CellTextView {
+     val cellTextView =
+-      CellTextView(context).apply {
+-        text = data.attributedText
++      (reused ?: CellTextView(context)).apply {
++        if (reused == null) {
++          text = data.attributedText
++        } else if (text.toString() != data.attributedText.toString()) {
++          setTextKeepingSelection(data.attributedText)
++        }
+         textSize = tableStyle.fontSize / resources.displayMetrics.scaledDensity
+         typeface = if (data.isHeader) styleConfig.tableHeaderTypeface else styleConfig.tableTypeface
+         setTextColor(if (data.isHeader) tableStyle.headerTextColor else tableStyle.color)
+@@ -290,25 +331,30 @@ class TableContainerView(
+             Layout.Alignment.ALIGN_OPPOSITE -> Gravity.END
+             else -> Gravity.START
+           }
+-        setOnLongClickListener { view -> showContextMenu(view) }
++        // A long press on words selects them, with the message's own menu.
++        if (reused == null) {
++          if (enableSelection(dynamicProps.blockSelection)) {
++            movementMethod = LinkLongPressMovementMethod.createInstance()
++          } else {
++            setOnLongClickListener { view -> showContextMenu(view) }
++          }
++        }
+       }
+     val horizontalPadding = tableStyle.cellPaddingHorizontal
+     val verticalPadding = tableStyle.cellPaddingVertical
+-    container.addView(
+-      cellTextView,
+-      LayoutParams(
+-        (width - horizontalPadding * 2).toInt().coerceAtLeast(1),
+-        (height - verticalPadding * 2).toInt().coerceAtLeast(1),
+-      ).apply {
++    // As tall as its words, so the empty rest of a tall row stays the table's.
++    val textParams =
++      LayoutParams((width - horizontalPadding * 2).toInt().coerceAtLeast(1), LayoutParams.WRAP_CONTENT).apply {
+         leftMargin = ceil(horizontalPadding).toInt()
+         topMargin = ceil(verticalPadding).toInt()
+-      },
+-    )
++      }
++    if (reused == null) container.addView(cellTextView, textParams) else cellTextView.layoutParams = textParams
+ 
+     data.attributedText
+       .getSpans(0, data.attributedText.length, ImageSpan::class.java)
+       .forEach { span -> span.registerTextView(cellTextView) { scheduleImageRemeasure() } }
+     LinkPillSpan.registerView(data.attributedText, cellTextView) { scheduleImageRemeasure() }
++    return cellTextView
+   }
+ 
+   private var imageRemeasurePending = false
+@@ -348,7 +394,11 @@ class TableContainerView(
+       MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+       MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+     )
+-    setMeasuredDimension(measuredWidth, measuredHeight)
++    menuButton.measure(
++      MeasureSpec.makeMeasureSpec(ceil(MENU_BUTTON_WIDTH * density).toInt(), MeasureSpec.EXACTLY),
++      MeasureSpec.makeMeasureSpec(menuHeight, MeasureSpec.EXACTLY),
++    )
++    setMeasuredDimension(measuredWidth, measuredHeight + menuHeight)
+   }
+ 
+   override fun onLayout(
+@@ -367,7 +417,7 @@ class TableContainerView(
+     scrollView.clipToPadding = !tableOverflows
+     scrollView.isHorizontalScrollBarEnabled = tableOverflows
+ 
+-    scrollView.layout(0, 0, viewWidth, bottom - top)
++    scrollView.layout(0, menuHeight, viewWidth, bottom - top)
+ 
+     gridContainer.translationX =
+       if (tableStyle.align.isNotEmpty() && !tableOverflows) {
+@@ -384,6 +434,12 @@ class TableContainerView(
+         0f
+       }
+ 
++    // At the table's end, or the screen's when the table goes on past it.
++    val menuWidth = menuButton.measuredWidth
++    val tableRight = min(gridContainer.left + gridContainer.translationX + totalTableWidth, viewWidth.toFloat()).toInt()
++    val menuLeft = if (isRtl) 0 else (tableRight - menuWidth).coerceAtLeast(0)
++    menuButton.layout(menuLeft, 0, menuLeft + menuWidth, menuHeight)
++
+     if (isRtl) {
+       val effectiveWidth = if (tableOverflows) contentWidth.toFloat() else viewWidth.toFloat()
+       if (totalTableWidth > effectiveWidth) {
+@@ -392,22 +448,49 @@ class TableContainerView(
+     }
+   }
+ 
++  private val hasTableMenu get() = dynamicProps.tableMenuLabel.isNotEmpty() && rows.isNotEmpty()
++
++  /** Copies the whole table. The long press selects words, so these need a place of their own. */
++  private fun showTableMenu(anchor: View) {
++    PopupMenu(context, anchor, Gravity.END).apply {
++      menu.add(dynamicProps.copyTableLabel).setOnMenuItemClickListener {
++        copyTable()
++        true
++      }
++      menu.add(dynamicProps.copyAsMarkdownLabel).setOnMenuItemClickListener {
++        dynamicProps.onTableCopy?.invoke(tableMarkdown, SelectionCopyFormat.TABLE_MARKDOWN)
++        true
++      }
++      menu.add(dynamicProps.copyTableAsCsvLabel).setOnMenuItemClickListener {
++        dynamicProps.onTableCopy?.invoke(tableMarkdown, SelectionCopyFormat.TABLE_CSV)
++        true
++      }
++      show()
++    }
++  }
++
++  private fun copyTable() {
++    val plainText = rows.joinToString("\n") { row -> row.joinToString("\t") { it.plainText.replace("\n", " ") } }
++    if (plainText.isEmpty()) return
++    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
++    val displayMetrics = context.resources.displayMetrics
++    val tableRows =
++      rows.map { row ->
++        row.map { cell -> Triple(cell.attributedText as CharSequence, cell.isHeader, cell.alignment) }
++      }
++    val html = HTMLGenerator.generateTableHTML(tableRows, styleConfig, displayMetrics.scaledDensity, displayMetrics.density)
++    clipboard.setPrimaryClip(ClipData.newHtmlText("Table", plainText, html))
++  }
++
+   private fun showContextMenu(anchor: View): Boolean {
+     if (!dynamicProps.enableBlockContextMenu) return false
++    if (hasTableMenu) {
++      showTableMenu(anchor)
++      return true
++    }
+     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+     ContextMenuPopup.show(anchor, this) {
+-      item(ContextMenuPopup.Icon.COPY, dynamicProps.copyLabel) {
+-        val plainText = rows.joinToString("\n") { row -> row.joinToString("\t") { it.plainText } }
+-        if (plainText.isNotEmpty()) {
+-          val displayMetrics = context.resources.displayMetrics
+-          val tableRows =
+-            rows.map { row ->
+-              row.map { cell -> Triple(cell.attributedText as CharSequence, cell.isHeader, cell.alignment) }
+-            }
+-          val html = HTMLGenerator.generateTableHTML(tableRows, styleConfig, displayMetrics.scaledDensity, displayMetrics.density)
+-          clipboard.setPrimaryClip(ClipData.newHtmlText("Table", plainText, html))
+-        }
+-      }
++      item(ContextMenuPopup.Icon.COPY, dynamicProps.copyLabel) { copyTable() }
+       item(ContextMenuPopup.Icon.DOCUMENT, dynamicProps.copyAsMarkdownLabel) {
+         if (tableMarkdown.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText("Table", tableMarkdown))
+       }
+@@ -415,9 +498,12 @@ class TableContainerView(
+     return true
+   }
+ 
++  /** A cell as it is written in a table row: a bar or a line break in its words would end the cell or the row. */
++  private fun cellMarkdown(markdown: String): String = markdown.replace("\n", "<br>").replace(UNESCAPED_BAR, "\\\\|")
++
+   private fun buildMarkdownFromRows(): String =
+     rows.joinToString("") { row ->
+-      val line = "| ${row.joinToString(" | ") { it.markdownText }} |\n"
++      val line = "| ${row.joinToString(" | ") { cellMarkdown(it.markdownText) }} |\n"
+       if (row.firstOrNull()?.isHeader == true) {
+         val sep = "| ${row.joinToString(" | ") {
+           when (it.alignment) {
+@@ -432,7 +518,38 @@ class TableContainerView(
+       }
+     }
+ 
++  /** Three small dots, in the table's text colour. */
++  private class MenuButton(
++    context: Context,
++    color: Int,
++  ) : View(context) {
++    private val density = resources.displayMetrics.density
++    private val paint =
++      Paint(Paint.ANTI_ALIAS_FLAG).apply {
++        this.color = color
++        alpha = 165
++      }
++
++    init {
++      isFocusable = true
++      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
++    }
++
++    override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
++
++    override fun onDraw(canvas: Canvas) {
++      for (step in -1..1) canvas.drawCircle(width / 2f + step * 5f * density, height / 2f, 1.6f * density, paint)
++    }
++  }
++
+   companion object {
++    private const val MENU_BUTTON_WIDTH = 44f
++    private const val MENU_STRIP_HEIGHT = 24f
++    private val UNESCAPED_BAR = Regex("(?<!\\\\)\\|")
++
++    private fun menuStripHeight(context: Context): Int =
++      ceil(MENU_STRIP_HEIGHT * context.resources.displayMetrics.density).toInt()
++
+     private class HeaderTypefaceSpan(
+       private val typeface: Typeface,
+     ) : MetricAffectingSpan() {
+@@ -536,7 +653,7 @@ class TableContainerView(
+         }
+       if (texts.isEmpty()) return 0f
+       val (_, heights) = computeTableDimensions(texts, config, context)
+-      return heights.sum() + tableStyle.borderWidth
++      return heights.sum() + tableStyle.borderWidth + menuStripHeight(context)
+     }
+   }
+ 
+@@ -611,7 +728,7 @@ class TableContainerView(
+ 
+   private class CellTextView(
+     context: Context,
+-  ) : androidx.appcompat.widget.AppCompatTextView(context) {
++  ) : SelectableBlockTextView(context) {
+     init {
+       setPadding(0, 0, 0, 0)
+       includeFontPadding = false
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/utils/common/MarkdownViewManagerUtils.kt b/android/src/main/java/com/swmansion/enriched/markdown/utils/common/MarkdownViewManagerUtils.kt
+index d4255d7c30b3fba576a2a3c86ea303f0442fcbea..a73de1277aedb6f3d488d3f5adb1bb9187e09ce8 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/utils/common/MarkdownViewManagerUtils.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/utils/common/MarkdownViewManagerUtils.kt
+@@ -197,6 +197,8 @@ fun parseLinkPillContent(value: ReadableArray?): Map<String, LinkPillContent> =
+       url to LinkPillContent.fromReadableMap(entry)
+     }.toMap()
+ 
++private fun ReadableMap.optionalString(key: String): String = if (hasKey(key)) getString(key) ?: "" else ""
++
+ fun parseSelectionMenuConfig(value: ReadableMap?): SelectionMenuConfig {
+   if (value == null) return SelectionMenuConfig()
+   return SelectionMenuConfig(
+@@ -207,6 +209,10 @@ fun parseSelectionMenuConfig(value: ReadableMap?): SelectionMenuConfig {
+     copyImageUrlLabel = value.getString("copyImageUrlLabel") ?: "",
+     copyImageUrlsLabel = value.getString("copyImageUrlsLabel") ?: "",
+     copyImageUrlPluralTemplates = parseStringList(value.getArray("copyImageUrlPluralTemplates")),
++    // Only the github view sends these.
++    tableMenuLabel = value.optionalString("tableMenuLabel"),
++    copyTableLabel = value.optionalString("copyTableLabel"),
++    copyTableAsCsvLabel = value.optionalString("copyTableAsCsvLabel"),
+   )
+ }
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/utils/text/conversion/HTMLGenerator.kt b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/conversion/HTMLGenerator.kt
+index b55937fd73bc5b60f20ce79ea64d92b77e5713dd..a0f6ec68925532e5140376f9b3c5b84067f21985 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/utils/text/conversion/HTMLGenerator.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/conversion/HTMLGenerator.kt
+@@ -22,6 +22,8 @@ import com.swmansion.enriched.markdown.spans.UnorderedListSpan
+ import com.swmansion.enriched.markdown.styles.StyleConfig
+ 
+ /** Generates semantic HTML with inline styles from Spannable text. */
++private val SHARED_LINK_SCHEMES = setOf("http", "https", "mailto", "tel")
++
+ object HTMLGenerator {
+   private const val OBJECT_REPLACEMENT_CHAR = '\uFFFC'
+ 
+@@ -770,7 +772,8 @@ object HTMLGenerator {
+         styleSpans.any { it.style == Typeface.ITALIC || it.style == Typeface.BOLD_ITALIC }
+     val isUnderline = underlineSpans.isNotEmpty()
+     val isStrikethrough = strikethroughSpans.isNotEmpty()
+-    val link = linkSpans.firstOrNull()
++    // Ramu: only a link another app can open; the app's own (`ramu-file:`) are copied as their words.
++    val link = linkSpans.firstOrNull()?.takeIf { it.url.substringBefore(':').lowercase() in SHARED_LINK_SCHEMES }
+     val isCode = codeSpans.isNotEmpty() && !isCodeBlock
+     val isHighlight = highlightSpans.isNotEmpty()
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/SelectableBlockTextView.kt b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/SelectableBlockTextView.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..80dd96e2c38aa28db12f2e922f357b394e28ce81
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/SelectableBlockTextView.kt
+@@ -0,0 +1,94 @@
++package com.swmansion.enriched.markdown.utils.text.view
++
++import android.content.Context
++import android.os.Build
++import android.text.Selection
++import android.text.Spannable
++import android.text.TextUtils
++import android.view.ActionMode
++import android.view.Menu
++import android.view.textclassifier.TextClassifier
++import android.widget.TextView
++import androidx.appcompat.widget.AppCompatTextView
++
++/** What a selection in a table cell or in a quote's code needs from the message; read when the menu opens. */
++class BlockSelection(
++  val selectable: () -> Boolean,
++  val customItemTexts: () -> List<String>,
++  val menuConfig: () -> SelectionMenuConfig,
++  val selectionColor: () -> Int?,
++  val selectionHandleColor: () -> Int?,
++  val onCustomItemPress: (itemText: String, selectedText: String, selectionStart: Int, selectionEnd: Int) -> Unit,
++  val onSelectionCopy: OnSelectionCopy,
++)
++
++/**
++ * Ramu: the text of a table cell or a code block, selected word by word with the message's own menu. Until
++ * [enableSelection] it is plain text and a long press stays its owner's.
++ */
++open class SelectableBlockTextView(
++  context: Context,
++) : AppCompatTextView(context) {
++  private var selection: BlockSelection? = null
++  private var actionMode: ActionMode? = null
++
++  /** Returns whether the text can be selected now. */
++  fun enableSelection(config: BlockSelection?): Boolean {
++    if (config == null || !config.selectable()) return false
++    selection = config
++    setTextIsSelectable(true)
++    // As the message's text does: its spans can crash the platform's smart selection.
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setTextClassifier(TextClassifier.NO_OP)
++    val menu =
++      createSelectionActionModeCallback(
++        this,
++        getCustomItemTexts = config.customItemTexts,
++        getSelectionMenuConfig = config.menuConfig,
++        onCustomItemPress = config.onCustomItemPress,
++        onSelectionCopy = config.onSelectionCopy,
++      )
++    customSelectionActionModeCallback =
++      object : ActionMode.Callback by menu {
++        override fun onCreateActionMode(
++          mode: ActionMode?,
++          items: Menu?,
++        ): Boolean {
++          actionMode = mode
++          return menu.onCreateActionMode(mode, items)
++        }
++
++        override fun onDestroyActionMode(mode: ActionMode?) {
++          actionMode = null
++          menu.onDestroyActionMode(mode)
++        }
++      }
++    applySelectionColors(config.selectionColor(), config.selectionHandleColor())
++    return true
++  }
++
++  override fun onTextContextMenuItem(id: Int): Boolean {
++    if (id != android.R.id.copy || !copySelection(SelectionCopyFormat.PLAIN, selection?.onSelectionCopy)) {
++      return super.onTextContextMenuItem(id)
++    }
++    actionMode?.finish()
++    return true
++  }
++
++  override fun onAttachedToWindow() {
++    super.onAttachedToWindow()
++    // A text view that was off screen forgets that it can be selected until its movement is set again.
++    if (isTextSelectable && layout != null) movementMethod = movementMethod
++  }
++}
++
++/**
++ * Sets the text and keeps the selection while the selected words, and what is before them, stayed the same: setting it
++ * alone drops the selection, so every streamed word took it away.
++ */
++fun TextView.setTextKeepingSelection(next: CharSequence) {
++  val start = minOf(selectionStart, selectionEnd)
++  val end = maxOf(selectionStart, selectionEnd)
++  val keep = start in 0 until end && end <= next.length && TextUtils.regionMatches(text, 0, next, 0, end)
++  text = next
++  if (keep) (text as? Spannable)?.let { Selection.setSelection(it, start, end) }
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/SelectionActionMode.kt b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/SelectionActionMode.kt
+index 75a5281958344d609567117b38d984f3328b1759..17d1fedd7123dcee8e4a98b01a0d0bf8e7d156ce 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/SelectionActionMode.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/SelectionActionMode.kt
+@@ -4,6 +4,7 @@ import android.content.ClipData
+ import android.content.ClipboardManager
+ import android.content.Context
+ import android.text.Spannable
++import android.text.Spanned
+ import android.util.Log
+ import android.view.ActionMode
+ import android.view.Menu
+@@ -13,7 +14,11 @@ import android.widget.TextView
+ import com.swmansion.enriched.markdown.EnrichedMarkdown
+ import com.swmansion.enriched.markdown.EnrichedMarkdownText
+ import com.swmansion.enriched.markdown.accessibility.AccessibleMarkdownTextView
++import com.swmansion.enriched.markdown.spans.BaseListSpan
+ import com.swmansion.enriched.markdown.spans.ImageSpan
++import com.swmansion.enriched.markdown.spans.ListMarkerAnchorSpan
++import com.swmansion.enriched.markdown.spans.OrderedListSpan
++import com.swmansion.enriched.markdown.spans.TaskListSpan
+ import com.swmansion.enriched.markdown.styles.StyleConfig
+ import com.swmansion.enriched.markdown.utils.common.layout.isLayoutRTL
+ import com.swmansion.enriched.markdown.utils.text.conversion.HTMLGenerator
+@@ -35,6 +40,9 @@ data class SelectionMenuConfig(
+   // Plural templates indexed by image count (0..100). Empty when no pluralLabels
+   // are set; counts > 100 use copyImageUrlsLabel (the "other" form).
+   val copyImageUrlPluralTemplates: List<String> = emptyList(),
++  val tableMenuLabel: String = "",
++  val copyTableLabel: String = "",
++  val copyTableAsCsvLabel: String = "",
+ )
+ 
+ /** What a selection copy put on the clipboard; [value] is the JS `format`. */
+@@ -44,6 +52,8 @@ enum class SelectionCopyFormat(
+   PLAIN("plain"),
+   MARKDOWN("markdown"),
+   IMAGE_URLS("imageUrls"),
++  TABLE_MARKDOWN("tableMarkdown"),
++  TABLE_CSV("tableCsv"),
+ }
+ 
+ /** Reports a selection copy: the copied plain text, its format, and the copied range. */
+@@ -165,7 +175,7 @@ fun createSelectionActionModeCallback(
+       if (customIndex in customItems.indices) {
+         val start = textView.selectionStart
+         val end = textView.selectionEnd
+-        val selectedText = if (start >= 0 && end > start) textView.text.substring(start, end) else ""
++        val selectedText = if (start >= 0 && end > start) textView.text.selectionPlainText(start, end) else ""
+         onCustomItemPress(customItems[customIndex], selectedText, start, end)
+         mode?.finish()
+         return true
+@@ -197,6 +207,7 @@ fun TextView.copySelection(
+       SelectionCopyFormat.PLAIN -> copyWithHTML(start, end)
+       SelectionCopyFormat.MARKDOWN -> copyMarkdownToClipboard()
+       SelectionCopyFormat.IMAGE_URLS -> copyImageUrlsToClipboard()
++      SelectionCopyFormat.TABLE_MARKDOWN, SelectionCopyFormat.TABLE_CSV -> null
+     } ?: return false
+   onSelectionCopy?.invoke(copied, format, start, end)
+   return true
+@@ -214,6 +225,47 @@ private fun TextView.writeClip(clip: ClipData): Boolean {
+   }
+ }
+ 
++/**
++ * Ramu: the words of a selection, with the number or bullet of each list item it covers when it covers several lines:
++ * those are drawn beside the text, not part of it, so a copied list lost them.
++ */
++fun CharSequence.selectionPlainText(
++  start: Int,
++  end: Int,
++): String {
++  val words = substring(start, end)
++  if (this !is Spanned || '\n' !in words.trim('\n')) return words
++  val result = StringBuilder()
++  var at = start
++  while (at < end) {
++    val lineEnd = indexOf('\n', at).let { if (it < 0 || it >= end) end else it + 1 }
++    if ((at == 0 || this[at - 1] == '\n') && this[at] != '\n') result.append(listMarkerAt(at))
++    result.append(this, at, lineEnd)
++    at = lineEnd
++  }
++  return result.toString()
++}
++
++private fun Spanned.listMarkerAt(position: Int): String {
++  val markers =
++    (
++      getSpans(position, position + 1, BaseListSpan::class.java)
++        .filter { it.drawsMarker && getSpanStart(it) == position } +
++        getSpans(position, position + 1, ListMarkerAnchorSpan::class.java)
++          .filter { getSpanStart(it) == position }
++          .map { it.marker }
++    ).distinct().sortedBy { it.depth }
++  if (markers.isEmpty()) return ""
++  return "  ".repeat(markers.first().depth.coerceAtLeast(0)) +
++    markers.joinToString("") {
++      when (it) {
++        is TaskListSpan -> if (it.isChecked) "[x] " else "[ ] "
++        is OrderedListSpan -> "${it.itemNumber}. "
++        else -> "- "
++      }
++    }
++}
++
+ /** Copies selection as both plain text and HTML with inline styles. Returns the plain text. */
+ private fun TextView.copyWithHTML(
+   start: Int,
+@@ -223,7 +275,7 @@ private fun TextView.copyWithHTML(
+ 
+   val spannable = text as? Spannable ?: return null
+   val selectedText = spannable.subSequence(start, end)
+-  val plainText = selectedText.toString()
++  val plainText = spannable.selectionPlainText(start, end)
+ 
+   val styleConfig =
+     (this as? EnrichedMarkdownText)?.markdownStyle
+diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
+index feaff1d913867d8eb151b3e0e2ef7757a537c5c3..0b4c8cce73608bd5c3a3ccbf220933ce98555b4c 100644
+--- a/ios/EnrichedMarkdown.mm
++++ b/ios/EnrichedMarkdown.mm
+@@ -12,6 +12,7 @@
+ #import "ENRMTailFadeInAnimator.h"
+ #import "ENRMTextInteractionUtils.h"
+ #import "ENRMTextRenderer.h"
++#import "ENRMMarkdownTextView.h"
+ #import "ENRMTextViewSetup.h"
+ #import "ENRMUIKit.h"
+ #import "EditMenuUtils.h"
+@@ -266,6 +267,9 @@ - (instancetype)initWithFrame:(CGRect)frame
+         }];
+     _enableTextPress = NO;
+     _dynamicBlockProps = [[ENRMDynamicBlockProps alloc] init];
++#if !TARGET_OS_OSX
++    [self wireSelectableTextViews];
++#endif
+     _linkContextMenus = [[ENRMLinkContextMenus alloc] init];
+     __weak EnrichedMarkdown *weakMenuSelf = self;
+     _linkContextMenus.onPress = ^(NSString *url, NSString *pattern, NSString *itemText) {
+@@ -1271,6 +1275,50 @@ - (EnrichedMarkdownInternalText *)createTextViewForRenderedSegment:(ENRMRenderRe
+   return view;
+ }
+ 
++#if !TARGET_OS_OSX
++/// Ramu: the text view of a touched table cell, or of code in a quote: the same menu, links and selection colour as the
++/// message's own text.
++- (nullable UITextView *)createSelectableTextView
++{
++  if (!_selectable)
++    return nil;
++  ENRMMarkdownTextView *textView = [[ENRMMarkdownTextView alloc] init];
++  ENRMConfigureMarkdownTextView(textView);
++  __weak EnrichedMarkdown *weakSelf = self;
++  __weak ENRMMarkdownTextView *weakTextView = textView;
++  textView.copySelectionHandler = ^(NSRange range) {
++    EnrichedMarkdown *strongSelf = weakSelf;
++    NSAttributedString *text = weakTextView.textStorage;
++    if (strongSelf && text)
++      ENRMCopySelection([text attributedSubstringFromRange:range], range,
++                        extractMarkdownFromAttributedString(text, range), strongSelf->_config,
++                        [strongSelf selectionCopyHandler]);
++  };
++  [textView addGestureRecognizer:[[ENRMTapRecognizer alloc] initWithTarget:self action:@selector(textTapped:)]];
++  textView.delegate = self;
++  const auto &props = *std::static_pointer_cast<EnrichedMarkdownProps const>(self->_props);
++  ENRMApplySelectionColor(textView, props.selectionColor);
++  return textView;
++}
++
++- (void)wireSelectableTextViews
++{
++  __weak EnrichedMarkdown *weakSelf = self;
++  _dynamicBlockProps.makeSelectableTextView = ^UITextView * { return [weakSelf createSelectableTextView]; };
++  if (@available(iOS 16.0, *)) {
++    _dynamicBlockProps.selectionMenu =
++        ^UIMenu *(UITextView *textView, NSRange range, NSArray<UIMenuElement *> *suggestedActions) {
++          return [weakSelf textView:textView editMenuForTextInRange:range suggestedActions:suggestedActions];
++        };
++  }
++  _dynamicBlockProps.onTableCopy = ^(NSString *markdown, NSString *format) {
++    EnrichedMarkdown *strongSelf = weakSelf;
++    if (strongSelf)
++      [strongSelf selectionCopyHandler](markdown, format, NSMakeRange(0, 0));
++  };
++}
++#endif
++
+ - (TableContainerView *)createTableViewForSegment:(ENRMTableSegment *)tableSegment
+ {
+   TableContainerView *tableView = [[TableContainerView alloc] initWithConfig:_config];
+@@ -1600,6 +1648,9 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+   // menu-open. (_selectionMenuLabels also feeds the text selection menu above.)
+   _dynamicBlockProps.copyLabel = _selectionMenuLabels.copyLabel;
+   _dynamicBlockProps.copyAsMarkdownLabel = _selectionMenuLabels.copyAsMarkdownLabel;
++  _dynamicBlockProps.tableMenuLabel = @(newViewProps.selectionMenuConfig.tableMenuLabel.c_str());
++  _dynamicBlockProps.copyTableLabel = @(newViewProps.selectionMenuConfig.copyTableLabel.c_str());
++  _dynamicBlockProps.copyTableAsCsvLabel = @(newViewProps.selectionMenuConfig.copyTableAsCsvLabel.c_str());
+ 
+   if (ENRMAccessibilityLabelsChanged(oldViewProps.accessibilityLabels, newViewProps.accessibilityLabels)) {
+     _accessibilityLabels = [[ENRMAccessibilityLabels alloc] init];
 diff --git a/ios/renderer/CodeRenderer.m b/ios/renderer/CodeRenderer.m
 index d0a9b3aff298ec236c491cfcd59ad0a26e61c2c7..2663613ba6173434a6b36ecc3ca632de4bb8ab63 100644
 --- a/ios/renderer/CodeRenderer.m
@@ -17,12 +912,235 @@ index d0a9b3aff298ec236c491cfcd59ad0a26e61c2c7..2663613ba6173434a6b36ecc3ca632de
    }
  }
  
+diff --git a/ios/segments/ENRMBlockquoteContainerView.mm b/ios/segments/ENRMBlockquoteContainerView.mm
+index 41956f00cb00e15bb6ee98ff08fe97ba4213062f..98c194d70810787dcc1de88ef673213624d7af09 100644
+--- a/ios/segments/ENRMBlockquoteContainerView.mm
++++ b/ios/segments/ENRMBlockquoteContainerView.mm
+@@ -574,6 +574,14 @@ - (void)copyPlainTextToPasteboard
+ }
+ 
+ #if !TARGET_OS_OSX
++/// Ramu: a quote's words have the message's own selection menu.
++- (UIMenu *)textView:(UITextView *)textView
++    editMenuForTextInRange:(NSRange)range
++          suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions API_AVAILABLE(ios(16.0))
++{
++  return self.dynamicProps.selectionMenu ? self.dynamicProps.selectionMenu(textView, range, suggestedActions) : nil;
++}
++
+ - (UITextItemMenuConfiguration *)textView:(UITextView *)textView
+              menuConfigurationForTextItem:(UITextItem *)textItem
+                               defaultMenu:(UIMenu *)defaultMenu API_AVAILABLE(ios(17.0))
+diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
+index ad6a4e010ccfef30461e1e1b0d53d6dc2e89976d..2ac3e246620f1466871b78a345f13e86017650eb 100644
+--- a/ios/segments/ENRMCodeBlockContainerView.m
++++ b/ios/segments/ENRMCodeBlockContainerView.m
+@@ -180,7 +180,11 @@ @interface ENRMCodeBlockContentView : RCTUIView
+ // Laid-out content width, for the horizontal scroll extent. Free once the
+ // cached stack exists; no separate measurement pass.
+ @property (nonatomic, readonly) CGFloat usedWidth;
+-#if TARGET_OS_OSX
++#if !TARGET_OS_OSX
++// Ramu: makes the text view that takes over from the drawing when the code is touched, so part of it can be selected.
++@property (nonatomic, copy, nullable) UITextView *_Nullable (^makeTextView)(void);
++@property (nonatomic, readonly) BOOL hasTextView;
++#else
+ @property (nonatomic, copy, nullable) NSMenu * (^menuProvider)(void);
+ #endif
+ @end
+@@ -189,8 +193,45 @@ @implementation ENRMCodeBlockContentView {
+   NSTextStorage *_textStorage;
+   NSLayoutManager *_layoutManager;
+   NSTextContainer *_textContainer;
++#if !TARGET_OS_OSX
++  UITextView *_textView;
++#endif
+ }
+ 
++#if !TARGET_OS_OSX
++- (BOOL)hasTextView
++{
++  return _textView != nil;
++}
++
++- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
++{
++  UIView *hit = [super hitTest:point withEvent:event];
++  if (hit != self || _textView || !self.makeTextView || !_layoutManager)
++    return hit;
++  CGRect used = [_layoutManager usedRectForTextContainer:_textContainer];
++  CGRect frame = CGRectMake(self.textOrigin.x, self.textOrigin.y, ceil(CGRectGetMaxX(used)), ceil(CGRectGetMaxY(used)));
++  if (!CGRectContainsPoint(frame, point))
++    return hit;
++  _textView = self.makeTextView();
++  if (!_textView)
++    return hit;
++  _textView.textContainer.widthTracksTextView = NO;
++  _textView.textContainer.size = [self containerSize];
++  _textView.attributedText = _attributedCode;
++  _textView.frame = frame;
++  [self addSubview:_textView];
++  [self setNeedsDisplay];
++  return [super hitTest:point withEvent:event] ?: hit;
++}
++
++- (void)dropTextView
++{
++  [_textView removeFromSuperview];
++  _textView = nil;
++}
++#endif
++
+ #if TARGET_OS_OSX
+ - (BOOL)isFlipped
+ {
+@@ -205,6 +246,10 @@ - (NSMenu *)menuForEvent:(NSEvent *)event
+ 
+ - (void)setAttributedCode:(nullable NSAttributedString *)attributedCode
+ {
++#if !TARGET_OS_OSX
++  if (![_attributedCode isEqualToAttributedString:attributedCode])
++    [self dropTextView];
++#endif
+   _attributedCode = attributedCode;
+   if (attributedCode.length == 0) {
+     _textStorage = nil;
+@@ -234,6 +279,9 @@ - (void)setWrapWidth:(CGFloat)wrapWidth
+     return;
+   }
+   _wrapWidth = wrapWidth;
++#if !TARGET_OS_OSX
++  [self dropTextView];
++#endif
+   if (_textContainer) {
+     _textContainer.size = [self containerSize];
+     [_layoutManager ensureLayoutForTextContainer:_textContainer];
+@@ -258,6 +306,10 @@ - (void)drawRect:(CGRect)rect
+   if (!_layoutManager) {
+     return;
+   }
++#if !TARGET_OS_OSX
++  if (_textView)
++    return;
++#endif
+   // Only paint the glyphs intersecting the dirty rect; tall blocks skip their
+   // off-screen lines. The rect is in view space, the layout in container space.
+   CGRect boundingRect = CGRectOffset(rect, -self.textOrigin.x, -self.textOrigin.y);
+@@ -384,6 +436,12 @@ - (void)setupScrollView
+   _codeContentView.contentMode = UIViewContentModeRedraw;
+   [_scrollView addSubview:_codeContentView];
+   [_codeContentView addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
++  __weak ENRMCodeBlockContainerView *weakPane = self;
++  _codeContentView.makeTextView = ^UITextView *
++  {
++    ENRMCodeBlockContainerView *pane = weakPane;
++    return pane.dynamicProps.makeSelectableTextView ? pane.dynamicProps.makeSelectableTextView() : nil;
++  };
+ #else
+   ((NSScrollView *)_scrollView).drawsBackground = NO;
+   ((NSScrollView *)_scrollView).scrollerKnobStyle =
+@@ -772,6 +830,9 @@ - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction
+   if (!self.dynamicProps.enableBlockContextMenu || _pending) {
+     return nil;
+   }
++  // A long press on the code is its text view's: it selects.
++  if (interaction.view == _codeContentView && _codeContentView.hasTextView)
++    return nil;
+   return [UIContextMenuConfiguration
+       configurationWithIdentifier:nil
+                   previewProvider:nil
+diff --git a/ios/segments/ENRMDynamicBlockProps.h b/ios/segments/ENRMDynamicBlockProps.h
+index abf4ab3f89e3205a4f2e5ef9ee73125559b91bbc..1ce6ca26411c539df1531ca3d2304af8ab7a5c74 100644
+--- a/ios/segments/ENRMDynamicBlockProps.h
++++ b/ios/segments/ENRMDynamicBlockProps.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ #import "ENRMLinkContextMenus.h"
++#import "ENRMUIKit.h"
+ #import <Foundation/Foundation.h>
+ 
+ NS_ASSUME_NONNULL_BEGIN
+@@ -30,6 +31,20 @@ NS_ASSUME_NONNULL_BEGIN
+ @property (nonatomic, assign) BOOL enableCodeBlockPress;
+ @property (nonatomic, copy, nullable, getter=menuCopyLabel) NSString *copyLabel;
+ @property (nonatomic, copy, nullable, getter=menuCopyAsMarkdownLabel) NSString *copyAsMarkdownLabel;
++// Ramu: the menu at a table's top right; without a label for the button a table has none.
++@property (nonatomic, copy, nullable) NSString *tableMenuLabel;
++@property (nonatomic, copy, nullable, getter=menuCopyTableLabel) NSString *copyTableLabel;
++@property (nonatomic, copy, nullable, getter=menuCopyTableAsCsvLabel) NSString *copyTableAsCsvLabel;
++/// Hands a table's Markdown to the app, which writes the clipboard in `format`.
++@property (nonatomic, copy, nullable) void (^onTableCopy)(NSString *markdown, NSString *format);
++#if !TARGET_OS_OSX
++/// A selectable text view wired like the root's own text (menu, links, selection colour), for a table cell or a quote's
++/// code; nil when the text may not be selected.
++@property (nonatomic, copy, nullable) UITextView *_Nullable (^makeSelectableTextView)(void);
++/// The root's selection menu, for a text view whose delegate is a quote.
++@property (nonatomic, copy, nullable) UIMenu *_Nullable (^selectionMenu)
++    (UITextView *textView, NSRange range, NSArray<UIMenuElement *> *suggestedActions) API_AVAILABLE(ios(16.0));
++#endif
+ @end
+ 
+ NS_ASSUME_NONNULL_END
+diff --git a/ios/segments/ENRMTableIOSGridView.h b/ios/segments/ENRMTableIOSGridView.h
+index bda3a64d5385666bcd57b1fd22b9dc6d18ff51b5..814f4c260343f114723dd7b5edd45919f55b0667 100644
+--- a/ios/segments/ENRMTableIOSGridView.h
++++ b/ios/segments/ENRMTableIOSGridView.h
+@@ -41,6 +41,13 @@ typedef NS_ENUM(NSInteger, ENRMTableIOSItemKind) {
+ /// interaction, so the long-press recognizer must not take that touch.
+ @property (nonatomic, copy, nullable) BOOL (^hasLinkContextMenu)(NSString *url);
+ - (nullable ENRMTableIOSItemHit *)linkAtPoint:(CGPoint)point;
++/// Ramu: makes the text view a touched cell gets, so its words are selected with the system's handles and loupe. Only
++/// touched cells have one; the rest stay drawn.
++@property (nonatomic, copy, nullable) UITextView *_Nullable (^makeCellTextView)(void);
++/// Whether a cell's own text view takes a touch at `point`.
++- (BOOL)hasCellTextAtPoint:(CGPoint)point;
++/// Draws the cells again, those with a text view of their own too.
++- (void)redrawCells;
+ 
+ - (void)updateWithRows:(NSArray<ENRMTableIOSRowData *> *)rows
+              columnWidths:(NSArray<NSNumber *> *)columnWidths
 diff --git a/ios/segments/ENRMTableIOSGridView.m b/ios/segments/ENRMTableIOSGridView.m
-index 7a49023fe493438ee84dd42c10535d1506f6ca4e..75d26727baf0f4e3bace7accdd7a63f0bdff2f83 100644
+index 7a49023fe493438ee84dd42c10535d1506f6ca4e..0994edc317e2adbc57100fd88a97bc683bbac730 100644
 --- a/ios/segments/ENRMTableIOSGridView.m
 +++ b/ios/segments/ENRMTableIOSGridView.m
-@@ -107,7 +107,11 @@ - (void)drawRect:(CGRect)dirtyRect
-       if (text.length > 0) {
+@@ -1,4 +1,5 @@
+ #import "ENRMTableIOSGridView.h"
++#import "ENRMUIKit.h"
+ #import "LinkTapUtils.h"
+ 
+ #if !TARGET_OS_OSX
+@@ -21,6 +22,8 @@ @implementation ENRMTableIOSGridView {
+   CGFloat _cornerRadius;
+   CGFloat _horizontalCellPadding;
+   CGFloat _verticalCellPadding;
++  // Ramu: the touched cells' text views, by row and column.
++  NSMutableDictionary<NSIndexPath *, UITextView *> *_cellTextViews;
+ }
+ 
+ - (instancetype)initWithFrame:(CGRect)frame
+@@ -33,6 +36,7 @@ - (instancetype)initWithFrame:(CGRect)frame
+     self.accessibilityElementsHidden = YES;
+ 
+     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleTap:)];
++    tap.delegate = self;
+     [self addGestureRecognizer:tap];
+ 
+     UILongPressGestureRecognizer *longPress =
+@@ -62,6 +66,7 @@ - (void)updateWithRows:(NSArray<ENRMTableIOSRowData *> *)rows
+   _cornerRadius = cornerRadius;
+   _horizontalCellPadding = horizontalCellPadding;
+   _verticalCellPadding = verticalCellPadding;
++  [self updateCellTextViews];
+   [self setNeedsDisplay];
+ }
+ 
+@@ -104,10 +109,15 @@ - (void)drawRect:(CGRect)dirtyRect
+       [border stroke];
+ 
+       NSAttributedString *text = rowData.cellTexts[c];
+-      if (text.length > 0) {
++      // A touched cell draws itself.
++      if (text.length > 0 && !_cellTextViews[[NSIndexPath indexPathForItem:(NSInteger)c inSection:(NSInteger)r]]) {
          CGRect textRect = CGRectMake(xOffset + _horizontalCellPadding, yOffset + _verticalCellPadding,
                                       columnWidth - _horizontalCellPadding * 2, rowHeight - _verticalCellPadding * 2);
 -        [text drawWithRect:textRect
@@ -34,6 +1152,410 @@ index 7a49023fe493438ee84dd42c10535d1506f6ca4e..75d26727baf0f4e3bace7accdd7a63f0
                     options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                     context:nil];
        }
+@@ -126,6 +136,113 @@ - (void)drawRect:(CGRect)dirtyRect
+   }
+ }
+ 
++#pragma mark - Selectable cells
++
++- (CGRect)textRectAtIndexPath:(NSIndexPath *)path
++{
++  CGFloat x = 0, y = 0;
++  for (NSInteger c = 0; c < path.item; c++)
++    x += [_columnWidths[c] doubleValue];
++  for (NSInteger r = 0; r < path.section; r++)
++    y += [_rowHeights[r] doubleValue];
++  return CGRectMake(x + _horizontalCellPadding, y + _verticalCellPadding,
++                    [_columnWidths[path.item] doubleValue] - _horizontalCellPadding * 2,
++                    [_rowHeights[path.section] doubleValue] - _verticalCellPadding * 2);
++}
++
++/// Where the words of a cell are: its text's height, so the empty rest of a tall row stays the table's.
++- (CGRect)wordsRectAtIndexPath:(NSIndexPath *)path
++{
++  CGRect rect = [self textRectAtIndexPath:path];
++  NSAttributedString *text = _tableRows[path.section].cellTexts[path.item];
++  CGRect used = [text boundingRectWithSize:CGSizeMake(rect.size.width, CGFLOAT_MAX)
++                                   options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
++                                   context:nil];
++  rect.size.height = MIN(rect.size.height, ceil(CGRectGetMaxY(used)));
++  return rect;
++}
++
++- (nullable NSIndexPath *)indexPathOfTextAtPoint:(CGPoint)point
++{
++  CGFloat y = 0;
++  for (NSUInteger r = 0; r < _tableRows.count; r++) {
++    CGFloat height = [_rowHeights[r] doubleValue];
++    if (point.y >= y && point.y < y + height) {
++      CGFloat x = 0;
++      for (NSUInteger c = 0; c < MIN(_columnWidths.count, _tableRows[r].cellTexts.count); c++) {
++        CGFloat width = [_columnWidths[c] doubleValue];
++        if (point.x >= x && point.x < x + width) {
++          NSIndexPath *path = [NSIndexPath indexPathForItem:(NSInteger)c inSection:(NSInteger)r];
++          return _tableRows[r].cellTexts[c].length > 0 && CGRectContainsPoint([self wordsRectAtIndexPath:path], point)
++                     ? path
++                     : nil;
++        }
++        x += width;
++      }
++      return nil;
++    }
++    y += height;
++  }
++  return nil;
++}
++
++- (BOOL)hasCellTextAtPoint:(CGPoint)point
++{
++  NSIndexPath *path = [self indexPathOfTextAtPoint:point];
++  return path != nil && _cellTextViews[path] != nil;
++}
++
++/// The text view of the cell under the finger, made when the finger lands so the same touch can select in it.
++- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
++{
++  UIView *hit = [super hitTest:point withEvent:event];
++  if (hit != self || !self.makeCellTextView)
++    return hit;
++  NSIndexPath *path = [self indexPathOfTextAtPoint:point];
++  if (!path || _cellTextViews[path])
++    return hit;
++  UITextView *view = self.makeCellTextView();
++  if (!view)
++    return hit;
++  view.attributedText = _tableRows[path.section].cellTexts[path.item];
++  view.frame = [self wordsRectAtIndexPath:path];
++  if (!_cellTextViews)
++    _cellTextViews = [NSMutableDictionary dictionary];
++  _cellTextViews[path] = view;
++  [self addSubview:view];
++  [self setNeedsDisplay];
++  return [super hitTest:point withEvent:event] ?: hit;
++}
++
++/// After new rows: a cell with a selection keeps its text view, and with it the selection while its words stayed. The
++/// others go back to being drawn.
++- (void)updateCellTextViews
++{
++  for (NSIndexPath *path in _cellTextViews.allKeys) {
++    UITextView *view = _cellTextViews[path];
++    BOOL exists = path.section < (NSInteger)_tableRows.count && path.item < (NSInteger)_columnWidths.count &&
++                  path.item < (NSInteger)_tableRows[path.section].cellTexts.count;
++    if (exists && view.selectedRange.length > 0) {
++      ENRMSetAttributedTextKeepingSelection(view, _tableRows[path.section].cellTexts[path.item]);
++      if (view.selectedRange.length > 0) {
++        view.frame = [self wordsRectAtIndexPath:path];
++        continue;
++      }
++    }
++    [view removeFromSuperview];
++    [_cellTextViews removeObjectForKey:path];
++  }
++}
++
++- (void)redrawCells
++{
++  [self setNeedsDisplay];
++  for (UITextView *view in _cellTextViews.allValues) {
++    [view.layoutManager invalidateDisplayForCharacterRange:NSMakeRange(0, view.textStorage.length)];
++    [view setNeedsDisplay];
++  }
++}
++
+ #pragma mark - Link hit-testing
+ 
+ - (BOOL)cellAtPoint:(CGPoint)point
+@@ -258,6 +375,9 @@ - (void)handleTap:(UITapGestureRecognizer *)recognizer
+ 
+ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch
+ {
++  // Ramu: a cell's text view opens its own links.
++  if (touch.view != self)
++    return NO;
+   if (![gestureRecognizer isKindOfClass:[UILongPressGestureRecognizer class]])
+     return YES;
+   // Reject before recognition so the context-menu interaction can own this touch.
+diff --git a/ios/segments/TableContainerView.m b/ios/segments/TableContainerView.m
+index 1499704f398705c842e7cc8397048857738d0a29..fcdcfc3b153d76223a428c02d95e9f4f0f5b3632 100644
+--- a/ios/segments/TableContainerView.m
++++ b/ios/segments/TableContainerView.m
+@@ -20,6 +20,25 @@
+ #import "ENRMTableIOSGridView.h"
+ #endif
+ 
++#if !TARGET_OS_OSX
++/// Ramu: the strip above the grid that holds the table's menu button, so the button never covers a heading. Measured
++/// with the table, so it is there whether or not the button is.
++static const CGFloat kTableMenuHeight = 24.0;
++static const CGFloat kTableMenuWidth = 44.0;
++
++/// Reaches a little below itself, over the header row's padding: the strip is lower than a comfortable touch.
++@interface ENRMTableMenuButton : UIButton
++@end
++@implementation ENRMTableMenuButton
++- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event
++{
++  return CGRectContainsPoint(UIEdgeInsetsInsetRect(self.bounds, UIEdgeInsetsMake(0, 0, -6, 0)), point);
++}
++@end
++#else
++static const CGFloat kTableMenuHeight = 0.0;
++#endif
++
+ @interface TableCellData : NSObject
+ @property (nonatomic, strong) NSMutableAttributedString *attributedText;
+ @property (nonatomic, copy) NSString *plainText;
+@@ -262,6 +281,7 @@ @implementation TableContainerView {
+   CGRect _linkMenuFrame;
+ #if !TARGET_OS_OSX
+   ENRMLinkMenuLift *_linkMenuLift;
++  UIButton *_menuButton;
+ #endif
+ }
+ 
+@@ -332,13 +352,70 @@ - (void)setupScrollView
+     if (strongSelf && strongSelf.onLinkLongPress)
+       strongSelf.onLinkLongPress(url);
+   };
++  iosGridView.makeCellTextView = ^UITextView *
++  {
++    TableContainerView *strongSelf = weakSelf;
++    return strongSelf.dynamicProps.makeSelectableTextView ? strongSelf.dynamicProps.makeSelectableTextView() : nil;
++  };
+   _gridContainer = iosGridView;
+   [_scrollView addSubview:_gridContainer];
++  [self setupMenuButton];
+   UIContextMenuInteraction *contextMenu = [[UIContextMenuInteraction alloc] initWithDelegate:self];
+   [_gridContainer addInteraction:contextMenu];
+ #endif
+ }
+ 
++#if !TARGET_OS_OSX
++/// Copies the whole table. The long press selects words, so these need a place of their own.
++- (NSArray<UIMenuElement *> *)tableMenuActions
++{
++  ENRMDynamicBlockProps *props = self.dynamicProps;
++  __weak TableContainerView *weakSelf = self;
++  void (^hand)(NSString *) = ^(NSString *format) {
++    TableContainerView *strongSelf = weakSelf;
++    if (strongSelf && strongSelf->_cachedMarkdown.length > 0 && strongSelf.dynamicProps.onTableCopy)
++      strongSelf.dynamicProps.onTableCopy(strongSelf->_cachedMarkdown, format);
++  };
++  return @[
++    [UIAction actionWithTitle:props.menuCopyTableLabel ?: @""
++                        image:[UIImage systemImageNamed:@"doc.on.doc"]
++                   identifier:nil
++                      handler:^(__kindof UIAction *action) { [weakSelf copyTableToPasteboard]; }],
++    [UIAction actionWithTitle:props.menuCopyAsMarkdownLabel ?: @""
++                        image:[UIImage systemImageNamed:@"doc.text"]
++                   identifier:nil
++                      handler:^(__kindof UIAction *action) { hand(@"tableMarkdown"); }],
++    [UIAction actionWithTitle:props.menuCopyTableAsCsvLabel ?: @""
++                        image:[UIImage systemImageNamed:@"tablecells"]
++                   identifier:nil
++                      handler:^(__kindof UIAction *action) { hand(@"tableCsv"); }],
++  ];
++}
++
++- (BOOL)hasTableMenu
++{
++  return self.dynamicProps.tableMenuLabel.length > 0 && _rows.count > 0;
++}
++
++- (void)setupMenuButton
++{
++  _menuButton = [ENRMTableMenuButton buttonWithType:UIButtonTypeSystem];
++  UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:14
++                                                                                    weight:UIImageSymbolWeightSemibold];
++  [_menuButton setImage:[UIImage systemImageNamed:@"ellipsis" withConfiguration:size] forState:UIControlStateNormal];
++  _menuButton.tintColor = [self.config.tableColor colorWithAlphaComponent:0.65];
++  _menuButton.showsMenuAsPrimaryAction = YES;
++  __weak TableContainerView *weakSelf = self;
++  // Read when it opens: a language change names the actions anew without drawing the table again.
++  _menuButton.menu = [UIMenu
++      menuWithChildren:@[ [UIDeferredMenuElement
++                           elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *elements)) {
++                             completion([weakSelf tableMenuActions] ?: @[]);
++                           }] ]];
++  [self addSubview:_menuButton];
++}
++#endif
++
+ - (NSUInteger)rowCount
+ {
+   return _rows.count;
+@@ -361,7 +438,12 @@ - (void)animateNewRowsFromPreviousCount:(NSUInteger)previousRowCount duration:(N
+ 
+ - (void)applyTableNode:(MarkdownASTNode *)tableNode
+ {
++#if TARGET_OS_OSX
+   [[_gridContainer subviews] makeObjectsPerformSelector:@selector(removeFromSuperview)];
++#else
++  // The grid keeps the text view of a cell with a selection; only a lifted link's image goes.
++  [_linkMenuLift end];
++#endif
+ 
+   NSUInteger colCount = 0;
+   _rows = ENRMTableBuildRows(tableNode, self.config, self.allowFontScaling, self.maxFontSizeMultiplier,
+@@ -403,7 +485,7 @@ + (CGFloat)measureHeightForTableNode:(MarkdownASTNode *)tableNode
+ 
+   CGFloat totalHeight = 0;
+   ENRMTableComputeLayout(rows, colCount, config, config.tableBorderWidth, NULL, NULL, NULL, &totalHeight);
+-  return totalHeight;
++  return totalHeight + kTableMenuHeight;
+ }
+ 
+ - (void)renderGrid
+@@ -551,7 +633,7 @@ - (void)remeasureForCellImage
+ #if TARGET_OS_OSX
+     _gridContainer.needsDisplay = YES;
+ #else
+-    [_gridContainer setNeedsDisplay];
++    [(ENRMTableIOSGridView *)_gridContainer redrawCells];
+ #endif
+     return;
+   }
+@@ -614,6 +696,9 @@ - (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+ - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+                         configurationForMenuAtLocation:(CGPoint)location
+ {
++  // A long press on words is the cell's own: it selects them, or opens the link's menu.
++  if ([(ENRMTableIOSGridView *)_gridContainer hasCellTextAtPoint:location])
++    return nil;
+   ENRMTableIOSItemHit *link = [(ENRMTableIOSGridView *)_gridContainer linkAtPoint:location];
+   UIMenu *linkMenu = [self.dynamicProps.linkContextMenus menuForURL:link.url title:link.title];
+   [_linkMenuLift end];
+@@ -628,6 +713,15 @@ - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction
+   if (!self.dynamicProps.enableBlockContextMenu) {
+     return nil;
+   }
++  if ([self hasTableMenu]) {
++    NSArray<UIMenuElement *> *actions = [self tableMenuActions];
++    return [UIContextMenuConfiguration
++        configurationWithIdentifier:nil
++                    previewProvider:nil
++                     actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
++                       return [UIMenu menuWithChildren:actions];
++                     }];
++  }
+   return [UIContextMenuConfiguration
+       configurationWithIdentifier:nil
+                   previewProvider:nil
+@@ -665,7 +759,7 @@ - (void)copyTableToPasteboard
+   NSMutableDictionary *items = [NSMutableDictionary dictionary];
+   items[kUTIPlainText] = plainText;
+ 
+-  if (_cachedMarkdown.length > 0) {
++  if (_cachedMarkdown.length > 0 && ![_cachedMarkdown containsString:@"](ramu-"]) {
+     items[kUTIMarkdown] = _cachedMarkdown;
+   }
+ 
+@@ -679,6 +773,16 @@ - (void)copyTableToPasteboard
+   copyItemsToPasteboard(items);
+ }
+ 
++/// A cell as it is written in a table row: a bar or a line break in its words would end the cell or the row.
++static NSString *ENRMTableCellMarkdown(NSString *markdown)
++{
++  NSString *oneLine = [markdown stringByReplacingOccurrencesOfString:@"\n" withString:@"<br>"];
++  return [oneLine stringByReplacingOccurrencesOfString:@"(?<!\\\\)\\|"
++                                            withString:@"\\\\|"
++                                               options:NSRegularExpressionSearch
++                                                 range:NSMakeRange(0, oneLine.length)];
++}
++
+ - (NSString *)buildMarkdownFromRows
+ {
+   if (_rows.count == 0 || _colCount == 0)
+@@ -692,7 +796,7 @@ - (NSString *)buildMarkdownFromRows
+ 
+     for (NSUInteger column = 0; column < _colCount; column++) {
+       NSString *cellMarkdown = (column < row.count) ? (row[column].markdownText ?: @"") : @"";
+-      [cellStrings addObject:cellMarkdown];
++      [cellStrings addObject:ENRMTableCellMarkdown(cellMarkdown)];
+     }
+ 
+     [markdown appendFormat:@"| %@ |\n", [cellStrings componentsJoinedByString:@" | "]];
+@@ -735,7 +839,7 @@ - (NSString *)buildPlainTextFromRows
+     NSMutableArray<NSString *> *rowContent = [NSMutableArray arrayWithCapacity:row.count];
+ 
+     for (TableCellData *cell in row) {
+-      [rowContent addObject:cell.plainText ?: @""];
++      [rowContent addObject:[cell.plainText stringByReplacingOccurrencesOfString:@"\n" withString:@" "] ?: @""];
+     }
+ 
+     [result appendFormat:@"%@\n", [rowContent componentsJoinedByString:@"\t"]];
+@@ -772,7 +876,7 @@ - (CGFloat)measureHeight:(CGFloat)maxWidth
+     return 0;
+   if (_rowHeights.count == 0)
+     [self computeLayout];
+-  return _totalTableHeight;
++  return _totalTableHeight + kTableMenuHeight;
+ }
+ 
+ - (CGFloat)alignOffsetForFreeSpace:(CGFloat)freeSpace
+@@ -790,7 +894,8 @@ - (CGFloat)alignOffsetForFreeSpace:(CGFloat)freeSpace
+ - (void)layoutSubviews
+ {
+   [super layoutSubviews];
+-  _scrollView.frame = self.bounds;
++  _scrollView.frame = CGRectMake(0, kTableMenuHeight, self.bounds.size.width,
++                                 MAX(self.bounds.size.height - kTableMenuHeight, 0));
+ #if !TARGET_OS_OSX
+   CGFloat overhang = MAX(self.config.tableHorizontalOverflow, 0);
+   CGFloat containerWidth = self.bounds.size.width;
+@@ -813,6 +918,11 @@ - (void)layoutSubviews
+     _scrollView.scrollEnabled = (_totalTableWidth > containerWidth);
+     _gridContainer.frame = CGRectMake(overhang + alignOffset, 0, _totalTableWidth, _totalTableHeight);
+   }
++  // At the table's right end, or the screen's when the table goes on past it.
++  CGFloat right = MIN(containerWidth, tableOverflows ? containerWidth : CGRectGetMaxX(_gridContainer.frame));
++  _menuButton.hidden = ![self hasTableMenu];
++  _menuButton.accessibilityLabel = self.dynamicProps.tableMenuLabel;
++  _menuButton.frame = CGRectMake(MAX(right - kTableMenuWidth, 0), 0, kTableMenuWidth, kTableMenuHeight);
+ #else
+   CGFloat overhang = MAX(self.config.tableHorizontalOverflow, 0);
+   CGFloat containerWidth = self.bounds.size.width;
+@@ -848,17 +958,22 @@ - (NSArray *)accessibilityElements
+     return _cachedAccessibilityElements;
+ 
+   NSMutableArray *elements = [NSMutableArray array];
+-  CGFloat yOffset = 0;
++  CGFloat yOffset = kTableMenuHeight;
++  // Ramu: a cell is read after its column's heading, which a listener cannot look up at.
++  NSArray<TableCellData *> *headings = _rows.firstObject.firstObject.isHeader ? _rows.firstObject : nil;
+ 
+   for (NSUInteger rowIndex = 0; rowIndex < _rows.count; rowIndex++) {
+     NSArray<TableCellData *> *row = _rows[rowIndex];
+     CGFloat rowHeight = [_rowHeights[rowIndex] doubleValue];
+ 
+     NSMutableArray *cellTexts = [NSMutableArray array];
+-    for (TableCellData *cell in row) {
+-      if (cell.plainText.length > 0)
+-        [cellTexts addObject:cell.plainText];
+-    }
++    [row enumerateObjectsUsingBlock:^(TableCellData *cell, NSUInteger column, BOOL *stop) {
++      if (cell.plainText.length == 0)
++        return;
++      NSString *heading = !cell.isHeader && column < headings.count ? headings[column].plainText : nil;
++      [cellTexts addObject:heading.length > 0 ? [NSString stringWithFormat:@"%@: %@", heading, cell.plainText]
++                                              : cell.plainText];
++    }];
+ 
+     if (cellTexts.count > 0) {
+ #if !TARGET_OS_OSX
+@@ -883,6 +998,10 @@ - (NSArray *)accessibilityElements
+     }
+     yOffset += rowHeight;
+   }
++#if !TARGET_OS_OSX
++  if ([self hasTableMenu])
++    [elements addObject:_menuButton];
++#endif
+   _cachedAccessibilityElements = elements;
+   return elements;
+ }
 diff --git a/ios/utils/CodeBackground.h b/ios/utils/CodeBackground.h
 index 17f198248d1de06b8417aa90ba3823a3ec6592b3..e2088cdd936efa615ebfb5dc2b42c8e7ca646276 100644
 --- a/ios/utils/CodeBackground.h
@@ -81,11 +1603,203 @@ index 5e5d5bf06370c9a94ed5645ccba4436894fe2bdb..6125e148165980a19f4ac23551ca7e9a
  
                                   [self drawBackgroundAndBorders:finalRect
                                                  backgroundColor:backgroundColor
+diff --git a/ios/utils/ContextMenuUtils.mm b/ios/utils/ContextMenuUtils.mm
+index 2d7a77bcd86465da16aa0d0ed96c35312ba3139f..bc3d2f7f148a64252682f7102ef4302f7dae0804 100644
+--- a/ios/utils/ContextMenuUtils.mm
++++ b/ios/utils/ContextMenuUtils.mm
+@@ -1,6 +1,7 @@
+ #import "ContextMenuUtils.h"
+ #import "ENRMLinkPillText.h"
+ #import "ENRMMenuAction.h"
++#import "PasteboardUtils.h"
+ 
+ #if !TARGET_OS_OSX
+ 
+@@ -16,7 +17,7 @@
+   }
+ 
+   NSString *selectedText =
+-      ENRMStringByExpandingLinkPills([textView.textStorage attributedSubstringFromRange:selectedRange]);
++      ENRMSelectionPlainText([textView.textStorage attributedSubstringFromRange:selectedRange]);
+   NSUInteger selectionStart = selectedRange.location;
+   NSUInteger selectionEnd = NSMaxRange(selectedRange);
+ 
+diff --git a/ios/utils/ENRMUIKit.h b/ios/utils/ENRMUIKit.h
+index bf0c4fe5c98eb2e8c6a4dd3b3fc094810fc724fe..ba5b0fb6b19b8d42bf157413ca3e47012ba8210c 100644
+--- a/ios/utils/ENRMUIKit.h
++++ b/ios/utils/ENRMUIKit.h
+@@ -150,6 +150,23 @@ static inline void ENRMSetAttributedText(ENRMPlatformTextView *textView, NSAttri
+ #endif
+ }
+ 
++/// Ramu: sets the text and keeps the selection while the selected words, and what is before them, stayed the same. A text
++/// view drops its selection with its text, so every streamed word took it away.
++static inline void ENRMSetAttributedTextKeepingSelection(ENRMPlatformTextView *textView, NSAttributedString *text)
++{
++#if !TARGET_OS_OSX
++  NSRange selected = textView.selectedRange;
++  NSUInteger end = selected.location == NSNotFound ? 0 : NSMaxRange(selected);
++  BOOL keep = selected.length > 0 && end <= text.length && end <= textView.textStorage.length &&
++              [[textView.textStorage.string substringToIndex:end] isEqualToString:[text.string substringToIndex:end]];
++  textView.attributedText = text;
++  if (keep)
++    textView.selectedRange = selected;
++#else
++  ENRMSetAttributedText(textView, text);
++#endif
++}
++
+ /// Cross-platform text replacement at a given range.
+ /// iOS uses UITextInput protocol methods; macOS uses NSTextView's insertText:replacementRange:.
+ static inline void ENRMReplaceTextInRange(ENRMPlatformTextView *textView, NSString *text, NSRange range)
+diff --git a/ios/utils/HTMLGenerator.m b/ios/utils/HTMLGenerator.m
+index f0018dfd28e35ea2dcf5bf2cbfc4d2776ed4e41f..378d7915c83fa394d22575f5852865200b297fbc 100644
+--- a/ios/utils/HTMLGenerator.m
++++ b/ios/utils/HTMLGenerator.m
+@@ -24,6 +24,17 @@
+ static const CGFloat kCodePadding = 2.0;
+ static const CGFloat kCodeBorderRadius = 4.0;
+ 
++
++/// Ramu: a link another app can open. The app's own (`ramu-file:`) are copied as their words.
++static id _Nullable ENRMSharedLink(id _Nullable link)
++{
++  NSString *url = [link isKindOfClass:[NSURL class]] ? [(NSURL *)link absoluteString] : link;
++  if (![url isKindOfClass:[NSString class]])
++    return nil;
++  NSString *scheme = [[url componentsSeparatedByString:@":"].firstObject lowercaseString];
++  return [@[ @"http", @"https", @"mailto", @"tel" ] containsObject:scheme] ? link : nil;
++}
++
+ #pragma mark - Paragraph Types
+ 
+ typedef NS_ENUM(NSInteger, ParagraphType) {
+@@ -523,7 +534,7 @@ static void generateInlineHTML(NSMutableString *html, NSAttributedString *attrib
+                         UIFont *font = attrs[NSFontAttributeName];
+                         NSNumber *underline = attrs[NSUnderlineStyleAttributeName];
+                         NSNumber *strikethrough = attrs[NSStrikethroughStyleAttributeName];
+-                        id linkAttr = attrs[NSLinkAttributeName];
++                        id linkAttr = ENRMSharedLink(attrs[NSLinkAttributeName]);
+                         BOOL isCode = isCodeSpan(attrs, isCodeBlock);
+ 
+                         BOOL isBold = NO, isItalic = NO;
+diff --git a/ios/utils/PasteboardUtils.h b/ios/utils/PasteboardUtils.h
+index 89d47c01262037d7763408dedf4078a0ebfe0a7a..76abcdd2e9a660c5b2acdc580b17ccda6978a422 100644
+--- a/ios/utils/PasteboardUtils.h
++++ b/ios/utils/PasteboardUtils.h
+@@ -10,6 +10,16 @@ static NSString *const kUTIMarkdown = @"net.daringfireball.markdown";
+ 
+ NS_ASSUME_NONNULL_BEGIN
+ 
++#ifdef __cplusplus
++extern "C" {
++#endif
++/// Ramu: the words of a selection, with the number or bullet of each list item it covers when it covers several lines:
++/// those are drawn beside the text, not part of it, so a copied list lost them.
++NSString *ENRMSelectionPlainText(NSAttributedString *selected);
++#ifdef __cplusplus
++}
++#endif
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+diff --git a/ios/utils/PasteboardUtils.m b/ios/utils/PasteboardUtils.m
+index eed3c4a290e77035d9622fe7b50024d0545bd836..7e025cb94e20e1575c5ec0ebfa935a1e18109bf5 100644
+--- a/ios/utils/PasteboardUtils.m
++++ b/ios/utils/PasteboardUtils.m
+@@ -2,6 +2,7 @@
+ #import "ENRMImageAttachment.h"
+ #import "ENRMLinkPillText.h"
+ #import "HTMLGenerator.h"
++#import "ListItemRenderer.h"
+ #import "MarkdownExtractor.h"
+ #import "RTFExportUtils.h"
+ #import "StyleConfig.h"
+@@ -56,6 +57,48 @@ static void addHTMLData(NSMutableDictionary *items, NSAttributedString *attribut
+ 
+ #pragma mark - Public API
+ 
++extern NSString *const ListItemMarkerStartAttribute;
++
++NSString *ENRMSelectionPlainText(NSAttributedString *selected)
++{
++  NSString *string = selected.string;
++  NSString *trimmed = [string stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
++  if ([trimmed rangeOfCharacterFromSet:NSCharacterSet.newlineCharacterSet].location == NSNotFound)
++    return ENRMStringByExpandingLinkPills(selected);
++
++  NSMutableAttributedString *text = [selected mutableCopy];
++  NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
++  [string enumerateSubstringsInRange:NSMakeRange(0, string.length)
++                             options:NSStringEnumerationByParagraphs | NSStringEnumerationSubstringNotRequired
++                          usingBlock:^(NSString *substring, NSRange range, NSRange enclosing, BOOL *stop) {
++                            if (range.length > 0)
++                              [starts addObject:@(range.location)];
++                          }];
++  // From the end, so the places before stay where they were.
++  for (NSNumber *start in starts.reverseObjectEnumerator) {
++    NSArray *markers = [selected attribute:ListItemMarkerStartAttribute
++                                   atIndex:start.unsignedIntegerValue
++                            effectiveRange:NULL];
++    if (![markers isKindOfClass:[NSArray class]] || markers.count == 0)
++      continue;
++    NSMutableString *prefix = [NSMutableString string];
++    NSInteger depth = NSIntegerMax;
++    for (ENRMListMarkerDescriptor *marker in markers) {
++      depth = MIN(depth, marker.depth);
++      if (marker.isTask)
++        [prefix appendString:marker.isChecked ? @"[x] " : @"[ ] "];
++      else if (marker.listType == ListTypeUnordered)
++        [prefix appendString:@"- "];
++      else
++        [prefix appendFormat:@"%ld. ", (long)marker.number];
++    }
++    NSString *indent = [@"" stringByPaddingToLength:(NSUInteger)MAX(depth, 0) * 2 withString:@" " startingAtIndex:0];
++    [text insertAttributedString:[[NSAttributedString alloc] initWithString:[indent stringByAppendingString:prefix]]
++                         atIndex:start.unsignedIntegerValue];
++  }
++  return ENRMStringByExpandingLinkPills(text);
++}
++
+ void copyStringToPasteboard(NSString *string)
+ {
+ #if !TARGET_OS_OSX
+@@ -91,14 +134,17 @@ void copyItemsToPasteboard(NSDictionary<NSString *, id> *items)
+   if (!attributedString || attributedString.length == 0)
+     return nil;
+ 
+-  // Expanded once here for the plain-text flavor; the exporters below then have nothing left to expand.
++  NSString *plainText = ENRMSelectionPlainText(attributedString);
++
++  // Expanded once here; the exporters below then have nothing left to expand.
+   attributedString = ENRMAttributedStringByExpandingLinkPills(attributedString, NULL);
+ 
+   NSMutableDictionary *items = [NSMutableDictionary dictionary];
+ 
+-  items[kUTIPlainText] = attributedString.string;
++  items[kUTIPlainText] = plainText;
+ 
+-  if (markdown.length > 0) {
++  // Ramu: the app's own links (`ramu-file:`) open nothing in another app; the event hands the app the Markdown to clean.
++  if (markdown.length > 0 && ![markdown containsString:@"](ramu-"]) {
+     items[kUTIMarkdown] = markdown;
+   }
+ 
+@@ -114,7 +160,7 @@ void copyItemsToPasteboard(NSDictionary<NSString *, id> *items)
+   addRTFData(items, rtfPrepared, rtfRange, NSRTFTextDocumentType, kUTIRTF);
+ 
+   copyItemsToPasteboard(items);
+-  return attributedString.string;
++  return plainText;
+ }
+ 
+ #pragma mark - Content Extraction
 diff --git a/ios/views/ENRMMarkdownTextView.m b/ios/views/ENRMMarkdownTextView.m
-index c790eb1896c04ee40456649a8b375558ad7a09f3..8a5ec2fc2ceade787d2a2e7257b1d4af4df69d72 100644
+index c790eb1896c04ee40456649a8b375558ad7a09f3..2d15bdbfe5e0e37488d961b46528fae0edfe591d 100644
 --- a/ios/views/ENRMMarkdownTextView.m
 +++ b/ios/views/ENRMMarkdownTextView.m
-@@ -4,11 +4,77 @@
+@@ -4,11 +4,97 @@
  #import "ENRMTextHitTest.h"
  #import "LinkTapUtils.h"
  #import "PasteboardUtils.h"
@@ -95,6 +1809,18 @@ index c790eb1896c04ee40456649a8b375558ad7a09f3..8a5ec2fc2ceade787d2a2e7257b1d4af
  @interface ENRMMarkdownTextView () <UIContextMenuInteractionDelegate>
  @end
  
++static __weak UIResponder *ENRMCapturedFirstResponder;
++
++@interface UIResponder (ENRMFirstResponder)
++- (void)enrm_captureFirstResponder;
++@end
++@implementation UIResponder (ENRMFirstResponder)
++- (void)enrm_captureFirstResponder
++{
++  ENRMCapturedFirstResponder = self;
++}
++@end
++
 +@interface ENRMSelectionClearer : NSObject <UIGestureRecognizerDelegate>
 +@end
 +
@@ -129,6 +1855,14 @@ index c790eb1896c04ee40456649a8b375558ad7a09f3..8a5ec2fc2ceade787d2a2e7257b1d4af
 +      continue;
 +    textView.selectedRange = NSMakeRange(0, 0);
 +  }
++  // Read-only text the app draws itself (a code block) keeps its selection the same way.
++  ENRMCapturedFirstResponder = nil;
++  [UIApplication.sharedApplication sendAction:@selector(enrm_captureFirstResponder) to:nil from:nil forEvent:nil];
++  UITextView *focused = (UITextView *)ENRMCapturedFirstResponder;
++  if ([focused isKindOfClass:[UITextView class]] && !focused.editable && focused.window == window &&
++      focused.selectedRange.length > 0 &&
++      !CGRectContainsPoint(focused.bounds, [recognizer locationInView:focused]))
++    focused.selectedRange = NSMakeRange(0, 0);
 +}
 +
 +- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
@@ -163,7 +1897,7 @@ index c790eb1896c04ee40456649a8b375558ad7a09f3..8a5ec2fc2ceade787d2a2e7257b1d4af
  @implementation ENRMMarkdownTextView {
    ENRMLinkMenuLift *_pillLift;
    // The pill whose menu is being presented. It draws nothing for as long as its lifted image
-@@ -28,6 +94,17 @@ - (instancetype)initWithFrame:(CGRect)frame textContainer:(NSTextContainer *)tex
+@@ -28,6 +114,17 @@ - (instancetype)initWithFrame:(CGRect)frame textContainer:(NSTextContainer *)tex
    return self;
  }
  
@@ -181,3 +1915,142 @@ index c790eb1896c04ee40456649a8b375558ad7a09f3..8a5ec2fc2ceade787d2a2e7257b1d4af
  /// New text moves or replaces the pill under its lifted image.
  - (void)setAttributedText:(NSAttributedString *)attributedText
  {
+diff --git a/ios/views/EnrichedMarkdownInternalText.m b/ios/views/EnrichedMarkdownInternalText.m
+index 3ff997148c77d5cbdf885b7536f444947547de1c..2487b1a424f57e1fe83193ad85fd13a4c12f504e 100644
+--- a/ios/views/EnrichedMarkdownInternalText.m
++++ b/ios/views/EnrichedMarkdownInternalText.m
+@@ -94,7 +94,7 @@ - (void)applyAttributedText:(NSMutableAttributedString *)text context:(RenderCon
+   _accessibilityElements = nil;
+   _accessibilityNeedsRebuild = YES;
+ 
+-  ENRMSetAttributedText(_textView, text);
++  ENRMSetAttributedTextKeepingSelection(_textView, text);
+ 
+   [_textView.layoutManager invalidateLayoutForCharacterRange:NSMakeRange(0, text.length) actualCharacterRange:NULL];
+ 
+diff --git a/lib/module/EnrichedMarkdownNativeComponent.ts b/lib/module/EnrichedMarkdownNativeComponent.ts
+index a23d1170c3c9b554c0601cde96427ec658b6b06a..e3545ce321f38c2f594b2928685c565fd5090e04 100644
+--- a/lib/module/EnrichedMarkdownNativeComponent.ts
++++ b/lib/module/EnrichedMarkdownNativeComponent.ts
+@@ -346,6 +346,10 @@ export interface SelectionMenuConfig {
+   // Precomputed plural templates indexed by image count (0..100). Empty when no
+   // pluralLabels are set; native then uses copyImageUrlLabel/copyImageUrlsLabel.
+   copyImageUrlPluralTemplates: ReadonlyArray<string>;
++  // Ramu: the menu at a table's top right. Without its label a table has no menu button.
++  tableMenuLabel?: string;
++  copyTableLabel?: string;
++  copyTableAsCsvLabel?: string;
+ }
+ 
+ export interface OnContextMenuItemPressEvent {
+diff --git a/lib/module/native/EnrichedMarkdownText.js b/lib/module/native/EnrichedMarkdownText.js
+index 0ca9ffc365f8b2d3f7b0a10c65051ccc2b1c953b..583a93601e0164b25f46288b2fcc37873cc4ddda 100644
+--- a/lib/module/native/EnrichedMarkdownText.js
++++ b/lib/module/native/EnrichedMarkdownText.js
+@@ -349,7 +349,10 @@ export const EnrichedMarkdownText = ({
+       copyAsMarkdownLabel: copyAsMarkdown.label,
+       copyImageUrlLabel: copyImageUrl.label,
+       copyImageUrlsLabel: pluralLabels?.other ?? DEFAULT_COPY_IMAGE_URLS_LABEL,
+-      copyImageUrlPluralTemplates: buildPluralTemplates(pluralLabels, copyImageUrl.label)
++      copyImageUrlPluralTemplates: buildPluralTemplates(pluralLabels, copyImageUrl.label),
++      tableMenuLabel: config?.table?.menu ?? '',
++      copyTableLabel: config?.table?.copy ?? '',
++      copyTableAsCsvLabel: config?.table?.copyAsCsv ?? ''
+     };
+   }, [selectionMenuConfig]);
+   const resolvedAccessibilityLabels = useMemo(() => resolveAccessibilityLabels(accessibilityLabels), [accessibilityLabels]);
+diff --git a/lib/typescript/src/types/MarkdownTextProps.d.ts b/lib/typescript/src/types/MarkdownTextProps.d.ts
+index 38db71b85383f673f4f956152d11eac16c038d89..6c3bee6880586db07e8b71e82cd69aca22cfb624 100644
+--- a/lib/typescript/src/types/MarkdownTextProps.d.ts
++++ b/lib/typescript/src/types/MarkdownTextProps.d.ts
+@@ -105,6 +105,12 @@ export interface SelectionMenuConfig {
+         label?: string;
+         pluralLabels?: SelectionMenuPluralLabels;
+     };
++    /** Ramu: the menu at a table's top right. `menu` names the button for screen readers. */
++    table?: {
++        menu: string;
++        copy: string;
++        copyAsCsv: string;
++    };
+ }
+ export interface StreamingConfig {
+     /**
+diff --git a/lib/typescript/src/types/events.d.ts b/lib/typescript/src/types/events.d.ts
+index 37ec8455f62aa656b2c904c7d56d7199f23bf9df..ff2a5dcf469c5c9e68747dabdb880d21571b96d8 100644
+--- a/lib/typescript/src/types/events.d.ts
++++ b/lib/typescript/src/types/events.d.ts
+@@ -38,7 +38,7 @@ export interface SelectionCopyEvent {
+      * How it was copied: `'plain'` for Copy and for keyboard or TalkBack copies,
+      * `'markdown'` for Copy as Markdown, `'imageUrls'` for Copy Image URL(s).
+      */
+-    format: 'plain' | 'markdown' | 'imageUrls';
++    format: 'plain' | 'markdown' | 'imageUrls' | 'tableMarkdown' | 'tableCsv';
+     /**
+      * The copied range, in UTF-16 offsets of the rendered text. With
+      * `flavor="github"` the offsets restart at each block that renders as its own
+diff --git a/src/EnrichedMarkdownNativeComponent.ts b/src/EnrichedMarkdownNativeComponent.ts
+index a23d1170c3c9b554c0601cde96427ec658b6b06a..e3545ce321f38c2f594b2928685c565fd5090e04 100644
+--- a/src/EnrichedMarkdownNativeComponent.ts
++++ b/src/EnrichedMarkdownNativeComponent.ts
+@@ -346,6 +346,10 @@ export interface SelectionMenuConfig {
+   // Precomputed plural templates indexed by image count (0..100). Empty when no
+   // pluralLabels are set; native then uses copyImageUrlLabel/copyImageUrlsLabel.
+   copyImageUrlPluralTemplates: ReadonlyArray<string>;
++  // Ramu: the menu at a table's top right. Without its label a table has no menu button.
++  tableMenuLabel?: string;
++  copyTableLabel?: string;
++  copyTableAsCsvLabel?: string;
+ }
+ 
+ export interface OnContextMenuItemPressEvent {
+diff --git a/src/native/EnrichedMarkdownText.tsx b/src/native/EnrichedMarkdownText.tsx
+index 3de261b175b21e5db364348ec21c53ecf8dfc533..0c4baaa723b656b8d8b2d39097aec16e196282fe 100644
+--- a/src/native/EnrichedMarkdownText.tsx
++++ b/src/native/EnrichedMarkdownText.tsx
+@@ -461,6 +461,7 @@ export const EnrichedMarkdownText = ({
+           copy?: unknown;
+           copyAsMarkdown?: unknown;
+           copyImageUrl?: unknown;
++          table?: { menu?: string; copy?: string; copyAsCsv?: string };
+         }
+       | undefined;
+ 
+@@ -497,6 +498,9 @@ export const EnrichedMarkdownText = ({
+         pluralLabels,
+         copyImageUrl.label
+       ),
++      tableMenuLabel: config?.table?.menu ?? '',
++      copyTableLabel: config?.table?.copy ?? '',
++      copyTableAsCsvLabel: config?.table?.copyAsCsv ?? '',
+     };
+   }, [selectionMenuConfig]);
+ 
+diff --git a/src/types/MarkdownTextProps.ts b/src/types/MarkdownTextProps.ts
+index b8644826cf15c66263c4b9788616a890a18e292a..330829ad613204c3c3a94b79b9869e79d39e5284 100644
+--- a/src/types/MarkdownTextProps.ts
++++ b/src/types/MarkdownTextProps.ts
+@@ -133,6 +133,10 @@ export interface SelectionMenuConfig {
+     label?: string;
+     pluralLabels?: SelectionMenuPluralLabels;
+   };
++  /**
++   * Ramu: the menu at a table's top right. `menu` names the button for screen readers.
++   */
++  table?: { menu: string; copy: string; copyAsCsv: string };
+ }
+ 
+ export interface StreamingConfig {
+diff --git a/src/types/events.ts b/src/types/events.ts
+index 3db2c6769699a28f7dfab731769b5595498f7c3a..130d0bda719a39b55de7e6abd75a4f0a5cf7c143 100644
+--- a/src/types/events.ts
++++ b/src/types/events.ts
+@@ -45,7 +45,7 @@ export interface SelectionCopyEvent {
+    * How it was copied: `'plain'` for Copy and for keyboard or TalkBack copies,
+    * `'markdown'` for Copy as Markdown, `'imageUrls'` for Copy Image URL(s).
+    */
+-  format: 'plain' | 'markdown' | 'imageUrls';
++  format: 'plain' | 'markdown' | 'imageUrls' | 'tableMarkdown' | 'tableCsv';
+   /**
+    * The copied range, in UTF-16 offsets of the rendered text. With
+    * `flavor="github"` the offsets restart at each block that renders as its own
