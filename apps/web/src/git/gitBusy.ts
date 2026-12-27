@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** Tracks in-flight git work per repository so every surface (Source Control, status bar, commands) shows the same busy state. */
+/** Tracks in-flight git work per repository so every surface (Source Control, commands) shows the same busy state. */
 const counts = new Map<string, number>()
 const listeners = new Set<() => void>()
 const key = (taskId: string, repoId: string) => `${taskId}:${repoId}`
