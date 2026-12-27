@@ -4,10 +4,12 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
 import type { ChatSearchHit } from '@ramu/shared/types'
 import { mergedPullRequestRows, type MergedPullRequestRow } from '@ramu/shared/pullRequests'
-import { Archive, ArrowRight, FileText, GitPullRequest, Search, Settings } from '../icons'
-import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
+import { Archive, ArrowRight, Check, FileText, GitPullRequest, Search, Settings } from '../icons'
+import { ARCHIVED_PAGE, isArchivedThread } from '@ramu/shared/archivedThreads'
+import { threadListOptions } from '@ramu/shared/doneThreads'
 import type { Task } from '@ramu/shared/types'
-import { archivedByText, archivedRows, withArchivedPage, type ArchivedHostPages } from '../runtime/archivedThreads'
+import { archivedByText, archivedRows, nextArchivedCursor } from '../runtime/archivedThreads'
+import { doneRows, nextDoneCursor, useSearchPages } from '../runtime/searchPages'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { fileSearchThread, findPlaces, findPullRequests, findSettings, foundFiles } from '../runtime/searchEverywhere'
 import { SEARCH_PLACES } from '../runtime/places'
@@ -19,7 +21,7 @@ import { OfflineHostsLine } from '../components/OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
-import { useSay, useT } from '../i18n'
+import { ago, useSay, useT } from '../i18n'
 import { Header, PageLegendList, Screen } from '../components/Screen'
 import { ChatRow } from '../components/ChatRow'
 import { Nothing, Section } from '../components/NeedsYouParts'
@@ -29,12 +31,15 @@ import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 const RECENT = 10
 /** Message hits each host sends at a time. */
 const MESSAGE_PAGE = 20
+/** Finished threads this phone does not hold, from each host at a time. */
+const DONE_FOUND = 20
 
 type SearchRow =
   | { kind: 'head'; key: string; title: string; count: number }
   | { kind: 'chat'; key: string; chat: Chat }
-  | { kind: 'hit'; key: string; chat: Chat; hit: ChatSearchHit }
-  | { kind: 'more'; key: string }
+  | { kind: 'hit'; key: string; chatId: string; title: string; hit: ChatSearchHit }
+  | { kind: 'more'; key: string; title: string; busy: boolean; onPress: () => void }
+  | { kind: 'done'; key: string; hostId: string; task: Task }
   | { kind: 'archived'; key: string; hostId: string; task: Task }
   | { kind: 'pull'; key: string; row: MergedPullRequestRow }
   | {
@@ -117,36 +122,30 @@ export default function SearchScreen() {
   const [loadingMore, setLoadingMore] = useState(false)
   // Archived threads are left out of search unless asked for; then each host that answers is asked for its own.
   const [includeArchived, setIncludeArchived] = useState(false)
-  const [archived, setArchived] = useState<{ query: string; pages: Record<string, ArchivedHostPages> }>({
-    query: '',
-    pages: {},
-  })
-  useEffect(() => {
-    if (!includeArchived || q.length < 2 || !online) return
-    let alive = true
-    const timer = setTimeout(() => {
-      void Promise.all(
-        online.split(',').map((computerId) =>
-          store
-            .invoke(computerId, 'tasks.archived', null, ARCHIVED_PAGE, q)
-            .then((page) => ({ computerId, page }))
-            // A host too old to list archived threads finds none.
-            .catch(() => null),
-        ),
-      ).then((pages) => {
-        if (!alive) return
-        let found: Record<string, ArchivedHostPages> = {}
-        for (const entry of pages) if (entry) found = withArchivedPage(found, entry.computerId, entry.page, true)
-        setArchived({ query: q, pages: found })
-      })
-    }, 300)
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [includeArchived, q, online] by design
-  }, [includeArchived, q, online])
-  const archivedHits = includeArchived && archived.query === q && q.length >= 2 ? archivedRows(archived.pages) : []
+  const asked = q.length < 2 ? '' : q
+  const archived = useSearchPages(includeArchived ? asked : '', online, (hostId, held) =>
+    store.invoke(hostId, 'tasks.archived', nextArchivedCursor(held), ARCHIVED_PAGE, q),
+  )
+  const archivedHits = archivedRows(archived.pages)
+  // Threads finished long ago stay on their host, which finds them by title and project.
+  const done = useSearchPages(asked, online, (hostId, held) =>
+    store.invoke(hostId, 'tasks.donePage', nextDoneCursor(held), DONE_FOUND, { list: 'all', query: q }),
+  )
+  const chatOf = (hostId: string, taskId: string) =>
+    store.chats.find((chat) => chat.computerId === hostId && chat.taskId === taskId)
+  const doneHits = doneRows(done.pages, (hostId, taskId) => !!chatOf(hostId, taskId))
+  // Threads with a matching message that this phone does not hold, by host and id, as their host names them.
+  const [away, setAway] = useState<Record<string, Task>>({})
+  const nameThreads = async (computerId: string, found: readonly ChatSearchHit[]) => {
+    const missing = [...new Set(found.map((hit) => hit.taskId))].filter(
+      (taskId) => !chatOf(computerId, taskId) && !away[`${computerId}:${taskId}`],
+    )
+    if (!missing.length) return
+    const wanted = new Set(missing)
+    const listed = await store.invoke(computerId, 'tasks.list', { ...threadListOptions(missing), recentDone: 0 })
+    const named = listed.filter((task) => wanted.has(task.id)).map((task) => [`${computerId}:${task.id}`, task])
+    setAway((current) => ({ ...current, ...Object.fromEntries(named) }))
+  }
   const searchPage = (computerId: string, cursor: string | null) =>
     store
       .invoke(computerId, 'agent.searchMessagesPage', q, cursor, MESSAGE_PAGE)
@@ -155,7 +154,10 @@ export default function SearchScreen() {
         if (cursor) throw error
         return { items: await store.invoke(computerId, 'agent.searchMessages', q), next: null }
       })
-      .then((page) => ({ computerId, page }))
+      .then((page) => {
+        void nameThreads(computerId, page.items).catch(() => {})
+        return { computerId, page }
+      })
   useEffect(() => {
     setCursors({ query: q, next: {} })
     if (q.length < 2 || !online) {
@@ -253,16 +255,36 @@ export default function SearchScreen() {
   }
   const messageHits = hits.flatMap(({ query: searchedQuery, computerId, hit }) => {
     if (searchedQuery !== q || !q) return []
-    const chat = store.chats.find((x) => x.computerId === computerId && x.taskId === hit.taskId)
-    return chat ? [{ chat, hit }] : []
+    const chat = chatOf(computerId, hit.taskId)
+    const task = away[`${computerId}:${hit.taskId}`]
+    const thread = chat ?? task
+    if (!thread || (!includeArchived && isArchivedThread(thread))) return []
+    return [{ chatId: chat?.id ?? scoped(computerId, hit.taskId), title: thread.title, hit }]
   })
   // Matching threads, then the messages that matched, each under its heading, in one list that mounts only the rows
   // near the screen.
   const rows: SearchRow[] = [
-    ...(results.length
+    ...(results.length || doneHits.length
       ? [
-          { kind: 'head' as const, key: 'head:threads', title: q ? t.chats : t.recent, count: q ? results.length : 0 },
+          {
+            kind: 'head' as const,
+            key: 'head:threads',
+            title: q ? t.chats : t.recent,
+            count: q ? results.length + doneHits.length : 0,
+          },
           ...results.map((chat) => ({ kind: 'chat' as const, key: `chat:${chat.id}`, chat })),
+          ...doneHits.map((row) => ({ kind: 'done' as const, ...row, key: `done:${row.key}` })),
+          ...(done.more
+            ? [
+                {
+                  kind: 'more' as const,
+                  key: 'more:threads',
+                  title: say('Show more threads'),
+                  busy: done.loading,
+                  onPress: done.loadMore,
+                },
+              ]
+            : []),
         ]
       : []),
     ...(archivedHits.length
@@ -274,18 +296,41 @@ export default function SearchScreen() {
             hostId: row.hostId,
             task: row.task,
           })),
+          ...(archived.more
+            ? [
+                {
+                  kind: 'more' as const,
+                  key: 'more:archived',
+                  title: say('Show more threads'),
+                  busy: archived.loading,
+                  onPress: archived.loadMore,
+                },
+              ]
+            : []),
         ]
       : []),
     ...(messageHits.length
       ? [
           { kind: 'head' as const, key: 'head:messages', title: t.inMessages, count: messageHits.length },
-          ...messageHits.map(({ chat, hit }) => ({
+          ...messageHits.map(({ chatId, title, hit }) => ({
             kind: 'hit' as const,
-            key: `hit:${chat.id}:${hit.sessionId}:${hit.seq}`,
-            chat,
+            key: `hit:${chatId}:${hit.sessionId}:${hit.seq}`,
+            chatId,
+            title,
             hit,
           })),
-          ...(Object.keys(pending).length ? [{ kind: 'more' as const, key: 'more' }] : []),
+        ]
+      : []),
+    // Also when none of the first ones could be shown, so the next page is never out of reach.
+    ...(Object.keys(pending).length
+      ? [
+          {
+            kind: 'more' as const,
+            key: 'more:messages',
+            title: say('Show more messages'),
+            busy: loadingMore,
+            onPress: moreMessages,
+          },
         ]
       : []),
     ...(files.length && fileChat
@@ -326,14 +371,18 @@ export default function SearchScreen() {
   const renderRow = (row: SearchRow) => {
     if (row.kind === 'head') return <Section title={row.title} count={row.count || undefined} />
     if (row.kind === 'chat') return <ChatRow chat={row.chat} />
-    if (row.kind === 'more')
-      return <Button kind="ghost" title={say('Show more messages')} busy={loadingMore} onPress={moreMessages} />
-    if (row.kind === 'archived')
+    if (row.kind === 'more') return <Button kind="ghost" title={row.title} busy={row.busy} onPress={row.onPress} />
+    if (row.kind === 'done' || row.kind === 'archived')
       return (
         <FoundRow
-          icon={<Archive size={18} color={c.text2} />}
+          icon={row.kind === 'done' ? <Check size={18} color={c.ok} /> : <Archive size={18} color={c.text2} />}
           title={row.task.title}
-          detail={[label(row.hostId, row.task.projectId), archivedByText(row.task.archivedBy, say)]
+          detail={[
+            label(row.hostId, row.task.projectId),
+            row.kind === 'archived'
+              ? archivedByText(row.task.archivedBy, say)
+              : `${say('Done')} · ${ago(row.task.doneAt ?? row.task.lastActiveAt)}`,
+          ]
             .filter(Boolean)
             .join(' · ')}
           onPress={() => router.push({ pathname: '/chat/[id]', params: { id: scoped(row.hostId, row.task.id) } })}
@@ -394,16 +443,16 @@ export default function SearchScreen() {
           onPress={() => router.push(row.place.pathname)}
         />
       )
-    const { chat, hit } = row
+    const { chatId, title, hit } = row
     return (
       <View>
         <Row
-          onPress={() => router.push({ pathname: '/chat/[id]', params: { id: chat.id } })}
+          onPress={() => router.push({ pathname: '/chat/[id]', params: { id: chatId } })}
           style={{ paddingVertical: 11, minHeight: ROW_HEIGHT.phone }}
         >
           <View style={{ flex: 1, gap: ROW_LINE_GAP }}>
             <T weight="500" numberOfLines={1}>
-              {chat.title}
+              {title}
             </T>
             <T size={font.control} tone="text2" numberOfLines={2}>
               {hit.snippet}
@@ -443,8 +492,6 @@ export default function SearchScreen() {
         renderItem={({ item }) => renderRow(item)}
         getItemType={(row) => row.kind}
         estimatedItemSize={64}
-        // The Show more button turns off while a page loads, which its row's data does not carry.
-        extraData={loadingMore}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
