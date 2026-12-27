@@ -7,6 +7,7 @@ import { useSay } from '../../../i18n'
 import { CirclePause, MessagesSquare, Play } from '../../../icons'
 import { boardDone, boardRows, chatBoard, type BoardRow } from '../../../runtime/chatBoards'
 import { useLatestStore, useStoreFields } from '../../../runtime/store'
+import { pauseWithUndo } from '../../../runtime/pauseProject'
 import { useDoneList } from '../../../runtime/useDoneList'
 import { queuedByThread, waitingOutbox } from '../../../runtime/waitingOutbox'
 import { space } from '../../../theme'
@@ -69,8 +70,8 @@ export default function ChatThreadsScreen() {
   const [changing, setChanging] = useState(false)
   const togglePause = () => {
     setChanging(true)
-    void latest()
-      .invoke(host, paused ? 'chats.resume' : 'chats.pause', id.slice(host.length + 1))
+    const taskId = id.slice(host.length + 1)
+    void (paused ? latest().invoke(host, 'chats.resume', taskId) : pauseWithUndo(latest(), host, taskId, 'threads'))
       .catch((error: unknown) =>
         Alert.alert(
           say(paused ? 'Resume project' : 'Pause project'),

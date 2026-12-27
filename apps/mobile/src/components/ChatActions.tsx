@@ -70,6 +70,7 @@ import { font, space } from '../theme'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { showToast } from '../runtime/toast'
+import { pauseWithUndo } from '../runtime/pauseProject'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useT, useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
@@ -533,7 +534,7 @@ export function useChatMenu(
     },
     stop: () => stop(() => latest().invoke(chat.computerId, 'threads.stopStarted', [chat.taskId], false)),
     'stop-started': () => stop(() => latest().invoke(chat.computerId, 'threads.stopChildren', chat.taskId)),
-    pause: () => stop(() => latest().invoke(chat.computerId, 'chats.pause', chat.taskId)),
+    pause: () => stop(() => pauseWithUndo(latest(), chat.computerId, chat.taskId, 'menu')),
     resume: () => stop(() => latest().invoke(chat.computerId, 'chats.resume', chat.taskId)),
     done: () => {
       if (!writable()) return

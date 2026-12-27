@@ -14190,6 +14190,7 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   }
   const current = () => store
   const hooks = hookHarness()
+  const toasts = []
   const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
     react: hooks.react,
     'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
@@ -14199,6 +14200,10 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     },
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
     '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
+    '../../../runtime/pauseProject': load('runtime/pauseProject.ts', 'ios', {
+      '@ramu/shared/chat/chatPause': sharedModule('chat/chatPause'),
+      './toast': { showToast: (...toast) => toasts.push(toast), showError() {} },
+    }),
     '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
     '../../../components/ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
     '../../../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
@@ -14252,9 +14257,15 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     await new Promise((done) => setTimeout(done))
   }
   assert.deepEqual(asked, [
-    ['a', 'chats.pause', 'plan'],
+    ['a', 'chats.pauseFrom', 'plan', 'threads'],
     ['a', 'chats.resume', 'plan'],
   ])
+  // Pausing offers to take it back at once.
+  assert.equal(toasts.length, 1)
+  assert.equal(toasts[0][0], 'projectPaused')
+  asked.length = 0
+  toasts[0][1].run()
+  assert.deepEqual(asked, [['a', 'chats.resume', 'plan']])
   // The iOS bar draws it as what it does, not as a ••• menu, and one tap acts.
   const bar = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props
   assert.equal(header().props.systemIcon, 'play.circle')

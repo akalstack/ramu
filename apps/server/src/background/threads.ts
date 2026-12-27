@@ -126,7 +126,7 @@ import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import { WRITING_STATES } from '../agent/constants'
 import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
-import { exemptFromPause, heldByPause } from '../workspace/chatPause'
+import { exemptForAnswer, exemptFromPause, heldByPause } from '../workspace/chatPause'
 import { conversationApp, isConversationThread, isInAppChat, markInAppChat } from '../workspace/channelThreads'
 import {
   inheritedBlock,
@@ -2972,6 +2972,8 @@ With continue (the default), a thread with no repository moves into this reposit
               note: `Held until "${this.lookupTitle(after)}" is delivered; the thread then catches up with that work and reads it. The person sees it waiting on that thread.`,
             }
           }
+          const wasHeld = !!heldByPause(this.db, threadId)
+          exemptForAnswer(this.db, caller.taskId, threadId)
           if (!target) {
             // A start still waiting (for room, or for the thread it starts after) takes the message with its brief.
             const key = `${ROOM_START}${threadId}`
@@ -3005,6 +3007,8 @@ With continue (the default), a thread with no repository moves into this reposit
               ],
               ...(followers ? { followers } : {}),
             })
+            // Only a paused project held its start, and this message is part of its answer to the person.
+            if (wasHeld) this.launchWaiting(threadId)
             this.changed()
             const place = this.admission?.waitOf(threadId)?.position
             if (waiting.stoppedAt)
@@ -6842,6 +6846,7 @@ With continue (the default), a thread with no repository moves into this reposit
           order: lineOrder(),
         }
         prepared = start
+        if (options.source) exemptForAnswer(this.db, options.source.taskId, task.id, true)
         if (!options.held && heldByPause(this.db, task.id)) {
           this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
           started.push({

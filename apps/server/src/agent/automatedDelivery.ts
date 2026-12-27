@@ -32,6 +32,10 @@ export interface ThreadRest {
  */
 export type MessageDecision = 'deliver' | 'hold' | 'drop'
 
+/** Whether the person wrote it themselves, in the app or in a chat app; routines and other agents did not. */
+export const isPersons = ({ from }: { from?: MessageOrigin }): boolean =>
+  !from || (from.kind === 'channel-message' && !!from.owner)
+
 export function messageSource(fromUser: boolean, from: MessageOrigin | undefined, review: boolean): MessageSource {
   if (fromUser || review) return 'person'
   if (from?.kind === 'ramu') return from.asked ? 'asked' : 'watch'

@@ -29,6 +29,7 @@ import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
 import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
+import { pauseWithUndo } from './pauseProject'
 import { useHostSelection } from './HostSelection'
 import { HostScope, useWorkspace, useWorkspaceOf, useWorkspacesOf } from './workspace'
 
@@ -219,7 +220,7 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
   const label = t(paused ? 'Resume project' : 'Pause project')
   const press = () => {
     setBusy(true)
-    void invoke(paused ? 'chats.resume' : 'chats.pause', chatId)
+    void (paused ? invoke('chats.resume', chatId) : pauseWithUndo(invoke, chatId, 'threads'))
       .catch((error: unknown) => notifyError(errorText(error), label))
       .finally(() => setBusy(false))
   }
