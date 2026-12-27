@@ -29,13 +29,8 @@ import { RoutineHosting, WebhookSetup } from '../../components/RoutineTriggerSet
 import { KIND_FACTS, routineKind } from '@ramu/shared/routineKind'
 import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
 import { runStepText } from '@ramu/shared/routineSteps'
-import {
-  answersTitle,
-  destinationLost,
-  destinationNote,
-  ownThreadText,
-  routineDestination,
-} from '@ramu/shared/routineDestination'
+import { destinationLost, destinationNote, ownThreadText, routineDestination } from '@ramu/shared/routineDestination'
+import { answersTitle } from '@ramu/shared/routinePlace'
 import { routineAgent } from '@ramu/shared/chat/threadProviders'
 import { BrandIcon, ProviderIcon } from '../../components/Logos'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'

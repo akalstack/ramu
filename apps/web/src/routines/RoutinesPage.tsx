@@ -126,15 +126,12 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import {
   destinationFlag,
   destinationLost,
-  answersTitle,
-  askedConversation,
   destinationNote,
-  placeText,
-  rowPlaceText,
   ownThreadText,
   routineDestination,
   withDestination,
 } from '@ramu/shared/routineDestination'
+import { answersTitle, askedConversation, placeText, rowPlaceText } from '@ramu/shared/routinePlace'
 import { ForgeTriggerFields } from './ForgeTriggerFields'
 import { CheckTriggerFields, checkStatusLine } from './CheckTriggerFields'
 import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from './RoutineOptions'

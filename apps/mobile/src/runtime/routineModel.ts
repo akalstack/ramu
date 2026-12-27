@@ -1,4 +1,4 @@
-import { placeText } from '@ramu/shared/routineDestination'
+import { placeText } from '@ramu/shared/routinePlace'
 import { KIND_TAGS, routineKind, type RoutineKind } from '@ramu/shared/routineKind'
 import { isChatId } from '@ramu/shared/chat/chatTargets'
 import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'

@@ -19,13 +19,8 @@ import { font, radius, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useBackgroundWork } from '../runtime/backgroundWork'
-import {
-  askedConversation,
-  destinationLost,
-  destinationNote,
-  routineDestination,
-  withDestination,
-} from '@ramu/shared/routineDestination'
+import { destinationLost, destinationNote, routineDestination, withDestination } from '@ramu/shared/routineDestination'
+import { askedConversation } from '@ramu/shared/routinePlace'
 import { RoutineDestinationField } from '../components/RoutineDestinationField'
 import {
   applyStart,

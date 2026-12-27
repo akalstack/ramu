@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
-  askedConversation,
   destinationChoices,
   destinationFlag,
   destinationLost,
   ownThreadText,
-  placeText,
   routineDestination,
-  rowPlaceText,
   withDestination,
 } from '../src/routineDestination'
+import { askedConversation, placeText, rowPlaceText } from '../src/routinePlace'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RoutineInput, type Task } from '../src/types'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
