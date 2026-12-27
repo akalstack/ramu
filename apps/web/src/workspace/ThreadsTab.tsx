@@ -1,12 +1,8 @@
 import { cn } from 'cn'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  THREAD_BOARD_LABELS,
-  threadBoard,
-  type PlacedThread,
-  type ThreadBoardGroup,
-} from '@ramu/shared/chat/threadBoard'
-import { BOARD_VIEW, boardChoices, boardDoneFilter, narrowing, viewBoard } from '@ramu/shared/chat/workViews'
+import { THREAD_BOARD_LABELS, type PlacedThread, type ThreadBoardGroup } from '@ramu/shared/chat/threadBoard'
+import { BOARD_VIEW, boardChoices, narrowing } from '@ramu/shared/chat/workViews'
+import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -19,11 +15,11 @@ import { errorText } from '../lib/errors'
 import { useFoldChoice, useKeptState } from '../lib/folds'
 import { useHandler } from '../lib/steadyProps'
 import { VirtualList } from '../lib/VirtualList'
+import { ThreadSwitcher } from './ThreadSwitcher'
 import { TaskRow } from '../sidebar/projects/TaskRow'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import type { DoneLine } from '@ramu/shared/chat/threadFold'
 import { MoreDoneLine } from '../navigation/ThreadFoldLine'
-import { useDoneList } from '../work/doneList'
 import { useComputers } from './computers'
 import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
 import { besideThreadList, panelContent } from './paneSizes'
@@ -34,13 +30,12 @@ import { useHost } from './HostProvider'
 import { pauseWithUndo } from './pauseProject'
 import { useHostSelection } from './HostSelection'
 import { NoMatches, TAB_LIST_CLASS, TabTools } from './TabList'
-import { useWorkHosts } from './useWorkContents'
-import { HostScope, useWorkspace, useWorkspaceOf, useWorkspacesOf } from './workspace'
+import { threadKey, useThreadGroups } from './threadGroups'
+import { HostScope, useWorkspace, useWorkspaceOf } from './workspace'
 
 const SteadyTaskRow = memo(TaskRow)
 
 const NO_PROJECTS: Project[] = []
-const NO_HOSTS: string[] = []
 
 const HEAD_HEIGHT = 32
 const ROW_HEIGHT = 50
@@ -100,49 +95,21 @@ function BesideSlot({ pane, visible }: { pane: string; visible: boolean }) {
 
 function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: string; shown: string | null }) {
   useLanguage()
-  const threads = useChatWork().of(host, chatId)
   const [doneOpen, setDoneOpen] = useFoldChoice(`threads-tab-done:${host}:${chatId}`)
-  const sections = useMemo(() => {
-    const hostOf = new Map(threads.map((thread) => [thread.task, thread.host]))
-    return threadBoard(threads.map((thread) => thread.task)).map(({ group, threads: tasks }) => ({
-      group,
-      threads: tasks.map((task) => ({ host: hostOf.get(task)!, task })),
-    }))
-  }, [threads])
   const store = useWorkspace()
   const chat = store.task(chatId)
   const [view, setView] = useKeptState(`threads-view:${host}:${chatId}`, BOARD_VIEW)
   const narrowed = narrowing(view)
-  const places = useWorkHosts(chatId, threads)
-  const every = places.map(({ id }) => id)
-  const stores = useWorkspacesOf(every)
   const computers = useComputers()?.computers ?? []
-  const projectsOf = (on: string) => stores[every.indexOf(on)]?.projects ?? NO_PROJECTS
-  const read = ({ host: on, task }: PlacedThread<Task>) => ({
-    host: on,
-    task,
-    repository: projectsOf(on).find((project) => project.id === task.projectId)?.name,
-  })
-  const shown = viewBoard(sections, view, read)
-  // A search or a state looks for threads, so the done ones it finds show without another press.
-  const seeksDone = !!view.query.trim() || view.state === 'done'
+  const [steps, setSteps] = useState<ListSteps | null>(null)
+  const { sections, shown, done, seeksDone, read, ...groups } = useThreadGroups(
+    host,
+    chatId,
+    view,
+    !!doneOpen || steps?.part === 'done',
+  )
   const showsDone = seeksDone || !!doneOpen
-  const scopes = places.filter(({ id }) => !view.host || id === view.host)
-  const hosts = view.state && view.state !== 'done' ? NO_HOSTS : scopes.map(({ id }) => id)
-  const done = useDoneList({
-    key: JSON.stringify([host, chatId, view]),
-    hosts,
-    stores: hosts.map((id) => stores[every.indexOf(id)] ?? null),
-    threads: shown.find(({ group }) => group === 'done')?.threads ?? [],
-    choice: showsDone,
-    typing: !!view.query.trim(),
-    filterOf: (on) => ({
-      list: 'chat',
-      ...scopes.find(({ id }) => id === on)?.scope,
-      ...boardDoneFilter(view, projectsOf(on)),
-    }),
-  })
-  const row = (thread: PlacedThread<Task>): Item => ({ key: `${thread.host}:${thread.task.id}`, group: null, thread })
+  const row = (thread: PlacedThread<Task>): Item => ({ key: threadKey(thread), group: null, thread })
   const items: Item[] = [
     ...shown.flatMap(({ group, threads: placed }): Item[] =>
       group === 'done' ? [] : [{ key: group, group, count: placed.length }, ...placed.map(row)],
@@ -163,12 +130,30 @@ function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: s
     if (revealing) setRevealed(reveal)
   }, [host, chatId, openKey, revealing, reveal])
   const { select } = useHostSelection()
-  const open = useHandler((thread: PlacedThread<Task>) => {
-    lastOpened.set(`${host}:${chatId}`, `${thread.host}:${thread.task.id}`)
+  const show = useHandler((thread: PlacedThread<Task>) => {
+    lastOpened.set(`${host}:${chatId}`, threadKey(thread))
     // A host out of reach opens from this device's copy of it, as from any other list.
     if (thread.host === host) store.openBeside(chatId, { host: thread.host, taskId: thread.task.id })
     else select(thread.host, { kind: 'task', taskId: thread.task.id })
   })
+  // Opened from the list, a thread's previous and next are the list's as it stands.
+  const open = useHandler((thread: PlacedThread<Task>) => {
+    setSteps(null)
+    show(thread)
+  })
+  const openHost = useWorkspaceOf(openKey ? openKey.slice(0, openKey.lastIndexOf(':')) : host)
+  const openTask = openKey ? openHost?.task(openKey.slice(openKey.lastIndexOf(':') + 1)) : undefined
+  const placed = new Map([...groups.open, ...done.part.rows].map((thread) => [threadKey(thread), thread]))
+  const now = openKey
+    ? listSteps(steps, {
+        view: JSON.stringify(view),
+        current: openKey,
+        currentDone: !!openTask?.doneAt,
+        open: groups.open.map(threadKey),
+        done: done.part.rows.map(threadKey),
+      })
+    : null
+  if (now !== steps) setSteps(now)
   const { viewOnly } = useHostWriteAccess()
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
@@ -180,12 +165,13 @@ function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: s
     done.part.total && !sections.some(({ group }) => group === 'done')
       ? [...sections, { group: 'done', threads: [] }]
       : sections
+  const threadCount = openCount + done.part.total
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? id
   return (
     <div role="group" aria-label={t('Threads')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TabTools
         label={t('Search threads')}
-        total={openCount + done.part.total}
+        total={threadCount}
         view={view}
         empty={BOARD_VIEW}
         narrowed={narrowed}
@@ -221,6 +207,22 @@ function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: s
           )
         }
       />
+      {openKey && now && (
+        <ThreadSwitcher
+          chat={{ host, chatId }}
+          openKey={openKey}
+          steps={now}
+          total={now.part === 'done' ? Math.max(done.part.total, now.keys.length) : now.keys.length}
+          others={threadCount > 1}
+          view={view}
+          // Finding a thread not read yet is worth reading on for only where the list is sure to have it.
+          line={now.part === 'done' ? done.part.line : null}
+          seeks={!narrowed}
+          placed={placed}
+          onMore={done.more}
+          onShow={show}
+        />
+      )}
     </div>
   )
 }

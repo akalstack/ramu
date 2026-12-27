@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useCallback, type MouseEvent, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import type { Task } from '@ramu/shared/types'
@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowUpRight, ChevronDown, PanelRight, X } from '@/icons'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { t, useLanguage } from '../i18n'
 import { Menu, useContextMenu, type MenuEntry } from '../Menu'
+import { setSwitchSlot } from './besideThreads'
 import { useComputers } from './computers'
 import { useHost } from './HostProvider'
 import { useOpenThreadMenu } from './threadMenu'
@@ -75,6 +76,10 @@ export function BesideHeader({ taskId, actions }: { taskId: string; actions: Bes
   const { id: host } = useHost()
   const computers = useComputers()?.computers ?? []
   const task = ws.task(taskId)
+  const switcher = useCallback(
+    (element: HTMLElement | null) => setSwitchSlot({ host, taskId }, element),
+    [host, taskId],
+  )
   const panel = ws.workspaceVisible(taskId)
   const icon =
     'ghost flex-none justify-center border-transparent bg-transparent p-0 text-muted-foreground size-(--action-size) hover:bg-hover hover:text-foreground'
@@ -106,6 +111,7 @@ export function BesideHeader({ taskId, actions }: { taskId: string; actions: Bes
             {place && <span className="min-w-0 max-w-32 flex-none truncate text-caption text-(--text-3)">{place}</span>}
           </div>
           <ThreadProgress task={task} readOnly={viewOnly} />
+          <div ref={switcher} className="mx-1 flex flex-none empty:hidden" />
           <Button
             variant="ghost"
             size="icon-sm"

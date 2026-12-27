@@ -94,6 +94,28 @@ export function paneHost(key: string): HTMLDivElement {
   return element
 }
 
+/** Where each mounted header of a thread beside its chat leaves room for the chat's list to put its switcher. */
+const switchSlots = new Map<string, HTMLElement>()
+const slotListeners = new Set<() => void>()
+export function setSwitchSlot(thread: ThreadPlace, element: HTMLElement | null) {
+  const key = keyOf(thread.host, thread.taskId)
+  if (element) switchSlots.set(key, element)
+  else switchSlots.delete(key)
+  for (const listener of slotListeners) listener()
+}
+/** The room in the open thread's header, by `host:taskId`. */
+export function useSwitchSlot(thread: string | null): HTMLElement | null {
+  return useSyncExternalStore(
+    (listener) => {
+      slotListeners.add(listener)
+      return () => {
+        slotListeners.delete(listener)
+      }
+    },
+    () => (thread ? (switchSlots.get(thread) ?? null) : null),
+  )
+}
+
 /** What Esc closes before it leaves the thread: a panel over its conversation, or the thread beside a chat. */
 const covers = new Map<() => boolean, boolean>()
 /** `beside` ones are asked first, as they stand inside the chat's own panel. `close` says whether it closed anything. */

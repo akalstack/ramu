@@ -74,7 +74,8 @@ export function ListDetail({
         )}
         style={place === 'both' ? { width: `min(${listCss(pane)}, 100% - ${keeps}px)` } : undefined}
         onFocus={(event) => {
-          left.current = event.target
+          // What the list draws elsewhere on the page, such as in the item's header, is no row to come back to.
+          if (event.currentTarget.contains(event.target)) left.current = event.target
         }}
       >
         {list}

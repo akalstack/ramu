@@ -8,6 +8,8 @@ import type { Task } from '@ramu/shared/types'
 const state = vi.hoisted(() => ({
   tasks: [] as unknown[],
   done: [] as unknown[],
+  more: 0,
+  line: null as unknown,
   asked: [] as { hosts: readonly string[]; choice: unknown; filter: unknown }[],
   panels: new Set<string>(),
 }))
@@ -16,7 +18,8 @@ const store = {
     { id: 'p1', name: 'api' },
     { id: 'p2', name: 'web' },
   ],
-  task: (id: string) => ({ id, paused: false }),
+  task: (id: string) => ({ id, paused: false, ...(id.startsWith('old') && { doneAt: 1 }) }),
+  unread: new Set<string>(),
   taskUi: { a: { views: [{ id: 'v', kind: 'terminal' }], activeViewId: 'v' } },
   workspaceOf: (id: string) => id,
   workspaceVisible: (id: string) => state.panels.has(id),
@@ -41,7 +44,8 @@ vi.mock('../src/work/doneList', () => ({
   useDoneList: (input: { hosts: string[]; choice: unknown; filterOf: (host: string) => DoneFilter }) => {
     state.asked.push({ hosts: input.hosts, choice: input.choice, filter: input.hosts.map(input.filterOf) })
     const rows = input.hosts.length ? state.done : []
-    return { part: { rows, total: rows.length, exact: true, line: null }, missing: [], more() {} }
+    const total = rows.length + (state.line ? 1 : 0)
+    return { part: { rows, total, exact: true, line: state.line }, missing: [], more: () => void state.more++ }
   },
 }))
 vi.mock('../src/sidebar/projects/TaskRow', () => ({
@@ -53,7 +57,7 @@ vi.mock('../src/sidebar/projects/TaskRow', () => ({
     ),
 }))
 import { ThreadsTab } from '../src/workspace/ThreadsTab'
-import { paneHost, paneKey, setBesideThread } from '../src/workspace/besideThreads'
+import { paneHost, paneKey, setBesideThread, setSwitchSlot } from '../src/workspace/besideThreads'
 import { besideThreadList, listRange } from '../src/workspace/paneSizes'
 
 const placed = (id: string, projectId: string, more: Partial<Task> = {}) => ({
@@ -70,6 +74,7 @@ const resize = (next: number) => {
 }
 beforeEach(() => {
   Element.prototype.getAnimations = () => []
+  Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -88,6 +93,8 @@ beforeEach(() => {
   state.panels.clear()
   chat++
   state.asked = []
+  state.more = 0
+  state.line = null
   state.done = []
   state.tasks = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) =>
     placed(id, index < 2 ? 'p1' : 'p2', index ? {} : { status: 'running' }),
@@ -107,9 +114,9 @@ it('searches threads and opens the done ones that fit, then says so when none do
   open()
   // Done stays folded until it is opened or searched.
   expect(rows()).toHaveLength(6)
-  search('fix a')
-  expect(rows()).toEqual(['Fix a', 'Fix old'])
-  expect(state.asked.at(-1)).toMatchObject({ choice: true, filter: [{ list: 'chat', query: 'fix a' }] })
+  search('fix api')
+  expect(rows()).toEqual(['Fix a', 'Fix b', 'Fix old'])
+  expect(state.asked.at(-1)).toMatchObject({ choice: true, filter: [{ list: 'chat', query: 'fix api' }] })
   state.done = []
   search('nothing')
   expect(screen.getByText('No threads match these filters')).toBeTruthy()
@@ -185,4 +192,84 @@ it('puts the list away before the thread’s own panel would lose its room', () 
   expect(document.querySelector<HTMLElement>('[data-list-place] > section')!.style.width).toContain(
     `100% - ${besideThreadList('compact')}px`,
   )
+})
+
+/** The open thread's header, which the app mounts with its pane. */
+function header(taskId: string) {
+  const element = document.body.appendChild(document.createElement('div'))
+  act(() => setSwitchSlot({ host: 'mac', taskId }, element))
+  return element
+}
+const switcher = () => document.querySelector('[data-item-switcher]')?.textContent
+const shownThread = () => slot().firstChild
+const step = (name: 'Next thread' | 'Previous thread') => fireEvent.click(screen.getByRole('button', { name }))
+
+it('steps through the open threads in the list’s order, steady while they change state', () => {
+  const headers = ['a', 'b', 'c', 'f'].map(header)
+  const view = open()
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  expect(switcher()).toBe('1 of 61 of 6')
+  expect(screen.getByRole('button', { name: 'Previous thread' }).getAttribute('aria-disabled')).toBe('true')
+  const next = screen.getByRole('button', { name: 'Next thread' })
+  next.focus()
+  step('Next thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'b')))
+  // The keyboard stays on the arrow, never in a message box with a draft in it.
+  expect(document.activeElement).toBe(headers[1]!.querySelector('[data-step="next"]'))
+  // The next one starts working and leads the list; it is still the next one here.
+  state.tasks = [placed('c', 'p2', { status: 'running' }), ...state.tasks.filter((_, at) => at !== 2)]
+  view.rerender(createElement(ThreadsTab, { taskId: `chat${chat}`, visible: true }))
+  expect(rows()[0]).toBe('Fix c')
+  step('Next thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'c')))
+  expect(switcher()).toBe('3 of 63 of 6')
+  step('Previous thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'b')))
+  headers.forEach((element) => element.remove())
+})
+
+it('picks another thread from the list, a done one by a search on the host, and goes on through the done ones', async () => {
+  state.done = [placed('old1', 'p1', { doneAt: 2 }), placed('old2', 'p1', { doneAt: 1 })]
+  const headers = ['a', 'old1', 'old2'].map(header)
+  open()
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Switch thread, 1 of 6' }))
+  const list = await vi.waitFor(() => screen.getByRole('listbox'))
+  const options = () => [...list.querySelectorAll('[cmdk-item]')].map((row) => row.textContent)
+  expect(options()).toHaveLength(7)
+  expect(options().at(-1)).toBe('Done2')
+  fireEvent.change(screen.getAllByRole('combobox').at(-1)!, { target: { value: 'old1' } })
+  expect(state.asked.at(-1)).toMatchObject({ choice: true, filter: [{ query: 'old1' }] })
+  fireEvent.click(await vi.waitFor(() => screen.getByRole('option', { name: /^Fix old1/ })))
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'old1')))
+  expect(switcher()).toBe('1 of 21 of 2')
+  step('Next thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'old2')))
+  headers.forEach((element) => element.remove())
+})
+
+it('reads more done threads before the last one read is reached', () => {
+  state.done = [placed('old1', 'p1', { doneAt: 1 })]
+  state.line = { state: 'ready', count: 1 }
+  const element = header('old1')
+  setBesideThread('mac', `chat${chat}`, { host: 'mac', taskId: 'old1' })
+  open()
+  expect(state.more).toBe(1)
+  expect(switcher()).toBe('1 of 21 of 2')
+  expect(screen.getByRole('button', { name: 'Next thread' }).getAttribute('aria-disabled')).toBeNull()
+  element.remove()
+})
+
+it('has no arrows for one open thread, and nothing at all when it is the only one', () => {
+  state.tasks = [placed('a', 'p1')]
+  state.done = [placed('old1', 'p1', { doneAt: 1 })]
+  const element = header('a')
+  const view = open()
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  expect(screen.queryByRole('button', { name: 'Next thread' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Switch thread, 1 of 1' })).toBeTruthy()
+  state.done = []
+  view.rerender(createElement(ThreadsTab, { taskId: `chat${chat}`, visible: false }))
+  expect(element.childElementCount).toBe(0)
+  element.remove()
 })
