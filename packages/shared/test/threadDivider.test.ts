@@ -66,11 +66,11 @@ it('marks both providers of a move between them, and nothing else that has no mo
   expect(divider.parts[0]!.filter((word) => word.provider)).toEqual([
     { text: 'GPT-5.5', provider: 'codex', cut: 'last' },
   ])
-  expect(divider.facts).toEqual(['Opus 5.6 → GPT-5.5', 'Claude usage limit reached'])
+  expect(divider.errors).toEqual([])
   const chosen = line(change(high, gpt, { handoff: true }))!
   expect(chosen.parts[0]!.map((word) => word.provider)).toEqual(['claude-code', undefined, 'codex'])
   const access = line(change(opus, { ...opus, access: 'full' }))!
-  expect(access.text).toBe('Auto → Full access')
+  expect(access.text).toBe('Access: Full access')
   expect(access.parts.flat().some((word) => word.provider)).toBe(false)
 })
 
@@ -102,7 +102,7 @@ it('shows only the first and last of a setting changed again, and nothing once i
 it('keeps a handoff with the same settings, and what a compaction kept to read', () => {
   const resumed = line(change(opus, opus, { handoff: true, reason: 'Could not resume the saved session' }))!
   expect(resumed.text).toBe('Context handoff')
-  expect(resumed.facts).toEqual(['Could not resume the saved session'])
+  expect(resumed.errors).toEqual(['Could not resume the saved session'])
   expect(resumed.back).toBeNull()
   expect(line(compacted({ summary: [{ type: 'text', text: 'We fixed the menu.' }] }))!.summary).toBe(
     'We fixed the menu.',
@@ -144,14 +144,14 @@ const LINES: [string, DividerEvent, string, string][] = [
       high,
       gpt,
     ),
-    'Switched to GPT-5.5 · limit reached',
-    'Beralih ke GPT-5.5 · batas tercapai',
+    'Switched to GPT-5.5 · 5-hour limit reached',
+    'Beralih ke GPT-5.5 · batas 5 jam tercapai',
   ],
   [
     'limit near',
     host("Claude Code's weekly limit had 8% left (resets Mon 09:00) — continuing with Codex", high, gpt),
-    'Switched to GPT-5.5 · limit almost reached',
-    'Beralih ke GPT-5.5 · batas hampir tercapai',
+    'Switched to GPT-5.5 · weekly limit almost reached',
+    'Beralih ke GPT-5.5 · batas mingguan hampir tercapai',
   ],
   [
     'way back',
@@ -165,8 +165,8 @@ const LINES: [string, DividerEvent, string, string][] = [
       ...opus,
       accountId: 'hidden',
     }),
-    'Login changed · login turned off',
-    'Login diganti · login dimatikan',
+    'Switched to another login · login turned off',
+    'Beralih ke login lain · login dimatikan',
   ],
   [
     'rewound',
@@ -179,6 +179,18 @@ const LINES: [string, DividerEvent, string, string][] = [
     'Rewound to an earlier message',
     'Kembali ke pesan sebelumnya',
   ],
+  [
+    'session lost',
+    host(
+      'Claude could not resume its saved session — continuing from the conversation',
+      opus,
+      opus,
+      cause('resume-unavailable'),
+    ),
+    'Saved session lost · started a fresh one',
+    'Sesi tersimpan hilang · mulai sesi baru',
+  ],
+  ['access', change(opus, { ...opus, access: 'full' }), 'Access: Full access', 'Akses: Full access'],
   [
     'fresh',
     host('Started a fresh session — the last few messages carry over', opus, opus, cause('fresh')),
@@ -227,37 +239,44 @@ const LINES: [string, DividerEvent, string, string][] = [
   ],
 ]
 
-it.each(LINES)('%s: one short fact in English and Indonesian', (_, event, english, indonesian) => {
+it.each(LINES)('%s: one short fact in English and Indonesian', (name, event, english, indonesian) => {
   const divider = threadDivider([event], names, say)!
   expect(divider.text).toBe(english)
+  // The line holds the whole meaning, so there is nothing to open; only words it has none for are kept to read.
+  expect(divider.errors).toHaveLength(name === 'unknown handoff' ? 1 : 0)
+  expect(divider.summary).toBe('')
   expect(threadDivider([event], names, (text, values) => translate('id', text, values))!.text).toBe(indonesian)
-  for (const text of [english, indonesian]) expect(text.length).toBeLessThanOrEqual(44)
+  for (const text of [english, indonesian]) expect(text.length).toBeLessThanOrEqual(54)
 })
 
-it('keeps whole paths, reasons and emails for the person who opens the line', () => {
-  const moved = line(LINES.find(([name]) => name === 'branch')![1])!
-  expect(moved.facts).toEqual(['/w/a'])
-  const slept = line(LINES.find(([name]) => name === 'slept')![1])!
-  expect(slept.facts).toEqual(['The work went on when it woke.'])
-  const mailed = line(change(opus, { ...opus, accountId: 'me@example.com' }))!
-  expect(mailed.text).toBe('Login changed')
-  expect(mailed.facts).toEqual(['Main → me@example.com'])
-  expect(line(LINES.at(-1)![1])!.facts).toEqual(['The provider said: stopped_by_policy_of_the_provider'])
-  expect(line(LINES.find(([name]) => name === 'project again')![1])!.facts).toEqual([])
+it('says which limit it was, also for one model, and leaves emails out', () => {
+  const opusOnly = host("Claude's Opus weekly limit was reached (resets Mon 09:00) — continuing with Codex", high, gpt)
+  expect(line(opusOnly)!.text).toBe('Switched to GPT-5.5 · weekly Opus limit reached')
+  const work = { ...opus, accountId: 'Work' }
+  const login = host('Claude usage limit reached on this Claude login — continuing on another Claude login', opus, work)
+  expect(line(login)!.text).toBe('Switched to Work · limit reached')
+  expect(line(change(opus, { ...opus, accountId: 'me@example.com' }))!.text).toBe('Login changed')
+})
+
+it("keeps an error's own text and a compaction's summary to read", () => {
+  expect(line(compacted({ state: 'cancelled', error: 'The request timed out.' }))!.errors).toEqual([
+    'The request timed out.',
+  ])
+  expect(line(host('Something new happened', high, gpt))!.errors).toEqual(['Something new happened'])
 })
 
 it('puts the most important first: model, login, place, access, effort, then the compaction', () => {
   const all = line(compacted(), change(opus, opus, { movedTo: '/w/other' }), change(opus, { ...gpt, access: 'full' }))!
   expect(all.text).toBe(
-    'Opus 5.6 → GPT-5.5 · Moved to other · Auto → Full access · Medium → High · Compacted 373K → 16K',
+    'Opus 5.6 → GPT-5.5 · Moved to other · Access: Full access · Medium → High · Compacted 373K → 16K',
   )
 })
 
 it('leaves out the least important parts that do not fit, never the first', () => {
   expect(dividerFit([100, 50, 40], 240, 10, 15)).toEqual({ count: 3, cut: false })
-  expect(dividerFit([100, 50, 40], 200, 10, 15)).toEqual({ count: 2, cut: true })
+  expect(dividerFit([100, 50, 40], 200, 10, 15)).toEqual({ count: 2, cut: false })
   // "+2" needs room of its own.
-  expect(dividerFit([100, 50, 40], 165, 10, 15)).toEqual({ count: 1, cut: true })
+  expect(dividerFit([100, 50, 40], 165, 10, 15)).toEqual({ count: 1, cut: false })
   expect(dividerFit([300, 50], 200, 10, 15)).toEqual({ count: 1, cut: true })
   expect(dividerFit([300], 200, 10, 15)).toEqual({ count: 1, cut: true })
 })

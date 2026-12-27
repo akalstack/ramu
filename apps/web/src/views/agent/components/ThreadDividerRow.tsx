@@ -27,7 +27,6 @@ import { settingsNames, useModelSets } from '../../../models/ModelSets'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import { useAccountLabel } from '../../../settings/accountNames'
 import { useHost } from '../../../workspace/HostProvider'
-import { handoffLine } from '../handoffLine'
 import { useRememberedOpen } from '../lib/openRows'
 import { canReviewAccess, omissionsLine } from '../setupOmissions'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
@@ -74,17 +73,13 @@ export function ThreadDividerRow({
   const [open, setOpen] = useRememberedOpen(memoryKey)
   const divider = threadDivider(events, useDividerNames(), t)
   if (!divider) return null
-  const handoffs = events.flatMap((event) =>
-    event.kind === 'settings' && event.handoff ? (handoffLine(event.handoffInfo, t) ?? []) : [],
-  )
-  const facts = [...divider.facts, ...handoffs]
   const text = note ? `${divider.text} · ${note}` : divider.text
   const undo = back && divider.back && (back.label ?? t('Change back to {0}', { 0: divider.back.label }))
   return (
     <DividerRow
       parts={note ? [...divider.parts, [{ text: note }]] : divider.parts}
       text={text}
-      facts={facts}
+      errors={divider.errors}
       summary={divider.summary}
       open={open}
       setOpen={setOpen}
@@ -106,23 +101,24 @@ export function ThreadDividerRow({
   )
 }
 
-/** The line itself: as many parts as its width has room for, and its words a button once something is left out. */
+/** The line itself: as many parts as its width has room for, and a button only when there is more than it says. */
 function DividerRow({
   parts,
   text,
-  facts,
+  errors,
   summary,
   open,
   setOpen,
   action,
-}: Pick<ThreadDivider, 'parts' | 'text' | 'facts' | 'summary'> & {
+}: Pick<ThreadDivider, 'parts' | 'text' | 'errors' | 'summary'> & {
   open: boolean
   setOpen: (open: boolean) => void
   action: ReactNode
 }) {
   const [line, { count, cut }] = useDividerFit(parts)
-  const more = facts.length > 0 || !!summary || cut
   const left = parts.length - count
+  // Words that are only cut show whole as every cut text does; opening is for what the line does not say.
+  const more = left > 0 || errors.length > 0 || !!summary
   const words = (
     <span className="flex min-w-0 whitespace-pre tabular-nums">
       {parts.slice(0, count).map((part, index) => (
@@ -158,8 +154,8 @@ function DividerRow({
               />
             </CollapsibleTrigger>
           ) : (
-            // The separator says it already.
-            <span className="flex min-w-0" aria-hidden="true">
+            // The separator says it already; cut words can be reached to show whole.
+            <span className="flex min-w-0" aria-hidden={!cut}>
               {words}
             </span>
           )}
@@ -167,13 +163,15 @@ function DividerRow({
         </span>
       </DividerLine>
       {more && (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[facts, summary]}>
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[errors, summary]}>
           <div className="flex min-w-0 flex-col gap-1.5 pt-1 pb-2 text-caption text-muted-foreground select-text">
-            {[...(cut ? parts.map((part) => part.map((word) => word.text).join('')) : []), ...facts].map((fact) => (
-              <p key={fact} className="m-0 [overflow-wrap:anywhere]">
-                {fact}
-              </p>
-            ))}
+            {[...(left || cut ? parts.map((part) => part.map((word) => word.text).join('')) : []), ...errors].map(
+              (line) => (
+                <p key={line} className="m-0 [overflow-wrap:anywhere]">
+                  {line}
+                </p>
+              ),
+            )}
             {summary && (
               <MarkdownText density="compact" className={THOUGHT_BODY_CLASS}>
                 {summary}

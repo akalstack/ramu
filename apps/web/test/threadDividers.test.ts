@@ -184,19 +184,18 @@ it('reads two changes as one once the note between them is folded away', () => {
   expect(dividers()).toEqual(['Opus 5.6 → GPT-5.5 · Medium → High'])
 })
 
-it('opens the reason and the summary from its own words, and has no button with nothing to read', () => {
-  draw([say('Done.', 4_000), change(high, other, 'Claude 5-hour limit reached'), compacted])
-  const words = box.querySelector<HTMLButtonElement>('[data-thread-divider] button[aria-expanded]')!
-  expect(words.textContent).toContain('limit reached')
-  expect(words.hasAttribute('title')).toBe(false)
+it('is plain text when the line says it all, and opens only what it does not say', () => {
+  const plain = { ...compacted, summary: null } as AgentEvent
+  draw([say('Done.', 4_000), change(high, other, "Claude's weekly limit was reached — continuing with Codex"), plain])
+  expect(dividers()).toEqual(['Switched to GPT-5.5 · weekly limit reached · Compacted 373K → 16K'])
+  expect(words()).toBeNull()
+  draw([say('Done.', 4_000), compacted])
+  expect(words()!.textContent).toBe('Compacted · 373K → 16K')
   expect(box.textContent).not.toContain('We fixed the menu.')
-  act(() => words.click())
-  expect(box.textContent).toContain('Claude 5-hour limit reached')
+  act(() => words()!.click())
   expect(box.textContent).toContain('We fixed the menu.')
-  // The way it went is there too, not only where it ended.
-  expect(box.textContent).toContain('Opus 5.6 → GPT-5.5')
-  draw([say('Done.', 4_000), change(medium, high)])
-  expect(box.querySelector('[data-thread-divider] button[aria-expanded]')).toBeNull()
+  // Nothing it says is said again under it.
+  expect(lines()).toEqual([])
 })
 
 it.each(['shown', 'hidden'] as const)(
@@ -228,9 +227,9 @@ it('says only the most important in a narrow panel, and opens all of it, one per
   draw([say('Done.', 4_000), change(high, settings), { ...compacted, summary: [] } as AgentEvent])
   expect(words()!.textContent).toBe('Opus 5.6 → GPT-5.5 · +2')
   // A screen reader hears all of it.
-  expect(dividers()).toEqual(['Opus 5.6 → GPT-5.5 · auto → full · Compacted 373K → 16K'])
+  expect(dividers()).toEqual(['Opus 5.6 → GPT-5.5 · Access: full · Compacted 373K → 16K'])
   act(() => words()!.click())
-  expect(lines()).toEqual(['Opus 5.6 → GPT-5.5', 'auto → full', 'Compacted 373K → 16K', '373,000 → 16,000 tokens'])
+  expect(lines()).toEqual(['Opus 5.6 → GPT-5.5', 'Access: full', 'Compacted 373K → 16K'])
 })
 
 it('shows less of it with large text, at the same width', () => {
@@ -241,25 +240,23 @@ it('shows less of it with large text, at the same width', () => {
   expect(words()!.textContent).toBe('Opus 5.6 → GPT-5.5 · +1')
 })
 
-it('cuts a long model id in its middle, the earlier one first, and opens it whole', () => {
+it('cuts a long model id in its middle, the earlier one first, with nothing to open', () => {
   sized(320)
-  const long = { ...high, provider: 'opencode', model: LONG } as AgentSettings
-  draw([say('Done.', 4_000), change(high, long)])
-  expect(words()!.querySelector('[aria-hidden]')).not.toBeNull()
-  const [before, now] = [...words()!.querySelectorAll('span[aria-label]')].map((name) => name.parentElement!)
-  expect(before!.className).toContain('shrink-[1000]')
+  draw([say('Done.', 4_000), change(high, { ...high, provider: 'opencode', model: LONG } as AgentSettings)])
+  expect(words()).toBeNull()
+  const [before, now] = [...box.querySelectorAll('[data-thread-divider] span[aria-label]:not([role])')]
+  expect(before!.parentElement!.className).toContain('shrink-[1000]')
   // Its end is a piece of its own, which never shrinks.
-  expect(now!.querySelector('.flex-none:not(img)')!.textContent).toBe('ct-2507:free')
-  act(() => words()!.click())
-  expect(lines()).toEqual([`Opus 5.6 → ${LONG}`])
+  expect(now!.querySelector('.flex-none')!.textContent).toBe('ct-2507:free')
+  // Cut words can be reached, to show whole as every cut text does.
+  expect(now!.closest('[aria-hidden=true]')).toBeNull()
 })
 
-it('keeps the end of a long branch, and the whole folder where it opens', () => {
+it('keeps the end of a long branch', () => {
   sized(320)
-  const folder = '/Users/someone/Projects/copies/feat-a-very-long-branch-name-for-the-summary-threads'
   const branch = 'feat/a-very-long-branch-name-for-the-summary-threads'
-  draw([say('Done.', 4_000), { ...change(high, high), movedTo: folder, movedBranch: branch } as AgentEvent])
-  expect(words()!.textContent).toBe(`Moved to ${branch}`)
-  act(() => words()!.click())
-  expect(lines()).toEqual([`Moved to ${branch}`, folder])
+  draw([say('Done.', 4_000), { ...change(high, high), movedTo: '/w/feat', movedBranch: branch } as AgentEvent])
+  expect(dividers()).toEqual([`Moved to ${branch}`])
+  expect(words()).toBeNull()
+  expect(box.querySelector(`[aria-label="${branch}"] .flex-none`)!.textContent).toBe('mary-threads')
 })

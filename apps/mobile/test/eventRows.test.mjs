@@ -110,7 +110,6 @@ const change = (id, previous, settings) => ({
   kind: 'note',
   id,
   title: `Changed ${id}`,
-  detail: 'Claude 5-hour limit reached',
   settings,
   previous,
   divider: { kind: 'settings', settings, previous, reason: '', handoff: false },
@@ -138,8 +137,7 @@ test('settings changed and changed back leave no divider and no gap, and what el
   assert.deepEqual(shape([change('a', opus, high), text('x')]), ['x'])
 })
 
-test('Find reaches the words of a divider and why it happened, which it opens', () => {
+test('Find reaches the words of a divider, with nothing to open', () => {
   const [run] = draw([text('x'), change('a', opus, high), compacted]).slice(1)
   assert.deepEqual(findInRows([run], 'Changed a')[0].folds, [])
-  assert.deepEqual(findInRows([run], '5-hour')[0].folds, ['events:a'])
 })

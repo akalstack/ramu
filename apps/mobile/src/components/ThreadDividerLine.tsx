@@ -85,8 +85,8 @@ function Measure({ parts, onWidths }: { parts: readonly DividerWord[][]; onWidth
 
 /**
  * Something that happened to the thread: a thin line across the conversation with a few quiet words in its middle, where
- * the agent's own work is a row with a mark. It is always one line, with a piece of it left on both sides. A tap shows
- * what does not fit, what there is to read about it and the way back.
+ * the agent's own work is a row with a mark. It is one line, with a piece of it left on both sides. A tap shows cut
+ * words whole, what the line does not say, and the way back.
  */
 export function ThreadDividerLine({
   divider,
@@ -118,10 +118,15 @@ export function ThreadDividerLine({
       ? dividerFit(widths.slice(0, parts.length), room * DIVIDER_SHARE - CHEVRON - space.xs, dot, plus)
       : { count: parts.length, cut: false }
   const left = parts.length - count
-  const more = divider.facts.length > 0 || !!divider.summary || cut
-  const opens = more || !!action
-  const line = { height: 1, minWidth: space.m, flexGrow: 1, flexShrink: 0, flexBasis: 0, backgroundColor: c.line }
-  const facts = [...(cut ? parts.map((part) => part.map((word) => word.text).join('')) : []), ...divider.facts]
+  const more = left > 0 || divider.errors.length > 0 || !!divider.summary
+  // Words that are only cut show whole in their place, as every cut text does.
+  const whole = cut && !more && open
+  const opens = more || cut || !!action
+  const rule = { height: 1, minWidth: space.m, flexGrow: 1, flexShrink: 0, flexBasis: 0, backgroundColor: c.line }
+  const lines = [
+    ...(more && (left || cut) ? parts.map((part) => part.map((word) => word.text).join('')) : []),
+    ...divider.errors,
+  ]
   return (
     <View onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
       {widths ? null : <Measure key={key} parts={parts} onWidths={(next) => setMeasured({ key, widths: next })} />}
@@ -137,7 +142,7 @@ export function ThreadDividerLine({
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: ROW.quiet }}
       >
-        <View style={line} />
+        <View style={rule} />
         <View
           style={{
             flexDirection: 'row',
@@ -148,24 +153,30 @@ export function ThreadDividerLine({
           }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, overflow: 'hidden' }}>
-            {parts.slice(0, count).map((words, index) => (
-              <Fragment key={index}>
-                {index ? <Words text={DOT} /> : null}
-                <Part words={words} />
-              </Fragment>
-            ))}
+            {whole ? (
+              <T size={font.caption} tone="text2" style={{ flexShrink: 1, textAlign: 'center' }}>
+                {text}
+              </T>
+            ) : (
+              parts.slice(0, count).map((words, index) => (
+                <Fragment key={index}>
+                  {index ? <Words text={DOT} /> : null}
+                  <Part words={words} />
+                </Fragment>
+              ))
+            )}
             {left ? <Words text={`${DOT}+${left}`} /> : null}
           </View>
           {more ? <Disclosure open={open} size={CHEVRON} color={c.text3} /> : null}
         </View>
-        <View style={line} />
+        <View style={rule} />
       </Pressable>
-      {opens ? (
+      {more || action ? (
         <Collapse open={open}>
           <View style={{ gap: space.s, alignItems: 'flex-start' }}>
-            {facts.map((fact) => (
-              <T key={fact} size={font.caption} tone="text2" selectable>
-                {fact}
+            {lines.map((line) => (
+              <T key={line} size={font.caption} tone="text2" selectable>
+                {line}
               </T>
             ))}
             {divider.summary ? (

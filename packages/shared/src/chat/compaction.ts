@@ -25,17 +25,6 @@ export function compactionSizes(event: Compaction): { before: string; after: str
   return before !== null && after !== null ? { before, after } : null
 }
 
-/** Exact provider counts, for the line's tooltip; missing data stays visibly unknown. */
-export function compactionCounts(event: Compaction): { before: string; after: string; window: string | null } {
-  const count = (value?: number) =>
-    value !== undefined && Number.isFinite(value) && value >= 0 ? Math.round(value).toLocaleString('en-US') : null
-  return {
-    before: count(event.beforeTokens) ?? 'Not reported',
-    after: count(event.afterTokens) ?? 'Not reported',
-    window: count(event.contextWindow),
-  }
-}
-
 /**
  * The prompt-cache lifetime one Claude reply wrote, from its usage: 1 hour on subscriptions, 5 minutes on API keys.
  * Undefined when the reply wrote no cache entry (it was read fully from cache, or caching was off).

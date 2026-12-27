@@ -4,8 +4,8 @@
 import type { TranslationValues } from '../i18n'
 import type { AgentEvent, AgentProvider, AgentSettings } from '../types'
 import { folderName } from '@ramu/shared/workspace/hostFolders'
-import { compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
-import { CHOICE_REASONS, chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { compactionSizes } from '@ramu/shared/chat/compaction'
+import { chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
 
 type Say = (text: string, values?: TranslationValues) => string
 type Of<K extends AgentEvent['kind']> = Extract<AgentEvent, { kind: K }>
@@ -35,8 +35,8 @@ export interface ThreadDivider {
   parts: DividerWord[][]
   /** The whole line as text, for a screen reader and Find. */
   text: string
-  /** What does not belong in one line, for the person who opens it: reasons, whole paths, exact sizes. */
-  facts: string[]
+  /** An error's own text, or a reason the line has no words for. Never what the line says already. */
+  errors: string[]
   /** What the provider kept of the conversation, as Markdown. */
   summary: string
   /** The settings it changed, to go back to, and what they are called. */
@@ -47,15 +47,15 @@ export interface ThreadDivider {
 export const DIVIDER_SHARE = 0.8
 
 /**
- * How many parts of a line fit in `room`, at least the first, and whether some of it is left out or cut. `more` is what
+ * How many parts of a line fit in `room`, at least the first, and whether what shows is still cut. `more` is what
  * "+2" takes.
  */
 export function dividerFit(widths: readonly number[], room: number, dot: number, more: number) {
   const upTo = (count: number) => widths.slice(0, count).reduce((sum, width) => sum + width, dot * (count - 1))
   let count = widths.length
   while (count > 1 && upTo(count) + (count < widths.length ? dot + more : 0) > room) count--
-  const left = widths.length - count
-  return { count, cut: left > 0 || upTo(count) > room }
+  const left = count < widths.length ? dot + more : 0
+  return { count, cut: upTo(count) + left > room }
 }
 
 /** The event as something that happened to the thread, or null when it is anything else or the person has to act on it. */
@@ -97,24 +97,26 @@ const looksSame = (a: AgentSettings, b: AgentSettings) =>
 /** A change that shows no other setting still says what the host did, such as going on without its saved session. */
 const tellsWhy = (event: Of<'settings'>) => event.handoff || !!settingsReason(event.reason)
 
-/** Why the host itself moved the thread to other settings, as the few words its line has room for. */
-function ownMove({ reason }: Of<'settings'>): { to: 'Switched to {0}' | 'Back to {0}'; why: string } | null {
+/** The line for a move the host made by itself to `name`, with why; null for a change the person made. */
+function ownMove({ reason }: Of<'settings'>, name: DividerWord, say: Say): DividerWord[] | null {
   if (chosenByPerson(reason)) return null
-  if (/has room again/.test(reason)) return { to: 'Back to {0}', why: 'limit reset' }
-  if (/login turned off/.test(reason)) return { to: 'Switched to {0}', why: 'login turned off' }
-  if (/limit (was )?reached/.test(reason)) return { to: 'Switched to {0}', why: 'limit reached' }
-  if (/limit had \d+% left/.test(reason)) return { to: 'Switched to {0}', why: 'limit almost reached' }
-  return null
+  if (/has room again/.test(reason)) return phrase('Back to {0} · limit reset', name, say)
+  if (/login turned off/.test(reason)) return phrase('Switched to {0} · login turned off', name, say)
+  const almost = /limit had \d+% left/.test(reason) && !/usage limit reached/.test(reason)
+  if (!almost && !/limit (was )?reached/.test(reason)) return null
+  // Which limit it was, as `limitReason` names it: "5-hour", or "Opus weekly" for one model's.
+  const [, model, window] =
+    /(?:'s |\()(?:([^'()]+) )?(5-hour|weekly|monthly|quota) limit (?:was|had)/.exec(reason) ?? []
+  if (!window)
+    return phrase(almost ? 'Switched to {0} · limit almost reached' : 'Switched to {0} · limit reached', name, say)
+  return phrase(
+    almost ? 'Switched to {0} · {1} limit almost reached' : 'Switched to {0} · {1} limit reached',
+    name,
+    say,
+    model ? `${say(window)} ${model}` : say(window),
+  )
 }
 
-/** Reasons that are the same words every time, which the catalog has. */
-const FACTS: ReadonlySet<string> = new Set([
-  ...CHOICE_REASONS,
-  'Its worktree was removed to free up space',
-  'Its repository was disconnected',
-  'Rewound to before an edited message — the next message continues from the conversation above',
-  'Started a fresh session — the last few messages carry over',
-])
 const REPOSITORY = /^Moved into the new repository (.+)$/s
 const FOLDER_REASONS: Record<string, string> = {
   'Its worktree was removed to free up space': 'Worktree removed',
@@ -123,7 +125,7 @@ const FOLDER_REASONS: Record<string, string> = {
 }
 
 /** What the host did that changed no setting the person sees. */
-function hostStep(event: Of<'settings'>, say: Say): { place: boolean; words: DividerWord[] } {
+function hostStep(event: Of<'settings'>, say: Say): { place: boolean; words: DividerWord[]; error?: string } {
   const repository = REPOSITORY.exec(event.reason)?.[1]
   if (repository) return { place: true, words: phrase('Moved to {0}', { text: repository, cut: 'last' }, say) }
   const folder = FOLDER_REASONS[event.reason]
@@ -132,17 +134,21 @@ function hostStep(event: Of<'settings'>, say: Say): { place: boolean; words: Div
   const text =
     cause === 'rewind'
       ? 'Rewound to an earlier message'
-      : cause === 'fresh' || cause === 'resume-unavailable'
+      : cause === 'fresh'
         ? 'Started a fresh session'
-        : event.handoff
-          ? 'Context handoff'
-          : 'Settings changed'
-  return { place: false, words: [{ text: say(text) }] }
+        : cause === 'resume-unavailable'
+          ? 'Saved session lost · started a fresh one'
+          : event.handoff
+            ? 'Context handoff'
+            : 'Settings changed'
+  const told =
+    cause === 'rewind' || cause === 'fresh' || cause === 'resume-unavailable' ? '' : settingsReason(event.reason)
+  return { place: false, words: [{ text: say(text) }], ...(told ? { error: told } : {}) }
 }
 
 /** A text with one name in it as words, so only the name is ever cut. */
-function phrase(text: string, name: DividerWord, say: Say): DividerWord[] {
-  const [before, after] = say(text, { 0: '\u0000' }).split('\u0000')
+function phrase(text: string, name: DividerWord, say: Say, more = ''): DividerWord[] {
+  const [before, after] = say(text, { 0: '\u0000', 1: more }).split('\u0000')
   return [...(before ? [{ text: before }] : []), name, ...(after ? [{ text: after }] : [])]
 }
 
@@ -161,7 +167,6 @@ const textOf = (words: readonly DividerWord[]) => words.map((word) => word.text)
 /** The parts of a settings change, the most important first, and what going back would bring back. */
 function changeParts(previous: AgentSettings, next: AgentSettings, names: DividerNames, say: Say) {
   const back: string[] = []
-  const facts: string[] = []
   const change = (before: string | null, now: string | null): DividerWord[] => {
     if (!now || before === now) return []
     if (!before) return [{ text: now, cut: 'last' }]
@@ -181,17 +186,18 @@ function changeParts(previous: AgentSettings, next: AgentSettings, names: Divide
   const login: DividerWord[] = []
   if (previous.provider === next.provider && loginId(previous) !== loginId(next)) {
     const [was, now] = [names.login(previous), names.login(next)]
-    // Names can be hidden, and two logins can share one. An email is for the person who opens the line.
-    if (was && now && was !== now) {
-      if (`${was}${now}`.includes('@')) facts.push(`${was} → ${now}`)
-      else login.push(...change(was, now))
-    }
-    if (!login.length) {
+    // Names can be hidden, and two logins can share one. An email is too much for a line.
+    if (was && now && was !== now && !`${was}${now}`.includes('@')) login.push(...change(was, now))
+    else {
       login.push({ text: say('Login changed') })
       back.push(say('the earlier login'))
     }
   }
-  const access = change(names.access(previous), names.access(next))
+  const access: DividerWord[] = []
+  if (names.access(previous) !== names.access(next)) {
+    access.push(...phrase('Access: {0}', { text: names.access(next), cut: 'last' }, say))
+    back.push(names.access(previous))
+  }
   const efforts = change(names.effort(previous) || null, names.effort(next) || null)
   // Only the effort changed: the model is named once, before it.
   const effort = !efforts.length
@@ -201,7 +207,7 @@ function changeParts(previous: AgentSettings, next: AgentSettings, names: Divide
       : efforts
   const [was, now] = [speed(previous), speed(next)]
   const speeds = sameModel ? change(was && say(was), now && say(now)) : []
-  return { parts: { model: models, login, access, effort, speed: speeds }, back, facts }
+  return { parts: { model: models, login, access, effort, speed: speeds }, back }
 }
 
 /** What the last of the thread's own compactions kept, as Markdown; providers that keep it to themselves leave none. */
@@ -227,28 +233,14 @@ function compactionWords(events: readonly Of<'compaction'>[], alone: boolean, sa
   return values ? say('Compacted · {0} → {1}', values) : say('Compacted')
 }
 
-function compactionFacts(event: Of<'compaction'>, say: Say): string[] {
-  if (event.state === 'unknown')
-    return event.providerStatus ? [say('The provider said: {0}', { 0: event.providerStatus })] : []
-  const { before, after, window } = compactionCounts(event)
-  if (event.state !== 'completed' || (event.beforeTokens === undefined && event.afterTokens === undefined)) return []
-  const known = (count: string) => (count === 'Not reported' ? say('Not reported') : count)
-  return [
-    [
-      say('{0} → {1} tokens', { 0: known(before), 1: known(after) }),
-      ...(window ? [say('Context window: {0} tokens', { 0: window })] : []),
-    ].join(' · '),
-  ]
-}
-
 /** One divider for the events, which have nothing between them; null when they leave nothing to say. */
 export function threadDivider(events: readonly DividerEvent[], names: DividerNames, say: Say): ThreadDivider | null {
   if (!dividerShown(events)) return null
   const places: DividerWord[][] = []
   const others: DividerWord[][] = []
-  const facts: string[] = []
-  const tell = (fact: string) => {
-    if (fact && !facts.includes(fact)) facts.push(fact)
+  const errors: string[] = []
+  const tell = (error: string) => {
+    if (error && !errors.includes(error)) errors.push(error)
   }
   const add = (list: DividerWord[][], words: DividerWord[]) => {
     if (!list.some((known) => textOf(known) === textOf(words))) list.push(words)
@@ -258,14 +250,13 @@ export function threadDivider(events: readonly DividerEvent[], names: DividerNam
   let quieter: DividerWord[][] = []
   let back: ThreadDivider['back'] = null
   if (net && net.previous && !looksSame(net.previous, net.next)) {
-    const { parts, back: earlier, facts: more } = changeParts(net.previous, net.next, names, say)
-    const move = ownMove(net.last)
-    const to = parts.model.at(-1)
-    if (move && to) {
-      tell(textOf(parts.model))
-      parts.model = [...phrase(move.to, to, say), DOT, { text: say(move.why) }]
-    } else if (move && parts.login.length) parts.login.push(DOT, { text: say(move.why) })
-    more.forEach(tell)
+    const { parts, back: earlier } = changeParts(net.previous, net.next, names, say)
+    // The model says more than the login it runs on.
+    const moved = parts.model.length ? parts.model : parts.login
+    const name = moved.at(-1)
+    const own = name && ownMove(net.last, name.cut ? name : { text: say('another login') }, say)
+    if (own) moved.splice(0, moved.length, ...own)
+    else if (!chosenByPerson(net.last.reason)) tell(net.last.reason)
     if (earlier.length) back = { settings: net.previous, label: earlier.join(' · ') }
     settings = [parts.model, parts.login]
     quieter = [parts.access, parts.effort, parts.speed]
@@ -276,40 +267,34 @@ export function threadDivider(events: readonly DividerEvent[], names: DividerNam
   } else if (net && net.changes.length === 1) {
     const step = hostStep(net.last, say)
     add(step.place ? places : others, step.words)
+    tell(step.error ?? '')
   }
-  if (net && (!net.previous || !looksSame(net.previous, net.next) || net.changes.length === 1))
-    for (const { reason } of net.changes)
-      if (!REPOSITORY.test(reason)) tell(FACTS.has(reason) ? say(reason) : settingsReason(reason))
   for (const event of events) {
     if (event.kind === 'settings' && event.movedTo) {
       // The latest is where the thread is now.
       const name = event.movedBranch ?? folderName(event.movedTo)
       places.splice(0, places.length, phrase('Moved to {0}', { text: name, cut: 'last' }, say))
-      tell(event.movedTo)
     } else if (event.kind === 'settings' && freshSession(event))
       add(others, [{ text: say('Continued in a fresh session') }])
     else if (event.kind === 'recovery') add(others, [{ text: say('Resumed after restart') }])
     else if (event.kind === 'host-slept') {
       add(others, [{ text: say('Host slept {0}–{1}', { 0: names.time(event.from), 1: names.time(event.to) }) }])
-      tell(say('The work went on when it woke.'))
     } else if (event.kind === 'file-restore') {
       add(others, [
         { text: event.fileCount === 1 ? say('Restored 1 file') : say('Restored {0} files', { 0: event.fileCount }) },
       ])
-      tell(say('Files as they were before message {0}.', { 0: event.userSeq }))
     }
   }
   const compactions = events.filter((event) => event.kind === 'compaction')
   const before = [...settings, ...places, ...quieter].filter((words) => words.length)
   if (compactions.length) {
     before.push([{ text: compactionWords(compactions, !before.length && !others.length, say) }])
-    compactionFacts(compactions.at(-1)!, say).forEach(tell)
+    tell(compactions.at(-1)!.error ?? '')
   }
   const parts = [...before, ...others]
   if (!parts.length) return null
   const text = parts.map(textOf).join(textOf([DOT]))
-  // What the line says already is not worth opening it for.
-  return { parts, text, facts: facts.filter((fact) => fact !== text), summary: summaryOf(events), back }
+  return { parts, text, errors, summary: summaryOf(events), back }
 }
 
 /**

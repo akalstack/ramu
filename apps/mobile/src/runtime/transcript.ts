@@ -616,16 +616,12 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         divider: e,
         icon: 'folder',
         ...noteTitle('Moved to {0}', { 0: e.movedBranch ?? folderName(e.movedTo) }),
-        detail: e.movedTo,
       })
     else if (e.kind === 'settings')
       items.push({
         kind: 'note',
         id,
         title: '',
-        // A plain change says itself; only a reason or a handoff adds a second line.
-        detail: settingsReason(e.reason) || (e.handoff ? 'Context handoff' : ''),
-        ...(settingsReason(e.reason) && !CHOICE_REASONS.includes(e.reason) ? {} : { detailIsCopy: true as const }),
         settings: e.settings,
         previous: e.previous,
         divider: e,

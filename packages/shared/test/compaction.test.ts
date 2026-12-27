@@ -1,12 +1,6 @@
 import { expect, it } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS } from '../src/types'
-import {
-  compactionCounts,
-  compactionSizes,
-  contextTokensShort,
-  isCompacting,
-  promptCacheTtlMs,
-} from '../src/chat/compaction'
+import { compactionSizes, contextTokensShort, isCompacting, promptCacheTtlMs } from '../src/chat/compaction'
 
 it('ends the live compaction status on completion, failure, interruption or provider change', () => {
   const started = { kind: 'compaction', state: 'started' } as const
@@ -23,22 +17,6 @@ it('ends the live compaction status on completion, failure, interruption or prov
   ).toBe(false)
 })
 
-it('shows exact counts, supports zero, and marks unavailable counts explicitly', () => {
-  expect(
-    compactionCounts({
-      kind: 'compaction',
-      state: 'completed',
-      beforeTokens: 212000,
-      afterTokens: 0,
-      contextWindow: 258400,
-    }),
-  ).toEqual({ before: '212,000', after: '0', window: '258,400' })
-  expect(compactionCounts({ kind: 'compaction', state: 'completed', beforeTokens: NaN, afterTokens: -1 })).toEqual({
-    before: 'Not reported',
-    after: 'Not reported',
-    window: null,
-  })
-})
 it('shortens both sizes for one line, and gives none unless the provider reported both', () => {
   const sizes = (beforeTokens?: number, afterTokens?: number) =>
     compactionSizes({ kind: 'compaction', state: 'completed', beforeTokens, afterTokens })

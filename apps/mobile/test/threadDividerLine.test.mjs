@@ -76,6 +76,7 @@ function draw(divider, { width, letter = 6, open = false, note }) {
     line: words(line),
     label: line.props.accessibilityLabel,
     opens: !line.props.disabled,
+    chevron: flat(line).some((node) => node.type === 'Disclosure'),
     cuts: flat(line).filter((node) => node.type === 'T' && node.props.style.flexShrink === 1),
     body: body ? flat(body).filter((node) => node.type === 'T') : [],
     words,
@@ -101,9 +102,9 @@ const change = (settings, extra) => ({
 })
 const dividerOf = (...events) => shared.threadDivider(events, names, say)
 
-test('a short line shows whole and takes no tap', () => {
+test('a line that says it all is plain text', () => {
   const { line, opens } = draw(dividerOf(change({ access: 'full' })), { width: 340 })
-  assert.equal(line, 'auto → full')
+  assert.equal(line, 'Access: full')
   assert.equal(opens, false)
 })
 
@@ -113,27 +114,32 @@ test('what does not fit is counted, and a tap shows all of it, one per line, to 
     state: 'cancelled',
   })
   const { line, label, opens, body, words } = draw(both, { width: 320, open: true })
-  assert.equal(line, 'Opus 5.6 → GPT-5.5 · auto → full · +1')
-  assert.equal(label, 'Opus 5.6 → GPT-5.5 · auto → full · Compaction cancelled')
+  assert.equal(line, 'Opus 5.6 → GPT-5.5 · Access: full · +1')
+  assert.equal(label, 'Opus 5.6 → GPT-5.5 · Access: full · Compaction cancelled')
   assert.equal(opens, true)
-  assert.deepEqual(body.map(words), ['Opus 5.6 → GPT-5.5', 'auto → full', 'Compaction cancelled'])
+  assert.deepEqual(body.map(words), ['Opus 5.6 → GPT-5.5', 'Access: full', 'Compaction cancelled'])
   assert.ok(body.every((text) => text.props.selectable && !text.props.numberOfLines))
 })
 
 test('large text leaves out more, at the same width', () => {
   const divider = dividerOf(change({ provider: 'codex', model: 'GPT-5.5', access: 'full' }))
-  assert.equal(draw(divider, { width: 390 }).line, 'Opus 5.6 → GPT-5.5 · auto → full')
+  assert.equal(draw(divider, { width: 390 }).line, 'Opus 5.6 → GPT-5.5 · Access: full')
   assert.equal(draw(divider, { width: 390, letter: 11 }).line, 'Opus 5.6 → GPT-5.5 · +1')
 })
 
-test('long names are cut in their middle, and never the words around them', () => {
+test('long names are cut in their middle, never the words around them, and a tap shows them whole in place', () => {
   const model = 'openrouter/qwen/qwen3-coder-480b-a35b-instruct-2507:free'
-  const long = draw(dividerOf(change({ provider: 'opencode', model })), { width: 320 })
-  assert.equal(long.opens, true)
+  const divider = dividerOf(change({ provider: 'opencode', model }))
+  const long = draw(divider, { width: 320 })
   assert.deepEqual(long.cuts.map(long.words), ['Opus 5.6', model])
   assert.ok(long.cuts.every((text) => text.props.ellipsizeMode === 'middle' && text.props.numberOfLines === 1))
+  assert.equal(long.opens, true)
+  assert.equal(long.chevron, false)
+  const whole = draw(divider, { width: 320, open: true })
+  assert.equal(whole.line, `Opus 5.6 → ${model}`)
+  assert.ok(whole.cuts.every((text) => !text.props.numberOfLines))
+  assert.deepEqual(whole.body, [])
   const movedBranch = 'feat/a-very-long-branch-name-for-the-summary-threads'
-  const moved = draw(dividerOf(change({}, { movedTo: '/w/feat', movedBranch })), { width: 320, open: true })
+  const moved = draw(dividerOf(change({}, { movedTo: '/w/feat', movedBranch })), { width: 320 })
   assert.deepEqual(moved.cuts.map(moved.words), [movedBranch])
-  assert.deepEqual(moved.body.map(moved.words), [`Moved to ${movedBranch}`, '/w/feat'])
 })
