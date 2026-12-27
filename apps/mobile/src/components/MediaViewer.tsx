@@ -204,7 +204,9 @@ function CannotShow({
   const path = request.from === 'file' ? request.path : ''
   const [size, setSize] = useState<number | null>(null)
   const latest = useRef(store)
-  latest.current = store
+  useEffect(() => {
+    latest.current = store
+  })
   useEffect(() => {
     setSize(null)
     if (!path) return
