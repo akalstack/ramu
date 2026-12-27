@@ -1,7 +1,16 @@
 import { Children, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import {
+  commandSections,
+  fieldLanguage,
+  fileLanguage,
+  inputSections,
+  MAX_TOOL_COLOR,
+  textLanguage,
+} from '@ramu/shared/chat/toolLanguage'
+import {
   ASKED_LINES,
+  diffLines,
   failureText,
   logRows,
   PRINTED_LINES,
@@ -18,7 +27,8 @@ import { useSay } from '../i18n'
 import { copyText } from '../runtime/feedback'
 import { setLogWrap, useLogWrap } from '../runtime/logWrap'
 import { readToolLog } from '../runtime/toolLog'
-import { CodeTokens, highlightLines } from './Code'
+import { highlightRead, highlightSections, type Token } from '../runtime/highlight'
+import { CodeTokens } from './Code'
 import { font, radius, space, TEXT_SCALE, useTheme } from '../theme'
 import { Segmented, Sheet, T, tap } from './ui'
 
@@ -94,6 +104,31 @@ export function ShowAll({ label, hint, onPress }: { label: string; hint?: string
   )
 }
 
+/** Lines of tokens as the text they are. */
+function ColoredLines({ lines }: { lines: Token[][] }) {
+  return lines.map((line, index) => (
+    <Text key={index}>
+      {index ? '\n' : ''}
+      <CodeTokens tokens={line} />
+    </Text>
+  ))
+}
+
+/** What an output is in, where that is certain: a file that was read, JSON or a diff. */
+type OutputKind = { file: string } | { language: string } | undefined
+function outputKind(text: string, file: string | undefined): OutputKind {
+  const read = file && fileLanguage(file)
+  if (read) return { file: read }
+  const language = textLanguage(text) ?? (diffLines(text).size ? 'diff' : undefined)
+  return language ? { language } : undefined
+}
+const colorOutput = (text: string, kind: OutputKind) =>
+  !kind
+    ? null
+    : 'file' in kind
+      ? highlightRead(text, kind.file)
+      : highlightSections([{ text, language: kind.language }])
+
 /**
  * The start of a command or an output. Its lines stay as they were and scroll sideways as one piece; sentences wrap. A
  * long press copies the whole.
@@ -103,25 +138,29 @@ function LogPart({
   preview,
   command = false,
   failed = false,
+  color,
   onCopy,
   onOpen,
 }: {
   /** What this part is, for a screen reader; nothing on screen says it. */
   label: string
   preview: ToolPreview
-  /** Coloured, with the prompt before it. */
+  /** With the prompt before it. */
   command?: boolean
   failed?: boolean
+  /** The colours of the text shown; without it, or where it finds none, the text stays plain. */
+  color?: (text: string) => Token[][] | null
   onCopy: () => void
   onOpen: () => void
 }) {
   const say = useSay()
-  const tokens = useMemo(() => (command ? highlightLines(preview.text, 'bash') : null), [command, preview.text])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- how to colour follows from the text and what part it is
+  const tokens = useMemo(() => color?.(preview.text) ?? null, [preview.text, !!color])
   const text = (
     <T
       size={font.caption}
       mono
-      tone={failed ? 'bad' : command ? 'text' : 'text2'}
+      tone={failed ? 'bad' : command || tokens ? 'text' : 'text2'}
       accessibilityLabel={`${label}. ${preview.text}`}
       accessibilityActions={[{ name: 'copy', label: say('Copy') }]}
       onAccessibilityAction={onCopy}
@@ -131,14 +170,7 @@ function LogPart({
       }}
       style={preview.prose ? undefined : { flexShrink: 0 }}
     >
-      {tokens
-        ? tokens.map((line, index) => (
-            <Text key={index}>
-              {index ? '\n' : ''}
-              <CodeTokens tokens={line} />
-            </Text>
-          ))
-        : preview.text}
+      {tokens ? <ColoredLines lines={tokens} /> : preview.text}
     </T>
   )
   return (
@@ -171,20 +203,39 @@ function LogPart({
 }
 
 /** The fields a call was given, two lines of each. */
-function FieldsPart({ fields, onOpen }: { fields: ToolAsk['fields']; onOpen: () => void }) {
+function FieldsPart({
+  fields,
+  tool,
+  file,
+  onOpen,
+}: {
+  fields: ToolAsk['fields']
+  tool: string
+  file?: string
+  onOpen: () => void
+}) {
   const say = useSay()
-  const shown = fields.slice(0, FIELDS).map(({ name, value }) => ({ name, value, short: toolPreview(value, 2) }))
+  const shown = useMemo(
+    () =>
+      fields.slice(0, FIELDS).map((field) => {
+        const short = toolPreview(field.value, 2)
+        const language = fieldLanguage(field, fields, tool, file)
+        const sections = language === 'sh' ? commandSections(short.text) : [{ text: short.text, language }]
+        return { ...field, short, code: !!language, tokens: language ? highlightSections(sections) : null }
+      }),
+    [fields, tool, file],
+  )
   const cut = fields.length > FIELDS || shown.some(({ value, short }) => short.cut || value.length > FIELD_CHARACTERS)
   return (
     <>
       <View style={{ ...PART, gap: space.xs }}>
-        {shown.map(({ name, value, short }) => (
+        {shown.map(({ name, value, short, code, tokens }) => (
           <View key={name} style={{ flexDirection: 'row', gap: space.m }}>
             <T size={font.caption} tone="text2" numberOfLines={2} style={{ width: 88 }}>
               {name}
             </T>
-            <T size={font.caption} numberOfLines={2} copyable={value} style={{ flex: 1 }}>
-              {short.text}
+            <T size={font.caption} mono={code} numberOfLines={2} copyable={value} style={{ flex: 1 }}>
+              {tokens ? <ColoredLines lines={tokens} /> : short.text}
             </T>
           </View>
         ))}
@@ -202,6 +253,9 @@ function FieldsPart({ fields, onOpen }: { fields: ToolAsk['fields']; onOpen: () 
  */
 export function toolLogParts({
   ask,
+  tool = '',
+  file,
+  read = false,
   output,
   summary,
   failed,
@@ -210,6 +264,12 @@ export function toolLogParts({
   onOpen,
 }: {
   ask?: ToolAsk
+  /** The tool's name, which may say what language its code is in. */
+  tool?: string
+  /** The file the call names. */
+  file?: string
+  /** The output is that file, as the agent read it. */
+  read?: boolean
   output: ToolOutput
   /** A failure's own short text: its exit code and end, which say more than the start of a long log. */
   summary?: string
@@ -220,7 +280,11 @@ export function toolLogParts({
 }): ReactNode[] {
   const start = toolOutputText(output.parts)
   const lines = output.shortened ? null : toolOutputLines(output.parts)
-  const part = (tab: LogTab, preview: ToolPreview, look: { command?: boolean; failed?: boolean } = {}) => (
+  const part = (
+    tab: LogTab,
+    preview: ToolPreview,
+    look: { command?: boolean; failed?: boolean; color?: (text: string) => Token[][] | null },
+  ) => (
     <LogPart
       key={tab}
       label={say(tab === 'input' ? 'Input' : 'Output')}
@@ -231,18 +295,29 @@ export function toolLogParts({
     />
   )
   const words = failed && summary ? failureText(summary) : ''
+  const kind = failed ? undefined : outputKind(start, read ? file : undefined)
   const returned = words
     ? { ...toolPreview(words, PRINTED_LINES, lines), cut: words !== start.trim() }
-    : toolPreview(start, PRINTED_LINES, lines)
+    : toolPreview(start, PRINTED_LINES, lines, kind ? false : undefined)
   const given = ask?.command ?? ask?.text
+  const shell = ask?.command !== undefined
+  const language = !shell && given ? textLanguage(given, tool) : undefined
   const asked = [
     !!given &&
-      part('input', toolPreview(given, ASKED_LINES, undefined, ask?.command !== undefined ? false : undefined), {
-        command: ask?.command !== undefined,
+      part('input', toolPreview(given, ASKED_LINES, undefined, shell || language ? false : undefined), {
+        command: shell,
+        color: shell
+          ? (text) => highlightSections(commandSections(text))
+          : language
+            ? (text) => highlightSections([{ text, language }])
+            : undefined,
       }),
-    !!ask?.fields.length && <FieldsPart key="fields" fields={ask.fields} onOpen={() => onOpen('input')} />,
+    !!ask?.fields.length && (
+      <FieldsPart key="fields" fields={ask.fields} tool={tool} file={file} onOpen={() => onOpen('input')} />
+    ),
   ]
-  const printed = !!returned.text.trim() && part('output', returned, { failed })
+  const printed =
+    !!returned.text.trim() && part('output', returned, { failed, color: kind && ((text) => colorOutput(text, kind)) })
   return [...asked, printed]
 }
 
@@ -253,6 +328,9 @@ export function ToolLogSheet({
   onClose,
   title,
   input,
+  ask,
+  tool,
+  file,
   output,
   read,
 }: {
@@ -262,6 +340,10 @@ export function ToolLogSheet({
   onClose: () => void
   title: string
   input?: string
+  ask?: ToolAsk
+  /** The tool's name, and the file it read. */
+  tool?: string
+  file?: string
   output: ToolOutput
   /** Reads the whole of an output whose start alone is here. */
   read: (reference: string) => Promise<string | null>
@@ -291,6 +373,9 @@ export function ToolLogSheet({
         tab={tab ?? 'output'}
         onTab={onTab}
         input={input}
+        ask={ask}
+        tool={tool}
+        file={file}
         output={answer?.text ?? start}
         complete={complete}
         empty={say('No output')}
@@ -323,6 +408,9 @@ export function LogBody({
   tab,
   onTab,
   input,
+  ask,
+  tool,
+  file,
   output,
   complete,
   follow = false,
@@ -334,7 +422,12 @@ export function LogBody({
 }: {
   tab: LogTab
   onTab: (tab: LogTab) => void
+  /** What Copy copies; `ask` says how it is laid out and coloured. */
   input?: string
+  ask?: ToolAsk
+  tool?: string
+  /** The file the output is, as the agent read it. */
+  file?: string
   output: string
   /** Everything there is to show is here, so it can be counted and copied as the whole. */
   complete: boolean
@@ -357,7 +450,14 @@ export function LogBody({
   const list = useRef<FlatList>(null)
   const atEnd = useRef(true)
   const showing = tab === 'input' && input ? 'input' : 'output'
-  const text = showing === 'input' ? input! : output
+  const text = showing === 'input' ? (ask?.source ? ask.text! : input!) : output
+  const tokens = useMemo(() => {
+    if (text.length > MAX_TOOL_COLOR) return null
+    const lines = text.replace(/\r\n?/g, '\n')
+    if (showing === 'input') return highlightSections(inputSections(lines, ask?.command, tool))
+    // Links are drawn instead of colours, and an output still arriving says nothing certain about the whole.
+    return complete && !follow && !onLink ? colorOutput(lines, outputKind(lines, file)) : null
+  }, [text, showing, ask?.command, tool, file, complete, follow, onLink])
   const rows = useMemo(() => logRows(text), [text])
   const count = rows.reduce((last, row) => row.line ?? last, 0)
   const whole = showing === 'input' || complete
@@ -400,23 +500,34 @@ export function LogBody({
           </T>
         ) : undefined
       }
-      renderItem={({ item }) => (
-        <View style={{ flexDirection: 'row', gap: space.m }}>
-          <T
-            size={font.caption}
-            mono
-            tone="text3"
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-            style={{ width: gutter, textAlign: 'right' }}
-          >
-            {item.line ?? ''}
-          </T>
-          <T size={font.caption} mono tone="text2" style={{ flex: wrap ? 1 : undefined }}>
-            {showing === 'output' && onLink ? linked(item.text, onLink) : item.text || ' '}
-          </T>
-        </View>
-      )}
+      renderItem={({ item, index }) => {
+        // A line cut over several rows stays plain, as its colours are for the whole of it.
+        const next = rows[index + 1]
+        const colors = item.line && (!next || next.line) ? tokens?.[item.line - 1] : undefined
+        return (
+          <View style={{ flexDirection: 'row', gap: space.m }}>
+            <T
+              size={font.caption}
+              mono
+              tone="text3"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              style={{ width: gutter, textAlign: 'right' }}
+            >
+              {item.line ?? ''}
+            </T>
+            <T size={font.caption} mono tone={colors ? 'text' : 'text2'} style={{ flex: wrap ? 1 : undefined }}>
+              {colors?.length ? (
+                <CodeTokens tokens={colors} />
+              ) : showing === 'output' && onLink ? (
+                linked(item.text, onLink)
+              ) : (
+                item.text || ' '
+              )}
+            </T>
+          </View>
+        )
+      }}
     />
   )
   return (
@@ -450,7 +561,11 @@ export function LogBody({
         </T>
         <LogAction label={say('Wrap')} selected={wrap} onPress={() => setLogWrap(!wrap)} />
         {/* Copying waits for the whole, so half a log is never pasted as all of it. */}
-        <LogAction label={say('Copy')} disabled={!whole || !text} onPress={() => void copyText(text)} />
+        <LogAction
+          label={say('Copy')}
+          disabled={!whole || !text}
+          onPress={() => void copyText(showing === 'input' ? input! : text)}
+        />
       </View>
       {showing === 'output' ? notice : null}
       <View style={{ flex: 1, backgroundColor: c.code, borderRadius: radius.m, overflow: 'hidden' }}>
