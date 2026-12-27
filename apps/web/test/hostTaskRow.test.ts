@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   renaming: false,
   viewOnly: false,
 }))
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   // The row's one flag is whether its name is being edited.

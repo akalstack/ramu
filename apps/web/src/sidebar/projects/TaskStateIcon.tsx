@@ -155,7 +155,7 @@ export function TaskEnd({
  * How long a turn has run, in whole minutes ("<1m", "4m", "1h 5m"), as the phone shows it: one update a minute keeps a
  * list of working threads from redrawing every second.
  */
-function RunTime({ since, goal, className }: { since: number; goal: boolean; className: string }) {
+export function RunTime({ since, goal, className }: { since: number; goal: boolean; className?: string }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     // Each minute as it passes since the start, so a new turn reads its own time at once.

@@ -19,7 +19,7 @@ import { useComputers } from './computers'
 import { useHost } from './HostProvider'
 import { openFiles } from './panelOpen'
 import { setSavedPanelTarget } from './panelTarget'
-import { closeSummaryPopover, setSummaryPane } from './summaryPane'
+import { useSummaryActions } from './summaryPane'
 import { Row, ShortList, SplitRow } from './summaryParts'
 import { useHostRuntime, useWorkspace } from './workspace'
 
@@ -58,13 +58,15 @@ export function useFolderNotice(task: Task | null | undefined) {
   )
 }
 
-/** Opens the summary on what it says about where the project works, with the keyboard there. */
-export function showProjectDetails() {
-  setSummaryPane(true)
+/** Opens a project's summary (`key`, from `useSummaryActions`) on what it says about where the project works, with the keyboard there. */
+export function showProjectDetails(key: string, setOpen: (open: boolean) => void) {
+  setOpen(true)
   // The card is drawn in the next frame.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      const row = document.querySelector<HTMLElement>('[data-summary-row="folder"] :is(button, [tabindex])')
+      const row = [...document.querySelectorAll<HTMLElement>('[data-summary-of]')]
+        .find((summary) => summary.dataset.summaryOf === key)
+        ?.querySelector<HTMLElement>('[data-summary-row="folder"] :is(button, [tabindex])')
       row?.scrollIntoView({ block: 'nearest' })
       row?.focus()
     }),
@@ -74,6 +76,7 @@ export function showProjectDetails() {
 /** The project's own folder: a click opens it in Files, and its menu has what else can be done with it. */
 export function ProjectFolderRow({ task }: { task: Task }) {
   useLanguage()
+  const { closePopover } = useSummaryActions(task.id)
   const ws = useWorkspace()
   const { id: hostId, isLocal, invoke } = useHost()
   const viewOnly = useViewOnly()
@@ -100,7 +103,7 @@ export function ProjectFolderRow({ task }: { task: Task }) {
     onSelect,
   })
   const open = () => {
-    closeSummaryPopover()
+    closePopover()
     // Files may be showing a repository; this asks for the project's own folder.
     setSavedPanelTarget(hostId, task.id, null)
     openFiles(ws, task.id)
@@ -123,7 +126,7 @@ export function ProjectFolderRow({ task }: { task: Task }) {
           : []),
         ...(path ? [item('copy-path', Copy, t('Copy path'), () => void copyText(path).catch(fail))] : []),
         item('terminal', SquareTerminal, t('Open terminal here'), () => {
-          closeSummaryPopover()
+          closePopover()
           ws.openView(task.id, { kind: 'terminal' })
         }),
       ]}
@@ -136,6 +139,7 @@ export function ProjectFolderRow({ task }: { task: Task }) {
 /** The repositories the project's threads have used, the one worked in last first; each opens that repository. */
 export function ProjectRepositoryRows({ task }: { task: Task }) {
   useLanguage()
+  const { closePopover } = useSummaryActions(task.id)
   const ws = useWorkspace()
   const used = projectRepositories(task.id, ws.tasks, ws.projects)
   if (!used.length) return null
@@ -149,7 +153,7 @@ export function ProjectRepositoryRows({ task }: { task: Task }) {
           icon={<ProjectIcon project={project} size={16} />}
           title={project.root ?? project.name}
           onClick={() => {
-            closeSummaryPopover()
+            closePopover()
             ws.openProject(project.id)
           }}
         >

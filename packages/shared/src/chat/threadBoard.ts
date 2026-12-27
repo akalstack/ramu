@@ -119,6 +119,28 @@ export interface ThreadBoardCount {
  * neither, how many wait for a review; nothing at all when every thread rests.
  */
 export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>[]): ThreadBoardCount[] {
+  const parts = threadBoardAttention(sections)
+  return parts.some(({ group }) => group !== 'review') ? parts.filter(({ group }) => group !== 'review') : parts
+}
+
+/**
+ * The same with every number at once and how many threads there are in all, for a project's card:
+ * "2 working · 1 to review · 44 threads". `done` is how many are marked done, which only the hosts can count.
+ */
+export function threadBoardCounts(
+  sections: readonly ThreadBoardSection<unknown>[],
+  done: number,
+): Pick<ThreadBoardCount, 'text' | 'values'>[] {
+  const open = sections.reduce((sum, { group, threads }) => sum + (group === 'done' ? 0 : threads.length), 0)
+  const total = open + done
+  if (!total) return []
+  return [
+    ...threadBoardAttention(sections),
+    total === 1 ? { text: '1 thread', values: {} } : { text: '{0} threads', values: { 0: total } },
+  ]
+}
+
+function threadBoardAttention(sections: readonly ThreadBoardSection<unknown>[]): ThreadBoardCount[] {
   const count = (group: ThreadBoardGroup) => sections.find((section) => section.group === group)?.threads.length ?? 0
   const working = count('working')
   const needsYou = count('needs-you')
@@ -131,7 +153,7 @@ export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>
       text: needsYou === 1 ? '1 needs you' : '{0} need you',
       values: needsYou === 1 ? {} : { 0: needsYou },
     })
-  if (!parts.length && review) parts.push({ group: 'review', text: '{0} to review', values: { 0: review } })
+  if (review) parts.push({ group: 'review', text: '{0} to review', values: { 0: review } })
   return parts
 }
 
