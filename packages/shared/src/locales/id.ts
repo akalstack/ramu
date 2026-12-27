@@ -12421,8 +12421,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menghapus plugin ini di semua tempat pemasangannya: setiap login Claude yang memilikinya dan setiap provider lain yang mendapatkannya.',
   'Nobody has reviewed {name}. It comes from a Claude Code marketplace and Ramu has not checked what it does. Install it only if you trust {author}.':
     'Belum ada yang meninjau {name}. Plugin ini berasal dari marketplace Claude Code dan Ramu belum memeriksa cara kerjanya. Pasang hanya jika Anda memercayai {author}.',
-  'Plugins from Claude Code marketplaces. Choose which Claude logins, other providers and repositories get each one.':
-    'Plugin dari marketplace Claude Code. Pilih login Claude, provider lain, dan repositori mana yang mendapatkan masing-masing.',
+  'Installed in Claude Code': 'Terpasang di Claude Code',
+  'From Claude Code marketplaces': 'Dari marketplace Claude Code',
+  'Choose which Claude logins, other providers and repositories get each one.':
+    'Pilih login Claude, penyedia lain, dan repositori mana yang mendapat masing-masing.',
   'Open this thread to view its agents.': 'Buka thread ini untuk melihat agennya.',
   'Open this thread to view command output.': 'Buka thread ini untuk melihat keluaran perintah.',
   'This agent is no longer in this thread.': 'Agen ini sudah tidak ada di thread ini.',
