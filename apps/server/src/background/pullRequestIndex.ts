@@ -98,6 +98,8 @@ interface Link {
     | 'changesRequestedAt'
     | 'answers'
   > & {
+    /** When its service last changed it; absent on links kept from before it was. */
+    updatedAt?: number
     role?: PullRequestRole
     headCommit?: string
     viewerReview?: Pick<PullRequestViewerReview, 'verdict' | 'current' | 'reviewedAt' | 'latestCommitAt'>
@@ -378,11 +380,23 @@ export class PullRequestIndex {
   }
 
   /** Every pull request linked to a thread, newest link last, as its rows show them. */
-  linksOf(task: Task): TaskPullRequest[] {
+  linksOf(task: Pick<Task, 'id'>): TaskPullRequest[] {
     return (this.links()[task.id] ?? []).map((entry) => this.rowOf(task, entry))
   }
 
-  private rowOf(task: Task, entry: Link): TaskPullRequest {
+  /** A thread's links as they are kept, without the work of a row, for a list that shows only some of them. */
+  linkedOf(taskId: string) {
+    return (this.links()[taskId] ?? []).map(({ url, number, snapshot: { title, state, checks, updatedAt } }) => ({
+      url,
+      number,
+      title,
+      state,
+      checks,
+      updatedAt,
+    }))
+  }
+
+  private rowOf(task: Pick<Task, 'id'>, entry: Link): TaskPullRequest {
     const { draftsReady, agentWorking, prepared, hasReviewDraft } = this.localState(entry.url, [task.id])
     const role: PullRequestRole | undefined = hasReviewDraft
       ? 'reviewer'
@@ -1420,6 +1434,7 @@ function snapshotOf(pr: PullRequestSummary, previous?: Link['snapshot']): Link['
     !!viewerReview?.reviewedAt && previous?.reviewedAt !== undefined && viewerReview.reviewedAt > previous.reviewedAt
   return {
     title: pr.title,
+    ...(pr.updatedAt ? { updatedAt: pr.updatedAt } : {}),
     state: pr.state,
     draft: pr.draft,
     checks: pr.checks,
