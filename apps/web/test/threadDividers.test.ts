@@ -50,8 +50,8 @@ const medium = {
   effort: 'Medium',
   access: 'auto',
 } as unknown as AgentSettings
-const high = { ...medium, effort: 'High' } as AgentSettings
-const other = { ...high, provider: 'codex', model: 'GPT-5.5' } as AgentSettings
+const high = { ...medium, effort: 'High' } as unknown as AgentSettings
+const other = { ...high, provider: 'codex', model: 'GPT-5.5' } as unknown as AgentSettings
 const change = (
   previous: AgentSettings,
   settings: AgentSettings,
