@@ -2493,6 +2493,7 @@ const contextOf = (session: AgentSessionInfo) => {
   }
 }
 pullRequestWrites.reach = reachOf
+learning.reach = externalSkills.reach = (sessionId) => reachOf(agents.get(sessionId))
 memory.contextOf = (taskId) => {
   const session = agents.list(taskId).at(-1)
   return session ? contextOf(session) : []
@@ -3098,7 +3099,7 @@ const threadForks = new ThreadForks({
   threads,
   invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
 })
-const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate })
+const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate, reach: reachOf })
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
@@ -4187,10 +4188,19 @@ const mcpHttp = createServer(async (req, res) => {
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
     {
       queue: commandQueue,
-      kindOf: (command) => recognition.kindOf({ command, taskId: source.taskId, root: agents.get(source.id).cwd }),
+      kindOf: (command, root) => recognition.kindOf({ command, taskId: source.taskId, root }),
     },
-    () => projectOwnCommands(agents.get(source.id).cwd),
+    (cwd) => projectOwnCommands(cwd),
     (ids) => commandWakes.watch(ids),
+    (repository) => {
+      const { id, name } = reachOf(source).named(repository)
+      // The thread's own repository is its checkout, which may be a worktree.
+      if (id === projectOf(source)) return { name, cwd: agents.get(source.id).cwd }
+      const project = workspace.listProjects().find((entry) => entry.id === id)
+      const cwd = project && workspace.projectFolder(project)
+      if (!cwd) throw new Error(`${name} has no folder on this host.`)
+      return { name, cwd }
+    },
   )
   if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))

@@ -12,6 +12,7 @@ import { RequestReplay } from '../agent/requestReplay'
 import { agentSettings } from '../ipc/schemas'
 import { providerAdapter } from '../providers/adapters'
 import type { SubagentGate } from './subagentGate'
+import { REPOSITORY_INPUT, type RepositoryReach } from '../workspace/agentRepositories'
 import type { Workspace } from '../workspace/workspace'
 import { FORK_KINDS, nativeFork } from './threadForks'
 import { BRIEF, MAX_DEPTH, type ThreadService } from './threads'
@@ -35,11 +36,21 @@ const WORKING = new Set(['starting', 'running', 'needs-input'])
 export interface DelegationHost {
   db: Db
   agents: Pick<AgentService, 'get' | 'list' | 'rowsOfKinds' | 'context' | 'threadsStarted'>
-  workspace: Pick<Workspace, 'getTask' | 'listProjects'>
+  workspace: Pick<Workspace, 'getTask' | 'listProjects' | 'projectFolder'>
   threads: Pick<
     ThreadService,
-    'start' | 'plan' | 'depthOf' | 'stopStarted' | 'localModel' | 'currentSettings' | 'checkAllowed' | 'contextOf'
+    | 'start'
+    | 'plan'
+    | 'depthOf'
+    | 'stopStarted'
+    | 'localModel'
+    | 'currentSettings'
+    | 'checkAllowed'
+    | 'contextOf'
+    | 'workingInCheckout'
   >
+  /** The repositories a session may name for a helper; absent in tests that never name one. */
+  reach?: (session: AgentSessionInfo) => RepositoryReach
   /** The person's Subagents setting and what the host and plan have left; absent in tests that do not limit them. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'admit' | 'gone'>
 }
@@ -79,6 +90,7 @@ export const delegateInput = {
     .boolean()
     .optional()
     .describe('true: it changes code in a worktree of its own, on its own branch. Only when asked or when it must.'),
+  repository: z.string().trim().min(1).max(200).optional().describe(`Where the helper works. ${REPOSITORY_INPUT}`),
   requestId: z
     .string()
     .min(1)
@@ -89,7 +101,7 @@ export const delegateInput = {
 
 type DelegateArgs = z.infer<z.ZodObject<typeof delegateInput>>
 
-export const DELEGATE_DESCRIPTION = `Hand one piece of this thread's work to a helper on another model or provider, or where your runtime has no sub-agents. Write task as a complete brief. Ramu starts the helper in this checkout and its answer comes into this turn; on your own model (no model, effort or worktree) the call only returns the brief for your own sub-agent tool. It only reads unless writes is true; worktree true gives it its own branch. It never has more access than this thread and cannot start agents. delegate_cancel stops one.`
+export const DELEGATE_DESCRIPTION = `Hand one piece of this thread's work to a helper on another model or provider, or where your runtime has no sub-agents. Write task as a complete brief. Ramu starts the helper in this checkout, or in that of the repository you name, and its answer comes into this turn; on your own model (no model, effort or worktree) the call only returns the brief for your own sub-agent tool. It only reads unless writes is true; worktree true gives it its own branch. It never has more access than this thread and cannot start agents. delegate_cancel stops one.`
 
 /**
  * `delegate`: work a thread splits off inside itself. On the caller's own provider and settings it is the runtime's own
@@ -143,14 +155,31 @@ export class Delegation {
       (settings.model ?? null) === (own.model ?? null) &&
       (settings.effort ?? null) === (own.effort ?? null)
     const subagents = providerAdapter(own.provider).native?.subagentModel
+    const callerTask = workspace.getTask(caller.taskId)
+    const elsewhere = this.elsewhere(caller, callerTask, args.repository)
     if (sameSettings && !worktree && subagents) {
       const model = own.model ? subagents(own.model) : null
+      if (elsewhere) {
+        const busy = writes ? threads.workingInCheckout(elsewhere.id) : null
+        if (busy)
+          throw new Error(
+            `"${busy}" works in ${elsewhere.name}'s checkout. Pass worktree true, start a thread there, or wait for it.`,
+          )
+        return {
+          subagent: {
+            title,
+            ...(model ? { model } : {}),
+            prompt: `Work in ${elsewhere.folder} (the repository ${elsewhere.name}). Read its AGENTS.md or CLAUDE.md first and follow it.\n\n${args.task}`,
+            writes,
+          },
+          next: `Run it now with your own sub-agent tool (Claude's Agent tool, Codex's spawn_agent)${model ? ' on that model' : ''}, with that prompt; add what it needs from this conversation, since it has not seen it. It works in ${elsewhere.name}'s own folder${writes ? ' and may change files there' : ' and only reads'}. Nothing was started in Ramu.`,
+        }
+      }
       return {
         subagent: { title, ...(model ? { model } : {}), prompt: args.task, writes },
         next: `Run it now with your own sub-agent tool (Claude's Agent tool, Codex's spawn_agent)${model ? ' on that model' : ''}, with that prompt; add what it needs from this conversation, since it has not seen it. It works in this checkout${writes ? ' and may change files there' : ' and only reads'}. Nothing was started in Ramu.`,
       }
     }
-    const callerTask = workspace.getTask(caller.taskId)
     if (settings.provider !== own.provider) threads.checkAllowed(settings)
     // localModel keeps the caller's access; a helper never runs with more.
     if (ACCESS_RANK[settings.access] > ACCESS_RANK[own.access])
@@ -163,7 +192,7 @@ export class Delegation {
       throw new Error(
         `This thread already has ${running.length} helpers working. Wait for their answers, or stop one with delegate_cancel.`,
       )
-    if (writes && !worktree && running.some((child) => this.writesIn(child, callerTask)))
+    if (writes && !worktree && !elsewhere && running.some((child) => this.writesIn(child, callerTask)))
       throw new Error('A helper already changes files in this checkout. Wait for it, or pass worktree true.')
     const projectName =
       callerTask.projectId === NO_PROJECT
@@ -172,21 +201,31 @@ export class Delegation {
           callerTask.projectId)
     const brief = helperBrief(args.task, writes && !worktree)
     const [planned] = worktree
-      ? await threads.plan([{ prompt: brief, title, checkout: 'worktree' }], callerTask, settings)
-      : [
-          {
-            prompt: brief,
-            title,
-            projectId: callerTask.projectId,
-            projectName,
-            mode: callerTask.mode,
-            // The caller's own checkout, read (or changed) in place: no new worktree, setup or install.
-            workspaceId: callerTask.workspaceId,
-            readOnly: !writes,
-          },
-        ]
+      ? await threads.plan(
+          [{ prompt: brief, title, checkout: 'worktree', ...(elsewhere ? { project: elsewhere.id } : {}) }],
+          callerTask,
+          settings,
+        )
+      : elsewhere
+        ? await threads.plan(
+            [{ prompt: brief, title, checkout: 'current', project: elsewhere.id, readOnly: !writes }],
+            callerTask,
+            settings,
+          )
+        : [
+            {
+              prompt: brief,
+              title,
+              projectId: callerTask.projectId,
+              projectName,
+              mode: callerTask.mode,
+              // The caller's own checkout, read (or changed) in place: no new worktree, setup or install.
+              workspaceId: callerTask.workspaceId,
+              readOnly: !writes,
+            },
+          ]
     if (!planned) throw new Error('Could not plan the helper.')
-    const fork = worktree ? null : this.forkOf(caller, callerTask, settings, args.task, writes)
+    const fork = worktree || elsewhere ? null : this.forkOf(caller, callerTask, settings, args.task, writes)
     // Counted from here until its own agent shows as working, so calls made together do not all find room.
     const callId = `helper:${randomUUID()}`
     const refused = this.host.subagents?.admit({ taskId: caller.taskId, sessionId, settings, callId, helper: true })
@@ -207,10 +246,24 @@ export class Delegation {
       title: child.title,
       model: `${providerName(settings.provider)} ${settings.model ?? ''}`.trim(),
       context: fork ? 'forked' : 'brief',
-      checkout: worktree ? 'worktree' : 'shared',
+      checkout: planned.mode === 'worktree' && (worktree || elsewhere) ? 'worktree' : 'shared',
+      ...(elsewhere ? { repository: elsewhere.name } : {}),
+      ...(planned.checkoutNote ? { note: planned.checkoutNote } : {}),
       writes,
       next: 'Its answer comes into this turn when it finishes, or starts your next turn when you are idle; carry on meanwhile or end your turn, and do not poll. delegate_cancel stops it.',
     }
+  }
+
+  /** The repository a helper was asked to work in, when it is not the caller's own. */
+  private elsewhere(caller: AgentSessionInfo, callerTask: Task, repository?: string) {
+    if (!repository) return null
+    if (!this.host.reach) throw new Error('This thread cannot name another repository here.')
+    const { id, name } = this.host.reach(caller).named(repository)
+    if (id === callerTask.projectId) return null
+    const project = this.host.workspace.listProjects().find((entry) => entry.id === id)
+    const folder = project && this.host.workspace.projectFolder(project)
+    if (!folder) throw new Error(`${name} has no folder on this host.`)
+    return { id, name, folder }
   }
 
   async cancel(sessionId: string, threadId: string): Promise<{ stopped: boolean }> {
@@ -227,7 +280,8 @@ export class Delegation {
   private writesIn(childId: string, callerTask: Task): boolean {
     if (isReadOnlyThread(this.host.db, childId)) return false
     try {
-      return this.host.workspace.getTask(childId).workspaceId === callerTask.workspaceId
+      const child = this.host.workspace.getTask(childId)
+      return child.projectId === callerTask.projectId && child.workspaceId === callerTask.workspaceId
     } catch {
       return false
     }

@@ -73,6 +73,7 @@ import type { PermissionOptions } from '../agent/userRequests'
 import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
 import type { NativeFork } from '../agent/sessionStarter'
 import { messageMode } from './messageMode'
+import { finishedWorkChoice } from '../workspace/finishedWork'
 import { projectHandles } from '../workspace/projectHandles'
 import { CHAT_PROJECT_REFUSAL, type Workspace } from '../workspace/workspace'
 import { SUBAGENTS_OFF, type SubagentGate } from './subagentGate'
@@ -2202,7 +2203,7 @@ export class ThreadService {
         'project_list',
         {
           description:
-            "List the repositories on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each repository has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted. Another host's repositories come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build. query and limit narrow the list; more counts the rest.",
+            "List the repositories on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each repository has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted, and workingHere names a thread at work in that folder right now: change nothing there until it is done. finishedWork branch means finished changes there stay on their branch: do not push or open a pull request unless the person asks. Another host's repositories come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build. query and limit narrow the list; more counts the rest.",
           inputSchema: {
             host: z.string().max(100).optional(),
             query: z
@@ -2242,6 +2243,10 @@ export class ThreadService {
               }
             }
             const current = this.workspace.getTask(this.agents.get(sessionId).taskId).projectId
+            const workingHere = (id: string) => {
+              const title = id === current ? null : this.workingInCheckout(id)
+              return title ? { workingHere: title } : {}
+            }
             return {
               ...hostFacts(),
               ...firstOf(
@@ -2261,6 +2266,8 @@ export class ThreadService {
                     id: project.id,
                     name: project.name,
                     ...this.projectPlace(project),
+                    ...workingHere(project.id),
+                    ...(finishedWorkChoice(this.workspace, project.id) === 'branch' ? { finishedWork: 'branch' } : {}),
                     ...(project.aliases?.length ? { aliases: project.aliases } : {}),
                     ...(project.description ? { description: project.description } : {}),
                     ...(project.id === current ? { current: true } : {}),
@@ -6017,7 +6024,7 @@ With continue (the default), a thread with no repository moves into this reposit
    * The title of a thread whose agent works in `projectId`'s shared checkout right now, other than one that only reads,
    * or null when none does. The starting thread counts too: its own turn is running.
    */
-  private workingInCheckout(projectId: string): string | null {
+  workingInCheckout(projectId: string): string | null {
     for (const task of this.workspace.listTasks(projectId)) {
       if (task.mode !== 'current' || task.status === 'archived' || isReadOnlyThread(this.db, task.id)) continue
       const session = this.mainSession(task.id)
