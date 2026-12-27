@@ -38,6 +38,7 @@ import {
 import { diskOf } from './background/disks'
 import { RoomWatch } from './background/roomWatch'
 import { commandTrees, PressurePauser } from './background/pressurePause'
+import { resumeLeftSuspended } from './background/leftSuspended'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CLOSE_RESTED_MS, stopRestingAgents, type IdleStop } from './agent/idleAgents'
@@ -1478,7 +1479,7 @@ const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return result
 }
-/** The threads whose heavy commands stand still under pressure, for Resources. */
+/** The threads whose commands stand still while memory is short, for Resources. */
 const pausedThreads = () =>
   [...new Set((pauser?.all() ?? []).map((entry) => entry.taskId))].flatMap((taskId) => {
     const hold = pauser!.holdOf(taskId)
@@ -1489,7 +1490,7 @@ const pausedThreads = () =>
     } catch {
       // A thread deleted while its command stood still keeps its line until the command is gone.
     }
-    return [{ taskId, title, commands: hold.commands, why: hold.why }]
+    return [{ taskId, title, commands: hold.commands, why: hold.why, ...(hold.names ? { names: hold.names } : {}) }]
   })
 /** How long ago a thread last moved, in milliseconds; 0 for one that is gone. */
 const threadIdleFor = (taskId: string): number => {
@@ -1816,14 +1817,14 @@ eventWrites(db).offScreen = {
 // When several threads' streams have more queued than one slice, a thread on some device's screen goes first.
 streamTurns.onScreen = (sessionId) => mobilePush.onScreen(sessionId)
 /**
- * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
- * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.
+ * While memory stays short although starts wait and idle agents were stopped, the heavy commands of the least important
+ * threads stand still until some is free. Windows has no way to suspend a process tree from here.
  */
 const pauser: PressurePauser | null =
   process.platform === 'win32'
     ? null
     : new PressurePauser({
-        pressure: () => resources.pausePressure(),
+        short: () => resources.memoryCritical(),
         work: async () => {
           const holding = commandQueue.runningTasks()
           if (!holding.size) return []
@@ -1849,8 +1850,13 @@ const pauser: PressurePauser | null =
             return false
           }
         },
+        commands: (taskId) => commandQueue.commandsOf(taskId),
         changed: () => send('workspace:changed', {}),
       })
+if (pauser)
+  void resumeLeftSuspended((owner) => !!sessionTask(owner)).catch((error: unknown) =>
+    console.error('Resuming commands an earlier run left suspended:', error),
+  )
 measuring.commands = new CommandWatch({
   queue: commandQueue,
   recognition,
@@ -4852,7 +4858,6 @@ const socketOptions = {
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
 resources.memoryLevel = () => readMemoryPressure()
-resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {
