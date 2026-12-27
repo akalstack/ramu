@@ -24,6 +24,7 @@ describe('the one chat and thread menu', () => {
   it('gives a chat what a conversation needs, with Clear chat… and Delete… set apart', () => {
     expect(labels(threadMenuFacts(chat, owner))).toEqual([
       ['Rename…', 'Pin', 'Copy link', 'Copy conversation as text'],
+      ['Project details'],
       ['Change model for this project and its threads…', 'Schedule a message…'],
       ['Archive'],
       ['Clear conversation…', 'Delete…'],
@@ -115,6 +116,7 @@ describe('the one chat and thread menu', () => {
   it('keeps a chat app’s linked conversation: cleared, never archived or deleted', () => {
     expect(labels(threadMenuFacts(telegram, owner))).toEqual([
       ['Rename…', 'Pin', 'Copy link', 'Copy conversation as text'],
+      ['Project details'],
       ['Change model for this project and its threads…', 'Schedule a message…'],
       ['Clear conversation…'],
     ])
@@ -124,12 +126,13 @@ describe('the one chat and thread menu', () => {
     expect(threadMenuFacts(unlinked, owner).kind).toBe('chat-app')
   })
 
-  it('gives a view-only device only what it can do: copy, and close the tab', () => {
+  it('gives a view-only device only what it can do: copy, see a project’s details, and close the tab', () => {
     expect(labels(threadMenuFacts(task({}), { viewOnly: true, list: true }))).toEqual([
       ['Copy link', 'Copy conversation as text'],
     ])
     expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([
       ['Copy link', 'Copy conversation as text'],
+      ['Project details'],
       ['Close tab'],
     ])
     expect(labels(threadMenuFacts(task({}), { viewOnly: true, tabOpen: true }))).toEqual([
@@ -205,7 +208,7 @@ describe('the menu with the conversation’s own actions', () => {
 
   it('leaves the folder, host and branch actions to the row under the message box, where that row shows', () => {
     const own = threadMenuFacts(task({ contextItems: 1 }), owner)
-    const moved = ['copy-branch', 'continue-host', 'context']
+    const moved = ['copy-branch', 'continue-host']
     expect(actions(own).flat()).toEqual(expect.arrayContaining(moved))
     expect(actions(own, { placeRow: true }).flat()).toEqual(
       actions(own)
@@ -218,6 +221,20 @@ describe('the menu with the conversation’s own actions', () => {
       { ...own, archived: true },
     ])
       expect(actions(facts, { placeRow: true })).toEqual(actions(facts))
+  })
+
+  it('leads to a project’s details from every menu, on a device that only reads too, and never for a thread', () => {
+    const project = task({
+      projectId: NO_PROJECT,
+      channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true },
+      contextItems: 1,
+    })
+    for (const device of [owner, { ...owner, viewOnly: true }]) {
+      expect(actions(threadMenuFacts(project, device), { placeRow: true }).flat()).toContain('details')
+      expect(actions(threadMenuFacts(task({}), device)).flat()).not.toContain('details')
+    }
+    // Its context has no place under the message box, so the menu keeps it.
+    expect(actions(threadMenuFacts(project, owner), { placeRow: true }).flat()).toContain('context')
   })
 
   it('keeps an archived thread readable, then offers to bring it back or delete it', () => {

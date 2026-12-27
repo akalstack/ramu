@@ -106,7 +106,7 @@ import { useThreadFork } from './agent/hooks/useThreadFork'
 import { ContinueOnHostDialog } from './agent/components/ContinueOnHostDialog'
 import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
-import { ThreadPlaceRow } from '../composer/ThreadPlaceRow'
+import { ThreadPlaceRow, usePlaceParts } from '../composer/ThreadPlaceRow'
 import { useJsonDraft } from '../composer/useJsonDraft'
 import { sameAgentSettings, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
@@ -139,6 +139,7 @@ import {
   type TerminalAttachment,
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
+import { useFolderNotice } from '../workspace/ProjectPlace'
 import { setSummaryPane } from '../workspace/summaryPane'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
@@ -413,6 +414,8 @@ export const AgentView = memo(function AgentView({
   const goal = goalEvent?.kind === 'goal' ? goalEvent.goal : null
   // Read from the live store, so unarchiving brings the composer back at once; only this thread changing redraws.
   const thread = useWorkspaceTask(host.id, session?.taskId ?? '')
+  const shownPlace = usePlaceParts(thread)
+  const folderNotice = useFolderNotice(thread)
   const threadArchived = thread?.status === 'archived'
   const threadDoneAt = thread?.doneAt ?? null
   // A done thread waits on no usage limit: it resumes only when the person reopens it or sends a message.
@@ -1899,6 +1902,7 @@ export const AgentView = memo(function AgentView({
                       </div>
                     )}
                     {hostOffline ||
+                    folderNotice ||
                     recording ||
                     commands.length > 0 ||
                     threadServers.servers.length > 0 ||
@@ -1923,6 +1927,7 @@ export const AgentView = memo(function AgentView({
                           />
                         )}
                         {hostOffline && <HostWaitNote name={hostName} hostId={host.id} />}
+                        {folderNotice}
                         {recording && session && (
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
                         )}
@@ -2178,7 +2183,11 @@ export const AgentView = memo(function AgentView({
                                   : 'Send'
                           }
                           footer={
-                            thread && session && !session.parentId && !viewOnly && <ThreadPlaceRow task={thread} />
+                            thread &&
+                            session &&
+                            !session.parentId &&
+                            !viewOnly &&
+                            shownPlace.length > 0 && <ThreadPlaceRow task={thread} parts={shownPlace} />
                           }
                         />
                       </>

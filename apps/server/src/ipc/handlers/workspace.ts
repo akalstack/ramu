@@ -888,6 +888,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return { threads, gone, remote: ctx.remoteThreads?.touchedBy(chatId) ?? [] }
       },
     },
+    'tasks.folder': {
+      args: z.tuple([id]),
+      run: (taskId: string) => workspace.ownFolder(taskId),
+    },
     'tasks.bindings': {
       args: z.tuple([id]),
       run: async (taskId: string) => {

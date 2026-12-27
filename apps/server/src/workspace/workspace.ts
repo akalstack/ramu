@@ -22,6 +22,7 @@ import { Scratchpads } from './scratchpad'
 import { DEFAULT_SCRATCHPAD_CAP_MB, SCRATCHPAD_REPO, scratchpadThreadOf } from '@ramu/shared/workspace/scratchpad'
 import {
   allocateFolder,
+  driveAway,
   folderIdentity,
   folderNamingKey,
   ramuFolder,
@@ -47,6 +48,7 @@ import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT, type ThreadFolder } from '@ramu/shared/types'
 import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
+import type { OwnFolder } from '@ramu/shared/workspace/projectPlace'
 import { bodiesOf } from '../agent/eventBodies'
 import type {
   AgentScope,
@@ -1842,6 +1844,9 @@ export class Workspace {
     const existing = (folder: string) => {
       if (existsSync(folder)) return folder
       if (!allocate) return null
+      // Made anyway, it would hide what the drive holds, or fail in the system's own words.
+      if (driveAway(folder))
+        throw new Error(`The drive with this folder is not connected: ${folder}. Connect it first.`)
       mkdirSync(folder, { recursive: true })
       if (!isProjectCtx(ctx)) this.folderMade?.(ctx)
       return folder
@@ -1849,7 +1854,14 @@ export class Workspace {
     if (isProjectCtx(ctx)) return existing(ramuFolder())
     const task = this.getTask(ctx)
     const saved = this.getAppState<string | null>(threadFolderKey(task.id), null)
-    if (saved) return existing(saved)
+    if (saved) {
+      const folder = existing(saved)
+      const naming = folder ? this.getAppState<FolderNaming>(folderNamingKey(task.id), {}) : null
+      // Back in use, so one that goes missing from now on is missed.
+      if (naming?.emptied)
+        this.setAppState(folderNamingKey(task.id), { ...naming, emptied: false } satisfies FolderNaming)
+      return folder
+    }
     const legacy = join(this.worktreesRoot, '..', 'chats', task.id)
     if (existsSync(legacy)) return legacy
     if (!allocate) return null
@@ -1886,7 +1898,23 @@ export class Workspace {
    */
   removeEmptyThreadFolder(taskId: string): boolean {
     const saved = this.getAppState<string | null>(threadFolderKey(taskId), null)
-    return !!saved && removeIfEmpty(saved)
+    if (!saved || !removeIfEmpty(saved)) return false
+    this.setAppState(folderNamingKey(taskId), {
+      ...this.getAppState<FolderNaming>(folderNamingKey(taskId), {}),
+      emptied: true,
+    } satisfies FolderNaming)
+    return true
+  }
+
+  /** Where a project-free thread's own folder is and whether it is there. Only looks: it never makes one. */
+  ownFolder(taskId: string): OwnFolder {
+    const path = this.getTask(taskId).projectId === NO_PROJECT ? this.existingThreadFolder(taskId) : null
+    if (path) return { path, state: 'ready' }
+    const saved = this.getAppState<string | null>(threadFolderKey(taskId), null)
+    const place = saved ?? ramuFolder()
+    if (driveAway(place)) return { path: place, state: 'away' }
+    const emptied = this.getAppState<FolderNaming>(folderNamingKey(taskId), {}).emptied
+    return { path: saved, state: saved && !emptied ? 'missing' : 'unmade' }
   }
 
   /** A project-free thread's folder when it has one already; never makes one, so listing threads changes nothing. */

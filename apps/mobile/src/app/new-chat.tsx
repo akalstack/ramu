@@ -92,6 +92,7 @@ export default function NewChatScreen() {
   const agentDraft = useAgentDraft(host, null, draftKey, preset ?? DEFAULT_AGENT_SETTINGS, !!preset)
   const model = draftChoice(agentDraft.settings)
   const works = useNewChatContext(host)
+  const addContext = () => router.push({ pathname: '/chat-context', params: { host } })
   const [picking, setPicking] = useState(false)
   const [sent, setSent] = useState<{ text: string; attachments?: string[]; sentAt: number } | null>(null)
   // Leaving while the message goes keeps the person where they went.
@@ -208,17 +209,20 @@ export default function NewChatScreen() {
                 ? say('{0} is not reachable', { 0: computer?.name ?? say('the host') })
                 : say('Describe the work, or ask a question')
             }
+            onContext={host ? addContext : undefined}
             header={
-              host ? (
+              host && (computers.length > 1 || works.length || issue || (wanted && missing)) ? (
                 <>
                   {computers.length > 1 ? (
                     <TrayButton icon={Monitor} label={computer?.name ?? t.computers} onPress={() => setPicking(true)} />
                   ) : null}
-                  <TrayButton
-                    icon={Layers}
-                    label={contextLabel(works, hostRepositories(store.projects, host)) || say('Add context')}
-                    onPress={() => router.push({ pathname: '/chat-context', params: { host } })}
-                  />
+                  {works.length ? (
+                    <TrayButton
+                      icon={Layers}
+                      label={contextLabel(works, hostRepositories(store.projects, host)) || say('Context')}
+                      onPress={addContext}
+                    />
+                  ) : null}
                   {issue ? (
                     <TrayButton
                       icon={CircleDot}

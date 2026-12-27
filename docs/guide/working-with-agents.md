@@ -423,11 +423,23 @@ The fork nests under its thread in the list and its header says **From ‹title�
 
 On the desktop, a row under an open thread's message box names the folder, the host and the branch it works on. Each opens a menu:
 
-- **Folder:** **Reveal in Finder** and **Copy path**, **Open terminal here**, **Change folder…**, and **Context…** for a project.
+- **Folder:** **Reveal in Finder** and **Copy path**, **Open terminal here** and **Change folder…**.
 - **Host:** **New thread**, and with other hosts connected **New thread on** one of them and **Continue on another host…**.
 - **Branch:** **Switch branch…**, with search and a new branch from the name you type, and **Copy branch name**.
 
 **Change folder…** moves the thread to another repository, to a worktree of its repository, or to any folder you choose. The conversation goes on there, and it says where it moved. Nothing in the folder it leaves is moved or deleted: its files, uncommitted changes and worktree stay as they are. While the agent works, the change waits for the turn to end, and messages waiting to be sent go out from the new folder. A project keeps its own folder.
+
+### Project details
+
+A project works across repositories through its threads and has no checkout or branch of its own, so its conversation names none. It names its host only when you have more than one (on the phone, also while the host can't be reached). Each thread's card and row still names its repository. **Project details** in the project's menu, on the desktop and the phone, shows the rest; on the desktop it opens the thread summary at that part, and on the phone tapping the title opens it too:
+
+- **Project folder:** opens the project's own folder in **Files**. **Copy path** and **Open terminal here** are beside it, with **Reveal in Finder** on the desktop when the host is this computer.
+- **Repositories:** those its threads have used, the one worked in last first. Each opens that repository.
+- **Host:** where the project runs. **New thread on** and **Continue on another host…** are in the host's menu under the message box, or in the project's menu on the phone.
+
+**Context…** in the project's menu changes the repositories and folders it looks at first. For a new project, choose them from the **+** button in the message box; what you chose then shows above it.
+
+If the project's folder is gone, or on a drive that is not connected, a line above the message box says so with its path. Put the folder back or connect the drive and the line goes away by itself, or press **Check again**. A folder that is gone is made again, empty, by your next message; one on a disconnected drive is not, so nothing is written in its place.
 
 ## Continue on another host
 

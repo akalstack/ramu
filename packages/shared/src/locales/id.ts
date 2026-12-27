@@ -12896,4 +12896,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Edit brief…': 'Ubah brief…',
   'Start in another repository': 'Mulai di repositori lain',
   'Clone repository': 'Klon repositori',
+  'The drive with the project folder is not connected. Connect it before you send a message: {0}':
+    'Drive tempat folder proyek ini belum tersambung. Sambungkan sebelum mengirim pesan: {0}',
+  'The project folder is not where it was. Put it back, or your next message makes a new, empty one: {0}':
+    'Folder proyek tidak ada di tempatnya. Kembalikan, atau pesan berikutnya membuat folder baru yang kosong: {0}',
+  'Repositories and folders the project looks at first.': 'Repositori dan folder yang dilihat proyek lebih dulu.',
 }

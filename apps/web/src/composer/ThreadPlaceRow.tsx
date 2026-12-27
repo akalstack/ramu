@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import type { RepositoryBinding, Task } from '@ramu/shared/types'
 import { folderName } from '@ramu/shared/workspace/hostFolders'
+import { placeParts, type PlacePart } from '@ramu/shared/workspace/projectPlace'
 import {
   ArrowUpRight,
   Copy,
@@ -9,13 +10,11 @@ import {
   FolderOpen,
   FolderInput,
   GitBranch,
-  Layers,
   Monitor,
   Network,
   Plus,
   SquareTerminal,
 } from '@/icons'
-import { openChatContext } from '../chat/openInstructions'
 import { notifyError } from '../chat/Notifications'
 import { SwitchBranch } from '../git/SwitchBranch'
 import { useGitChanges } from '../git/useGitChangeCount'
@@ -44,34 +43,40 @@ const row = (key: string, icon: ReactNode, label: string, onSelect: () => void):
   onSelect,
 })
 
+/** What the row under this thread's message box names; nothing for a project on the only host there is. */
+export function usePlaceParts(task: Task | null | undefined): PlacePart[] {
+  const hosts = useComputers()?.computers.length ?? 1
+  return task ? placeParts(isConversation(task), hosts) : []
+}
+
 /**
  * Where an open thread works, as one quiet row under its message box: its folder, its host and its branch. Each opens
- * the menu of what can be done with it, which the thread's own menu then leaves out (`placeRow` in `threadMenu`).
+ * the menu of what can be done with it, which the thread's own menu then leaves out (`placeRow` in `threadMenu`). A
+ * project has no checkout, so it names its host alone; its folder and repositories are in its details.
  */
-export function ThreadPlaceRow({ task }: { task: Task }) {
+export function ThreadPlaceRow({ task, parts }: { task: Task; parts: readonly PlacePart[] }) {
   useLanguage()
   return (
     // Without room the folder and the branch give way before the host, whose name is short.
     <div className="-mx-2.5 flex min-w-0 flex-1 items-center gap-0.5" data-thread-place-row="">
-      <FolderMenu task={task} />
-      <HostMenu task={task} />
-      <BranchMenu task={task} />
+      {parts.includes('folder') && <FolderMenu task={task} />}
+      {parts.includes('host') && <HostMenu task={task} />}
+      {parts.includes('branch') && <BranchMenu task={task} />}
     </div>
   )
 }
 
 function FolderMenu({ task }: { task: Task }) {
   const ws = useWorkspace()
-  const { id: hostId, isLocal, invoke } = useHost()
+  const { isLocal, invoke } = useHost()
   const [changing, setChanging] = useState(false)
   const place = useTerminalPlaces(task.id)[0]
-  const conversation = isConversation(task)
   const project = ws.projectOf(task.id)
   const bindings = ws.bindings[task.id] ?? []
   // Several repositories in one folder have the folder around them, which is known for the repository's own checkout.
-  const path = place?.path ?? (task.mode === 'current' && !conversation ? (project?.root ?? undefined) : undefined)
+  const path = place?.path ?? (task.mode === 'current' ? (project?.root ?? undefined) : undefined)
   const only = place?.path && bindings.find((binding) => binding.cwd === place.path)
-  const name = conversation ? t('Project folder') : (project?.name ?? (path ? folderName(path) : t('Thread folder')))
+  const name = project?.name ?? (path ? folderName(path) : t('Thread folder'))
   const fail = (error: unknown) => notifyError(errorText(error), t('Folder'))
   const items = (): MenuEntry[] => {
     const look = [
@@ -87,23 +92,11 @@ function FolderMenu({ task }: { task: Task }) {
         ws.openView(task.id, { kind: 'terminal', ...place?.view }),
       ),
     ]
-    const change = [
-      ...(conversation
-        ? []
-        : [
-            row('change', <FolderInput size={14} />, t('Change folder…'), () =>
-              afterMenuCloses(() => setChanging(true)),
-            ),
-          ]),
-      ...(task.contextItems !== undefined
-        ? [
-            row('context', <Layers size={14} />, t('Context…'), () =>
-              afterMenuCloses(() => openChatContext({ hostId, taskId: task.id })),
-            ),
-          ]
-        : []),
+    return [
+      ...look,
+      { key: 'sep', separator: true as const },
+      row('change', <FolderInput size={14} />, t('Change folder…'), () => afterMenuCloses(() => setChanging(true))),
     ]
-    return [...look, ...(change.length ? [{ key: 'sep', separator: true as const }, ...change] : [])]
   }
   return (
     <>

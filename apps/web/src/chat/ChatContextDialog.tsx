@@ -57,34 +57,42 @@ export function ChatContextHost() {
   )
 }
 
-/** The new chat's optional context: what is picked, and a click to change it. */
+/**
+ * The new chat's optional context: what is picked, and a click to change it. With nothing picked there is no chip, and
+ * the message box's add menu opens the choice instead.
+ */
 export function ChatContextChip({
   hostId,
   items,
   onChange,
+  open,
+  onOpenChange,
 }: {
   hostId: string
   items: ChatContextItem[]
   onChange: (items: ChatContextItem[]) => void
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }) {
   useLanguage()
-  const [open, setOpen] = useState(false)
-  const label = contextLabel(items, useWorkspaceOf(hostId)?.projects ?? [])
+  const label = contextLabel(items, useWorkspaceOf(hostId)?.projects ?? []) || t('Context')
   return (
     <>
-      <Button
-        variant="ghost"
-        className={START_CHIP_CLASS}
-        aria-label={label ? `${t('Context')}: ${label}` : undefined}
-        onClick={() => setOpen(true)}
-      >
-        <Layers size={13} /> <span className="chip-label">{label || t('Add context')}</span>
-      </Button>
+      {items.length > 0 && (
+        <Button
+          variant="ghost"
+          className={START_CHIP_CLASS}
+          aria-label={label === t('Context') ? undefined : `${t('Context')}: ${label}`}
+          onClick={() => onOpenChange(true)}
+        >
+          <Layers size={13} /> <span className="chip-label">{label}</span>
+        </Button>
+      )}
       {open && (
         <ChatContextDialog
           hostId={hostId}
           items={items}
-          onClose={() => setOpen(false)}
+          onClose={() => onOpenChange(false)}
           onSave={(next) => Promise.resolve(onChange(next))}
         />
       )}

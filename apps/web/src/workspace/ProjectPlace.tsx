@@ -1,0 +1,174 @@
+import { useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import type { Task } from '@ramu/shared/types'
+import { ownFolderNotice, projectRepositories, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
+import { OWN_FOLDER_REPO } from '@ramu/shared/workspace/terminalPlaces'
+import { ProjectIcon } from '@/components/project-icon'
+import { Copy, Ellipsis, Folder, FolderOpen, Monitor, Network, SquareTerminal } from '@/icons'
+import { notifyError } from '../chat/Notifications'
+import { StartNotice } from '../composer/StartNotice'
+import { useViewOnly } from '../composer/useViewOnly'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
+import { t, useLanguage } from '../i18n'
+import { copyText } from '../ipc'
+import { errorText } from '../lib/errors'
+import type { MenuEntry } from '../Menu'
+import { useComputers } from './computers'
+import { useHost } from './HostProvider'
+import { openFiles } from './panelOpen'
+import { setSavedPanelTarget } from './panelTarget'
+import { closeSummaryPopover, setSummaryPane } from './summaryPane'
+import { Row, ShortList, SplitRow } from './summaryParts'
+import { useHostRuntime, useWorkspace } from './workspace'
+
+/** How often a folder on a disconnected drive is looked for again, since plugging one in tells Ramu nothing. */
+const AWAY_CHECK_MS = 10_000
+
+/** A project's own folder, read again as the host's threads and folders change; undefined for a thread or an older host. */
+export function useOwnFolder(task: Task | null | undefined) {
+  const { id: host } = useHost()
+  const { on } = useHostRuntime()
+  const project = !!task && isConversation(task) && task.status !== 'archived'
+  const taskId = task?.id ?? ''
+  const { data, refetch } = useQuery<OwnFolder>({
+    queryKey: ipcQueryKeyOn(host, 'tasks.folder', taskId),
+    queryFn: () => queryInvokerFor(host)('tasks.folder', taskId),
+    enabled: project,
+    // The person puts it back outside Ramu, then comes back to the window.
+    refetchOnWindowFocus: 'always',
+    refetchInterval: ({ state }) => (state.data?.state === 'away' ? AWAY_CHECK_MS : false),
+  })
+  useEffect(() => (project ? on('workspace:changed', () => void refetch()) : undefined), [on, project, refetch])
+  return { folder: project ? data : undefined, check: () => void refetch() }
+}
+
+/** Says above the message box that a project's folder is gone or its drive is not connected; nothing otherwise. */
+export function useFolderNotice(task: Task | null | undefined) {
+  useLanguage()
+  const { folder, check } = useOwnFolder(task)
+  const notice = ownFolderNotice(folder)
+  return (
+    notice && (
+      <StartNotice tone="warn" action={{ label: t('Check again'), onSelect: check }}>
+        {t(notice.text, notice.values)}
+      </StartNotice>
+    )
+  )
+}
+
+/** Opens the summary on what it says about where the project works, with the keyboard there. */
+export function showProjectDetails() {
+  setSummaryPane(true)
+  // The card is drawn in the next frame.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const row = document.querySelector<HTMLElement>('[data-summary-row="folder"] :is(button, [tabindex])')
+      row?.scrollIntoView({ block: 'nearest' })
+      row?.focus()
+    }),
+  )
+}
+
+/** The project's own folder: a click opens it in Files, and its menu has what else can be done with it. */
+export function ProjectFolderRow({ task }: { task: Task }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { id: hostId, isLocal, invoke } = useHost()
+  const viewOnly = useViewOnly()
+  const { folder } = useOwnFolder(task)
+  const path = folder?.path ?? ws.bindings[task.id]?.find((binding) => binding.repoId === OWN_FOLDER_REPO)?.cwd
+  const gone = folder?.state === 'missing' ? t('Not there') : folder?.state === 'away' ? t('Not connected') : null
+  const icon = <Folder aria-hidden="true" />
+  const name = gone ? `${t('Project folder')} · ${gone}` : t('Project folder')
+  // A viewer is refused the files by the host.
+  if (viewOnly)
+    return (
+      <Row icon={icon} title={path}>
+        <span className="min-w-0 truncate">{name}</span>
+      </Row>
+    )
+  const fail = (error: unknown) => notifyError(errorText(error), t('Folder'))
+  const item = (key: string, Icon: typeof Folder, label: string, onSelect: () => void): MenuEntry => ({
+    key,
+    label: (
+      <>
+        <Icon size={14} /> {label}
+      </>
+    ),
+    onSelect,
+  })
+  const open = () => {
+    closeSummaryPopover()
+    // Files may be showing a repository; this asks for the project's own folder.
+    setSavedPanelTarget(hostId, task.id, null)
+    openFiles(ws, task.id)
+  }
+  return (
+    <SplitRow
+      icon={icon}
+      busy={false}
+      title={path ?? t('Project folder')}
+      onClick={open}
+      menuLabel={t('Project folder')}
+      items={[
+        item('open', FolderOpen, t('Open'), open),
+        ...(isLocal && folder?.state === 'ready'
+          ? [
+              item('reveal', FolderOpen, t('Reveal in Finder'), () => {
+                void invoke('files.reveal', task.id, OWN_FOLDER_REPO, '').catch(fail)
+              }),
+            ]
+          : []),
+        ...(path ? [item('copy-path', Copy, t('Copy path'), () => void copyText(path).catch(fail))] : []),
+        item('terminal', SquareTerminal, t('Open terminal here'), () => {
+          closeSummaryPopover()
+          ws.openView(task.id, { kind: 'terminal' })
+        }),
+      ]}
+    >
+      {name}
+    </SplitRow>
+  )
+}
+
+/** The repositories the project's threads have used, the one worked in last first; each opens that repository. */
+export function ProjectRepositoryRows({ task }: { task: Task }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const used = projectRepositories(task.id, ws.tasks, ws.projects)
+  if (!used.length) return null
+  return (
+    <ShortList
+      icon={<Ellipsis aria-hidden="true" />}
+      counts={`${t('Repositories')} · ${used.length}`}
+      rows={used.map((project) => (
+        <Row
+          key={project.id}
+          icon={<ProjectIcon project={project} size={16} />}
+          title={project.root ?? project.name}
+          onClick={() => {
+            closeSummaryPopover()
+            ws.openProject(project.id)
+          }}
+        >
+          <span className="min-w-0 truncate">{project.name}</span>
+        </Row>
+      ))}
+    />
+  )
+}
+
+/** The host the project is on. */
+export function ProjectHostRow() {
+  useLanguage()
+  const { id } = useHost()
+  const current = useComputers()?.computers.find((computer) => computer.id === id)
+  const Icon = !current || current.local ? Monitor : Network
+  return (
+    <Row icon={<Icon aria-hidden="true" />} value={t('Host')}>
+      <span className="min-w-0 truncate">{current?.name ?? t('This computer')}</span>
+    </Row>
+  )
+}

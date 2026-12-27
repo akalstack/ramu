@@ -5,7 +5,7 @@ import { SuggestedText } from './SuggestedText'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/ui/button'
-import { ArrowUp, CornerDownRight, ListEnd, Paperclip, Play, SkipForward, Square, X } from '@/icons'
+import { ArrowUp, CornerDownRight, ListEnd, Paperclip, Play, Plus, SkipForward, Square, X } from '@/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
@@ -17,6 +17,7 @@ import {
   useComposerSuggestions,
   type ComposerHelpers,
 } from './ComposerSuggestions'
+import { Menu, type MenuEntry } from '../Menu'
 import { ArrivingAttachment, Attachments, type ArrivingFile } from './Attachments'
 import {
   arrivingSource,
@@ -87,6 +88,7 @@ export function Composer({
   actions,
   attachments = [],
   onAttachmentsChange,
+  addMenu,
   attachmentsDraft,
   attachBlocked,
   stop,
@@ -120,6 +122,8 @@ export function Composer({
   actions?: ReactNode
   attachments?: Attachment[]
   onAttachmentsChange?: (files: Attachment[]) => void
+  /** What else can be added to the message; with any, the attach button opens a menu of files and these. */
+  addMenu?: MenuEntry[]
   /** The saved draft the attachments belong to; an upload that finishes after the composer closed is added there. */
   attachmentsDraft?: { key: string; host: string }
   /** Why files cannot go with this message, already translated; adding one says so instead. */
@@ -1074,7 +1078,29 @@ export function Composer({
           )}
         </div>
         <div className="composer-bar">
-          {onAttachmentsChange && (
+          {onAttachmentsChange && addMenu && (
+            <Menu
+              label={t('Add to message')}
+              variant="ghost"
+              className="icon small-icon size-6 p-0 hover:bg-fill-hover dark:hover:bg-fill-hover"
+              icon={<Plus size={15} aria-hidden="true" />}
+              disabled={viewOnly}
+              items={[
+                {
+                  key: 'files',
+                  label: (
+                    <>
+                      <Paperclip size={14} /> {t('Attach files')}
+                    </>
+                  ),
+                  disabled: fileCount >= 10,
+                  onSelect: () => void importFiles(),
+                },
+                ...addMenu,
+              ]}
+            />
+          )}
+          {onAttachmentsChange && !addMenu && (
             <Button
               variant="ghost"
               size="icon-xs"

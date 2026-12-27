@@ -47,6 +47,7 @@ const extraDataQueries = new Set<string>([
   'tasks.plan',
   'tasks.agentDefaults',
   'tasks.bindings',
+  'tasks.folder',
   'projects.actions',
   'projects.actionSettings',
   'providers.loginCommand',

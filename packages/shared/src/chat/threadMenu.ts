@@ -23,6 +23,7 @@ export type ThreadAction =
   | 'change-model'
   | 'follow'
   | 'clear-chat'
+  | 'details'
   | 'instructions'
   | 'context'
   | 'stop'
@@ -92,8 +93,9 @@ export interface ConversationFacts {
   /** The branch its work lands on. */
   branch?: string | null
   /**
-   * The open thread names its folder, host and branch under its message box, each with a menu of its own. What those
-   * offer (its context, another host, its branch) is left out here wherever that row shows.
+   * The open thread names its folder, host and branch under its message box, each with a menu of its own; a project
+   * names its host alone, and only with several. What those offer (another host, the branch) is left out here wherever
+   * that row shows.
    */
   placeRow?: boolean
 }
@@ -112,6 +114,7 @@ export type ThreadActionIcon =
   | 'model'
   | 'follow'
   | 'clear'
+  | 'details'
   | 'instructions'
   | 'context'
   | 'stop'
@@ -196,6 +199,8 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
       return { action, label: 'Change model for this project and its threads…', icon: 'model' }
     case 'follow':
       return { action, label: 'Follow in project…', icon: 'follow' }
+    case 'details':
+      return { action, label: 'Project details', icon: 'details' }
     case 'instructions':
       return {
         action,
@@ -295,9 +300,12 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
           ...when(conversation?.mergeTarget, 'merge-back' as const),
         ],
     when(conversation, 'find', 'tool-calls', 'agents', 'aside'),
-    viewOnly
-      ? []
-      : [...when(facts.instructions, 'instructions' as const), ...when(facts.context && !placed, 'context' as const)],
+    [
+      // Where a project works is not in its conversation, so its menu leads there, on a device that only reads too.
+      ...when(!thread && (conversation || !archived), 'details' as const),
+      ...when(!viewOnly && facts.instructions, 'instructions' as const),
+      ...when(!viewOnly && facts.context, 'context' as const),
+    ],
     act
       ? [
           ...when(!thread && facts.changeModel !== false, 'change-model' as const),
