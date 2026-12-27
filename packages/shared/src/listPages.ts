@@ -76,9 +76,7 @@ export function advanceCursor<Row extends { number: number; updatedAt: number; k
     return {
       rows,
       cursor:
-        page.next === null || delivered >= depth
-          ? null
-          : { ...cursor, before, seen: [], delivered, token: page.next },
+        page.next === null || delivered >= depth ? null : { ...cursor, before, seen: [], delivered, token: page.next },
     }
   }
   const seen = new Set(cursor.seen)

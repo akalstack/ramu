@@ -235,9 +235,7 @@ export class CursorPager<T> {
   private shown() {
     const { known, ready } = this.rows(this.with(new Map()))
     const listed = new Set(ready)
-    return known
-      .filter((row) => listed.has(row) || this.kept.has(row.key))
-      .sort((a, b) => byPlace(a.place, b.place))
+    return known.filter((row) => listed.has(row) || this.kept.has(row.key)).sort((a, b) => byPlace(a.place, b.place))
   }
 
   /** Hosts to read before `count` rows show: those that may hold a newer one than the last row wanted. */
