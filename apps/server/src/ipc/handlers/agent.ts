@@ -1,3 +1,4 @@
+import { isWorkspaceContext } from '@ramu/shared/resources'
 import { assertAdminister } from '../administer'
 import { MAX_WORK_ROWS } from '@ramu/shared/chat/earlierWork'
 import { changesOf, tailOf } from '../../agent/transcriptQueries'
@@ -158,8 +159,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     from?: z.infer<typeof startedBy>,
     messageId?: string,
   ) => {
-    if (taskId.startsWith('project:') || taskId.startsWith('worktree:'))
-      throw new Error('Start a thread to run the agent.')
+    if (isWorkspaceContext(taskId)) throw new Error('Start a thread to run the agent.')
     assertOpen(workspace, taskId)
     if (settings) await agents.validateSettings(settings)
     prompt = await withContext(workspace, taskId, prompt, context)

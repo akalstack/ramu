@@ -1,6 +1,7 @@
 // What Ramu's work uses on a host. Pure parsing and attribution, so the service stays a thin reader and tests need no `ps`.
 import { redactSecrets } from './secrets'
 import type { AgentProvider } from './types/agent'
+import { isFolderCtx } from './workspace/folderContext'
 import { processOwners, serverUrl, type ThreadServer } from './servers'
 
 export interface HostMemory {
@@ -553,7 +554,8 @@ export type ThreadActivity = 'working' | 'idle' | 'left-running'
  * Whether resources belong to a project's or worktree's own panel (its terminals), not a thread. Those have no thread to
  * finish, so they are the person's open terminals, never something left behind.
  */
-export const isWorkspaceContext = (taskId: string) => taskId.startsWith('project:') || taskId.startsWith('worktree:')
+export const isWorkspaceContext = (taskId: string) =>
+  taskId.startsWith('project:') || taskId.startsWith('worktree:') || isFolderCtx(taskId)
 
 /** Terminals and commands still alive under finished or archived work get a label, so forgotten dev servers are found. */
 export function threadActivity(
