@@ -1160,7 +1160,14 @@ export default function SourceControl() {
             ? `${project.name} · ${chat?.mode === 'worktree' ? tr('worktree') : tr('current checkout')}`
             : undefined
         }
-        right={<HeaderButton icon={Ellipsis} label={tr('Source control actions')} onPress={() => setSheet('menu')} />}
+        right={
+          <HeaderButton
+            icon={Ellipsis}
+            systemIcon="ellipsis"
+            label={tr('Source control actions')}
+            onPress={() => setSheet('menu')}
+          />
+        }
       />
       {/* The commit box rides the keyboard like the thread composer: padding that follows the keyboard on the UI thread. */}
       <View style={{ flex: 1 }}>

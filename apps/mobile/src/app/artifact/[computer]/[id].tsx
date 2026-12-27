@@ -472,12 +472,18 @@ export default function PageScreen() {
             {refresh ? (
               <HeaderButton
                 icon={RefreshCw}
+                systemIcon="arrow.clockwise"
                 label={say('Refresh now')}
                 disabled={refresh.running}
                 onPress={() => post({ type: 'refresh-now', value: null })}
               />
             ) : null}
-            <HeaderButton icon={MoreHorizontal} label={say('Artifact actions')} onPress={() => setMenu(true)} />
+            <HeaderButton
+              icon={MoreHorizontal}
+              systemIcon="ellipsis"
+              label={say('Artifact actions')}
+              onPress={() => setMenu(true)}
+            />
           </View>
         }
       />

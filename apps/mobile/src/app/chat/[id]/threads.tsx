@@ -26,16 +26,19 @@ export default function ChatThreadsScreen() {
   const host = id.slice(0, Math.max(0, id.indexOf(':')))
   // Whether Done is open, as the person left it on this phone; closed until they open it.
   const doneKey = `${PART_KEY}chat-done:${id}`
-  const { board, title, paused, viewOnly, doneOpen, outbox, computers, remaining } = useStoreFields((store) => ({
-    board: chatBoard(store.chats, id),
-    title: store.chats.find((chat) => chat.id === id)?.title,
-    paused: store.chats.find((chat) => chat.id === id)?.paused,
-    viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
-    doneOpen: store.drafts[doneKey] === '1',
-    outbox: store.outbox,
-    computers: store.computers,
-    remaining: store.doneRemaining,
-  }))
+  const { board, title, paused, viewOnly, online, doneOpen, outbox, computers, remaining } = useStoreFields(
+    (store) => ({
+      board: chatBoard(store.chats, id),
+      title: store.chats.find((chat) => chat.id === id)?.title,
+      paused: store.chats.find((chat) => chat.id === id)?.paused,
+      viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
+      online: store.computers?.find((computer) => computer.id === host)?.status === 'online',
+      doneOpen: store.drafts[doneKey] === '1',
+      outbox: store.outbox,
+      computers: store.computers,
+      remaining: store.doneRemaining,
+    }),
+  )
   // Hosts of these threads that hold back older finished ones, read a page at a time when asked for.
   const olderHosts = useMemo(
     () => [...new Set([host, ...board.threads.map((thread) => thread.computerId)])].filter((id) => remaining[id]),
@@ -95,13 +98,15 @@ export default function ChatThreadsScreen() {
     <Screen>
       <Header
         title={say('Threads')}
-        subtitle={title}
+        subtitle={paused ? [say('Paused'), title].filter(Boolean).join(' · ') : title}
         right={
           pausable ? (
             <HeaderButton
               icon={paused ? Play : CirclePause}
+              systemIcon={paused ? 'play.circle' : 'pause.circle'}
+              actionId="pause-project"
               label={say(paused ? 'Resume project' : 'Pause project')}
-              disabled={changing}
+              disabled={changing || !online}
               onPress={togglePause}
             />
           ) : undefined
