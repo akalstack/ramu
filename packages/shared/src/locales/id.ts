@@ -1998,6 +1998,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Recent: 'Terbaru',
   'Recent threads': 'Thread terbaru',
   'Show more': 'Lihat lebih banyak',
+  'Show more threads': 'Lihat lebih banyak thread',
   'Show less': 'Lihat lebih sedikit',
   Newer: 'Lebih baru',
   Older: 'Lebih lama',

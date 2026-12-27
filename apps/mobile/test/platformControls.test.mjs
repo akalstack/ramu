@@ -2066,6 +2066,13 @@ for (const os of ['android', 'ios']) {
           findPlaces: (_places, query) =>
             query === 'usage' ? [{ key: 'usage', label: 'Usage and limits', pathname: '/usage' }] : [],
         },
+        // Threads only the hosts hold are asked for by `useSearchPages`, tested on its own.
+        '../runtime/archivedThreads': { archivedRows: () => [], nextArchivedCursor: () => null },
+        '../runtime/searchPages': {
+          useSearchPages: () => ({ pages: {}, more: false, loading: false, loadMore() {} }),
+          doneRows: () => [],
+          nextDoneCursor: () => null,
+        },
         '../runtime/places': { SEARCH_PLACES: [] },
         '../runtime/settingsModel': { settingsHref: () => '/settings' },
         '../runtime/pullRequestCopy': { pullRequestCopy: { read: () => null } },
