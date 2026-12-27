@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
 import { foldTurns } from '../src/runtime/turns.ts'
-import { summaryAliases, turnTopRow } from '../src/runtime/turnTop.ts'
+import { statusLine } from '../../../packages/shared/src/chat/turnHeadline.ts'
+import { createRowVisibility } from '../src/runtime/rowVisibility.ts'
+import { summaryAliases, turnClockRow, turnTopRow } from '../src/runtime/turnTop.ts'
 
 // Sending from the phone while the agent is idle, keyed as the thread screen keys its list: the message on its way
 // with the turn's top under it, the host's copy arriving, then the host reporting the turn with its counting row.
@@ -125,4 +127,74 @@ test('a message named by id keeps its row through every reading of the thread', 
 
 test('a turn under a goal counts the goal’s time at its top', () => {
   assert.equal(turnTopRow('pending:a', say, 5, true).running.text, 'Working on goal for {0}')
+})
+
+/**
+ * The working lines on screen, frame by frame, with the visible rows reported as the list does it: only when a key comes
+ * into view or leaves it, never when another row takes over a key already there.
+ */
+function workingLines() {
+  const draw = screen()
+  let reported = ''
+  const keys = new Map()
+  const visibility = createRowVisibility((id) => keys.get(id) ?? id)
+  visibility.focus(true)
+  return ({ status = {}, ...frame }) => {
+    const { rows, keys: now } = draw(frame)
+    rows.forEach((row, index) => keys.set(row.id, now[index]))
+    if (now.join() !== reported) visibility.show(rows.map((row) => row.id))
+    reported = now.join()
+    const top = turnClockRow(rows)
+    const end = statusLine(say, { ...status, clockShown: !!top && visibility.has(top.id) }, '3s')
+    const lines = [
+      ...rows
+        .filter((row) => row.kind === 'summary' && !/^Worked/.test(row.label))
+        .map((row) => row.running?.text ?? row.label),
+      ...(end === null ? [] : [end]),
+    ]
+    return { lines: lines.filter((line) => line.startsWith('Working')), since: top?.running?.since }
+  }
+}
+
+test('a message sent to an idle thread shows one working line from Send to the end', () => {
+  const show = workingLines()
+  show({ events: history, running: false })
+  const frames = [
+    show({ events: history, running: false, pending: [out], turnStart: {}, status: { sending: true } }),
+    // The thread can read as running before the host's copy of the message is here.
+    show({ events: history, running: true, pending: [out], turnStart: {} }),
+    show({ events: echoed, running: false, turnStart: { since: 30_000 } }),
+    show({ events: echoed, running: true }),
+    show({ events: [...echoed, { kind: 'text', text: 'On it', at: 30_100 }], running: true }),
+  ]
+  assert.deepEqual(
+    frames.map((frame) => frame.lines),
+    [['Working'], ['Working'], ['Working for {0}'], ['Working for {0}'], ['Working for {0}']],
+  )
+  // Once it counts, it counts from the same moment.
+  assert.deepEqual(
+    frames.slice(2).map((frame) => frame.since),
+    [30_000, 30_000, 30_000],
+  )
+})
+
+test('a message steered into a running turn, or a queued one starting, keeps one working line', () => {
+  const show = workingLines()
+  const working = [...echoed, { kind: 'text', text: 'On it', at: 30_100 }]
+  const steer = { kind: 'user', text: 'also', messageId: 'out-2', at: 31_000, steered: true }
+  const ended = [
+    ...working,
+    steer,
+    { kind: 'text', text: 'done', at: 31_100 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 31_200 },
+  ]
+  const queued = { kind: 'user', text: 'then', messageId: 'out-3', at: 32_000 }
+  const one = ['Working for {0}']
+  assert.deepEqual(show({ events: working, running: true }), { lines: one, since: 30_000 })
+  assert.deepEqual(show({ events: [...working, steer], running: true }), { lines: one, since: 30_000 })
+  assert.deepEqual(show({ events: [...ended, queued], running: false, turnStart: { since: 32_000 } }), {
+    lines: one,
+    since: 32_000,
+  })
+  assert.deepEqual(show({ events: [...ended, queued], running: true }), { lines: one, since: 32_000 })
 })

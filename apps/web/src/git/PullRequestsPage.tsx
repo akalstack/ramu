@@ -98,7 +98,7 @@ import { CommentAvatar } from './CommentAvatar'
 import { PullRequestIcon, StateWord } from './PullRequestIcon'
 import { PULL_REQUEST_REFRESH, PullRequestView } from './PullRequestView'
 import { SectionHead } from '../sidebar/projects/SectionHead'
-import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { chosenIdentity, identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
 import { closeOverlays } from '../workspace/navigateEvent'
@@ -337,13 +337,15 @@ export function PullRequestsPage() {
 
   const identityHosts = lists.map(({ host }) => host.id)
   const identitySnapshots = useHostsIdentities(identityHosts)
-  const identityNames = identityChoices(identitySnapshots)
-  const shownIdentity = identityNames.includes(identity) ? identity : ALL
+  const identityList = identityChoices(identitySnapshots)
+  const onlyIdentity = chosenIdentity(identityList, identity)
   // A repository in no project was found through an account rather than a project, so it shows under every identity.
   const inIdentity = (entry: { host: string; projectId: string; outside?: boolean }) =>
-    shownIdentity === ALL ||
+    !onlyIdentity ||
     !!entry.outside ||
-    threadIdentity(identitySnapshots[identityHosts.indexOf(entry.host)] ?? null, entry.projectId) === shownIdentity
+    onlyIdentity.ids.includes(
+      threadIdentity(identitySnapshots[identityHosts.indexOf(entry.host)] ?? null, entry.projectId) ?? '',
+    )
   // The repository picker also narrows to one service: a value of `service:<id>`.
   const inScope = (entry: {
     host: string
@@ -402,12 +404,9 @@ export function PullRequestsPage() {
   const openCount = openMerged.length
   const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
   const customized = isCustomizedPullRequestListPrefs(prefs)
-  const filterCount = [
-    !!search.trim(),
-    repoKey !== ALL,
-    shownIdentity !== ALL,
-    state === 'open' && prefs.hideDrafts,
-  ].filter(Boolean).length
+  const filterCount = [!!search.trim(), repoKey !== ALL, !!onlyIdentity, state === 'open' && prefs.hideDrafts].filter(
+    Boolean,
+  ).length
   const clearFilters = () => {
     setSearch('')
     setRepoKey(ALL)
@@ -780,9 +779,9 @@ export function PullRequestsPage() {
                     shortcut="/"
                   />
                 </ToolbarSearch>
-                {identityNames.length > 0 && (
+                {identityList.length > 0 && (
                   <ToolbarFilter
-                    chosen={shownIdentity !== ALL}
+                    chosen={!!onlyIdentity}
                     clearLabel={t('Clear identity filter')}
                     onClear={() => {
                       setIdentity(ALL)
@@ -792,10 +791,10 @@ export function PullRequestsPage() {
                     <Combobox
                       bare
                       label={t('Identity')}
-                      value={shownIdentity}
+                      value={onlyIdentity?.key ?? ALL}
                       options={[
                         { value: ALL, label: t('All identities') },
-                        ...identityNames.map((name) => ({ value: name, label: name })),
+                        ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
                       ]}
                       className={TOOLBAR_CONTROL_CLASS}
                       onChange={(value) => {

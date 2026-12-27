@@ -74,7 +74,7 @@ import { IssueBrief, IssueRowStart, IssueStart, useIssuePlaces, useIssueStart, t
 import { IssueFacts, IssueText, useIssueDetail } from './IssueText'
 import { addConnector } from '../connectors/openToolSettings'
 import { errorText } from '../lib/errors'
-import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { chosenIdentity, identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 
 const ALL = ''
@@ -212,13 +212,15 @@ export function IssuesPage() {
   )
   const identityHosts = computers.map((computer) => computer.id)
   const identitySnapshots = useHostsIdentities(identityHosts)
-  const identityNames = identityChoices(identitySnapshots)
-  const shownIdentity = identityNames.includes(identity) ? identity : ALL
+  const identityList = identityChoices(identitySnapshots)
+  const onlyIdentity = chosenIdentity(identityList, identity)
   // An issue in no project came from a tracker account rather than a project, so it shows under every identity.
   const inIdentity = (row: IssueRow) =>
-    shownIdentity === ALL ||
+    !onlyIdentity ||
     !row.projectId ||
-    threadIdentity(identitySnapshots[identityHosts.indexOf(row.host)] ?? null, row.projectId) === shownIdentity
+    onlyIdentity.ids.includes(
+      threadIdentity(identitySnapshots[identityHosts.indexOf(row.host)] ?? null, row.projectId) ?? '',
+    )
   const shown = rows.filter(
     (row) =>
       (tracker === ALL || row.issue.tracker === tracker) &&
@@ -398,21 +400,21 @@ export function IssuesPage() {
                     />
                   </ToolbarFilter>
                 )}
-                {identityNames.length > 0 && (
+                {identityList.length > 0 && (
                   <ToolbarFilter
-                    chosen={shownIdentity !== ALL}
+                    chosen={!!onlyIdentity}
                     clearLabel={t('Clear identity filter')}
                     onClear={() => setIdentity(ALL)}
                   >
                     <Combobox
                       bare
                       label={t('Identity')}
-                      value={shownIdentity}
+                      value={onlyIdentity?.key ?? ALL}
                       onChange={setIdentity}
                       className={TOOLBAR_CONTROL_CLASS}
                       options={[
                         { value: ALL, label: t('All identities') },
-                        ...identityNames.map((name) => ({ value: name, label: name })),
+                        ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
                       ]}
                     />
                   </ToolbarFilter>
@@ -438,7 +440,7 @@ export function IssuesPage() {
                   </ToolbarFilter>
                 )}
                 <ClearFilters
-                  count={[searching, tracker !== ALL, project !== ALL, shownIdentity !== ALL].filter(Boolean).length}
+                  count={[searching, tracker !== ALL, project !== ALL, !!onlyIdentity].filter(Boolean).length}
                   onClear={() => {
                     setSearch('')
                     setTracker(ALL)

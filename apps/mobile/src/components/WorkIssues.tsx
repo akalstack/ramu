@@ -181,12 +181,12 @@ export function WorkIssues() {
               onPress={() => setPicking('project')}
             />
           ) : null}
-          {identities.choices?.map((identity) => (
+          {identities.choices.map((identity) => (
             <Chip
-              key={identity.id}
-              label={translate(store.language, 'Only {name}', { name: identity.name })}
-              selected={identities.only === identity.id}
-              onPress={() => identities.toggle(identity.id)}
+              key={identity.key}
+              label={translate(store.language, 'Only {name}', { name: identity.label })}
+              selected={identities.only?.key === identity.key}
+              onPress={() => identities.toggle(identity.key)}
             />
           ))}
           {tracker !== ALL || project !== ALL || identities.only ? (
@@ -197,7 +197,7 @@ export function WorkIssues() {
                 setSearch('')
                 setTracker(ALL)
                 setProject(ALL)
-                if (identities.only) identities.toggle(identities.only)
+                if (identities.only) identities.toggle(identities.only.key)
               }}
             />
           ) : null}
