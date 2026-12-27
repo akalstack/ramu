@@ -146,32 +146,32 @@ it('folds nothing in the turn the reader scrolled up in, until they are back at 
   const place = reader()
   const long = events('long running')
   const before = draw(long.slice(0, 1 + 3 * 5), 'running', 'shown', place)
-  expect(words(before).slice(0, 4)).toEqual(['Go', '[Working]', '[4 earlier steps]', '~Note 3'])
+  expect(words(before).slice(0, 4)).toEqual(['Go', '[Working]', '[4 earlier steps]', 'Note 3'])
   act(() => place.set(true))
   // Another note, then the end of the turn: what is on screen is the same elements.
   const more = draw(long, 'running', 'shown', place)
   expect(words(more).slice(0, 4)).toEqual(words(before).slice(0, 4))
   const ended = draw(events('finished turn'), 'idle', 'shown', place)
-  expect(words(ended).slice(0, 4)).toEqual(['Go', '[Worked for 1m 11s]', '[4 earlier steps]', '~Note 3'])
+  expect(words(ended).slice(0, 4)).toEqual(['Go', '[Worked for 1m 11s]', '[4 earlier steps]', 'Note 3'])
   expect(ended.slice(3, 8)).toEqual(before.slice(3, 8))
   expect(box.querySelector('[data-actions]')).toBeNull()
   act(() => place.set(false))
   expect(words([...box.querySelectorAll<HTMLElement>('[data-row]')])).toEqual(['Go', '[Worked for 1m 11s]', 'Done.'])
 })
 
-it('quiets a note in place: the same element, spaced as before', () => {
-  const running = events('running turn quiets')
+it('keeps a note as it was when the next one begins: the same element, colour and space', () => {
+  const running = events('full text colour')
   const [, , note] = draw(running.slice(0, 4), 'running')
   const block = note!.closest<HTMLElement>('[data-block-index]')!
-  expect(block.dataset).toMatchObject({ step: '' })
-  expect(block.dataset.quiet).toBeUndefined()
+  const before = { ...block.dataset }
+  expect(before).toMatchObject({ step: '' })
   draw(running.slice(0, 5), 'running')
   expect(note!.isConnected).toBe(true)
-  expect(block.dataset).toMatchObject({ step: '', quiet: '' })
+  expect({ ...block.dataset }).toEqual(before)
 })
 
 it('says a turn waits for the person where it counted, and moves nothing under it', () => {
-  const running = events('running turn quiets')
+  const running = events('full text colour')
   const before = draw(running, 'running')
   const waiting = draw(running, 'needs-input')
   expect(words(waiting)).toEqual(words(before).map((text) => (text === '[Working]' ? '[Waiting for you]' : text)))

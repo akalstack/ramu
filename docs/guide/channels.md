@@ -24,6 +24,17 @@ Ask a project to start another one ("make this its own project") and its agent d
 - It never has more access than the project it came from. A project started this way starts no further one until you ask it to.
 - For repositories of another [identity](identities.md), nothing from this conversation goes along unless you say so.
 
+### Group your projects
+
+Put projects that belong together in a group of your own. A project is in one group at most, and with no groups the list stays as it is.
+
+- **Make one:** a project's menu › **Move to group** › **New group…**. The same menu moves a project to another group or takes it out (**Remove from group**). On the desktop you can also drag a project into a group, onto another one or back out.
+- **A group** lists below your other projects under its name and count, and folds like a chat app's. Folded, it shows when a project inside needs you or is working. Search and filters look inside folded groups too. Pinned projects stay on top of the list whatever their group.
+- **Change one:** its heading's **⋯** or right-click on the desktop, a long press on the phone. **Rename…** names it, and **Ungroup** removes the group and keeps its projects, with **Undo**. Drag a heading to reorder groups, or choose **Move up** and **Move down** on the phone. A group with no projects left is gone.
+- **Everywhere the same:** groups are kept with the projects on their hosts, so every device shows them, and one group can hold projects of several hosts. A project on a host that is offline keeps the group it had. A host with an older Ramu doesn't keep groups: its projects list outside them until you update it.
+
+A chat app's group is made by Ramu, so it can't be renamed or hold other projects.
+
 ### A project's threads
 
 The threads a project started or follows, and those they started, list beside the conversation. On the desktop, open the panel on the right and choose **Threads**, its first tab. On the phone, tap **Threads** under the project's title. Threads on another [linked host](remote-hosts.md) are there too, with the host's name. The list shows only the groups that hold something:

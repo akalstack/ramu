@@ -78,10 +78,10 @@ export const rowTitleBright = (emphasis: RowEmphasis): boolean => emphasis !== '
 
 const SHORT_WORDS: Record<string, string> = {
   'Waiting for room': 'Waiting',
-  'Waiting: low on memory': 'Waiting · {2}',
-  'Waiting: processor busy': 'Waiting · {2}',
-  'Waiting: the disk is almost full': 'Waiting · {2}',
-  'Waiting: {3} is almost full': 'Waiting · {2}',
+  'Waiting for memory': 'Waiting · {2}',
+  'Waiting for the processor': 'Waiting · {2}',
+  'Waiting for disk space': 'Waiting · {2}',
+  'Waiting for space on {3}': 'Waiting · {2}',
 }
 
 /**

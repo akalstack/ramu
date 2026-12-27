@@ -534,7 +534,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'system',
     title: 'Background service',
-    words: 'daemon login startup running in background agents heavy commands at once',
+    words: 'daemon login startup running in background',
   },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
   { section: 'about', title: 'Report a problem', words: 'bug issue feedback github support help' },
@@ -1167,18 +1167,6 @@ const RETIRED_SETTINGS: readonly { path?: string; title: string; section: Settin
     title: 'Include open tabs as context',
     section: 'threads',
     note: 'Open tabs are never attached to a message, so there is no setting. Add a file with @, Attach or drag and drop.',
-  },
-  {
-    path: 'agentsAtOnce',
-    title: 'Agents running at once',
-    section: 'system',
-    note: 'There is no fixed number of agents any more. Work nobody started by hand waits only while the host is low on memory, its processor is saturated or a disk it writes to is nearly full, and starts by itself after.',
-  },
-  {
-    path: 'heavyCommandsAtOnce',
-    title: 'Heavy commands at once',
-    section: 'system',
-    note: 'There is no fixed number of heavy commands any more. They wait only while the host is low on memory, its processor is saturated or a disk they write to is nearly full, and run by themselves after.',
   },
   {
     title: 'Let agents use this computer',

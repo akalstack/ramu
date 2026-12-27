@@ -27,7 +27,6 @@ import {
   ramuTotalUsage,
   resourceThreadName,
   hostWaits,
-  PAUSED_REASONS,
   waitReason,
   stopItemCall,
   stopThreadResources,
@@ -39,7 +38,7 @@ import {
   type ResourceItem,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import { roomAction, waitDuration } from '@ramu/shared/chat/threadStatus'
+import { pausedReason, roomAction, waitDuration } from '@ramu/shared/chat/threadStatus'
 import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -232,7 +231,9 @@ function WaitingWork({ hostId, waits, tasks }: { hostId: string; waits?: HostWai
             {(waits.paused ?? []).map((entry) => (
               <li key={entry.taskId} className="flex h-7 items-center gap-2 pr-1.5 pl-[28px] text-caption">
                 <span className="min-w-0 flex-1 truncate text-control text-foreground">{entry.title}</span>
-                <span className="min-w-0 flex-none truncate text-(--text-3)">{t(PAUSED_REASONS[entry.why])}</span>
+                <span className="min-w-0 flex-none truncate text-(--text-3)">
+                  {t(pausedReason(entry).text, pausedReason(entry).values)}
+                </span>
                 <StartNowButton taskId={entry.taskId} action="resume" />
               </li>
             ))}
