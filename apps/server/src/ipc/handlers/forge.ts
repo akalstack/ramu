@@ -58,7 +58,13 @@ import * as git from '../../workspace/git'
 import { gitExclusive, withoutAgentCredits, writingSettings } from '../helpers'
 import { id, partId } from '../schemas'
 import { LIST_DEPTH } from '@ramu/shared/listPages'
+import type { UpdateBranchResult } from '@ramu/shared/pullRequestConflicts'
+import { resolveConflicts, type ConflictStart } from '../resolveConflicts'
 import type { HandlerContext, RegisterHandlers } from '../types'
+
+/** The ref a service keeps a pull request's head commit under, also from a fork; null where it has none. */
+const headRefOf = (service: string | null | undefined, number: number): string | null =>
+  service === 'github' ? `refs/pull/${number}/head` : service === 'gitlab' ? `refs/merge-requests/${number}/head` : null
 
 const issueNumber = z.number().int().positive()
 const issueLink = z.object({
@@ -793,7 +799,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
               .map((task) => ({ taskId: task!.id, title: task!.title })),
           ]),
         )
-        return { ...list, threads }
+        const resolving = Object.fromEntries(
+          list.pullRequests.flatMap((pr) => {
+            const worker = pr.mergeable === 'conflicts' ? ctx.conflictWork?.of(pr.url, pr) : null
+            return worker ? [[pr.url, worker]] : []
+          }),
+        )
+        return { ...list, threads, resolving }
       },
     },
     'forge.pullRequestDescription': {
@@ -1135,7 +1147,11 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     },
     'forge.updateBranch': {
       args: z.tuple([id, pullRequestRepo, prUrl]),
-      run: async (taskId: string, repoId: string, url: string) => {
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+      ): Promise<UpdateBranchResult | { start: ConflictStart }> => {
         const cwd = await pullRequestCwd(taskId, repoId, url)
         // The list the open view read moments ago says how the pull request stands; the whole list is read from the
         // service again only when that copy is older, or no longer shows it open.
@@ -1156,27 +1172,15 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         }
         if (pr.fork) throw new Error('This pull request comes from a fork. Its author has to update it.')
         if (outsideRepository(repoId)) throw new Error('Clone this repository to resolve the conflicts in a thread.')
-        // A checkout that has the branch: the linked thread's first, then the one this view belongs to.
-        const candidates = [
-          ...(ctx.pullRequestIndex?.threadsFor(url) ?? []).reverse(),
-          ...(workspace.hasTask(taskId) ? [taskId] : []),
-        ]
-        for (const candidate of candidates) {
-          let checkout: string
-          try {
-            checkout = gitCwdOf(candidate, repoId)
-          } catch {
-            continue
-          }
-          if ((await git.currentBranch(checkout)) !== pr.headBranch) continue
-          return gitExclusive(ctx, candidate, repoId, async (locked) => {
-            const { conflicts } = await git.mergeRemoteBase(locked, pr.baseBranch)
-            if (!conflicts) await git.push(locked, pr.headBranch)
-            ctx.pullRequestIndex?.invalidate(repoId)
-            return { where: 'checkout' as const, taskId: candidate, conflicts, pushed: !conflicts }
-          })
+        const working = ctx.conflictWork?.of(url, pr)
+        if (working) return { where: 'thread' as const, ...working, conflicts: 0, pushed: false }
+        try {
+          return await redacted(() =>
+            resolveConflicts(ctx, { taskId, repoId, cwd, pr, fetchRef: headRefOf(service, pr.number) }),
+          )
+        } finally {
+          ctx.pullRequestIndex?.invalidate(repoId)
         }
-        throw new Error('Open this pull request in a thread first, so its branch is checked out to update.')
       },
     },
     'forge.avatar': {
@@ -1220,12 +1224,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           .filter((task) => task && task.status !== 'archived')
           .at(-1)
         const service = await forge.serviceOf(cwd)
-        const fetchRef =
-          service === 'github'
-            ? `refs/pull/${pr.number}/head`
-            : service === 'gitlab'
-              ? `refs/merge-requests/${pr.number}/head`
-              : null
+        const fetchRef = headRefOf(service, pr.number)
         const checkout = !pr.fork
           ? { repoId, branch: pr.headBranch }
           : fetchRef

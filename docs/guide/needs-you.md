@@ -122,7 +122,7 @@ In the thread itself, the line above the message box says why it needs you, with
 What is true of a thread now stays in one row above the message box, on the desktop and the phone, however far you scroll. What happened stays in the conversation. The row holds:
 
 - what needs you, as above
-- its pull request, with its checks, conflicts, a queued or automatic merge, and **Open PR**
+- its pull request, with its checks, conflicts, a queued or automatic merge, and **Open PR**, plus **Resolve conflicts** while it has some
 - **Ready for a pull request** with **Create pull request**, and one being created or that could not be
 - a usage limit, its own or that of threads it started
 - messages paused by a **Stop**, with **Resume messages**, and a paused or blocked goal, with **Resume goal**

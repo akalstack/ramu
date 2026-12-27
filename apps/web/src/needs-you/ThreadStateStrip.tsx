@@ -8,6 +8,7 @@ import {
   threadStateWords,
   type ThreadState,
 } from '@ramu/shared/chat/threadStates'
+import { offersConflictWork } from '@ramu/shared/pullRequestConflicts'
 import { creationWords } from '@ramu/shared/pullRequestCreation'
 import type { AgentSettings, PullRequestCreation, Task } from '@ramu/shared/types'
 import { CheckCircle2, CirclePause, CircleCheck, Clock, Clock3, GitPullRequest, Target } from '@/icons'
@@ -36,6 +37,7 @@ import { WaitingThreadsRow } from '../views/agent/components/WaitingThreads'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { NeedsYouLine } from './NeedsYouLine'
+import { resolveConflicts } from './reasonSteps'
 import { markStatesSeen, useStateSeen } from './seenStates'
 import { StateLine, StateLineEnd, StateText } from './StateLine'
 
@@ -253,12 +255,21 @@ function StateRow({
     case 'creation':
       return <CreationLine creation={state.creation} onDismiss={dismiss} />
     case 'pull-request': {
-      const pr = state.pullRequest
+      const { pullRequest: pr, resolver } = state
       return (
         <StateLine
           icon={<PullRequestStateMark {...threadPullRequestMark(pr)} />}
           {...line}
-          actions={action(t('Open PR'), () => openThreadPullRequest(ws, task.id, pr))}
+          actions={
+            <>
+              {!readOnly &&
+                offersConflictWork(pr) &&
+                action(t('Resolve conflicts'), () => run(() => resolveConflicts(hostId, task.id, pr)))}
+              {resolver
+                ? action(t('Open'), () => ws.openTask(resolver.taskId))
+                : action(t('Open PR'), () => openThreadPullRequest(ws, task.id, pr))}
+            </>
+          }
           data-pull-request-state={pr.state}
         />
       )

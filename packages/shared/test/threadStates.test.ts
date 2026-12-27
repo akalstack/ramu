@@ -101,6 +101,13 @@ it('says a merge that is queued, waiting for its checks or given up on', () => {
   expect(title({ stage: 'conflicts', merging: 'auto' })).not.toContain('Auto-merge')
 })
 
+it('says who is resolving its conflicts, this thread or another', () => {
+  const detail = (taskId: string) =>
+    words({ task: task({ pullRequest: pr({ stage: 'conflicts', resolving: { taskId, title: 'Lists' } }) }) })[0]!.detail
+  expect(detail(task().id)).toMatch(/^Resolving conflicts · /)
+  expect(detail('other')).toMatch(/^Resolving in Lists · /)
+})
+
 it('says one thing once', () => {
   const own = pr({ stage: 'replies-ready' })
   const review: NeedsYouReason = { kind: 'pull-request', sessionId: 's', pullRequest: own }
