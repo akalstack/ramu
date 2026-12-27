@@ -34,6 +34,8 @@ import {
   reviewThreads,
 } from '../workspace/forge'
 import { reviewerFollowUpPrompt, reviewThreadsPrompt } from '../workspace/forge/reviewPrompt'
+import { folderOf } from '../workspace/forge/mergeBase'
+import { conflictsAbout, type ConflictWork } from './conflictWork'
 import type { PullRequestDrafts } from './pullRequestDrafts'
 import type { PullRequestIndex } from './pullRequestIndex'
 import { fingerprint } from './inputGate'
@@ -193,7 +195,7 @@ function passedChecksNote(branch: string, sha: string, checks: readonly ForgeChe
   ].join('\n')
 }
 
-function conflictsPrompt(pr: PullRequestInfo): string {
+function conflictsPrompt(pr: Pick<PullRequestInfo, 'number' | 'headBranch' | 'baseBranch'>): string {
   return [
     `Pull request #${pr.number} (${pr.headBranch}) now has merge conflicts with ${pr.baseBranch}.`,
     `Bring ${pr.baseBranch} in the way this repository does (merge or rebase onto the fetched ${pr.baseBranch}), resolve each conflict keeping the intent of both sides, run the relevant checks, and push.`,
@@ -278,6 +280,7 @@ export class PullRequestWatchService {
   /** Set at startup: where replies are drafted and which pull request each thread works on. */
   drafts: PullRequestDrafts | null = null
   index: PullRequestIndex | null = null
+  conflictWork: ConflictWork | null = null
 
   register(server: McpServer, sessionId: string): void {
     if (this.agents.get(sessionId).parentId) return
@@ -760,9 +763,11 @@ export class PullRequestWatchService {
         // Newer failing checks (or conflicts/green notices) replace older ones still waiting; review rounds carry their own comments.
         kind === 'green'
           ? `green:${watch.url}`
-          : kind === 'checks' || kind === 'conflicts'
-            ? `${kind}:${watch.branch}`
-            : undefined,
+          : kind === 'checks'
+            ? `checks:${watch.branch}`
+            : kind === 'conflicts'
+              ? conflictsAbout(watch.branch)
+              : undefined,
         manual,
       )
       this.save(
@@ -1210,7 +1215,11 @@ export class PullRequestWatchService {
     if (conflicts) {
       const signature = fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch })
       if (this.list().find((entry) => entry.id === watch.id)?.delivered.conflicts !== signature)
-        await this.deliver(watch, 'conflicts', signature, conflictsPrompt(pr), false, 'Merge conflict on {0}')
+        if (
+          !this.conflictWork?.of(pr.url, pr) &&
+          (await this.deliver(watch, 'conflicts', signature, conflictsPrompt(pr), false, 'Merge conflict on {0}'))
+        )
+          this.conflictWork?.began(this.agents.get(watch.sessionId).taskId, pr)
     }
     const removal = await this.detail('queue', watch, pr, () => mergeQueueRemoval(watch.cwd, pr.url)).catch(() => null)
     const current = this.list().find((entry) => entry.id === watch.id)
@@ -1378,9 +1387,13 @@ export class PullRequestWatchService {
    * A merge Ramu held for a pull request ended for a reason the checks watch does not tell (behind the base, review
    * required, no permission): the thread that asked hears why, once.
    */
-  mergeGaveUp(cwd: string, url: string, number: string, reason: string): void {
+  mergeGaveUp(cwd: string, url: string, number: string, reason: string, conflicts = false): void {
     const watch = this.list().find((entry) => entry.url === url && entry.cwd === cwd)
     if (!watch || this.stopping || !this.valid(watch)) return
+    if (conflicts)
+      return void this.mergeConflicted(watch).catch((error: unknown) =>
+        console.error('Could not tell a thread its queued merge conflicts:', error),
+      )
     this.agents.enqueueBackground(
       watch.sessionId,
       [`Pull request feedback for ${url}.`, `Merge of PR #${number} did not happen: ${reason}`].join('\n\n'),
@@ -1389,6 +1402,53 @@ export class PullRequestWatchService {
       true,
       `merge-gave-up:${url}`,
     )
+  }
+
+  /**
+   * Conflicts ended a merge the thread asked to go ahead by itself, so it is given them to resolve, also while the
+   * branch is out in another folder. Already told of the same ones, it only hears that the merge is off.
+   */
+  private async mergeConflicted(watch: Watch): Promise<void> {
+    const pr = this.index?.known().find((entry) => entry.pr.url === watch.url)?.pr
+    const again = 'The queued merge was dropped. Once the resolved branch is pushed, ask for the merge again.'
+    const signature = pr ? fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch }) : ''
+    const told =
+      !pr ||
+      watch.delivered.conflicts === signature ||
+      !!this.conflictWork?.of(watch.url, pr) ||
+      (watch.role ?? 'author') === 'reviewer'
+    const number = pr?.number ?? /(\d+)\/?$/.exec(watch.url)?.[1] ?? ''
+    if (told)
+      return this.agents.enqueueBackground(
+        watch.sessionId,
+        [
+          `Pull request feedback for ${watch.url}.`,
+          `Merge of PR #${number} did not happen: it has conflicts with its base branch. ${again}`,
+        ].join('\n\n'),
+        { cwd: watch.cwd, branch: watch.branch },
+        ramuMessage('Merge did not happen on {0}', { '0': watch.url }),
+        true,
+        `merge-gave-up:${watch.url}`,
+      )
+    const folder = await folderOf(watch.cwd, pr.headBranch).catch(() => null)
+    // Nowhere yet: the thread makes a folder for it, so its own may be on any branch meanwhile.
+    const checkout = folder
+      ? { cwd: folder, branch: pr.headBranch }
+      : { cwd: watch.cwd, branch: (await currentBranch(watch.cwd)) ?? watch.branch }
+    if (this.stopping || !this.valid(watch)) return
+    const where = folder
+      ? `The branch is checked out in ${folder}; work there.`
+      : `The branch is not checked out here. Make a worktree for it instead of switching a folder someone works in.`
+    this.agents.enqueueBackground(
+      watch.sessionId,
+      [`Pull request feedback for ${watch.url}.`, conflictsPrompt(pr), `${where} ${again}`].join('\n\n'),
+      checkout,
+      ramuMessage('Merge conflict on {0}', { '0': watch.url }),
+      false,
+      conflictsAbout(pr.headBranch),
+    )
+    this.update(watch.id, { delivered: { ...watch.delivered, conflicts: signature } })
+    this.conflictWork?.began(this.agents.get(watch.sessionId).taskId, pr)
   }
 
   async stop(): Promise<void> {

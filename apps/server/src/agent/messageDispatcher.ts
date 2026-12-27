@@ -1,5 +1,5 @@
 import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
-import { messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
+import { isPersons, messageDecision, messageSource, type MessageDecision } from './automatedDelivery'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { agentReadable, isResumePrompt, splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
@@ -54,6 +54,28 @@ function withSwitch(text: string, on: string, branch: string): string {
  */
 export type Delivery = 'started' | 'steered' | 'steering' | 'queued'
 
+/**
+ * What became of a waiting message another thread's agent acted on: `steered` into the running turn, `steering` (it goes
+ * in when the current tool call ends, or starts the next turn), `sent` as a turn of its own, still `waiting`, or `taken`
+ * by a turn before the agent acted.
+ */
+export type QueuedOutcome = 'steered' | 'steering' | 'sent' | 'waiting' | 'taken'
+
+export interface AgentSend {
+  outcomes: Map<string, QueuedOutcome>
+  /** The running turn was stopped, once, to send them. */
+  stopped: boolean
+  /** Why those still waiting were not sent, when it was more than the thread's own state. */
+  refused?: string
+}
+
+/** The agent that acts on a thread's waiting messages; `named` when some are not its own, so the transcript says who did it. */
+export interface QueueActor {
+  taskId?: string
+  title: string
+  named: boolean
+}
+
 /** How long Send now waits for a stopped turn to end before giving up. */
 const STOP_WAIT_MS = 15_000
 
@@ -106,7 +128,9 @@ export interface MessageDispatcherHost
   /** Makes a folder change that waits for the thread to rest; null when none does. */
   folderDue?(id: string): Promise<void> | null
   /** The person acted in a held thread, so it runs; false for the paused chat itself. */
-  pauseExempt?(id: string): boolean
+  pauseExempt?(id: string): void
+  /** Whether a paused project takes the person's own messages, while everything else there waits for Resume. */
+  pauseAnswers?(id: string): boolean
   /** A person's command handled by the host instead of the agent, such as `/clear`; true when `text` was one. */
   threadCommand?(id: string, text: string): boolean
   /** Ramu queued it about a pull request that has since merged, closed or recovered. */
@@ -378,6 +402,95 @@ export class MessageDispatcher {
         waiting().map((message) => message.id),
       )
     })
+  }
+
+  /**
+   * Steers or sends now messages that wait in a thread, for another thread's agent. It uses the person's own sends, but
+   * only on a turn that runs: in a resting thread a message waits for something no agent gets past (a Stop, a pause,
+   * room, a usage limit, its branch), so there it stays where it is. Nothing here throws for a message that stays, or
+   * its sender would send it a second time.
+   */
+  async sendForAgent(
+    id: string,
+    messageIds: readonly string[],
+    how: 'steer' | 'now',
+    by: QueueActor,
+  ): Promise<AgentSend> {
+    const asked = new Set(messageIds)
+    const present = new Set(this.host.queued(id).flatMap((message) => (asked.has(message.id) ? [message.id] : [])))
+    let went: QueuedOutcome = 'waiting'
+    let stopped = false
+    let refused: string | undefined
+    let chosen: QueuedMessage[] = []
+    try {
+      await this.turnStarted(id)
+      await this.choosing(id, async () => {
+        const session = this.host.get(id)
+        if (!WRITING_STATES.includes(session.state) || this.heldFromAgents(id) || this.host.providerWait(id)) return
+        chosen = this.host.queued(id).filter(
+          (message) =>
+            asked.has(message.id) &&
+            !message.held &&
+            // Ramu sends feedback for a branch itself, once the checkout is on it.
+            !message.checkout &&
+            !this.sendingMessages.has(message.id),
+        )
+        if (!chosen.length) return
+        const steers = this.canSteer(session)
+        if (!steers && how === 'steer') {
+          refused = `${providerName(session.provider)} can't take a message mid-turn.`
+          return
+        }
+        if (!steers && session.state === 'needs-input') {
+          refused = 'The turn waits for the person’s answer, so it was not stopped.'
+          return
+        }
+        if (by.named || !steers)
+          this.host.record(id, {
+            kind: 'queue-sent',
+            by: { ...(by.taskId ? { taskId: by.taskId } : {}), title: by.title },
+            ...(steers ? {} : { stopped: true as const }),
+          })
+        if (!steers) {
+          went = 'sent'
+          stopped = true
+          return this.interruptAndSend(id, chosen)
+        }
+        went = 'steered'
+        await this.steerChosen(id, chosen, how === 'now', how === 'steer')
+      })
+    } catch (error) {
+      refused = error instanceof Error ? error.message : String(error)
+    }
+    const acted = new Set(chosen.map((message) => message.id))
+    const left = new Map(this.host.queued(id).map((message) => [message.id, message]))
+    return {
+      outcomes: new Map(
+        messageIds.map((messageId): [string, QueuedOutcome] => {
+          const waits = left.get(messageId)
+          if (waits) return [messageId, acted.has(messageId) && waits.mode === 'steer' ? 'steering' : 'waiting']
+          return [messageId, present.has(messageId) && acted.has(messageId) ? went : 'taken']
+        }),
+      ),
+      stopped,
+      ...(refused ? { refused } : {}),
+    }
+  }
+
+  /** Whether the thread is stopped, paused, done or put away, or in a paused project: only the person sends there. */
+  heldFromAgents(id: string): boolean {
+    return (
+      this.decide(id, false, { kind: 'thread-message', title: '' }, false) !== 'deliver' || !!this.host.pauseHeld?.(id)
+    )
+  }
+
+  /** Changes a waiting message its own sender corrects, in its place; one the person is editing is theirs to finish. */
+  rewriteQueued(id: string, messageId: string, change: Pick<QueuedMessage, 'text' | 'from'>): void {
+    if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
+    this.updateQueue(
+      id,
+      this.host.queued(id).map((entry) => (entry.id === messageId ? { ...entry, ...change } : entry)),
+    )
   }
 
   private takesNone({ provider }: AgentSessionInfo): Error {
@@ -851,8 +964,10 @@ export class MessageDispatcher {
       this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
       return 'queued'
     }
-    // A paused chat holds what would start or join a turn. The person writing in one of its threads runs that thread.
-    if (this.host.pauseHeld?.(id) && !(fromUser && !from && this.host.pauseExempt?.(id))) {
+    // A paused project holds what would start or join a turn. The person writing there is answered, and writing in one
+    // of its threads runs that thread.
+    if (fromUser && isPersons({ from })) this.host.pauseExempt?.(id)
+    else if (this.host.pauseHeld?.(id)) {
       this.updateQueue(id, [...this.host.queued(id), entry('queue')], this.host.queuePaused(id))
       return 'queued'
     }
@@ -913,7 +1028,7 @@ export class MessageDispatcher {
   async dispatchSteering(id: string): Promise<boolean> {
     if (
       this.host.shutdown() ||
-      (!this.sendNow.has(id) && (this.host.activeTools.get(id)?.size || this.host.pauseHeld?.(id))) ||
+      (!this.sendNow.has(id) && (this.host.activeTools.get(id)?.size || this.holdsAll(id))) ||
       this.steering.has(id) ||
       this.host.transitioning.has(id)
     )
@@ -932,9 +1047,16 @@ export class MessageDispatcher {
       // Brief window so messages sent within milliseconds of each other are steered as one request.
       await new Promise((resolve) => setTimeout(resolve, 75))
       while (!this.host.shutdown() && this.host.get(id).state === 'running') {
-        const steers = this.host.queued(id).filter((message) => message.mode === 'steer' && !message.held)
+        const steers = this.host
+          .queued(id)
+          .filter(
+            (message) =>
+              message.mode === 'steer' &&
+              !message.held &&
+              (this.passesPause(id, message) || this.sendNow.get(id)?.has(message.id)),
+          )
         const chosen = steers.find((message) => this.sendNow.get(id)?.has(message.id))
-        const waits = this.host.activeTools.get(id)?.size || this.host.pauseHeld?.(id)
+        const waits = this.host.activeTools.get(id)?.size
         const waiting = chosen ? [chosen] : waits ? [] : steers
         if (!waiting.length) break
         // An answer to a question goes as its own message: joined to what the person typed next, their words would
@@ -1010,6 +1132,16 @@ export class MessageDispatcher {
     return ended
   }
 
+  /** Whether a pause holds every message here, the person's own among them until they write there again. */
+  private holdsAll(id: string): boolean {
+    return !!this.host.pauseHeld?.(id) && !this.host.pauseAnswers?.(id)
+  }
+
+  /** A paused project takes only what the person wrote themselves. */
+  private passesPause(id: string, message: QueuedMessage): boolean {
+    return isPersons(message) || !this.host.pauseHeld?.(id)
+  }
+
   /** A wait that ends. Its chat may have been deleted meanwhile, which leaves nothing queued and no session to read, or
    * the host closed with its database. */
   private dispatchLater(id: string): void {
@@ -1024,8 +1156,8 @@ export class MessageDispatcher {
       this.wokenWhileStarting.set(id, resumeStopped || !!this.wokenWhileStarting.get(id))
       return
     }
-    // Held by a paused chat: the queue stays as it is until Resume.
-    if (this.host.pauseHeld?.(id)) return
+    // Held by a paused project: the queue stays as it is until Resume.
+    if (this.holdsAll(id)) return
     const state = this.host.get(id).state
     if (this.host.providerWait(id)) {
       this.host.scheduleProvider(id)
@@ -1054,7 +1186,7 @@ export class MessageDispatcher {
         id,
         this.host.queued(id).filter((message) => !stale.includes(message)),
       )
-    const messages = this.host.queued(id),
+    const messages = this.host.queued(id).filter((message) => this.passesPause(id, message)),
       head = messages[0],
       ahead = messages.find((message) => !joins(message) && !message.waits)
     // Updates at the front go with the first message behind them; with none ready, they go together.
@@ -1097,7 +1229,7 @@ export class MessageDispatcher {
     this.startingSends.add(id)
     let removed = false
     let group = [first]
-    let before = messages
+    let before = this.host.queued(id)
     try {
       if (await this.host.feedbackStale?.(first)) {
         this.dropQueued(id, [first.id])
@@ -1263,7 +1395,8 @@ export class MessageDispatcher {
   }
 
   private updatesFor(id: string, message: { id?: string; text: string }): QueuedMessage[] {
-    if (!takesUpdates(message)) return []
+    // Reports wait for Resume while the project answers the person.
+    if (!takesUpdates(message) || this.host.pauseHeld?.(id)) return []
     return this.host
       .queued(id)
       .filter((entry) => entry.id !== message.id && joins(entry) && !entry.held && !this.sendingMessages.has(entry.id))

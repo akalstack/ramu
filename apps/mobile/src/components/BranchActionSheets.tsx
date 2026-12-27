@@ -11,7 +11,8 @@ import {
   type BranchContext,
 } from '../runtime/branchActions'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Sheet, T, type Icon, TextField } from './ui'
+import { Button, T, type Icon, TextField } from './ui'
+import { PickSheet } from './PickSheet'
 
 export type BranchSheet = BranchAction['kind']
 
@@ -130,7 +131,7 @@ export function BranchActionSheets({
   const deletable = deletableBranches(context)
   return (
     <>
-      <Sheet open={sheet === 'merge'} onClose={onClose} title={say('Merge into {branch}', { branch: current })}>
+      <PickSheet open={sheet === 'merge'} onClose={onClose} title={say('Merge into {branch}', { branch: current })}>
         <SheetGroup
           footer={say(
             'The branch you pick is merged into {branch}. If files conflict, the merge stops so you can choose a side for each.',
@@ -159,9 +160,9 @@ export function BranchActionSheets({
             )
           })}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
 
-      <Sheet open={sheet === 'delete'} onClose={onClose} title={say('Delete branch')}>
+      <PickSheet open={sheet === 'delete'} onClose={onClose} title={say('Delete branch')}>
         <SheetGroup
           footer={say(
             'The branch checked out here is not listed. Git keeps a branch that is not merged yet, and the branch on the remote stays.',
@@ -185,10 +186,10 @@ export function BranchActionSheets({
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
 
       {/* One sheet for both steps of Create branch from, so the form replaces the list instead of a second sheet. */}
-      <Sheet
+      <PickSheet
         open={sheet === 'rename' || sheet === 'create-from'}
         onClose={onClose}
         title={
@@ -246,7 +247,7 @@ export function BranchActionSheets({
             />
           </View>
         )}
-      </Sheet>
+      </PickSheet>
     </>
   )
 }

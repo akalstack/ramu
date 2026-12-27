@@ -50,3 +50,68 @@ export function pulseOpacity(phase: number): number {
   'worklet'
   return 1 - (1 - PULSE.minOpacity) * pulseLevel(phase)
 }
+
+/** What a row's swipe has to work with, in points. A side with no actions has no width. */
+export interface SwipeRoom {
+  /** The actions a left swipe opens. */
+  trailing: number
+  /** The action a right swipe opens. */
+  leading: number
+  row: number
+  /** Whether a long left swipe runs its first action. A long right swipe always runs its one. */
+  full: boolean
+}
+
+export type SwipeEnd = 'closed' | 'trailing' | 'leading' | 'run-trailing' | 'run-leading'
+
+/** Speed, in points per second, at which a flick past the buttons runs the action. */
+const FLICK = 1200
+
+/** How far the finger must pull before letting go runs the action: past the buttons, and about halfway across the row. */
+const runsAt = (width: number, row: number) => {
+  'worklet'
+  return Math.max(width + 48, row * 0.5)
+}
+
+/** The side a drag may open: a row already open only closes, so closing it hard never runs what is on the other side. */
+const sides = (start: number, room: SwipeRoom) => {
+  'worklet'
+  return { trailing: start > 0 ? 0 : room.trailing, leading: start < 0 ? 0 : room.leading }
+}
+
+/** Whether letting go here runs the action. */
+export function swipeArmed(start: number, moved: number, room: SwipeRoom): boolean {
+  'worklet'
+  const at = start + moved
+  const { trailing, leading } = sides(start, room)
+  if (at < 0) return room.full && trailing > 0 && -at > runsAt(trailing, room.row)
+  return leading > 0 && at > runsAt(leading, room.row)
+}
+
+/** Where the row stands under the finger. Past an end it resists more the further it goes, instead of stopping dead. */
+export function swipeOffset(start: number, moved: number, room: SwipeRoom): number {
+  'worklet'
+  const at = start + moved
+  const span = room.row || 400
+  const { trailing, leading } = sides(start, room)
+  if (at < 0) {
+    if (at >= -trailing) return at
+    return room.full && trailing > 0 ? Math.max(at, -span) : -trailing + rubberband(at + trailing, span)
+  }
+  if (at <= leading) return at
+  return leading > 0 ? Math.min(at, span) : rubberband(at, span)
+}
+
+/** What letting go does: where the flick was heading decides, so a quick short swipe opens and a slow drag back closes. */
+export function swipeEnd(start: number, moved: number, velocity: number, room: SwipeRoom): SwipeEnd {
+  'worklet'
+  const at = start + moved
+  const { trailing, leading } = sides(start, room)
+  if (swipeArmed(start, moved, room)) return at < 0 ? 'run-trailing' : 'run-leading'
+  if (room.full && trailing > 0 && at < -trailing && velocity < -FLICK) return 'run-trailing'
+  if (leading > 0 && at > leading && velocity > FLICK) return 'run-leading'
+  const heading = at + project(velocity)
+  if (at <= 0 && trailing > 0 && heading < -trailing / 2) return 'trailing'
+  if (at >= 0 && leading > 0 && heading > leading / 2) return 'leading'
+  return 'closed'
+}

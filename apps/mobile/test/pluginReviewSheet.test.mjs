@@ -29,6 +29,7 @@ const parts = {
   './ClaudeBatchStatus': { ClaudeBatchStatus: () => null },
   './ExtensionIcon': { ExtensionIcon: () => null },
   './LoadingLine': { LoadingLine: ({ label }) => label },
+  './PickSheet': { PickGroup: box },
   './PluginUsePicker': {
     PluginUsePicker: () => createElement('div', null, 'All providers, all logins, all repositories'),
   },

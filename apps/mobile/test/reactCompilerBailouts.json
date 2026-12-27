@@ -460,6 +460,9 @@
   "src/runtime/pullRequestsWaiting.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
+  "src/runtime/searchPages.ts": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
+  ],
   "src/runtime/setupCommand.ts": [
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
   ],
@@ -513,6 +516,9 @@
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/runtime/useThreadLookup.ts": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
+  ],
+  "src/runtime/useWorkContents.ts": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/runtime/useWorkspaces.ts": [

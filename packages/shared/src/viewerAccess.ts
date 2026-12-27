@@ -21,6 +21,10 @@ const viewerMethods = new Set([
   'threads.split',
   // Files a viewer can already see in the messages they were added to.
   'agent.files',
+  // A project's lists: pull requests, artifacts and routines a viewer can already list one by one.
+  'work.pullRequests',
+  'work.artifacts',
+  'work.routines',
   'agent.get',
   'agent.events',
   'agent.tail',

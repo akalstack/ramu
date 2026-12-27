@@ -29,7 +29,9 @@ The threads a project started or follows, and those they started, list beside th
 
 Click a thread to open it in the same place, with the conversation still beside it. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there. **Back to threads** returns to the list, and **Open in the main view** gives the thread the whole window; **Open beside its project** in its title's menu, or Esc, puts it back. Links, search results and notifications open a project's thread beside its project too. On the phone a thread opens as its own screen, and Back returns to the list, then to the project.
 
-What came of the project and its threads is in the same panel, each part once there is something in it: **Pull requests** from all its threads with their state and checks, **Attachments & artifacts** with the files you added and the artifacts made, and **Routines** set up there. Click one to open it in the panel, a routine with its schedule, runs and editor. Attachments, artifacts and routines are those of the project's own host. On the phone they are groups in the project's details, and a thread's details list its own.
+What came of the project and its threads is in the same panel, each part once there is something in it: **Pull requests** from all its threads with their state and checks, **Artifacts** made there, and **Routines** set up there. Click one to open it in the panel, a routine with its schedule, runs and editor. Artifacts and routines are those of the project's own host. On the phone they are groups in the project's details, and a thread's details list its own.
+
+A list with more than a few entries has a search field and filters above it, on the desktop and the phone: threads by state, repository and host, pull requests by state, checks and repository, artifacts by kind, and routines as on their own page, with its sort. They cover the whole list, not only the rows already loaded, and each list keeps your choices. When nothing matches, **Clear filters** brings everything back.
 
 Ramu remembers for each project whether the panel is open and which thread it shows. While it is closed, its button has an amber dot when a thread needs you. In a narrow window it covers the conversation, and Esc closes it.
 
@@ -70,10 +72,11 @@ Tell a project which repositories and folders it is about, so you need not name 
 
 ## Pausing a project
 
-**Pause project**, in the project's menu and above its [threads](#a-projects-threads), stops the turn of the project and of every thread it started, and holds what would start more work: threads waiting their turn, queued messages, reports back to the project, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. The project and its threads read **Paused**, also after a restart.
+**Pause project**, in the project's menu and above its [threads](#a-projects-threads), stops the turn of the project and of every thread it started, and holds what would start more work: threads waiting their turn, messages between threads, reports back to the project, goals, scheduled messages and routines, automatic continues after a usage limit and pull request follow-up. Nothing is cancelled. A short notice says **Project paused**, with **Undo**. The project and its threads read **Paused**, also after a restart; open that line to see which device paused it, and when. Only you can pause a project: no agent, limit or restart does.
 
 - **Resume**, above the message box or **Resume project** in the menu, lets them continue. They start within the host's usual limits, so some may wait their turn. A routine whose times passed meanwhile sends only the latest run.
-- Write in one of the paused threads and that thread runs; the project and the other threads stay paused. Messages you send the project itself wait until Resume.
+- Keep writing to the project, here or from a linked chat app: it answers at once and stays paused. A thread it starts or writes to for that answer runs too. Reports and everything else wait until **Resume**.
+- Write in one of the paused threads and that thread runs; the project and the other threads stay paused.
 - Development servers and other commands left running keep running.
 - Threads on a [linked host](remote-hosts.md) pause too. The line above the message box names any that keep running because their host runs an older Ramu or could not be reached.
 - A host running an older Ramu has no Pause; its projects keep **Stop all started threads**.

@@ -3,7 +3,7 @@ import { Alert, ScrollView, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { contextLabel } from '@ramu/shared/chat/chatContext'
-import { formatChatDate } from '@ramu/shared/chat/chatDates'
+import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { prefillPrompt } from '@ramu/shared/promptLink'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
@@ -20,7 +20,7 @@ import { Header, Screen } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { ChatDateLabel } from '../components/Transcript'
 import { TrayButton } from '../components/TrayButton'
-import { Sheet, T } from '../components/ui'
+import { T } from '../components/ui'
 import { useSay, useT } from '../i18n'
 import { CircleDot, Layers, Monitor } from '../icons'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
@@ -39,6 +39,7 @@ import { startChat } from '../runtime/startChat'
 import { scoped, useLatestStore, useStore } from '../runtime/store'
 import { useAgentDraft } from '../runtime/useAgentDraft'
 import { font, space } from '../theme'
+import { PickSheet } from '../components/PickSheet'
 
 /**
  * A new chat before its first message, as on the desktop: the greeting over the message box.
@@ -153,7 +154,7 @@ export default function NewChatScreen() {
             contentContainerStyle={{ padding: space.l }}
           >
             <SentArrive identity={`new-chat:${sent.sentAt}`} start>
-              <ChatDateLabel date={formatChatDate(sent.sentAt, Date.now(), store.language)} />
+              <ChatDateLabel date={formatChatDay(sent.sentAt, Date.now(), store.language).day} />
               <View style={SENT_ROW}>
                 <SentBubble text={sent.text} files={attachmentsOf(sent.attachments)} computerId={host} />
               </View>
@@ -276,7 +277,7 @@ export default function NewChatScreen() {
           />
         </ReadableColumn>
       </KeyboardPadding>
-      <Sheet open={picking} onClose={() => setPicking(false)} title={t.computers}>
+      <PickSheet open={picking} onClose={() => setPicking(false)} title={t.computers}>
         <SheetGroup>
           {computers.map((entry) => {
             const block = entry.id === host ? null : chatHostBlock(store.isOnline(entry.id), inAppOn(entry.id))
@@ -293,7 +294,7 @@ export default function NewChatScreen() {
             )
           })}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </Screen>
   )
 }

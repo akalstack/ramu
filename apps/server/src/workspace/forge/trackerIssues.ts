@@ -92,6 +92,7 @@ async function searchIssues(cwd: string, scope: string, cursor: ListCursor | und
       next: raw.search.pageInfo?.hasNextPage ? (raw.search.pageInfo.endCursor ?? '') : null,
     },
     'updated',
+    Infinity,
   )
   const kept = new Set(next.rows.map((row) => row.url))
   return { viewer: raw.viewer.login, issues: issues.filter((issue) => kept.has(issue.url)), cursor: next.cursor }

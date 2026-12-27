@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { chatAppFoldKey, chatHostBlock, type ConversationGroup } from '@ramu/shared/chat/conversations'
-import type { NewChatHost } from '@ramu/shared/chat/newChatHost'
+import { chatAppFoldKey, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
-import { useSay, useT } from '../i18n'
-import { MessagesSquare, Monitor, Plus, Power, MessageSquarePlus } from '../icons'
-import { noteOpenedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
+import { useSay } from '../i18n'
+import { MessagesSquare, Plus, Power, MessageSquarePlus } from '../icons'
+import { noteOpenedChat, whereNewChat } from '../runtime/newChat'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
@@ -70,97 +69,43 @@ export function useChannelKinds(
 
 /**
  * New, where the Threads tab starts work: with chats on for one of `hosts`, its press opens a sheet offering New chat
- * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once. With
- * more than one host the sheet also says where the chat runs, and lets the person pick another host, as New thread
- * does: away hosts and those with chats turned off cannot be picked. The chat runs where `newChatHost` says, with a list
- * narrowed to one host asking for that one; `here` is the phone's selected host.
+ * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once. The chat
+ * opens where `newChatHost` says, with a list narrowed to one host asking for that one, and its own screen lets the
+ * person pick another; `here` is the phone's selected host.
  */
 export function useNewWork(
   hosts: readonly string[],
   here: string,
 ): { label: string; press: () => void; startChat: () => void; sheet: ReactNode; chats: boolean } {
   const say = useSay()
-  const t = useT()
   const router = useRouter()
   const store = useStore()
   const [open, setOpen] = useState(false)
-  const [choosing, setChoosing] = useState(false)
-  const [chosen, setChosen] = useState<string | null>(null)
   const inAppOn = useInAppChat()
   const at = whereNewChat(store, inAppOn, here, hosts.length === 1 ? hosts[0]! : null)
   const thread = () => router.push('/new')
   if (!at) return { label: say('New thread'), press: thread, startChat: thread, sheet: null, chats: false }
-  const blocked = (host: string) => chatHostBlock(store.isOnline(host), inAppOn(host))
-  const picked = chosen && hosts.includes(chosen) && !blocked(chosen) ? chosen : null
-  const runsOn = picked ?? at.host
   /** Nothing is made on the host until the chat's first message is sent. */
-  const start = (next: NewChatHost) => {
-    noteOpenedChat(store, next)
-    router.push({ pathname: '/new-chat', params: { host: next.host } })
+  const start = () => {
+    noteOpenedChat(store, at)
+    router.push({ pathname: '/new-chat', params: { host: at.host } })
   }
-  const choices = store.computers.filter((computer) => hosts.includes(computer.id))
-  const close = () => {
-    setOpen(false)
-    setChoosing(false)
-  }
+  const close = () => setOpen(false)
   const pick = (run: () => void) => () => {
     close()
     afterDismissals(run)
   }
-  const nameOf = (host: string) => choices.find((computer) => computer.id === host)?.name ?? host
   return {
     label: say('New project or thread'),
     chats: true,
-    press: () => {
-      setChosen(null)
-      setOpen(true)
-    },
-    startChat: () => start(at),
+    press: () => setOpen(true),
+    startChat: start,
     sheet: (
-      <Sheet open={open} onClose={close} title={choosing ? t.computers : say('New project or thread')}>
-        {choosing ? (
-          <SheetGroup>
-            {choices.map((computer) => {
-              const block = computer.id === runsOn ? null : blocked(computer.id)
-              return (
-                <SheetOption
-                  key={computer.id}
-                  icon={Monitor}
-                  title={computer.name}
-                  help={block === 'chats-off' ? say('Projects off') : t[computer.status]}
-                  selected={computer.id === runsOn}
-                  disabled={!!block}
-                  onPress={() => {
-                    setChosen(computer.id)
-                    pickChatHost(store, computer.id)
-                    setChoosing(false)
-                  }}
-                />
-              )
-            })}
-          </SheetGroup>
-        ) : (
-          <>
-            <SheetGroup>
-              <SheetOption
-                icon={MessagesSquare}
-                title={say('New project')}
-                onPress={pick(() => start(picked ? { host: picked, missed: null, standIn: false } : at))}
-              />
-              <SheetOption icon={MessageSquarePlus} title={say('New thread')} onPress={pick(thread)} />
-            </SheetGroup>
-            {choices.length > 1 && (
-              <SheetGroup title={say('Project runs on')}>
-                <SheetOption
-                  icon={Monitor}
-                  title={nameOf(runsOn)}
-                  help={t[choices.find((computer) => computer.id === runsOn)?.status ?? 'offline']}
-                  onPress={() => setChoosing(true)}
-                />
-              </SheetGroup>
-            )}
-          </>
-        )}
+      <Sheet open={open} onClose={close} title={say('New project or thread')} fit>
+        <SheetGroup>
+          <SheetOption icon={MessagesSquare} title={say('New project')} onPress={pick(start)} />
+          <SheetOption icon={MessageSquarePlus} title={say('New thread')} onPress={pick(thread)} />
+        </SheetGroup>
       </Sheet>
     ),
   }

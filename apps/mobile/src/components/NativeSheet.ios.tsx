@@ -28,6 +28,10 @@ import { SheetFooter } from './SheetFooter'
 import { useHostedWidth } from './hostedWidth'
 import { useSay } from '../i18n'
 
+const IOS = Number.parseInt(String(Platform.Version), 10)
+/** The sheet's title bar, which a height detent counts; the home indicator's inset it adds itself. */
+const TITLE_BAR = IOS < 26 ? 56 : 70
+
 /** Native presentation, navigation chrome, dismissal and scroll-edge material for every iOS dialog. */
 export function NativeSheet({
   open,
@@ -35,6 +39,7 @@ export function NativeSheet({
   title,
   children,
   scroll = true,
+  fit = false,
   presentation,
   search,
   onBack,
@@ -47,6 +52,7 @@ export function NativeSheet({
   const content = (
     <RNHostView matchContents={scroll ? { vertical: true } : false} onLayout={hosted.onLayout}>
       <View
+        onLayout={fit ? hosted.onContentLayout : undefined}
         style={{
           width: hosted.width,
           backgroundColor: c.window,
@@ -85,10 +91,16 @@ export function NativeSheet({
         <NavigationStack
           modifiers={[
             presentationBackground(c.window),
-            presentationDetents(presentation === 'screen' || search ? ['large'] : ['medium', 'large']),
+            presentationDetents(
+              presentation === 'screen' || search
+                ? ['large']
+                : fit && hosted.height
+                  ? [{ height: TITLE_BAR + hosted.height }]
+                  : ['medium', 'large'],
+            ),
             presentationDragIndicator('visible'),
             // iOS 26 rounds its sheets to follow the display, further than ours; older ones barely round them at all.
-            ...(Number.parseInt(String(Platform.Version), 10) < 26 ? [presentationCornerRadius(radius.sheet)] : []),
+            ...(IOS < 26 ? [presentationCornerRadius(radius.sheet)] : []),
           ]}
         >
           <Toolbar

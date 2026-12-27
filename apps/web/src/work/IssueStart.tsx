@@ -226,6 +226,7 @@ export function IssueStart({
   const start = (entry: Project) => ({
     key: entry.id,
     label: entry.name,
+    pick: true,
     onSelect: () => starting.startThread(target, entry.id),
   })
   const items: MenuEntry[] = [
@@ -298,7 +299,6 @@ export function IssueStart({
         icon={<MoreHorizontal size={16} aria-hidden="true" />}
         align="end"
         items={items}
-        menuClassName="max-h-[60vh] overflow-auto"
       />
     </>
   )
@@ -333,7 +333,6 @@ function FindRepository({ row, starting, choices }: { row: IssueRow; starting: I
         disabled={starting.busy}
         className="ghost h-7 gap-1 px-2 text-[length:var(--font-control)]"
         items={choices}
-        menuClassName="max-h-[60vh] overflow-auto"
       />
     )
   return (

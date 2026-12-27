@@ -28,10 +28,11 @@ import { useCurrency } from '../runtime/useCurrency'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, MarkedBar, Row, SectionLabel, Segmented, Sheet, T } from './ui'
+import { Card, MarkedBar, Row, SectionLabel, Segmented, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { PickSheet } from './PickSheet'
 
 const RANGES = ['1', '7', '30', '90'] as const
 type Range = (typeof RANGES)[number]
@@ -199,7 +200,7 @@ export function CostDashboard() {
           ) : null}
         </Card>
       ) : null}
-      <Sheet
+      <PickSheet
         open={choosing !== null}
         onClose={() => setChoosing(null)}
         title={choosing === 'host' ? say('Host') : say('Account')}
@@ -262,7 +263,7 @@ export function CostDashboard() {
             })}
           </>
         )}
-      </Sheet>
+      </PickSheet>
       {!summary ? (
         // A first reading only: another period or host keeps the last one on screen while it loads.
         <LoadingLine label={say('Reading usage…')} />
@@ -424,7 +425,7 @@ export function CostDashboard() {
                   <ChevronRight size={16} color={c.text2} />
                 </Row>
               </Card>
-              <Sheet open={picking} onClose={() => setPicking(false)} title={say('Also show cost in')}>
+              <PickSheet open={picking} onClose={() => setPicking(false)} title={say('Also show cost in')}>
                 <SheetGroup>
                   {['USD', ...codes].map((code) => (
                     <SheetOption
@@ -438,7 +439,7 @@ export function CostDashboard() {
                     />
                   ))}
                 </SheetGroup>
-              </Sheet>
+              </PickSheet>
             </>
           ) : null}
           <Hint>

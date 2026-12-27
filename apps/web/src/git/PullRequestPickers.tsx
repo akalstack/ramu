@@ -439,7 +439,7 @@ function PickerRow({
           variant="ghost"
           className={cn(
             DETAIL_ROW,
-            'h-auto justify-start rounded-(--radius-s) border-transparent font-normal whitespace-normal shadow-none hover:bg-hover aria-expanded:bg-hover',
+            'h-auto justify-start rounded-(--radius-s) border-transparent font-normal whitespace-normal shadow-none hover:bg-hover popup-open:bg-hover',
           )}
           aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
           title={title}

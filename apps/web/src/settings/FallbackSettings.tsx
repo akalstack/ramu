@@ -324,7 +324,7 @@ function OrderEditor({
           <Button
             variant="ghost"
             size="sm"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
+            className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover small"
             disabled={disabled}
             onClick={onCopy}
           >
@@ -384,7 +384,7 @@ function OrderEditor({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+                  className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                   aria-label={t('Move fallback {0} up', { '0': index + 1 })}
                   title={t('Move up')}
                   disabled={disabled || index === 0}
@@ -395,7 +395,7 @@ function OrderEditor({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+                  className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                   aria-label={t('Move fallback {0} down', { '0': index + 1 })}
                   title={t('Move down')}
                   disabled={disabled || index === chain.length - 1}
@@ -406,7 +406,7 @@ function OrderEditor({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+                  className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
                   aria-label={t('Remove fallback {0}', { '0': index + 1 })}
                   title={t('Remove')}
                   disabled={disabled}
@@ -422,7 +422,7 @@ function OrderEditor({
       <Button
         variant="ghost"
         size="sm"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small fallback-add mt-1 -ml-2 self-start gap-1.5"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover small fallback-add mt-1 -ml-2 self-start gap-1.5"
         disabled={disabled || !nextRow}
         title={
           chain.length >= MAX_FALLBACKS

@@ -1,3 +1,4 @@
+import { startCursor } from '@ramu/shared/listPages'
 import { describe, expect, it, vi } from 'vitest'
 import { TRACKERS, adfText } from '../src/connectors/trackers'
 
@@ -48,7 +49,7 @@ describe('Linear', () => {
         },
       }),
     )
-    const issues = await TRACKERS.linear.issues(LINEAR_KEY, fetcher, { closed: false, limit: 200 })
+    const { issues } = await TRACKERS.linear.issues(LINEAR_KEY, fetcher, startCursor('open'))
     expect(issues).toEqual([
       {
         key: 'ENG-12',
@@ -74,26 +75,28 @@ describe('Linear', () => {
     expect(filter).toContain('"nin":["completed","canceled"]')
   })
 
-  it('reads the last month’s finished issues only when asked, and marks them closed', async () => {
-    const { fetcher, calls } = fake((_url, body) => {
-      const filter = JSON.stringify((body!.variables as Record<string, unknown>).filter)
-      return json({
+  it('pages finished issues as their own list, from the time the last page stopped at', async () => {
+    const { fetcher, calls } = fake(() =>
+      json({
         data: {
           viewer: { id: 'me' },
           issues: {
-            nodes: filter.includes('"in"')
-              ? [linearNode({ identifier: 'ENG-1', state: { name: 'Done', type: 'completed' } })]
-              : [linearNode()],
+            nodes: [linearNode({ identifier: 'ENG-1', state: { name: 'Done', type: 'completed' } })],
+            pageInfo: { hasNextPage: true, endCursor: 'after-1' },
           },
         },
-      })
-    })
-    const issues = await TRACKERS.linear.issues(LINEAR_KEY, fetcher, { closed: true, limit: 200 })
-    expect(issues.map((issue) => [issue.key, issue.state])).toEqual([
-      ['ENG-12', 'open'],
-      ['ENG-1', 'closed'],
-    ])
-    expect(JSON.stringify(calls[1]!.body)).toContain('-P30D')
+      }),
+    )
+    const first = await TRACKERS.linear.issues(LINEAR_KEY, fetcher, startCursor('closed'))
+    expect(first.issues.map((issue) => [issue.key, issue.state])).toEqual([['ENG-1', 'closed']])
+    expect(JSON.stringify(calls[0]!.body)).toContain('"in":["completed","canceled"]')
+    expect(JSON.stringify(calls[0]!.body)).not.toContain('updatedAt":{')
+    // The same issue comes back at the boundary and is not listed twice; Linear's own cursor then carries on.
+    const second = await TRACKERS.linear.issues(LINEAR_KEY, fetcher, first.cursor!)
+    expect(second.issues).toEqual([])
+    expect(JSON.stringify(calls[1]!.body)).toContain('"updatedAt":{"lte":')
+    await TRACKERS.linear.issues(LINEAR_KEY, fetcher, second.cursor!)
+    expect(calls[2]!.body!.variables).toMatchObject({ after: 'after-1' })
   })
 
   it('says to sign in again when Linear refuses the key', async () => {
@@ -172,7 +175,7 @@ describe('Jira', () => {
             isLast: true,
           }),
     )
-    const issues = await TRACKERS.jira.issues(JIRA_KEY, fetcher, { closed: false, limit: 200 })
+    const { issues } = await TRACKERS.jira.issues(JIRA_KEY, fetcher, startCursor('open'))
     expect(issues).toEqual([
       {
         key: 'WEB-7',
@@ -197,39 +200,39 @@ describe('Jira', () => {
     expect(calls.filter((call) => call.url.pathname === '/rest/api/3/search/jql')).toHaveLength(1)
   })
 
-  it('adds recently finished issues only when asked', async () => {
-    const { fetcher, calls } = fake((url) =>
-      url.pathname.endsWith('/myself') ? json({ accountId: 'acc-1' }) : json({ issues: [], isLast: true }),
-    )
-    await TRACKERS.jira.issues(JIRA_KEY, fetcher, { closed: true, limit: 200 })
-    const jql = calls.flatMap((call) => call.url.searchParams.get('jql') ?? [])
-    expect(jql[1]).toContain('statusCategory = Done AND updated >= -30d')
-    expect(calls.find((call) => call.url.searchParams.get('jql') === jql[1])!.url.searchParams.get('maxResults')).toBe(
-      '50',
-    )
-  })
-
   it('asks whose token it is once, not on every list read', async () => {
     const key = { ...JIRA_KEY, token: 'another-secret' }
     const { fetcher, calls } = fake((url) =>
       url.pathname.endsWith('/myself') ? json({ accountId: 'acc-2' }) : json({ issues: [], isLast: true }),
     )
-    await TRACKERS.jira.issues(key, fetcher, { closed: true, limit: 10 })
-    await TRACKERS.jira.issues(key, fetcher, { closed: true, limit: 10 })
+    await TRACKERS.jira.issues(key, fetcher, startCursor('open'))
+    await TRACKERS.jira.issues(key, fetcher, startCursor('closed'))
     expect(calls.filter((call) => call.url.pathname.endsWith('/myself'))).toHaveLength(1)
-    expect(calls.filter((call) => call.url.pathname === '/rest/api/3/search/jql')).toHaveLength(4)
+    const jql = calls.flatMap((call) => call.url.searchParams.get('jql') ?? [])
+    expect(jql).toHaveLength(2)
+    expect(jql[1]).toContain('statusCategory = Done ORDER BY')
   })
 
-  it('reads a second page and no more', async () => {
+  it('reads one page at a time, the next from the minute the last one stopped at', async () => {
+    const updated = Date.now() - 90 * 60_000
     const { fetcher, calls } = fake((url) =>
       url.pathname.endsWith('/myself')
         ? json({ accountId: 'acc-1' })
-        : json({ issues: [jiraIssue({ key: `WEB-${calls.length}` })], nextPageToken: 'next', isLast: false }),
+        : json({
+            issues: [jiraIssue({ key: 'WEB-1' }, { updated: new Date(updated).toISOString() })],
+            nextPageToken: 'next',
+            isLast: false,
+          }),
     )
-    await TRACKERS.jira.issues(JIRA_KEY, fetcher, { closed: false, limit: 200 })
-    const searches = calls.filter((call) => call.url.pathname === '/rest/api/3/search/jql')
-    expect(searches).toHaveLength(2)
-    expect(searches[1]!.url.searchParams.get('nextPageToken')).toBe('next')
+    const searches = () => calls.filter((call) => call.url.pathname === '/rest/api/3/search/jql')
+    const first = await TRACKERS.jira.issues(JIRA_KEY, fetcher, startCursor('open'))
+    expect(searches()).toHaveLength(1)
+    const second = await TRACKERS.jira.issues(JIRA_KEY, fetcher, first.cursor!)
+    // Jira takes a relative time in whole minutes, so the bound is rounded towards now and the row read again dropped.
+    expect(searches()[1]!.url.searchParams.get('jql')).toContain('AND updated <= "-89m" ORDER BY')
+    expect(second.issues).toEqual([])
+    await TRACKERS.jira.issues(JIRA_KEY, fetcher, second.cursor!)
+    expect(searches()[2]!.url.searchParams.get('nextPageToken')).toBe('next')
   })
 
   it('refuses a missing email or a site that is not https, before calling', async () => {
@@ -284,8 +287,8 @@ describe('Jira', () => {
 describe('searching the built-in trackers', () => {
   it('asks Linear for every word, or the identifier, in the state shown', async () => {
     const { fetcher, calls } = fake(() => json({ data: { viewer: { id: 'me' }, issues: { nodes: [linearNode()] } } }))
-    const read = { closed: false, limit: 100, search: { query: 'ENG-12', state: 'open' as const } }
-    expect(await TRACKERS.linear.issues(LINEAR_KEY, fetcher, read)).toHaveLength(1)
+    const search = { query: 'ENG-12', state: 'open' as const }
+    expect(await TRACKERS.linear.search(LINEAR_KEY, fetcher, search, 100)).toHaveLength(1)
     expect(calls).toHaveLength(1)
     const filter = JSON.stringify((calls[0]!.body!.variables as Record<string, unknown>).filter)
     expect(filter).toContain('"title":{"containsIgnoreCase":"ENG-12"}')
@@ -299,11 +302,7 @@ describe('searching the built-in trackers', () => {
       url.pathname.endsWith('/myself') ? json({ accountId: 'me' }) : json({ issues: [], isLast: true }),
     )
     const key = { token: 'jira-search-token', fields: { site: 'https://acme.atlassian.net', email: 'a@acme.test' } }
-    await TRACKERS.jira.issues(key, fetcher, {
-      closed: true,
-      limit: 100,
-      search: { query: 'login") OR (project = "X', state: 'all' },
-    })
+    await TRACKERS.jira.search(key, fetcher, { query: 'login") OR (project = "X', state: 'all' }, 100)
     const jql = calls.at(-1)!.url.searchParams.get('jql')!
     expect(jql).toContain('text ~ "login*" AND text ~ "OR*" AND text ~ "project*" AND text ~ "X*"')
     expect(jql.startsWith('(assignee = currentUser()')).toBe(true)

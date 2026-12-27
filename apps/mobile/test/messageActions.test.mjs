@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { hasMoreMessageActions, messageActionEntries } from '../src/runtime/messageActions.ts'
+import { hasMoreMessageActions, messageActionEntries } from '../../../packages/shared/src/chat/messageActions.ts'
 
 const labels = (entries) => entries.map((entry) => entry.label)
 

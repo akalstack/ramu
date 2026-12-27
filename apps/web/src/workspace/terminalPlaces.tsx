@@ -60,6 +60,7 @@ const placeEntries = (places: readonly TerminalPlace[], onOpen: (place: Terminal
     ),
     title: place.path,
     disabled: place.missing,
+    pick: true,
     onSelect: () => onOpen(place),
   }))
 
@@ -112,7 +113,7 @@ export function NewTerminalButton({
       <TerminalPlaceMenu
         places={places}
         onOpen={onOpen}
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon h-(--action-size) w-5 min-w-0 flex-none justify-center p-0"
+        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon h-(--action-size) w-5 min-w-0 flex-none justify-center p-0"
       />
     </span>
   )

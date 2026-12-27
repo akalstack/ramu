@@ -11,8 +11,9 @@ import { AccountNamesToggle } from './AccountNamesToggle'
 import { useAccountUsage } from '../runtime/useAccountUsage'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
 import { useTheme } from '../theme'
-import { SheetGroup, SheetOption } from './SheetOptions'
+import { SheetOption } from './SheetOptions'
 import { Row, T } from './ui'
+import { PickGroup } from './PickSheet'
 
 /**
  * Which login of the provider the thread runs on, as on the desktop: in the model sheet, each with how much room it has
@@ -65,13 +66,13 @@ export function AccountRows({
       />
     ))
   return (
-    <SheetGroup
+    <PickGroup
       title={say('{0} account', { '0': providerName(provider) })}
       right={<AccountNamesToggle place="picker" />}
       footer={say('At a usage limit, Ramu switches only to a login with an API key, never to another subscription.')}
     >
       {options}
-    </SheetGroup>
+    </PickGroup>
   )
 }
 

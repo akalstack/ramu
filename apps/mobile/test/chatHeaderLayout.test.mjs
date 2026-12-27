@@ -46,7 +46,6 @@ test('the chat header reserves a solid opaque bar above the transcript with righ
   assert.match(screen, /right=\{/)
 })
 
-test('a message shows its own time in its menu, not under every message', () => {
-  assert.match(transcript, /function MessageSentAt/)
-  assert.doesNotMatch(transcript.slice(transcript.indexOf('export const MessageFooter')), /toLocaleTimeString/)
+test('a message’s menu gives its full date and time', () => {
+  assert.match(transcript, /function MessageSentAt[\s\S]*?deviceClock\(language\)\.full\(at\)/)
 })

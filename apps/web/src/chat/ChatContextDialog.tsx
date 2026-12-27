@@ -5,9 +5,9 @@ import {
   contextRows,
   toggleContext,
   CHAT_CONTEXT_MAX,
-  CONTEXT_SEARCH_FROM,
   type ChatContextItem,
 } from '@ramu/shared/chat/chatContext'
+import { listHasSearch } from '@ramu/shared/search/listSearch'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -170,7 +170,7 @@ function ChatContextDialog({
       onCancel={onClose}
     >
       <p className="m-0">{t('Ramu looks here first. Optional, and you can change it any time.')}</p>
-      {folders.length + repositories.length >= CONTEXT_SEARCH_FROM && (
+      {listHasSearch(folders.length + repositories.length) && (
         <SearchField value={query} onChange={setQuery} label={t('Search repositories and folders…')} />
       )}
       <div className="flex max-h-[min(50vh,420px)] flex-col gap-0.5 overflow-y-auto overscroll-contain">

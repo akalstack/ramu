@@ -3,6 +3,7 @@
 // model.
 import { createHash } from 'node:crypto'
 import type { BuiltInTracker } from '@ramu/shared/builtInConnectors'
+import { advanceCursor, boundaryIso, type ListCursor } from '@ramu/shared/listPages'
 import { ISSUE_COMMENTS, type IssueDetail, type IssuePerson, type IssueState } from '@ramu/shared/issues'
 import { adfMarkdown } from './adfMarkdown'
 import { readBounded } from './bounded'
@@ -37,18 +38,24 @@ export interface TrackerIssue {
   assignedToMe: boolean
 }
 
-export interface TrackerRead {
-  /** Finished issues too, changed in the last month, beside the open ones. */
-  closed: boolean
-  limit: number
-  /** Ask the service's own search instead of listing: every matching issue in that state, however old. */
-  search?: { query: string; state: IssueState | 'all' }
+/** One page of a tracker's issues, and where its list continues; null when they are the last. */
+export interface TrackerPage {
+  issues: TrackerIssue[]
+  cursor: ListCursor | null
+}
+
+export interface TrackerSearch {
+  query: string
+  state: IssueState | 'all'
 }
 
 interface Tracker extends ConnectorDefinition {
   /** Who the key belongs to; a key the service refuses throws a sentence the person can act on. */
   check(key: TrackerKey, fetcher: typeof fetch): Promise<string>
-  issues(key: TrackerKey, fetcher: typeof fetch, read: TrackerRead): Promise<TrackerIssue[]>
+  /** The page of the person's issues at `cursor`, whose state it lists, newest change first. */
+  issues(key: TrackerKey, fetcher: typeof fetch, cursor: ListCursor): Promise<TrackerPage>
+  /** The service's own search: every matching issue in that state, however old. */
+  search(key: TrackerKey, fetcher: typeof fetch, search: TrackerSearch, limit: number): Promise<TrackerIssue[]>
   /** One issue in full, by its key. */
   issue(key: TrackerKey, fetcher: typeof fetch, issueKey: string): Promise<IssueDetail>
   /** Puts a pull request's link on an issue, once: linking the same address again changes nothing. */
@@ -60,8 +67,8 @@ interface Tracker extends ConnectorDefinition {
   ): Promise<void>
 }
 
-/** Closed issues kept beside the open ones when asked for: the last month's, at most this many. */
-const CLOSED_LIMIT = 50
+/** Issues a page reads, the most Jira gives at once. */
+const TRACKER_PAGE = 100
 const MAX_ANSWER = 8 * 1024 * 1024
 
 async function call(
@@ -113,6 +120,18 @@ async function call(
   }
 }
 
+/** The issues of a page not listed before `cursor`, and the cursor after them. */
+function trackerPage(cursor: ListCursor, issues: readonly TrackerIssue[], next: string | null): TrackerPage {
+  // Keys tell them apart; a tracker's issues have no number of their own.
+  const page = advanceCursor(
+    cursor,
+    { rows: issues.map((issue) => ({ ...issue, number: 0 })), next },
+    'updated',
+    Infinity,
+  )
+  return { issues: page.rows.map(({ number: _number, ...issue }) => issue), cursor: page.cursor }
+}
+
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 const string = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -122,9 +141,10 @@ const time = (value: unknown) => Date.parse(string(value)) || 0
 
 const LINEAR_API = 'https://api.linear.app/graphql'
 
-const LINEAR_ISSUES = `query RamuIssues($first: Int!, $filter: IssueFilter) {
+const LINEAR_ISSUES = `query RamuIssues($first: Int!, $filter: IssueFilter, $after: String) {
   viewer { id }
-  issues(first: $first, filter: $filter, orderBy: updatedAt) {
+  issues(first: $first, filter: $filter, orderBy: updatedAt, after: $after) {
+    pageInfo { hasNextPage endCursor }
     nodes {
       identifier title url description updatedAt
       state { name type }
@@ -162,7 +182,7 @@ const linearMine = {
 }
 
 /** The person's issues that have every word in their title or description, or the identifier searched for. */
-function linearSearch({ query, state }: NonNullable<TrackerRead['search']>) {
+function linearSearch({ query, state }: TrackerSearch) {
   const words = query.split(/\s+/).filter(Boolean)
   const text = {
     and: words.map((word) => ({
@@ -287,28 +307,25 @@ const linear: Tracker = {
     const viewer = record(data.viewer)
     return string(viewer.email) || string(viewer.name) || 'Linear'
   },
-  async issues(key, fetcher, read) {
-    if (read.search) {
-      const data = await linearQuery(key, fetcher, LINEAR_ISSUES, {
-        first: Math.min(250, Math.max(1, read.limit)),
-        filter: linearSearch(read.search),
-      })
-      return parseLinearIssues(data)
-    }
-    // Open and recently closed issues are separate searches; asked together, the list waits on one round trip.
-    const [open, closed] = await Promise.all([
-      linearQuery(key, fetcher, LINEAR_ISSUES, {
-        first: Math.min(250, Math.max(1, read.limit)),
-        filter: { and: [linearMine, { state: { type: { nin: LINEAR_DONE } } }] },
-      }),
-      read.closed
-        ? linearQuery(key, fetcher, LINEAR_ISSUES, {
-            first: CLOSED_LIMIT,
-            filter: { and: [linearMine, { state: { type: { in: LINEAR_DONE } } }, { updatedAt: { gte: '-P30D' } }] },
-          })
-        : null,
-    ])
-    return [...parseLinearIssues(open), ...(closed ? parseLinearIssues(closed) : [])]
+  async issues(key, fetcher, cursor) {
+    const data = await linearQuery(key, fetcher, LINEAR_ISSUES, {
+      first: TRACKER_PAGE,
+      after: cursor.token,
+      filter: {
+        and: [
+          linearMine,
+          { state: { type: cursor.state === 'open' ? { nin: LINEAR_DONE } : { in: LINEAR_DONE } } },
+          ...(cursor.before < Number.MAX_SAFE_INTEGER ? [{ updatedAt: { lte: boundaryIso(cursor.before) } }] : []),
+        ],
+      },
+    })
+    const { hasNextPage, endCursor } = record(record(data.issues).pageInfo)
+    return trackerPage(cursor, parseLinearIssues(data), hasNextPage === true ? string(endCursor) : null)
+  },
+  async search(key, fetcher, search, limit) {
+    return parseLinearIssues(
+      await linearQuery(key, fetcher, LINEAR_ISSUES, { first: Math.min(250, limit), filter: linearSearch(search) }),
+    )
   },
   async issue(key, fetcher, issueKey) {
     return parseLinearDetail(await linearQuery(key, fetcher, LINEAR_ISSUE, { id: issueKey, comments: ISSUE_COMMENTS }))
@@ -416,24 +433,26 @@ function jiraAccountId(key: TrackerKey, fetcher: typeof fetch): Promise<string> 
   return read
 }
 
-async function jiraSearch(key: TrackerKey, fetcher: typeof fetch, jql: string, limit: number, me: string) {
-  const site = jiraSite(key).origin
-  const found: TrackerIssue[] = []
-  let next = ''
-  // Jira gives at most 100 a page; two pages keep a read bounded.
-  for (let page = 0; page < 2 && found.length < limit; page++) {
-    const query = new URLSearchParams({
-      jql,
-      fields: JIRA_FIELDS,
-      maxResults: String(Math.min(100, limit - found.length)),
-      ...(next ? { nextPageToken: next } : {}),
-    })
-    const answer = await jiraCall(key, fetcher, `/rest/api/3/search/jql?${query}`)
-    found.push(...parseJiraIssues(answer, site, me))
-    next = string(record(answer).nextPageToken)
-    if (!next || record(answer).isLast === true) break
+/** One page of a Jira query, and Jira's own continuation of it. */
+async function jiraSearch(
+  key: TrackerKey,
+  fetcher: typeof fetch,
+  jql: string,
+  limit: number,
+  me: string,
+  token: string | null = null,
+) {
+  const query = new URLSearchParams({
+    jql,
+    fields: JIRA_FIELDS,
+    maxResults: String(Math.min(TRACKER_PAGE, limit)),
+    ...(token ? { nextPageToken: token } : {}),
+  })
+  const answer = await jiraCall(key, fetcher, `/rest/api/3/search/jql?${query}`)
+  return {
+    issues: parseJiraIssues(answer, jiraSite(key).origin, me),
+    next: record(answer).isLast === true ? null : string(record(answer).nextPageToken) || null,
   }
-  return found.slice(0, limit)
 }
 
 /**
@@ -448,13 +467,13 @@ function jiraSearchClause(query: string): string | null {
 async function jiraSearchIssues(
   key: TrackerKey,
   fetcher: typeof fetch,
-  { query, state }: NonNullable<TrackerRead['search']>,
+  { query, state }: TrackerSearch,
   limit: number,
   me: string,
 ) {
   const only = state === 'all' ? '' : ` AND statusCategory ${state === 'open' ? '!=' : '='} Done`
-  const search = (clause: string) =>
-    jiraSearch(key, fetcher, `${JIRA_MINE} AND ${clause}${only} ORDER BY updated DESC`, limit, me)
+  const search = async (clause: string) =>
+    (await jiraSearch(key, fetcher, `${JIRA_MINE} AND ${clause}${only} ORDER BY updated DESC`, limit, me)).issues
   const text = jiraSearchClause(query)
   const [keyed, found] = await Promise.all([
     // Jira refuses a key that does not exist, which only means nothing has it.
@@ -527,22 +546,25 @@ const jira: Tracker = {
     if (!string(me.accountId)) throw new Error('Jira did not say whose token this is. Check the site address.')
     return string(me.emailAddress) || string(me.displayName) || key.fields.email || 'Jira'
   },
-  async issues(key, fetcher, read) {
+  async issues(key, fetcher, cursor) {
     const me = await jiraAccountId(key, fetcher)
-    if (read.search) return jiraSearchIssues(key, fetcher, read.search, read.limit, me)
-    const [open, closed] = await Promise.all([
-      jiraSearch(key, fetcher, `${JIRA_MINE} AND statusCategory != Done ORDER BY updated DESC`, read.limit, me),
-      read.closed
-        ? jiraSearch(
-            key,
-            fetcher,
-            `${JIRA_MINE} AND statusCategory = Done AND updated >= -30d ORDER BY updated DESC`,
-            CLOSED_LIMIT,
-            me,
-          )
-        : [],
-    ])
-    return [...open, ...closed]
+    // Jira reads a written time in the account's own time zone, so the boundary is said as minutes ago, rounded to
+    // include it; what was listed before it is left out again.
+    const minutes = Math.floor((Date.now() - cursor.before) / 60_000) - 1
+    const bound = minutes > 0 ? ` AND updated <= "-${minutes}m"` : ''
+    const only = `statusCategory ${cursor.state === 'open' ? '!=' : '='} Done`
+    const page = await jiraSearch(
+      key,
+      fetcher,
+      `${JIRA_MINE} AND ${only}${bound} ORDER BY updated DESC`,
+      TRACKER_PAGE,
+      me,
+      cursor.token,
+    )
+    return trackerPage(cursor, page.issues, page.next)
+  },
+  async search(key, fetcher, search, limit) {
+    return jiraSearchIssues(key, fetcher, search, limit, await jiraAccountId(key, fetcher))
   },
   async issue(key, fetcher, issueKey) {
     const id = encodeURIComponent(issueKey)

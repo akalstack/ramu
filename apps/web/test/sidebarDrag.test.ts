@@ -143,7 +143,7 @@ const draw = () => {
   state.redraw = () => act(() => view.rerender(list()))
 }
 
-/** A real drag: press on the row's title, move by its rows' height, let go. */
+/** A real drag: press on the row's title, move by its rows' height, let go, with the click that ends it. */
 async function drag(from: string, to: string, press: Element = row(from).querySelector('.task-title')!) {
   const at = (id: string) => row(id).getBoundingClientRect().top + ROW / 2
   const [start, end] = [at(from), at(to)]
@@ -152,6 +152,8 @@ async function drag(from: string, to: string, press: Element = row(from).querySe
     Object.assign(event, { isPrimary: true, pointerId: 1 })
     await act(async () => {
       target.dispatchEvent(event)
+      // The browser sends its click with the release, before anything else runs.
+      if (type === 'pointerup') fireEvent.click(press)
       await new Promise((done) => setTimeout(done, 20))
     })
   }
@@ -190,10 +192,9 @@ it('moves a thread dragged by its row, saves the place and does not open it', as
   }
   draw()
   expect(await drag('three', 'one')).toBe(true)
-  // The click a browser sends as the drag ends opens nothing.
-  fireEvent.click(row('three'))
   expect(order()).toEqual(['three', 'one', 'two'])
   expect(state.saved).toEqual(['a tasks.reorder'])
+  // The click that ends the drag opens nothing.
   expect(state.opened).toEqual([])
   // New activity, or the list read again, moves nothing; nor does opening the window again.
   state.hosts.a = (state.hosts.a as Task[]).map((task) => (task.id === 'two' ? { ...task, lastActiveAt: 99 } : task))

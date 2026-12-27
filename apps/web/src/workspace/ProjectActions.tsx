@@ -245,6 +245,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
             submenu: projectPages.map((page) => ({
               key: page.id,
               label: `${page.icon} ${page.title}`,
+              pick: true,
               onSelect: () => leave(() => openPage(page.id, host.id)),
             })),
           } as MenuEntry,
@@ -318,6 +319,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
                   <span className="ml-auto shrink-0 text-muted-foreground">{t('Disconnect')}</span>
                 </>
               ),
+              pick: true,
               onSelect: () => void disconnect(repo),
             })),
           } as MenuEntry,
