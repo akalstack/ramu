@@ -139,7 +139,7 @@ export function ThemeLibrary() {
       file.create()
       await file.write(await exportThemePackage(item, themePictureData(item)))
       if (!(await openShareSheet(file.uri, { dialogTitle: item.name })))
-        throw new Error('Sharing is not available on this device.')
+        Alert.alert(t('Share theme'), t('Sharing is not available on this device.'))
     } catch (error) {
       Alert.alert(t('Share theme'), t(error instanceof Error ? error.message : String(error)))
     }
