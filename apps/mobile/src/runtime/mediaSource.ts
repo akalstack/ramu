@@ -1,11 +1,18 @@
 import { playableMedia } from '@ramu/shared/playableMedia'
 import type { MediaChunk } from '@ramu/shared/types'
+import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { unknownCall } from './mediaCopy'
 
 /** A file the person opens: one sent in a thread, or one in a folder of a project or on the host. */
 export type MediaRequest =
   | { from: 'attachment'; id: string; name: string; mimeType: string }
   | { from: 'file'; taskId: string; repoId: string; path: string; name: string }
+
+/** The file a copy on this phone is of. `fixed`: its bytes never change (one sent in a thread), so a copy stays good. */
+export interface CopyOf {
+  id: string
+  fixed: boolean
+}
 
 /** What a viewer opens: an address a player may stream from, or the phone's own copy. */
 export interface MediaSource {
@@ -15,14 +22,23 @@ export interface MediaSource {
 
 /** The host calls, and the phone's storage, one open needs. */
 export interface MediaDeps {
+  /** The host's id: two hosts may name different files the same. */
+  computerId: string
   invoke(method: string, ...args: unknown[]): Promise<unknown>
   /** The host's address, for the single-file address a player streams from. */
   address: string
   /** The connection is sealed to the host's key (PR #76): nothing about it may travel in a way that is not. */
   sealed: boolean
-  keep(read: (offset: number) => Promise<MediaChunk>, key: string | undefined): Promise<string>
-  keepDataUrl(dataUrl: string): Promise<string>
-  keepDownload(url: string): Promise<string>
+  keep(read: (offset: number) => Promise<MediaChunk>, copyOf: CopyOf): Promise<string>
+  keepDataUrl(dataUrl: string, copyOf: CopyOf): Promise<string>
+  keepDownload(url: string, copyOf: CopyOf): Promise<string>
+}
+
+function copyOf(computerId: string, request: MediaRequest): CopyOf {
+  if (request.from === 'attachment') return { id: JSON.stringify([computerId, 'attachment', request.id]), fixed: true }
+  // A file outside the thread's folders is the same one whichever thread links to it.
+  const scope = request.repoId === HOST_FILES_REPO ? '' : request.taskId
+  return { id: JSON.stringify([computerId, 'file', scope, request.repoId, request.path]), fixed: false }
 }
 
 /**
@@ -39,6 +55,7 @@ export async function openMedia(
   request: MediaRequest,
   { copy = false }: { copy?: boolean } = {},
 ): Promise<MediaSource> {
+  const of = copyOf(deps.computerId, request)
   if (request.from === 'attachment') {
     if (!copy && playableMedia(request.mimeType) && !deps.sealed) {
       const streamed = await deps.invoke('attachments.stream', request.id).then(
@@ -51,7 +68,7 @@ export async function openMedia(
       return {
         uri: await deps.keep(
           (offset) => deps.invoke('attachments.chunk', request.id, offset) as Promise<MediaChunk>,
-          request.id,
+          of,
         ),
         streamed: false,
       }
@@ -60,7 +77,7 @@ export async function openMedia(
       if (deps.sealed)
         throw new Error('Update Ramu on the host to open this file over its encrypted connection.', { cause: error })
       const { path } = (await deps.invoke('attachments.download', request.id)) as { path: string }
-      return { uri: await deps.keepDownload(`${deps.address.replace(/\/+$/, '')}${path}`), streamed: false }
+      return { uri: await deps.keepDownload(`${deps.address.replace(/\/+$/, '')}${path}`, of), streamed: false }
     }
   }
   try {
@@ -68,13 +85,13 @@ export async function openMedia(
       uri: await deps.keep(
         (offset) =>
           deps.invoke('files.chunk', request.taskId, request.repoId, request.path, offset) as Promise<MediaChunk>,
-        undefined,
+        of,
       ),
       streamed: false,
     }
   } catch (error) {
     if (!unknownCall(error)) throw error
     const { url } = (await deps.invoke('files.media', request.taskId, request.repoId, request.path)) as { url: string }
-    return { uri: await deps.keepDataUrl(url), streamed: false }
+    return { uri: await deps.keepDataUrl(url, of), streamed: false }
   }
 }

@@ -1,3 +1,4 @@
+import { shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { ComposerStack } from '../composer/ComposerStack'
@@ -1281,7 +1282,9 @@ function FileTab({
             key: 'copy-path',
             label: t('Copy Relative Path'),
             onSelect: () => {
-              void copyText(view.path).catch((reason) => notifyError(errorText(reason), 'Copy path'))
+              void copyText(shownFilePath(view.repoId, view.path)).catch((reason) =>
+                notifyError(errorText(reason), 'Copy path'),
+              )
             },
           },
         ]

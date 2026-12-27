@@ -237,6 +237,7 @@ function load(file, os, given = {}, globals = {}) {
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
+    '@ramu/shared/workspace/fileLinks': realSharedModule('workspace/fileLinks'),
     '@ramu/shared/identities': realSharedModule('identities'),
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
@@ -13070,7 +13071,7 @@ test('native sharing waits for the asynchronous file write before opening the sy
   }
   const { shareDownloadedFile } = load('runtime/explorerShare.ts', 'ios', {
     'expo-file-system': { File, Paths: { cache: 'cache' } },
-    'expo-sharing': { isAvailableAsync: async () => true, shareAsync: async (uri) => shared.push(uri) },
+    './shareSheet': { openShareSheet: async (uri) => (shared.push(uri), true) },
   })
   const pending = shareDownloadedFile('file.txt', 'content')
   await settle()

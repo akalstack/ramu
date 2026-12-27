@@ -1,7 +1,7 @@
 import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
+import { HOST_FILES_REPO, hostFilesBinding, shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { isScratchpadRepo, scratchpadFolderBinding } from '@ramu/shared/workspace/scratchpad'
 import {
   AccessibilityInfo,
@@ -690,7 +690,7 @@ export function FileViewer({
   const head = (
     <View style={{ gap: space.m, paddingBottom: space.m }}>
       <T size={font.caption} mono tone="text2" numberOfLines={2}>
-        {[repoName, dir].filter(Boolean).join('/') || path}
+        {[repoName, dir && shownFilePath(repoId, dir)].filter(Boolean).join('/') || shownFilePath(repoId, path)}
       </T>
       {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
       {scope.owner === checkouts && scope.error ? <T tone="bad">{scope.error}</T> : null}
@@ -754,7 +754,7 @@ export function FileViewer({
         title={name}
         subtitle={
           <T size={font.caption} tone="text2" numberOfLines={1}>
-            {store.computers.find((host) => host.id === computerId)?.name} · {repoName}
+            {[store.computers.find((host) => host.id === computerId)?.name, repoName].filter(Boolean).join(' · ')}
             {picture && pictures.paths.length > 1
               ? ` · ${say('{0} of {1}', { 0: pictures.index + 1, 1: pictures.paths.length })}`
               : ''}
@@ -807,7 +807,7 @@ export function FileViewer({
                 icon={Copy}
                 label={t.copyPath}
                 systemIcon="doc.on.doc"
-                onPress={() => void copyText(path)}
+                onPress={() => void copyText(shownFilePath(repoId, path))}
               />
             </>
           )
