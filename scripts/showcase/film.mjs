@@ -136,7 +136,21 @@ try {
       // The site's own files: a size that stays sharp on its page.
       const small = [...withSound(MUSIC, '128k'), '-vf', `scale=${name === 'wide' ? 1920 : 1080}:-2:flags=lanczos`]
       const file = join(out, name === 'wide' ? 'film' : `film-${name}`)
-      const h264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '24', ...color, '-movflags', '+faststart']
+      const h264 = [
+        '-c:v',
+        'libx264',
+        '-preset',
+        'slow',
+        '-crf',
+        '24',
+        '-level',
+        '4.2',
+        '-refs',
+        '4',
+        ...color,
+        '-movflags',
+        '+faststart',
+      ]
       const av1 = ['-c:v', 'libsvtav1', '-preset', '6', '-crf', '40', ...color, '-movflags', '+faststart']
       await Promise.all([
         ffmpeg(['-i', picture, ...small, ...h264, `${file}.mp4`]).ended,
