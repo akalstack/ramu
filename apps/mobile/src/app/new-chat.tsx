@@ -3,7 +3,7 @@ import { Alert, ScrollView, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { contextLabel } from '@ramu/shared/chat/chatContext'
-import { formatChatDate } from '@ramu/shared/chat/chatDates'
+import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { prefillPrompt } from '@ramu/shared/promptLink'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
@@ -153,7 +153,7 @@ export default function NewChatScreen() {
             contentContainerStyle={{ padding: space.l }}
           >
             <SentArrive identity={`new-chat:${sent.sentAt}`} start>
-              <ChatDateLabel date={formatChatDate(sent.sentAt, Date.now(), store.language)} />
+              <ChatDateLabel date={formatChatDay(sent.sentAt, Date.now(), store.language).day} />
               <View style={SENT_ROW}>
                 <SentBubble text={sent.text} files={attachmentsOf(sent.attachments)} computerId={host} />
               </View>
