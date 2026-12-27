@@ -5,7 +5,6 @@ import {
   Download,
   FileText,
   FilePlus,
-  FolderOpen,
   FolderPlus,
   Pencil,
   Scissors,
@@ -46,7 +45,6 @@ type Ctx = {
   /** Files the system clipboard held when the menu opened. */
   systemFiles: string[]
   copy: (text: string) => Promise<void>
-  fail: (reason: unknown) => void
 }
 
 /** The keys the tree answers to (`onTreeKey` in RepoTree), shown beside the items they run. */
@@ -81,7 +79,6 @@ export function explorerMenuEntries({
   download,
   systemFiles,
   copy,
-  fail,
 }: Ctx): MenuEntry[] {
   // The same choice paste makes: this window's copy, unless files were copied in another app after it.
   const clip = explorerClipboard.clip

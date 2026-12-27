@@ -530,7 +530,6 @@ export function RepoTree({
       download,
       systemFiles,
       copy,
-      fail,
     }),
   )
   const confirmAction = async () => {
