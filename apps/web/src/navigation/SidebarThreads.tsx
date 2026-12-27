@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
 import { isDoneThread } from '@ramu/shared/doneThreads'
@@ -56,6 +56,7 @@ import { clearThreadFilters, setThreadFilters, useThreadFilters, type ThreadShow
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
 import { chosenIdentity, identityChoices, threadIdentity, type IdentityChoice } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
+import { useGrowingRows } from '@/components/growing-rows'
 
 /** The app's thread row, drawn again only when its own props or the facts it reads from its store change. */
 const SteadyTaskRow = memo(TaskRow)
@@ -611,6 +612,10 @@ function ThreadRows({
   })
   useRevealOnArrival(selected, !!list.fold?.more?.current, () => setMore(true))
   useRevealOnArrival(selected, !!list.fold?.done?.current, () => setDoneOpen(true))
+  const live = useGrowingRows(
+    list.live,
+    list.live.findIndex((task) => task.id === selected),
+  )
   // Every row is wrapped, so one that finishes, or a list being filtered, keeps its place in the tree; done rows stay put.
   const thread = (task: Task, fixed = false) => (
     <SortableItem
@@ -626,7 +631,8 @@ function ThreadRows({
   // One keyed list rather than one per section: a thread that finishes or starts again moves within it, so its row,
   // and a rename or delete dialog open from it, stay mounted instead of closing and reopening.
   const rows = [
-    ...list.live.map((task) => thread(task)),
+    ...live.shown.map((task) => thread(task)),
+    <Fragment key="end">{live.end}</Fragment>,
     <ThreadFoldLine
       key="fold"
       fold={list.fold}
@@ -639,7 +645,7 @@ function ThreadRows({
   ]
   return (
     <SortableList
-      ids={list.live.map((task) => task.id)}
+      ids={live.shown.map((task) => task.id)}
       onMove={(from, to) => onReorder?.(liveThreads(tasks, sort), from, to)}
     >
       <div className="flex flex-col gap-0.5 empty:hidden">{rows}</div>

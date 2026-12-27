@@ -17,6 +17,7 @@ import {
 } from '@/icons'
 import { openChatContext } from '../chat/openInstructions'
 import { notifyError } from '../chat/Notifications'
+import { revealLabel } from '../lib/systemNames'
 import { SwitchBranch } from '../git/SwitchBranch'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
@@ -32,7 +33,7 @@ import { askThread } from '../workspace/threadScreen'
 import { useWorkspace } from '../workspace/workspace'
 
 const CHIP =
-  'ghost h-6 min-w-0 max-w-full flex-initial justify-start gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground'
+  'ghost h-6 min-w-0 max-w-full flex-initial justify-start gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover popup-open:text-foreground'
 
 const row = (key: string, icon: ReactNode, label: string, onSelect: () => void): MenuEntry => ({
   key,
@@ -77,7 +78,7 @@ function FolderMenu({ task }: { task: Task }) {
     const look = [
       ...(isLocal && only
         ? [
-            row('reveal', <FolderOpen size={14} />, t('Reveal in Finder'), () => {
+            row('reveal', <FolderOpen size={14} />, revealLabel(), () => {
               void invoke('files.reveal', task.id, only.repoId, '').catch(fail)
             }),
           ]

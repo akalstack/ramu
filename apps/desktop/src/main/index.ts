@@ -97,7 +97,7 @@ import { AttachmentStore } from '@ramu/server/attachments'
 import { imageData, saveBytes, saveCopy, saveDownload, saveParts, suggestedName } from './attachmentActions'
 import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
 import { mediaResponse, type ReadPart } from '@ramu/client-runtime/hostFiles'
-import { MEDIA_SCHEME, parseMediaUrl } from './hostFiles'
+import { MEDIA_SCHEME, parseFolderFileUrl, parseMediaUrl } from './hostFiles'
 import { terminalMenu } from './terminalMenu'
 import { COMPUTER_NOTICES_KEY } from '@ramu/shared/chat/computerNotices'
 import { createAgentNotifier } from './agentNotifier'
@@ -1437,7 +1437,9 @@ async function main() {
           })
           value = result.canceled ? [] : result.filePaths
         } else if (payload.method === 'reveal' && payload.path) shell.showItemInFolder(payload.path)
-        else if (payload.method === 'installUpdate') {
+        else if (payload.method === 'open' && payload.path) {
+          if (await shell.openPath(payload.path)) throw new Error(t('No app on this computer could open this file.'))
+        } else if (payload.method === 'installUpdate') {
           // Asked from another of the person's devices: install only a signed build that is fully prepared.
           await desktopUpdater.readyFor(await runtimeInvoke(runtime, 'updates.status'))
           await runtimeInvoke(runtime, 'host.reply', [payload.requestId, null])
@@ -1559,10 +1561,24 @@ async function main() {
     (hostId: string, id: string): ReadPart =>
     (offset) =>
       runOnHost(hostId, 'attachments.chunk', [id, offset]) as ReturnType<ReadPart>
+  /** Reads a file of a thread's folders the same way, on this computer or another host, which checks each part. */
+  const folderFileParts =
+    (hostId: string, file: { taskId: string; repoId: string; path: string }): ReadPart =>
+    (offset) => {
+      const args = [file.taskId, file.repoId, file.path, offset]
+      return (
+        hostId === LOCAL ? runtimeInvoke(runtime, 'files.chunk', args) : runOnHost(hostId, 'files.chunk', args)
+      ) as ReturnType<ReadPart>
+    }
   session.defaultSession.protocol.handle(MEDIA_SCHEME, async (request) => {
+    const range = request.headers.get('range')
+    const inFolder = parseFolderFileUrl(request.url)
+    if (inFolder && computers.exists(inFolder.hostId))
+      return mediaResponse(range, inFolder.mimeType, folderFileParts(inFolder.hostId, inFolder)).catch(
+        () => new Response(null, { status: 502 }),
+      )
     const file = parseMediaUrl(request.url)
     if (!file || !computers.exists(file.hostId)) return new Response(null, { status: 404 })
-    const range = request.headers.get('range')
     try {
       return await mediaResponse(range, file.mimeType, attachmentParts(file.hostId, file.id))
     } catch (error) {

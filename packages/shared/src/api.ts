@@ -2016,7 +2016,31 @@ export interface RamuMethods extends ArtifactMethods {
   /** Whether an agent is writing in this checkout, so a rename, move or delete can collide with its work. */
   'files.writer'(taskId: string, repoId: string): { active: boolean }
   'files.reveal'(taskId: string, repoId: string, path: string): void
+  /** Opens a file in the app this computer uses for it. Refused for programs, scripts and installers. */
+  'files.open'(taskId: string, repoId: string, path: string): void
+  'files.info'(taskId: string, repoId: string, path: string): { size: number }
+  /** An address on this host that streams a video or audio file to a player, for a connection that is not sealed. */
+  'files.stream'(taskId: string, repoId: string, path: string): { path: string }
   'files.explorerBindings'(context: string): RepositoryBinding[]
+  /**
+   * The pull requests a chat's threads link, finished threads included, the open ones first and then the latest updated.
+   * `cursor` is the previous page's `next`.
+   */
+  'work.pullRequests'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkPullFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkPullPage
+  /** The artifacts made in them on this host, in the Artifacts page's order. */
+  'work.artifacts'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkArtifactFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkArtifactPage
+  /** Every routine made in them or running in them. */
+  'work.routines'(scope: import('./chat/workPages').WorkScope): Routine[]
   /** The thread's scratchpad: its files, newest first, and how full it is. Never makes the folder. */
   'scratchpad.list'(taskId: string): ScratchpadListing
   /** Deletes one file or folder in the scratchpad. */
@@ -2081,6 +2105,14 @@ export interface RamuMethods extends ArtifactMethods {
     branchOptions?: CommitBranchOptions,
   ): string
   'git.history'(taskId: string, repoId: string): GitCommit[]
+  /** The commits `head` leads to after the first `skip`; `head` is the branch's newest commit in `git.history`. */
+  'git.historyPage'(
+    taskId: string,
+    repoId: string,
+    head: string,
+    skip: number,
+    limit: number,
+  ): import('./types').GitCommitPage
   'git.branches'(taskId: string, repoId: string): GitBranchInfo[]
   /** Reads the checkout's cached Git state again now (an explicit refresh), announcing what changed with `git:state`. */
   'git.refreshState'(taskId: string, repoId: string): void
@@ -2467,13 +2499,16 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.avatar'(url: string): string | null
   /**
    * Brings the pull request up to date with its base: on the hosting service when it can, otherwise by merging the base
-   * in the thread's checkout of the branch and pushing. Conflicts stay in that checkout to resolve.
+   * in with Git, in the folder that has the branch or in a worktree of its own, and pushing. Real conflicts go to the
+   * thread on the pull request (`where: 'thread'`), or to a new one started with `settings`. A second call while that
+   * thread is at it answers with the same thread.
    */
   'forge.updateBranch'(
     taskId: string,
     repoId: string,
     url: string,
-  ): { where: 'service' | 'checkout'; taskId: string | null; conflicts: number; pushed: boolean }
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
   /** How to open a pull request in a thread: to work on it, or to review it with an agent. */
   'forge.pullRequestHandoff'(
     taskId: string,

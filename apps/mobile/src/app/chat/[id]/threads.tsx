@@ -1,22 +1,36 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { THREAD_BOARD_LABELS } from '@ramu/shared/chat/threadBoard'
-import { startedAway } from '@ramu/shared/donePages'
+import {
+  BOARD_VIEW,
+  boardChoices,
+  boardDoneFilter,
+  narrowing,
+  showsListTools,
+  viewBoard,
+} from '@ramu/shared/chat/workViews'
 import { useSay } from '../../../i18n'
 import { CirclePause, MessagesSquare, Play } from '../../../icons'
 import { boardDone, boardRows, chatBoard, type BoardRow } from '../../../runtime/chatBoards'
+import { useKeptState } from '../../../runtime/keptState'
 import { useLatestStore, useStoreFields } from '../../../runtime/store'
+import { threadProjectName } from '../../../runtime/threadProjects'
+import type { Chat } from '../../../runtime/types'
 import { pauseWithUndo } from '../../../runtime/pauseProject'
 import { useDoneList } from '../../../runtime/useDoneList'
+import { useWorkHosts } from '../../../runtime/useWorkContents'
 import { queuedByThread, waitingOutbox } from '../../../runtime/waitingOutbox'
 import { space } from '../../../theme'
+import { ListTools } from '../../../components/ListTools'
 import { ChatRow } from '../../../components/ChatRow'
 import { MissingDone, MoreDoneLine } from '../../../components/ThreadFoldLine'
 import { Nothing } from '../../../components/NeedsYouParts'
 import { Header, HeaderButton, PageLegendList, Screen } from '../../../components/Screen'
 import { ThreadGroupHead } from '../../../components/ThreadGroupHead'
 import { PART_KEY } from '../../../components/WorkThreads'
+
+const TYPING_MS = 250
 
 /**
  * The threads a chat leads, on its host and linked ones, grouped by what each needs (`threadBoard`). A thread opens as
@@ -29,37 +43,66 @@ export default function ChatThreadsScreen() {
   const host = id.slice(0, Math.max(0, id.indexOf(':')))
   // Whether Done is open, as the person left it on this phone; closed until they open it.
   const doneKey = `${PART_KEY}chat-done:${id}`
-  const { board, chat, title, paused, viewOnly, online, doneOpen, outbox, computers } = useStoreFields((store) => ({
-    board: chatBoard(store.chats, id),
-    chat: store.chats.find((chat) => chat.id === id),
-    title: store.chats.find((chat) => chat.id === id)?.title,
-    paused: store.chats.find((chat) => chat.id === id)?.paused,
-    viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
-    online: store.computers?.find((computer) => computer.id === host)?.status === 'online',
-    doneOpen: store.drafts[doneKey] === '1',
-    outbox: store.outbox,
-    computers: store.computers,
-  }))
-  // The threads it started on other hosts, which only those hosts know the older ones of.
-  const roots = useMemo(
-    () => (chat ? startedAway([{ tasks: [chat], work: { [chat.id]: [...board.threads] } }]) : []),
-    [chat, board],
+  const { board, chat, title, paused, viewOnly, online, doneOpen, outbox, computers, projects } = useStoreFields(
+    (store) => ({
+      board: chatBoard(store.chats, id),
+      chat: store.chats.find((chat) => chat.id === id),
+      title: store.chats.find((chat) => chat.id === id)?.title,
+      paused: store.chats.find((chat) => chat.id === id)?.paused,
+      viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
+      online: store.computers?.find((computer) => computer.id === host)?.status === 'online',
+      doneOpen: store.drafts[doneKey] === '1',
+      outbox: store.outbox,
+      computers: store.computers,
+      projects: store.projects,
+    }),
   )
-  const hosts = useMemo(() => {
-    const seen = new Set(board.threads.map((thread) => thread.computerId))
-    const others = computers.filter(({ id, status }) => id !== host && (seen.has(id) || status === 'online'))
-    return [host, ...(roots.length ? others.map(({ id }) => id) : [])]
-  }, [host, board, computers, roots])
+  const places = useWorkHosts(chat, board.threads)
+  const [view, setView] = useKeptState(`threads-view:${id}`, BOARD_VIEW)
+  const narrowed = narrowing(view)
+  const read = useCallback(
+    (thread: Chat) => ({
+      host: thread.computerId,
+      task: thread,
+      repository: threadProjectName(thread, projects),
+    }),
+    [projects],
+  )
+  // The search asks the hosts once typing rests; what this phone holds narrows with each letter.
+  const [query, setQuery] = useState(view.query)
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(view.query), view.query ? TYPING_MS : 0)
+    return () => clearTimeout(timer)
+  }, [view.query])
+  const shown = useMemo(() => ({ ...board, sections: viewBoard(board.sections, view, read) }), [board, view, read])
+  // A search or a state looks for threads, so the done ones it finds show without another press.
+  const seeksDone = !!view.query.trim() || view.state === 'done'
+  const showsDone = seeksDone || doneOpen
+  const asked = { ...view, query }
+  const hosts = useMemo(
+    () =>
+      view.state && view.state !== 'done'
+        ? []
+        : places.map((place) => place.id).filter((on) => !view.host || on === view.host),
+    [places, view.state, view.host],
+  )
   const done = useDoneList({
-    key: id,
+    key: JSON.stringify([id, asked]),
     hosts,
-    threads: boardDone(board),
-    choice: doneOpen,
-    filterOf: (on) => ({ list: 'chat', ...(on === host ? { chat: id.slice(host.length + 1) } : { roots }) }),
+    threads: boardDone(shown),
+    choice: showsDone,
+    filterOf: (on) => ({
+      list: 'chat',
+      ...places.find((place) => place.id === on)?.scope,
+      ...boardDoneFilter(
+        asked,
+        projects.filter((project) => project.computerId === on),
+      ),
+    }),
   })
   const rows = useMemo(
-    () => boardRows(board, doneOpen, done.part, done.missing),
-    [board, doneOpen, done.part, done.missing],
+    () => boardRows(shown, showsDone, done.part, done.missing),
+    [shown, showsDone, done.part, done.missing],
   )
   const queued = useMemo(() => queuedByThread(waitingOutbox(outbox, computers)), [outbox, computers])
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
@@ -86,7 +129,7 @@ export default function ChatThreadsScreen() {
         title={say(THREAD_BOARD_LABELS[row.group])}
         count={row.count}
         need={row.group === 'needs-you'}
-        {...(row.folded === undefined
+        {...(row.folded === undefined || seeksDone
           ? null
           : { open: !row.folded, onToggle: () => latest().setDraft(doneKey, row.folded ? '1' : '0') })}
       />
@@ -98,6 +141,12 @@ export default function ChatThreadsScreen() {
     ) : (
       <MissingDone hosts={row.hosts} />
     )
+  const openCount = board.sections.reduce((sum, { group, threads }) => sum + (group === 'done' ? 0 : threads.length), 0)
+  const offered =
+    done.part.total && !boardDone(board).length
+      ? [...board.sections, { group: 'done' as const, threads: [] }]
+      : board.sections
+  const hostName = (on: string) => computers.find((computer) => computer.id === on)?.name ?? on
   return (
     <Screen>
       <Header
@@ -127,7 +176,29 @@ export default function ChatThreadsScreen() {
         estimatedItemSize={60}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: space.xl * 2 }}
-        ListEmptyComponent={<Nothing icon={MessagesSquare} title={say('No threads yet')} detail="" />}
+        ListHeaderComponent={
+          showsListTools(openCount + done.part.total, view) ? (
+            <ListTools
+              label={say('Search threads')}
+              query={view.query}
+              filters={boardChoices(offered, view, read, hostName, say)}
+              onChange={(key, value) => setView({ ...view, [key]: value })}
+              narrowed={narrowed}
+              onClear={() => setView(BOARD_VIEW)}
+            />
+          ) : undefined
+        }
+        ListEmptyComponent={
+          narrowed ? (
+            <Nothing
+              icon={MessagesSquare}
+              title={say('No threads match these filters')}
+              detail={say('Try other words or filters.')}
+            />
+          ) : (
+            <Nothing icon={MessagesSquare} title={say('No threads yet')} detail="" />
+          )
+        }
       />
     </Screen>
   )

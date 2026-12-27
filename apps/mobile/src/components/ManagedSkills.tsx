@@ -26,6 +26,7 @@ import { CHAT_APPS_PLACE } from '@ramu/shared/chatAppTools'
 import { SkillDirectory } from './SkillDirectory'
 import { SkillEditor } from './SkillEditor'
 import { saysChanged } from '../runtime/hostSubscription'
+import { usePaged } from './usePaged'
 
 /** Models a skill's picker lists before a search narrows them. */
 const MODEL_ROWS = 100
@@ -116,6 +117,14 @@ export function ManagedSkills({
     onTaken()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- answers each request once, after the list is read
   }, [ask, skills])
+  const byName = (a: ManagedSkill, b: ManagedSkill) => a.name.localeCompare(b.name)
+  const all = skills ?? []
+  const own = all.filter((skill) => !skill.installation && !learnedByRamu(skill)).sort(byName)
+  const installed = all.filter((skill) => skill.installation).sort(byName)
+  const shown = all.filter((skill) => learnedByRamu(skill) && (skill.status === 'archived') === archived).sort(byName)
+  const ownPage = usePaged(own)
+  const installedPage = usePaged(installed)
+  const learnedPage = usePaged(shown, 50, String(archived))
   if (!online || viewer) return null
   /** Resolves with `false` when the host refused it, after saying why. */
   const run = async (work: () => Promise<unknown>): Promise<boolean> => {
@@ -195,13 +204,8 @@ export function ManagedSkills({
         content: copy.content,
       })
     })
-  const byName = (a: ManagedSkill, b: ManagedSkill) => a.name.localeCompare(b.name)
-  const all = skills ?? []
-  const own = all.filter((skill) => !skill.installation && !learnedByRamu(skill)).sort(byName)
-  const installed = all.filter((skill) => skill.installation).sort(byName)
-  const shown = all.filter((skill) => learnedByRamu(skill) && (skill.status === 'archived') === archived).sort(byName)
   const list = (entries: ManagedSkill[]) =>
-    entries.slice(0, 100).map((skill, index) => (
+    entries.map((skill, index) => (
       <View key={skill.id}>
         {index ? <Divider inset={space.l} /> : null}
         <Row
@@ -261,12 +265,14 @@ export function ManagedSkills({
             <RowLabel title={say('None written yet')} help={say('Learning never changes the skills you write.')} />
           </Row>
         ) : null}
-        {list(own)}
+        {list(ownPage.shown)}
       </Card>
+      {ownPage.more}
       {installed.length ? (
         <>
           <SectionLabel>{say('Installed')}</SectionLabel>
-          <Card style={{ marginHorizontal: space.l }}>{list(installed)}</Card>
+          <Card style={{ marginHorizontal: space.l }}>{list(installedPage.shown)}</Card>
+          {installedPage.more}
         </>
       ) : null}
       <SectionLabel
@@ -291,8 +297,9 @@ export function ManagedSkills({
             />
           </Row>
         ) : null}
-        {list(shown)}
+        {list(learnedPage.shown)}
       </Card>
+      {learnedPage.more}
       {skills ? <SkillDirectory hostId={hostId} have={all} writable={writable} onInstalled={load} /> : null}
       <SkillEditor
         hostId={hostId}

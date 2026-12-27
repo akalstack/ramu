@@ -1,6 +1,7 @@
 import { Platform, Pressable } from 'react-native'
 import Reanimated, { LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Glass } from './Glass'
+import { Spinner } from './Spinner'
 import { ENTER_EASING, useReducedMotion } from './Motion'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { font, radius, space, useTheme } from '../theme'
@@ -31,6 +32,7 @@ export function FloatingActionButton({
   extended = false,
   everywhere = false,
   disabled = false,
+  busy = false,
 }: {
   icon: Icon
   label: string
@@ -41,6 +43,8 @@ export function FloatingActionButton({
   collapsed?: boolean
   everywhere?: boolean
   disabled?: boolean
+  /** At work on what it was pressed for, which its label says; another press does nothing. */
+  busy?: boolean
 }) {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
@@ -66,8 +70,8 @@ export function FloatingActionButton({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={label}
-          accessibilityState={{ disabled }}
-          disabled={disabled}
+          accessibilityState={{ disabled: disabled || busy, busy }}
+          disabled={disabled || busy}
           onPressIn={() => (pressed.value = withTiming(1, PRESS))}
           onPressOut={() => (pressed.value = withTiming(0, PRESS))}
           onPress={() => {
@@ -85,9 +89,9 @@ export function FloatingActionButton({
             paddingHorizontal: ICON_PAD,
           }}
         >
-          <I size={24} color={ink} strokeWidth={2} />
+          {busy ? <Spinner color={ink} /> : <I size={24} color={ink} strokeWidth={2} />}
           {extended && !collapsed ? (
-            <T size={font.body} weight="600" numberOfLines={1} style={{ color: ink }}>
+            <T size={font.body} weight="600" numberOfLines={1} style={{ color: ink, fontVariant: ['tabular-nums'] }}>
               {label}
             </T>
           ) : null}

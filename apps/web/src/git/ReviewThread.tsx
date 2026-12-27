@@ -197,7 +197,7 @@ export function ReviewThread({
         <Button
           variant="ghost"
           aria-expanded={open}
-          className="h-full min-w-0 flex-1 justify-start gap-2 rounded-none bg-transparent pr-1 pl-3 text-left font-normal hover:bg-transparent aria-expanded:bg-transparent"
+          className="h-full min-w-0 flex-1 justify-start gap-2 rounded-none bg-transparent pr-1 pl-3 text-left font-normal hover:bg-transparent"
           onClick={() => setOpen((value) => !value)}
         >
           <ChevronRight

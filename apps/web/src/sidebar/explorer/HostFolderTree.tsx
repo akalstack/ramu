@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { ArrowUp, Copy, FolderOpen } from '@/icons'
+import { ArrowUp, Copy } from '@/icons'
 import { TreeLoading } from './TreeLoading'
 import { Button } from '@/components/desktop-button'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
@@ -9,6 +9,7 @@ import { t, useLanguage } from '../../i18n'
 import { copyText } from '../../ipc'
 import { useContextMenu } from '../../Menu'
 import { notifyError } from '../../chat/Notifications'
+import { fileActionEntries, fileActions } from '../../views/fileActions'
 import { errorText } from '../../workspace/TaskPane'
 import { useHost } from '../../workspace/HostProvider'
 import { useWorkspace } from '../../workspace/workspace'
@@ -21,6 +22,7 @@ import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
 import { useKeptState } from '../../lib/folds'
 import { useExplorerReveal } from './explorerReveal'
+import { GrowingRows } from '@/components/growing-rows'
 
 const absolute = (path: string) => `/${path}`
 const ignore = () => {}
@@ -132,26 +134,13 @@ export function HostFolderTree({
   const copy = (path: string) =>
     void copyText(absolute(path)).catch((reason) => notifyError(errorText(reason), 'Files'))
   const context = useContextMenu('File actions', [
-    // Finder shows only this computer's disk; another host's entry is already shown here, in its files.
-    ...(host.isLocal
-      ? [
-          {
-            key: 'reveal',
-            disabled: !target,
-            label: (
-              <>
-                <FolderOpen size={14} />
-                {t('Reveal in Finder')}
-              </>
-            ),
-            onSelect: () => {
-              if (target)
-                void host
-                  .invoke('files.reveal', taskId, HOST_FILES_REPO, target.path)
-                  .catch((reason: unknown) => notifyError(errorText(reason), 'Files'))
-            },
-          },
-        ]
+    // Finder shows only this computer's disk; a file on another host is downloaded instead.
+    ...(target && (host.isLocal || target.kind === 'file')
+      ? fileActionEntries(
+          fileActions(host, taskId, HOST_FILES_REPO, target.path).filter(
+            (action) => action.key === 'reveal' || target.kind === 'file',
+          ),
+        )
       : []),
     {
       key: 'copy-path',
@@ -188,6 +177,9 @@ export function HostFolderTree({
     },
   }
 
+  const needed = [picked, filePath].filter((path): path is string => !!path)
+  const needsRow = (entry: DirEntry) =>
+    needed.some((path) => path === entry.path || (entry.kind === 'dir' && path.startsWith(`${entry.path}/`)))
   const render = (dir: string, depth: number) => {
     const listing = children[dir]
     if (listing === undefined) return <TreeLoading depth={depth} />
@@ -199,32 +191,36 @@ export function HostFolderTree({
       )
     return (
       <>
-        {listing.entries.map((entry) => {
-          const isFile = entry.kind !== 'dir'
-          return (
-            <div key={entry.path}>
-              <TreeRow
-                entry={entry}
-                depth={depth}
-                repoId={HOST_FILES_REPO}
-                isOpen={open.has(entry.path)}
-                isSelected={isFile && entry.path === filePath}
-                isPicked={entry.path === picked}
-                isDropTarget={false}
-                rowRef={isFile && entry.path === filePath ? selectedRow : entry.path === picked ? pickedRow : undefined}
-                handlers={handlers}
-              />
-              {entry.kind === 'dir' && open.has(entry.path) && (
-                <div
-                  className={TREE_CHILDREN_CLASS}
-                  style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
-                >
-                  {render(entry.path, depth + 1)}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        <GrowingRows items={listing.entries} itemKey={(entry) => entry.path} reach={needsRow}>
+          {(entry) => {
+            const isFile = entry.kind !== 'dir'
+            return (
+              <div>
+                <TreeRow
+                  entry={entry}
+                  depth={depth}
+                  repoId={HOST_FILES_REPO}
+                  isOpen={open.has(entry.path)}
+                  isSelected={isFile && entry.path === filePath}
+                  isPicked={entry.path === picked}
+                  isDropTarget={false}
+                  rowRef={
+                    isFile && entry.path === filePath ? selectedRow : entry.path === picked ? pickedRow : undefined
+                  }
+                  handlers={handlers}
+                />
+                {entry.kind === 'dir' && open.has(entry.path) && (
+                  <div
+                    className={TREE_CHILDREN_CLASS}
+                    style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
+                  >
+                    {render(entry.path, depth + 1)}
+                  </div>
+                )}
+              </div>
+            )
+          }}
+        </GrowingRows>
         {listing.truncated && (
           <p className="muted text-muted-foreground text-caption py-1" style={{ paddingLeft: 8 + depth * 12 }}>
             {t('Showing the first {0} items.', { '0': listing.entries.length.toLocaleString() })}

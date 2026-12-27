@@ -182,7 +182,7 @@ export function FileViewer({
     | { kind: 'text'; lines: string[]; raw: string; hash?: string }
     | { kind: 'picture' }
     | { kind: 'unsupported'; note: string }
-    | { kind: 'media'; media: MediaKind | null }
+    | { kind: 'media'; media: MediaKind | null; why?: 'binary' | 'tooLarge' }
     | { kind: 'diff'; file: ChangedFile | null }
   // Bumped to read the file again: Retry, a restore, or the file coming back on the host.
   const [attempt, setAttempt] = useState(0)
@@ -407,9 +407,9 @@ export function FileViewer({
         const { content, hash } = await store.invoke(computerId, 'files.read', taskId, repoId, path)
         return { kind: 'text' as const, raw: content, lines: content.split('\n'), hash }
       } catch (error) {
-        // A file that is not text and not a known kind of media: there is nothing to show, but it can be shared.
-        if (/binary file/i.test(error instanceof Error ? error.message : ''))
-          return { kind: 'media' as const, media: null }
+        // Not text and not a known kind of media, or too much of it: there is nothing to show, but it can be shared.
+        const why = systemErrorKind(error)
+        if (why === 'binary' || why === 'tooLarge') return { kind: 'media' as const, media: null, why }
         throw error
       }
     }
@@ -868,6 +868,17 @@ export function FileViewer({
             <Spinner style={{ marginTop: space.xl }} />
           ) : null}
         </View>
+      ) : state.kind === 'media' && !problem ? (
+        <View style={{ flex: 1, paddingTop: initialInsetTop }}>
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>{head}</View>
+          <FileMedia
+            key={readIdentity}
+            computerId={computerId}
+            request={{ from: 'file', taskId, repoId, path, name }}
+            kind={state.media}
+            tooLarge={state.why === 'tooLarge'}
+          />
+        </View>
       ) : draft !== null ? null : state.kind === 'text' && !rendered ? (
         <PageLegendList
           fullWidth
@@ -992,16 +1003,6 @@ export function FileViewer({
               />
             ) : null}
             {state.kind === 'unsupported' ? <Nothing icon={FileQuestion} title={state.note} detail="" /> : null}
-            {state.kind === 'media' ? (
-              <View style={{ height: Math.max(360, scroll.viewport - space.l * 2) }}>
-                <FileMedia
-                  key={readIdentity}
-                  computerId={computerId}
-                  request={{ from: 'file', taskId, repoId, path, name }}
-                  kind={state.media}
-                />
-              </View>
-            ) : null}
             {state.kind === 'text' && markdown && preview ? (
               <ReferenceContext.Provider value={markdownActions}>
                 <Markdown text={state.raw} density="document" />

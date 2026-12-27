@@ -73,10 +73,12 @@ const DOMAINS = new Set([
   'autonomy',
   // Each thread's scratchpad lives on the host running that thread.
   'scratchpad',
+  'work',
 ])
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
 const NATIVE = new Set([
   'repos.pick',
+  'files.open',
   'files.reveal',
   'term.menu',
   'attachments.pick',

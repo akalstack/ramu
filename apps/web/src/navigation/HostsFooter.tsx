@@ -55,7 +55,7 @@ export function HostsFooter({
           render={
             <Button
               variant="ghost"
-              className="hosts-pill h-9 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) aria-expanded:bg-(--selected)"
+              className="hosts-pill h-9 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) popup-open:bg-(--selected)"
               aria-label={t('Hosts: {0}, {1}', { 0: summary, 1: state })}
               title={t('Hosts, usage and phones')}
             />
