@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { THREAD_BOARD_LABELS, type PlacedThread, type ThreadBoardGroup } from '@ramu/shared/chat/threadBoard'
 import { BOARD_VIEW, boardChoices, narrowing } from '@ramu/shared/chat/workViews'
 import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
@@ -24,7 +24,8 @@ import { useComputers } from './computers'
 import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
 import { besideThreadList, panelContent } from './paneSizes'
 import { EMPTY_TASK_UI, panelTabs } from './workspaceModel'
-import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
+import { paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
+import { BesideSlot } from './PaneSlots'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
 import { pauseWithUndo } from './pauseProject'
@@ -81,16 +82,6 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
       detail={beside && <BesideSlot pane={paneKey(beside.host, beside.workspace)} visible={visible} />}
     />
   )
-}
-
-/** Where the open thread's pane stands while this chat is on screen; `App` mounts the pane itself. */
-function BesideSlot({ pane, visible }: { pane: string; visible: boolean }) {
-  const slot = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    // The thread shown before leaves with its own element, which the app keeps.
-    if (visible) slot.current?.replaceChildren(paneHost(pane))
-  }, [pane, visible])
-  return <div ref={slot} data-beside="" className="relative isolate flex min-h-0 min-w-0 flex-1" />
 }
 
 function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: string; shown: string | null }) {

@@ -11410,6 +11410,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Any checks': 'Semua hasil check',
   Checks: 'Check',
   'Load more issues': 'Muat issue lainnya',
+  'Load more commits': 'Muat commit lainnya',
   'Agent runs': 'Proses agent',
   'Started by': 'Dimulai oleh',
   'Any start': 'Semua pemicu',

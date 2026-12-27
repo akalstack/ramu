@@ -8,6 +8,7 @@ import { copyText } from '../ipc'
 import { useHost } from './HostProvider'
 import { useSourceGroups } from './useSourceCalls'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
+import { GrowingRows } from '@/components/growing-rows'
 
 /** The Sources tab: what the thread's agents called, by connector, each tool's calls opening to what they returned. */
 export function SourcesTab({ taskId }: { taskId: string }) {
@@ -135,9 +136,9 @@ function Tool({ taskId, label, calls }: { taskId: string; label: string; calls: 
       </Button>
       {open && (
         <ol className="m-0 flex list-none flex-col gap-1 py-1 pl-6 pr-1">
-          {calls.map((call, index) => (
-            <CallResult key={call.id} taskId={taskId} call={call} number={index + 1} total={calls.length} />
-          ))}
+          <GrowingRows items={calls} itemKey={(call) => call.id}>
+            {(call, index) => <CallResult taskId={taskId} call={call} number={index + 1} total={calls.length} />}
+          </GrowingRows>
         </ol>
       )}
     </li>

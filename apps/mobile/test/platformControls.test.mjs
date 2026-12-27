@@ -218,6 +218,8 @@ function load(file, os, given = {}, globals = {}) {
     presentSurface: () => ({ closing() {}, dismissed() {} }),
     closeSurfaces() {},
   }
+  // A list's first rows, with no Show more; the hook has its own test below.
+  const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
   const mocks = {
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
@@ -256,6 +258,8 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/offlineHosts': offlineHosts,
     // Screens with no command to move; the hook and the button have their own tests below.
     '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
+    './usePaged': firstRows,
+    '../components/usePaged': firstRows,
     './QuietLink': { QuietLink: function QuietLink() {} },
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
@@ -1704,6 +1708,124 @@ test('Android top bars lay leading items in a row, and the main create action fl
   const floating = ios.FloatingActionButton({ ...action, everywhere: true, extended: true })
   assert.ok(find(floating, 'Pressable'))
   assert.ok(nodes(floating).some((node) => node.props?.children === 'New thread'))
+  // At work it says so with a spinner in the icon's place, and takes no second press.
+  const busy = ios.FloatingActionButton({
+    ...action,
+    label: 'Copying… 40%',
+    everywhere: true,
+    extended: true,
+    busy: true,
+  })
+  assert.equal(find(busy, 'Pressable').props.disabled, true)
+  assert.deepEqual({ ...find(busy, 'Pressable').props.accessibilityState }, { disabled: true, busy: true })
+  assert.ok(find(busy, 'Spinner'))
+  assert.ok(!nodes(busy).some((node) => node.type === 'SquarePen'))
+})
+
+/** The open file's hook on a host that streams, with the copy it makes for sharing under the test's control. */
+function openedMedia() {
+  const hooks = hookHarness()
+  const calls = { opened: [], shared: [], failed: [] }
+  const copy = {}
+  const { useOpenedMedia, shareLabel } = load(
+    'components/MediaViewer.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '../i18n': { useSay: () => english },
+      '../runtime/store': {
+        useStore: () => ({ computers: [{ id: 'a', address: 'mac' }], invoke: async () => null }),
+      },
+      '../runtime/feedback': { failed: (error) => calls.failed.push(error) },
+      '../runtime/mediaKeep': {
+        keepMedia: ({ onProgress, signal }) => {
+          Object.assign(copy, { onProgress, signal })
+          return new Promise((resolve, reject) => Object.assign(copy, { resolve, reject }))
+        },
+        stillKept: () => true,
+        shareMedia: async (uri, name) => calls.shared.push([uri, name]) > 0,
+      },
+      '../runtime/mediaSource': {
+        openMedia: async (host, _request, { copy: whole }) => {
+          calls.opened.push(whole)
+          return whole ? { uri: await host.keep(), streamed: false } : { uri: 'http://mac/clip', streamed: true }
+        },
+      },
+      './ModelViewer': {},
+      './SmoothImage': {},
+      './MediaPlayer': {},
+      './PdfView': {},
+      './ViewerChrome': {},
+      './ui': {},
+    },
+    { AbortController, Error },
+  )
+  const request = { from: 'file', name: 'clip.mp4' }
+  const render = () => hooks.render(() => useOpenedMedia('a', request, true))
+  return { hooks, calls, copy, render, label: () => shareLabel(render().sharing, english) }
+}
+
+test('sharing a video that plays copies it once, says how far, and leaves it playing', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  const first = render().share()
+  await settle()
+  assert.equal(label(), 'Opening…')
+  copy.onProgress(40, 100)
+  assert.equal(label(), 'Copying to this device… 40%')
+  assert.equal(render().state.source.uri, 'http://mac/clip')
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  copy.resolve('file:///clip.mp4')
+  await first
+  assert.deepEqual(calls.shared, [['file:///clip.mp4', 'clip.mp4']])
+  assert.equal(label(), 'Share or save')
+  // The phone has it now: sharing again copies nothing.
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  assert.equal(calls.shared.length, 2)
+  hooks.dispose()
+})
+
+test('a copy for sharing that fails says so in one line and keeps the file on screen', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  const sharing = render().share()
+  await settle()
+  copy.reject(new Error('The connection was lost.'))
+  await sharing
+  assert.deepEqual(calls.failed, ['The connection was lost.'])
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  hooks.dispose()
+})
+
+test('an opened file has one way to share it: floating over what plays or shows, else the button it already has', () => {
+  const buttons = (kind, os = 'ios') => {
+    const { FileMedia } = load('components/FileMedia.tsx', os, {
+      '../i18n': { useSay: () => english },
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 80 },
+      './MediaViewer': {
+        MediaBody: 'MediaBody',
+        shareLabel: () => 'Share or save',
+        useOpenedMedia: () => ({ state: { phase: 'ready' }, sharing: null, retry() {}, share() {} }),
+      },
+    })
+    const tree = FileMedia({ computerId: 'a', request: { from: 'file', name: 'x' }, kind })
+    const floating = nodes(tree).filter((node) => node.type === 'FloatingActionButton')
+    // What it floats over keeps room beneath, so nothing ends behind the button.
+    assert.equal(find(tree, 'MediaBody').props.bottomRoom >= 80, floating.length > 0)
+    return floating.length
+  }
+  for (const kind of ['video', 'audio', 'image', 'pdf']) assert.equal(buttons(kind), 1, kind)
+  assert.equal(buttons('video', 'android'), 1)
+  // Android hands documents to another app from the middle of the screen; a file nothing shows has its button there too.
+  assert.equal(buttons('pdf', 'android'), 0)
+  assert.equal(buttons(null), 0)
 })
 
 test('iOS composite titles use a bounded leading item in the native bar', () => {
@@ -16501,6 +16623,26 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   hooks.dispose()
 })
 
+test('a long list the phone holds shows its first rows, Show more adds the next, and a new search starts over', () => {
+  const hooks = hookHarness()
+  const { usePaged } = load('components/usePaged.tsx', 'ios', {
+    react: hooks.react,
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
+    './ui': { Button: 'Button' },
+  })
+  const items = Array.from({ length: 120 }, (_, index) => index)
+  const draw = (search = '') => hooks.render(() => usePaged(items, 50, search))
+  assert.equal(draw().shown.length, 50)
+  assert.equal(draw().more.props.title, 'Show 50 more')
+  draw().more.props.onPress()
+  assert.equal(draw().more.props.title, 'Show 20 more')
+  draw().more.props.onPress()
+  assert.deepEqual(draw().shown, items)
+  assert.equal(draw().more, null)
+  assert.equal(draw('words').shown.length, 50)
+  hooks.dispose()
+})
+
 const memoryRowShared = {
   '@ramu/shared/learningReviews': await import('../../../packages/shared/src/learningReviews.ts'),
   '@ramu/shared/chat/memoryRow': await import('../../../packages/shared/src/chat/memoryRow.ts'),
@@ -18347,7 +18489,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
     // The viewer that offers a file with no text to be shared is drawn on its own.
     './MediaViewer': {
       MediaBody: 'MediaBody',
-      useOpenedMedia: () => ({ state: { phase: 'idle' }, retry() {}, share() {} }),
+      useOpenedMedia: () => ({ state: { phase: 'idle' }, sharing: null, retry() {}, share() {} }),
     },
   })
   const file = { id: 'att-1', name: 'build.log', mimeType: 'text/plain', size: 17 }

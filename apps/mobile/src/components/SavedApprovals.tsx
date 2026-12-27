@@ -8,6 +8,7 @@ import { showError } from '../runtime/toast'
 import { providerNames } from '../runtime/types'
 import { Button, Card, Divider, SectionLabel, T, tap } from './ui'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { usePaged } from './usePaged'
 
 /**
  * The "Always allow" approvals saved on a host, as the desktop's Saved approvals lists them, so one given by mistake can
@@ -18,6 +19,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
   const say = useSay()
   const [rules, setRules] = useState<SavedPermissionRule[] | null>(null)
   const [busy, setBusy] = useState(false)
+  const paged = usePaged(rules ?? [])
   const online = store.isOnline(hostId)
   const viewer = store.computers.find((computer) => computer.id === hostId)?.access === 'viewer'
   const load = useCallback(() => {
@@ -56,7 +58,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
             {say('No saved approvals yet. They appear here when you choose Always allow on an agent’s request.')}
           </T>
         ) : (
-          rules.map((rule, index) => (
+          paged.shown.map((rule, index) => (
             <View key={rule.id}>
               {index ? <Divider inset={space.m} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
@@ -86,6 +88,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
           ))
         )}
       </Card>
+      {paged.more}
       {rules.length > 1 ? (
         <View style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           <Button
