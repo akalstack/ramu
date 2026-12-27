@@ -342,6 +342,7 @@ import { ChecksReruns } from './background/checksReruns'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
+import { queueRequest } from './background/threadQueue'
 import { ThreadForks } from './background/threadForks'
 import { Delegation, helpersAtWork } from './background/delegation'
 import { SubagentGate } from './background/subagentGate'
@@ -3897,6 +3898,9 @@ async function performInvoke(
         .tuple([z.string().min(1).max(100), z.string().min(1).max(20_000), z.enum(['queue', 'steer'])])
         .parse(args)
       value = await threads.messageForHost(device, taskId, text, mode)
+    } else if (method === 'hostThreads.queue') {
+      const [taskId, request] = z.tuple([z.string().min(1).max(100), queueRequest]).parse(args)
+      value = await threads.queueForHost(device, taskId, request)
     }
     // A part of a request across projects that the paired host started here: how it stands, whether two of its parts
     // merge, and the comment linking its pull request to the others.

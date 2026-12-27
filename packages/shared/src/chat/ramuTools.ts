@@ -174,12 +174,21 @@ const KNOWN = new Set([
   'thread_done',
   'thread_list',
   'thread_message',
+  'thread_queue',
   'thread_reopen',
   'thread_start',
   'thread_status',
   'thread_unarchive',
   'thread_update',
 ])
+
+/** What `thread_queue` did, by its action; without one it lists. */
+const QUEUE_DONE: Record<string, string> = {
+  steer: 'Steered waiting messages',
+  send: 'Sent waiting messages',
+  edit: 'Edited a waiting message',
+  remove: 'Took back waiting messages',
+}
 
 /** Ramu tools whose execution can emit a transcript card or row event that stands in for the call. */
 const CARD_EVENTS: Record<string, ReadonlySet<AgentEvent['kind']>> = {
@@ -577,6 +586,13 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       )
     case 'thread_message':
       return reply('Messaged a thread', 'Messaging a thread', 'message', quote(text(data.title)))
+    case 'thread_queue':
+      return reply(
+        QUEUE_DONE[text(args.action) ?? ''] ?? 'Checked waiting messages',
+        'Checking waiting messages',
+        'message',
+        quote(text(data.title)),
+      )
     case 'thread_reopen':
       return reply('Reopened a thread', 'Reopening a thread', 'message', quote(text(data.title)))
     case 'thread_update':

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -20,16 +19,15 @@ import { openPullRequestLink } from '../runtime/openPullRequest'
 import { nextRunText } from '../runtime/routineModel'
 import { useLatestStore, useStoreFields } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { control, font, space, useTheme } from '../theme'
+import { control, font, useTheme } from '../theme'
 import { StateBadge } from './PullRequestParts'
 import { FoldingGroup, SheetOption } from './SheetOptions'
-import { AttachmentTile } from './Transcript'
 import { T } from './ui'
 
 /**
  * What came of a chat and the threads it started, or of one thread, as the desktop's panel lists it beside the
- * conversation: pull requests, artifacts, the files the person added and routines. A thread's own pull request sits with
- * its changes instead. A part that is empty, or that an older host cannot tell, is left out.
+ * conversation: pull requests, artifacts and routines. A thread's own pull request sits with its changes instead. A part
+ * that is empty, or that an older host cannot tell, is left out.
  */
 export function WorkContentsGroups({
   chat,
@@ -55,7 +53,7 @@ export function WorkContentsGroups({
     .slice(0, FILES_THREADS)
     .map((thread) => thread.taskId)
     .join(',')
-  const { files, artifacts, routines } = useHostContents(chat, ids, online)
+  const { artifacts, routines } = useHostContents(chat, ids, online)
   const pulls = useMemo(
     () => (isConversation(chat) ? workPullRequests(threads, (thread) => thread) : []),
     [chat, threads],
@@ -90,15 +88,6 @@ export function WorkContentsGroups({
           ))}
         </Group>
       ) : null}
-      {files.added.length ? (
-        <FoldingGroup foldKey="info-added" title={say('Added by you')}>
-          <View key="files" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, padding: space.m }}>
-            {files.added.slice(0, FILES_SHOWN).map((file) => (
-              <AttachmentTile key={file.id} file={file} computerId={chat.computerId} />
-            ))}
-          </View>
-        </FoldingGroup>
-      ) : null}
       {routines.length ? (
         <Group foldKey="info-routines" title={say('Routines')}>
           {routines.map((routine) => (
@@ -119,9 +108,6 @@ export function WorkContentsGroups({
     </>
   )
 }
-
-/** Each picture is fetched from the host, so a long history shows its latest files only. */
-const FILES_SHOWN = 12
 
 /** A part of the sheet: its first few rows, the rest behind View all. */
 function Group({ foldKey, title, children }: { foldKey: string; title: string; children: ReactNode[] }) {
@@ -144,13 +130,13 @@ function Group({ foldKey, title, children }: { foldKey: string; title: string; c
   )
 }
 
-const NO_FILES: ThreadFiles = { added: [], sessions: {} }
+const NO_SESSIONS: ThreadFiles['sessions'] = {}
 
 /** What the chat's host says of these threads, read while the sheet is up and again when it changes there. */
 function useHostContents(chat: Chat, ids: string, online: boolean) {
   const latest = useLatestStore()
   const { computerId, sessionId, taskId } = chat
-  const [files, setFiles] = useState(NO_FILES)
+  const [sessions, setSessions] = useState(NO_SESSIONS)
   const [pages, setPages] = useState<ArtifactInfo[]>([])
   const [all, setAll] = useState<Routine[]>([])
   useEffect(() => {
@@ -165,7 +151,7 @@ function useHostContents(chat: Chat, ids: string, online: boolean) {
     const { invoke, subscribe } = latest()
     const readPages = () => void invoke(computerId, 'artifacts.list').then(keep(setPages), skip)
     const readRoutines = () => void invoke(computerId, 'routines.list').then(keep(setAll), skip)
-    void invoke(computerId, 'agent.files', ids.split(',')).then(keep(setFiles), skip)
+    void invoke(computerId, 'agent.files', ids.split(',')).then((read) => keep(setSessions)(read.sessions), skip)
     readPages()
     readRoutines()
     const off = subscribe(computerId, (...[channel, payload]) => {
@@ -179,9 +165,9 @@ function useHostContents(chat: Chat, ids: string, online: boolean) {
   }, [online, computerId, ids, latest])
   // Known without asking, so an older host still lists what this conversation made.
   const artifacts = useMemo(
-    () => workArtifacts(pages, sessionId ? { ...files.sessions, [sessionId]: taskId } : files.sessions),
-    [pages, files, sessionId, taskId],
+    () => workArtifacts(pages, sessionId ? { ...sessions, [sessionId]: taskId } : sessions),
+    [pages, sessions, sessionId, taskId],
   )
   const routines = useMemo(() => workRoutines(all, new Set(ids.split(','))), [all, ids])
-  return { files, artifacts, routines }
+  return { artifacts, routines }
 }

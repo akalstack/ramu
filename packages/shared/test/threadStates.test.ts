@@ -178,7 +178,7 @@ it('says a pause first, and that Resume is on the chat', () => {
     detail: 'Writing here still runs this thread',
   })
   const chat = task({ paused: true, projectId: NO_PROJECT, channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } })
-  expect(words({ task: chat })).toEqual([{ title: 'Paused', detail: 'Messages and reports wait until you resume' }])
+  expect(words({ task: chat })).toEqual([{ title: 'Paused', detail: 'Reports wait until you resume' }])
   expect(kinds({ task: task({ paused: false }) })).toEqual([])
   expect(threadLifecycle(chat).waiting).toEqual({ on: 'paused' })
   expect(threadStatus({ ...chat, status: 'running' }, false)?.short).toBe('Working')

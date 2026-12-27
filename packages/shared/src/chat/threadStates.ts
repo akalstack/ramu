@@ -246,7 +246,7 @@ export function threadStateWords(state: ThreadState, t: Translate): { title: str
     case 'paused':
       return {
         title: t('Paused'),
-        detail: t(state.chat ? 'Messages and reports wait until you resume' : 'Writing here still runs this thread'),
+        detail: t(state.chat ? 'Reports wait until you resume' : 'Writing here still runs this thread'),
       }
     case 'reason':
       return { title: reasonLine(state.reason, t), detail: '' }

@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import {
+  AppWindow,
   Bot,
   CalendarClock,
   FileDiff,
@@ -9,7 +10,6 @@ import {
   MessageCircleDashed,
   MessagesSquare,
   Monitor,
-  Paperclip,
   Plug,
   Smartphone,
   SquareTerminal,
@@ -28,7 +28,7 @@ export const PLACE_META: Record<PanelPlace, { label: string; icon: ReactNode; co
   pulls: { label: 'Pull requests', icon: <GitPullRequest size={14} /> },
   changes: { label: 'Changes', icon: <FileDiff size={14} />, command: 'view.scm', keys: 'ctrl+shift+g' },
   files: { label: 'Files', icon: <Files size={14} />, command: 'view.explorer', keys: 'mod+shift+e' },
-  outputs: { label: 'Attachments & artifacts', icon: <Paperclip size={14} /> },
+  outputs: { label: 'Artifacts', icon: <AppWindow size={14} /> },
   agents: { label: 'Agents', icon: <Bot size={14} />, command: 'chat.agents', keys: 'mod+alt+a' },
   routines: { label: 'Routines', icon: <CalendarClock size={14} /> },
   terminal: { label: 'Terminal', icon: <SquareTerminal size={14} />, command: 'term.toggle', keys: 'ctrl+`' },

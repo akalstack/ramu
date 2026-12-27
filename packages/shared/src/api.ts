@@ -2208,6 +2208,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** The chats on linked chat apps a routine can post in, groups and direct ones. */
   /** Stops a chat's turn and its threads', and holds what would start more until Resume. */
   'chats.pause'(taskId: string): import('./chat/chatPause').PauseState
+  /** The same, with the button it was pressed on; a host from before it knows only `chats.pause` (see `pauseProject`). */
+  'chats.pauseFrom'(
+    taskId: string,
+    button: import('./chat/chatPause').PauseButton,
+  ): import('./chat/chatPause').PauseState
   'chats.resume'(taskId: string): import('./chat/chatPause').PauseState
   'chats.pauseState'(taskId: string): import('./chat/chatPause').PauseState
   'channels.chatTargets'(): ChatTarget[]
@@ -2638,7 +2643,7 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.list'(taskId: string): AgentSessionInfo[]
   /** The MCP servers (connectors) and skills a thread's agents used, each once, Ramu's own tools left out. */
   'agent.sources'(taskId: string): import('./chat/threadSources').ThreadSources
-  /** The files the person added to these threads, and their conversations; at most `FILES_THREADS` threads. */
+  /** The conversations of these threads, which tell whose an artifact is; at most `FILES_THREADS` threads. */
   'agent.files'(taskIds: string[]): import('./chat/workContents').ThreadFiles
   /** Each call a thread's agents made to a connector's tool or a skill, oldest first; its result is read by `agent.sourceDetail`. */
   'agent.sourceCalls'(taskId: string): import('./chat/threadSources').SourceCall[]

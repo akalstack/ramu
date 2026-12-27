@@ -1,11 +1,10 @@
 import { Info } from 'luxon'
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { QuietNote } from '@/components/quiet-note'
-import { CalendarClock, GitPullRequest, Paperclip } from '@/icons'
-import { Attachments } from '../composer/Attachments'
+import { AppWindow, CalendarClock, GitPullRequest } from '@/icons'
 import { ChecksChip, PullRequestStateMark, StateWord } from '../git/PullRequestIcon'
 import { openWorkPullRequest } from '../git/openThreadPullRequest'
 import { formatLocale, t, useLanguage } from '../i18n'
@@ -25,10 +24,6 @@ const Page = ({ label, children }: { label: string; children: ReactNode }) => (
       {children}
     </div>
   </OverlayScrollArea>
-)
-
-const Head = ({ children }: { children: ReactNode }) => (
-  <h3 className="m-0 flex h-8 items-center px-2 text-caption font-medium text-muted-foreground">{children}</h3>
 )
 
 /** A row of these lists: what it is on one line, where it came from under it, its state at the right. */
@@ -96,20 +91,13 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
   )
 }
 
-/** The artifacts made here and the files the person added, the newest first. */
-export function OutputsTab({
-  taskId,
-  artifacts,
-  added,
-}: { taskId: string } & Pick<WorkContents, 'artifacts' | 'added'>) {
+/** The artifacts made here, the latest first. */
+export function OutputsTab({ taskId, artifacts }: { taskId: string; artifacts: WorkContents['artifacts'] }) {
   useLanguage()
   const ws = useWorkspace()
-  const files = useMemo(() => added.map(({ taskId: _taskId, at: _at, ...file }) => file), [added])
-  if (!artifacts.length && !files.length)
-    return <QuietNote icon={Paperclip}>{t('Files you add and artifacts made here show in this list.')}</QuietNote>
+  if (!artifacts.length) return <QuietNote icon={AppWindow}>{t('No artifacts yet')}</QuietNote>
   return (
-    <Page label={t('Attachments & artifacts')}>
-      {artifacts.length > 0 && <Head>{t('Artifacts')}</Head>}
+    <Page label={t('Artifacts')}>
       {artifacts.map((artifact) => (
         <Line
           key={artifact.id}
@@ -118,12 +106,6 @@ export function OutputsTab({
           onClick={() => ws.openView(taskId, { kind: 'artifact', artifactId: artifact.id, title: artifact.title })}
         />
       ))}
-      {files.length > 0 && (
-        <>
-          <Head>{t('Added by you')}</Head>
-          <Attachments files={files} size="small" className="px-2" />
-        </>
-      )}
     </Page>
   )
 }
