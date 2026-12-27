@@ -59,6 +59,7 @@ import {
   Check,
   RotateCcw,
   FolderGit2,
+  Info,
   MessageCircleDashed,
   X,
 } from '../icons'
@@ -338,6 +339,7 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   pause: CirclePause,
   resume: Play,
   clear: MessageCircleDashed,
+  details: Info,
   instructions: ListChecks,
   context: Layers,
   done: Check,
@@ -361,6 +363,7 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   model: 'slider.horizontal.3',
   follow: 'bubble.left.and.bubble.right',
   clear: 'eraser',
+  details: 'info.circle',
   instructions: 'list.bullet.clipboard',
   context: 'square.stack.3d.up',
   done: 'checkmark.circle',
@@ -397,6 +400,7 @@ export function useChatMenu(
     onRename,
     onFollow,
     onChangeModel,
+    onDetails,
     onGone,
   }: {
     /** Closes the surface the menu opened from, before an action runs. */
@@ -406,6 +410,8 @@ export function useChatMenu(
     onRename: () => void
     onFollow: () => void
     onChangeModel?: () => void
+    /** Shows the project's details on its own screen; a list opens that screen on them. */
+    onDetails?: () => void
     /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
     onGone?: () => void
   },
@@ -507,6 +513,12 @@ export function useChatMenu(
     follow: () => {
       if (writable()) onFollow()
     },
+    details: () => {
+      close()
+      afterDismissals(
+        onDetails ?? (() => router.push({ pathname: '/chat/[id]', params: { id: chat.id, details: '1' } })),
+      )
+    },
     instructions: () => {
       close()
       afterDismissals(() => openInstructions(router, chat))
@@ -560,8 +572,9 @@ export function useChatMenu(
     startedRunning,
     changeModel: online && !!onChangeModel,
   })
-  // A thread still waiting to reach its host has no id there for a link to name.
-  const offered = (item: { action: ThreadAction }) => item.action !== 'copy-link' || !!chat.taskId
+  // A thread still waiting to reach its host has no id there for a link to name, and no details yet.
+  const offered = (item: { action: ThreadAction }) =>
+    !!chat.taskId || (item.action !== 'copy-link' && item.action !== 'details')
   return threadMenu(facts).map((group) =>
     group.filter(offered).map((item) => ({
       action: item.action,

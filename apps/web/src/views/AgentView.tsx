@@ -139,6 +139,7 @@ import {
   type TerminalAttachment,
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
+import { useFolderNotice } from '../workspace/ProjectPlace'
 import { setSummaryPane } from '../workspace/summaryPane'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
@@ -414,6 +415,7 @@ export const AgentView = memo(function AgentView({
   const goal = goalEvent?.kind === 'goal' ? goalEvent.goal : null
   // Read from the live store, so unarchiving brings the composer back at once; only this thread changing redraws.
   const thread = useWorkspaceTask(host.id, session?.taskId ?? '')
+  const folderNotice = useFolderNotice(thread)
   const threadArchived = thread?.status === 'archived'
   const threadDoneAt = thread?.doneAt ?? null
   // A done thread waits on no usage limit: it resumes only when the person reopens it or sends a message.
@@ -1901,6 +1903,7 @@ export const AgentView = memo(function AgentView({
                       </div>
                     )}
                     {hostOffline ||
+                    folderNotice ||
                     recording ||
                     commands.length > 0 ||
                     threadServers.servers.length > 0 ||
@@ -1925,6 +1928,7 @@ export const AgentView = memo(function AgentView({
                           />
                         )}
                         {hostOffline && <HostWaitNote name={hostName} hostId={host.id} />}
+                        {folderNotice}
                         {recording && session && (
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
                         )}

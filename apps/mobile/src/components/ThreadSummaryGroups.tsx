@@ -108,7 +108,7 @@ function FoldMark({ open }: { open: boolean }) {
   return <Mark size={control.icon.default} color={c.text2} />
 }
 
-const ViewAll = ({ onPress }: { onPress: () => void }) => {
+export const ViewAll = ({ onPress }: { onPress: () => void }) => {
   const say = useSay()
   return <SheetOption icon={Ellipsis} title={say('View all')} trailing={<FoldMark open={false} />} onPress={onPress} />
 }
@@ -125,6 +125,7 @@ export function ThreadSummaryGroups({
   branch,
   threads,
   results,
+  place,
   onReview,
   onInstructions,
   onContext,
@@ -135,6 +136,8 @@ export function ThreadSummaryGroups({
   threads: ReactNode
   /** What it made and was given (`WorkContentsGroups`). */
   results: ReactNode
+  /** A project's folder and repositories (`ProjectPlaceGroups`). */
+  place?: ReactNode
   onReview?: () => void
   onInstructions?: (() => void) | undefined
   onContext?: (() => void) | undefined
@@ -150,6 +153,7 @@ export function ThreadSummaryGroups({
       ) : null,
     threads,
     sources: <SourcesGroup chat={chat} />,
+    folder: place,
   }
   return SUMMARY_GROUPS.flatMap((group) => group.rows).map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
 }

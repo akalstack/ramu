@@ -429,6 +429,16 @@ On the desktop, a row under an open thread's message box names the folder, the h
 
 **Change folder…** moves the thread to another repository, to a worktree of its repository, or to any folder you choose. The conversation goes on there, and it says where it moved. Nothing in the folder it leaves is moved or deleted: its files, uncommitted changes and worktree stay as they are. While the agent works, the change waits for the turn to end, and messages waiting to be sent go out from the new folder. A project keeps its own folder.
 
+### Project details
+
+A project works across repositories through its threads and has no checkout or branch of its own. **Project details** in the project's menu, on the desktop and the phone, shows where it works. On the desktop it opens the thread summary at that part; on the phone, tapping the title opens it too, and the header names the host only when you have more than one or it can't be reached:
+
+- **Project folder:** opens the project's own folder in **Files**. **Copy path** and **Open terminal here** are beside it, with **Reveal in Finder** on the desktop when the host is this computer.
+- **Repositories:** those its threads have used, the one worked in last first. Each opens that repository.
+- **Host:** where the project runs. To continue on another one, use the host's menu under the message box, or the project's menu on the phone.
+
+If the project's folder is gone, or on a drive that is not connected, a line above the message box says so with its path. Put the folder back or connect the drive and the line goes away by itself, or press **Check again**. A folder that is gone is made again, empty, by your next message; one on a disconnected drive is not, so nothing is written in its place.
+
 ## Continue on another host
 
 **Continue on another host…** (the [host's menu](#folder-host-and-branch) under the message box; on the phone, the thread's menu) copies a stopped thread to another connected host, or to up to four you tick under **Hosts**. The sheet shows the branch it starts from, what stays behind (uncommitted files, unpushed commits), the repository there, and the model and access it runs with, starting from that host's own default model and **Default access** (**Settings → Permissions** there); the access menu beside the model picks another for this thread. The model picker under each host (**Change model** on the phone) offers that host's own models, as the message box does, and the sheet takes a message with files or images attached for the thread's first message. It matches the repository by Git remote, or clones it there. **Change…** picks the folder the clone goes in. The conversation travels with secrets removed, and the checkout's files never do; only files you attach go with it. Connectors, skills and MCP servers the thread used (servers it called, skills it opened) that the other host lacks are listed as **Not on ‹host›**, and **Install there** sends them for review on that host ([On your other hosts](connectors.md#on-your-other-hosts)). Both threads stay linked, and **Bring back result** queues the other thread's latest reply in the original.
