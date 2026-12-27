@@ -43,13 +43,13 @@ export function ProjectContextRow({
   const change = async () => {
     setError('')
     setSaving(true)
-    try {
-      // Read again: the list may have changed since this line was drawn.
-      const line = contextLine(await invoke(host, 'chats.context', taskId), item.repositories)
-      setItems(await invoke(host, 'chats.setContext', taskId, offer ? line.with : line.without))
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }
+    // Read again: the list may have changed since this line was drawn.
+    await invoke(host, 'chats.context', taskId)
+      .then((list) => {
+        const line = contextLine(list, item.repositories)
+        return invoke(host, 'chats.setContext', taskId, offer ? line.with : line.without)
+      })
+      .then(setItems, (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
     setSaving(false)
   }
   return (
