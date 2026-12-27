@@ -1,10 +1,8 @@
 // What a thread's row says on a card, the same on the desktop and the phone: the heading line above it, the place
 // line under its title (project, then what it runs on) and the branch only while the work is not delivered.
-import type { AgentProvider, ReasoningEffort, ReportDelivery } from '../types'
+import type { ReportDelivery } from '../types'
 import { NO_PROJECT } from '../types'
 import type { RunsOn } from './threadCard'
-
-type Say = (text: string, values?: Record<string, string>) => string
 
 /** The heading above the threads an agent started or the chat follows. */
 export function startedHeading(count: number, followed: boolean): { text: string; values?: Record<string, string> } {

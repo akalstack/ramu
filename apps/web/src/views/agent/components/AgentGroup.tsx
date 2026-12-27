@@ -52,6 +52,7 @@ export function AgentGroup({
   memoryKey: string
 }) {
   useLanguage()
+  const threadProvider = useContext(ThreadProvider)
   const { offline } = useHostConnection()
   const [open, setOpen] = useRememberedOpen(memoryKey, helperGroupStartsOpen(tasks))
   if (!tasks.length) return null
@@ -62,7 +63,6 @@ export function AgentGroup({
     return n ? [{ ...count, n }] : []
   })
   const working = !offline && tasks.some((task) => helperActive(task) && !task.waitingFor)
-  const threadProvider = useContext(ThreadProvider)
   // A model every agent shares is said once here rather than on each row, where it ran into the row's activity.
   const shared = sharedRunsOn(tasks.map((task) => helperRunsOn(task, threadProvider, translate)))
   return (

@@ -53,9 +53,7 @@ import { TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/Transcrip
 import { OpenThreadQuestion } from './OpenThreadQuestion'
 import { UndoNote } from './UndoNote'
 import type {
-  AgentProvider,
   MessageOrigin,
-  ReasoningEffort,
   ReportDelivery,
   ReportRequest,
   StartedThread,
