@@ -51,6 +51,7 @@ import { useCurrency } from '../runtime/useCurrency'
 import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { afterDismissals } from '../runtime/presentation'
 import { WorkContentsGroups } from './WorkContentsGroups'
+import { ProjectPlaceGroups } from './ProjectPlace'
 import { ChatThreadsRow, StartedThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
 
 /**
@@ -203,6 +204,11 @@ export function ThreadInfoSheet({
           project={project}
           branch={branch}
           threads={started}
+          place={
+            conversation ? (
+              <ProjectPlaceGroups chat={chat} open={open} viewOnly={viewOnly} leave={(go) => then(go)!()} />
+            ) : null
+          }
           onReview={then(onReview)}
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
           onContext={viewOnly ? undefined : then(() => openChatContext(router, chat))}

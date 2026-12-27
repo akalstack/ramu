@@ -73,6 +73,7 @@ import {
   Flag,
   Pause,
   Play,
+  Layers,
   Plus,
   Quote,
   ShieldCheck,
@@ -988,6 +989,7 @@ export function Composer({
   placeholder,
   autoFocus,
   header,
+  onContext,
   activity,
   offline,
   restore,
@@ -1062,6 +1064,8 @@ export function Composer({
   autoFocus?: boolean
   /** Extra controls above the input, e.g. the project and checkout pickers. */
   header?: ReactNode
+  /** Chooses the repositories and folders a new project starts with, from the add menu. */
+  onContext?: () => void
   activity?: ReactNode
   /** The computer is unreachable: sends go to the outbox. */
   offline?: boolean
@@ -2206,6 +2210,17 @@ export function Composer({
                       label: 'Use a skill',
                       help: 'Point the agent at a skill on the host.',
                       run: () => void discover(),
+                    },
+                  ]
+                : []),
+              ...(onContext
+                ? [
+                    {
+                      key: 'context',
+                      icon: Layers,
+                      label: 'Add context',
+                      help: 'Repositories and folders the project looks at first.',
+                      run: onContext,
                     },
                   ]
                 : []),

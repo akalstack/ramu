@@ -110,6 +110,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { ThreadChips } from '../../../components/ThreadChips'
 import type { LimitFollow } from '../../../components/LimitTray'
+import { ProjectFolderNote } from '../../../components/ProjectPlace'
 import { ThreadStateStrip } from '../../../components/ThreadStateStrip'
 import { isOpenRequest } from '../../../runtime/threadActivity'
 import { SyncLine, WorkingLine } from '../../../components/WorkingLine'
@@ -141,6 +142,7 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { firstSentenceTitle } from '@ramu/shared/text'
+import { projectNamesHost } from '@ramu/shared/workspace/projectPlace'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
@@ -285,7 +287,7 @@ const OPENED_SETTLE_MS = 250
 const TYPING_MS = 220
 
 export default function ChatScreen() {
-  const { id, from, started, approve, asks, view, tab } = useLocalSearchParams<{
+  const { id, from, started, approve, asks, view, tab, details } = useLocalSearchParams<{
     id: string
     from?: string
     started?: ThreadArrival
@@ -297,6 +299,8 @@ export default function ChatScreen() {
     view?: string
     /** The browser tab that viewer opens on. */
     tab?: string
+    /** Opened from a project's menu in a list, on its details. */
+    details?: string
   }>()
   const viewer = threadViewerParam(view)
   return (
@@ -307,6 +311,7 @@ export default function ChatScreen() {
         started={started}
         approve={approve === '1'}
         asks={asks === '1'}
+        details={details === '1'}
         view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
       />
     </ThreadSplit>
@@ -318,12 +323,14 @@ function ChatView({
   started,
   approve = false,
   asks = false,
+  details = false,
   view,
 }: {
   id: string
   started?: ThreadArrival
   approve?: boolean
   asks?: boolean
+  details?: boolean
   view?: { viewer: ThreadViewer; tabId?: string }
 }) {
   const [approving, setApproving] = useState(approve)
@@ -359,7 +366,7 @@ function ChatView({
   // Start a thread from this, on a reply in a chat: the reply waits here while the person picks its project.
   const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
-  const [infoOpen, setInfoOpen] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(details)
   const [goalOpen, setGoalOpen] = useState(false)
   // What the strip above the message box is told: a message went out, or a model was picked, which at a limit takes
   // along the held threads ticked there.
@@ -666,6 +673,7 @@ function ChatView({
     onRename: () => setActions('rename'),
     onFollow: () => setActions('follow'),
     onChangeModel: () => setActions('change-model'),
+    onDetails: () => setInfoOpen(true),
     onGone: () => goBackOrHome(router),
   })
   const [busy, setBusy] = useState(false)
@@ -2116,28 +2124,33 @@ function ChatView({
                   )}
                 </View>
               ) : (
-                <View
-                  accessible
-                  accessibilityLabel={`${hostName} · ${hostStatus}`}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
-                >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
                   {inChat ? <ThreadsButton chat={chat} onPress={openThreads} /> : null}
                   {/* A chat waiting on its threads says so with the button's count, never twice. */}
                   {inChat && headerWaits ? null : headerGlyph}
-                  {/* The host's dot belongs to its icon, so a long line never pushes it into the actions. */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                    <Monitor size={11} color={c.text2} />
-                    <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
-                  </View>
-                  <T
-                    maxFontSizeMultiplier={BAR_TEXT_CAP}
-                    size={font.caption}
-                    tone="text2"
-                    numberOfLines={1}
-                    style={{ flexShrink: 1, minWidth: 0 }}
-                  >
-                    {hostName}
-                  </T>
+                  {/* A project names its host only with several to tell apart, or while it is not reachable. */}
+                  {!inChat || projectNamesHost(shown.computers.length, hostOnline) ? (
+                    <View
+                      accessible
+                      accessibilityLabel={`${hostName} · ${hostStatus}`}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}
+                    >
+                      {/* The host's dot belongs to its icon, so a long line never pushes it into the actions. */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+                        <Monitor size={11} color={c.text2} />
+                        <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
+                      </View>
+                      <T
+                        maxFontSizeMultiplier={BAR_TEXT_CAP}
+                        size={font.caption}
+                        tone="text2"
+                        numberOfLines={1}
+                        style={{ flexShrink: 1, minWidth: 0 }}
+                      >
+                        {hostName}
+                      </T>
+                    </View>
+                  ) : null}
                 </View>
               )
             }
@@ -2644,6 +2657,7 @@ function ChatView({
                                     {startSwitch}
                                   </T>
                                 ) : null}
+                                {inChat ? <ProjectFolderNote chat={chat} /> : null}
                                 <ThreadStateStrip
                                   key={`${chat.id}:states`}
                                   chat={chat}

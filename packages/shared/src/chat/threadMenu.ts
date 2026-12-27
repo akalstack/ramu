@@ -23,6 +23,7 @@ export type ThreadAction =
   | 'change-model'
   | 'follow'
   | 'clear-chat'
+  | 'details'
   | 'instructions'
   | 'context'
   | 'stop'
@@ -112,6 +113,7 @@ export type ThreadActionIcon =
   | 'model'
   | 'follow'
   | 'clear'
+  | 'details'
   | 'instructions'
   | 'context'
   | 'stop'
@@ -196,6 +198,8 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
       return { action, label: 'Change model for this project and its threads…', icon: 'model' }
     case 'follow':
       return { action, label: 'Follow in project…', icon: 'follow' }
+    case 'details':
+      return { action, label: 'Project details', icon: 'details' }
     case 'instructions':
       return {
         action,
@@ -295,9 +299,12 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
           ...when(conversation?.mergeTarget, 'merge-back' as const),
         ],
     when(conversation, 'find', 'tool-calls', 'agents', 'aside'),
-    viewOnly
-      ? []
-      : [...when(facts.instructions, 'instructions' as const), ...when(facts.context && !placed, 'context' as const)],
+    [
+      // Where a project works and the repositories it used, on a device that only reads too.
+      ...when(!thread && (conversation || !archived), 'details' as const),
+      ...when(!viewOnly && facts.instructions, 'instructions' as const),
+      ...when(!viewOnly && facts.context && !placed, 'context' as const),
+    ],
     act
       ? [
           ...when(!thread && facts.changeModel !== false, 'change-model' as const),

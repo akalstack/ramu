@@ -17,7 +17,8 @@ test('a chat names its host with the online dot beside the host icon, not after 
   const chatLine = screen.slice(screen.indexOf('<ThreadsButton'))
   const icon = chatLine.indexOf('<Monitor')
   const dot = chatLine.indexOf('<ConnectionDot')
-  const name = chatLine.indexOf('{hostName}')
+  // The words on screen, on a line of their own; the label a screen reader says comes before the icon.
+  const name = chatLine.search(/^\s*\{hostName\}$/m)
   assert.ok(icon >= 0 && dot > icon && name > dot)
 })
 

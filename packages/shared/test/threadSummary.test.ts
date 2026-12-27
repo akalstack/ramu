@@ -27,6 +27,7 @@ it('orders the summary by what the thread does now, what came of it, then where 
     ...['agent', 'goal', 'progress', 'agents'],
     ...['changes', 'pull-request', 'commit', 'results'],
     ...['instructions', 'threads', 'origin', 'checkpoint', 'sources'],
+    ...['folder', 'repositories', 'host'],
   ])
 })
 

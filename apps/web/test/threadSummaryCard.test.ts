@@ -41,6 +41,12 @@ vi.mock('../src/git/useGitChangeCount', () => ({
 }))
 vi.mock('../src/git/usePullRequestSupport', () => ({ useFailedChecks: () => 2 }))
 vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => state.sources }))
+// These rows have their own test (projectPlace.test.ts); here only whether they show counts.
+vi.mock('../src/workspace/ProjectPlace', () => ({
+  ProjectFolderRow: () => createElement('p', null, 'folder'),
+  ProjectRepositoryRows: () => createElement('p', null, 'repositories'),
+  ProjectHostRow: () => createElement('p', null, 'host'),
+}))
 vi.mock('../src/pages/pageIndex', () => ({
   usePageIndex: () => ({ pages: new Map(state.pages.map((page) => [page.id, page])), loaded: true }),
 }))
@@ -214,11 +220,15 @@ it('names what the thread made and opens the list of it, or the one thing by nam
   expect(state.openView).toHaveBeenCalledWith('t', { kind: 'artifact', artifactId: '5', title: 'Page 5' })
 })
 
-it('leaves a chat’s threads to its panel', async () => {
+it('leaves a chat’s threads to its panel, and says where a project works only for a project', async () => {
   everything()
+  await show()
+  expect(rows()).not.toContain('folder')
+  cleanup()
   Object.assign(state.task, { projectId: NO_PROJECT, channel: 'app' })
   await show()
   expect(rows()).not.toContain('threads')
+  expect(rows().slice(-3)).toEqual(['folder', 'repositories', 'host'])
 })
 
 it('lists started threads that are not done, those that need the person first', async () => {
