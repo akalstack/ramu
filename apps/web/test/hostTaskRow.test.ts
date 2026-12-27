@@ -295,6 +295,16 @@ it('shows the provider mark in one place on a chat and a thread: right before th
   }
 })
 
+it('keeps the summary’s row to one line: its title, its repository when given, and its actions', () => {
+  const chat = { selected: false, open: vi.fn() }
+  const row = (props: { projectName?: string }) =>
+    renderToStaticMarkup(TaskRow({ task: { ...task, branch: 'feat/x' }, oneLine: true, chat, ...props }))
+  expect(row({ projectName: 'Shop' })).toMatch(/Remote thread.*Shop.*aria-label="Thread actions"/)
+  expect(row({})).not.toContain('task-place')
+  // The branch, the agents and a second line are the tab's.
+  expect(row({})).not.toMatch(/feat\/x|agent-icon|task-detail|task-context/)
+})
+
 it('counts the messages waiting for its host, and marks them when one needs attention', () => {
   const mark = () => renderToStaticMarkup(TaskRow({ task }))
   expect(mark()).not.toContain('waiting to send')

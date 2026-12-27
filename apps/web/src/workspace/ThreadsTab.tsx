@@ -31,6 +31,7 @@ import { useHost } from './HostProvider'
 import { pauseWithUndo } from './pauseProject'
 import { useHostSelection } from './HostSelection'
 import { NoMatches, TAB_LIST_CLASS, TabTools } from './TabList'
+import { showThreadList } from './threadListShown'
 import { useWorkHosts } from './useWorkContents'
 import { HostScope, useWorkspace, useWorkspaceOf, useWorkspacesOf } from './workspace'
 
@@ -70,7 +71,7 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
   return beside ? (
     <BesideSlot pane={paneKey(beside.host, beside.workspace)} visible={visible} />
   ) : (
-    <ThreadsList host={host} chatId={taskId} />
+    <ThreadsList host={host} chatId={taskId} visible={visible} />
   )
 }
 
@@ -83,8 +84,21 @@ function BesideSlot({ pane, visible }: { pane: string; visible: boolean }) {
   return <div ref={slot} data-beside="" className="relative isolate flex min-h-0 min-w-0 flex-1" />
 }
 
-function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
+/** Opens a thread from one of a project's lists of them: beside the project, or on its own host when it runs elsewhere. */
+export function useOpenFromChat(host: string, chatId: string) {
+  const store = useWorkspace()
+  const { select } = useHostSelection()
+  return useHandler((thread: PlacedThread<Task>) => {
+    lastOpened.set(`${host}:${chatId}`, `${thread.host}:${thread.task.id}`)
+    // A host out of reach opens from this device's copy of it, as from any other list.
+    if (thread.host === host) store.openBeside(chatId, { host: thread.host, taskId: thread.task.id })
+    else select(thread.host, { kind: 'task', taskId: thread.task.id })
+  })
+}
+
+function ThreadsList({ host, chatId, visible }: { host: string; chatId: string; visible: boolean }) {
   useLanguage()
+  useLayoutEffect(() => (visible ? showThreadList(host, chatId) : undefined), [visible, host, chatId])
   const threads = useChatWork().of(host, chatId)
   const [doneOpen, setDoneOpen] = useFoldChoice(`threads-tab-done:${host}:${chatId}`)
   const sections = useMemo(() => {
@@ -140,13 +154,7 @@ function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
   ]
   // Back from a thread, the list shows the row it was opened from.
   const [reveal] = useState(() => lastOpened.get(`${host}:${chatId}`))
-  const { select } = useHostSelection()
-  const open = useHandler((thread: PlacedThread<Task>) => {
-    lastOpened.set(`${host}:${chatId}`, `${thread.host}:${thread.task.id}`)
-    // A host out of reach opens from this device's copy of it, as from any other list.
-    if (thread.host === host) store.openBeside(chatId, { host: thread.host, taskId: thread.task.id })
-    else select(thread.host, { kind: 'task', taskId: thread.task.id })
-  })
+  const open = useOpenFromChat(host, chatId)
   const { viewOnly } = useHostWriteAccess()
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
@@ -278,14 +286,17 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
 }
 
 /** The app's thread row, acting through the thread's own host. */
-const ThreadLine = memo(function ThreadLine({
+export const ThreadLine = memo(function ThreadLine({
   thread,
   chatHost,
   open,
+  oneLine,
 }: {
   thread: PlacedThread<Task>
   chatHost: string
   open: (thread: PlacedThread<Task>) => void
+  /** The summary's shorter row; `named` says its repository, for a project whose threads are in several. */
+  oneLine?: 'named' | 'plain'
 }) {
   const { host, task } = thread
   const projects = useWorkspaceOf(host)?.projects ?? NO_PROJECTS
@@ -302,8 +313,9 @@ const ThreadLine = memo(function ThreadLine({
     <HostScope host={host}>
       <SteadyTaskRow
         task={task}
-        wide
-        projectName={threadProjectName(projects, task.projectId)}
+        wide={!oneLine}
+        oneLine={!!oneLine}
+        projectName={oneLine === 'plain' ? undefined : threadProjectName(projects, task.projectId)}
         projectIcon={projectIcon}
         hideHost
         ofChat={host === chatHost ? 'here' : 'elsewhere'}

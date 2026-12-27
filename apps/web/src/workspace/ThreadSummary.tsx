@@ -1,20 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import {
   showsSummaryBranch,
+  startedNeedsYou,
   SUMMARY_GROUPS,
-  SUMMARY_SHOWN,
-  threadSummary,
   type SummaryRowName,
 } from '@ramu/shared/chat/threadSummary'
-import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { StatusGlyph } from '@/components/status-glyph'
-import { GitBranch, GitPullRequest, Layers, ListChecks, Plug, Workflow } from '@/icons'
+import { GitBranch, GitPullRequest, Layers, ListChecks, Plug } from '@/icons'
 import { openChatContext, openInstructions } from '../chat/openInstructions'
 import { useHostId } from './HostProvider'
 import type { Task } from '@ramu/shared/types'
@@ -27,7 +24,8 @@ import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
 import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
 import { openSourceControl, openSources } from './panelOpen'
-import { Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
+import { SummaryThreadRows, ThreadTotals } from './SummaryThreads'
+import { Row, SummaryGroup, SummarySlot } from './summaryParts'
 import { useSummarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { ProjectFolderRow, ProjectHostRow, ProjectRepositoryRows } from './ProjectPlace'
@@ -61,7 +59,7 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
   const isChat = !!task && isConversation(task)
   const needsYou = useMemo(
     // A chat's panel button says it for its threads.
-    () => !isChat && threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
+    () => !isChat && startedNeedsYou(taskId, ws.tasks, (entry) => entry.goalState),
     [isChat, taskId, ws.tasks],
   )
   // Quiet marks for what the closed card holds: a running goal, changes not yet committed.
@@ -158,8 +156,7 @@ function SummaryRows({ taskId }: { taskId: string }) {
         {task.contextItems !== undefined && <ContextRow taskId={taskId} count={task.contextItems} />}
       </>
     ),
-    // A chat's threads have their own tab in the panel.
-    threads: !task || isConversation(task) ? null : <StartedThreadRows taskId={taskId} />,
+    threads: task && <SummaryThreadRows taskId={taskId} />,
     sources: <SourceRows taskId={taskId} />,
     ...(task && isConversation(task)
       ? {
@@ -172,7 +169,11 @@ function SummaryRows({ taskId }: { taskId: string }) {
   return (
     <OverlayScrollArea data-summary-of={key} className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">
       {SUMMARY_GROUPS.map((group) => (
-        <SummaryGroup key={group.name} label={t(group.name)}>
+        <SummaryGroup
+          key={group.name}
+          label={t(group.name)}
+          totals={group.name === 'Threads' && task ? <ThreadTotals taskId={taskId} /> : undefined}
+        >
           {group.rows.map((name) => (
             <SummarySlot key={name} name={name} slotRef={slotRefs[name]} className={SLOT_CLASS[name]}>
               {rows[name]}
@@ -366,39 +367,6 @@ function ContextRow({ taskId, count }: { taskId: string; count: number }) {
     >
       {count ? t('Context') : t('Add context')}
     </Row>
-  )
-}
-
-/** The threads this one leads, those that need the person first; the finished ones wait behind View all. */
-function StartedThreadRows({ taskId }: { taskId: string }) {
-  useLanguage()
-  const ws = useWorkspace()
-  const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
-  const open = summary.threads.filter(({ group }) => group !== 'done' && group !== 'finished').length
-  return (
-    <ShortList
-      icon={<Workflow aria-hidden="true" />}
-      shown={Math.min(open, SUMMARY_SHOWN)}
-      counts={summary.parts.map((part) => t(part.text, part.values)).join(' · ')}
-      rows={summary.threads.map(({ task, group }) => {
-        const status = threadStatus(task, false, task.goalState)
-        return (
-          <Row
-            key={task.id}
-            quiet={group === 'done' || group === 'finished' || group === 'idle'}
-            icon={
-              <span className="grid size-4 flex-none place-items-center">
-                <StatusGlyph status={group === 'done' ? 'done' : status ? statusKind(status) : 'idle'} />
-              </span>
-            }
-            title={task.title}
-            onClick={() => ws.openTask(task.id)}
-          >
-            <span className="min-w-0 truncate">{task.title}</span>
-          </Row>
-        )
-      })}
-    />
   )
 }
 

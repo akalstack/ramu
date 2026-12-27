@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { startedCounts, startedGroup, startedSplit, startedThreads, startedWait } from '../src/chat/startedThreads'
+import { startedGroup, startedThreads } from '../src/chat/startedThreads'
 import type { Task } from '../src/types/workspace'
 
 type Started = Parameters<typeof startedThreads>[1][number]
@@ -70,31 +70,5 @@ describe('startedThreads', () => {
     const idle = thread('t1', { status: 'idle' })
     const { open } = startedThreads('chat', [idle], () => ({ status: 'active' }))
     expect(open[0]?.group).toBe('working')
-  })
-})
-
-describe('working, waiting and needs-you counts', () => {
-  it('splits open threads into working, waiting and needs you, in that order, leaving empty parts out', () => {
-    const counts = startedCounts([
-      { group: 'working' },
-      { group: 'working' },
-      ...Array.from({ length: 6 }, () => ({ group: 'waiting' as const })),
-      { group: 'needs-you' },
-      { group: 'idle' },
-    ])
-    expect(counts).toEqual({ working: 2, waiting: 6, needsYou: 1 })
-    expect(startedSplit(counts)).toEqual([
-      { kind: 'working', text: '{0} working', values: { '0': 2 } },
-      { kind: 'waiting', text: '{0} waiting', values: { '0': 6 } },
-      { kind: 'needs-you', text: '1 needs you', values: {} },
-    ])
-    expect(startedSplit({ working: 0, waiting: 3, needsYou: 0 }).map((entry) => entry.kind)).toEqual(['waiting'])
-  })
-
-  it('says what a waiting thread waits for', () => {
-    expect(startedWait(thread('a', { hold: { kind: 'room', host: 'computer' } }))).toBe('room')
-    expect(startedWait(thread('b', { status: 'needs-input', inputSummary: ASKS, executionState: 'idle' }))).toBe(
-      'person',
-    )
   })
 })

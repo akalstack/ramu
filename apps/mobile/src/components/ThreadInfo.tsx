@@ -52,7 +52,7 @@ import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } fr
 import { afterDismissals } from '../runtime/presentation'
 import { WorkContentsGroups } from './WorkContentsGroups'
 import { ProjectPlaceGroups } from './ProjectPlace'
-import { ChatThreadsRow, StartedThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
+import { SummaryThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -87,8 +87,8 @@ export function ThreadInfoSheet({
   onOrigin?: () => void
   /** Opens the thread's changes, for **Review changes**. */
   onReview?: () => void
-  /** Opens another thread on this host, such as one in the line to deliver. */
-  onThread?: (taskId: string) => void
+  /** Opens another thread, on this host unless another is named, such as one in the line to deliver. */
+  onThread?: (taskId: string, computerId?: string) => void
   /** Opens a chat's Threads list. */
   onThreads: () => void
   /** Opens an artifact the thread made. */
@@ -168,10 +168,12 @@ export function ThreadInfoSheet({
   const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode, key = label) => (
     <SheetOption key={key} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
-  const started = conversation ? (
-    <ChatThreadsRow chat={chat} onOpen={then(onThreads)!} />
-  ) : (
-    <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
+  const started = (
+    <SummaryThreadsGroup
+      chat={chat}
+      onThread={onThread && ((thread) => then(() => onThread(thread.taskId, thread.computerId))!())}
+      onAll={conversation ? then(onThreads) : undefined}
+    />
   )
   return (
     <>

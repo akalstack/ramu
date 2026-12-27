@@ -3149,8 +3149,8 @@ function ChatView({
               viewOnly={viewOnly}
               onReview={openChanges}
               onThreads={openThreads}
-              onThread={(taskId) =>
-                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+              onThread={(taskId, computerId = chat.computerId) =>
+                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, taskId) } })
               }
               onArtifact={(id) =>
                 router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })

@@ -1,9 +1,11 @@
-import type { ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
-import { threadSummary } from '@ramu/shared/chat/threadSummary'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { threadBoard, type ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
+import { threadsOf } from '@ramu/shared/chat/threadSummary'
 import { useMemo } from 'react'
 import { Pressable } from 'react-native'
 import { useSay } from '../i18n'
-import { chatBoard, threadsButton } from '../runtime/chatBoards'
+import { chatBoard, threadsButton, type ChatBoard } from '../runtime/chatBoards'
+import { rowGoal } from '../runtime/rowGoal'
 import type { SummaryPart } from '../runtime/startedSummary'
 import { useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
@@ -12,26 +14,25 @@ import { BAR_TEXT_CAP } from './Screen'
 import { CountBadge, T } from './ui'
 
 /**
- * The threads `chat` leads on its host, as the desktop's summary lists them, read from the live list the phone keeps:
- * those still open, the ones that need the person first, and those done, apart.
+ * The threads a project or thread leads, in the groups of the Threads list, from the live list the phone keeps: a
+ * project's on every host, a thread's on its own.
  */
-export function useLedThreads(chat: Chat) {
-  const chats = useStoreValue((store) => store.chats)
+export function useLedThreads(chat: Chat): Pick<ChatBoard, 'threads' | 'sections'> {
+  const conversation = isConversation(chat)
+  const board = useStoreValue((store) => (conversation ? chatBoard(store.chats, chat.id) : null))
+  const chats = useStoreValue((store) => (conversation ? null : store.chats))
   const { computerId, taskId } = chat
   return useMemo(() => {
-    const { threads } = threadSummary(
+    if (board) return board
+    const threads = threadsOf(
       taskId,
       // The shared rule reads the host's own ids, which the links between threads use.
-      chats
+      (chats ?? [])
         .filter((other) => other.computerId === computerId)
         .map((other) => ({ ...other, id: other.taskId, chat: other })),
-      (other) => other.goal ?? other.goalState,
-    )
-    return {
-      open: threads.flatMap(({ task, group }) => (group === 'done' ? [] : [{ chat: task.chat, group }])),
-      done: threads.filter(({ group }) => group === 'done').map(({ task }) => task.chat),
-    }
-  }, [chats, computerId, taskId])
+    ).map((led) => led.chat)
+    return { threads, sections: threadBoard(threads, rowGoal) }
+  }, [board, chats, computerId, taskId])
 }
 
 /**

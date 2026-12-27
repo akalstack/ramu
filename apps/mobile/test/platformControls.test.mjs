@@ -8202,8 +8202,8 @@ for (const os of ['ios', 'android']) {
     let commands = {}
     let hosts = []
     let threads = []
-    const { ChatRow } = load('components/ChatRow.tsx', os, {
-      react: { memo: (component) => component, useState: () => [false, () => {}] },
+    const rowMocks = {
+      react: { memo: (component) => component, useState: () => [false, () => {}], useEffect() {} },
       'expo-router': {
         useRouter: () => ({
           push: (route) => {
@@ -8247,7 +8247,20 @@ for (const os of ['ios', 'android']) {
           './goalHold': goalHold,
         }),
       }),
-    })
+    }
+    const state = load('components/ThreadRowState.tsx', os, rowMocks)
+    const parts = [state.ThreadRowMark, state.ThreadRowTime]
+    // The mark and the time are components of their own, drawn in place here.
+    const whole = (node) =>
+      Array.isArray(node)
+        ? node.map(whole)
+        : !node?.props
+          ? node
+          : parts.includes(node.type)
+            ? whole(node.type(node.props))
+            : { ...node, props: { ...node.props, children: whole(node.props.children) } }
+    const Drawn = load('components/ChatRow.tsx', os, { ...rowMocks, './ThreadRowState': state }).ChatRow
+    const ChatRow = (props) => whole(Drawn(props))
     const chat = {
       id: 'a:t',
       taskId: 't',
@@ -9083,9 +9096,10 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const page = (id, sessionId = 's') => ({ id, title: `Page ${id}`, icon: '📦', sessionId, changedAt: Number(id) })
   const newer = async (_host, method) =>
     method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
-  const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
+  const draw = async (chat, invoke, { changes = null, led = { threads: [], sections: [] } } = {}) => {
     const store = {
       drafts: {},
+      doneBases: {},
       projects: [],
       isOnline: () => true,
       subscribe: () => () => {},
@@ -9099,11 +9113,14 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     }
     // One getter, as the real store's is.
     const latest = () => store
-    const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
+    const { ThreadSummaryGroups, SummaryThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
       '../runtime/threadChanges': { useThreadChanges: () => changes },
       './StartedCounts': { SummaryLine: 'SummaryLine', useLedThreads: () => led },
+      './ThreadRowState': {},
+      '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
+      '@ramu/shared/chat/threadDone': sharedModule('chat/threadDone'),
       '../runtime/types': { STANDALONE: 'no-project' },
       ...summaryModules,
     })
@@ -9135,7 +9152,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       chat,
       project: 'desk',
       branch: 'labels',
-      threads: { type: StartedThreadsGroup, props: { chat } },
+      threads: { type: SummaryThreadsGroup, props: { chat, ...(chat.channel ? { onAll() {} } : {}) } },
       results: { type: WorkContentsGroups, props: { chat, onArtifact() {}, leave: (go) => go() } },
     })
     for (const { props } of groups) {
@@ -9165,7 +9182,6 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ),
     '@ramu/shared/chat/threadSummary': sharedModule('chat/threadSummary'),
     '@ramu/shared/chat/planSteps': sharedModule('chat/planSteps'),
-    '@ramu/shared/chat/startedThreads': sharedModule('chat/startedThreads'),
     '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
   }
   const bare = { id: 'a:t', taskId: 't', computerId: 'a', sessionId: 's', items: [] }
@@ -9188,28 +9204,29 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ],
     pullRequest: { number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, stage: 'checks-failing' },
   }
+  const helper = { ...bare, id: 'a:c', taskId: 'c', title: 'Helper', projectId: 'p', status: 'running' }
+  const led = { threads: [helper], sections: [{ group: 'working', threads: [helper] }] }
   const shown = await draw(full, newer, {
     changes: { added: 3, removed: 1 },
-    led: { open: [{ chat: { ...bare, id: 'a:c', taskId: 'c', title: 'Helper' }, group: 'working' }], done: [] },
+    led,
   })
   assert.deepEqual(
     shown.map((tree) => tree.props.title ?? tree.type),
-    ['SheetGroup', 'Changes', 'Artifacts', 'Threads', 'Sources'],
+    ['SheetGroup', 'Threads', 'Changes', 'Artifacts', 'Sources'],
   )
-  const titles = shown.map((tree) =>
-    nodes(tree)
-      .filter((node) => node.type === 'SheetOption')
-      .map((node) => node.props.title),
-  )
+  // A thread's row is a component of its own.
+  const rowTitles = (tree) =>
+    nodes(tree).flatMap(({ type, props }) => (type === 'SheetOption' ? props.title : (props?.chat?.title ?? [])))
+  const titles = shown.map(rowTitles)
   // The pull request sits with its changes, and only this thread's artifacts are listed, latest first.
   assert.deepEqual(titles, [
     ['Run the tests'],
+    ['Helper'],
     ['desk · labels', '#241 Tidy'],
     ['Page 3', 'Page 1'],
-    ['Helper'],
     ['Linear'],
   ])
-  const { trailing } = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
+  const { trailing } = nodes(shown[2]).find((node) => node.props?.title === '#241 Tidy').props
   assert.equal(trailing.props.state.key, 'checks-failed')
 
   // A chat lists what came of it and of its threads: pull requests, artifacts and routines. A host on 1.1.0 still
@@ -9242,6 +9259,21 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     .filter((node) => node.type === 'SheetOption')
     .map((node) => node.props.title)
   assert.deepEqual(names, ['#241 Tidy', 'Page 2', 'Page 1', 'Nightly'])
+
+  // A project lists its pressing threads, five at most, how they all stand, and the way to every one.
+  const many = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ ...helper, id: `a:${id}`, taskId: id, title: id }))
+  const rests = { ...helper, id: 'a:z', taskId: 'z', title: 'z', status: 'idle' }
+  const board = {
+    threads: [...many, rests],
+    sections: [
+      { group: 'working', threads: many },
+      { group: 'finished', threads: [rests] },
+    ],
+  }
+  const group = (await draw(chat, older, { led: board })).find((tree) => tree.props.title === 'Threads')
+  assert.deepEqual(rowTitles(group), ['a', 'b', 'c', 'd', 'e', 'View all'])
+  assert.equal(group.props.right.props.parts[0].text, '{0} working')
+  assert.equal(nodes(group).at(-1).props.trailing.props.children, '7')
 })
 
 test('a project’s pull requests, artifacts and routines open on a page of their own with search, filters and the next page', async () => {

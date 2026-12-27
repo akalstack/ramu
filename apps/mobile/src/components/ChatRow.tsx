@@ -1,18 +1,15 @@
-import { threadTime } from '@ramu/shared/doneThreads'
 import { knownProvider } from '../runtime/chatSettings'
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useState, type ReactNode } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import {
   Archive,
   ArchiveRestore,
   Bot,
   Check,
-  CircleHelp,
   Clock,
   CloudOff,
   GitBranch,
   GitFork,
-  GitPullRequest,
   Pin,
   PinOff,
   RotateCcw,
@@ -21,15 +18,11 @@ import {
 } from '../icons'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
-import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { TEXT_SCALE, font, space, useRowHeight, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
-import { ago, useT, type Strings, useSay } from '../i18n'
+import { useT, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
-import { threadStatus } from '@ramu/shared/chat/threadStatus'
-import { rowGoal } from '../runtime/rowGoal'
-import { StatusGlyph } from './StatusGlyph'
 import { ProviderIcon } from './Logos'
 import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
@@ -43,45 +36,18 @@ import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
-import {
-  rowEmphasis,
-  rowStateWord,
-  rowTitleBright,
-  showsHost,
-  showsStateWord,
-  threadRowState,
-  threadRowFact,
-  threadRowPlace,
-} from '@ramu/shared/chat/threadRowFact'
+import { rowTitleBright, showsHost, threadRowFact, threadRowPlace } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { hostShape } from '@ramu/shared/deviceOs'
 import { ChecksChip, PullRequestGlyph } from './PullRequestParts'
 import { ProjectIcon } from './ProjectIcon'
+import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 import { useOpenThread, useThreadPicker } from './paneContext'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { SummaryLine, useChatThreadsStatus } from './StartedCounts'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 
-/** A row's colour by how it reads (`rowEmphasis`), the same on its mark, its time and its word. */
-const EMPHASIS_TONE = { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
-/** Waiting its turn is not done, so it keeps the running colour, drawn softer than work under way. */
-const HELD_OPACITY = 0.7
 const DONE_OPACITY = 0.6
 const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
-
-/** Each status's word on the detail line, and the full phrase VoiceOver reads. */
-const SHORT = {
-  working: ['threadWorking', 'threadWorkingFull'],
-  goal: ['threadGoal', 'threadGoalFull'],
-  'turn-limit': ['threadTurnLimit', 'threadTurnLimitFull'],
-  approval: ['threadApproval', 'threadApprovalFull'],
-  input: ['threadInput', 'threadInputFull'],
-  limit: ['threadLimit', 'threadLimitFull'],
-  failed: ['threadFailed', 'threadFailedFull'],
-  stopped: ['threadStopped', 'threadStoppedFull'],
-  finished: ['threadFinished', 'threadFinishedFull'],
-} as const satisfies Record<string, readonly [keyof Strings, keyof Strings]>
 
 /** The round chat mark that leads a chat's row and no thread's, which is how the two are told apart at a glance. */
 const CHAT_MARK = 32
@@ -155,11 +121,8 @@ export const ChatRow = memo(function ChatRow({
       Boolean(chat.sessionId) &&
       (notices[chat.computerId] ?? []).some((n) => n.sessionId === chat.sessionId && n.kind === 'done'),
   )
-  // Done says all there is to say of it, as its check mark does.
-  const status =
-    chat.pending || commands.done
-      ? null
-      : threadStatus(chat, unread && (chat.status === 'idle' || chat.status === 'ready-for-review'), rowGoal(chat))
+  const state = useThreadRowState(chat, { unread, done: commands.done })
+  const { status, waits, fullText, working, emphasis, tone } = state
   // Only a host that cannot be reached marks its rows Offline. One still connecting after the app opens is said once,
   // by the sync pill above the list; every row saying Offline for those seconds read as all of them being down.
   const hostState = useStoreValue(({ computers }) => computers.find((pc) => pc.id === chat.computerId)?.status)
@@ -170,40 +133,21 @@ export const ChatRow = memo(function ChatRow({
   const open = picker?.openId === chat.id
   const selecting = !!selectable && selection.on && !chat.pending
   const picked = selecting && selection.ids.has(chat.id)
-  // While its agent waits on threads still at work it names them or counts them, in the colour of what they ask.
-  const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
   // A chat with threads says how they stand; which they are is in its Threads list.
   const conversation = isConversation(chat)
   const threads = useChatThreadsStatus(chat)
-  // A wait for the host names what it waits for and its place in line, so it is worded from its values.
-  const [shortText, fullText] = !status
-    ? []
-    : waits
-      ? [say(waits.text, waits.values), say(waits.text, waits.values)]
-      : status.kind === 'waiting' || status.kind === 'checks' || status.kind === 'paused' || status.kind === 'blocked'
-        ? [say(rowStateWord(status), status.values), say(status.full, status.values)]
-        : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
-  const working = status?.kind === 'working' || status?.kind === 'goal'
   // Agents and the commands the agent waits on (a test run, a build) both hold the thread, but are different things:
   // the commands are counted with the terminals.
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
-  const emphasis = chat.pending ? 'quiet' : rowEmphasis(status, waits)
-  const tone = EMPHASIS_TONE[emphasis]
-  const soft = emphasis === 'held' ? { opacity: HELD_OPACITY } : null
   // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
   // A thread waiting its turn, or on threads it started, says it with its mark alone (whose label gives its place in
   // line or what it waits on), so a list of waiting threads does not repeat one word; one asking you or failed says it.
-  const stateWord =
-    showsStateWord(status) && (inBoard || !(waits ? waits.tone === 'quiet' : status.kind === 'waiting'))
-      ? shortText!
-      : null
+  const stateWord = inBoard || !(waits ? waits.tone === 'quiet' : status?.kind === 'waiting') ? state.word : null
   const word = chat.pending ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send') : stateWord
   const wordTone = chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
-  // Waiting its turn: the running colour, softened.
-  const wordSoft = !chat.pending && emphasis === 'held' ? { opacity: HELD_OPACITY } : null
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
   const fact = threadRowFact({
@@ -317,58 +261,6 @@ export const ChatRow = memo(function ChatRow({
       <ScreenIcon key={runtime.id} size={13} color={c.need} accessibilityLabel={say(screenWords(runtime.id).access)} />
     )
   })
-  // What the row's state icon says, as on the desktop (`threadRowState`), drawn before its age on the first line; unread
-  // is the title's weight, never this icon.
-  const rowState = chat.pending
-    ? null
-    : threadRowState({ status, waits, pullRequest: chat.pullRequest, done: commands.done })
-  const pullState = rowState === 'checks-failed' || rowState === 'checks-running'
-  const GlyphIcon = rowState === 'needs-you' ? CircleHelp : pullState ? GitPullRequest : Check
-  const statusMark = chat.pending ? (
-    <Clock size={13} color={c.text2} />
-  ) : hasChecksChip && pullState ? null : rowState === 'running' ||
-    rowState === 'failed' ||
-    rowState === 'held' ||
-    rowState === 'waiting-threads' ? (
-    <StatusGlyph
-      status={rowState === 'held' || rowState === 'waiting-threads' ? 'idle' : rowState}
-      waiting={rowState === 'waiting-threads'}
-      held={rowState === 'held' || rowState === 'waiting-threads'}
-      goal={status?.kind === 'goal'}
-      label={fullText ?? say('Agent working')}
-    />
-  ) : rowState ? (
-    <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={
-        rowState === 'needs-you'
-          ? (fullText ?? say('Needs you'))
-          : rowState === 'checks-failed'
-            ? say('Checks failed')
-            : rowState === 'checks-running'
-              ? say('Checks running')
-              : say('Done')
-      }
-      style={rowState === 'done' ? { opacity: 0.55 } : null}
-    >
-      <GlyphIcon
-        size={14}
-        color={rowState === 'needs-you' ? c.need : rowState === 'checks-failed' ? c.bad : c.text2}
-        strokeWidth={rowState === 'done' ? 1.8 : 2}
-      />
-    </View>
-  ) : null
-  // A thread at work says how long its turn has run; every other row says when it last moved.
-  const time = chat.pending ? null : working && online ? (
-    chat.turnStartedAt ? (
-      <RunTime since={chat.turnStartedAt} tone={tone} goal={status?.kind === 'goal'} />
-    ) : null
-  ) : (
-    <T size={font.caption} tone={tone} style={[{ fontVariant: ['tabular-nums'] }, soft]}>
-      {ago(threadTime(chat))}
-    </T>
-  )
   // A chat's second line, as on the desktop: its status word, then what it asks, the step it is on or else its latest
   // message, with its host at the end. A host too old to send the preview gives the reply the phone read itself.
   // What the chat itself asks, or that it failed, comes before how its threads stand.
@@ -387,7 +279,7 @@ export const ChatRow = memo(function ChatRow({
           tone={wordTone}
           numberOfLines={1}
           // A waited thread's title gives way before the marks after it; other words keep their width.
-          style={[waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }, wordSoft]}
+          style={[waits ? { flexShrink: 1, minWidth: 0 } : { flexShrink: 0 }, state.soft]}
         >
           {word}
         </T>
@@ -529,8 +421,8 @@ export const ChatRow = memo(function ChatRow({
                 />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              {statusMark}
-              {time}
+              <ThreadRowMark chat={chat} state={state} hidePull={hasChecksChip} />
+              <ThreadRowTime chat={chat} state={state} online={online} />
             </View>
             {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact
                   (its pull request, else its branch), and where it stands at the end. A chat has no project: its host,
@@ -663,43 +555,5 @@ function Fact({
         {children}
       </T>
     </View>
-  )
-}
-
-/**
- * How long the turn has run, in whole minutes ("4m", "1h 5m"): one update a minute keeps a list of working threads from
- * redrawing every second. While a goal is active it is the goal's time, which runs on across its turns.
- */
-function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need' | 'bad' | 'text2'; goal: boolean }) {
-  const say = useSay()
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    // Each minute as it passes since the start, from the start as it is now: a new turn, or a reopened app, reads its
-    // own time at once instead of the last one counted.
-    setNow(Date.now())
-    let timer: ReturnType<typeof setInterval> | undefined
-    const first = setTimeout(
-      () => {
-        setNow(Date.now())
-        timer = setInterval(() => setNow(Date.now()), 60_000)
-      },
-      60_000 - (Math.max(0, Date.now() - since) % 60_000),
-    )
-    return () => {
-      clearTimeout(first)
-      clearInterval(timer)
-    }
-  }, [since])
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000))
-  const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-  return (
-    <T
-      size={font.caption}
-      tone={tone}
-      style={{ fontVariant: ['tabular-nums'] }}
-      accessibilityLabel={workingHeadline(say, { elapsed: text, goal })}
-    >
-      {text}
-    </T>
   )
 }

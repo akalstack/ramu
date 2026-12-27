@@ -3,6 +3,8 @@ import type { Task } from '../types/workspace'
 import type { TaskPullRequest } from '../types/forge'
 import { workGroup } from '../workGroups'
 import { shownDone } from './threadDone'
+import { rowEmphasis } from './threadRowFact'
+import { threadStatus } from './threadStatus'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
 
 /**
@@ -114,11 +116,8 @@ export interface ThreadBoardCount {
   values: Record<string, number>
 }
 
-/**
- * How a chat's threads stand, for its one row: "2 working · 1 needs you", the numbers its Threads list shows. With
- * neither, how many wait for a review; nothing at all when every thread rests.
- */
-export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>[]): ThreadBoardCount[] {
+/** How a chat's threads stand in words, for its summary: "1 working · 2 to review", the numbers its Threads list shows. */
+export function threadBoardTotals(sections: readonly ThreadBoardSection<unknown>[]): ThreadBoardCount[] {
   const count = (group: ThreadBoardGroup) => sections.find((section) => section.group === group)?.threads.length ?? 0
   const working = count('working')
   const needsYou = count('needs-you')
@@ -131,8 +130,39 @@ export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>
       text: needsYou === 1 ? '1 needs you' : '{0} need you',
       values: needsYou === 1 ? {} : { 0: needsYou },
     })
-  if (!parts.length && review) parts.push({ group: 'review', text: '{0} to review', values: { 0: review } })
+  if (review) parts.push({ group: 'review', text: '{0} to review', values: { 0: review } })
   return parts
+}
+
+/**
+ * The same for a chat's one row, which has room for less: how many wait for a review only while none works or needs the
+ * person; nothing at all when every thread rests.
+ */
+export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>[]): ThreadBoardCount[] {
+  const totals = threadBoardTotals(sections)
+  const pressing = totals.filter(({ group }) => group !== 'review')
+  return pressing.length ? pressing : totals
+}
+
+/** How many threads a summary lists; the rest wait behind View all. */
+export const SUMMARY_THREADS = 5
+const SUMMARY_THREAD_GROUPS = ['needs-you', 'working', 'merging', 'review'] as const
+
+/**
+ * The threads a summary lists, most pressing first: those that ask the person, failed, work, wait their turn or have
+ * work to review. Those that rest or are done are left to the whole list.
+ */
+export function summaryThreads<T extends BoardTask>(
+  sections: readonly ThreadBoardSection<T>[],
+  goalOf: (task: T) => LifecycleGoal | null | undefined = (task) => task.goalState,
+): T[] {
+  const failed = (task: T) => rowEmphasis(threadStatus(task, false, goalOf(task))) === 'failed'
+  return SUMMARY_THREAD_GROUPS.flatMap((group) => {
+    const threads = sections.find((section) => section.group === group)?.threads ?? []
+    return group === 'needs-you'
+      ? [...threads.filter((task) => !failed(task)), ...threads.filter(failed)]
+      : [...threads]
+  })
 }
 
 /** A thread on the host that runs it. */
