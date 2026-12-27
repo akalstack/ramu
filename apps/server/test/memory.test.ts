@@ -35,6 +35,15 @@ const memoryText = (who: AgentSessionInfo, projectId: string | null) => {
   const { protocol, index } = memory.instructions(who, projectId)
   return [protocol, index].filter(Boolean).join('\n')
 }
+/** What a thread of one repository reaches. */
+const inRepository = (id: string) => () => ({
+  own: { id, name: id },
+  usual: [{ id, name: id }],
+  named: () => {
+    throw new Error('unused')
+  },
+  one: () => ({ id, name: id }),
+})
 const age = (id: string, days: number) =>
   db.prepare('UPDATE memories SET updated_at = ?, last_used_at = NULL WHERE id = ?').run(Date.now() - days * DAY, id)
 
@@ -446,7 +455,7 @@ it('exposes MCP tools scoped to the session project', async () => {
     },
   }
   const foreign = memory.save(note('Beta only', 'Beta secretless fact', { projectId: 'beta' }), agent).memory
-  registerMemoryTools(server as never, memory, session(), 'alpha')
+  registerMemoryTools(server as never, memory, session(), inRepository('alpha'))
   const call = async (name: string, input: Record<string, unknown>) => {
     const out = await tools.get(name)!(input)
     return { error: !!out.isError, value: out.isError ? out.content[0].text : JSON.parse(out.content[0].text) }
@@ -626,7 +635,7 @@ it('refuses memory tool calls once shared memory is turned off, while the tools 
       tools.set(name, handler)
     },
   }
-  registerMemoryTools(server as never, memory, session(), 'alpha')
+  registerMemoryTools(server as never, memory, session(), inRepository('alpha'))
   ws.setAppState('app-preferences', { memory: { enabled: false, dream: true, staleAfterDays: 90 } })
   const out = await tools.get('memory_search')!({ query: 'bun', limit: 5 })
   expect(out.isError).toBe(true)
