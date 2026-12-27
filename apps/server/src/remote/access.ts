@@ -34,6 +34,7 @@ export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostThreads.start',
   'hostThreads.status',
   'hostThreads.message',
+  'hostThreads.queue',
   'hostThreads.projects',
   'hostThreads.models',
   'hostThreads.stop',

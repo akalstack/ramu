@@ -44,6 +44,7 @@ import { RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { TrustPill } from './TrustPill'
 import { Button, Card, Row, SectionLabel, T, Toggle } from './ui'
+import { PickGroup } from './PickSheet'
 
 const NEVER_FOLDED: readonly PermissionKind[] = ['commands', 'secrets']
 
@@ -721,7 +722,7 @@ export function PluginDetailBody({
           ) : null}
         </>
       ) : projects.length ? (
-        <SheetGroup title={say('Use in repositories')}>
+        <PickGroup title={say('Use in repositories')}>
           {projects.map((project) => (
             <SheetOption
               key={project.id}
@@ -742,7 +743,7 @@ export function PluginDetailBody({
               }
             />
           ))}
-        </SheetGroup>
+        </PickGroup>
       ) : null}
       {parts.length ? <PartRows title={say('What it added')} parts={parts} /> : null}
       {canAdminister ? (

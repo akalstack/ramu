@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
 import { planProgress } from '@ramu/shared/chat/planSteps'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ListChecks, Paperclip } from '@/icons'
+import { AppWindow, ListChecks } from '@/icons'
 import { formatCount, t, useLanguage } from '../../../i18n'
 import { usePageIndex } from '../../../pages/pageIndex'
 import { useWorkspace } from '../../../workspace/workspace'
@@ -59,7 +59,7 @@ export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId
     <Row
       icon={
         several ? (
-          <Paperclip aria-hidden="true" />
+          <AppWindow aria-hidden="true" />
         ) : (
           <span className="grid size-4 flex-none place-items-center text-[length:14px] leading-none" aria-hidden="true">
             {only.icon}

@@ -48,7 +48,7 @@ describe('the + menu', () => {
   const labels: Record<string, string> = {
     threads: 'Threads',
     pulls: 'Pull requests',
-    outputs: 'Attachments & artifacts',
+    outputs: 'Artifacts',
     agents: 'Agents',
     routines: 'Routines',
     changes: 'Changes',

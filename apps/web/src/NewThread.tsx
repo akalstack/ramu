@@ -1406,7 +1406,7 @@ export function NewThread({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center tray-settings"
+                    className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon flex-none justify-center tray-settings"
                     aria-label={t('Thread settings')}
                     onClick={() =>
                       window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'git' } }))
@@ -1506,6 +1506,7 @@ export function NewThread({
                             </span>
                           ),
                           title: worktreeTitle(w),
+                          pick: true,
                           onSelect: () => {
                             workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
                           },

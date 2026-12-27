@@ -41,10 +41,10 @@ export function DocOutline({
       className={GHOST_ICON_BUTTON_CLASS}
       align="end"
       disabled={disabled}
-      menuClassName="max-h-[60vh] overflow-y-auto"
       items={headings.map((heading, index) => ({
         key: `${index}:${heading.id}`,
         title: heading.text,
+        pick: true,
         label: (
           <span className="block max-w-72 truncate" style={{ paddingInlineStart: `${(heading.level - top) * 12}px` }}>
             {heading.text}

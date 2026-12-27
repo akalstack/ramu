@@ -181,7 +181,7 @@ import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
 import { QueuedEditChip } from './agent/components/QueuedEditChip'
 import { useQueuedEdit } from './agent/hooks/useQueuedEdit'
-import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageQuoteActions'
+import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageMore'
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
 import { NextWaitingPill, sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
@@ -974,7 +974,7 @@ export const AgentView = memo(function AgentView({
   useEffect(() => {
     updateAgentsHost(view.sessionId, agentsHostData)
   }, [view.sessionId, agentsHostData])
-  // Quote, Ask aside and Quote in new chat from a message's action row (MessageQuoteActions).
+  // Quote, Ask aside and Quote in new chat from a reply's ⋯ menu (MessageMore).
   const messageAction = useRef<(detail: MessageActionDetail) => void>(() => {})
   messageAction.current = ({ action, text, from, seq }) => {
     if (action === 'quote') quoteIntoDraft(text)

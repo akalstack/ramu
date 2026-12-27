@@ -77,7 +77,9 @@ export interface GoalManagerHost
   /** A paused chat holds the session's thread. */
   pauseHeld?(id: string): boolean
   /** The person acted in a held thread, so it runs; false for the paused chat itself. */
-  pauseExempt?(id: string): boolean
+  pauseExempt?(id: string): void
+  /** Whether a paused project takes the person's own messages, while everything else there waits for Resume. */
+  pauseAnswers?(id: string): boolean
   /** The provider's own /goal loop for the session's running process, when the provider and its runtime have one. */
   goalDriver(id: string): GoalDriver | null
 }

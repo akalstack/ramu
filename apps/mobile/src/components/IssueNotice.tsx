@@ -11,7 +11,8 @@ import { useStore } from '../runtime/store'
 import type { MobileProject } from '../runtime/types'
 import { font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Chip, Sheet, T } from './ui'
+import { Chip, T } from './ui'
+import { PickSheet } from './PickSheet'
 
 /**
  * Where the issue's repository is, when the new project cannot just work in it, as on the desktop: on another host, on
@@ -118,7 +119,7 @@ function GetRepository({
         />
         {checkouts ? <Chip label={say('Use an existing clone')} onPress={() => setChoosing(true)} /> : null}
       </View>
-      <Sheet open={choosing} onClose={() => setChoosing(false)} title={say('Use an existing clone')}>
+      <PickSheet open={choosing} onClose={() => setChoosing(false)} title={say('Use an existing clone')}>
         <SheetGroup>
           {(checkouts ?? []).map((checkout) => (
             <SheetOption
@@ -142,7 +143,7 @@ function GetRepository({
             }
           />
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </>
   )
 }

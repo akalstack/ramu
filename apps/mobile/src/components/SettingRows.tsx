@@ -57,6 +57,7 @@ import { LoginRow } from './LoginPicker'
 import { ProviderIcon } from './Logos'
 import { Button, Card, Divider, Row, SectionLabel, SelectValue, Sheet, T, TextField, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { PickSheet } from './PickSheet'
 import { SettingHighlight } from './SettingHighlight'
 import { useSay } from '../i18n'
 import { useHostChanges } from '../runtime/useHostChanges'
@@ -103,6 +104,7 @@ export function ChoiceRow({
   custom,
   onChange,
   disabled,
+  plain = false,
 }: {
   title: string
   help?: string
@@ -112,6 +114,8 @@ export function ChoiceRow({
   custom?: { min: number; max: number; label: string; save: (value: number) => void }
   onChange: (value: Option['value']) => void
   disabled?: boolean
+  /** Never a search field, for a fixed choice longer than a short list, such as colours. */
+  plain?: boolean
 }) {
   const say = useSay()
   const [open, setOpen] = useState(false)
@@ -147,10 +151,12 @@ export function ChoiceRow({
           </View>
         </Row>
       </SettingHighlight>
-      <Sheet
+      <PickSheet
         open={open}
         onClose={close}
         title={typing === null ? title : custom?.label}
+        // A scale of numbers is short to scan, however many steps it has.
+        plain={plain || options.every((option) => typeof option.value === 'number')}
         onBack={typing === null ? undefined : () => setTyping(null)}
       >
         {typing === null || !custom ? (
@@ -201,7 +207,7 @@ export function ChoiceRow({
             </View>
           </View>
         )}
-      </Sheet>
+      </PickSheet>
     </>
   )
 }
@@ -1162,7 +1168,7 @@ function OverrideLines({ row, host, locked }: { row: SettingRow; host: Host; loc
           <Button kind="link" size="sm" title={say('Override on a host')} onPress={() => setChoosingHost(true)} />
         </View>
       ) : null}
-      <Sheet
+      <PickSheet
         open={choosingHost || !!picking}
         onClose={() => {
           setChoosingHost(false)
@@ -1198,7 +1204,7 @@ function OverrideLines({ row, host, locked }: { row: SettingRow; host: Host; loc
                 />
               ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </View>
   )
 }

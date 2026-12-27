@@ -3,7 +3,6 @@ import { cn } from 'cn'
 import { foldText, type DoneLine, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
 import { Button } from '@/components/desktop-button'
 import { formatCount, t, useLanguage } from '../i18n'
-import { releasePointerFocus } from '../lib/pointerFocus'
 import { useFoldRows } from './RowGlide'
 
 /** Where the text of a list's rows starts, which its line lines up with. */
@@ -157,11 +156,8 @@ function FoldButton({
       aria-current={current}
       aria-busy={busy || undefined}
       aria-disabled={busy || undefined}
-      className="min-w-0 shrink font-normal text-(--text-3) tabular-nums aria-expanded:bg-transparent aria-expanded:text-(--text-3) hover:aria-expanded:bg-fill-hover hover:aria-expanded:text-foreground aria-[current=true]:text-foreground focus-visible:ring-2 focus-visible:ring-inset"
-      onClick={(event) => {
-        releasePointerFocus(event)
-        onClick(event)
-      }}
+      className="min-w-0 shrink font-normal text-(--text-3) tabular-nums aria-[current=true]:text-foreground focus-visible:ring-2 focus-visible:ring-inset"
+      onClick={onClick}
     >
       <span className="truncate" title={children}>
         {children}

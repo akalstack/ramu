@@ -5,7 +5,7 @@ import { BottomSearch } from '../../../components/BottomSearch'
 import { readSyncConfirmation } from '@ramu/shared/protectedBranch'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { workHref } from '../../../runtime/places'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Pressable, TextInput, View } from 'react-native'
 import { KeyboardPadding } from '../../../components/Keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -36,29 +36,22 @@ import {
   Undo2,
 } from '../../../icons'
 import { control, font, radius, space, useTheme } from '../../../theme'
-import { useChat, useStore } from '../../../runtime/store'
+import { useChat, useLatestStore, useStore } from '../../../runtime/store'
 import type { ChangedFile } from '../../../runtime/types'
 import {
   DEFAULT_AGENT_SETTINGS,
   type RepositoryBinding,
   type GitStash,
   type CommitDraft,
+  type GitCommit,
   type GitStatus,
   type GitBranchInfo,
 } from '@ramu/shared/types'
+import { CommitPages } from '@ramu/shared/commitPages'
 import { conflictGroup, type ConflictChoice } from '@ramu/shared/conflicts'
 import { trackingMoves, type TrackingMove } from '@ramu/shared/gitTracking'
 import { validBranchName } from '@ramu/shared/workspaceDefaults'
 import { branchSections, worktreePlaces } from '@ramu/shared/branchSections'
-interface GitCommitInfo {
-  oid: string
-  subject: string
-  author: string
-  at: number
-  pushed: boolean
-  /** On the upstream and not pulled here yet. */
-  incoming: boolean
-}
 type GitStashInfo = GitStash
 import { draftCommit, ownPaths } from '../../../runtime/gitQuick'
 import { stagingOf, withMoves } from '../../../runtime/stagedMoves'
@@ -69,6 +62,7 @@ import { ago, useSay } from '../../../i18n'
 import { useOpenFile } from '../../../runtime/openFile'
 import { Disclosure } from '../../../components/Motion'
 import { Header, HeaderButton, Screen, PageLegendList } from '../../../components/Screen'
+import { LoadMoreRow } from '../../../components/LoadMoreRow'
 import { Glass } from '../../../components/Glass'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { CurrentPullRequest } from '../../../components/PullRequestSections'
@@ -98,6 +92,7 @@ import {
   type Icon,
 } from '../../../components/ui'
 import { afterDismissals } from '../../../runtime/presentation'
+import { PickSheet } from '../../../components/PickSheet'
 
 // Mirrors the desktop Source Control panel (apps/web/src/sidebar/ScmPanel.tsx) per repository:
 // branch picker + sync, commit box with a Commit & Push split button, Staged / Changes groups,
@@ -379,7 +374,19 @@ export default function SourceControl() {
   const actionPicked = useRef(false)
   const [head, setHead] = useState<string | null>(null)
   const openFile = useOpenFile(chat)
-  const [commits, setCommits] = useState<GitCommitInfo[]>([])
+  const [newest, setNewest] = useState<readonly GitCommit[]>([])
+  const runtime = useLatestStore()
+  const commitPages = useMemo(
+    () =>
+      new CommitPages((from, skip, limit) =>
+        runtime().invoke(chat!.computerId, 'git.historyPage', chat!.taskId, binding!.repoId, from, skip, limit),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one for each repository; nothing is read before both exist
+    [runtime, chat?.computerId, chat?.taskId, binding?.repoId],
+  )
+  useSyncExternalStore(commitPages.subscribe, commitPages.state)
+  useEffect(() => void commitPages.update(newest), [commitPages, newest])
+  const commits = commitPages.commits(newest)
   const [stashes, setStashes] = useState<GitStashInfo[]>([])
   const [message, setMessage] = useState('')
   const [draft, setDraft] = useState<CommitDraft | null>(null)
@@ -458,16 +465,7 @@ export default function SourceControl() {
     setBehind(status.behind)
     setPublished(Boolean(status.upstream))
     setBranchList(branchInfo)
-    setCommits(
-      history.map((h) => ({
-        oid: h.oid,
-        subject: h.subject,
-        author: h.author,
-        at: h.timestamp,
-        pushed: !h.outgoing,
-        incoming: h.incoming === true,
-      })),
-    )
+    setNewest(history)
     setStashes(stashList)
     setFiles(
       // Conflicted files have their own group; they are staged by resolving them.
@@ -1419,7 +1417,7 @@ export default function SourceControl() {
                 onChange={setTab}
                 options={[
                   { key: 'changes', label: tr('Changes'), count: changeCount },
-                  { key: 'commits', label: tr('Commits'), count: commits.length },
+                  { key: 'commits', label: tr('Commits'), count: commitPages.more ? undefined : commits.length },
                   { key: 'stashes', label: tr('Stashes'), count: stashes.length },
                 ]}
               />
@@ -1434,57 +1432,66 @@ export default function SourceControl() {
                 {!changeCount ? <T tone="text2">{tr('No changes in this checkout.')}</T> : null}
               </View>
             ) : (
-              // Commits and stashes are short lists the host bounds, drawn whole below the tabs.
+              // Commits come a page at a time and stashes are few, so both are drawn whole below the tabs.
               <View style={{ marginTop: space.l }}>
                 {tab === 'commits' ? (
                   commits.length ? (
-                    commits.map((x) => (
-                      <View key={x.oid}>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={tr('Open commit {hash}', { hash: x.oid.slice(0, 7) })}
-                          onPress={() =>
-                            openRevision(
-                              { oid: x.oid, stash: false },
-                              { subject: x.subject, author: x.author, at: x.at },
-                            )
-                          }
-                          style={({ pressed }) => ({
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            gap: space.m,
-                            paddingHorizontal: space.l,
-                            paddingVertical: space.m,
-                            minHeight: 56,
-                            backgroundColor: pressed ? c.pressed : 'transparent',
-                          })}
-                        >
-                          <View
-                            style={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: 4,
-                              borderWidth: 1.5,
-                              borderColor: x.incoming ? c.ok : x.pushed ? c.text2 : c.accent,
-                              backgroundColor: x.incoming ? c.ok : x.pushed ? 'transparent' : c.accent,
-                            }}
-                          />
-                          <View style={{ flex: 1, gap: 2 }}>
-                            <T size={font.body} weight="500" numberOfLines={1}>
-                              {x.subject}
+                    <>
+                      {commits.map((x) => (
+                        <View key={x.oid}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={tr('Open commit {hash}', { hash: x.oid.slice(0, 7) })}
+                            onPress={() =>
+                              openRevision(
+                                { oid: x.oid, stash: false },
+                                { subject: x.subject, author: x.author, at: x.timestamp },
+                              )
+                            }
+                            style={({ pressed }) => ({
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: space.m,
+                              paddingHorizontal: space.l,
+                              paddingVertical: space.m,
+                              minHeight: 56,
+                              backgroundColor: pressed ? c.pressed : 'transparent',
+                            })}
+                          >
+                            <View
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: 4,
+                                borderWidth: 1.5,
+                                borderColor: x.incoming ? c.ok : x.outgoing ? c.accent : c.text2,
+                                backgroundColor: x.incoming ? c.ok : x.outgoing ? c.accent : 'transparent',
+                              }}
+                            />
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <T size={font.body} weight="500" numberOfLines={1}>
+                                {x.subject}
+                              </T>
+                              <T size={font.caption} tone="text2" numberOfLines={1}>
+                                {x.author} · {ago(x.timestamp)}
+                                {x.incoming ? ` · ${tr('not pulled')}` : x.outgoing ? ` · ${tr('not pushed')}` : ''}
+                              </T>
+                            </View>
+                            <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
+                              {x.oid.slice(0, 7)}
                             </T>
-                            <T size={font.caption} tone="text2" numberOfLines={1}>
-                              {x.author} · {ago(x.at)}
-                              {x.incoming ? ` · ${tr('not pulled')}` : x.pushed ? '' : ` · ${tr('not pushed')}`}
-                            </T>
-                          </View>
-                          <T size={font.caption} mono tone="text2" numberOfLines={1} style={{ flexShrink: 0 }}>
-                            {x.oid.slice(0, 7)}
-                          </T>
-                          <ChevronRight size={16} color={c.text2} />
-                        </Pressable>
-                      </View>
-                    ))
+                            <ChevronRight size={16} color={c.text2} />
+                          </Pressable>
+                        </View>
+                      ))}
+                      <LoadMoreRow
+                        label={tr('Load more commits')}
+                        more={commitPages.more}
+                        loading={commitPages.loading}
+                        error={commitPages.error}
+                        onLoadMore={() => void commitPages.loadMore()}
+                      />
+                    </>
                   ) : (
                     <T size={font.control} tone="text2" style={{ padding: space.l }}>
                       {tr('No commits yet.')}
@@ -1658,7 +1665,7 @@ export default function SourceControl() {
         </View>
       ) : null}
 
-      <Sheet open={sheet === 'repo'} onClose={() => setSheet(null)} title={tr('Repository')}>
+      <PickSheet open={sheet === 'repo'} onClose={() => setSheet(null)} title={tr('Repository')}>
         <SheetGroup footer={tr('Each repository has its own branch, changes, commits and stashes.')}>
           {[...repos]
             .sort((a, b) => files.filter((f) => f.repo === b).length - files.filter((f) => f.repo === a).length)
@@ -1680,9 +1687,9 @@ export default function SourceControl() {
               )
             })}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
 
-      <Sheet open={sheet === 'branch'} onClose={() => setSheet(null)} title={tr('Switch branch')}>
+      <PickSheet open={sheet === 'branch'} onClose={() => setSheet(null)} title={tr('Switch branch')}>
         <SheetGroup title={tr('Branches')}>
           {[...(branchGroups.current ? [branchGroups.current] : []), ...branchGroups.branches].map(({ name }) => (
             <SheetOption
@@ -1731,7 +1738,7 @@ export default function SourceControl() {
             setTimeout(() => setBranchSheet(next), 300)
           }}
         />
-      </Sheet>
+      </PickSheet>
       <BranchActionSheets
         sheet={branchSheet}
         context={branchContext}

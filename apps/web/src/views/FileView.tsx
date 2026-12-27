@@ -449,7 +449,7 @@ function TextFileView({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           aria-label={t('Reload from disk')}
           title={t('Reload from disk')}
           disabled={reloading}
@@ -467,7 +467,7 @@ function TextFileView({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+            className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
             aria-pressed={wrap}
             aria-label={t('Word wrap')}
             title={t('Word wrap: {0} (⌥Z)', { '0': wrap ? 'on' : 'off' })}

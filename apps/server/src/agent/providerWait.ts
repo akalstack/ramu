@@ -26,7 +26,7 @@ import type { Db } from '../db'
 /** What ProviderWaits needs from the rest of the service. */
 export interface ProviderWaitsHost
   extends
-    Pick<GoalManagerHost, 'admitStart' | 'pauseHeld' | 'pauseExempt'>,
+    Pick<GoalManagerHost, 'admitStart' | 'pauseHeld' | 'pauseExempt' | 'pauseAnswers'>,
     Pick<MessageDispatcher, 'dispatchQueued' | 'startingSends' | 'workspaceBusy'>,
     Pick<GoalManager, 'getGoal' | 'saveGoal'>,
     Pick<SessionProcess, 'fail' | 'halt'>,
@@ -333,7 +333,7 @@ export class ProviderWaits {
     const session = this.host.get(id)
     // Try anyway is the person acting in the thread; a timer waits for Resume.
     if (manual) this.host.pauseExempt?.(id)
-    if (this.host.pauseHeld?.(id)) return false
+    if (this.host.pauseHeld?.(id) && !this.host.pauseAnswers?.(id)) return false
     if (this.busy(id, session, manual)) {
       if (!manual) this.scheduleProvider(id)
       return false

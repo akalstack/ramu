@@ -98,7 +98,7 @@ function UndoFiles({
       <Button
         variant="ghost"
         size="sm"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover small"
         disabled={busy || disabled}
         onClick={() => void load()}
       >
@@ -151,7 +151,7 @@ function UndoFiles({
               <Button
                 variant="ghost"
                 size="sm"
-                className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
+                className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover small"
                 disabled={busy}
                 onClick={() => void load()}
               >
@@ -183,7 +183,7 @@ function UndoFiles({
                     />
                     <Button
                       variant="ghost"
-                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover"
+                      className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover"
                       aria-pressed={fileId === f.fileId}
                       onClick={() => setFileId(f.fileId)}
                     >

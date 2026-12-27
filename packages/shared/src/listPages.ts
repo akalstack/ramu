@@ -57,12 +57,14 @@ export const startCursor = (state: ListState): ListCursor => ({
  * `LIST_DEPTH`. In `updated` order a row changed since the boundary was read is left for the next refresh, which lists
  * it on top; once the boundary moves the next query starts afresh at it, so rows that moved up cannot push others past
  * an offset. When every row sat at the boundary (more rows share one timestamp than a page holds), the host's own
- * continuation carries on instead, so the cursor still advances.
+ * continuation carries on instead, so the cursor still advances. A list whose refresh never re-reads the pages reached
+ * passes a `depth` of its own.
  */
 export function advanceCursor<Row extends { number: number; updatedAt: number; key?: string }>(
   cursor: ListCursor,
   page: HostPage<Row>,
   order: ListOrder,
+  depth = LIST_DEPTH,
 ): { rows: Row[]; cursor: ListCursor | null } {
   const id = (row: Row) => row.key ?? row.number
   const taken = new Set<number | string>()
@@ -74,9 +76,7 @@ export function advanceCursor<Row extends { number: number; updatedAt: number; k
     return {
       rows,
       cursor:
-        page.next === null || delivered >= LIST_DEPTH
-          ? null
-          : { ...cursor, before, seen: [], delivered, token: page.next },
+        page.next === null || delivered >= depth ? null : { ...cursor, before, seen: [], delivered, token: page.next },
     }
   }
   const seen = new Set(cursor.seen)
@@ -85,7 +85,7 @@ export function advanceCursor<Row extends { number: number; updatedAt: number; k
   )
   const delivered = cursor.delivered + rows.length
   const oldest = Math.min(cursor.before, ...rows.map((row) => row.updatedAt))
-  if (page.next === null || delivered >= LIST_DEPTH) return { rows, cursor: null }
+  if (page.next === null || delivered >= depth) return { rows, cursor: null }
   if (oldest < cursor.before) {
     const atBoundary = rows.filter((row) => row.updatedAt === oldest).map(id)
     return { rows, cursor: { state: cursor.state, before: oldest, seen: atBoundary, delivered, token: null } }

@@ -18,7 +18,7 @@ import { Header, Screen, PageLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { resetToTopOffset, type ScrollMetrics } from '../../../runtime/revealOffset'
 import { ReadableColumn } from '../../../components/ReadableColumn'
-import { Button, IconButton, Segmented, Sheet, T, tap, TextField } from '../../../components/ui'
+import { Button, IconButton, Segmented, T, tap, TextField } from '../../../components/ui'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { useOpenFile } from '../../../runtime/openFile'
 import { DiffLines } from '../../../components/DiffLines'
@@ -35,6 +35,7 @@ import {
 import { useViewedFiles } from '../../../runtime/viewedFiles'
 import { changeViewed, changeViewedKey } from '@ramu/shared/review/viewed'
 import { useHostChanges } from '../../../runtime/useHostChanges'
+import { PickSheet } from '../../../components/PickSheet'
 
 function FileChange({
   file,
@@ -622,7 +623,7 @@ export default function Changes() {
           ) : null
         }
       />
-      <Sheet open={pickingRun} onClose={() => setPickingRun(false)} title={say('Runs')}>
+      <PickSheet open={pickingRun} onClose={() => setPickingRun(false)} title={say('Runs')}>
         <SheetGroup>
           {reviews.map((r, index) => (
             <SheetOption
@@ -636,7 +637,7 @@ export default function Changes() {
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
       {/* In the layout rather than floating, so the list ends above it instead of running under it. */}
       <View style={{ paddingTop: space.s, paddingBottom: Math.max(insets.bottom, space.m) }}>
         <ReadableColumn style={{ flexDirection: 'row', gap: 10, paddingHorizontal: space.l }}>

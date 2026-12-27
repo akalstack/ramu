@@ -3,9 +3,10 @@ import { useRouter } from 'expo-router'
 import { Network, Plus, Settings } from '../icons'
 import { counts, useStore } from '../runtime/store'
 import { ago, useT } from '../i18n'
-import { Chip, ConnectionDot, Sheet } from './ui'
+import { Chip, ConnectionDot } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
+import { PickSheet } from './PickSheet'
 
 type AllHosts = {
   all?: boolean
@@ -79,7 +80,7 @@ export function HostSheet({
     onClose()
   }
   return (
-    <Sheet open={open} onClose={onClose} title={t.homeHost}>
+    <PickSheet open={open} onClose={onClose} title={t.homeHost}>
       <SheetGroup>
         {onAll ? (
           <SheetOption icon={Network} title={t.allHosts} selected={merged} onPress={() => choose(() => onAll(true))} />
@@ -129,6 +130,6 @@ export function HostSheet({
           }
         />
       </SheetGroup>
-    </Sheet>
+    </PickSheet>
   )
 }

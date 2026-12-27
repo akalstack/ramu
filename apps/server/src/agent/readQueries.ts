@@ -18,7 +18,7 @@ export type ReadJob =
   | { kind: 'threadCostRows'; taskId: string }
   /** Learning's excerpts of events `start`..`end`. */
   | { kind: 'trace'; sessionId: string; start: number; end: number }
-  /** What the person added to these threads. */
+  /** The conversations of these threads. */
   | { kind: 'files'; taskIds: readonly string[] }
   /** The visible conversation as `transcriptOf` writes it. */
   | { kind: 'conversation'; sessionId: string }

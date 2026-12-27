@@ -4,6 +4,10 @@ import { matchesWords, startsWithQuery } from '@ramu/shared/search/matchWords'
 export interface ComboboxOption {
   value: string
   label: string
+  /** The row's words in the list, when they say more than the closed control, such as "(default)". */
+  name?: string
+  /** Marks one option inline, such as the one Ramu suggests. */
+  tag?: string
   /** A muted second line under the label. */
   detail?: string
   /** The heading the option sits under; options without one come first, under no heading. */
@@ -38,7 +42,10 @@ export function filterComboboxOptions(
   { limit = COMBOBOX_LIMIT, keep }: { limit?: number; keep?: string } = {},
 ): { groups: ComboboxGroup[]; hidden: number } {
   const matches = options.filter((option) =>
-    matchesWords(`${option.label} ${option.detail ?? ''} ${option.group ?? ''} ${option.keywords ?? ''}`, query),
+    matchesWords(
+      `${option.name ?? option.label} ${option.detail ?? ''} ${option.tag ?? ''} ${option.group ?? ''} ${option.keywords ?? ''}`,
+      query,
+    ),
   )
   const shown = matches.slice(0, limit)
   const kept = matches.find((option) => option.value === keep)

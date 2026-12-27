@@ -15,6 +15,7 @@ import { notifyError } from '../chat/Notifications'
 import { openReportProblem } from '../problems/reportProblem'
 import { useSettingsEvents, type useSettingsInvoke } from './SettingsScope'
 import { onHostChanges } from '../workspace/hostChanges'
+import { GrowingRows } from '@/components/growing-rows'
 
 type Invoke = ReturnType<typeof useSettingsInvoke>
 
@@ -87,25 +88,26 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
         </p>
       ) : (
         <div className="flex max-h-72 flex-col overflow-y-auto rounded-(--radius-m) bg-fill p-1">
-          {problems.map((entry) => (
-            <Row
-              key={entry.id}
-              lead={
-                <StatusGlyph
-                  status={entry.status === 'fixed' ? 'done' : entry.category === 'crash' ? 'failed' : 'needs-you'}
-                  size={14}
-                  label={null}
-                />
-              }
-              title={entry.note}
-              reason={`${t(PROBLEM_CATEGORY_LABEL[entry.category])}${entry.count > 1 ? ` · ×${entry.count}` : ''}${
-                entry.status === 'fixed' ? ` · ${t('Fixed')}` : ''
-              }`}
-              meta={timeAgo(entry.lastAt)}
-              tooltip={when(entry.lastAt)}
-              onClick={() => setOpen(entry.id)}
-            />
-          ))}
+          <GrowingRows items={problems} itemKey={(entry) => entry.id}>
+            {(entry) => (
+              <Row
+                lead={
+                  <StatusGlyph
+                    status={entry.status === 'fixed' ? 'done' : entry.category === 'crash' ? 'failed' : 'needs-you'}
+                    size={14}
+                    label={null}
+                  />
+                }
+                title={entry.note}
+                reason={`${t(PROBLEM_CATEGORY_LABEL[entry.category])}${entry.count > 1 ? ` · ×${entry.count}` : ''}${
+                  entry.status === 'fixed' ? ` · ${t('Fixed')}` : ''
+                }`}
+                meta={timeAgo(entry.lastAt)}
+                tooltip={when(entry.lastAt)}
+                onClick={() => setOpen(entry.id)}
+              />
+            )}
+          </GrowingRows>
         </div>
       )}
       {open && (
