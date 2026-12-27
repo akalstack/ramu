@@ -104,7 +104,8 @@ const GRAMMAR: Record<string, string> = {
 /** Above this, code stays plain so a huge log or file never stalls the phone. */
 const MAX_HIGHLIGHT = 100_000
 
-export type Token = { text: string; scope?: string }
+/** `mark` is set on words a find is on: every match, and the one being shown. */
+export type Token = { text: string; scope?: string; mark?: 'match' | 'current' }
 
 /** The grammar for a fenced block (`hint` is its label) or a file (`hint` is its path). */
 export function grammarFor(source: string, hint?: string): string | undefined {

@@ -34,6 +34,7 @@ import BaseCamera from 'lucide-react-native/icons/camera'
 import BaseCameraOff from 'lucide-react-native/icons/camera-off'
 import BaseCar from 'lucide-react-native/icons/car'
 import BaseChartColumn from 'lucide-react-native/icons/chart-column'
+import BaseCaseSensitive from 'lucide-react-native/icons/case-sensitive'
 import BaseCheck from 'lucide-react-native/icons/check'
 import BaseCheckCheck from 'lucide-react-native/icons/check-check'
 import BaseChevronDown from 'lucide-react-native/icons/chevron-down'
@@ -281,6 +282,7 @@ export const Camera = themed('Camera', BaseCamera)
 export const CameraOff = themed('CameraOff', BaseCameraOff)
 export const Car = themed('Car', BaseCar)
 export const ChartColumn = themed('ChartColumn', BaseChartColumn)
+export const CaseSensitive = themed('CaseSensitive', BaseCaseSensitive)
 export const Check = themed('Check', BaseCheck)
 export const CheckCheck = themed('CheckCheck', BaseCheckCheck)
 export const ChevronDown = themed('ChevronDown', BaseChevronDown)
