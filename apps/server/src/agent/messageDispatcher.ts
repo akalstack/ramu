@@ -54,6 +54,28 @@ function withSwitch(text: string, on: string, branch: string): string {
  */
 export type Delivery = 'started' | 'steered' | 'steering' | 'queued'
 
+/**
+ * What became of a waiting message another thread's agent acted on: `steered` into the running turn, `steering` (it goes
+ * in when the current tool call ends, or starts the next turn), `sent` as a turn of its own, still `waiting`, or `taken`
+ * by a turn before the agent acted.
+ */
+export type QueuedOutcome = 'steered' | 'steering' | 'sent' | 'waiting' | 'taken'
+
+export interface AgentSend {
+  outcomes: Map<string, QueuedOutcome>
+  /** The running turn was stopped, once, to send them. */
+  stopped: boolean
+  /** Why those still waiting were not sent, when it was more than the thread's own state. */
+  refused?: string
+}
+
+/** The agent that acts on a thread's waiting messages; `named` when some are not its own, so the transcript says who did it. */
+export interface QueueActor {
+  taskId?: string
+  title: string
+  named: boolean
+}
+
 /** How long Send now waits for a stopped turn to end before giving up. */
 const STOP_WAIT_MS = 15_000
 
@@ -378,6 +400,95 @@ export class MessageDispatcher {
         waiting().map((message) => message.id),
       )
     })
+  }
+
+  /**
+   * Steers or sends now messages that wait in a thread, for another thread's agent. It uses the person's own sends, but
+   * only on a turn that runs: in a resting thread a message waits for something no agent gets past (a Stop, a pause,
+   * room, a usage limit, its branch), so there it stays where it is. Nothing here throws for a message that stays, or
+   * its sender would send it a second time.
+   */
+  async sendForAgent(
+    id: string,
+    messageIds: readonly string[],
+    how: 'steer' | 'now',
+    by: QueueActor,
+  ): Promise<AgentSend> {
+    const asked = new Set(messageIds)
+    const present = new Set(this.host.queued(id).flatMap((message) => (asked.has(message.id) ? [message.id] : [])))
+    let went: QueuedOutcome = 'waiting'
+    let stopped = false
+    let refused: string | undefined
+    let chosen: QueuedMessage[] = []
+    try {
+      await this.turnStarted(id)
+      await this.choosing(id, async () => {
+        const session = this.host.get(id)
+        if (!WRITING_STATES.includes(session.state) || this.heldFromAgents(id) || this.host.providerWait(id)) return
+        chosen = this.host.queued(id).filter(
+          (message) =>
+            asked.has(message.id) &&
+            !message.held &&
+            // Ramu sends feedback for a branch itself, once the checkout is on it.
+            !message.checkout &&
+            !this.sendingMessages.has(message.id),
+        )
+        if (!chosen.length) return
+        const steers = this.canSteer(session)
+        if (!steers && how === 'steer') {
+          refused = `${providerName(session.provider)} can't take a message mid-turn.`
+          return
+        }
+        if (!steers && session.state === 'needs-input') {
+          refused = 'The turn waits for the person’s answer, so it was not stopped.'
+          return
+        }
+        if (by.named || !steers)
+          this.host.record(id, {
+            kind: 'queue-sent',
+            by: { ...(by.taskId ? { taskId: by.taskId } : {}), title: by.title },
+            ...(steers ? {} : { stopped: true as const }),
+          })
+        if (!steers) {
+          went = 'sent'
+          stopped = true
+          return this.interruptAndSend(id, chosen)
+        }
+        went = 'steered'
+        await this.steerChosen(id, chosen, how === 'now', how === 'steer')
+      })
+    } catch (error) {
+      refused = error instanceof Error ? error.message : String(error)
+    }
+    const acted = new Set(chosen.map((message) => message.id))
+    const left = new Map(this.host.queued(id).map((message) => [message.id, message]))
+    return {
+      outcomes: new Map(
+        messageIds.map((messageId): [string, QueuedOutcome] => {
+          const waits = left.get(messageId)
+          if (waits) return [messageId, acted.has(messageId) && waits.mode === 'steer' ? 'steering' : 'waiting']
+          return [messageId, present.has(messageId) && acted.has(messageId) ? went : 'taken']
+        }),
+      ),
+      stopped,
+      ...(refused ? { refused } : {}),
+    }
+  }
+
+  /** Whether the thread is stopped, paused, done or put away, or in a paused project: only the person sends there. */
+  heldFromAgents(id: string): boolean {
+    return (
+      this.decide(id, false, { kind: 'thread-message', title: '' }, false) !== 'deliver' || !!this.host.pauseHeld?.(id)
+    )
+  }
+
+  /** Changes a waiting message its own sender corrects, in its place; one the person is editing is theirs to finish. */
+  rewriteQueued(id: string, messageId: string, change: Pick<QueuedMessage, 'text' | 'from'>): void {
+    if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
+    this.updateQueue(
+      id,
+      this.host.queued(id).map((entry) => (entry.id === messageId ? { ...entry, ...change } : entry)),
+    )
   }
 
   private takesNone({ provider }: AgentSessionInfo): Error {

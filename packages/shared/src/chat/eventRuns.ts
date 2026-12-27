@@ -15,7 +15,7 @@ export interface UpdateRun<T> {
 
 /** Goal changes the person has to see. */
 export const LOUD_GOALS = new Set<GoalChangeType>(['blocked', 'stalled', 'turn-limit', 'paused'])
-const QUIET = new Set<AgentEvent['kind']>(['host-slept', 'queue-resumed'])
+const QUIET = new Set<AgentEvent['kind']>(['host-slept', 'queue-resumed', 'queue-sent'])
 
 /**
  * Whether an event is a line that may fold among others: something that happened, with nothing for the person to do.

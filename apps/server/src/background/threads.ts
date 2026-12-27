@@ -70,7 +70,19 @@ import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { PermissionOptions } from '../agent/userRequests'
-import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
+import type { Delivery as MessageDelivery, QueuedOutcome } from '../agent/messageDispatcher'
+import {
+  actOnQueue,
+  PAUSE_REASONS,
+  QUEUE_DESCRIPTION,
+  queueRequest,
+  rewritten,
+  whyWaiting,
+  type QueueAnswer,
+  type QueueCaller,
+  type QueueRequest,
+  type QueueTarget,
+} from './threadQueue'
 import type { NativeFork } from '../agent/sessionStarter'
 import { messageMode } from './messageMode'
 import { CHAT_PROJECT_REFUSAL, type Workspace } from '../workspace/workspace'
@@ -586,6 +598,8 @@ interface HeldMessage {
   mode: 'queue' | 'steer'
   origin: Extract<MessageOrigin, { kind: 'thread-message' }>
   at: number
+  /** Absent on one held by an earlier release. */
+  id?: string
   /** Its sender was told it is held: the thread it waits for was marked done unfinished. */
   told?: boolean
 }
@@ -757,7 +771,7 @@ const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread
 
 approval passes the person's own approval on to the thread: commit, push or both, only when the person asked for it in this thread or it was passed on to this one. The thread reads that the person approved it, so a commit gate that waits for the person's word lets it commit; never pass one the person did not give.
 
-mode is how it reaches a thread that is working. Leave it at auto: a thread that is idle or finished starts a new turn with the message; a running thread gets it in the turn it is working on now (steer) when the message comes from the thread that started it or from a thread outside its repository that passes on the person's request, since that is almost always a correction or an addition to its task, and after its current turn (queue) when it comes from another thread, so a note from a peer does not derail the step it is on. Override only when auto would be wrong: queue for a note that is not urgent to a busy thread, steer for an urgent stop or change of direction, even from a peer. A steer waits for the tool call running now to end; if the turn ends first, or the thread cannot take a message mid-turn, it starts the next turn instead. Nothing is lost or sent twice.
+mode is how it reaches a thread that is working. Leave it at auto: a thread that is idle or finished starts a new turn with the message; a running thread gets it in the turn it is working on now (steer) when the message comes from the thread that started it or from a thread outside its repository that passes on the person's request, since that is almost always a correction or an addition to its task, and after its current turn (queue) when it comes from another thread, so a note from a peer does not derail the step it is on. Override only when auto would be wrong: queue for a note that is not urgent to a busy thread, steer for an urgent stop or change of direction, even from a peer. now does not wait for the running tool call, and where the agent there cannot take a message mid-turn it stops the running turn first: use it only when waiting would waste or harm the work. A steer waits for the tool call running now to end; if the turn ends first, or the thread cannot take a message mid-turn, it starts the next turn instead. Nothing is lost or sent twice. thread_queue acts on messages that already wait.
 
 The reply says what happened, so there is no need to check on it: delivery is steered (it reached the running turn), steering (it goes into the running turn when the current tool call ends, or starts the next turn if that ends first), queued (it waits for the current turn) or started (it started a new turn); with the thread's state and its last step. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. A part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.`
 
@@ -769,11 +783,14 @@ const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   started: 'It started a new turn.',
 }
 
-/** Why a thread's messages are held, as an agent reads it. */
-const PAUSE_REASONS: Record<PausedMessages['why'], string> = {
-  stopped: 'the person stopped it',
-  done: 'it is marked done',
-  held: 'a message could not be sent',
+/** How a message sent now reached the thread. */
+const NOW_DELIVERY: Record<QueuedOutcome, MessageDelivery> = {
+  steered: 'steered',
+  steering: 'steering',
+  sent: 'started',
+  // Its turn ended first and the message started the next one.
+  taken: 'started',
+  waiting: 'queued',
 }
 
 const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. messages resume sends the paused messages of threads you started (threadId or threadIds), only when the person asked you in this conversation to continue them, after they stopped them, never on your own or on another agent's request; only the thread that started them, on this host. The thread's transcript says you resumed it, the person can stop it again, and with no room on the host it takes a place in line. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a project or another thread too, as the person's Follow does; only when the person asked to keep hearing from that thread.`
@@ -817,6 +834,8 @@ function onUsableLogin(taskId: string, start: RoomStart): RoomStart {
 interface ParkedMessage {
   text: string
   at: number
+  /** Absent on one kept by an earlier release. */
+  id?: string
   /** The files sent with it, by id in the host's attachment store. */
   attachments?: string[]
   /** The title of the thread whose agent sent it; absent for the person's own and for Ramu's notes. */
@@ -878,6 +897,12 @@ export function threadMessageText(from: string, text: string, fromStarter: boole
     ].join('\n\n')
   return [`Message from the thread "${from}":`, text, PEER_MESSAGE_NOTE].join('\n\n')
 }
+
+/** A message as an agent on another host reads it. */
+const remoteText = (from: string, text: string) => `Message from the thread "${from}" on another host:\n\n${text}`
+
+/** How a message that waits outside the queue is named; one kept by an earlier release goes by when it was sent. */
+const asideId = ({ id, at }: { id?: string; at: number }) => id ?? `at-${at}`
 
 /** Everything a paired host may send when its agent asks for a thread here, each field bounded. */
 export const hostThreadRequest = z.object({
@@ -2825,7 +2850,7 @@ With continue (the default), a thread with no repository moves into this reposit
         inputSchema: {
           threadId: z.string().max(200),
           text: z.string().min(1).max(20_000),
-          mode: z.enum(['auto', 'queue', 'steer']).default('auto'),
+          mode: z.enum(['auto', 'queue', 'steer', 'now']).default('auto'),
           after: z.string().max(200).optional(),
           approval: z
             .array(z.enum(['commit', 'push']))
@@ -2847,16 +2872,24 @@ With continue (the default), a thread with no repository moves into this reposit
             const from = this.workspace.getTask(caller.taskId).title
             // This thread started the remote one, so auto steers it.
             const mode = messageMode(asked, { follows: false, relation: 'started' })
-            await this.remote!.message(remote, `Message from the thread "${from}" on another host:\n\n${text}`, mode)
-            return { sent: true, threadId, mode }
+            const messageId = await this.remote!.message(remote, remoteText(from, text), mode)
+            if (asked !== 'now') return { sent: true, threadId, mode }
+            // An older host does not name the message, and has steered it.
+            const now = messageId
+              ? await this.remote!.queue(remote, { action: 'send', ids: [messageId] }).catch(() => null)
+              : null
+            const row = now?.messages[0]
+            return {
+              sent: true,
+              threadId,
+              mode: now ? 'now' : mode,
+              ...(row?.result ? { delivery: NOW_DELIVERY[row.result as QueuedOutcome] ?? 'queued' } : {}),
+              ...(now?.turnStopped ? { turnStopped: true } : {}),
+              note: now
+                ? [now.note, row?.why].filter(Boolean).join(' ') || 'It was sent now.'
+                : 'That host could not send it now: it goes into the running turn when the current tool call ends, or starts the next one. Do not send it again.',
+            }
           }
-          const relation = this.related(caller.taskId).find((entry) => entry.taskId === threadId)?.relation
-          const related = !!relation
-          const callerTask = this.workspace.getTask(caller.taskId)
-          const manager = this.manages(caller.taskId)
-          const traffic = this.traffic(caller.taskId)
-          // The target asked this thread for something since the person last wrote, so this is the answer.
-          const replying = traffic.askedBy.has(threadId)
           const part = CARD_PART.exec(threadId)
           if (part) {
             await this.cardSplits(sessionId).addToBrief(caller.taskId, part[1]!, part[2]!, text)
@@ -2866,19 +2899,11 @@ With continue (the default), a thread with no repository moves into this reposit
               note: 'Added to that part’s brief on the card; its thread reads it when it starts.',
             }
           }
-          if (threadId === caller.taskId) throw new Error('That is this thread.')
-          let targetTask: Task
-          try {
-            targetTask = this.workspace.getTask(threadId)
-          } catch {
-            throw this.unknownThread(caller.taskId, named)
-          }
-          // Threads of one project coordinate directly: a contract one changes, work another should wait for.
-          const sameProject = callerTask.projectId !== NO_PROJECT && targetTask.projectId === callerTask.projectId
-          if (!related && !manager && !sameProject && !replying)
-            throw new Error(
-              'That thread is not related to this one: a read-only thread, or one another thread started, messages only the threads it started, the one that started it and threads in its own repository.',
-            )
+          const { callerTask, targetTask, relation, related, sameProject, replying, traffic } = this.messageable(
+            caller.taskId,
+            threadId,
+            named,
+          )
           // A thread passing on the person's request to work elsewhere awaits its reply and steers it; a peer in the same
           // project only coordinates, and an answer asks for nothing back.
           const follows = !related && !sameProject && !replying
@@ -2936,7 +2961,7 @@ With continue (the default), a thread with no repository moves into this reposit
             this.countMessage(sessionId, text, threadId, traffic)
             this.saveHeld(threadId, [
               ...this.heldMessages(threadId),
-              { after, text: message, mode, at: sentAt, origin },
+              { id: randomUUID(), after, text: message, mode, at: sentAt, origin },
             ])
             if (awaits) this.follow(caller.taskId, threadId, target, sentAt)
             this.changed()
@@ -2970,6 +2995,7 @@ With continue (the default), a thread with no repository moves into this reposit
               messages: [
                 ...(waiting.messages ?? []),
                 {
+                  id: randomUUID(),
                   text,
                   at: sentAt,
                   from,
@@ -3000,7 +3026,23 @@ With continue (the default), a thread with no repository moves into this reposit
           if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('That thread has more access than this one, so only the person can message it.')
           this.countMessage(sessionId, text, threadId, traffic)
-          const delivery = await this.agents.submit(target.id, message, mode, [], undefined, false, origin)
+          const now = asked === 'now' && WRITING_STATES.includes(target.state)
+          const messageId = randomUUID()
+          let delivery = now
+            ? await this.agents.submit(target.id, message, 'queue', [], undefined, false, origin, false, messageId)
+            : await this.agents.submit(target.id, message, mode, [], undefined, false, origin)
+          const sent =
+            now && delivery === 'queued'
+              ? await this.agents.sendForAgent(target.id, [messageId], 'now', {
+                  taskId: caller.taskId,
+                  title: from,
+                  named: false,
+                })
+              : null
+          const outcome = sent?.outcomes.get(messageId)
+          if (outcome) delivery = NOW_DELIVERY[outcome]
+          const waits =
+            outcome === 'waiting' ? this.agents.queued(target.id).find((entry) => entry.id === messageId) : undefined
           const paused = this.agents.pausedMessages(target.id)
           const following = awaits && this.follow(caller.taskId, threadId, target, sentAt)
           return {
@@ -3008,8 +3050,9 @@ With continue (the default), a thread with no repository moves into this reposit
             threadId,
             // Names the thread on the sender's row, as thread_done does.
             title: this.workspace.getTask(threadId).title,
-            mode,
+            mode: asked === 'now' ? asked : mode,
             delivery,
+            ...(sent?.stopped ? { turnStopped: true } : {}),
             state: this.pausedState(target.id) ?? this.agents.get(target.id).state,
             ...this.heldMessagesOf(threadId),
             ...this.progress(target.id),
@@ -3024,7 +3067,11 @@ With continue (the default), a thread with no repository moves into this reposit
                   }`
                 : this.admission?.waiting(threadId)
                   ? `It waits for room ${roomReason(this.admission.waitOf(threadId)!)} and reads this when its turn comes; the person can press Start now on it.`
-                  : DELIVERY_NOTES[delivery],
+                  : waits
+                    ? `Not sent now. ${[sent!.refused, whyWaiting(this.agents, target, waits, null)].filter(Boolean).join(' ')} Do not send it again.`
+                    : sent?.stopped
+                      ? 'Its running turn was stopped, and the message started a new one.'
+                      : DELIVERY_NOTES[delivery],
               fromStarter && isUserPaused(this.agents.getGoal(target.id))
                 ? 'Its goal stays paused: if the person asked you to resume it, use thread_update goal resume.'
                 : '',
@@ -3039,6 +3086,139 @@ With continue (the default), a thread with no repository moves into this reposit
           }
         }),
     )
+    server.registerTool(
+      'thread_queue',
+      { description: QUEUE_DESCRIPTION, inputSchema: { threadId: z.string().max(200), ...queueRequest.shape } },
+      ({ threadId, ...request }) => result(async () => this.threadQueue(sessionId, threadId, request)),
+    )
+  }
+
+  /** The thread a message is for, when the caller may message it, with how the two stand to each other. */
+  private messageable(callerId: string, threadId: string, named: string) {
+    if (threadId === callerId) throw new Error('That is this thread.')
+    const relation = this.related(callerId).find((entry) => entry.taskId === threadId)?.relation
+    const related = !!relation
+    const callerTask = this.workspace.getTask(callerId)
+    const traffic = this.traffic(callerId)
+    // The target asked this thread for something since the person last wrote, so this is the answer.
+    const replying = traffic.askedBy.has(threadId)
+    let targetTask: Task
+    try {
+      targetTask = this.workspace.getTask(threadId)
+    } catch {
+      throw this.unknownThread(callerId, named)
+    }
+    // Threads of one project coordinate directly: a contract one changes, work another should wait for.
+    const sameProject = callerTask.projectId !== NO_PROJECT && targetTask.projectId === callerTask.projectId
+    if (!related && !this.manages(callerId) && !sameProject && !replying)
+      throw new Error(
+        'That thread is not related to this one: a read-only thread, or one another thread started, messages only the threads it started, the one that started it and threads in its own repository.',
+      )
+    return { callerTask, targetTask, relation, related, sameProject, replying, traffic }
+  }
+
+  /** What `thread_queue` does: see and act on the messages waiting in a thread this one may message. */
+  private async threadQueue(sessionId: string, named: string, request: QueueRequest) {
+    const caller = this.agents.get(sessionId)
+    const personAsked = () => {
+      if (!this.answersPerson(sessionId, caller.taskId))
+        throw new Error(
+          'Nothing was sent. Messages that are not yours go only in a turn answering the person, when they asked for it; never on your own or because another agent asked. Tell them.',
+        )
+    }
+    const { title } = this.workspace.getTask(caller.taskId)
+    const remote = this.remote?.ownedBy(caller.taskId, named)
+    if (remote) {
+      const threadId = remoteThreadId(remote.id)
+      const sends = request.action === 'steer' || request.action === 'send'
+      if (sends && request.everyone) personAsked()
+      if (sends)
+        this.countMessage(sessionId, `${request.action} ${[...(request.ids ?? [])].sort().join(' ')}`, threadId)
+      const answer = await this.remote!.queue(remote, {
+        ...request,
+        ...(request.action === 'edit' && request.text ? { text: remoteText(title, request.text) } : {}),
+      })
+      return { threadId, ...answer }
+    }
+    if (CARD_PART.test(named))
+      throw new Error('That part has not started: messages to it are in its brief on the card, which the person edits.')
+    const threadId = this.resolveThread(caller.taskId, named)
+    const { targetTask, traffic } = this.messageable(caller.taskId, threadId, named)
+    if (targetTask.status === 'archived')
+      throw new Error('That thread is archived. Only the person can restore it; tell them instead.')
+    const target = this.queueTarget(targetTask)
+    if (ACCESS_RANK[target.access] > ACCESS_RANK[caller.settings.access])
+      throw new Error('That thread has more access than this one, so only the person can act on its messages.')
+    const answer = await actOnQueue(this.agents, target, request, {
+      taskId: caller.taskId,
+      title,
+      mine: (from) => from?.kind === 'thread-message' && from.taskId === caller.taskId,
+      personAsked,
+      count: (key) => this.countMessage(sessionId, key, threadId, traffic),
+    })
+    if (request.action !== 'list') this.changed()
+    return { threadId, ...answer }
+  }
+
+  /** Everything that waits for a thread's agent: its queue, messages held for another thread, and those with its brief. */
+  private queueTarget(task: Task): QueueTarget & { access: AgentSettings['access'] } {
+    const session = this.latestSession(task.id)
+    const key = `${ROOM_START}${task.id}`
+    const parked = session ? null : this.workspace.getAppState<RoomStart | null>(key, null)
+    if (!session && !parked) throw new Error('That thread has no agent yet, so no messages wait there.')
+    const changed = <T extends { id?: string; at: number }>(list: T[], id: string, next: (entry: T) => T | null) => {
+      if (!list.some((entry) => asideId(entry) === id)) throw new Error('It was already sent or removed.')
+      return list.flatMap((entry) => (asideId(entry) === id ? (next(entry) ?? []) : [entry]))
+    }
+    const held = this.heldMessages(task.id).map((message) => ({
+      id: asideId(message),
+      text: message.text,
+      from: message.origin,
+      mode: message.mode,
+      why: `It waits for "${this.lookupTitle(message.after) ?? message.after}" to be delivered.`,
+      change: (text: string | null) =>
+        this.saveHeld(
+          task.id,
+          changed(this.heldMessages(task.id), asideId(message), (entry) => {
+            if (text === null) return null
+            const next = rewritten({ text: entry.text, from: entry.origin }, text)
+            return { ...entry, text: next.text, origin: next.from }
+          }),
+        ),
+    }))
+    const briefs = (parked?.messages ?? []).map((message) => ({
+      id: asideId(message),
+      text: message.text,
+      from: parkedOrigin(message),
+      mode: 'queue' as const,
+      why: 'Its agent has not started yet, and reads it with its brief.',
+      change: (text: string | null) => {
+        const start = this.workspace.getAppState<RoomStart | null>(key, null)
+        if (!start) throw new Error('That thread is starting right now, with this message.')
+        this.workspace.setAppState(key, {
+          ...start,
+          messages: changed(start.messages ?? [], asideId(message), (entry) =>
+            text === null
+              ? null
+              : {
+                  ...entry,
+                  text,
+                  ...(entry.origin?.kind === 'thread-message'
+                    ? { origin: { ...entry.origin, detail: clipText(text, 4000) } }
+                    : {}),
+                },
+          ),
+        } satisfies RoomStart)
+      },
+    }))
+    const wait = this.admission?.waiting(task.id) ? this.admission.waitOf(task.id) : null
+    return {
+      title: task.title,
+      ...(session ? { session } : {}),
+      aside: [...held, ...briefs],
+      room: wait ? roomReason(wait) : null,
+      access: session?.settings.access ?? (parked!.args[2] as AgentSettings).access,
+    }
   }
 
   /**
@@ -4349,7 +4529,7 @@ With continue (the default), a thread with no repository moves into this reposit
     taskId: string,
     text: string,
     mode: 'queue' | 'steer',
-  ): Promise<{ sent: true }> {
+  ): Promise<{ sent: true; messageId: string }> {
     if (device.kind !== 'host') throw new Error('Only a paired host can message this way.')
     if (!this.enabled()) throw new Error(OFF)
     if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
@@ -4366,8 +4546,43 @@ With continue (the default), a thread with no repository moves into this reposit
       host: device.name,
       detail: sent,
     }
-    await this.agents.submit(target.id, sent, mode === 'steer' ? 'steer' : 'queue', [], undefined, false, from)
-    return { sent: true }
+    const messageId = randomUUID()
+    await this.agents.submit(
+      target.id,
+      sent,
+      mode === 'steer' ? 'steer' : 'queue',
+      [],
+      undefined,
+      false,
+      from,
+      false,
+      messageId,
+    )
+    return { sent: true, messageId }
+  }
+
+  /**
+   * The paired host's agent acts on messages waiting in a thread that pairing started here. That host checks that its
+   * person asked before it passes on `everyone`; everything else is held to the same rules as an agent here.
+   */
+  async queueForHost(device: DeviceInfo, taskId: string, request: QueueRequest): Promise<QueueAnswer> {
+    if (device.kind !== 'host') throw new Error('Only a paired host can act on messages this way.')
+    if (!this.enabled()) throw new Error(OFF)
+    if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
+    const task = this.workspace.getTask(taskId)
+    if (task.status === 'archived') throw new Error('That thread is archived. Only the person can restore it.')
+    const target = this.queueTarget(task)
+    if (ACCESS_RANK[target.access] > ACCESS_RANK[device.maxAccess ?? 'edits'])
+      throw new Error('That thread has more access than this host may use, so only the person can act on its messages.')
+    const caller: QueueCaller = {
+      title: task.startedFrom?.title ?? device.name,
+      mine: (from) => from?.kind === 'thread-message' && !from.taskId && from.host === device.name,
+      personAsked: () => {},
+      count: (key) => this.countMessage(`device:${device.id}`, key, taskId),
+    }
+    const answer = await actOnQueue(this.agents, target, request, caller)
+    if (request.action !== 'list') this.changed()
+    return answer
   }
 
   /**

@@ -7,6 +7,7 @@ import type { AgentSettings, ReasoningEffort, StartedThread, ThreadReportOutcome
 import type { TouchedRemote } from '@ramu/shared/chat/touchedProjects'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
+import { queueAnswer, type QueueAnswer, type QueueRequest } from './threadQueue'
 import type { AgentHostService } from '../remote/agentHosts'
 import { hostDisplayName } from '../remote/hostName'
 
@@ -276,9 +277,28 @@ export class RemoteThreads {
     }
   }
 
-  async message(row: Row, text: string, mode: 'queue' | 'steer'): Promise<void> {
+  /** Sends a thread there a message, and answers its id there; an older host gives none. */
+  async message(row: Row, text: string, mode: 'queue' | 'steer'): Promise<string | undefined> {
     if (row.state !== 'started' || !row.remote_task_id) throw new Error('That thread has not started on its host yet.')
-    await this.hosts.invoke(row.host_id, 'hostThreads.message', [row.remote_task_id, text, mode])
+    const answer = (await this.hosts.invoke(row.host_id, 'hostThreads.message', [row.remote_task_id, text, mode])) as {
+      messageId?: unknown
+    } | null
+    return typeof answer?.messageId === 'string' ? answer.messageId : undefined
+  }
+
+  /** Lists or acts on the messages waiting in a thread there. */
+  async queue(row: Row, request: QueueRequest): Promise<QueueAnswer> {
+    if (row.state !== 'started' || !row.remote_task_id) throw new Error('That thread has not started on its host yet.')
+    const answer = await this.hosts
+      .invoke(row.host_id, 'hostThreads.queue', [row.remote_task_id, request])
+      .catch((error: unknown) => {
+        if (/Unknown method|A paired host may only/.test(String(error)))
+          throw new Error(
+            'That host runs an earlier Ramu, which cannot do this from here. Its messages go as they were sent; the person can act on them there, or update it.',
+          )
+        throw error
+      })
+    return queueAnswer.parse(answer)
   }
 
   /** Retries waiting starts and reports settled threads, on a slow cadence. */
