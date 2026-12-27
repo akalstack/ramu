@@ -8,7 +8,7 @@ Ramu installs plugins only from Ramu's plugin index, [akalstack/ramu-plugins](ht
 
 **Browse** is the first section of **Customize**. It is one catalogue of plugins, connectors, MCP servers and skills, with:
 
-- One search across all of them, the kinds as chips with their counts, and a category menu (Deploy and hosting, Issues and repositories, Monitoring, Design, Data, Productivity, Development, Media, Other).
+- One search across all of them, the kinds as chips, each with the number of rows it lists under your search and category, and a category menu (Deploy and hosting, Issues and repositories, Monitoring, Design, Data, Productivity, Development, Media, Other).
 - **Installed** on everything already here. Opening an installed connector, server or skill goes to its own section. Opening a plugin shows its details.
 - **Suggested for your repositories**: plugins that files in your repositories point to, such as `fly.toml` for Fly, `project.godot` for Godot, `wrangler.toml` for Cloudflare, `vercel.json` for Vercel or `sentry.properties` for Sentry. Each one is offered once per repository. **Review** opens its permission screen, and **✕** dismisses it for good. A thread in that repository shows the same offer once as a suggestion card.
 - **Installed plugins**, each with its trust level and an **Update** mark when a newer version is waiting.
@@ -30,7 +30,7 @@ Every plugin and every connector a plugin adds shows its trust level, in Browse,
 | **Community** | Listed but not reviewed. Installing asks a second time: **Install a community plugin?** |
 | **Development** | A folder on this host, linked with `ramu plugin dev`. |
 
-A plugin Claude Code installed shows where it comes from instead, in Browse's **Claude Code** group, its details and the permission screen:
+A plugin Claude Code installed shows where it comes from instead, in Browse's Claude Code lists, its details and the permission screen:
 
 | Label | What it means |
 | --- | --- |
@@ -56,7 +56,7 @@ The tools a plugin adds still ask before they run, like any connector or server'
 
 ## Claude Code plugins across providers
 
-Browse's **Claude Code** group lists the plugins Claude Code has across every signed-in Claude login on the host (each with its own `CLAUDE_CONFIG_DIR`), and what their marketplaces offer. If one of those marketplaces is Ramu's own index, its plugins show only once in Browse, as Ramu's entry.
+In Browse, **Installed in Claude Code** lists the plugins Claude Code has across every signed-in Claude login on the host (each with its own `CLAUDE_CONFIG_DIR`), and **From Claude Code marketplaces** what their marketplaces offer. If one of those marketplaces is Ramu's own index, its plugins show only once in Browse, as Ramu's entry.
 
 Installing or editing a Claude Code plugin uses the same screen as a Ramu plugin. For chosen Claude logins, Ramu runs `claude plugin install` with each login's `CLAUDE_CONFIG_DIR`; for other providers, Ramu adds the parts that work there. Each provider row says briefly what it gets (such as `Skills 5, MCP 1` or `Hooks work only in Claude`). Exact `claude` commands sit in a folded **Commands to run** line and run only after **Install**. Partial failures show which login worked, which failed and why, with **Try again** for just the failed logins.
 
