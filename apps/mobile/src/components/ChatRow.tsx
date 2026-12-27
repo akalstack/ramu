@@ -14,6 +14,7 @@ import {
   GitFork,
   GitPullRequest,
   Pin,
+  PinOff,
   RotateCcw,
   Sparkles,
   SquareTerminal,
@@ -279,6 +280,16 @@ export const ChatRow = memo(function ChatRow({
             removes: true,
           },
         ]
+  // What can be pinned from its menu can be pinned by a swipe, a chat app's conversation too.
+  const pin =
+    chat.pending || commands.viewOnly || selecting || commands.archived
+      ? undefined
+      : {
+          icon: commands.pinned ? PinOff : Pin,
+          label: say(commands.pinned ? 'Unpin' : 'Pin'),
+          color: c.primary,
+          onPress: () => void commands.togglePin(),
+        }
   // Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, as on the desktop;
   // unread is a heavier title, never brightness.
   const titleLine = (
@@ -414,7 +425,7 @@ export const ChatRow = memo(function ChatRow({
   )
   return (
     <>
-      <SwipeRow actions={actions} background={c.window} fullSwipe>
+      <SwipeRow actions={actions} leading={pin} background={c.window} fullSwipe>
         <Row
           onLongPress={
             chat.pending
@@ -431,6 +442,10 @@ export const ChatRow = memo(function ChatRow({
             threadSelection.toggle(chat.id)
           }}
           accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : {}}
+          accessibilityActions={pin ? [{ name: 'pin', label: pin.label }] : []}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'pin') pin?.onPress()
+          }}
           style={[
             {
               ...(stacked ? { minHeight: height } : { height }),

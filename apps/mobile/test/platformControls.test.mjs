@@ -277,6 +277,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
+    '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => 'row' },
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
       useReadableColumn: () => ({ gutter: 0, onLayout() {}, contentContainerStyle: (style) => style }),
@@ -8193,6 +8194,7 @@ for (const os of ['ios', 'android']) {
       threadOffline: 'Offline · last-known activity',
       offline: 'Offline',
     }
+    let commands = {}
     let hosts = []
     let threads = []
     const { ChatRow } = load('components/ChatRow.tsx', os, {
@@ -8226,7 +8228,7 @@ for (const os of ['ios', 'android']) {
           notices: { a: [{ kind: 'done', sessionId: 's' }] },
         }),
       },
-      './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
+      './ChatActions': { useChatCommands: () => commands, ChatActionsSheet: 'ChatActionsSheet' },
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
@@ -8252,6 +8254,25 @@ for (const os of ['ios', 'android']) {
       items: [],
       inputSummary: { count: 1, approvals: 1, requests: [] },
     }
+    // Swiping right pins what its menu pins: a thread, a project, a chat app's conversation.
+    let pins = 0
+    const swipe = (extra, access = {}) => {
+      commands = { togglePin: async () => void pins++, ...access }
+      const drawn = ChatRow({ chat: { ...chat, ...extra } })
+      const { leading } = find(drawn, 'SwipeRow').props
+      // A screen reader has it as an action of the row.
+      assert.equal(find(drawn, 'Row').props.accessibilityActions.length, leading ? 1 : 0)
+      return leading
+    }
+    swipe({}).onPress()
+    assert.equal(pins, 1)
+    assert.equal(swipe({}).label, 'Pin')
+    assert.equal(swipe({}, { pinned: true }).label, 'Unpin')
+    assert.equal(swipe({ channel: { id: 'tg', name: 'Telegram', kept: true } }).label, 'Pin')
+    assert.equal(swipe({ pending: true }), undefined)
+    assert.equal(swipe({}, { viewOnly: true }), undefined)
+    assert.equal(swipe({}, { archived: true }), undefined)
+    commands = {}
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No repository')
@@ -17929,6 +17950,85 @@ test('the offline line opens to each host, when it was last read and Try again, 
   const floating = open([hosts[3]], {}, { floating: true })
   assert.equal(floating.render(), null)
   floating.hooks.dispose()
+})
+
+test('a swipe to the right is the row’s on a first screen, and goes back from iOS 26 on a screen opened from another', () => {
+  const side = (os, version, key) =>
+    load('runtime/useRightSwipe.ts', os, {
+      'react-native': { Platform: { OS: os, Version: version } },
+      'expo-router': {
+        useRoute: () => ({ key }),
+        useNavigation: () => ({ getState: () => ({ routes: [{ key: 'list' }, { key: 'project' }] }) }),
+      },
+    }).useRightSwipe()
+  assert.equal(side('ios', '26.1', 'list'), 'row')
+  assert.equal(side('ios', '26.1', 'project'), 'back')
+  assert.equal(side('ios', '18.5', 'project'), 'row-past-edge')
+  assert.equal(side('android', 36, 'project'), 'row-past-edge')
+})
+
+test('a row offers its right-swipe action only where that swipe is not Back, and then lets the finger go', () => {
+  const offers = (rightSwipe, props) => {
+    const hooks = hookHarness()
+    const gesture = {}
+    const chain = new Proxy(gesture, { get: (_, name) => (value) => ((gesture[name] = value), chain) })
+    const { SwipeRow } = load('components/SwipeRow.tsx', 'ios', {
+      react: hooks.react,
+      './Motion': { useReducedMotion: () => false },
+      'react-native-reanimated': {
+        default: { View: 'Animated.View' },
+        useSharedValue: (value) => ({ value }),
+        useAnimatedStyle: () => ({}),
+      },
+      '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => rightSwipe },
+      'react-native-gesture-handler': { Gesture: { Pan: () => chain }, GestureDetector: 'GestureDetector' },
+    })
+    const tree = hooks.render(() => SwipeRow({ background: 'window', children: null, ...props }))
+    const labels = nodes(tree)
+      .filter((node) => node.props?.accessibilityRole === 'button')
+      .map((node) => node.props.accessibilityLabel)
+    hooks.dispose()
+    return { labels, set: { ...gesture } }
+  }
+  const action = (label) => ({ icon: 'Icon', label, color: 'primary', onPress() {} })
+  const both = { actions: [action('Archive')], leading: action('Pin') }
+  const first = offers('row', both)
+  assert.deepEqual(first.labels, ['Pin', 'Archive'])
+  assert.deepEqual([...first.set.activeOffsetX], [-10, 10])
+  assert.equal(first.set.hitSlop, 0)
+  // On an opened screen the edge still goes back.
+  assert.equal(offers('row-past-edge', both).set.hitSlop.left, -24)
+  const back = offers('back', both)
+  assert.deepEqual(back.labels, ['Archive'])
+  assert.equal(back.set.activeOffsetX, -10)
+  assert.equal(back.set.failOffsetX, 10)
+  // With nothing to do on either side the row takes no swipe at all.
+  assert.equal(offers('row', {}).set.enabled, false)
+  assert.equal(offers('row', { leading: action('Pin') }).set.enabled, true)
+})
+
+test('an artifact pins with a swipe to the right, and keeps Pin beside Delete where that swipe goes back', () => {
+  for (const [rightSwipe, access, left, right] of [
+    ['row', 'owner', ['Delete artifact…'], 'Pin'],
+    ['back', 'owner', ['Delete artifact…', 'Pin to top'], undefined],
+    ['row', 'viewer', [], undefined],
+  ]) {
+    const pinned = []
+    const { ArtifactRow } = load('components/WorkArtifacts.tsx', 'ios', {
+      '../runtime/store': { useStore: () => ({ computers: [{ id: 'a', access }] }) },
+      '../runtime/useRightSwipe': { useRightSwipe: () => rightSwipe },
+      './artifactCommands': { useArtifactCommands: () => ({ togglePin: async (page) => pinned.push(page.id) }) },
+      './SwipeRow': { SwipeRow: 'SwipeRow' },
+      './ui': { Row: 'Row', T: 'T', tap() {} },
+    })
+    const row = ArtifactRow({ computerId: 'a', page: { id: 'p', title: 'Budget' }, children: null })
+    assert.deepEqual([...row.props.actions.map((action) => action.label)], left)
+    if (rightSwipe === 'row') {
+      assert.equal(row.props.leading?.label, right)
+      row.props.leading?.onPress()
+      assert.equal(pinned.length, right ? 1 : 0)
+    }
+  }
 })
 
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
