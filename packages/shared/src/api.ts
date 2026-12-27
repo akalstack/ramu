@@ -2116,6 +2116,14 @@ export interface RamuMethods extends ArtifactMethods {
     branchOptions?: CommitBranchOptions,
   ): string
   'git.history'(taskId: string, repoId: string): GitCommit[]
+  /** The commits `head` leads to after the first `skip`; `head` is the branch's newest commit in `git.history`. */
+  'git.historyPage'(
+    taskId: string,
+    repoId: string,
+    head: string,
+    skip: number,
+    limit: number,
+  ): import('./types').GitCommitPage
   'git.branches'(taskId: string, repoId: string): GitBranchInfo[]
   /** Reads the checkout's cached Git state again now (an explicit refresh), announcing what changed with `git:state`. */
   'git.refreshState'(taskId: string, repoId: string): void

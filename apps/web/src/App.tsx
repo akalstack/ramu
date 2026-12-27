@@ -40,7 +40,8 @@ import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
 import { OpenThreadMenu, ThreadTitleMenu } from './workspace/ThreadTitle'
 import { backToThreads, useBesideShown } from './workspace/ThreadsTab'
-import { closeEscapeCover, paneHost, paneKey, setShownBeside } from './workspace/besideThreads'
+import { closeEscapeCover, paneKey, setShownBeside } from './workspace/besideThreads'
+import { PaneHome } from './workspace/PaneSlots'
 import { useChatNeedsPerson, useChatWork } from './work/useChatWork'
 import { useHandler } from './lib/steadyProps'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
@@ -1404,22 +1405,5 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
       <AppUpdateButton />
       <BackgroundActivity pinned={<ResourcesStatus />} />
     </footer>
-  )
-}
-
-/**
- * One mounted pane, drawn into an element of its own that stands here, or in a chat's Threads tab while it is `away`
- * there. Only the element moves, so nothing inside is built again.
- */
-function PaneHome({ pane, away, children }: { pane: string; away: boolean; children: ReactNode }) {
-  const slot = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!away) slot.current?.append(paneHost(pane))
-  }, [pane, away])
-  return (
-    <>
-      <div ref={slot} className="contents" />
-      {createPortal(children, paneHost(pane))}
-    </>
   )
 }

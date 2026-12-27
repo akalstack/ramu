@@ -181,7 +181,7 @@ The card at the top holds the next step (**Ask the agent to resolve**, **Stage r
 
 ## Commits
 
-**Changes → Commits** lists the branch's history: unpushed commits have an up arrow, commits to pull a down arrow. Picking a commit shows its changed files, and the **Branch** scope shows what the branch adds to a base you choose. Tick **Viewed** on a file to fold it and go to the next one.
+**Changes → Commits** lists the branch's history: unpushed commits have an up arrow, commits to pull a down arrow. **Load more commits** goes on to the branch's first commit. Picking a commit shows its changed files, and the **Branch** scope shows what the branch adds to a base you choose. Tick **Viewed** on a file to fold it and go to the next one.
 
 ## Branches and worktrees
 

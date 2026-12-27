@@ -38,6 +38,7 @@ import { useHost } from '../../workspace/HostProvider'
 import { gitMarkOf } from '@ramu/shared/workspace/gitMarks'
 import { useGitMarks } from './useGitMarks'
 import { NewEntryField } from './NewEntryField'
+import { GrowingRows } from '@/components/growing-rows'
 
 export function RepoTree({
   taskId,
@@ -713,39 +714,45 @@ export function RepoTree({
       />
     ) : null
 
+  // A folder of thousands draws its first rows, and as far as the row the person is on or the file that is open.
+  const needed = [picked.at(-1), selectedPath].filter((path): path is string => !!path)
+  const needsRow = (entry: DirEntry) =>
+    needed.some((path) => path === entry.path || (entry.kind === 'dir' && path.startsWith(`${entry.path}/`)))
   const render = (dir: string, depth: number) =>
     children[dir] === undefined ? (
       <TreeLoading depth={depth} />
     ) : (
       <>
         {newField(dir, depth)}
-        {children[dir].map((e) => {
-          const isFile = e.kind !== 'dir'
-          return (
-            <div key={e.path}>
-              <TreeRow
-                entry={e}
-                depth={depth}
-                repoId={binding.repoId}
-                isOpen={open.has(e.path)}
-                isSelected={isFile && e.path === selectedPath}
-                isPicked={picked.includes(e.path) && (isFile || showFolderSelection)}
-                isDropTarget={dropDir === e.path}
-                mark={markOf(e)}
-                rowRef={isFile && e.path === selectedPath ? selectedRow : undefined}
-                handlers={handlers}
-              />
-              {e.kind === 'dir' && open.has(e.path) && (
-                <div
-                  className={TREE_CHILDREN_CLASS}
-                  style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
-                >
-                  {render(e.path, depth + 1)}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        <GrowingRows items={children[dir]} itemKey={(e) => e.path} reach={needsRow}>
+          {(e) => {
+            const isFile = e.kind !== 'dir'
+            return (
+              <div>
+                <TreeRow
+                  entry={e}
+                  depth={depth}
+                  repoId={binding.repoId}
+                  isOpen={open.has(e.path)}
+                  isSelected={isFile && e.path === selectedPath}
+                  isPicked={picked.includes(e.path) && (isFile || showFolderSelection)}
+                  isDropTarget={dropDir === e.path}
+                  mark={markOf(e)}
+                  rowRef={isFile && e.path === selectedPath ? selectedRow : undefined}
+                  handlers={handlers}
+                />
+                {e.kind === 'dir' && open.has(e.path) && (
+                  <div
+                    className={TREE_CHILDREN_CLASS}
+                    style={{ '--tree-guide-left': `${14 + depth * 12}px` } as CSSProperties}
+                  >
+                    {render(e.path, depth + 1)}
+                  </div>
+                )}
+              </div>
+            )
+          }}
+        </GrowingRows>
         {deletedRows(dir, children[dir])}
         {rootless && !dir && !children[dir].length && !marks.deleted.length && !action && (
           <p className="m-0 flex h-7 items-center px-2 text-control text-muted-foreground">{t('No files yet')}</p>
