@@ -204,7 +204,7 @@ export type TranscriptItem = (
   /** What the turn changed, as one combined diff, folded under "Changes in this turn". */
   | { kind: 'turn-diff'; id: string; diff: string }
   /** `seq` is the host's event number of a main agent's reply, which Fork from here names. */
-  /** `quiet` marks a note the agent has moved on from, drawn in the quieter text colour (see `runningNotes`). */
+  /** `quiet` marks the note a turn was cut off on, drawn in the quieter text colour (see `turnNotes.ts`). */
   | { kind: 'text'; id: string; text: string; seq?: number; quiet?: true }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
