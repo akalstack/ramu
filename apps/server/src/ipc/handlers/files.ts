@@ -1,10 +1,13 @@
-import { rm } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { editorConfigFor } from '../../workspace/editorconfig'
 import { resolveFileLink, resolveFileLinks, withheldPath } from '../../workspace/fileLinks'
 import { HOST_FILES_REPO, MAX_FILE_LINK_CHECK } from '@ramu/shared/workspace/fileLinks'
+import { mediaTypeOfName } from '@ramu/shared/mediaFile'
+import { playableMedia } from '@ramu/shared/playableMedia'
 import * as files from '../../workspace/files'
+import { fileStreamAddress } from '../../workspace/fileStreams'
 import * as git from '../../workspace/git'
 import {
   TRANSFER_CHUNK_BYTES,
@@ -186,6 +189,31 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, id, relPath]),
       run: async (t: string, r: string, path: string) => {
         await host.native('reveal', await files.resolveInRoot(editorCwdOf(t, r, path), path))
+      },
+    },
+    // Only ever on the person's press at this computer: `native` refuses a call from another device.
+    'files.open': {
+      args: z.tuple([id, id, relPath.min(1)]),
+      run: async (t: string, r: string, path: string) => {
+        await host.native('open', await files.openableFile(editorCwdOf(t, r, path), path))
+      },
+    },
+    'files.info': {
+      args: z.tuple([id, id, relPath.min(1)]),
+      run: async (t: string, r: string, path: string) => {
+        const { size } = await stat(await files.resolveInRoot(editorCwdOf(t, r, path), path))
+        return { size }
+      },
+    },
+    // A single-file address a phone's player streams a video or audio file from, as `attachments.stream`.
+    'files.stream': {
+      args: z.tuple([id, id, relPath.min(1)]),
+      run: async (t: string, r: string, path: string) => {
+        const mimeType = mediaTypeOfName(path)
+        if (!mimeType || !playableMedia(mimeType)) throw new Error('Unsupported file format.')
+        const resolve = () => files.resolveInRoot(editorCwdOf(t, r, path), path)
+        await stat(await resolve())
+        return { path: fileStreamAddress(mimeType, resolve) }
       },
     },
     'files.list': {

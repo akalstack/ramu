@@ -105,6 +105,7 @@ import { InteractiveStore } from './interactive/store'
 import { HeldFiles } from './agent/heldFiles'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
+import { serveFileStream } from './workspace/fileStreams'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
 import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMMARY } from './agent/toolGuides'
 import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from './agent/threadGuide'
@@ -4005,7 +4006,9 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
     // From outside, whoever carries it could read the address and the file, so apps ask for files over their sealed connection.
-    if (!clientAddress(req, publicTunnel()).tunneled && serveAttachmentStream(req, res, attachmentStore)) return
+    if (!clientAddress(req, publicTunnel()).tunneled) {
+      if (serveAttachmentStream(req, res, attachmentStore) || serveFileStream(req, res)) return
+    }
     if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
