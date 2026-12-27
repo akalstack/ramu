@@ -99,6 +99,7 @@ import { PullRequestNotice, RawError, readFailureText } from './PullRequestNotic
 import { PullRequestPeople } from './PullRequestPickers'
 import { moreActions } from './pullRequestMoreActions'
 import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
+import { changeKept, useKeptState } from '../lib/folds'
 import { scrollMotion } from '../workspace/panelMotion'
 
 type View = Extract<ViewDescriptor, { kind: 'pull-request' }>
@@ -146,11 +147,13 @@ export function PullRequestView({
   const [error, setError] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const [people, setPeople] = useState<PullRequestPickerKind | null>(askReviewers ? 'reviewers' : null)
-  const [tab, setTab] = useState<'overview' | 'files' | 'guide'>('overview')
+  const keptAs = `${host.id}:${view.url}`
+  const [tab, setTab] = useKeptState<'overview' | 'files' | 'guide'>(`pull-request-tab:${keptAs}`, 'overview')
   // A guide stop opens Files changed at its file and line; `key` makes the same stop open again.
   const [fileFocus, setFileFocus] = useState<{ path: string; line?: number; key: number } | null>(null)
-  // Line comments gathered for one review, kept here so they outlive a switch to Overview and back.
-  const [pending, setPending] = useState<PendingComment[]>([])
+  // Line comments gathered for one review stay with the pull request while another one is looked at.
+  const pendingKey = `pull-request-pending:${keptAs}`
+  const [pending, setPending] = useKeptState<PendingComment[]>(pendingKey, [])
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
   const [threadSearch, setThreadSearch] = useState('')
@@ -810,6 +813,7 @@ export function PullRequestView({
                   pending={pending}
                   onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
                   onSubmitted={() => {
+                    changeKept<PendingComment[]>(pendingKey, [], () => [])
                     setPending([])
                     void refresh()
                   }}

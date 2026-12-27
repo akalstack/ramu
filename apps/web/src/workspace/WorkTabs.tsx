@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   narrowing,
   WORK_ARTIFACT_VIEW,
@@ -11,6 +11,7 @@ import {
 import { pullRepository } from '@ramu/shared/chat/workPages'
 import { threadPullRequestMark } from '@ramu/shared/chat/threadStates'
 import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
 import { ROUTINE_VIEW, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { Row } from '@/components/list-row'
 import { ListDetail } from '@/components/list-detail'
@@ -19,7 +20,6 @@ import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
 import { AppWindow, CalendarClock, GitPullRequest, Pin } from '@/icons'
 import { ChecksChip, PullRequestStateMark, StateWord } from '../git/PullRequestIcon'
-import { openWorkPullRequest } from '../git/openThreadPullRequest'
 import { t, useLanguage } from '../i18n'
 import { useKeptState } from '../lib/folds'
 import { timeAgo } from '../Menu'
@@ -29,6 +29,8 @@ import { setRoutineBeside, useRoutineBeside } from '../routines/routineLinks'
 import { RoutineRow } from '../routines/RoutinesPage'
 import { listedRoutines, RoutineToolbar } from '../routines/RoutineTools'
 import { useHost } from './HostProvider'
+import { besidePulls, PullRequestBeside, type PullRequestPlace } from './PullRequestBeside'
+import { isOpenPull, PullRequestSwitcher } from './PullRequestSwitcher'
 import { NoMatches, TabList, TabTools } from './TabList'
 import { useWorkList, type WorkContents } from './useWorkContents'
 import { useWorkspace } from './workspace'
@@ -62,62 +64,120 @@ function noteFor(
   return narrowed && list.total ? noMatch : none
 }
 
-/** The pull requests of the thread, or of the chat's threads, each opening in this same panel. */
+/** The pull requests of the thread, or of the chat's threads, each opening beside the list in this same tab. */
 export function PullRequestsTab({ taskId, items }: { taskId: string; items: WorkContents['pullRequests'] }) {
   useLanguage()
-  const ws = useWorkspace()
   const { id: host } = useHost()
   const [view, setView] = useKeptState(`work-pulls:${host}:${taskId}`, WORK_PULL_VIEW)
   const list = useWorkList(items, workPullFilter(view))
   const narrowed = narrowing(view)
+  const open = besidePulls.use(host, taskId)
+  const show = (place: PullRequestPlace | null) => besidePulls.set(host, taskId, place)
+  const place = ({ host, pullRequest, threadId }: (typeof list.rows)[number]): PullRequestPlace => ({
+    host,
+    threadId,
+    ...(pullRequest.repoId ? { repoId: pullRequest.repoId } : null),
+    url: pullRequest.url,
+    number: pullRequest.number,
+    title: pullRequest.title,
+    done: pullRequest.state !== 'open',
+  })
+  const [steps, setSteps] = useState<ListSteps | null>(null)
+  const now =
+    open &&
+    listSteps(steps, {
+      view: JSON.stringify(view),
+      current: open.url,
+      currentDone: open.done,
+      open: list.rows.filter(isOpenPull).map(({ pullRequest }) => pullRequest.url),
+      done: list.rows.filter((row) => !isOpenPull(row)).map(({ pullRequest }) => pullRequest.url),
+    })
+  // Until the hosts answered, the rows are those of before; the order is taken from the answer.
+  if (!list.waiting && now !== steps) setSteps(now)
+  const close = () => show(null)
   return (
-    <TabList
+    <ListDetail
       label={t('Pull requests')}
+      pane="beside"
+      onClose={close}
       tools={
-        <TabTools
-          label={t('Search pull requests')}
-          total={list.total}
-          view={view}
-          empty={WORK_PULL_VIEW}
-          narrowed={narrowed}
-          filters={workPullChoices(list.values, view, t)}
-          onChange={setView}
-        />
+        open &&
+        now && (
+          <PullRequestSwitcher
+            items={items}
+            list={list}
+            view={view}
+            narrowed={narrowed > 0}
+            open={open.url}
+            steps={now}
+            onShow={(row) => show(place(row))}
+            onAll={close}
+          />
+        )
       }
-      note={noteFor(
-        list,
-        <QuietNote icon={GitPullRequest}>{t('No pull requests yet')}</QuietNote>,
-        <NoMatches icon={GitPullRequest} onClear={() => setView(WORK_PULL_VIEW)}>
-          {t('No pull requests match these filters')}
-        </NoMatches>,
-        narrowed > 0,
-      )}
-    >
-      {list.rows.map(({ host: on, pullRequest, threadId, threadTitle, updatedAt }) => (
-        <Row
-          key={pullRequest.url}
-          lines={2}
-          lead={<PullRequestStateMark {...threadPullRequestMark(pullRequest)} />}
-          title={pullRequest.title}
-          reason={[
-            `${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim(),
-            on === host && threadId === taskId ? null : threadTitle,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-          aside={
-            <>
-              {/* Checks that failed or still run are what the state already says. */}
-              {pullRequestChecksChip(pullRequest)?.state === 'success' && <ChecksChip pr={pullRequest} />}
-              <StateWord state={taskPullRequestState(pullRequest)} />
-            </>
+      detail={
+        open && <PullRequestBeside key={`${open.host}\n${open.url}`} chatId={taskId} place={open} onOpen={show} />
+      }
+      list={
+        <TabList
+          label={t('Pull requests')}
+          reveal={open?.url}
+          tools={
+            <TabTools
+              label={t('Search pull requests')}
+              total={list.total}
+              view={view}
+              empty={WORK_PULL_VIEW}
+              narrowed={narrowed}
+              filters={workPullChoices(list.values, view, t)}
+              onChange={setView}
+            />
           }
-          meta={updatedAt ? timeAgo(updatedAt) : undefined}
-          onClick={() => openWorkPullRequest(ws, host, taskId, { host: on, task: { id: threadId } }, pullRequest)}
-        />
-      ))}
-      <More label={t('Load more pull requests')} list={list} />
-    </TabList>
+          note={noteFor(
+            list,
+            <QuietNote icon={GitPullRequest}>{t('No pull requests yet')}</QuietNote>,
+            <NoMatches icon={GitPullRequest} onClear={() => setView(WORK_PULL_VIEW)}>
+              {t('No pull requests match these filters')}
+            </NoMatches>,
+            narrowed > 0,
+          )}
+        >
+          {list.rows.map((row) => {
+            const { host: on, pullRequest, threadId, threadTitle, updatedAt } = row
+            return (
+              <Row
+                key={pullRequest.url}
+                data-key={pullRequest.url}
+                lines={2}
+                selected={pullRequest.url === open?.url}
+                lead={<PullRequestStateMark {...threadPullRequestMark(pullRequest)} />}
+                title={pullRequest.title}
+                reason={[
+                  `${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim(),
+                  on === host && threadId === taskId ? null : threadTitle,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                aside={
+                  <>
+                    {/* Checks that failed or still run are what the state already says. */}
+                    {pullRequestChecksChip(pullRequest)?.state === 'success' && <ChecksChip pr={pullRequest} />}
+                    <StateWord state={taskPullRequestState(pullRequest)} />
+                  </>
+                }
+                meta={updatedAt ? timeAgo(updatedAt) : undefined}
+                onClick={() => {
+                  // Opened from the list, previous and next are the list's as it stands.
+                  setSteps(null)
+                  show(place(row))
+                }}
+              />
+            )
+          })}
+          <More label={t('Load more pull requests')} list={list} />
+        </TabList>
+      }
+    />
   )
 }
 

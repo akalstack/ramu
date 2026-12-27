@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ChevronDown, ChevronLeft, ChevronRight } from '@/icons'
 import { formatCount, t, useLanguage } from '../i18n'
 import { useHoldScroll } from '../lib/holdScroll'
+import { useHandler } from '../lib/steadyProps'
 import { SWITCH_KEYS, type SwitchStep } from '../lib/switchKeys'
 import { formatKeys, useShortcutOverrides } from '../shortcutOverrides'
 import { ComboboxRow, type ComboboxOption } from './combobox'
@@ -16,6 +17,62 @@ export interface ItemSteps {
   total: number
   previous: (() => void) | null
   next: (() => void) | null
+}
+
+/** The open item's place among `keys`, and the ways on from it, which read a long list on before its end is reached. */
+export function useItemSteps({
+  keys,
+  open,
+  total,
+  more,
+  ready,
+  seeks,
+  onMore,
+  onGo,
+}: {
+  keys: readonly string[]
+  open: string
+  total: number
+  /** Whether some are left to read. */
+  more: boolean
+  /** Whether reading them can start now. */
+  ready: boolean
+  /** Whether to read on until the open item is found. */
+  seeks: boolean
+  onMore: () => void
+  onGo: (key: string, by: 'previous' | 'next') => void
+}): ItemSteps {
+  const at = keys.indexOf(open)
+  const last = at === keys.length - 1
+  /** Asked to go on past what is read. */
+  const waits = useRef(false)
+  const wants = more && ready && (at < 0 ? seeks : at >= keys.length - 2)
+  const read = useHandler(onMore)
+  const go = useHandler(onGo)
+  useEffect(() => {
+    if (wants) read()
+  }, [wants, keys.length, read])
+  useEffect(() => {
+    if (!waits.current || last) return
+    waits.current = false
+    go(keys[at + 1]!, 'next')
+  }, [last, at, keys, go])
+  useEffect(() => {
+    waits.current = false
+  }, [open])
+  return {
+    at,
+    total,
+    previous: at > 0 ? () => go(keys[at - 1]!, 'previous') : null,
+    next: !last
+      ? () => go(keys[at + 1]!, 'next')
+      : more
+        ? () => {
+            waits.current = true
+            read()
+          }
+        : null,
+  }
 }
 
 /**

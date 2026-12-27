@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from 'cn'
-import { ArrowLeft } from '@/icons'
+import { ArrowLeft, X } from '@/icons'
 import { t } from '../i18n'
 import { sharedPlace } from '../lib/listDetail'
 import { BESIDE_ITEMS, listCss, listRange, type ListPane } from '../workspace/paneSizes'
@@ -21,6 +21,7 @@ export function ListDetail({
   label,
   pane = 'items',
   keeps = BESIDE_ITEMS,
+  tools,
   listClassName,
   detailClassName,
 }: {
@@ -38,6 +39,8 @@ export function ListDetail({
   pane?: ListPane
   /** The least the item keeps beside the list; with less room it takes the list's place. */
   keeps?: number
+  /** What goes above the item, such as the way to the next one; it stays while items change. */
+  tools?: ReactNode
   listClassName?: string
   detailClassName?: string
 }) {
@@ -92,18 +95,33 @@ export function ListDetail({
             leave()
           }}
         >
-          {place === 'detail' && onBack && (
-            <div className="flex h-10 flex-none items-center border-b border-(--line) px-3">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground"
-                aria-label={t('Back to {0}', { 0: label })}
-                onClick={onBack}
-              >
-                <ArrowLeft size={14} />
-                {label}
-              </Button>
+          {((place === 'detail' && onBack) || tools) && (
+            <div className="flex h-10 flex-none items-center gap-1 border-b border-(--line) px-3">
+              {place === 'detail' && onBack && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  aria-label={t('Back to {0}', { 0: label })}
+                  onClick={onBack}
+                >
+                  <ArrowLeft size={14} />
+                  {label}
+                </Button>
+              )}
+              {tools && <div className="ml-auto flex flex-none items-center">{tools}</div>}
+              {tools && place === 'both' && onClose && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={t('Close')}
+                  title={t('Close')}
+                  onClick={onClose}
+                >
+                  <X size={16} />
+                </Button>
+              )}
             </div>
           )}
           <div

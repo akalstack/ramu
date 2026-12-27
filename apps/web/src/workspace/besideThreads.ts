@@ -7,46 +7,53 @@ export interface ThreadPlace {
   taskId: string
 }
 
-/** One entry for every chat's choice, as the device keeps a bounded number of entries. */
-const KEY = 'ramu.beside-threads'
 /** The chats left longest ago go first past this many. */
 const MOST = 200
 
 const keyOf = (host: string, chatId: string) => `${host}:${chatId}`
 
-let read: { raw: string | null; places: Record<string, ThreadPlace> } = { raw: null, places: {} }
-function places() {
-  const raw = deviceStorage.getItem(KEY)
-  if (raw !== read.raw) {
-    let saved: unknown
-    try {
-      saved = JSON.parse(raw ?? '{}')
-    } catch {
-      // A damaged entry starts over: every chat shows its list.
+/** What each chat has open beside one of its lists, remembered on this device; none shows the list. */
+export function besidePlaces<T>(
+  /** One entry for every chat's choice, as the device keeps a bounded number of entries. */
+  entry: string,
+) {
+  let read: { raw: string | null; places: Record<string, T> } = { raw: null, places: {} }
+  const places = () => {
+    const raw = deviceStorage.getItem(entry)
+    if (raw !== read.raw) {
+      let saved: unknown
+      try {
+        saved = JSON.parse(raw ?? '{}')
+      } catch {
+        // A damaged entry starts over: every chat shows its list.
+      }
+      read = { raw, places: saved && typeof saved === 'object' ? (saved as Record<string, T>) : {} }
     }
-    read = { raw, places: saved && typeof saved === 'object' ? (saved as Record<string, ThreadPlace>) : {} }
+    return read.places
   }
-  return read.places
+  const get = (host: string, chatId: string): T | null => places()[keyOf(host, chatId)] ?? null
+  const set = (host: string, chatId: string, place: T | null) => {
+    const key = keyOf(host, chatId)
+    const { [key]: held, ...others } = places()
+    if (JSON.stringify(held ?? null) === JSON.stringify(place)) return
+    const kept = Object.entries(others).slice(1 - MOST)
+    deviceStorage.setItem(entry, JSON.stringify(Object.fromEntries(place ? [...kept, [key, place]] : kept)))
+  }
+  const use = (host: string, chatId: string | null): T | null =>
+    useSyncExternalStore(
+      (listener) => deviceStorage.subscribe((changed) => changed === entry && listener()),
+      () => (chatId ? get(host, chatId) : null),
+    )
+  return { get, set, use }
 }
 
+const threads = besidePlaces<ThreadPlace>('ramu.beside-threads')
 /** The thread open beside a chat, or null while its Threads tab shows the list. */
-export const besideThread = (host: string, chatId: string): ThreadPlace | null => places()[keyOf(host, chatId)] ?? null
-
+export const besideThread = threads.get
 /** Opens a thread beside a chat, remembered on this device; null goes back to the list. */
-export function setBesideThread(host: string, chatId: string, thread: ThreadPlace | null) {
-  const key = keyOf(host, chatId)
-  const { [key]: held, ...others } = places()
-  if (held?.host === thread?.host && held?.taskId === thread?.taskId) return
-  const kept = Object.entries(others).slice(1 - MOST)
-  deviceStorage.setItem(KEY, JSON.stringify(Object.fromEntries(thread ? [...kept, [key, thread]] : kept)))
-}
-
-export function useBesideThread(host: string, chatId: string | null): ThreadPlace | null {
-  return useSyncExternalStore(
-    (listener) => deviceStorage.subscribe((changed) => changed === KEY && listener()),
-    () => (chatId ? besideThread(host, chatId) : null),
-  )
-}
+export const setBesideThread = (host: string, chatId: string, thread: ThreadPlace | null) =>
+  threads.set(host, chatId, thread && { host: thread.host, taskId: thread.taskId })
+export const useBesideThread = threads.use
 
 /** The thread the person sees beside the chat on screen, which is read as much as one that fills the window. */
 let shown: ThreadPlace | null = null

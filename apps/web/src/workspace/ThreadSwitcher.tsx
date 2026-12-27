@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { THREAD_BOARD_LABELS, type PlacedThread } from '@ramu/shared/chat/threadBoard'
 import { shownDone } from '@ramu/shared/chat/threadDone'
@@ -6,9 +6,8 @@ import { foldText, type DoneLine } from '@ramu/shared/chat/threadFold'
 import type { BoardView } from '@ramu/shared/chat/workViews'
 import type { ListSteps } from '@ramu/shared/listSteps'
 import type { Task } from '@ramu/shared/types'
-import { ItemSwitcher, SwitchList, type SwitchRow } from '../components/item-switcher'
+import { ItemSwitcher, SwitchList, useItemSteps, type SwitchRow } from '../components/item-switcher'
 import { formatCount, t, useLanguage } from '../i18n'
-import { useHandler } from '../lib/steadyProps'
 import { TaskEnd } from '../sidebar/projects/TaskStateIcon'
 import { threadKey, useThreadGroups } from './threadGroups'
 import { setBesideThread, takeOpenedBeside, useSwitchSlot } from './besideThreads'
@@ -50,51 +49,35 @@ export function ThreadSwitcher({
   onShow: (thread: Placed) => void
 }) {
   const slot = useSwitchSlot(openKey)
-  const at = steps.keys.indexOf(openKey)
-  const last = at === steps.keys.length - 1
-  /** Asked to go on past what is read. */
-  const waits = useRef(false)
   /** The arrow pressed, which keeps the keyboard: the message box would send what is typed there on another Enter. */
   const pressed = useRef<'previous' | 'next' | null>(null)
-  const go = useHandler((key: string | undefined, by: 'previous' | 'next') => {
-    const thread = key === undefined ? undefined : placed.get(key)
+  const go = (key: string, by: 'previous' | 'next') => {
+    const thread = placed.get(key)
     if (!thread) return
     const arrow = slot?.querySelector(`[data-step="${by}"]`)
     pressed.current = arrow && arrow === document.activeElement ? by : null
     onShow(thread)
     if (pressed.current) takeOpenedBeside({ host: thread.host, taskId: thread.task.id })
-  })
+  }
   useLayoutEffect(() => {
     if (!slot || !pressed.current) return
     slot.querySelector<HTMLElement>(`[data-step="${pressed.current}"]`)?.focus({ preventScroll: true })
     pressed.current = null
   }, [slot, openKey])
-  // The next step of the done ones is read before the last is reached, so going on does not wait.
-  const wants = line?.state === 'ready' && (at < 0 ? seeks : at >= steps.keys.length - 2)
-  const read = useHandler(onMore)
-  useEffect(() => {
-    if (wants) read()
-  }, [wants, steps.keys.length, read])
-  useEffect(() => {
-    if (!waits.current || last) return
-    waits.current = false
-    go(steps.keys[at + 1], 'next')
-  }, [last, at, steps.keys, go])
-  useEffect(() => {
-    waits.current = false
-  }, [openKey])
+  const ways = useItemSteps({
+    keys: steps.keys,
+    open: openKey,
+    total,
+    more: !!line,
+    ready: line?.state === 'ready',
+    seeks,
+    onMore,
+    onGo: go,
+  })
   if (!slot) return null
-  const next = !last
-    ? () => go(steps.keys[at + 1], 'next')
-    : line
-      ? () => {
-          waits.current = true
-          onMore()
-        }
-      : null
   return createPortal(
     <ItemSwitcher
-      steps={{ at, total, previous: at > 0 ? () => go(steps.keys[at - 1], 'previous') : null, next }}
+      steps={ways}
       names={{ previous: t('Previous thread'), next: t('Next thread'), choose: t('Switch thread') }}
       list={
         others
