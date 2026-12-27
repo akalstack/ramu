@@ -17,7 +17,7 @@ import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
 import { showProjectDetails } from '../../../workspace/ProjectPlace'
-import { closeSummaryPopover, useChatCovered } from '../../../workspace/summaryPane'
+import { useChatCovered, useSummaryActions } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
 import { AgentRoster } from './AgentRoster'
 import { ThreadProgressRow, ThreadResults } from './SummaryRows'
@@ -100,7 +100,8 @@ export function AgentHeader({
   summary?: boolean
 }) {
   useLanguage()
-  const covered = useChatCovered()
+  const covered = useChatCovered(taskId)
+  const { key, setOpen, closePopover } = useSummaryActions(taskId)
   const host = useHost()
   const login = useThreadLoginBadge(settings)
   const modelName = useModelChoiceName(settings ?? null)
@@ -128,7 +129,7 @@ export function AgentHeader({
   const bestHost = otherHosts[0]?.host.id
   useThreadScreen(screen, {
     find: onFind,
-    ...(chat ? { details: showProjectDetails } : {}),
+    ...(chat ? { details: () => showProjectDetails(key, setOpen) } : {}),
     agents: () => onOpenAgent('*'),
     aside: onOpenAside,
     ...(canContinue && !readOnly ? { continue: onContinue } : {}),
@@ -154,7 +155,7 @@ export function AgentHeader({
     <div className={AGENT_HEADER_CLASS}>
       {history}
       {/* The thread's own controls live in the summary card, so this row stays calm. */}
-      <InSummary slot="agent" shown={summary}>
+      <InSummary taskId={taskId} slot="agent" shown={summary}>
         {settings && (
           <>
             <Row
@@ -170,19 +171,19 @@ export function AgentHeader({
           </>
         )}
       </InSummary>
-      <InSummary slot="goal" shown={summary}>
+      <InSummary taskId={taskId} slot="goal" shown={summary}>
         {goal}
       </InSummary>
-      <InSummary slot="progress" shown={summary && !!plan}>
+      <InSummary taskId={taskId} slot="progress" shown={summary && !!plan}>
         {plan && <ThreadProgressRow entries={plan} />}
       </InSummary>
-      <InSummary slot="agents" shown={summary && agentCount > 0}>
+      <InSummary taskId={taskId} slot="agents" shown={summary && agentCount > 0}>
         <AgentRoster
           inline
           tasks={agentTasks}
           live={agentsLive}
           onOpen={(task) => {
-            closeSummaryPopover()
+            closePopover()
             onOpenAgent(task.agentId)
           }}
           onOpenNewTab={onOpenAgentInNewTab ? (task) => onOpenAgentInNewTab(task.agentId) : undefined}
@@ -190,14 +191,14 @@ export function AgentHeader({
           readOnly={readOnly}
         />
       </InSummary>
-      <InSummary slot="results" shown={summary && !!taskId && !chat}>
+      <InSummary taskId={taskId} slot="results" shown={summary && !!taskId && !chat}>
         {taskId && <ThreadResults sessionId={sessionId} taskId={taskId} />}
       </InSummary>
-      <InSummary slot="origin" shown={summary}>
+      <InSummary taskId={taskId} slot="origin" shown={summary}>
         <ThreadOriginRow taskId={taskId} />
         <ThreadFollowersRow taskId={taskId} />
       </InSummary>
-      <InSummary slot="checkpoint" shown={summary && !chat && !!settings}>
+      <InSummary taskId={taskId} slot="checkpoint" shown={summary && !chat && !!settings}>
         <SessionCheckpointButton sessionId={sessionId} />
       </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
