@@ -9,7 +9,8 @@ import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { itemMessageShown } from '../runtime/eventRows'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { toolOutput } from '@ramu/shared/chat/toolLog'
+import { DIFF_LINES, toolOutput } from '@ramu/shared/chat/toolLog'
+import { readToolLog } from '../runtime/toolLog'
 import { openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
@@ -24,7 +25,7 @@ import { openPullRequestLink } from '../runtime/openPullRequest'
 import { openThreadLink } from '../runtime/openThreadLink'
 import { openLinkMenu, openWebLink, PULL_REQUEST_LINKS_DRAFT, tapPullRequest } from '../runtime/linkMenu'
 import { OpenHostPage } from './LinkMenu'
-import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
+import { ShowAll, ToolBlock, toolLogParts, ToolLogSheet, ToolPart, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
@@ -2202,6 +2203,9 @@ const noToolText = () => Promise.resolve(null)
 /** The height of a closed row of work in the transcript: a call, a thought or a group. */
 const WORK_ROW = transcriptRow.quiet
 
+/** An opened thought, under its row's words, with more room after it than before. */
+const THOUGHT_BODY = { paddingTop: space.xs, paddingBottom: space.m, paddingLeft: transcriptRow.indent } as const
+
 /**
  * The line under the newest closed row of work while the turn runs: its latest thought, or room for one. A call, a
  * thought and a group all keep it, so the chat does not move when one becomes another.
@@ -2220,7 +2224,44 @@ function LiveLine({ thought = '' }: { thought?: string }) {
   )
 }
 
-/** `alone`: a row of its own in the transcript, as tall as the group it may become; inside a group it is compact. */
+/** An action at the foot of an opened call: the box's width and a full touch target. */
+const BLOCK_ACTION = {
+  minHeight: 44,
+  justifyContent: 'center',
+  alignItems: 'flex-start',
+  paddingLeft: space.xs,
+} as const
+
+/** What a call was given, without the path its block already names on a line of its own. */
+function askedBeside(
+  ask: Extract<TranscriptItem, { kind: 'tool' }>['ask'],
+  path: string | undefined,
+): Extract<TranscriptItem, { kind: 'tool' }>['ask'] {
+  if (!ask || !path) return ask
+  return { ...ask, fields: ask.fields.filter(({ value }) => value !== path && !value.endsWith(`/${path}`)) }
+}
+
+/** One file's change in an opened call: its first lines, and the rest in place. */
+function ToolDiff({ diff }: { diff: { path: string; oldText?: string | null; newText: string } }) {
+  const say = useSay()
+  const [whole, setWhole] = useState(false)
+  const file = useMemo(
+    () => changedFile(diff.path, '', diff.oldText ?? '', diff.newText),
+    [diff.path, diff.oldText, diff.newText],
+  )
+  const count = file.lines.length
+  const shown = useMemo(() => (whole ? file : { ...file, lines: file.lines.slice(0, DIFF_LINES) }), [file, whole])
+  return (
+    <>
+      <DiffLines file={shown} />
+      {count > DIFF_LINES && !whole ? (
+        <ShowAll label={say('Show all {0} lines', { 0: count })} onPress={() => setWhole(true)} />
+      ) : null}
+    </>
+  )
+}
+
+/** `alone`: a row of its own in the transcript, which keeps the line under it while the turn runs. */
 function ToolRow({
   item,
   chatId,
@@ -2251,6 +2292,9 @@ function ToolRow({
   const diffs = item.diffs ?? []
   const images = item.images ?? []
   const output = useMemo(() => item.output ?? toolOutput(undefined, item.detail), [item.output, item.detail])
+  const openGoal = useContext(MessageMenu)?.openGoal
+  const goalTool =
+    item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
   const openable = Boolean(
     item.detail ||
     output.parts.length ||
@@ -2259,7 +2303,8 @@ function ToolRow({
     item.file ||
     item.ramu?.facts.length ||
     images.length ||
-    item.approval,
+    item.approval ||
+    (goalTool && openGoal),
   )
   const approvalInfo = item.approval ? approvalOutcome(item.approval.outcome, item.approval.pattern) : null
   const running = item.status === 'in_progress'
@@ -2268,12 +2313,18 @@ function ToolRow({
   const title = `${words.verb} ${words.subject}`.trim()
   const facts = item.ramu?.facts ?? []
   const background = useContext(BackgroundTool)
-  const openGoal = useContext(MessageMenu)?.openGoal
-  const goalTool =
-    item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
   const movable =
     !!background && running && !item.ramu && isMovableCall(item.source.name, !!queuedCall(background.hold, item.id))
-  // The row as the desktop draws it too: its mark, its line, how it stands and the quiet tag beside it.
+  /** Copies the whole of a part; an output that cannot be read whole opens instead, which says so and tries again. */
+  const copyLog = async (tab: LogTab) => {
+    const text =
+      tab === 'input'
+        ? (item.ask?.command ?? item.ask?.text ?? item.input)
+        : await readToolLog(output.parts, references.toolText ?? noToolText)
+    if (text) await copyText(text)
+    else setLog(tab)
+  }
+  // The row as the desktop draws it too: its mark, its line and how it stands.
   const model = toolWorkRow({
     name: item.source.name,
     kind: item.source.kind,
@@ -2288,74 +2339,59 @@ function ToolRow({
   })
   return (
     <View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open, disabled: !openable }}
-          disabled={!openable}
-          onPress={() => {
-            tap()
-            setOpen((o) => !o)
-          }}
-          // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
-          hitSlop={{ top: 4, bottom: 4 }}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.s,
-            ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
-          }}
-        >
-          {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
-          <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={failed ? say('Failed') : undefined} />
-          {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open, disabled: !openable }}
+        disabled={!openable}
+        onPress={() => {
+          tap()
+          setOpen((o) => !o)
+        }}
+        // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
+        hitSlop={{ top: 4, bottom: 4 }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          minHeight: WORK_ROW,
+        }}
+      >
+        {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
+        <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={failed ? say('Failed') : undefined} />
+        {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
             or touched in the code face, cut at the end. */}
-          <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
-            <ActivityText active={model.shimmer} code={model.code}>
-              {model.title}
-            </ActivityText>
-          </View>
-          {item.file?.added || item.file?.removed ? (
-            <T size={font.caption} mono>
-              {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
-              {item.file.added && item.file.removed ? ' ' : null}
-              {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
-            </T>
-          ) : null}
-          {approvalInfo ? (
-            <View
-              accessibilityLabel={say(approvalInfo.label)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
-            >
-              {approvalInfo.state === 'allowed' ? (
-                <Check size={12} color={c.ok} />
-              ) : (
-                <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
-              )}
-              <T
-                size={font.caption}
-                tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
-              >
-                {say(approvalInfo.markLabel)}
-              </T>
-            </View>
-          ) : null}
-          {openable ? <Disclosure open={open} color={c.text2} /> : null}
-        </Pressable>
-        {/* A quiet tag beside the line, in the row's own muted tone: pressing it sends the command to the background.
-            It sits beside the row's button rather than in it, so pressing it never opens the row. */}
-        {model.tag?.action === 'background' && background ? (
-          <QuietLink
-            label={say(model.tag.label)}
-            busyLabel={say('Moving to background…')}
-            hint={say('Let the agent carry on while this keeps running')}
-            onPress={() => background.move(item.id)}
-          />
+        <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
+          <ActivityText active={model.shimmer} code={model.code}>
+            {model.title}
+          </ActivityText>
+        </View>
+        {item.file?.added || item.file?.removed ? (
+          <T size={font.caption} mono>
+            {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
+            {item.file.added && item.file.removed ? ' ' : null}
+            {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
+          </T>
         ) : null}
-        {goalTool && openGoal ? <QuietLink label={say('Goal')} onPress={openGoal} /> : null}
-      </View>
+        {approvalInfo ? (
+          <View
+            accessibilityLabel={say(approvalInfo.label)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+          >
+            {approvalInfo.state === 'allowed' ? (
+              <Check size={12} color={c.ok} />
+            ) : (
+              <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
+            )}
+            <T
+              size={font.caption}
+              tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
+            >
+              {say(approvalInfo.markLabel)}
+            </T>
+          </View>
+        ) : null}
+        {openable ? <Disclosure open={open} color={c.text2} /> : null}
+      </Pressable>
       {open ? null : failed ? (
         <ToolRefusal output={item.detail} />
       ) : alone && live ? (
@@ -2364,69 +2400,98 @@ function ToolRow({
         </View>
       ) : null}
       <Collapse open={open}>
-        <>
-          {item.approval ? <ToolApprovalSection approval={item.approval} chatId={chatId} /> : null}
-          {/* Opened, a file tool shows where the file lives and opens it; an edit shows its diff instead of raw input. */}
-          {filePath ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${translate(storeLanguage, 'Open file')} ${filePath}`}
-              onPress={() => {
-                references.openFile(filePath)
-              }}
-              hitSlop={6}
-              style={{ marginTop: 2, flexDirection: 'row', gap: space.s, alignItems: 'center' }}
-            >
-              <T size={font.caption} mono tone="text2" numberOfLines={1} ellipsizeMode="head" style={{ flexShrink: 1 }}>
-                {filePath}
-              </T>
-              <T size={font.caption} weight="600" tone="accent">
-                {translate(storeLanguage, 'Open file')}
-              </T>
-            </Pressable>
-          ) : null}
-          {facts.length ? (
-            <View style={{ marginTop: 4, gap: 4 }}>
-              {facts.map((fact) => (
-                <View key={fact.label} style={{ flexDirection: 'row', gap: space.m }}>
-                  <T size={font.caption} tone="text2" style={{ width: 64 }}>
-                    {translate(storeLanguage, fact.label)}
-                  </T>
-                  <View style={{ flex: 1 }}>
-                    <ClampedText text={fact.value} lines={4} size={font.caption} tone="text2" />
-                  </View>
+        {/* Its parts are worked out only while it is open, so a long thread's closed rows cost their line alone. */}
+        {open ? (
+          <ToolBlock empty={say(running ? 'Running…' : 'No output')}>
+            {item.approval ? <ToolApprovalSection approval={item.approval} chatId={chatId} /> : null}
+            {/* A file tool shows where the file lives and opens it; an edit shows its diff instead of raw input. */}
+            {filePath && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${translate(storeLanguage, 'Open file')} ${filePath}`}
+                onPress={() => {
+                  references.openFile(filePath)
+                }}
+                style={{
+                  minHeight: 44,
+                  paddingHorizontal: space.m,
+                  flexDirection: 'row',
+                  gap: space.s,
+                  alignItems: 'center',
+                }}
+              >
+                <T size={font.caption} mono tone="text2" numberOfLines={1} ellipsizeMode="head" style={{ flex: 1 }}>
+                  {filePath}
+                </T>
+                <T size={font.caption} weight="600" tone="accent">
+                  {translate(storeLanguage, 'Open file')}
+                </T>
+              </Pressable>
+            )}
+            {facts.length > 0 && (
+              <ToolPart>
+                <View style={{ gap: 4 }}>
+                  {facts.map((fact) => (
+                    <View key={fact.label} style={{ flexDirection: 'row', gap: space.m }}>
+                      <T size={font.caption} tone="text2" style={{ width: 64 }}>
+                        {translate(storeLanguage, fact.label)}
+                      </T>
+                      <View style={{ flex: 1 }}>
+                        <ClampedText text={fact.value} lines={4} size={font.caption} tone="text2" />
+                      </View>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-          ) : null}
-          {diffs.map((diff, index) => (
-            <View key={index} style={{ marginTop: 4 }}>
-              <DiffLines file={changedFile(diff.path, '', diff.oldText ?? '', diff.newText)} />
-            </View>
-          ))}
-          {item.cleared !== undefined ? (
-            <T size={font.caption} tone="text2" style={{ marginTop: 4 }}>
-              {translate(storeLanguage, 'Details cleared after {0} days', { 0: String(item.cleared) })}
-            </T>
-          ) : null}
-          {!diffs.length || failed ? (
-            <ToolLogPreview
-              ask={item.ask}
-              output={output}
-              summary={item.detail}
-              failed={failed}
-              running={running}
-              onOpen={setLog}
-            />
-          ) : null}
-          {images.length ? (
-            <View style={{ gap: space.s, marginTop: space.s }}>
-              {images.map((image, n) => (
-                <ImageBlock key={`${image.uri.slice(0, 80)}-${n}`} uri={image.uri} alt={image.alt} />
-              ))}
-            </View>
-          ) : null}
-        </>
+              </ToolPart>
+            )}
+            {diffs.map((diff, index) => (
+              <ToolDiff key={index} diff={diff} />
+            ))}
+            {item.cleared !== undefined && (
+              <ToolPart>
+                <T size={font.caption} tone="text2">
+                  {translate(storeLanguage, 'Details cleared after {0} days', { 0: String(item.cleared) })}
+                </T>
+              </ToolPart>
+            )}
+            {!diffs.length || failed
+              ? toolLogParts({
+                  // The path has its own line above, and an edit's words are its diff.
+                  ask: diffs.length ? undefined : askedBeside(item.ask, filePath),
+                  output,
+                  summary: knownToolFailure(item.detail, say) ?? item.detail,
+                  failed,
+                  say,
+                  onCopy: (tab) => void copyLog(tab),
+                  onOpen: setLog,
+                })
+              : null}
+            {images.length > 0 && (
+              <ToolPart>
+                <View style={{ gap: space.s }}>
+                  {images.map((image, n) => (
+                    <ImageBlock key={`${image.uri.slice(0, 80)}-${n}`} uri={image.uri} alt={image.alt} />
+                  ))}
+                </View>
+              </ToolPart>
+            )}
+            {model.tag?.action === 'background' && background && (
+              <View style={BLOCK_ACTION}>
+                <QuietLink
+                  label={say(model.tag.label)}
+                  busyLabel={say('Moving to background…')}
+                  hint={say('Let the agent carry on while this keeps running')}
+                  onPress={() => background.move(item.id)}
+                />
+              </View>
+            )}
+            {goalTool && openGoal && (
+              <View style={BLOCK_ACTION}>
+                <QuietLink label={say('Open goal')} onPress={openGoal} />
+              </View>
+            )}
+          </ToolBlock>
+        ) : null}
       </Collapse>
       {logOpened.current ? (
         <ToolLogSheet
@@ -4218,12 +4283,11 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
           tap()
           setOpen(!open)
         }}
-        hitSlop={row.thought ? { top: 4, bottom: 4 } : undefined}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
-          ...(row.thought ? { paddingVertical: 4 } : { minHeight: WORK_ROW }),
+          minHeight: WORK_ROW,
         }}
       >
         <WorkRowIcon icon={icon} color={c.text2} />
@@ -4235,7 +4299,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
       <Collapse open={open}>
         {loaded ? (
           row.thought ? (
-            <View style={{ paddingTop: space.xs }}>
+            <View style={THOUGHT_BODY}>
               <Markdown
                 text={loaded.flatMap((step) => (step.kind === 'thinking' ? [step.text.trim()] : [])).join('\n\n')}
                 density="compact"
@@ -4295,7 +4359,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
-          ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
+          minHeight: WORK_ROW,
         }}
       >
         <WorkRowIcon icon={row.icon} color={c.text2} />
@@ -4310,7 +4374,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
         </View>
       ) : null}
       <Collapse open={open}>
-        <View style={{ paddingTop: space.xs }}>
+        <View style={THOUGHT_BODY}>
           <Markdown text={text} density="compact" muted streaming={live} />
         </View>
       </Collapse>

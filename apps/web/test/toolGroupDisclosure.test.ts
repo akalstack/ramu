@@ -346,7 +346,7 @@ it('unwraps stored call_mcp_tool + tool_invoke rows and stacks opened details un
   expect(html).toContain('col-span-full')
 })
 
-it('opens every tool kind with the header above its full-width detail panel and wraps long input lines', () => {
+it('opens every tool kind with the header above its full-width detail panel in one bordered card', () => {
   const cases = [
     {
       id: 'bash-1',
@@ -388,7 +388,7 @@ it('opens every tool kind with the header above its full-width detail panel and 
     )
     expect(html, item.name).toContain('grid-cols-[minmax(0,1fr)_auto]')
     expect(html, item.name).toContain('col-span-full min-w-0')
-    expect(html, item.name).toContain('[overflow-wrap:anywhere]')
+    expect(html.match(/border border-border/g), item.name).toHaveLength(1)
     expect(html, item.name).toContain(item.expected)
   }
 })

@@ -111,7 +111,7 @@ export function ResolvedApprovalDetail({
       </div>
 
       {detail.target && detail.target !== shownTarget?.trim() && (
-        <div className="border-t border-border p-2.5">
+        <div className="border-t border-border">
           {detail.targetKind === 'command' ? (
             <CommandBox command={detail.target} />
           ) : (
@@ -120,7 +120,7 @@ export function ResolvedApprovalDetail({
               copyLabel={translate(detail.targetKind === 'path' ? 'Copy path' : 'Copy input')}
               copy={detail.target}
             >
-              <pre className={`${TOOL_TEXT_CLASS} max-h-48 py-1 pr-9 text-foreground`}>{detail.target}</pre>
+              <pre className={`${TOOL_TEXT_CLASS} max-h-48 px-2.5 py-[7px] pr-9 text-foreground`}>{detail.target}</pre>
             </ToolPart>
           )}
         </div>

@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import {
-  lineCount,
+  ASKED_LINES,
+  failureText,
   logRows,
-  needsMoreThan,
+  PRINTED_LINES,
+  showAllLabel,
   toolOutputLines,
   toolOutputText,
+  toolPreview,
   type ToolAsk,
   type ToolOutput,
+  type ToolPreview,
 } from '@ramu/shared/chat/toolLog'
 import { extractTerminalLinks, type TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { useSay } from '../i18n'
@@ -20,131 +24,189 @@ import { Segmented, Sheet, T, tap } from './ui'
 
 export type LogTab = 'output' | 'input'
 
-const INPUT_LINES = 3
-const OUTPUT_LINES = 6
+/** The fields a call shows before Show all, and about what two lines of one hold. */
 const FIELDS = 4
-/** Enough text for any preview, so a long one is never laid out whole. */
-const PREVIEW_CHARACTERS = 2_000
+const FIELD_CHARACTERS = 60
 
-function LogPreview({
+/** The room inside each part of an opened call; what is around the whole block is larger. */
+const PART = { paddingHorizontal: space.m, paddingVertical: space.s } as const
+
+/**
+ * What an opened call shows, in one box under its row: its parts one under another, a hairline between them and
+ * nothing outside it. Empty parts take no room.
+ */
+export function ToolBlock({ empty, children }: { empty: string; children: ReactNode }) {
+  const { c } = useTheme()
+  const shown = Children.toArray(children)
+  return (
+    <View
+      style={{
+        marginTop: space.xs,
+        marginBottom: space.l,
+        borderWidth: 1,
+        borderColor: c.line,
+        borderRadius: radius.row,
+        overflow: 'hidden',
+      }}
+    >
+      {shown.length ? (
+        shown.map((part, index) => (
+          <View key={index} style={index ? { borderTopWidth: 1, borderTopColor: c.line2 } : undefined}>
+            {part}
+          </View>
+        ))
+      ) : (
+        <T size={font.caption} tone="text2" style={PART}>
+          {empty}
+        </T>
+      )}
+    </View>
+  )
+}
+
+/** A part drawn by its own component, with the room every part has. */
+export function ToolPart({ children }: { children: ReactNode }) {
+  return <View style={PART}>{children}</View>
+}
+
+/** The one control under a cut part. It opens the whole of it. */
+export function ShowAll({ label, hint, onPress }: { label: string; hint?: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        justifyContent: 'center',
+        paddingHorizontal: space.m,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <T size={font.caption} weight="600" tone="accent">
+        {label}
+      </T>
+    </Pressable>
+  )
+}
+
+/**
+ * The start of a command or an output. Its lines stay as they were and scroll sideways as one piece; sentences wrap. A
+ * long press copies the whole.
+ */
+function LogPart({
   label,
-  text,
-  count,
-  lines,
-  long,
+  preview,
   command = false,
+  failed = false,
+  onCopy,
   onOpen,
 }: {
   /** What this part is, for a screen reader; nothing on screen says it. */
   label: string
-  text: string
-  /** How many lines the whole has; absent when that is not known yet. */
-  count: number | null
-  lines: number
-  /** More than fits here, so a tap opens the whole. */
-  long: boolean
-  /** Drawn as a command: in a quiet box of its own, coloured, with the prompt before it. */
+  preview: ToolPreview
+  /** Coloured, with the prompt before it. */
   command?: boolean
+  failed?: boolean
+  onCopy: () => void
   onOpen: () => void
 }) {
   const say = useSay()
-  const { c } = useTheme()
-  const shown = long ? text.slice(0, PREVIEW_CHARACTERS) : text
-  const tokens = useMemo(() => (command ? highlightLines(shown, 'bash') : null), [command, shown])
-  return (
-    <Pressable
-      accessibilityRole={long ? 'button' : undefined}
-      accessibilityLabel={long ? say('Show all of {0}', { 0: label }) : `${label}. ${shown}`}
-      disabled={!long}
-      onPress={() => {
+  const tokens = useMemo(() => (command ? highlightLines(preview.text, 'bash') : null), [command, preview.text])
+  const text = (
+    <T
+      size={font.caption}
+      mono
+      tone={failed ? 'bad' : command ? 'text' : 'text2'}
+      accessibilityLabel={`${label}. ${preview.text}`}
+      accessibilityActions={[{ name: 'copy', label: say('Copy') }]}
+      onAccessibilityAction={onCopy}
+      onLongPress={() => {
         tap()
-        onOpen()
+        onCopy()
       }}
-      style={({ pressed }) => ({
-        gap: 2,
-        opacity: pressed ? 0.6 : 1,
-        ...(command
-          ? {
-              paddingHorizontal: space.s + 2,
-              paddingVertical: space.s,
-              borderWidth: 1,
-              borderColor: c.line,
-              borderRadius: radius.s,
-            }
-          : {}),
-      })}
+      style={preview.prose ? undefined : { flexShrink: 0 }}
     >
-      <View style={{ flexDirection: 'row', gap: space.s }}>
-        {command ? (
-          <T size={font.caption} mono tone="text2" importantForAccessibility="no">
-            $
-          </T>
-        ) : null}
-        <T
-          size={font.caption}
-          mono
-          tone={command ? 'text' : 'text2'}
-          style={{ flex: 1 }}
-          {...(long ? { numberOfLines: lines, ellipsizeMode: 'tail' as const } : { copyable: text })}
+      {tokens
+        ? tokens.map((line, index) => (
+            <Text key={index}>
+              {index ? '\n' : ''}
+              <CodeTokens tokens={line} />
+            </Text>
+          ))
+        : preview.text}
+    </T>
+  )
+  return (
+    <>
+      {preview.prose ? (
+        <View style={PART}>{text}</View>
+      ) : (
+        <ScrollView
+          horizontal
+          // Only a sideways pull on text wider than the box moves it, so the thread scrolls under a finger here too.
+          directionalLockEnabled
+          nestedScrollEnabled
+          alwaysBounceHorizontal={false}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ ...PART, gap: space.s }}
         >
-          {tokens
-            ? tokens.map((line, index) => (
-                <Text key={index}>
-                  {index ? '\n' : ''}
-                  <CodeTokens tokens={line} />
-                </Text>
-              ))
-            : shown}
-        </T>
-      </View>
-      {long && count && count > lines ? (
-        <T size={font.caption} tone="text2">
-          {say('{0} lines', { 0: count })}
-        </T>
+          {command ? (
+            <T size={font.caption} mono tone="text2" accessibilityElementsHidden importantForAccessibility="no">
+              $
+            </T>
+          ) : null}
+          {text}
+        </ScrollView>
+      )}
+      {preview.cut ? (
+        <ShowAll label={showAllLabel(preview, say)} hint={say('Show all of {0}', { 0: label })} onPress={onOpen} />
       ) : null}
-    </Pressable>
+    </>
   )
 }
 
-/** The fields a call was given, a few lines of each; a tap opens the whole of them. */
-function FieldsPreview({ fields, onOpen }: { fields: ToolAsk['fields']; onOpen: () => void }) {
+/** The fields a call was given, two lines of each. */
+function FieldsPart({ fields, onOpen }: { fields: ToolAsk['fields']; onOpen: () => void }) {
   const say = useSay()
+  const shown = fields.slice(0, FIELDS).map(({ name, value }) => ({ name, value, short: toolPreview(value, 2) }))
+  const cut = fields.length > FIELDS || shown.some(({ value, short }) => short.cut || value.length > FIELD_CHARACTERS)
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={say('Show all of {0}', { 0: say('Input') })}
-      onPress={() => {
-        tap()
-        onOpen()
-      }}
-      style={({ pressed }) => ({ gap: space.xs, opacity: pressed ? 0.6 : 1 })}
-    >
-      {fields.slice(0, FIELDS).map(({ name, value }) => (
-        <View key={name} style={{ flexDirection: 'row', gap: space.m }}>
-          <T size={font.caption} tone="text2" numberOfLines={1} style={{ width: 88 }}>
-            {name}
-          </T>
-          <T size={font.caption} numberOfLines={2} style={{ flex: 1 }}>
-            {value.slice(0, PREVIEW_CHARACTERS)}
-          </T>
-        </View>
-      ))}
-      {fields.length > FIELDS ? (
-        <T size={font.caption} tone="text2">
-          {say('+{0} more', { 0: fields.length - FIELDS })}
-        </T>
+    <>
+      <View style={{ ...PART, gap: space.xs }}>
+        {shown.map(({ name, value, short }) => (
+          <View key={name} style={{ flexDirection: 'row', gap: space.m }}>
+            <T size={font.caption} tone="text2" numberOfLines={2} style={{ width: 88 }}>
+              {name}
+            </T>
+            <T size={font.caption} numberOfLines={2} copyable={value} style={{ flex: 1 }}>
+              {short.text}
+            </T>
+          </View>
+        ))}
+      </View>
+      {cut ? (
+        <ShowAll label={say('Show all')} hint={say('Show all of {0}', { 0: say('Input') })} onPress={onOpen} />
       ) : null}
-    </Pressable>
+    </>
   )
 }
 
-/** What a call was given and, under it, what it returned, each cut to a few lines. A cut one opens whole when tapped. */
-export function ToolLogPreview({
+/**
+ * What a call was given and what it returned, as parts of its block, each cut to a few lines. A failure shows how
+ * it ended rather than how it began, in the error colour; a call that returned nothing has no part for it.
+ */
+export function toolLogParts({
   ask,
   output,
   summary,
   failed,
-  running,
+  say,
+  onCopy,
   onOpen,
 }: {
   ask?: ToolAsk
@@ -152,42 +214,36 @@ export function ToolLogPreview({
   /** A failure's own short text: its exit code and end, which say more than the start of a long log. */
   summary?: string
   failed: boolean
-  running: boolean
+  say: (text: string) => string
+  onCopy: (tab: LogTab) => void
   onOpen: (tab: LogTab) => void
-}) {
-  const say = useSay()
-  const whole = toolOutputText(output.parts)
-  const shown = (failed && summary) || whole
-  const more =
-    output.shortened === true ||
-    output.parts.some((part) => part.more) ||
-    shown !== whole ||
-    needsMoreThan(whole, OUTPUT_LINES)
-  const given = ask?.command ?? ask?.text
-  return (
-    <View style={{ marginTop: 4, gap: space.s }}>
-      {given ? (
-        <LogPreview
-          label={say('Input')}
-          text={given}
-          count={lineCount(given)}
-          lines={INPUT_LINES}
-          command={ask?.command !== undefined}
-          long={needsMoreThan(given, INPUT_LINES)}
-          onOpen={() => onOpen('input')}
-        />
-      ) : null}
-      {ask?.fields.length ? <FieldsPreview fields={ask.fields} onOpen={() => onOpen('input')} /> : null}
-      <LogPreview
-        label={say('Output')}
-        text={shown || say(running ? 'Running…' : 'No output')}
-        count={output.shortened ? null : toolOutputLines(output.parts)}
-        lines={OUTPUT_LINES}
-        long={!!shown && more}
-        onOpen={() => onOpen('output')}
-      />
-    </View>
+}): ReactNode[] {
+  const start = toolOutputText(output.parts)
+  const lines = output.shortened ? null : toolOutputLines(output.parts)
+  const part = (tab: LogTab, preview: ToolPreview, look: { command?: boolean; failed?: boolean } = {}) => (
+    <LogPart
+      key={tab}
+      label={say(tab === 'input' ? 'Input' : 'Output')}
+      preview={preview}
+      {...look}
+      onCopy={() => onCopy(tab)}
+      onOpen={() => onOpen(tab)}
+    />
   )
+  const words = failed && summary ? failureText(summary) : ''
+  const returned = words
+    ? { ...toolPreview(words, PRINTED_LINES, lines), cut: words !== start.trim() }
+    : toolPreview(start, PRINTED_LINES, lines)
+  const given = ask?.command ?? ask?.text
+  const asked = [
+    !!given &&
+      part('input', toolPreview(given, ASKED_LINES, undefined, ask?.command !== undefined ? false : undefined), {
+        command: ask?.command !== undefined,
+      }),
+    !!ask?.fields.length && <FieldsPart key="fields" fields={ask.fields} onOpen={() => onOpen('input')} />,
+  ]
+  const printed = !!returned.text.trim() && part('output', returned, { failed })
+  return [...asked, printed]
 }
 
 /** The whole input and output of a call, one tab each, with what is left on the host read when it opens. */

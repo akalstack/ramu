@@ -430,6 +430,16 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/chat/threadFold') return sharedModule('chat/threadFold')
       if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
+      if (id === '@ramu/shared/chat/toolFailure') return sharedModule('chat/toolFailure')
+      // An opened call's texts have tests of their own (toolLog.test.mjs); here they are stand-ins in its box.
+      if (id === './ToolLog')
+        return {
+          ToolBlock: 'ToolBlock',
+          ToolPart: 'ToolPart',
+          ShowAll: 'ShowAll',
+          ToolLogSheet: 'ToolLogSheet',
+          toolLogParts: ({ failed }) => [{ type: 'LogPart', props: { failed } }],
+        }
       if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
       // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
       if (id === '@ramu/shared/chat/lastMessagePreview')
@@ -18144,7 +18154,7 @@ test('a split button rests as a primary Button while its menu half still opens t
   assert.equal(menu, 1)
 })
 
-test("a running command's Run in background tag sits beside the row's button, so pressing it never opens the row", () => {
+test("a running command's row is its button alone, and its opened block offers Run in background", () => {
   const view = chatView()
   const running = {
     kind: 'tool',
@@ -18156,17 +18166,23 @@ test("a running command's Run in background tag sits beside the row's button, so
     status: 'in_progress',
     detail: 'listening',
   }
-  const tree = view.block(running)
-  const presses = nodes(tree).filter((node) => node.type === 'Pressable' || node.type?.name === 'Pressable')
-  const row = presses.find((node) => node.props.accessibilityState?.expanded !== undefined)
-  // The tag is the quiet link component: a link beside the row's button that says it is moving while Claude answers.
-  const tag = nodes(tree).find((node) => node.type?.name === 'QuietLink' && node.props.label === 'Run in background')
-  assert.ok(row && tag)
-  assert.equal(tag.props.busyLabel, 'Moving to background…')
-  assert.equal(typeof tag.props.onPress, 'function')
-  // Not nested: the tag is nowhere inside the row's own button.
+  const row = () => find(view.block(running), 'Pressable')
+  const tag = () =>
+    nodes(view.block(running)).find(
+      (node) => node.type?.name === 'QuietLink' && node.props.label === 'Run in background',
+    )
+  // Running, done or failed, the row is as tall and laid out the same.
+  const layout = (item) => JSON.stringify(find(view.block(item), 'Pressable').props.style)
+  assert.equal(layout(running), layout({ ...running, status: 'completed' }))
+  assert.equal(layout(running), layout({ ...running, status: 'failed' }))
+  // Closed, nothing sits beside the title, so its chevron stays in the column every row's is in.
+  assert.equal(tag(), undefined)
+  row().props.onPress()
+  assert.equal(tag().props.busyLabel, 'Moving to background…')
+  assert.equal(typeof tag().props.onPress, 'function')
+  // Never inside the row's own button.
   assert.equal(
-    nodes(row).some((node) => node === tag),
+    nodes(row()).some((node) => node.type?.name === 'QuietLink'),
     false,
   )
 })
