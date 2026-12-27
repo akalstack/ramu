@@ -130,7 +130,7 @@
   </head>
   <body>
     <script type="module">
-      import { COLORS, LENGTH, LINES, SHAPES, TIMES as T } from './film-story.mjs'
+      import { ARRIVALS, COLORS, HOP, HOPS, LENGTH, LINES, SHAPES, TIMES as T } from './film-story.mjs'
 
       const shape = SHAPES[new URLSearchParams(location.search).get('shape')]
       const { typing, cards, pulses, places, boxes } = await (await fetch('/shots/film.json')).json()
@@ -210,7 +210,14 @@
         }
       }
       /** Words that rise in one by one and leave together. */
-      const say = (parent, { words, x, y, size, align }, color, from, until = Infinity) => {
+      const say = (
+        parent,
+        { words, x, y, size, align, later = Infinity },
+        color,
+        from,
+        until = Infinity,
+        then = from,
+      ) => {
         const block = make(parent, 'p', 'words', { left: px(x), top: px(y), fontSize: px(size), color })
         block.style.textAlign = align
         block.style.transform = `translate(${align === 'center' ? '-50%' : '0'}, -50%)`
@@ -224,14 +231,22 @@
             return span
           })
         })
-        return (time) =>
+        // Until its later words come, the first ones stand in the middle of the line.
+        const [before, after] = [spans[later - 1], spans[later]]
+        const aside =
+          after && before.offsetTop === after.offsetTop
+            ? (spans.at(-1).offsetLeft + spans.at(-1).offsetWidth - before.offsetLeft - before.offsetWidth) / 2
+            : 0
+        return (time) => {
+          if (aside) set(block, 'marginLeft', px(aside * (1 - spring(time - then + 0.1, 0.7, 0))))
           spans.forEach((span, index) => {
-            const start = from + index * 0.07
+            const start = index < later ? from + index * 0.07 : then + (index - later) * 0.07
             const gone = time < until ? 0 : between(time, until, until + 0.22)
             show(span, between(time, start, start + 0.16) * (1 - gone))
             const rise = (1 - spring(time - start, 0.6, 0.25)) * 0.7 - gone * gone * 0.4
             set(span, 'transform', `translateY(${(rise * size).toFixed(2)}px)`)
           })
+        }
       }
       const picture = (parent, name, { x, y, width, height }, origin = { x: 0, y: 0 }) => {
         const image = make(parent, 'img', '', { opacity: 0 })
@@ -457,7 +472,7 @@
           say(view, shape.each, '#fff', T.threads + 0.2, T.asking - 0.05),
           say(view, shape.asks, '#fff', T.asking + 0.12),
         ]
-        const arrive = (index) => T.threads + 0.5 + index * 0.13
+        const arrive = (index) => ARRIVALS[index]
         const pieces = [
           card(view, 0, [[0, 'started']], [arrive(0), Infinity]),
           card(
@@ -671,7 +686,7 @@
         const titles = [
           say(root, shape.carries, COLORS.ink, T.back + 0.32, T.third - 0.12),
           say(root, shape.merge, COLORS.ink, T.third + 0.1, T.devices - 0.05),
-          say(root, shape.pocket, COLORS.ink, T.devices + 0.6, T.leave - 0.05),
+          say(root, shape.pocket, COLORS.ink, T.devices + 0.45, T.leave - 0.05, T.pull + 0.3),
         ]
         const kinds = Object.fromEntries(['desktop', 'phone'].map((kind) => [kind, device(root, kind, [[0, 'done']])]))
         const pieces = [
@@ -712,13 +727,15 @@
           const part = spring(time - T.devices, 1.05, 0.08)
           const gone = between(time, T.leave, T.leave + 0.42) ** 3
           const target = shape.devices[list]
+          const pulled = spring(time - T.pull, 1.1, 0.06)
           // A slow push while the cards rest, and the two devices drifting a little apart.
           const push = 1 + 0.045 * between(time, T.back, T.devices + 0.6)
-          const drift = 9 * smooth(between(time, T.devices + 0.6, T.leave + 1.2))
+          const drift = 9 * smooth(between(time, T.pull + 0.6, T.leave + 1.2))
+          const rest = shape.rest
           const at = {
-            x: mix(shape.back.x - (shape.back.x - close.x) * push, target.x - drift, part),
-            y: mix(shape.back.y - (shape.back.y - close.y) * push, target.y, part),
-            scale: mix(close.scale * push, target.scale, part),
+            x: mix(mix(shape.back.x - (shape.back.x - close.x) * push, rest.x, part), target.x - drift, pulled),
+            y: mix(mix(shape.back.y - (shape.back.y - close.y) * push, rest.y, part), target.y, pulled),
+            scale: mix(mix(close.scale * push, rest.scale, part), target.scale, pulled),
           }
           const place = (kind, { x, y, scale }, opacity, turn = '') => {
             const size = { desktop: [720, 450], phone: [213, 449] }[kind]
@@ -729,12 +746,12 @@
             pose(kinds[kind].element, centre[0] - size[0] * small, centre[1] - size[1] * small, small, turn)
           }
           place(list, at, between(time, T.devices, T.devices + 0.18))
-          const come = spring(time - T.devices - 0.4, 0.95, 0.2)
-          const rest = shape.devices[other]
+          const come = spring(time - T.pull - 0.15, 0.95, 0.2)
+          const beside = shape.devices[other]
           place(
             other,
-            { ...rest, x: rest.x + (1 - come) * 260 + drift, y: rest.y + (1 - come) * H - drift },
-            between(time, T.devices + 0.4, T.devices + 0.5),
+            { ...beside, x: beside.x + (1 - come) * 260 + drift, y: beside.y + (1 - come) * H - drift },
+            between(time, T.pull + 0.15, T.pull + 0.25),
             `rotate(${((1 - come) * 14).toFixed(3)}deg)`,
           )
           kinds.phone.element.style.zIndex = 1
@@ -810,13 +827,12 @@
 
       const dot = make(document.body, 'div', '', { background: COLORS.accent })
       dot.id = 'dot'
-      const hops = [T.lines[0] - 0.2, T.lines[1] - 0.05, T.lines[2] - 0.05]
       const into = composerAt(T.gather)
       const lead = (time) => {
         const gather = T.gather + 0.02
         const x = follow(
           time,
-          [[0, home.x], ...hops.map((at, index) => [at, ends[index]]), [gather, into.x]],
+          [[0, home.x], ...HOPS.map((at, index) => [at, ends[index]]), [gather, into.x]],
           0.42,
           0.1,
         )
@@ -824,18 +840,18 @@
           time,
           [
             [0, home.y],
-            [hops[0], point.y],
+            [HOPS[0], point.y],
             [gather, into.y + 43 * into.scale],
           ],
           0.42,
           0.1,
         )
-        const hop = hops.reduce((sum, at) => sum + Math.sin(between(time, at, at + 0.36) * Math.PI), 0)
+        const hop = HOPS.reduce((sum, at) => sum + Math.sin(between(time, at, at + HOP) * Math.PI), 0)
         const radius = follow(
           time,
           [
             [0, home.radius],
-            [hops[0], point.radius],
+            [HOPS[0], point.radius],
             [gather, 17],
           ],
           0.42,

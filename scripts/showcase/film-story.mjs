@@ -1,30 +1,40 @@
 // When everything in the film happens, in seconds, and where it stands. film.html draws it and film.mjs turns it into files.
 
-export const LENGTH = 28
+export const LENGTH = 29.5
 /** The moment each shape's poster shows, and the part a README plays by itself. */
-export const POSTERS = { wide: 22.9, tall: 22.9 }
-export const LOOP = { from: 9.2, length: 10.6 }
+export const POSTERS = { wide: 24, tall: 24 }
+export const LOOP = { from: 9.4, length: 10.4 }
 
+/** One beat of the music. The moments below that a listener hears sit on beats or simple parts of one. */
+export const BEAT = 0.625
 export const TIMES = {
-  lines: [0.45, 1.1, 1.75],
-  gather: 2.45,
-  typing: [3.15, 5.25],
-  send: 5.75,
-  threads: 6.3,
+  lines: [0.55, 1.2, 1.825],
+  gather: 2.5,
+  typing: [3.15, 5.15],
+  send: 5.625,
+  threads: 6.375,
   /** A thread finishes, then another asks. */
-  finished: 8.6,
-  asking: 9.7,
-  phone: 11,
-  answer: 12.55,
-  choice: 13.95,
-  submit: 14.95,
-  back: 15.2,
-  second: 16.9,
-  third: 17.9,
-  devices: 19.8,
-  leave: 23.7,
-  name: 24.3,
+  finished: 8.75,
+  asking: 10,
+  phone: 11.25,
+  answer: 12.5,
+  choice: 13.75,
+  submit: 14.75,
+  back: 15,
+  second: 16.875,
+  third: 18.125,
+  devices: 20,
+  /** The view leaves the finished threads for both devices. */
+  pull: 21.875,
+  leave: 25,
+  name: 25.625,
 }
+/** When the dot sets off for each line, how long it is in the air, and when each thread's card arrives. */
+export const HOPS = [TIMES.lines[0] - 0.2, TIMES.lines[1] - 0.05, TIMES.lines[2] - 0.05]
+export const HOP = 0.36
+export const ARRIVALS = [0, 1, 2].map((index) => TIMES.threads + 0.5 + (index * BEAT) / 4)
+/** The music the site's film plays, one of film-sound.mjs's. */
+export const MUSIC = 'warm'
 export const LINES = ['Customers forget', 'Receipts cut off', 'Pricing needs a plan']
 
 const NIGHT = '#16132a'
@@ -40,7 +50,8 @@ export const COLORS = {
   mint: '#b9f2d0',
 }
 
-/** Each shape of the film: its size in points and where its parts stand. `list` is the device whose thread cards it shows. */
+/** Each shape of the film: its size in points and where its parts stand. `list` is the device whose thread cards it shows,
+    and `rest` is where that device stops before the view pulls back to both. */
 export const SHAPES = {
   wide: {
     width: 1280,
@@ -59,7 +70,8 @@ export const SHAPES = {
     back: { x: 640, y: 424, scale: 1.32 },
     carries: { words: ['The work carries on.'], x: 640, y: 170, size: 72, align: 'center' },
     merge: { words: ['Checks pass. You merge.'], x: 640, y: 170, size: 72, align: 'center' },
-    pocket: { words: ['On your desk and in your pocket.'], x: 640, y: 72, size: 54, align: 'center' },
+    pocket: { words: ['On your desk and in your pocket.'], x: 640, y: 72, size: 54, align: 'center', later: 3 },
+    rest: { x: -204, y: 132, scale: 1 },
     devices: { desktop: { x: 88, y: 132, scale: 0.625 }, phone: { x: 936, y: 178, scale: 0.6 } },
     name: { x: 640, y: 292, size: 170 },
   },
@@ -80,7 +92,8 @@ export const SHAPES = {
     back: { x: 270, y: 385, scale: 1.3 },
     carries: { words: ['The work', 'carries on.'], x: 270, y: 128, size: 54, align: 'center' },
     merge: { words: ['Checks pass.', 'You merge.'], x: 270, y: 128, size: 54, align: 'center' },
-    pocket: { words: ['On your desk', 'and in your pocket.'], x: 270, y: 92, size: 46, align: 'center' },
+    pocket: { words: ['In your pocket', 'and on your desk.'], x: 270, y: 92, size: 46, align: 'center', later: 3 },
+    rest: { x: 100, y: 164, scale: 0.8 },
     devices: { desktop: { x: 24, y: 206, scale: 0.4 }, phone: { x: 300, y: 262, scale: 0.44 } },
     name: { x: 270, y: 282, size: 140 },
   },

@@ -21,7 +21,15 @@ node scripts/showcase/film.mjs --stills 4,22.9  # only these moments, as picture
 
 `film-shots.mjs` takes a still of both apps for each moment of the story and notes where the message box, the thread cards and the answers sit. `film.html` lifts those pieces off the stills and moves them. `film-story.mjs` holds every time, line of text, colour and position, for both shapes. It needs `ffmpeg` with x264 and SVT-AV1. A full render takes several minutes and most of the processor, so run it alone.
 
-It writes a 2560 × 1440 master at 60 frames a second, a tall cut for narrow screens, the site's smaller files, a poster for each shape and a short GIF. The film has no sound. The masters stay out of Git.
+It writes a 2560 × 1440 master and a tall cut for narrow screens, both at 60 frames a second and once with each song, the site's smaller files, a poster for each shape and a short silent GIF. The masters and the site's videos stay out of Git.
+
+`film-sound.mjs` makes the music and the effects. It takes every time from `film-story.mjs`, so they stay on the picture. After changing only the sound, or `MUSIC` in `film-story.mjs`, which picks the song the site plays, `--keep-picture` puts it on the picture already drawn.
+
+### Rights to the sound
+
+| Part                             | Source                                                          | Model or samples | Terms                                                        | Date       |
+| -------------------------------- | --------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ | ---------- |
+| Songs `warm` and `bright`, effects | Written and synthesized by `scripts/showcase/film-sound.mjs` | None             | [This repository's license](../../LICENSE), like the rest of the code | 2026-12-27 |
 
 ## Where they go
 
