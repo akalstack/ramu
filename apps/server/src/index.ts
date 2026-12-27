@@ -127,6 +127,7 @@ import type {
 import type { InstalledApp } from '@ramu/shared/updates'
 import { readPicture, registerThemeTools } from './themeTools'
 import { registerScriptTools } from './agent/scriptTools'
+import { RepositorySettings } from './settings/repositorySettings'
 import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
 import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
@@ -2288,6 +2289,7 @@ const settingsChanges = new SettingsChanges(
   },
   (taskId) => workspace.getTask(taskId).title,
   () => send('workspace:changed', {}),
+  new RepositorySettings(workspace),
 )
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
@@ -4216,7 +4218,7 @@ const mcpHttp = createServer(async (req, res) => {
       return { ...read, attachment: (await attachmentStore.save(found.name, read.bytes)).id }
     },
   )
-  registerSettingsTools(server, source.id, settingsChanges)
+  registerSettingsTools(server, source.id, settingsChanges, () => reachOf(source))
   // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
   if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>

@@ -3,6 +3,12 @@ import { portableSettings, type SettingEdit, type SettingsSnapshot } from '@ramu
 import { DEFAULT_APP_PREFERENCES, type AgentSessionInfo, type ProviderCatalog } from '@ramu/shared/types'
 import { AGENT_SETTINGS } from '@ramu/shared/settingsCatalog'
 import { appPreferences, appPreferencesSchema } from '../src/ipc/preferences'
+import { openDb } from '../src/db'
+import { registerSettingsTools } from '../src/settings/settingsTools'
+import { RepositorySettings } from '../src/settings/repositorySettings'
+import type { RepositoryReach } from '../src/workspace/agentRepositories'
+import { finishedWorkChoice } from '../src/workspace/finishedWork'
+import { Workspace } from '../src/workspace/workspace'
 import { applySettingEdits } from '../src/sharedSettings'
 import { SettingsChanges } from '../src/settings/settingsChanges'
 
@@ -13,6 +19,7 @@ let cardStates: string[]
 let access: AgentSessionInfo['settings']['access']
 let shown: string[]
 let changes: SettingsChanges
+let workspace: Workspace
 const catalogs = [
   {
     provider: 'codex',
@@ -44,6 +51,7 @@ beforeEach(() => {
   cardStates = []
   access = 'auto'
   shown = []
+  workspace = new Workspace(openDb(':memory:'), '/tmp/ramu-settings-worktrees')
   changes = new SettingsChanges(
     {
       getAppState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
@@ -59,6 +67,7 @@ beforeEach(() => {
     { snapshot, patch },
     () => 'Tidy settings',
     () => {},
+    new RepositorySettings(workspace),
   )
 })
 
@@ -245,4 +254,54 @@ it('reads a stored value of a retired setting as gone', () => {
   expect(appPreferences.parse({ ...DEFAULT_APP_PREFERENCES, browserControl: false })).not.toHaveProperty(
     'browserControl',
   )
+})
+
+it("changes a repository's own settings, waits before threads push by themselves, and keeps to repositories it may name", async () => {
+  const web = workspace.createProject('web', '/tmp/web').id
+  const other = workspace.createProject('client', '/tmp/client').id
+  const reach: RepositoryReach = {
+    own: null,
+    usual: [{ id: web, name: 'web' }],
+    named: (name) => {
+      if (name !== web && name !== 'web') throw new Error('client belongs to another identity')
+      return { id: web, name: 'web' }
+    },
+    one: () => ({ id: web, name: 'web' }),
+  }
+  const handlers = new Map<string, (input: unknown) => Promise<{ content: { text: string }[] }>>()
+  registerSettingsTools(
+    { registerTool: (name: string, _: unknown, run: never) => handlers.set(name, run) } as never,
+    'session',
+    changes,
+    () => reach,
+  )
+  const call = async (name: string, input: unknown) => {
+    const text = (await handlers.get(name)!(input)).content[0]!.text
+    return text.startsWith('{') ? JSON.parse(text) : text
+  }
+  const { settings } = await call('settings_find', { query: 'finished work' })
+  expect(settings[0]).toMatchObject({ repository: 'web', page: 'Repositories', current: null, alwaysAsks: true })
+  const finished = settings[0].path as string
+
+  const asked = await call('settings_change', { changes: [{ path: finished, value: 'pull-request' }], reason: 'x' })
+  expect(asked.state).toBe('waiting')
+  expect(finishedWorkChoice(workspace, web)).toBeNull()
+  expect(changes.get(asked.cardId)!.rows[0]).toMatchObject({ title: 'Finished work', repository: 'web' })
+  await changes.apply(asked.cardId)
+  expect(finishedWorkChoice(workspace, web)).toBe('pull-request')
+  await changes.undo(asked.cardId)
+  expect(finishedWorkChoice(workspace, web)).toBeNull()
+
+  const names = `repository.${web}.aliases`
+  const named = await call('settings_change', { changes: [{ path: names, value: [' shop ', 'shop'] }], reason: 'x' })
+  expect(named.state).toBe('applied')
+  expect(workspace.listProjects().find(({ id }) => id === web)!.aliases).toEqual(['shop'])
+  expect((await changes.undo(named.cardId)).state).toBe('undone')
+
+  expect(await call('settings_change', { changes: [{ path: finished, value: 'push' }], reason: 'x' })).toMatch(
+    /does not take that value/,
+  )
+  expect(
+    await call('settings_change', { changes: [{ path: `repository.${other}.aliases`, value: [] }], reason: 'x' }),
+  ).toContain('another identity')
 })

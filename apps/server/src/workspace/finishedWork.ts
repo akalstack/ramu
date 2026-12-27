@@ -25,7 +25,8 @@ export async function projectFinishedWork(workspace: Workspace, projectId: strin
   return { choice: finishedWorkChoice(workspace, projectId), fallback: await fallback(workspace, projectId) }
 }
 
-export function setProjectFinishedWork(workspace: Workspace, projectId: string, choice: FinishedWork): void {
+/** Keeps the person's choice for a repository; null goes back to the default. */
+export function setProjectFinishedWork(workspace: Workspace, projectId: string, choice: FinishedWork | null): void {
   workspace.setAppState(key(projectId), choice)
 }
 

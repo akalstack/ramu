@@ -58,6 +58,7 @@ Say what you want ("stop suggesting my next message", "delete archived threads a
 
 - `settings_find` searches the same titles and words as Settings search and returns each row's page, help, current value and allowed values.
 - `settings_change` puts the change in a card in the thread: each row's title, old value → new value, its page, and the agent's reason. It applies at once and the card offers **Undo**, in every access mode. Goal settings and the agent's browser and its sign-ins always wait for **Apply**, **Open in Settings** or **Dismiss**, in Full access too. Undo is refused, with **Open in Settings**, if you changed that row since. Apply is refused the same way if the row changed after the agent asked.
+- A [repository's own settings](#repository-settings) can be changed the same way: what threads do with finished work, which always waits for **Apply**, its other names and what it is for. A thread changes those of its repository, a project those of the repositories in its Context, or of another one you name.
 - Besides the rows Settings shows on their own, an agent can change what happens after a usage limit resets, your favorite models, and the models in the picker. It cannot list a model this host does not have.
 - Applying from a paired phone needs that phone's **Change settings** permission on the host.
 - On the desktop and the phone, a Settings row an agent changed shows a dot and **Changed by an agent in** *thread name*, which opens the thread, until you change the row yourself.
