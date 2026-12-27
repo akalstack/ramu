@@ -525,19 +525,19 @@ function HostDot({ offline }: { offline: boolean }) {
 }
 
 /** A routine in the list: what starts it or its run under way, its name, how its last run went, and when it runs next. */
-function RoutineRow({
+export function RoutineRow({
   id,
   routine: s,
   lastRun,
-  selected,
-  offline,
+  selected = false,
+  offline = false,
   onSelect,
 }: {
   id: string
   routine: Routine
   lastRun: RoutineRun | undefined
-  selected: boolean
-  offline: boolean
+  selected?: boolean
+  offline?: boolean
   onSelect: () => void
 }) {
   useLanguage()

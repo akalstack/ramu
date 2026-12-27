@@ -2015,6 +2015,25 @@ export interface RamuMethods extends ArtifactMethods {
   'files.writer'(taskId: string, repoId: string): { active: boolean }
   'files.reveal'(taskId: string, repoId: string, path: string): void
   'files.explorerBindings'(context: string): RepositoryBinding[]
+  /**
+   * The pull requests a chat's threads link, finished threads included, the open ones first and then the latest updated.
+   * `cursor` is the previous page's `next`.
+   */
+  'work.pullRequests'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkPullFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkPullPage
+  /** The artifacts made in them on this host, in the Artifacts page's order. */
+  'work.artifacts'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkArtifactFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkArtifactPage
+  /** Every routine made in them or running in them. */
+  'work.routines'(scope: import('./chat/workPages').WorkScope): Routine[]
   /** The thread's scratchpad: its files, newest first, and how full it is. Never makes the folder. */
   'scratchpad.list'(taskId: string): ScratchpadListing
   /** Deletes one file or folder in the scratchpad. */
