@@ -148,7 +148,10 @@ function LiveOutput({
       className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : 'space-y-1'}
     >
       {notice && (
-        <div className={`flex items-center gap-2 text-caption text-muted-foreground pr-9`} role="status">
+        <div
+          className={`flex items-center gap-2 text-caption text-muted-foreground pr-9 ${inTool ? 'pt-[7px] pl-2.5' : ''}`}
+          role="status"
+        >
           {t(notice)}
           {!offline && read.problem === 'failed' && (
             <Button variant="link" size="xs" onClick={() => setAttempt((count) => count + 1)}>
@@ -159,7 +162,7 @@ function LiveOutput({
       )}
       {read.output !== null &&
         (inTool ? (
-          text('max-h-[260px] py-1 pr-9')
+          text('max-h-[260px] py-[7px] pr-9 pl-2.5')
         ) : (
           // The fill is on the box around the text, so its edges stay whole where the text fades.
           <div
