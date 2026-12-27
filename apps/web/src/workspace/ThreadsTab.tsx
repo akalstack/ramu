@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import {
   THREAD_BOARD_LABELS,
   threadBoard,
@@ -26,7 +26,8 @@ import { MoreDoneLine } from '../navigation/ThreadFoldLine'
 import { useDoneList } from '../work/doneList'
 import { useComputers } from './computers'
 import { useChatNeedsPerson, useChatWork } from '../work/useChatWork'
-import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
+import { paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
+import { BesideSlot } from './PaneSlots'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
 import { pauseWithUndo } from './pauseProject'
@@ -68,15 +69,6 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
   ) : (
     <ThreadsList host={host} chatId={taskId} />
   )
-}
-
-/** Where the open thread's pane stands while this chat is on screen; `App` mounts the pane itself. */
-function BesideSlot({ pane, visible }: { pane: string; visible: boolean }) {
-  const slot = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (visible) slot.current?.append(paneHost(pane))
-  }, [pane, visible])
-  return <div ref={slot} data-beside="" className="relative isolate flex min-h-0 min-w-0 flex-1" />
 }
 
 function ThreadsList({ host, chatId }: { host: string; chatId: string }) {
