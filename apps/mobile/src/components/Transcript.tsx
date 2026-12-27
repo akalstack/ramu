@@ -3112,11 +3112,10 @@ function ResolvedApprovalDetailView({
   return (
     <View
       style={{
-        marginTop: embedded ? 4 : 0,
-        marginBottom: embedded ? 4 : 0,
-        padding: space.s + 2,
-        backgroundColor: c.code,
-        borderRadius: radius.s,
+        // Inside a call's box it is one more part of it; on its own it is such a box.
+        ...(embedded ? null : { borderWidth: 1, borderColor: c.line, borderRadius: radius.row }),
+        paddingHorizontal: space.m,
+        paddingVertical: space.s,
         gap: space.s,
       }}
     >
@@ -3706,22 +3705,14 @@ function CommandNote({
         aside={repeats && repeats > 1 ? <RepeatCount count={repeats} /> : undefined}
         memoryKey={command.id ? `command:${command.id}` : `command-text:${command.text}`}
       >
-        <View style={{ padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}>
-          <T size={font.caption} mono tone="text2" copyable={command.text}>
-            {command.text}
-          </T>
-          {command.id ? (
-            <Button
-              kind="link"
-              size="sm"
-              title={say('Show output')}
-              onPress={() => {
-                setOutput(true)
-              }}
-              style={{ alignSelf: 'flex-start', paddingTop: space.s }}
-            />
-          ) : null}
-        </View>
+        <ToolBlock empty="">
+          <ToolPart>
+            <T size={font.caption} mono copyable={command.text}>
+              {command.text}
+            </T>
+          </ToolPart>
+          {command.id ? <ShowAll label={say('Show output')} onPress={() => setOutput(true)} /> : null}
+        </ToolBlock>
       </TranscriptRow>
       {command.id && outputOpened.current ? (
         <CommandSheet
