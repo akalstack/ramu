@@ -78,7 +78,6 @@ export function TaskRow({
   task,
   projectName,
   projectIcon,
-  hidePin,
   earlierRuns,
   hideAgents = false,
   line,
@@ -103,7 +102,6 @@ export function TaskRow({
   summary?: ThreadBoardCount[]
   /** Every row in the list is on the same host, which the list already names. */
   hideHost?: boolean
-  hidePin?: boolean
   /** Older quiet runs of the same routine folded into this row. */
   earlierRuns?: number
   /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
@@ -264,7 +262,7 @@ export function TaskRow({
       <OtherPullRequests count={task.pullRequest.otherCount} />
     </span>
   )
-  const pinMark = task.pinnedAt && !archived && !hidePin && (
+  const pinMark = task.pinnedAt && !archived && (
     <Pin size={12} className="task-pin muted text-muted-foreground mode-icon flex-none" aria-label={t('Pinned')} />
   )
   const markers = (
@@ -314,7 +312,7 @@ export function TaskRow({
     sharedWorktree,
     hostName: computer?.name,
   })
-  const { togglePin, markDone, reopen, unarchive, archive } = menu.actions
+  const { markDone, reopen, unarchive, archive } = menu.actions
   const naming = menu.naming
 
   // Only a row picked with others follows every thread: its menu says what fits all of them.
@@ -409,30 +407,6 @@ export function TaskRow({
       >
         <Ellipsis size={14} />
       </Button>
-      {!archived && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          disabled={unavailable}
-          aria-label={
-            isConversation(task)
-              ? task.pinnedAt
-                ? t('Unpin project')
-                : t('Pin project')
-              : task.pinnedAt
-                ? t('Unpin thread')
-                : t('Pin thread')
-          }
-          title={task.pinnedAt ? t('Unpin') : t('Pin')}
-          onClick={(e) => {
-            e.stopPropagation()
-            void togglePin()
-          }}
-        >
-          {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
-        </Button>
-      )}
       {/* A chat is talked to, never finished: its row offers no Mark done, as its menu does not, but Archive in one click. */}
       {!kept && !archived && isConversation(task) && (
         <Button

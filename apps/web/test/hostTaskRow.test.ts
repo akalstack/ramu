@@ -152,17 +152,8 @@ it('opens a row of the host on screen in its store directly', () => {
   expect(state.select).not.toHaveBeenCalled()
 })
 
-it('runs pin and done with the row host’s own invoke and shows them in that host’s store first', async () => {
+it('runs done with the row host’s own invoke and shows it in that host’s store first', async () => {
   const buttons = elements(TaskRow({ task }))
-  const pin = buttons.find((node) => node.props['aria-label'] === 'Pin thread')!
-  ;(pin.props.onClick as (e: { stopPropagation(): void }) => void)({ stopPropagation() {} })
-  await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.pin', 'same-id', true))
-  expect(state.hostChange).toHaveBeenCalledWith(
-    'same-id',
-    { pinnedAt: expect.any(Number) },
-    expect.any(Function),
-    'same-id:pin',
-  )
   const done = buttons.find((node) => node.props['aria-label'] === 'Mark thread done')!
   ;(done.props.onClick as (e: { stopPropagation(): void }) => void)({ stopPropagation() {} })
   await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.done', 'same-id', true, false))
@@ -185,7 +176,7 @@ it('keeps offline rows visible and makes their actions unavailable', () => {
   ;(row.props.onClick as () => void)()
   expect(state.select).not.toHaveBeenCalled()
   expect(row.props['aria-disabled']).toBe(true)
-  expect(elements(tree).find((node) => node.props['aria-label'] === 'Pin thread')!.props.disabled).toBe(true)
+  expect(elements(tree).find((node) => node.props['aria-label'] === 'Mark thread done')!.props.disabled).toBe(true)
   expect(renderToStaticMarkup(tree)).toContain('Remote thread')
 })
 
@@ -452,7 +443,7 @@ it('ends a wide row’s first line with its time, then the actions that replace 
     TaskRow({ task: { ...task, title: 'A long title' }, projectName: 'ramu', wide: true }),
   )
   // In the line's flow rather than laid over its end: title, time, then the hover actions, all before the second line.
-  expect(html).toMatch(/A long title.*task-time.*row-actions[^"]*task-actions.*Pin thread.*Mark thread done.*ramu/)
+  expect(html).toMatch(/A long title.*task-time.*row-actions[^"]*task-actions.*Mark thread done.*ramu/)
   expect(html).not.toMatch(/task-actions[^"]*absolute/)
   // Hover and keyboard focus swap the time for the actions alike; the time leaves the line instead of holding its space.
   const row = elements(TaskRow({ task, wide: true })).find((node) => node.props.role === 'button')!
@@ -593,17 +584,32 @@ it('leaves threads a row waits on to its mark while they work, and names one tha
   expect(failed).toMatch(/task-state-word[^"]*text-bad[^>]*>.*Tests failed</)
 })
 
-it('offers to pin a chat by that name', () => {
-  const chat = renderToStaticMarkup(
-    TaskRow({
-      task: { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } },
-      projectName: '',
-      wide: true,
-      inChats: true,
-    }),
+it('pins from the row’s menu on the row host, shown in that host’s store first', async () => {
+  TaskRow({ task })
+  const pin = state.menu.find((entry) => entry.key === 'pin') as { onSelect?(): void } | undefined
+  pin!.onSelect!()
+  await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.pin', 'same-id', true))
+  expect(state.hostChange).toHaveBeenCalledWith(
+    'same-id',
+    { pinnedAt: expect.any(Number) },
+    expect.any(Function),
+    'same-id:pin',
   )
-  expect(chat).toContain('aria-label="Pin project"')
-  expect(chat).not.toContain('Pin thread')
+})
+
+it('has no pin button, only a quiet mark on a pinned row', () => {
+  const chat = { id: 'ramu-chat', name: 'Chat', inApp: true }
+  for (const own of [task, { ...task, projectId: NO_PROJECT, channel: chat } as Task]) {
+    const labels = (row: Task) =>
+      [...renderToStaticMarkup(TaskRow({ task: row, wide: true })).matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map(
+        (match) => match[1],
+      )
+    expect(labels(own)).toHaveLength(2)
+    expect(labels({ ...own, pinnedAt: 1 })).toEqual(labels(own))
+    expect(renderToStaticMarkup(TaskRow({ task: { ...own, pinnedAt: 1 }, wide: true }))).toContain(
+      'aria-label="Pinned"',
+    )
+  }
 })
 
 it('gives a chat row a one-click Archive with its Undo, and never Mark done', async () => {
@@ -657,7 +663,7 @@ it.each([
   const html = renderToStaticMarkup(TaskRow(shown))
   // The field is exactly the title line's 20px, whatever the page's field rules say.
   expect(html).toMatch(/inline-edit[^"]*h-5![^"]*min-h-5!/)
-  expect(html).not.toMatch(/row-actions[^\]]*task-actions|Pin thread|task-time|agent-icon/)
+  expect(html).not.toMatch(/row-actions[^\]]*task-actions|Mark thread done|task-time|agent-icon/)
   if (detail) expect(html).toContain('task-detail')
 })
 
@@ -677,7 +683,7 @@ it('carries no button beside its status, whatever the thread waits for: the row 
   for (const own of [asking, queued, paused]) {
     const html = renderToStaticMarkup(TaskRow({ task: own, wide: true }))
     const labels = [...html.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
-    expect(labels).toEqual(['Thread actions', 'Pin thread', 'Mark thread done'])
+    expect(labels).toEqual(['Thread actions', 'Mark thread done'])
   }
 })
 

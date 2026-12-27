@@ -151,7 +151,6 @@ export function useThreadMenu(input: ThreadMenuInput): {
   naming: boolean
   /** The quick actions a row also offers as buttons. */
   actions: {
-    togglePin(): Promise<boolean>
     markDone(): Promise<void>
     reopen(): Promise<boolean>
     unarchive(): Promise<boolean>
@@ -492,7 +491,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
     entries,
     dialogs,
     naming,
-    actions: { togglePin, markDone, reopen, unarchive, archive, schedule: actions.schedule },
+    actions: { markDone, reopen, unarchive, archive, schedule: actions.schedule },
   }
 }
 

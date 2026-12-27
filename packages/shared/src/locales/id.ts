@@ -1976,8 +1976,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open a repository or thread to see its files here.': 'Buka repositori atau thread untuk lihat filenya di sini.',
   Pin: 'Sematkan',
   Unpin: 'Lepas sematan',
-  'Pin thread': 'Sematkan thread',
-  'Unpin thread': 'Lepas sematan thread',
   Pinned: 'Disematkan',
   Archive: 'Arsipkan',
   'Archive thread': 'Arsipkan thread',
@@ -11991,8 +11989,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update Ramu on that computer to sort by dragging.':
     'Perbarui Ramu di komputer itu untuk mengurutkan dengan menyeret.',
   'Move {0}': 'Pindahkan {0}',
-  'Pin project': 'Sematkan proyek',
-  'Unpin project': 'Lepas sematan proyek',
   'Archive project': 'Arsipkan proyek',
   Arrange: 'Susun',
   'Arrange…': 'Susun…',
