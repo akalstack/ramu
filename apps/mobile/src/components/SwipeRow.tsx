@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import { Pressable } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Reanimated, {
   cancelAnimation,
@@ -11,11 +11,12 @@ import Reanimated, {
   withTiming,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { tap } from './ui'
+import { T, tap } from './ui'
 import { ENTER_EASING, useReducedMotion } from './Motion'
-import { EXIT_MS, project, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
+import { EXIT_MS, SETTLE_SPRING, swipeArmed, swipeEnd, swipeOffset, type SwipeRoom } from '../runtime/motionPhysics'
+import { BACK_EDGE, useRightSwipe } from '../runtime/useRightSwipe'
 import { useSay } from '../i18n'
-import { radius } from '../theme'
+import { font, radius } from '../theme'
 
 export type SwipeAction = {
   icon: ComponentType<{ size?: number; color?: string }>
@@ -26,7 +27,12 @@ export type SwipeAction = {
   removes?: boolean
 }
 
+/** Which actions the row stands open on. */
+type Side = 'closed' | 'trailing' | 'leading'
+
 const BUTTON = 64
+/** Wider than the others, since it says its word. */
+const LEAD = 84
 const GAP = 6
 const INSET = 6
 
@@ -34,44 +40,55 @@ const INSET = 6
  * Swipe left, as in Gmail: the row slides over rounded actions behind it. A short swipe settles open on them (up to
  * three) to tap; pulling well past them stretches the first action across the row, its icon riding at the edge, and
  * letting go runs it. An action that removes the row slides it off to the left and the rows below close the gap.
+ * Swipe right does the same with the one `leading` action, except on a screen where that swipe goes back.
  */
 export function SwipeRow({
   children,
   actions = [],
+  leading,
   background,
   fullSwipe = false,
 }: {
   children: ReactNode
   actions?: SwipeAction[]
+  /** What a swipe to the right does: something that can be undone the same way, since a long swipe runs it at once. */
+  leading?: SwipeAction
   background: string
   fullSwipe?: boolean
 }) {
   const say = useSay()
   const reduced = useReducedMotion()
   const shown = actions.slice(0, 3)
-  // The finger's offset: negative while the row is pulled left. On the UI thread, stretching action included, so the
+  const rightSwipe = useRightSwipe()
+  const lead = rightSwipe === 'back' ? undefined : leading
+  // The finger's offset: negative while the row is pulled left, positive while it is pulled right. On the UI thread, stretching action included, so the
   // row keeps up with the finger and settles smoothly while JavaScript is busy.
   const x = useSharedValue(0)
   const height = useSharedValue(0)
   const width = shown.length ? shown.length * BUTTON + (shown.length - 1) * GAP + INSET * 2 : 0
-  const [open, setOpen] = useState(false)
+  const leadWidth = lead ? LEAD + INSET * 2 : 0
+  const [open, setOpen] = useState<Side>('closed')
   const [leaving, setLeaving] = useState(false)
-  const state = useRef({ width, open: false, rowWidth: 0, first: shown[0] })
-  state.current.width = width
+  const state = useRef({ open: 'closed' as Side, rowWidth: 0, first: shown[0], lead })
   state.current.first = shown[0]
-  const settle = (to: 'open' | 'closed') => {
-    const isOpen = to === 'open'
-    if (isOpen !== state.current.open) tap()
-    state.current.open = isOpen
-    setOpen(isOpen)
-    openNow.value = isOpen
-    x.value = withSpring(isOpen ? -state.current.width : 0, SETTLE_SPRING)
+  state.current.lead = lead
+  const close = () => {
+    if (state.current.open !== 'closed') tap()
+    state.current.open = 'closed'
+    setOpen('closed')
+    x.value = withSpring(0, SETTLE_SPRING)
   }
-  const commit = (action: SwipeAction) => {
-    tap()
-    state.current.open = false
-    setOpen(false)
-    openNow.value = false
+  /** `felt`: the finger already felt the tap that says letting go runs it. */
+  const commit = (action: SwipeAction, felt = false) => {
+    if (!felt) tap()
+    state.current.open = 'closed'
+    setOpen('closed')
+    if (action === state.current.lead) {
+      // The row is back in its place before the list moves it.
+      const { onPress } = action
+      x.value = withSpring(0, SETTLE_SPRING, () => scheduleOnRN(onPress))
+      return
+    }
     if (!action.removes) {
       x.value = withSpring(0, SETTLE_SPRING)
       action.onPress()
@@ -107,34 +124,31 @@ export function SwipeRow({
     [],
   )
   useEffect(() => {
-    if (!width && state.current.open) settle('closed')
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [width] by design; the values it reads beyond these are current as of that run
-  }, [width])
+    if (state.current.open === 'trailing' ? !width : state.current.open === 'leading' && !leadWidth) close()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on the widths by design; the values it reads beyond these are current as of that run
+  }, [width, leadWidth])
   // The gesture runs on the UI thread, so the row stays under the finger while JavaScript is busy, and lets go with
   // the finger's speed: a flick opens, closes or runs the full swipe by how fast it was, not only how far.
-  const widthNow = useSharedValue(width)
   const rowWidth = useSharedValue(0)
-  const openNow = useSharedValue(false)
-  const canFull = useSharedValue(fullSwipe && !!shown[0])
+  const room = useSharedValue<SwipeRoom>({ trailing: width, leading: leadWidth, row: 0, full: fullSwipe })
   const start = useSharedValue(0)
   const armed = useSharedValue(false)
   useEffect(() => {
-    widthNow.value = width
-    canFull.value = fullSwipe && !!shown[0]
+    room.value = { trailing: width, leading: leadWidth, row: rowWidth.value, full: fullSwipe }
   })
-  const settled = (to: 'open' | 'closed') => {
-    const opened = to === 'open'
-    if (opened !== state.current.open) tap()
-    state.current.open = opened
-    setOpen(opened)
+  const settled = (to: Side) => {
+    if (to !== state.current.open) tap()
+    state.current.open = to
+    setOpen(to)
   }
-  const runFirst = () => {
-    if (state.current.first) commit(state.current.first)
+  const run = (side: 'trailing' | 'leading', felt: boolean) => {
+    const action = side === 'leading' ? state.current.lead : state.current.first
+    if (action) commit(action, felt)
   }
   const pan = Gesture.Pan()
-    .enabled(width > 0)
-    .activeOffsetX([-10, 10])
+    .enabled(width > 0 || leadWidth > 0)
     .failOffsetY([-12, 12])
+    .hitSlop(rightSwipe === 'row-past-edge' ? { left: -BACK_EDGE } : 0)
     .onStart(() => {
       // Caught while it settles, the row stays under the finger from where it is instead of jumping to open or closed.
       cancelAnimation(x)
@@ -142,38 +156,27 @@ export function SwipeRow({
       armed.value = false
     })
     .onUpdate((event) => {
-      const next = start.value + event.translationX
-      const w = widthNow.value
-      if (canFull.value && next < -w) {
-        // The row follows the finger toward the full swipe; a tap marks the point where letting go runs it.
-        // Far enough that it cannot happen by accident: past the buttons, and about halfway across the row.
-        const nowArmed = next < -Math.max(w + 48, rowWidth.value * 0.5)
-        if (nowArmed !== armed.value) {
-          armed.value = nowArmed
-          scheduleOnRN(tap)
-        }
-        x.value = Math.max(next, -(rowWidth.value || 100000))
-        return
+      // The row follows the finger toward the full swipe; a tap marks the point where letting go runs it.
+      const nowArmed = swipeArmed(start.value, event.translationX, room.value)
+      if (nowArmed !== armed.value) {
+        armed.value = nowArmed
+        scheduleOnRN(tap)
       }
-      armed.value = false
-      // Past either end the row resists more the further it goes, instead of stopping dead.
-      const span = rowWidth.value || 400
-      x.value = next > 0 ? rubberband(next, span) : next < -w ? -w + rubberband(next + w, span) : next
+      x.value = swipeOffset(start.value, event.translationX, room.value)
     })
     .onEnd((event) => {
-      const at = start.value + event.translationX
-      const w = widthNow.value
-      const speed = event.velocityX
-      if (canFull.value && (at < -Math.max(w + 48, rowWidth.value * 0.5) || (at < -w && speed < -1200))) {
-        scheduleOnRN(runFirst)
+      const end = swipeEnd(start.value, event.translationX, event.velocityX, room.value)
+      if (end === 'run-trailing' || end === 'run-leading') {
+        scheduleOnRN(run, end === 'run-leading' ? 'leading' : 'trailing', armed.value)
         return
       }
-      // Where the flick was heading decides, so a quick short swipe opens and a slow drag back closes.
-      const opened = at + project(speed) < -w / 2
-      openNow.value = opened
-      x.value = withSpring(opened ? -w : 0, { ...SETTLE_SPRING, velocity: speed })
-      scheduleOnRN(settled, opened ? 'open' : 'closed')
+      const to = end === 'trailing' ? -room.value.trailing : end === 'leading' ? room.value.leading : 0
+      x.value = withSpring(to, { ...SETTLE_SPRING, velocity: event.velocityX })
+      scheduleOnRN(settled, end)
     })
+  // A closed row with nothing on its left leaves a swipe to the right to the screen, which may go back with it.
+  if (leadWidth || open !== 'closed') pan.activeOffsetX([-10, 10])
+  else pan.activeOffsetX(-10).failOffsetX(10)
   // The revealed width behind the row, and how far past the buttons the finger has pulled (0 until it does).
   const revealedStyle = useAnimatedStyle(
     () => ({ width: interpolate(x.value, [-10000, -INSET * 2, 0], [10000 - INSET * 2, 0, 0], Extrapolation.CLAMP) }),
@@ -194,6 +197,11 @@ export function SwipeRow({
     () => ({ transform: [{ translateX: x.value }], backgroundColor: x.value === 0 ? 'transparent' : background }),
     [background],
   )
+  // The right swipe's one action grows with the pull.
+  const leadStyle = useAnimatedStyle(
+    () => ({ width: interpolate(x.value, [0, INSET * 2, 10000], [0, 0, 10000 - INSET * 2], Extrapolation.CLAMP) }),
+    [],
+  )
   const leavingStyle = useAnimatedStyle(() => (leaving ? { height: height.value } : {}), [leaving])
 
   return (
@@ -203,9 +211,45 @@ export function SwipeRow({
         if (!leaving) height.value = event.nativeEvent.layout.height
       }}
     >
+      {lead ? (
+        <Reanimated.View
+          pointerEvents={open === 'leading' ? 'box-none' : 'none'}
+          accessibilityElementsHidden={open !== 'leading'}
+          importantForAccessibility={open === 'leading' ? 'auto' : 'no-hide-descendants'}
+          style={[{ position: 'absolute', top: INSET, bottom: INSET, left: INSET, overflow: 'hidden' }, leadStyle]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={lead.label}
+            onPress={() => commit(lead)}
+            style={({ pressed }) => ({
+              flex: 1,
+              borderRadius: radius.l,
+              backgroundColor: lead.color,
+              // Its icon and word ride at the edge the row is leaving, as the left swipe's icon does.
+              alignItems: 'flex-end',
+              justifyContent: 'center',
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <View style={{ width: LEAD, alignItems: 'center', gap: 2, paddingHorizontal: 4 }}>
+              <lead.icon size={18} color="#ffffff" />
+              <T
+                size={font.caption}
+                weight="500"
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={{ color: '#ffffff' }}
+              >
+                {lead.label}
+              </T>
+            </View>
+          </Pressable>
+        </Reanimated.View>
+      ) : null}
       {shown.length ? (
         <Reanimated.View
-          pointerEvents={open ? 'box-none' : 'none'}
+          pointerEvents={open === 'trailing' ? 'box-none' : 'none'}
           style={[
             {
               position: 'absolute',
@@ -250,14 +294,15 @@ export function SwipeRow({
           onLayout={(event) => {
             state.current.rowWidth = event.nativeEvent.layout.width
             rowWidth.value = event.nativeEvent.layout.width
+            room.value = { ...room.value, row: event.nativeEvent.layout.width }
           }}
-          style={[{ borderRadius: open || leaving ? radius.l : 0 }, rowStyle]}
+          style={[{ borderRadius: open !== 'closed' || leaving ? radius.l : 0 }, rowStyle]}
         >
           {children}
-          {open ? (
+          {open !== 'closed' ? (
             <Pressable
               accessibilityLabel={say('Close actions')}
-              onPress={() => settle('closed')}
+              onPress={close}
               style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
             />
           ) : null}

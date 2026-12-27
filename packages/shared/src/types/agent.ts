@@ -742,6 +742,11 @@ type AgentEventBody =
     }
   /** The thread that started this one resumed its paused messages, when the person asked it to. */
   | { kind: 'queue-resumed'; by: { taskId: string; title: string } }
+  /**
+   * Another thread's agent sent waiting messages that were not all its own, or `stopped` the turn to send its message.
+   * One it only steers shows as from that thread already. No `taskId` when it runs on another host.
+   */
+  | { kind: 'queue-sent'; by: { taskId?: string; title: string }; stopped?: true }
   | {
       kind: 'user'
       text: string

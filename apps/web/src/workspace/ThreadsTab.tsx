@@ -31,6 +31,7 @@ import { EMPTY_TASK_UI, panelTabs } from './workspaceModel'
 import { paneHost, paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useHost } from './HostProvider'
+import { pauseWithUndo } from './pauseProject'
 import { useHostSelection } from './HostSelection'
 import { NoMatches, TAB_LIST_CLASS, TabTools } from './TabList'
 import { useWorkHosts } from './useWorkContents'
@@ -280,7 +281,7 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
   const label = t(paused ? 'Resume project' : 'Pause project')
   const press = () => {
     setBusy(true)
-    void invoke(paused ? 'chats.resume' : 'chats.pause', chatId)
+    void (paused ? invoke('chats.resume', chatId) : pauseWithUndo(invoke, chatId, 'threads'))
       .catch((error: unknown) => notifyError(errorText(error), label))
       .finally(() => setBusy(false))
   }

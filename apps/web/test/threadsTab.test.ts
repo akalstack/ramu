@@ -31,6 +31,7 @@ vi.mock('../src/workspace/workspace', () => ({
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: vi.fn() }) }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
+vi.mock('../src/workspace/pauseProject', () => ({ pauseWithUndo: vi.fn() }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({ useHostWriteAccess: () => ({ viewOnly: false }) }))
 vi.mock('../src/work/useChatWork', () => ({
   useChatWork: () => ({ of: () => state.tasks }),

@@ -1,4 +1,4 @@
-import type { StillRunning } from '@ramu/shared/chat/chatPause'
+import type { PausedBy, StillRunning } from '@ramu/shared/chat/chatPause'
 import type { Db } from '../db'
 import { isInAppChat } from './channelThreads'
 
@@ -7,11 +7,16 @@ import { isInAppChat } from './channelThreads'
  * sits on the thread that was paused (a chat, or a thread a paired host's chat started here) and covers what it started.
  */
 export const pauseKey = (taskId: string) => `pause:${taskId}`
-/** A thread the person wrote in while paused, which runs until the next pause. Holds the times of those pauses. */
+/**
+ * A thread the person wrote in while paused, which runs until the next pause. Holds the times of those pauses. On the
+ * paused project itself it lets only the person's own messages through (see `answersWhilePaused`).
+ */
 export const pauseExemptKey = (taskId: string) => `pause-exempt:${taskId}`
 
 export interface PauseRecord {
   at: number
+  /** Who paused a project; absent on a thread a paired host paused and in records from before it was kept. */
+  by?: PausedBy
   /** Sessions whose turn the pause stopped, which Resume tells to go on. */
   stopped: string[]
   /** Sessions whose goal the pause paused, which Resume resumes. */
@@ -42,7 +47,8 @@ export function heldByPause(db: Db, taskId: string): string | null {
   let current: string | null | undefined = taskId
   for (let links = 0; current && links < MOST_LINKS; links++) {
     const record = pauseRecord(db, current)
-    if (record && !exempt.includes(record.at)) return current
+    // A project is paused as a whole: writing in it is answered, and it stays paused.
+    if (record && (!exempt.includes(record.at) || (current === taskId && isInAppChat(db, taskId)))) return current
     current = (parent.get(current) as { id: string | null } | undefined)?.id
   }
   return null
@@ -67,19 +73,39 @@ export function heldTasks(db: Db): Set<string> {
 }
 
 /**
- * The person wrote in a held thread, so it runs. A chat stays held: it is paused as a whole, and Resume is how it goes
- * on. True when the thread may run now.
+ * Whether a paused project answers the person: they wrote in it since the pause, so their own messages there take their
+ * turns, and whatever else would start one waits for Resume.
  */
-export function exemptFromPause(db: Db, taskId: string): boolean {
+export function answersWhilePaused(db: Db, taskId: string): boolean {
+  const record = pauseRecord(db, taskId)
+  return !!record && isInAppChat(db, taskId) && !!read<number[]>(db, pauseExemptKey(taskId))?.includes(record.at)
+}
+
+/** The person wrote in a held thread, so it runs; a paused project answers them and stays paused. */
+export function exemptFromPause(db: Db, taskId: string): void {
+  // A thread held through two pauses up its chain is let go of each.
+  for (let root = heldByPause(db, taskId); root; root = heldByPause(db, taskId)) {
+    letThrough(db, taskId, root)
+    if (root === taskId && isInAppChat(db, taskId)) return
+  }
+}
+
+/**
+ * What a paused project does for the person's message runs too: a thread it starts or writes to in its answer. So does
+ * one started by a thread that already runs that way.
+ */
+export function exemptForAnswer(db: Db, source: string, taskId: string, started = false): void {
   const root = heldByPause(db, taskId)
-  if (!root) return true
-  if (root === taskId && isInAppChat(db, taskId)) return false
+  if (!root) return
+  if (root === source ? answersWhilePaused(db, source) : started && !heldByPause(db, source))
+    letThrough(db, taskId, root)
+}
+
+function letThrough(db: Db, taskId: string, root: string): void {
   db.prepare(
     'INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
   ).run(
     pauseExemptKey(taskId),
     JSON.stringify([...(read<number[]>(db, pauseExemptKey(taskId)) ?? []), pauseRecord(db, root)!.at]),
   )
-  // A thread held through two pauses up its chain is let go of each.
-  return exemptFromPause(db, taskId)
 }
