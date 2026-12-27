@@ -78,7 +78,6 @@ type Frame = { uri: string; width: number; height: number; capturedAt: number; g
 const ORIGIN = { x: 0, y: 0 }
 /** Two taps this close in time and place double-click. */
 const DOUBLE_TAP_MS = 350
-const BLOCKED_NOTICE_MS = 5000
 /** Scrolling sends at most this often while the finger moves, so a drag feels live without flooding the host. */
 const SCROLL_EVERY_MS = 90
 /** A touch that moves less than this many points is a tap, not a gesture. */
@@ -969,9 +968,7 @@ export function ComputerActivity({
           <ScrollView contentContainerStyle={{ padding: space.l, gap: space.m }}>
             {!viewOnly && !device && (
               <T>
-                {t(
-                  'Choose what this thread can view and control. You can take over or stop computer use at any time.',
-                )}
+                {t('Choose what this thread can view and control. You can take over or stop computer use at any time.')}
               </T>
             )}
             {viewOnly ? (

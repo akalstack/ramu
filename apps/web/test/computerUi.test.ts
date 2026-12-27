@@ -1,10 +1,6 @@
 import { expect, it } from 'vitest'
 import { appControlHelp, runtimeHelp } from '@ramu/shared/computerStatus'
 
-const runtime = { id: 'local', name: 'Mac' }
-const target = { id: 'display:main', kind: 'display' as const, name: 'Main display' }
-const base = { screen: 'thread-1', target, generation: 1, runtime }
-
 it('explains why computer use is unavailable', () => {
   expect(
     runtimeHelp({

@@ -1048,7 +1048,7 @@ function ScreenActivity({
   // Every call names this very screen, so none can reach the thread's other one.
   const screen = session.screen
   const liveView = useAppSettings().preferences.liveViewDesktop
-  const { invoke, id: hostId } = useHost()
+  const { id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
   const { openView } = useWorkspaceActions()
   const showing = useScreenShowing(hostId, taskId, kind)

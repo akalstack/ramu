@@ -112,7 +112,6 @@ const SEARCH_CUSTOM_KEY = 'pref-device:searchCustom'
 /** How long the area must stay one size before the host lays the page out for it: long enough to skip the keyboard's
  * own animation frames, short enough that the page follows the keyboard and a turn of the phone promptly. */
 const FIT_SETTLE_MS = 150
-const BLOCKED_NOTICE_MS = 5000
 /** When to ask again which field has focus after a tap that found none: at once, then as late-focusing pages settle. */
 const FOCUS_RECHECK_MS = [0, 150, 400]
 /** The toolbar's and the typing dock's controls; with their hit slop each takes a 48-point touch. */
