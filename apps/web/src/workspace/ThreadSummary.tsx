@@ -358,13 +358,14 @@ function PullRequestRows({
   pullRequest: TaskPullRequest
 }) {
   useLanguage()
+  const { closePopover } = useSummaryActions(taskId)
   const ws = useWorkspace()
   const { invoke } = useHost()
   const viewOnly = useViewOnly()
   const [listing, setListing] = useState(false)
   const { rows, totals, moreOpen } = pullRequestGlance(pullRequest)
   const open = (pr: TaskPullRequest) => {
-    closeSummaryPopover()
+    closePopover()
     openThreadPullRequest(ws, taskId, pr)
   }
   const list = viewOnly ? undefined : () => setListing(true)
