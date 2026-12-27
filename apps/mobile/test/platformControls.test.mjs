@@ -34,6 +34,7 @@ import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
 import * as scrollSurface from '../src/runtime/scrollSurface.ts'
 import * as revealOffset from '../src/runtime/revealOffset.ts'
+import * as fileFind from '../src/runtime/fileFind.ts'
 import * as mobileTranscript from '../src/runtime/transcript.ts'
 import * as chatViewport from '../src/runtime/chatViewport.ts'
 import * as transcriptChanges from '../src/runtime/transcriptChanges.ts'
@@ -218,6 +219,8 @@ function load(file, os, given = {}, globals = {}) {
     presentSurface: () => ({ closing() {}, dismissed() {} }),
     closeSurfaces() {},
   }
+  // A list's first rows, with no Show more; the hook has its own test below.
+  const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
   const mocks = {
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
@@ -234,6 +237,7 @@ function load(file, os, given = {}, globals = {}) {
     '../../../../runtime/presentation': presentation,
     '../runtime/usePresentation': { usePresentation: () => () => {} },
     '../runtime/revealOffset': revealOffset,
+    '../runtime/fileFind': fileFind,
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
@@ -256,6 +260,8 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/offlineHosts': offlineHosts,
     // Screens with no command to move; the hook and the button have their own tests below.
     '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
+    './usePaged': firstRows,
+    '../components/usePaged': firstRows,
     './QuietLink': { QuietLink: function QuietLink() {} },
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
@@ -1704,6 +1710,124 @@ test('Android top bars lay leading items in a row, and the main create action fl
   const floating = ios.FloatingActionButton({ ...action, everywhere: true, extended: true })
   assert.ok(find(floating, 'Pressable'))
   assert.ok(nodes(floating).some((node) => node.props?.children === 'New thread'))
+  // At work it says so with a spinner in the icon's place, and takes no second press.
+  const busy = ios.FloatingActionButton({
+    ...action,
+    label: 'Copying… 40%',
+    everywhere: true,
+    extended: true,
+    busy: true,
+  })
+  assert.equal(find(busy, 'Pressable').props.disabled, true)
+  assert.deepEqual({ ...find(busy, 'Pressable').props.accessibilityState }, { disabled: true, busy: true })
+  assert.ok(find(busy, 'Spinner'))
+  assert.ok(!nodes(busy).some((node) => node.type === 'SquarePen'))
+})
+
+/** The open file's hook on a host that streams, with the copy it makes for sharing under the test's control. */
+function openedMedia() {
+  const hooks = hookHarness()
+  const calls = { opened: [], shared: [], failed: [] }
+  const copy = {}
+  const { useOpenedMedia, shareLabel } = load(
+    'components/MediaViewer.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '../i18n': { useSay: () => english },
+      '../runtime/store': {
+        useStore: () => ({ computers: [{ id: 'a', address: 'mac' }], invoke: async () => null }),
+      },
+      '../runtime/feedback': { failed: (error) => calls.failed.push(error) },
+      '../runtime/mediaKeep': {
+        keepMedia: ({ onProgress, signal }) => {
+          Object.assign(copy, { onProgress, signal })
+          return new Promise((resolve, reject) => Object.assign(copy, { resolve, reject }))
+        },
+        stillKept: () => true,
+        shareMedia: async (uri, name) => calls.shared.push([uri, name]) > 0,
+      },
+      '../runtime/mediaSource': {
+        openMedia: async (host, _request, { copy: whole }) => {
+          calls.opened.push(whole)
+          return whole ? { uri: await host.keep(), streamed: false } : { uri: 'http://mac/clip', streamed: true }
+        },
+      },
+      './ModelViewer': {},
+      './SmoothImage': {},
+      './MediaPlayer': {},
+      './PdfView': {},
+      './ViewerChrome': {},
+      './ui': {},
+    },
+    { AbortController, Error },
+  )
+  const request = { from: 'file', name: 'clip.mp4' }
+  const render = () => hooks.render(() => useOpenedMedia('a', request, true))
+  return { hooks, calls, copy, render, label: () => shareLabel(render().sharing, english) }
+}
+
+test('sharing a video that plays copies it once, says how far, and leaves it playing', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  const first = render().share()
+  await settle()
+  assert.equal(label(), 'Opening…')
+  copy.onProgress(40, 100)
+  assert.equal(label(), 'Copying to this device… 40%')
+  assert.equal(render().state.source.uri, 'http://mac/clip')
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  copy.resolve('file:///clip.mp4')
+  await first
+  assert.deepEqual(calls.shared, [['file:///clip.mp4', 'clip.mp4']])
+  assert.equal(label(), 'Share or save')
+  // The phone has it now: sharing again copies nothing.
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  assert.equal(calls.shared.length, 2)
+  hooks.dispose()
+})
+
+test('a copy for sharing that fails says so in one line and keeps the file on screen', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  const sharing = render().share()
+  await settle()
+  copy.reject(new Error('The connection was lost.'))
+  await sharing
+  assert.deepEqual(calls.failed, ['The connection was lost.'])
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  hooks.dispose()
+})
+
+test('an opened file has one way to share it: floating over what plays or shows, else the button it already has', () => {
+  const buttons = (kind, os = 'ios') => {
+    const { FileMedia } = load('components/FileMedia.tsx', os, {
+      '../i18n': { useSay: () => english },
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 80 },
+      './MediaViewer': {
+        MediaBody: 'MediaBody',
+        shareLabel: () => 'Share or save',
+        useOpenedMedia: () => ({ state: { phase: 'ready' }, sharing: null, retry() {}, share() {} }),
+      },
+    })
+    const tree = FileMedia({ computerId: 'a', request: { from: 'file', name: 'x' }, kind })
+    const floating = nodes(tree).filter((node) => node.type === 'FloatingActionButton')
+    // What it floats over keeps room beneath, so nothing ends behind the button.
+    assert.equal(find(tree, 'MediaBody').props.bottomRoom >= 80, floating.length > 0)
+    return floating.length
+  }
+  for (const kind of ['video', 'audio', 'image', 'pdf']) assert.equal(buttons(kind), 1, kind)
+  assert.equal(buttons('video', 'android'), 1)
+  // Android hands documents to another app from the middle of the screen; a file nothing shows has its button there too.
+  assert.equal(buttons('pdf', 'android'), 0)
+  assert.equal(buttons(null), 0)
 })
 
 test('iOS composite titles use a bounded leading item in the native bar', () => {
@@ -3367,6 +3491,120 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 }
+
+test('Find in an open file marks every match in it, and in an edit gives the text, cursor and keyboard back', async () => {
+  const hooks = hookHarness()
+  const calls = []
+  const store = {
+    computers: [{ id: 'a', status: 'online' }],
+    chats: [],
+    projects: [],
+    isOnline: () => true,
+    mayUse: () => true,
+    watch: () => () => {},
+    subscribe: () => () => {},
+    invoke: async (_host, method) =>
+      method === 'files.explorerBindings'
+        ? [{ repoId: 'r', repoName: 'Repo', cwd: '/r', setupState: 'ready' }]
+        : { content: '# One\none two\nthree One', hash: 'h' },
+  }
+  const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+    './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
+    './FindBar': { FindBar: 'FindBar' },
+    './Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+    '../components/Screen': {
+      Header: 'Header',
+      HeaderButton: 'HeaderButton',
+      HeaderMenu: 'HeaderMenu',
+      PageLegendList: 'PageLegendList',
+      Screen: 'Screen',
+      ActionError: 'ActionError',
+    },
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({ showInExplorer: 'Show in Explorer', copyPath: 'Copy path' }) },
+    '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [] }) },
+    '../components/Code': { highlightLines: () => null, grammarFor: () => '' },
+  })
+  const render = () =>
+    hooks.render(() => FileViewer({ computerId: 'a', contextId: 'project:p', repoId: 'r', path: 'README.md' }))
+  const headerActions = () => nodes(find(render(), 'Header').props.right)
+  const press = (label) =>
+    headerActions()
+      .find((node) => node.type === 'HeaderButton' && node.props.label === label)
+      .props.onPress()
+  const bar = () => find(render(), 'FindBar')
+  /** The marks of each line, as the list draws them. */
+  const marks = () => {
+    const list = find(render(), 'PageLegendList')
+    return Array.from(list.props.data, (item, index) => {
+      const line = list.props.renderItem({ item, index }).props
+      return { columns: Array.from(line.matches ?? [], (match) => match.column), current: line.current }
+    })
+  }
+  render()
+  await settle()
+  render()
+  await settle()
+
+  assert.deepEqual(
+    Array.from(headerActions().find((node) => node.type === 'HeaderMenu').props.actions, (action) => action.label),
+    ['Show in Explorer', 'Copy path'],
+  )
+  // A rendered document shows its source, where words can be marked.
+  assert.ok(!nodes(render()).some((node) => node.type === 'PageLegendList'))
+  press('Find in file')
+  bar().props.onQuery('one')
+  assert.equal(bar().props.count, 3)
+  assert.deepEqual(marks(), [
+    { columns: [2], current: 2 },
+    { columns: [0], current: undefined },
+    { columns: [6], current: undefined },
+  ])
+  bar().props.onStep(-1)
+  assert.equal(bar().props.current, 2, 'up from the first goes round to the last')
+  nodes(bar().props.children)
+    .find((node) => node.props?.label === 'Match case')
+    .props.onPress()
+  assert.equal(bar().props.count, 1)
+  assert.equal(bar().props.current, 0)
+  bar().props.onQuery('One')
+  assert.equal(bar().props.count, 2)
+  bar().props.onClose()
+  assert.ok(!nodes(render()).some((node) => node.type === 'FindBar'))
+  assert.deepEqual(
+    marks().map((line) => line.columns.length),
+    [0, 0, 0],
+  )
+
+  press('Edit')
+  const field = () => nodes(render()).find((node) => node.type === 'TextInput')
+  field().props.ref.current = {
+    focus: () => calls.push('focus'),
+    setSelection: (start, end) => calls.push([start, end]),
+  }
+  assert.ok(!nodes(render()).some((node) => node.type === 'PageLegendList'))
+  field().props.onChangeText('# One\none One\nunsaved One')
+  field().props.onSelectionChange({ nativeEvent: { selection: { start: 7, end: 7 } } })
+  press('Find in file')
+  assert.equal(field().props.style.display, 'none', 'the field stays, with its undo')
+  assert.equal(bar().props.count, 3, 'the text as edited, capitals still matched')
+  assert.equal(bar().props.current, 1, 'from the cursor on')
+  assert.deepEqual(marks()[1], { columns: [4], current: 4 })
+  assert.ok(headerActions().some((node) => node.props?.label === 'Save'))
+  bar().props.onClose()
+  assert.equal(field().props.style.display, 'flex')
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), ['focus', [10, 13]])
+
+  // With nothing found, the cursor is left alone.
+  calls.length = 0
+  press('Find in file')
+  bar().props.onQuery('nowhere')
+  bar().props.onClose()
+  assert.equal(field().props.style.display, 'flex')
+  assert.deepEqual(calls, ['focus'])
+  hooks.dispose()
+})
 
 test('file previews discard late host reads and an absent standalone binding never allocates a folder', async () => {
   const hooks = hookHarness()
@@ -16501,6 +16739,26 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   hooks.dispose()
 })
 
+test('a long list the phone holds shows its first rows, Show more adds the next, and a new search starts over', () => {
+  const hooks = hookHarness()
+  const { usePaged } = load('components/usePaged.tsx', 'ios', {
+    react: hooks.react,
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
+    './ui': { Button: 'Button' },
+  })
+  const items = Array.from({ length: 120 }, (_, index) => index)
+  const draw = (search = '') => hooks.render(() => usePaged(items, 50, search))
+  assert.equal(draw().shown.length, 50)
+  assert.equal(draw().more.props.title, 'Show 50 more')
+  draw().more.props.onPress()
+  assert.equal(draw().more.props.title, 'Show 20 more')
+  draw().more.props.onPress()
+  assert.deepEqual(draw().shown, items)
+  assert.equal(draw().more, null)
+  assert.equal(draw('words').shown.length, 50)
+  hooks.dispose()
+})
+
 const memoryRowShared = {
   '@ramu/shared/learningReviews': await import('../../../packages/shared/src/learningReviews.ts'),
   '@ramu/shared/chat/memoryRow': await import('../../../packages/shared/src/chat/memoryRow.ts'),
@@ -17944,8 +18202,40 @@ async function pullRequestScreen(given = {}) {
     },
     { setInterval: () => 0, clearInterval() {} },
   ).default
-  return { hooks, host, calls, drafts, draftRuntime, prSummary, render: () => hooks.render(() => PullRequestScreen()) }
+  return {
+    hooks,
+    host,
+    calls,
+    drafts,
+    draftRuntime,
+    prSummary,
+    keptList,
+    render: () => hooks.render(() => PullRequestScreen()),
+  }
 }
+
+test('Resolve conflicts on the phone runs once, then names the thread it went to and opens it', async () => {
+  const { hooks, calls, prSummary, keptList, render } = await pullRequestScreen()
+  Object.assign(prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  const primary = () => find(render(), 'PullRequestActionBar').props.primary
+  assert.equal(primary().title, 'Resolve conflicts')
+  primary().onPress()
+  assert.equal(primary().title, 'Merging main in…')
+  primary().onPress()
+  await new Promise((resolve) => setTimeout(resolve))
+  assert.equal(calls.filter(([method]) => method === 'forge.updateBranch').length, 1)
+  keptList.resolving = { [prSummary.url]: { taskId: 'lists', title: 'Lists' } }
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  after.keptList.resolving = keptList.resolving
+  const shown = find(after.render(), 'PullRequestActionBar').props.primary
+  assert.equal(shown.title, 'Resolving in Lists')
+  shown.onPress()
+  assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
+  after.hooks.dispose()
+})
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
   const { hooks, host, calls, drafts, draftRuntime, prSummary, render } = await pullRequestScreen()
@@ -18347,7 +18637,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
     // The viewer that offers a file with no text to be shared is drawn on its own.
     './MediaViewer': {
       MediaBody: 'MediaBody',
-      useOpenedMedia: () => ({ state: { phase: 'idle' }, retry() {}, share() {} }),
+      useOpenedMedia: () => ({ state: { phase: 'idle' }, sharing: null, retry() {}, share() {} }),
     },
   })
   const file = { id: 'att-1', name: 'build.log', mimeType: 'text/plain', size: 17 }

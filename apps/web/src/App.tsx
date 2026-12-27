@@ -40,7 +40,8 @@ import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
 import { OpenThreadMenu, ThreadTitleMenu } from './workspace/ThreadTitle'
 import { backToThreads, useBesideShown } from './workspace/ThreadsTab'
-import { closeEscapeCover, paneHost, paneKey, setShownBeside } from './workspace/besideThreads'
+import { closeEscapeCover, paneKey, setShownBeside } from './workspace/besideThreads'
+import { PaneHome } from './workspace/PaneSlots'
 import { useChatNeedsPerson, useChatWork } from './work/useChatWork'
 import { useHandler } from './lib/steadyProps'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
@@ -898,7 +899,7 @@ function Shell() {
       <Button
         variant="ghost"
         size="icon-sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
         aria-expanded={rightShown}
         aria-pressed={rightShown}
         aria-label={rightShown ? t('Hide workspace') : t('Show workspace')}
@@ -975,7 +976,7 @@ function Shell() {
     <Button
       variant="ghost"
       size="icon-sm"
-      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center sidebar-toggle aria-expanded:bg-transparent aria-expanded:hover:bg-hover aria-expanded:text-muted-foreground aria-expanded:hover:text-foreground [&:hover:not(:disabled)]:text-foreground [-webkit-app-region:no-drag] relative overflow-visible [&_*]:[-webkit-app-region:no-drag] flex-none z-30 [-webkit-app-region:no-drag] text-muted-foreground"
+      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center sidebar-toggle [&:hover:not(:disabled)]:text-foreground [-webkit-app-region:no-drag] relative overflow-visible [&_*]:[-webkit-app-region:no-drag] flex-none z-30 [-webkit-app-region:no-drag] text-muted-foreground"
       aria-expanded={!sidebarCollapsed}
       aria-controls="workspace-sidebar"
       aria-label={sidebarCollapsed ? t('Show sidebar') : t('Hide sidebar')}
@@ -1404,22 +1405,5 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
       <AppUpdateButton />
       <BackgroundActivity pinned={<ResourcesStatus />} />
     </footer>
-  )
-}
-
-/**
- * One mounted pane, drawn into an element of its own that stands here, or in a chat's Threads tab while it is `away`
- * there. Only the element moves, so nothing inside is built again.
- */
-function PaneHome({ pane, away, children }: { pane: string; away: boolean; children: ReactNode }) {
-  const slot = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!away) slot.current?.append(paneHost(pane))
-  }, [pane, away])
-  return (
-    <>
-      <div ref={slot} className="contents" />
-      {createPortal(children, paneHost(pane))}
-    </>
   )
 }

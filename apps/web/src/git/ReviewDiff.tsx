@@ -691,7 +691,7 @@ export function ReviewDiff({
             <Button
               variant="ghost"
               size="sm"
-              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover small text-caption"
               aria-pressed={!sideBySide}
               onClick={() => setSideBySide(false)}
             >
@@ -700,7 +700,7 @@ export function ReviewDiff({
             <Button
               variant="ghost"
               size="sm"
-              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover small text-caption"
               aria-pressed={sideBySide}
               onClick={() => setSideBySide(true)}
             >
@@ -712,7 +712,7 @@ export function ReviewDiff({
           <Button
             variant="ghost"
             size="sm"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
+            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover small text-caption"
             onClick={() => comment(activeSide.current)}
           >
             <MessageSquarePlus size={13} />
@@ -723,7 +723,7 @@ export function ReviewDiff({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
           aria-label={t('Previous change')}
           disabled={!hasChanges}
           title={
@@ -738,7 +738,7 @@ export function ReviewDiff({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
           aria-label={t('Next change')}
           disabled={!hasChanges}
           title={hasChanges ? `${t('Next change')} (${formatKeys(DIFF_STEP_KEYS.next)})` : t('No changes in this file')}

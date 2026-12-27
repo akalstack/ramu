@@ -66,7 +66,7 @@ export function FindBar({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Previous match')}
         title={t('Previous (⇧Enter)')}
         disabled={!count}
@@ -77,7 +77,7 @@ export function FindBar({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Next match')}
         title={t('Next (Enter)')}
         disabled={!count}
@@ -88,7 +88,7 @@ export function FindBar({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Close find')}
         title={t('Close (Esc)')}
         onClick={onClose}

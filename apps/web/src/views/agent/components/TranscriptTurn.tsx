@@ -91,7 +91,7 @@ function TranscriptBlock({
   thoughts?: { text: string; blocks: Block[] }
   /** One of the steps of a turn at work, which sit close together (`chat.css`). */
   step?: boolean
-  /** A note the agent has moved on from: the same words in the quieter text colour (`chat.css`). */
+  /** The note a turn was cut off on: the same words in the quieter text colour (`chat.css`). */
   quiet?: boolean
   children?: React.ReactNode
 }) {
@@ -282,11 +282,11 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const answer = parts.flatMap((part) => part.answer)
   const atWork = parts.flatMap((part) => part.live)
   const live = new Set(atWork)
-  const recent = steps.notes(atWork, STEPS, ctx.eventSequences)
+  const openFrom = steps.openFrom(atWork, STEPS, ctx.eventSequences)
   // The steps of a turn at work before its newest notes, but not what asks the person or shows them something.
   const older = new Set(
     atWork
-      .slice(0, recent.from)
+      .slice(0, openFrom)
       .filter((b) => !(STEPS.reply(b) && !isNote(b, STEPS)) && !(b.kind === 'event' && b.event.kind === 'content')),
   )
   // With the work hidden the turn keeps one line for all of it, from its first step on: the notes and the steps in the
@@ -459,7 +459,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   })
   // It ended in the middle of its work: its last reply is a note on that work, kept in view so there is something to read.
   const cutShort = finished && outcome !== 'worked' && !didAnswer
-  const quiet = new Set([...recent.quiet, ...[...folded, ...(cutShort ? answer : [])].filter((b) => isNote(b, STEPS))])
+  const quiet = new Set(cutShort ? answer.filter((b) => isNote(b, STEPS)) : [])
   // The turn is done (or idle with no stop or failure), yet the thread is still at work under it: sub-agents or
   // awaited commands it started are running, or the agent picked the work up again and has shown nothing new. Its clock
   // keeps running until the thread stops.

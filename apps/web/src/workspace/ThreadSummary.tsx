@@ -76,10 +76,11 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         ref={button}
         variant="ghost"
         size="icon-sm"
-        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
         data-summary-button=""
         aria-label={t('Thread summary')}
         title={t('Thread summary')}
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setSummaryPane(!open)}
         onKeyDown={(event) => {

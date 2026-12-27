@@ -196,7 +196,7 @@ export function PanelPlusMenu({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
             aria-label={t('Open tab')}
             title={t('Open tab')}
           >

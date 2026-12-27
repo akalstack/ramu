@@ -10,7 +10,7 @@ import {
   answered,
   earlierStepsLabel,
   isNote,
-  runningNotes,
+  openNotesFrom,
   stepCount,
   type StepKinds,
 } from '@ramu/shared/chat/turnNotes'
@@ -90,7 +90,7 @@ export const STEPS: StepKinds<TranscriptItem> = {
   },
 }
 
-/** A note keeps its quiet row while its item does, so the list does not draw it again for news elsewhere. */
+/** The note a turn was cut off on keeps its quiet row while its item does, so the list does not draw it again for news elsewhere. */
 const quieted = new WeakMap<TranscriptItem, TranscriptItem>()
 const quietNote = (item: TranscriptItem): TranscriptItem => {
   if (item.kind !== 'text' || !isNote(item, STEPS)) return item
@@ -282,12 +282,11 @@ export function foldTurns(
     const liveRows = (steps: { id: string | number; head: TranscriptItem | null; items: TranscriptItem[] }[]) => {
       const all = steps.flatMap((part) => part.items)
       const at = kept ? (kept.open === undefined ? 0 : all.findIndex((item) => item.id === kept.open)) : -1
-      const notes = runningNotes(all, STEPS, at < 0 ? undefined : at)
-      const open = all[notes.from]
+      const from = openNotesFrom(all, STEPS, at < 0 ? undefined : at)
+      const open = all[from]
       const older = new Set(
-        all.slice(0, notes.from).filter((item) => settled(item) && (item.kind !== 'text' || isNote(item, STEPS))),
+        all.slice(0, from).filter((item) => settled(item) && (item.kind !== 'text' || isNote(item, STEPS))),
       )
-      const quiet = (item: TranscriptItem) => (notes.quiet.has(item) ? quietNote(item) : item)
       return steps.flatMap(({ id, head, items }): TranscriptItem[] => {
         const folded = items.filter((item) => older.has(item))
         return [
@@ -299,11 +298,11 @@ export function foldTurns(
                   id: `earlier-${id}`,
                   label: earlierStepsLabel(stepCount(folded, STEPS), say),
                   earlier: { open: open.id },
-                  items: folded.map(quiet),
+                  items: folded,
                 },
               ]
             : []),
-          ...items.filter((item) => !older.has(item)).map(quiet),
+          ...items.filter((item) => !older.has(item)),
         ]
       })
     }
@@ -427,7 +426,7 @@ export function foldTurns(
                 label,
                 ...(running ? { running } : {}),
                 ...(lead && going ? { live: wakeSteps[0] ? { from: wakeSteps[0].id } : {} } : {}),
-                items: folded.map(quietNote),
+                items: folded,
               },
             ]
           : []),

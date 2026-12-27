@@ -32,6 +32,7 @@ import { showThreads } from '../sidebar/threadFilters'
 import { errorText } from './TaskPane'
 import { ManageActionsDialog } from '../WindowActions'
 import { notifyError } from '../chat/Notifications'
+import { revealLabel } from '../lib/systemNames'
 import { useWorkspace } from './workspace'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { useHost } from './HostProvider'
@@ -295,10 +296,10 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
             key: 'reveal',
             label: (
               <>
-                <FolderSearch size={14} /> {t(' Reveal in Finder')}
+                <FolderSearch size={14} /> {revealLabel()}
               </>
             ),
-            onSelect: () => void act(() => host.invoke('projects.reveal', project.id), t(' Reveal in Finder')),
+            onSelect: () => void act(() => host.invoke('projects.reveal', project.id), revealLabel()),
           },
         ]
       : []),
