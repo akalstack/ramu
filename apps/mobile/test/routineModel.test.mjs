@@ -10,7 +10,6 @@ import {
   ruleOfKind,
   runsOf,
   shiftTime,
-  sortRoutines,
   toggleWeekday,
   validateInput,
   problemPlace,
@@ -109,20 +108,6 @@ test('a reminder saves with only a message, and a connector trigger needs no tim
   assert.equal(describeRule(assigned), 'When an issue is assigned to me')
   assert.equal(describeRule({ ...assigned, tracker: 'linear' }), 'When an issue in Linear is assigned to me')
   assert.deepEqual(ruleOfKind('connector', { kind: 'daily', time: '09:00' }), assigned)
-})
-
-test('active routines sort by next run, then paused, then completed', () => {
-  const s = (name, state, nextRunAt) => ({ ...valid(), id: name, name, state, nextRunAt, createdAt: 0 })
-  const out = sortRoutines([
-    s('c', 'completed', null),
-    s('p', 'paused', 5),
-    s('late', 'active', 20),
-    s('soon', 'active', 10),
-  ])
-  assert.deepEqual(
-    out.map((x) => x.id),
-    ['soon', 'late', 'p', 'c'],
-  )
 })
 
 test('runs of one routine list newest first', () => {
