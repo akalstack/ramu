@@ -2327,7 +2327,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Where you left off': 'Tempat terakhirmu',
   'A project in Ramu': 'Proyek di Ramu',
   'Send through the main agent': 'Kirim lewat agent utama',
-  "This provider can't steer a running turn": 'Provider ini tidak bisa mengarahkan giliran yang sedang berjalan',
   'Waits for sub-agents and commands': 'Menunggu sub-agen dan perintah',
   'Applies when this turn ends': 'Berlaku saat giliran ini selesai',
   'Change now and restart the turn': 'Ubah sekarang dan mulai ulang giliran',
@@ -8424,7 +8423,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   "This computer is not reachable, so its settings can't be shown. Phone settings still work.":
     'Komputer ini tidak dapat dijangkau, jadi pengaturannya tidak bisa ditampilkan. Pengaturan ponsel tetap berfungsi.',
   '{0} offers no settings here.': '{0} tidak punya pengaturan di sini.',
-  'Queue paused': 'Antrean dijeda',
   'Uploading to this host…': 'Mengunggah ke host ini…',
   'Uploading…': 'Mengunggah…',
   'Continue where the agent left off': 'Lanjutkan dari bagian terakhir agent',
@@ -8948,7 +8946,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop and mark done': 'Hentikan dan tandai selesai',
   'Continued for {0}': 'Dilanjutkan selama {0}',
   'Continuing for {0}': 'Berlanjut selama {0}',
-  'Sends when this turn ends': 'Terkirim saat giliran ini selesai',
   '{0} memories': '{0} memori',
   'Importing from Safari isn’t available yet. Sign in to a Ramu profile instead.':
     'Impor dari Safari belum tersedia. Masuk ke profil Ramu saja.',
@@ -11025,6 +11022,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Send now adds your message after the current tools finish. Send when done waits for the whole turn. Cmd/Ctrl+Enter does the other one.':
     'Kirim sekarang menambahkan pesanmu setelah alat yang sedang berjalan selesai. Kirim setelah selesai menunggu seluruh giliran. Cmd/Ctrl+Enter melakukan yang lainnya.',
   'Send when done': 'Kirim setelah selesai',
+  'These go out by themselves, in order, when the current turn ends.':
+    'Pesan ini terkirim sendiri, berurutan, saat giliran yang berjalan selesai.',
+  'These messages wait until you resume them.': 'Pesan ini menunggu sampai Anda melanjutkannya.',
+  'You stopped this thread. These messages wait until you resume them.':
+    'Anda menghentikan thread ini. Pesan ini menunggu sampai Anda melanjutkannya.',
   'Sends the thread transcript to the advisor model and uses model tokens.':
     'Mengirim transkrip thread ke model advisor dan memakai token model.',
   'The agent keeps working on other parts while it waits for your answer.':
@@ -11987,7 +11989,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Messages paused': 'Pesan dijeda',
   'Messages paused: you stopped this thread': 'Pesan dijeda: Anda menghentikan thread ini',
   'Paused · you stopped this thread': 'Dijeda · Anda menghentikan thread ini',
-  'Queue paused · you stopped this thread': 'Antrean dijeda · Anda menghentikan thread ini',
   'Checked waiting messages': 'Memeriksa pesan yang menunggu',
   'Checking waiting messages': 'Sedang memeriksa pesan yang menunggu',
   'Steered waiting messages': 'Mengarahkan pesan yang menunggu',
