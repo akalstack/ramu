@@ -262,6 +262,7 @@ it("changes a repository's own settings, waits before threads push by themselves
   const reach: RepositoryReach = {
     own: null,
     usual: [{ id: web, name: 'web' }],
+    apart: () => null,
     named: (name) => {
       if (name !== web && name !== 'web') throw new Error('client belongs to another identity')
       return { id: web, name: 'web' }

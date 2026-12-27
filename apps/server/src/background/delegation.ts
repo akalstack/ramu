@@ -160,7 +160,7 @@ export class Delegation {
     if (sameSettings && !worktree && subagents) {
       const model = own.model ? subagents(own.model) : null
       if (elsewhere) {
-        const busy = writes ? threads.workingInCheckout(elsewhere.id) : null
+        const busy = writes ? threads.workingInCheckout(elsewhere.id, caller.taskId) : null
         if (busy)
           throw new Error(
             `"${busy}" works in ${elsewhere.name}'s checkout. Pass worktree true, start a thread there, or wait for it.`,

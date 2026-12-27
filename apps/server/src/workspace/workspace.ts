@@ -15,7 +15,7 @@ import {
   keptThreadKey,
 } from './channelThreads'
 import { heldTasks, pauseExemptKey, pauseKey } from './chatPause'
-import { chatContextKey } from './chatContext'
+import { chatContextKey, contextRemovedKey, contextSuggestedKey } from './chatContext'
 import { chatInstructionsKey, threadInstructionsKey, toldInstructionsKey } from './chatInstructions'
 import { ChoreTrash } from '../background/choreTrash'
 import { Scratchpads } from './scratchpad'
@@ -1189,7 +1189,7 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         `branch-fallback:${id}`,
         `thread-subject:${id}`,
         scopeKey(id),
@@ -1201,6 +1201,8 @@ export class Workspace {
         conversationThreadKey(id),
         chatInstructionsKey(id),
         chatContextKey(id),
+        contextRemovedKey(id),
+        contextSuggestedKey(id),
         threadInstructionsKey(id),
         toldInstructionsKey(id),
         pauseKey(id),

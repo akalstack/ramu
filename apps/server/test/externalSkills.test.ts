@@ -26,6 +26,7 @@ let staging = ''
 const noRepository: RepositoryReach = {
   own: null,
   usual: [],
+  apart: () => null,
   named: () => {
     throw new Error('No repository')
   },

@@ -17,6 +17,7 @@ let db: Db, root: string, learning: LearningService, service: ExternalSkills
 const noRepository: RepositoryReach = {
   own: null,
   usual: [],
+  apart: () => null,
   named: () => {
     throw new Error('No repository')
   },

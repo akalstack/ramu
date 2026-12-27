@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -18,6 +18,7 @@ import { repositoryReach } from '../src/workspace/agentRepositories'
 import { conversationThreadKey } from '../src/workspace/channelThreads'
 import { ChatContextService } from '../src/workspace/chatContext'
 import type { TerminalService } from '../src/workspace/pty'
+import { ProjectWork } from '../src/workspace/projectWork'
 import { Workspace } from '../src/workspace/workspace'
 
 let db: Db, dir: string, ws: Workspace
@@ -84,7 +85,7 @@ const calls = (register: (server: never) => void) => {
 }
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'ramu-project-tools-'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-project-tools-')))
   db = openDb(':memory:')
   ws = new Workspace(db, join(dir, 'worktrees'))
   sessions = new Map()
@@ -263,4 +264,144 @@ it('sends a helper to the repository it names, and keeps two writers out of one 
   await expect(
     delegation.delegate('s-project', { task: 'Change the form', repository: 'web', writes: true }),
   ).rejects.toThrow(/The web-thread thread.*worktree true/)
+})
+
+const projectWork = (answer = true) => {
+  const lines: Extract<AgentEvent, { kind: 'project-context' }>[] = []
+  const widened: string[] = []
+  const asked: string[] = []
+  const service = new ChatContextService(db)
+  const work = new ProjectWork({
+    db,
+    workspace: ws,
+    session: (id) => {
+      const found = sessions.get(id)
+      if (!found) throw new Error(`Unknown session ${id}`)
+      return found
+    },
+    context: service,
+    reach: (session) => reach(session.id),
+    record: (_, event) => lines.push(event),
+    alsoWrites: (_, root) => widened.push(root),
+    ask: async (_, question) => {
+      asked.push(question)
+      return answer
+    },
+  })
+  return { work, lines, widened, asked, service }
+}
+const use = (name: string, input: object): AgentEvent => ({
+  kind: 'tool-use',
+  toolUseId: `${name}-${JSON.stringify(input)}`,
+  name,
+  summary: '',
+  input: JSON.stringify(input),
+})
+const inContext = (service: ChatContextService) => service.view('project').map(({ name }) => name)
+
+it('adds a repository it changes to Context once, never one it only reads or the person took out', async () => {
+  const { work, lines, widened, service } = projectWork()
+  const file = (name: string) => join(dir, 'code', name, 'a.txt')
+  work.observe('s-project', use('Read', { file_path: file('api') }))
+  work.observe('s-project', use('Bash', { command: `cat ${file('api')}` }))
+  expect(inContext(service)).toEqual([])
+  work.observe('s-project', use('Edit', { file_path: file('api') }))
+  work.observe('s-project', use('Edit', { file_path: file('api') }))
+  expect(inContext(service)).toEqual(['api'])
+  expect(lines).toEqual([{ kind: 'project-context', repositories: [{ id: api, name: 'api' }] }])
+  expect(widened).toEqual([join(dir, 'code', 'api')])
+  // Undo is the person taking it out: the next change there leaves it out.
+  await service.set('project', [], async (path) => path)
+  work.observe('s-project', { kind: 'state', state: 'idle' } as AgentEvent)
+  work.observe('s-project', use('Bash', { command: `cd ${join(dir, 'code', 'api')} && make build` }))
+  expect(widened).toHaveLength(2)
+  expect(inContext(service)).toEqual([])
+  // Until the person puts it back.
+  await context(api)
+  await service.set('project', [], async (path) => path)
+  await context(api)
+  expect(inContext(service)).toEqual(['api'])
+  // A thread of a repository is no project, and a repository of another client waits for the person.
+  work.observe('s-api-thread', use('Edit', { file_path: file('web') }))
+  clients = [client]
+  work.observe('s-project', use('Edit', { file_path: file('client-site') }))
+  expect(inContext(service)).toEqual(['api'])
+  expect(lines).toHaveLength(1)
+})
+
+it('counts a project writing in a repository as at work there, for threads and for other projects', async () => {
+  const { work } = projectWork()
+  addThread('second', NO_PROJECT, 'running')
+  const threads = new ThreadService(
+    db,
+    ws,
+    { list: () => [], eventsOfKinds: () => [] } as unknown as AgentService,
+    async () => ({ defaultCheckoutMode: 'current', worktreeUnavailable: null }),
+    () => {},
+  )
+  threads.projectWork = work
+  const plan = () =>
+    threads.plan([{ prompt: 'Change it', project: 'web' }], { projectId: NO_PROJECT }, DEFAULT_AGENT_SETTINGS)
+  expect((await plan())[0]).toMatchObject({ mode: 'current' })
+  work.observe('s-project', use('Write', { file_path: join(dir, 'code', 'web', 'new.txt') }))
+  const [planned] = await plan()
+  expect(planned).toMatchObject({ mode: 'worktree' })
+  expect(planned!.checkoutNote).toContain('The project thread')
+  expect(threads.workingInCheckout(web, 'project')).toBeNull()
+  expect(threads.workingInCheckout(web, 'second')).toBe('The project thread')
+  expect(work.writesAt('s-second', join(dir, 'code', 'web'))).toBe(true)
+  work.observe('s-project', { kind: 'state', state: 'idle' } as AgentEvent)
+  expect((await plan())[0]).toMatchObject({ mode: 'current' })
+})
+
+it('takes a name that fits several repositories as the one in Context', async () => {
+  const twin = join(dir, 'other', 'api')
+  mkdirSync(twin, { recursive: true })
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: twin })
+  const second = (await ws.addProjectFromFolder(twin)).project.id
+  await context(second)
+  const threads = new ThreadService(
+    db,
+    ws,
+    { list: () => [], eventsOfKinds: () => [] } as unknown as AgentService,
+    async () => ({ defaultCheckoutMode: 'current', worktreeUnavailable: null }),
+    () => {},
+  )
+  const from = { id: 'project', projectId: NO_PROJECT }
+  const [planned] = await threads.plan([{ prompt: 'Fix', project: 'api' }], from, DEFAULT_AGENT_SETTINGS)
+  expect(planned!.projectId).toBe(second)
+})
+
+it('asks before a project starts work for another client, and not without Context', async () => {
+  clients = [client]
+  const site = [{ id: client, name: 'client-site' }]
+  const yes = projectWork(true)
+  await yes.work.cross('s-project', site)
+  expect(yes.asked).toEqual([])
+  await context(api)
+  await yes.work.cross('s-project', [...site, { id: web, name: 'web' }])
+  expect(yes.asked).toEqual([expect.stringContaining('client-site belongs to Client')])
+  yes.work.started('s-project', site)
+  expect(inContext(yes.service)).toEqual(['api', 'client-site'])
+  // In Context now, so it is not asked again.
+  await yes.work.cross('s-project', site)
+  expect(yes.asked).toHaveLength(1)
+  await context(api)
+  await expect(projectWork(false).work.cross('s-project', site)).rejects.toThrow(/Do not retry/)
+})
+
+it('offers an earlier project the repositories its threads used, once, and adds nothing by itself', () => {
+  const { work, lines, service } = projectWork()
+  const link = db.prepare(
+    'INSERT INTO thread_links (id, group_id, source_task_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, 1, 1)',
+  )
+  link.run('1', 'g', 'project', 'api-thread')
+  link.run('2', 'g', 'project', 'web-thread')
+  const idle = { kind: 'state', state: 'idle' } as AgentEvent
+  work.observe('s-project', idle)
+  work.observe('s-project', idle)
+  expect(lines).toHaveLength(1)
+  expect(lines[0]).toMatchObject({ suggested: true })
+  expect(lines[0]!.repositories.map(({ name }) => name).sort()).toEqual(['api', 'web'])
+  expect(inContext(service)).toEqual([])
 })

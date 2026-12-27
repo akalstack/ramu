@@ -762,6 +762,11 @@ type AgentEventBody =
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
   | { kind: 'checkout-clash'; path: string; taskId: string }
+  /**
+   * A project's Context gained these repositories, since a thread of it started there or it changed them itself; or,
+   * with `suggested`, its threads worked in them before and the person may add them.
+   */
+  | { kind: 'project-context'; repositories: { id: string; name: string }[]; suggested?: true }
   /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */
   | { kind: 'command-wait'; taskId: string | null }
   /** This thread continues on another host. The original stays and links to it. */

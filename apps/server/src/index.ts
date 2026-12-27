@@ -58,6 +58,7 @@ import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { ChatContextService } from './workspace/chatContext'
+import { ProjectWork } from './workspace/projectWork'
 import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatPause } from './background/chatPause'
 import { ChatFolderNames } from './workspace/chatFolderNames'
@@ -2339,7 +2340,10 @@ agents.reviewHooks = {
   followup: (sessionId) => reviews.beforeFollowup(sessionId),
   complete: (sessionId) => reviews.complete(sessionId),
   validateFeedback: (reviewId) => reviews.requireOriginalCheckout(reviewId),
-  observe: (sessionId, event) => reviews.observe(sessionId, event),
+  observe: (sessionId, event) => {
+    reviews.observe(sessionId, event)
+    projectWork.observe(sessionId, event)
+  },
 }
 const memory = new MemoryService(db, workspace, agents, () => send('memory:changed', {}), join(userData, 'memory'))
 // Once a second identity exists, notes also have an identity level between a project and everywhere.
@@ -3155,6 +3159,37 @@ const threadClear = new ThreadClear(
 )
 const chatInstructions = new ChatInstructionsService(db, () => send('workspace:changed', {}))
 const chatContext = new ChatContextService(db, () => send('workspace:changed', {}))
+const projectWork = new ProjectWork({
+  db,
+  workspace,
+  session: (id) => agents.get(id),
+  context: chatContext,
+  reach: reachOf,
+  // After the event that caused it, so the line follows the call it is about.
+  record: (id, event) => queueMicrotask(() => agents.recordProjectContext(id, event)),
+  alsoWrites: (id, root) => reviews.alsoWrites(id, root),
+  ask: async (sessionId, question, signal) => {
+    const reply = await agents.askQuestion(
+      sessionId,
+      {
+        blocking: true,
+        questions: [
+          {
+            id: 'choice',
+            question,
+            header: 'Context',
+            multiSelect: false,
+            options: ['Use it', 'Cancel'].map((label) => ({ label, description: '' })),
+          },
+        ],
+      },
+      signal,
+    )
+    return reply.answers.choice === 'Use it'
+  },
+})
+threads.projectWork = projectWork
+agents.writesElsewhere = (id, cwd) => projectWork.writesAt(id, cwd)
 // Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
 const historyTrim = new HistoryTrim(db, {
   isConversation: (taskId) => isConversationThread(db, taskId),
