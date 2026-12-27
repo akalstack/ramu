@@ -384,9 +384,10 @@ export function useThreadMenu(input: ThreadMenuInput): {
    * thread still being set up, an archived one.
    */
   const placeEntries = (): MenuEntry[] => {
+    if (!viewOnly && !archived && task.executionState) return []
     const current = store()
     const project = current?.projectOf(task.id)
-    if (!current || !project || (!viewOnly && !archived && task.executionState)) return []
+    if (!current || !project) return []
     const worktree = ownWorkspace()
     const checkout = worktree ? t('Isolated worktree') : t('Current checkout')
     const path = worktree?.path ?? project.root
