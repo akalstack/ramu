@@ -214,6 +214,16 @@ export interface ThreadFolder {
   workspaceId?: string
 }
 
+/** A group the person made for their projects. Each project in it carries it whole, so it spans hosts. */
+export interface ProjectGroup {
+  id: string
+  name: string
+  /** Its place among the groups. */
+  place: number
+  /** When its name or place was last changed: where two projects disagree, the newest counts. */
+  at: number
+}
+
 export interface Task {
   id: string
   projectId: string
@@ -299,6 +309,8 @@ export interface Task {
   snapshotAt?: number
   /** Where the person dragged it in their own order; null or absent until they have. Older hosts send none. */
   position?: number | null
+  /** The group the person put this project in; null in none. Older hosts, which keep no groups, send none. */
+  group?: ProjectGroup | null
   /** Messages wait in a paused queue, so nothing continues until the person says. */
   queueHeld?: boolean
   /**

@@ -1749,6 +1749,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void
+  /** Puts projects in a group the person made, changes that group, or takes them out of it. */
+  'tasks.group'(groups: [taskId: string, group: import('./types').ProjectGroup | null][]): void
   /**
    * `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. `byAgent` records
    * the commands it stops as stopped by an agent or Ramu, not by the person.
