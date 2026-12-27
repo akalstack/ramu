@@ -570,15 +570,15 @@ function ToolCallDetail({
             </div>
           )}
           {(ask || showsOutput) && (
-            <div className="flex flex-col gap-1.5 p-2.5">
+            <div className="flex flex-col divide-y divide-border">
               {ask && <ToolAsked ask={ask} />}
               {!showsOutput ? null : details?.length ? (
-                <div className="tool-rich-content">
-                  <AgentContentView content={details} taskId={taskId} plainText={bash} />
+                <div className={cn('tool-rich-content', !bash && 'px-2.5 py-[7px]')}>
+                  <AgentContentView content={details} taskId={taskId} plainText={bash} failed={failedResult(t, r)} />
                 </div>
               ) : r?.summary ? (
-                <ToolPrinted text={r.summary} />
-              ) : (
+                <ToolPrinted text={r.summary} failed={failedResult(t, r)} />
+              ) : ask ? null : (
                 <ToolSays>{translate(!r && toolRunning ? 'Running…' : 'No output')}</ToolSays>
               )}
             </div>

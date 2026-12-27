@@ -302,9 +302,7 @@ export class MessageDispatcher {
         // without stopping the turn; only a provider that cannot steer has its turn stopped first.
         if (!this.canSteer(session, true)) {
           if (interrupt) return this.interruptAndSend(id, [message])
-          throw new Error(
-            `${providerName(session.provider)} can't take a message mid-turn. Stop the turn to send it now.`,
-          )
+          throw this.takesNone(session)
         }
         if (await this.steerChosen(id, [message], interrupt)) return
       }
@@ -318,7 +316,20 @@ export class MessageDispatcher {
    * edited or waiting for its branch stays; once one fails, it and those after it stay too. As with Send now, a paused
    * queue does not hold them.
    */
-  async sendAllQueuedNow(id: string, messageIds: readonly string[]): Promise<void> {
+  sendAllQueuedNow(id: string, messageIds: readonly string[]): Promise<void> {
+    return this.sendAllChosen(id, messageIds, true)
+  }
+
+  /**
+   * Steers the queued messages the person saw when they pressed Steer all, in order, each as its own message, once the
+   * running tools finish. It leaves what Send all leaves, and never stops the turn; if that ends first they start the
+   * next one together.
+   */
+  steerAllQueued(id: string, messageIds: readonly string[]): Promise<void> {
+    return this.sendAllChosen(id, messageIds, false)
+  }
+
+  private async sendAllChosen(id: string, messageIds: readonly string[], now: boolean): Promise<void> {
     this.host.pauseExempt?.(id)
     await this.turnStarted(id)
     const pressed = new Set(messageIds)
@@ -350,20 +361,27 @@ export class MessageDispatcher {
     if (!waiting().length) {
       if (refused) throw refused
       const [first] = alone
-      return first === undefined ? undefined : this.sendQueuedNow(id, first, true)
+      return first === undefined ? undefined : this.sendQueuedNow(id, first, now)
     }
     await this.choosing(id, async () => {
       const session = this.host.get(id)
       if (WRITING_STATES.includes(session.state)) {
         // The same test as for Ramu's own messages: false where a steer cancels the turn, which would happen for each.
-        if (!this.canSteer(session)) return this.interruptAndSend(id, waiting())
-        if (await this.steerChosen(id, waiting(), true)) return
+        if (!this.canSteer(session)) {
+          if (now) return this.interruptAndSend(id, waiting())
+          throw this.takesNone(session)
+        }
+        if (await this.steerChosen(id, waiting(), now, !now)) return
       }
       await this.startChosen(
         id,
         waiting().map((message) => message.id),
       )
     })
+  }
+
+  private takesNone({ provider }: AgentSessionInfo): Error {
+    return new Error(`${providerName(provider)} can't take a message mid-turn. Stop the turn to send it now.`)
   }
 
   /** Runs a send the person chose; meanwhile nothing else in the queue may start a turn ahead of it. */
@@ -397,8 +415,11 @@ export class MessageDispatcher {
     }
   }
 
-  /** Steers the chosen messages into the running turn; false when that turn ended first, with them still queued. */
-  private async steerChosen(id: string, chosen: QueuedMessage[], now: boolean): Promise<boolean> {
+  /**
+   * Steers the chosen messages into the running turn; false when that turn ended first, with them still queued. With
+   * `together` each stays a message of its own, and they start the next turn as one if this one ends first.
+   */
+  private async steerChosen(id: string, chosen: QueuedMessage[], now: boolean, together = false): Promise<boolean> {
     const ids = new Set(chosen.map((message) => message.id))
     if (now) {
       const marked = this.sendNow.get(id) ?? new Map<string, QueuedMessage['mode']>()
@@ -407,7 +428,13 @@ export class MessageDispatcher {
     }
     this.updateQueue(
       id,
-      this.host.queued(id).map((entry) => (ids.has(entry.id) ? { ...withHold(entry, false), mode: 'steer' } : entry)),
+      this.host
+        .queued(id)
+        .map((entry) =>
+          ids.has(entry.id)
+            ? { ...withHold(entry, false), mode: 'steer', ...(together ? { together: true as const } : {}) }
+            : entry,
+        ),
     )
     if (!(await (this.steeringPass.get(id) ?? this.dispatchSteering(id))) || !now) return true
     await this.turnOver(id)
@@ -520,7 +547,13 @@ export class MessageDispatcher {
 
   updateQueue(id: string, messages: QueuedMessage[], paused = this.host.queuePaused(id)): void {
     const stoppedAt = paused && messages.length ? this.stoppedAt(id) : undefined
-    this.host.record(id, { kind: 'queue', messages, paused, ...(stoppedAt === undefined ? {} : { stoppedAt }) })
+    this.host.record(id, {
+      kind: 'queue',
+      messages,
+      paused,
+      ...(stoppedAt === undefined ? {} : { stoppedAt }),
+      ...(messages.length ? { steers: this.canSteer(this.host.get(id)) } : {}),
+    })
   }
 
   /** When the person stopped what is now held, or undefined when no Stop of theirs holds it. */
@@ -907,12 +940,12 @@ export class MessageDispatcher {
         // An answer to a question goes as its own message: joined to what the person typed next, their words would
         // read in the chat as part of the answer.
         // A message someone else sent goes alone too, so the transcript shows each under who sent it: only the
-        // person's own messages are joined.
+        // person's own messages are joined. Those steered with Steer all go one by one, as they were written.
         const other = waiting.findIndex(
-          (message, index) => index > 0 && (parseAnswerMessage(message.text) || !!message.from),
+          (message, index) => index > 0 && (parseAnswerMessage(message.text) || !!message.from || !!message.together),
         )
         const batch =
-          parseAnswerMessage(waiting[0]!.text) || waiting[0]!.from
+          parseAnswerMessage(waiting[0]!.text) || waiting[0]!.from || waiting[0]!.together
             ? [waiting[0]!]
             : other < 0
               ? waiting
@@ -1025,8 +1058,18 @@ export class MessageDispatcher {
       head = messages[0],
       ahead = messages.find((message) => !joins(message) && !message.waits)
     // Updates at the front go with the first message behind them; with none ready, they go together.
+    // Steer all whose turn ended first: those messages start the next one, ahead of what waited before them.
+    const together = messages.filter(
+      (message) =>
+        message.together &&
+        message.mode === 'steer' &&
+        !message.held &&
+        !message.waits &&
+        !this.sendingMessages.has(message.id),
+    )
     const first =
-      head &&
+      together[0] ??
+      (head &&
       !head.held &&
       joins(head) &&
       ahead &&
@@ -1034,7 +1077,7 @@ export class MessageDispatcher {
       !this.sendingMessages.has(ahead.id) &&
       takesUpdates(ahead)
         ? ahead
-        : head
+        : head)
     // Order holds: a message the person is editing keeps everything after it waiting too.
     if (!first || first.held || this.sendingMessages.has(first.id)) return
     if (this.workspaceBusy(this.host.get(id).covers)) {
@@ -1053,6 +1096,8 @@ export class MessageDispatcher {
     // Like Codex and Claude Code, each queued message gets its own turn; the rest wait for that turn to finish.
     this.startingSends.add(id)
     let removed = false
+    let group = [first]
+    let before = messages
     try {
       if (await this.host.feedbackStale?.(first)) {
         this.dropQueued(id, [first.id])
@@ -1060,14 +1105,22 @@ export class MessageDispatcher {
       }
       // Validate before removing so a BranchWait does not churn the queue log every recheck interval.
       const switchFrom = first.checkout ? await this.validateCheckout(id, first) : undefined
+      if (first === together[0] && switchFrom === undefined) {
+        group = await this.startTogether(id, together)
+        // Edited or removed just now; the others still go.
+        if (!group.some((message) => message.id === first.id)) return void this.wokenWhileStarting.set(id, true)
+      }
       const current = this.host.queued(id)
       if (!current.some((message) => message.id === first.id)) return
+      before = current
+      const going = new Set(group.map((message) => message.id))
       this.updateQueue(
         id,
-        current.filter((message) => message.id !== first.id),
+        current.filter((message) => !going.has(message.id)),
       )
       removed = true
-      await this.sendQueued(id, first, switchFrom)
+      if (group.length > 1) await this.sendGroup(id, group)
+      else await this.sendQueued(id, first, switchFrom)
       this.refusedSizes.delete(id)
     } catch (error) {
       if (error instanceof BranchWait) {
@@ -1080,6 +1133,13 @@ export class MessageDispatcher {
           this.wokenWhileStarting.set(id, !!this.wokenWhileStarting.get(id))
         }
         this.recheckBranch(id)
+        return
+      }
+      if (error instanceof MessageTooLarge && group.length > 1) {
+        // Too much for one message: they go one by one, the first starting the turn and the others joining it.
+        const apart = group.map(({ together: _together, ...message }) => message)
+        this.putBack(id, apart, before, this.host.queuePaused(id))
+        this.wokenWhileStarting.set(id, true)
         return
       }
       if (error instanceof MessageTooLarge) {
@@ -1106,7 +1166,9 @@ export class MessageDispatcher {
         return
       }
       this.refusedSizes.delete(id)
-      if (removed)
+      if (removed && group.length > 1)
+        this.putBack(id, group, before, this.host.queuePaused(id) || group.some(({ checkout }) => checkout))
+      else if (removed)
         this.updateQueue(
           id,
           [first, ...this.host.queued(id)],
@@ -1118,6 +1180,23 @@ export class MessageDispatcher {
       this.startingSends.delete(id)
       this.wakeAfterStart(id)
     }
+  }
+
+  /** Which of the messages steered with Steer all can start a turn together, in order. */
+  private async startTogether(id: string, chosen: QueuedMessage[]): Promise<QueuedMessage[]> {
+    const ready = new Set<string>()
+    for (const message of chosen) {
+      // Feedback the agent has to switch branches for goes out by itself.
+      const here =
+        !message.checkout ||
+        (await this.validateCheckout(id, message).then(
+          (on) => !on,
+          () => false,
+        ))
+      if (here) ready.add(message.id)
+    }
+    // Checked again: one may have been edited or removed meanwhile.
+    return goesTogether(this.host.queued(id).filter((message) => ready.has(message.id) && !message.held))
   }
 
   /**

@@ -712,6 +712,14 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         return lockSession(ctx, s, () => agents.sendAllQueuedNow(s, messageIds))
       },
     },
+    'agent.steerAllQueued': {
+      args: z.tuple([id, z.array(id).max(1000)]),
+      run: (s: string, messageIds: string[]) => {
+        assertOpen(workspace, agents.get(s).taskId)
+        workspace.setDone(agents.get(s).taskId, false)
+        return lockSession(ctx, s, () => agents.steerAllQueued(s, messageIds))
+      },
+    },
     'agent.continuationPrompt': { args: z.tuple([id]), run: (s: string) => agents.continuationPrompt(s) },
     'agent.interrupt': {
       args: z.tuple([id]),

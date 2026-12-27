@@ -21,7 +21,7 @@ function actions(OS, Version, granted = true) {
       },
       Paths: {},
     },
-    'expo-sharing': {},
+    '../runtime/shareSheet': {},
     'react-native': { Platform: { OS, Version } },
     '../runtime/imageGallery': imageGallery,
     // Only the legacy entry: the save calls of the main one exist but throw when called.

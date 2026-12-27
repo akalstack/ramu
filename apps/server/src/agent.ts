@@ -1454,6 +1454,10 @@ export class AgentService {
     return this.parts.dispatcher.sendAllQueuedNow(...args)
   }
 
+  steerAllQueued(...args: Parameters<MessageDispatcher['steerAllQueued']>) {
+    return this.parts.dispatcher.steerAllQueued(...args)
+  }
+
   resumeQueue(...args: Parameters<MessageDispatcher['resumeQueue']>) {
     return this.parts.dispatcher.resumeQueue(...args)
   }

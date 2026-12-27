@@ -40,8 +40,8 @@ export const TOOL_DISCLOSURE_PANEL_CLASS =
 /** A request the agent waits on (an approval, a secret, an MCP form): filled and borderless, as every card is. */
 export const REQUEST_CARD_CLASS = 'card rounded-(--radius-m) bg-fill p-[12px_14px]'
 
-/** Card holding a tool call body. */
-export const TOOL_CARD_CLASS = 'tool-card m-[6px_0_8px] rounded-(--radius-m) bg-fill overflow-hidden'
+/** The one box an opened call's parts are in, with more room after it than inside it. */
+export const TOOL_CARD_CLASS = 'tool-card m-[4px_0_14px] rounded-(--radius-m) border border-border overflow-hidden'
 
 /** The small heading over a part of an answered request, such as its reason. */
 export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-foreground'

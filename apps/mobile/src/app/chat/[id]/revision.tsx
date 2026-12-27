@@ -104,6 +104,7 @@ export default function Revision() {
         right={
           <HeaderButton
             icon={Copy}
+            systemIcon="doc.on.doc"
             label={say(revision.stash ? 'Copy stash name' : 'Copy commit hash')}
             onPress={() => void copyText(revision.stash ? (params.ref ?? revision.oid) : revision.oid)}
           />
