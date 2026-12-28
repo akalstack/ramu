@@ -12283,7 +12283,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search files or enter a URL': 'Cari file atau masukkan URL',
   'Show Explorer': 'Tampilkan Explorer',
   Sources: 'Sumber',
-  'Thread summary': 'Ringkasan thread',
   '{0} terminals opened on another device': '{0} terminal dibuka di perangkat lain',
   'Resize sections': 'Ubah ukuran bagian',
   Rotate: 'Putar',

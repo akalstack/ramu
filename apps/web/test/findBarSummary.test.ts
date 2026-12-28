@@ -4,6 +4,7 @@ import { createElement, createRef, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => {
@@ -163,7 +164,7 @@ it('leaves the keyboard in the find bar when the summary is opened and closed', 
   await act(async () => find('a', true))
   const field = screen.getByLabelText('Find in a')
   field.focus()
-  const button = screen.getByRole('button', { name: 'Thread summary' })
+  const button = screen.getByRole('button', { name: 'Thread details' })
   for (const open of [true, false]) {
     // Not prevented, the press would take the focus.
     expect(fireEvent.mouseDown(button)).toBe(false)

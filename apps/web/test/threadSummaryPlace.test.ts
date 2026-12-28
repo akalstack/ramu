@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => {
@@ -41,8 +42,8 @@ const driver = () =>
 const place = () => ({ card: summary.result.current.card, popover: summary.result.current.popover })
 const setSummaryPane = (open: boolean) => act(() => summary.result.current.setOpen(open))
 const setChatCovered = (covered: boolean) => summary.rerender({ covered })
-const button = () => screen.getByRole('button', { name: 'Thread summary' })
-const popover = () => screen.queryByRole('dialog', { name: 'Thread summary' })
+const button = () => screen.getByRole('button', { name: 'Thread details' })
+const popover = () => screen.queryByRole('dialog', { name: 'Thread details' })
 
 beforeEach(() => {
   summary = driver()

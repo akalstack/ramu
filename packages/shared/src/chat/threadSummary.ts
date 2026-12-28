@@ -5,27 +5,51 @@ import type { LifecycleGoal, LifecycleTask } from './threadLifecycle'
 import { derivedBranch } from './threadRowFact'
 
 /**
- * What a thread's summary shows and in what order, the same for every device: what it is doing now, what came of it
- * and what to do with that, then where it belongs. Each group is
- * drawn under its name; a row with nothing to say is left out, and so is a group without rows.
+ * What the details of a project and of a thread show and in what order, the same for every device: what it is doing,
+ * what came of it, then where it works and what it runs on. Each group is drawn under its name; a row with nothing to
+ * say is left out, and so is a group without rows.
  * What is live and may need a tap or a Stop (commands, servers) has its chip by the message box and is not repeated.
  */
-export const SUMMARY_GROUPS = [
-  { name: 'Models used', rows: ['agent'] },
+export const PROJECT_DETAILS = [
   { name: 'Goal', rows: ['goal'] },
   { name: 'Plan', rows: ['progress'] },
-  { name: 'Threads', rows: ['threads', 'origin'] },
+  { name: 'Threads', rows: ['threads'] },
   { name: 'Agents', rows: ['agents'] },
-  { name: 'Changes', rows: ['changes', 'pull-request', 'commit'] },
+  { name: 'Changes', rows: ['changes', 'pull-request'] },
   { name: 'Artifacts', rows: ['results'] },
-  { name: 'Instructions', rows: ['instructions'] },
-  { name: 'Checkpoint', rows: ['checkpoint'] },
+  { name: 'Context', rows: ['folder', 'repositories', 'instructions'] },
+  { name: 'Models used', rows: ['agent'] },
+  { name: 'About', rows: ['host', 'origin'] },
   { name: 'Sources', rows: ['sources'] },
-  // A project's own: its folder, the repositories its threads used and its host, which its conversation does not name.
-  { name: 'Project details', rows: ['folder', 'repositories', 'host'] },
 ] as const
 
-export type SummaryRowName = (typeof SUMMARY_GROUPS)[number]['rows'][number]
+export const THREAD_DETAILS = [
+  { name: 'Goal', rows: ['goal'] },
+  { name: 'Plan', rows: ['progress'] },
+  { name: 'Changes', rows: ['changes', 'commit', 'pull-request'] },
+  { name: 'Artifacts', rows: ['results'] },
+  { name: 'Threads', rows: ['threads'] },
+  { name: 'Agents', rows: ['agents'] },
+  { name: 'Repository', rows: ['place'] },
+  { name: 'Instructions', rows: ['instructions'] },
+  { name: 'Models used', rows: ['agent'] },
+  { name: 'About', rows: ['host', 'origin'] },
+  { name: 'Sources', rows: ['sources'] },
+  { name: 'Checkpoint', rows: ['checkpoint'] },
+] as const
+
+type SummaryGroup = (typeof PROJECT_DETAILS)[number] | (typeof THREAD_DETAILS)[number]
+export type SummaryRowName = SummaryGroup['rows'][number]
+
+/** The groups of one conversation's details, in order. */
+export const detailsGroups = (project: boolean): readonly SummaryGroup[] => (project ? PROJECT_DETAILS : THREAD_DETAILS)
+
+/** What the view is called, everywhere it is named. */
+export const detailsName = (project: boolean) => (project ? 'Project details' : 'Thread details')
+
+/** Many names as one line, such as “GitHub, Figma +3”: the first two, and how many more there are. */
+export const namesLine = (names: readonly string[], shown = 2): string =>
+  names.length > shown ? `${names.slice(0, shown).join(', ')} +${names.length - shown}` : names.join(', ')
 
 /** How many results show before the rest wait behind View all. */
 export const SUMMARY_SHOWN = 3

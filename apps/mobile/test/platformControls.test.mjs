@@ -9598,7 +9598,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   })
   assert.deepEqual(
     shown.map((tree) => tree.props.title ?? tree.type),
-    ['SheetGroup', 'Threads', 'Changes', 'Artifacts', 'Sources'],
+    ['SheetGroup', 'Changes', 'Artifacts', 'Threads', 'SheetGroup'],
   )
   // A thread's row is a component of its own.
   const rowTitles = (tree) =>
@@ -9613,13 +9613,13 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   // The pull request sits with its changes, and only this thread's artifacts are listed, latest first.
   assert.deepEqual(titles, [
     ['Run the tests'],
-    ['Helper'],
     ['desk · labels', '#241 Tidy'],
     ['Page 3', 'Page 1'],
+    ['Helper'],
     ['Linear'],
   ])
   // Its status goes under the title, which keeps the row's whole width.
-  const pullRow = nodes(shown[2]).find((node) => node.props?.title === '#241 Tidy').props
+  const pullRow = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
   assert.equal(pullRow.trailing, undefined)
   assert.equal(pullRow.foot.props.state.key, 'checks-failed')
 
@@ -9706,7 +9706,6 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       ['Pull requests', 'pulls'],
       ['Artifacts', 'artifacts'],
       ['Routines', 'routines'],
-      ['Sources', 'sources'],
     ]) {
       const list = groupOf(trees, title)
       const rows = nodes(list).filter((node) => node.type === 'SheetOption')
@@ -9717,6 +9716,12 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       all?.props.onPress()
       if (all) assert.equal(went[0].params?.kind ?? went[0], to)
     }
+    // What it drew on is one line, which opens its page.
+    const sources = trees.flatMap(nodes).find((node) => node.props?.help === 'Sources')
+    assert.equal(sources.props.title, ['Tool 2, Skills', 'Tool 2, Tool 3 +1', 'Tool 2, Tool 3 +2'][count - 2])
+    went.length = 0
+    sources.props.onPress()
+    assert.deepEqual(went, ['sources'])
     // Every row is from another thread, so each says which.
     const pulls = nodes(groupOf(trees, 'Pull requests')).filter((node) => node.props?.foot)
     assert.equal(new Set(pulls.map((node) => node.props.foot.props.thread)).size, Math.min(count, 3))

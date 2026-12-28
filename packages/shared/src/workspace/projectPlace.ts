@@ -17,7 +17,7 @@ export interface OwnFolder {
 }
 
 /**
- * Whether a project's header on the phone names its host: only when there is another it could be, or while it cannot be reached,
+ * Whether a project's header on the phone, or the details of a project or thread, name the host: only when there is another it could be, or while it cannot be reached,
  * since that is what work waits on.
  */
 export const projectNamesHost = (hosts: number, online = true): boolean => hosts > 1 || !online
