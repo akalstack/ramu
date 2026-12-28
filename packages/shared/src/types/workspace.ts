@@ -223,6 +223,14 @@ export interface ThreadFolder {
   workspaceId?: string
 }
 
+/** What the person gave a project to work with, as its thread list row carries it. */
+export interface TaskContext {
+  /** In the order they were added. `ctx` is what file views and terminals open the folder by. */
+  items: ({ kind: 'repository'; id: string } | { kind: 'folder'; path: string; ctx: string })[]
+  /** Repositories the person took out, which work there does not bring back. */
+  removed: string[]
+}
+
 /** A group the person made for their projects. Each project in it carries it whole, so it spans hosts. */
 export interface ProjectGroup {
   id: string
@@ -346,6 +354,8 @@ export interface Task {
    * from a host that has no such context.
    */
   contextItems?: number
+  /** What that context holds, for lists that put it first. Absent where `contextItems` is, and from an older host. */
+  context?: TaskContext
   /**
    * A pause holds this thread. A chat in the app says false while it is not paused; absent from every other thread that
    * runs, and from a host that cannot pause.

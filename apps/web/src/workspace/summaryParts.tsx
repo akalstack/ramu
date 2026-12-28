@@ -134,39 +134,26 @@ export function FoldRow({
 }
 
 /** The first few of a list, and the rest behind View all, which `counts` sums up. */
-export function ShortList({
-  rows,
-  shown = SUMMARY_SHOWN,
-  counts,
-  icon,
-}: {
-  rows: ReactNode[]
-  shown?: number
-  counts: string
-  icon: ReactNode
-}) {
+export function ShortList({ rows, counts, icon }: { rows: ReactNode[]; counts: string; icon: ReactNode }) {
   useLanguage()
   const [all, setAll] = useState(false)
   return (
     <>
-      {rows.slice(0, shown)}
+      {rows.slice(0, SUMMARY_SHOWN)}
       {all && (
         <div data-unfolded="" className="flex flex-col gap-0.5">
-          {rows.slice(shown)}
+          {rows.slice(SUMMARY_SHOWN)}
         </div>
       )}
-      {rows.length > shown && (
+      {rows.length > SUMMARY_SHOWN && (
         <FoldRow icon={icon} open={all} title={counts} onToggle={() => setAll((open) => !open)}>
           {all ? (
             t('Show less')
-          ) : shown ? (
+          ) : (
             <>
               <span className="flex-none">{t('View all')}</span>
               <span className="min-w-0 truncate text-caption">{counts}</span>
             </>
-          ) : (
-            // With none of the list above it, there is no "all" to speak of: the row is what it holds.
-            <span className="min-w-0 truncate">{counts}</span>
           )}
         </FoldRow>
       )}
@@ -178,15 +165,28 @@ export function ShortList({
  * One of the card's groups under a small heading that says what its rows are, which also parts it from the group before.
  * A group whose rows are all empty (the chat fills some in through portals) is not drawn, heading and all.
  */
-export function SummaryGroup({ label, children }: { label: string; children: ReactNode }) {
+export function SummaryGroup({
+  label,
+  totals,
+  children,
+}: {
+  label: string
+  /** What its rows come to, at the end of the heading; with it (`summary-totals`) a group may stand without rows. */
+  totals?: ReactNode
+  children: ReactNode
+}) {
   const id = useId()
   return (
     <section
       aria-labelledby={id}
-      className="summary-group flex flex-col gap-0.5 px-2 pt-1 [&:not(:has(.summary-slot_>_*))]:hidden"
+      className="summary-group flex flex-col gap-0.5 px-2 pt-1 [&:not(:has(.summary-slot_>_*,.summary-totals))]:hidden"
     >
-      <h3 id={id} className="m-0 flex h-6 items-center px-2 text-caption font-medium text-(--text-3)">
+      <h3
+        id={id}
+        className="m-0 flex h-6 items-center justify-between gap-2 px-2 text-caption font-medium text-(--text-3)"
+      >
         {label}
+        {totals}
       </h3>
       {children}
     </section>

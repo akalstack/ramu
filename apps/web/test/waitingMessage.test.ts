@@ -30,6 +30,8 @@ const draw = (element: ReactElement) => {
   // Where it stands is the card's last line, and the one part that changes as the agent takes it.
   const status = container.querySelector('[data-incoming-kind] [data-row-status]')
   status?.replaceChildren()
+  // Only once the agent took it did it change a running turn.
+  container.querySelector('[data-incoming-steered]')?.remove()
   return { text, status: !!status, card: container.querySelector('[data-incoming-kind]')?.outerHTML }
 }
 
