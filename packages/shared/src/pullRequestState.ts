@@ -14,6 +14,7 @@ import {
   PULL_REQUEST_REVIEW_STAGE_LABEL,
   PULL_REQUEST_REVIEW_STAGE_TONE,
   pullRequestReviewFollowUp,
+  pullRequestStageDetail,
   type PullRequestRow,
   type PullRequestTone,
 } from './pullRequests'
@@ -595,4 +596,39 @@ export function pullRequestChecksChip(
       tone: PULL_REQUEST_STATUS_TONE.ready,
     }
   return null
+}
+
+const CHECKS_ICON = { success: 'approved', failure: 'failed', pending: 'running' } as const satisfies Record<
+  PullRequestChecksChip['state'],
+  PullRequestStateIcon
+>
+
+/**
+ * The one mark after a pull request's number in a list of threads, where words would take the room of the project's
+ * name: its status when that asks for something or says it can merge, else how its checks stand. Null where the
+ * pull request's own shape says it all, as for a merged one.
+ */
+export function pullRequestRowMark(
+  pr: Parameters<typeof taskPullRequestState>[0] & Pick<TaskPullRequest, 'state' | 'checks'>,
+): Pick<PullRequestBadge, 'label' | 'values' | 'icon' | 'tone' | 'running'> | null {
+  if (pr.state !== 'open') return null
+  const status = taskPullRequestState(pr)
+  if (status.tone !== 'muted' || status.key === 'agent-working') return status
+  const checks = pullRequestChecksChip(pr)
+  if (checks) {
+    const { state, label, tone } = checks
+    return { label, tone, icon: CHECKS_ICON[state], running: state === 'pending' }
+  }
+  return status.key === 'open' || status.key === 'draft' ? null : status
+}
+
+/** A row's pull request in words, for its tooltip and a screen reader: where it stands, and its mark when that is more. */
+export function pullRequestRowText(
+  pr: TaskPullRequest,
+  say: (key: string, values?: Record<string, string | number>) => string,
+): string {
+  const stands = pullRequestStageDetail(pr, say)
+  const mark = pullRequestRowMark(pr)
+  const word = mark && say(mark.label, mark.values)
+  return word && !stands.toLowerCase().includes(word.toLowerCase()) ? `${stands} · ${word}` : stands
 }

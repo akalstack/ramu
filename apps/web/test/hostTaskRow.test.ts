@@ -371,6 +371,29 @@ it('leaves a thread waiting its turn or on another to its mark, keeping its bran
   expect(review).not.toContain('task-state-word')
 })
 
+it('says how a pull request’s checks stand with one mark after its number, and no words in the row', () => {
+  const html = (checks: string | null, stage = 'review-required', prState = 'open') =>
+    renderToStaticMarkup(
+      TaskRow({
+        task: { ...task, pullRequest: { number: 165, state: prState, stage, checks, url: 'u' } } as unknown as Task,
+        projectName: 'a-long-repository-name-that-needs-its-room',
+        wide: true,
+      }),
+    )
+  const marks = (row: string) => [...row.matchAll(/data-pr-mark="([^"]+)"/g)].map(([, mark]) => mark)
+  expect(marks(html('success'))).toEqual(['approved'])
+  expect(marks(html('failure'))).toEqual(['failed'])
+  expect(marks(html('pending'))).toEqual(['running'])
+  // What matters more takes the one place, and a merged one is told by its shape.
+  expect(marks(html('success', 'conflicts'))).toEqual(['conflict'])
+  expect(marks(html('success', 'ready'))).toEqual(['ready'])
+  expect(marks(html('success', 'merged', 'merged'))).toEqual([])
+  expect(html('success')).toMatch(/#165<\/span><svg[^>]*text-ok/)
+  // The words are for the pointer and a screen reader; the project's name has the room.
+  expect(html('success').replace(/<[^>]+>/g, ' ')).not.toMatch(/Checks|passed/)
+  expect(html('success')).toMatch(/task-place[^>]*flex-\[0_1_auto\].*task-fact[^>]*flex-none/)
+})
+
 it('names no host for a thread on this computer, and the other host for one elsewhere', () => {
   state.computers = {
     computers: [

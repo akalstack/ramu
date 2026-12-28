@@ -106,7 +106,7 @@ export function TaskEnd({
   done: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
-  /** The row already shows its pull request checks chip on its own line, so the end skips a second PR mark. */
+  /** The row already shows how its pull request stands on its own line, so the end skips a second mark of it. */
   hidePullRequestState?: boolean
   /** A word that takes the age's place, on a one-line row with no other room to say it. */
   word?: ReactNode

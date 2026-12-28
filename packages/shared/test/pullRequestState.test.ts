@@ -6,6 +6,8 @@ import {
   PULL_REQUEST_GLYPH_TONE,
   PULL_REQUEST_STATUS_TONE,
   pullRequestChecksChip,
+  pullRequestRowMark,
+  pullRequestRowText,
   pullRequestNextStep,
   pullRequestStageBadge,
   pullRequestStatusOf,
@@ -283,5 +285,28 @@ describe('pull request checks chip', () => {
     expect(pullRequestChecksChip({ state: 'open' })).toBeNull()
     expect(pullRequestChecksChip(null)).toBeNull()
     expect(pullRequestChecksChip(undefined)).toBeNull()
+  })
+})
+
+describe('the one mark in a thread row', () => {
+  const row = (more: Partial<TaskPullRequest>) =>
+    ({ number: 165, state: 'open', stage: 'review-required', checks: null, ...more }) as TaskPullRequest
+  const say = (key: string) => key
+  it('is a different shape for checks that passed, failed and run, each with its words', () => {
+    const marks = (['success', 'failure', 'pending'] as const).map((checks) => pullRequestRowMark(row({ checks }))!)
+    expect(marks.map(({ icon, tone, running }) => [icon, tone, running])).toEqual([
+      ['approved', 'ok', false],
+      ['failed', 'bad', false],
+      ['running', 'muted', true],
+    ])
+    expect(pullRequestRowText(row({ checks: 'success' }), say)).toMatch(/ · Checks passed$/)
+    // Said once where the stage already says it.
+    expect(pullRequestRowText(row({ checks: 'failure', stage: 'checks-failing' }), say)).toBe('Checks failed')
+  })
+  it('gives way to what matters more, and is left out where the shape says it all', () => {
+    expect(pullRequestRowMark(row({ checks: 'success', stage: 'conflicts' }))?.icon).toBe('conflict')
+    expect(pullRequestRowMark(row({ checks: 'success', stage: 'ready' }))?.icon).toBe('ready')
+    expect(pullRequestRowMark(row({ checks: 'failure', stage: 'merged', state: 'merged' }))).toBeNull()
+    expect(pullRequestRowMark(row({ stage: 'draft' }))).toBeNull()
   })
 })

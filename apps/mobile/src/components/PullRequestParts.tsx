@@ -147,7 +147,7 @@ export function StateBadge({
 }
 
 /**
- * A small checks chip beside an open pull request on thread rows: one stable element whose mark, words and tone
+ * A small checks chip beside an open pull request on lists of them: one stable element whose mark, words and tone
  * change in place as checks move between running, passed and failed. Hidden when merged, closed or absent.
  */
 export function ChecksChip({ pr }: { pr: Pick<TaskPullRequest, 'state' | 'checks'> | null | undefined }) {
