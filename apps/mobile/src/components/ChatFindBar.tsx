@@ -39,6 +39,8 @@ export function ChatFindBar({
     () => findInRows(rows, query, (tools) => settledGroupRow(tools, say).title),
     [rows, query, say],
   )
+  // Closing the bar lets go of what was read for it.
+  useEffect(() => () => void findInRows([], ''), [])
   // More letters go on from where the person was reading, not from where an earlier letter brought the list; a step or
   // no words left starts afresh. New output arriving keeps the match being read.
   const reading = useRef<number | null>(null)

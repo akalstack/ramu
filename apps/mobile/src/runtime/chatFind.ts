@@ -80,17 +80,12 @@ function rowParts(row: Row, groupLine: GroupLine): Part[] {
   }
 }
 
-/** Messages as they read on screen, without Markdown's marks: read once, since a reply being written asks again. */
-const read = new Map<string, string>()
-const READ_KEPT = 4000
-function readOnce(source: string): string {
-  const known = read.get(source)
-  if (known !== undefined) return known
-  const { text } = readMarkdown(source)
-  if (read.size >= READ_KEPT) read.clear()
-  read.set(source, text)
-  return text
-}
+/**
+ * Messages as they read on screen, without Markdown's marks, and where the words last looked for stand in them. A reply
+ * being written asks again all the time, so only what changed is read and searched. It holds the texts of the last
+ * search only, and nothing without words to look for.
+ */
+let read = new Map<string, { text: string; needle: string; count: number }>()
 
 export type FindMatch = {
   /** The top-level row, and its place among the rows. */
@@ -109,12 +104,23 @@ export type FindMatch = {
  */
 export function findInRows(rows: readonly Row[], query: string, groupLine: GroupLine = () => ''): FindMatch[] {
   const needle = readNeedle(query)
+  const before = read
+  read = new Map()
   if (!needle) return []
+  const countIn = (source: string): number => {
+    let known = read.get(source) ?? before.get(source)
+    if (known?.needle !== needle) {
+      const text = known?.text ?? readMarkdown(source).text
+      known = { text, needle, count: occurrencesIn(text, needle).length }
+    }
+    read.set(source, known)
+    return known.count
+  }
   const matches: FindMatch[] = []
   rows.forEach((row, index) => {
     const counted = new Map<string, number>()
     for (const part of rowParts(row, groupLine)) {
-      for (const _ of occurrencesIn(readOnce(part.text), needle)) {
+      for (let found = countIn(part.text); found > 0; found--) {
         const nth = part.aside ? -1 : (counted.get(part.item) ?? 0)
         if (!part.aside) counted.set(part.item, nth + 1)
         matches.push({ id: row.id, index, folds: part.folds, item: part.item, nth })

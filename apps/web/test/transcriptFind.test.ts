@@ -4,7 +4,7 @@ import { readNeedle } from '@ramu/shared/chat/readText'
 import type { AgentEvent } from '@ramu/shared/types'
 import {
   findParts,
-  matchesIn,
+  partMatcher,
   nearestMatch,
   placeOf,
   sameMatch,
@@ -31,7 +31,7 @@ function source(blocks: ChatBlock[]): FindSource {
   }
 }
 const found = (blocks: ChatBlock[], words: string, details = new Map<string, string>()) =>
-  [...findParts(source(blocks), details)].flatMap((part) => matchesIn(part, readNeedle(words)))
+  [...findParts(source(blocks), details)].flatMap(partMatcher(readNeedle(words)))
 
 it('searches what people and agents wrote, thoughts, one line per call and the words on cards', () => {
   const blocks = [
@@ -77,7 +77,7 @@ it('leaves out what a call was given and printed until that call is opened, and 
 it('starts at the last match at or above what is read, and at the first when all are below', () => {
   const blocks = ['one oat', 'two', 'three oat', 'four', 'five oat'].map((text) => event({ kind: 'text', text }))
   const { sequences } = source(blocks)
-  const matches = [...findParts({ ...source(blocks), sequences }, new Map())].flatMap((part) => matchesIn(part, 'oat'))
+  const matches = [...findParts({ ...source(blocks), sequences }, new Map())].flatMap(partMatcher('oat'))
   expect(nearestMatch(matches, sequences, 4)).toBe(1)
   expect(nearestMatch(matches, sequences, Infinity)).toBe(2)
   expect(nearestMatch(matches, sequences, 0)).toBe(0)
@@ -93,7 +93,7 @@ it('keeps the same match as earlier and newer messages arrive, and the one befor
   const early = text('oat early')
   order.set((early as { event: AgentEvent }).event, 1)
   const look = (blocks: ChatBlock[]) =>
-    [...findParts({ ...source(blocks), sequences: order }, new Map())].flatMap((part) => matchesIn(part, 'oat'))
+    [...findParts({ ...source(blocks), sequences: order }, new Map())].flatMap(partMatcher('oat'))
   const before = look(first)
   expect(sameMatch(before, 1, look([early, ...first]))).toBe(2)
   expect(sameMatch(before, 1, look([early, first[0]!]))).toBe(1)
@@ -105,4 +105,17 @@ it('tells a match from the same words its row draws elsewhere', () => {
   const drawn = 'oat · copy oat put the oat in a bowl oat'
   expect(drawn.slice(placeOf(match!, 'oat', drawn)! - 4, placeOf(match!, 'oat', drawn)! + 6)).toBe('the oat in')
   expect(placeOf(match!, 'oat', 'nothing here')).toBeNull()
+})
+
+it('looks again only through what changed while a reply is written', () => {
+  const matcher = partMatcher('oat')
+  const event = { kind: 'text', text: 'oat' } as AgentEvent
+  const part = { id: 'row:1', event, area: 'row' as const, text: 'oat and oat' }
+  const first = matcher(part)
+  expect(first.map(({ id }) => id)).toEqual(['row:1:0', 'row:1:1'])
+  expect(matcher({ ...part })).toBe(first)
+  // A newer copy of the event holds the same words: its row is the one to show.
+  const newer = { ...event } as AgentEvent
+  expect(matcher({ ...part, event: newer }).every((match) => match.part.event === newer)).toBe(true)
+  expect(matcher({ ...part, text: 'oat, oat, oat' })).toHaveLength(3)
 })

@@ -11,7 +11,7 @@ import { showRange } from '../../../lib/showRange'
 import { releaseFollow } from '../hooks/useTranscriptScroll'
 import {
   findParts,
-  matchesIn,
+  partMatcher,
   nearestMatch,
   placeOf,
   sameMatch,
@@ -54,6 +54,7 @@ export function TranscriptFind({
   loading,
   focusRequest = 0,
   initialQuery,
+  onSearch,
   onFound,
   onClose,
   className,
@@ -69,6 +70,8 @@ export function TranscriptFind({
   focusRequest?: number
   /** Filled in when a chat is opened from Search chats. */
   initialQuery?: string
+  /** Whether there are words to look for; until then an open bar costs the conversation nothing. */
+  onSearch: (searching: boolean) => void
   onFound: (event: AgentEvent | null) => void
   onClose: () => void
   /** Places the bar, where something else covers the top of what it searches. */
@@ -82,10 +85,13 @@ export function TranscriptFind({
   const [asked, setAsked] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const bar = useRef<HTMLDivElement | null>(null)
-  const latest = useRef({ source, onFound })
-  latest.current = { source, onFound }
+  const latest = useRef({ source, onFound, onSearch })
+  latest.current = { source, onFound, onSearch }
   const state = useRef({
     needle: '',
+    matcher: partMatcher(''),
+    /** What each drawn row has marked, so only a row that changed is read again. */
+    marks: new Map<Element, Range[]>(),
     matches: [] as TranscriptMatch[],
     current: 0,
     direction: 1 as 1 | -1,
@@ -157,16 +163,22 @@ export function TranscriptFind({
     [scroller],
   )
 
-  const mark = useCallback(() => {
-    const at = state.current
-    if (!at.needle) return markFound([], null)
-    const found: Range[] = []
-    for (const row of scroller.current?.querySelectorAll('[data-block-index]') ?? []) {
-      const calls = row.querySelector('.tool-group') ? row.querySelectorAll(CALL_AREAS) : [row]
-      found.push(...foundIn(calls, at.needle, NOT_SAID))
-    }
-    markFound(found, locate(false))
-  }, [scroller, locate])
+  /** Marks the words in the drawn rows, reading again only those in `changed`, or all of them without it. */
+  const mark = useCallback(
+    (changed?: ReadonlySet<Element>) => {
+      const at = state.current
+      const before = changed ? at.marks : null
+      at.marks = new Map()
+      if (!at.needle) return markFound([], null)
+      for (const row of scroller.current?.querySelectorAll('[data-block-index]') ?? []) {
+        const known = changed?.has(row) ? undefined : before?.get(row)
+        const calls = () => (row.querySelector('.tool-group') ? row.querySelectorAll(CALL_AREAS) : [row])
+        at.marks.set(row, known ?? foundIn(calls(), at.needle, NOT_SAID))
+      }
+      markFound([...at.marks.values()].flat(), locate(false))
+    },
+    [scroller, locate],
+  )
 
   // The search itself, a slice at a time, over the newest source. One runs at once; a change meanwhile runs it again.
   const search = useRef<{ timer: number; again: boolean; running: boolean }>({ timer: 0, again: false, running: false })
@@ -178,7 +190,11 @@ export function TranscriptFind({
       window.clearTimeout(run.timer)
       run.running = true
       run.again = false
-      if (typed) at.undrawn.clear()
+      if (typed) {
+        at.undrawn.clear()
+        at.matcher = partMatcher(needle)
+      }
+      const { matcher } = at
       const matches: TranscriptMatch[] = []
       const parts = needle ? findParts(latest.current.source, at.details) : [].values()
       const started = performance.now()
@@ -189,6 +205,8 @@ export function TranscriptFind({
         const was = at.current
         at.needle = needle
         at.matches = matches
+        // The marks of other words mean nothing for these.
+        const words = typed ? undefined : new Set<Element>()
         const kept = typed ? null : sameMatch(before, was, matches)
         if (kept !== null) choose(kept, false)
         else {
@@ -196,13 +214,13 @@ export function TranscriptFind({
           at.direction = 1
           choose(nearestMatch(matches, latest.current.source.sequences, at.reading), matches.length > 0)
         }
-        mark()
+        mark(words)
         if (run.again) run.timer = window.setTimeout(() => look(needle), CHANGED_MS)
       }
       const slice = () => {
         const until = performance.now() + SLICE_MS
         for (let next = parts.next(); !next.done; next = parts.next()) {
-          for (const match of matchesIn(next.value, needle)) if (!at.undrawn.has(match.id)) matches.push(match)
+          for (const match of matcher(next.value)) if (!at.undrawn.has(match.id)) matches.push(match)
           if (performance.now() > until) {
             if (performance.now() - started > NOTICED_MS) setSearching(true)
             run.timer = window.setTimeout(slice)
@@ -271,12 +289,17 @@ export function TranscriptFind({
   }, [asked, found && state.current.matches[state.current.current]?.part.event === found])
 
   // What is drawn changed: marks follow it, and a call the person opened or closed is searched accordingly.
+  const active = !!needle
   useEffect(() => {
+    latest.current.onSearch(active)
     const view = scroller.current
-    if (!view) return
+    if (!view || !active) return
     let timer = 0
+    const rows = new Set<Element>()
     const follow = () => {
-      mark()
+      timer = 0
+      mark(rows)
+      rows.clear()
       const { details } = state.current
       let differs = false
       for (const call of view.querySelectorAll<HTMLElement>('[data-tool-use-id]')) {
@@ -291,9 +314,13 @@ export function TranscriptFind({
       }
       if (differs) changed()
     }
-    const observer = new MutationObserver(() => {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(follow, 100)
+    const observer = new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        const row = (target instanceof Element ? target : target.parentElement)?.closest('[data-block-index]')
+        if (row) rows.add(row)
+      }
+      // Not put off by the next change: a reply being written changes the page all the time.
+      timer ||= window.setTimeout(follow, 100)
     })
     observer.observe(view, {
       childList: true,
@@ -313,11 +340,12 @@ export function TranscriptFind({
       window.clearTimeout(timer)
       for (const kind of kinds) view.removeEventListener(kind, moved, true)
     }
-  }, [scroller, mark, changed])
+  }, [scroller, mark, changed, active])
 
   useEffect(
     () => () => {
       markFound([], null)
+      latest.current.onSearch(false)
       latest.current.onFound(null)
     },
     [],

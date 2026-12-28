@@ -16,6 +16,7 @@ let rows: string[] = []
 /** Added above the first row once a far row is drawn, as rows with guessed heights take their real ones. */
 let grown = 0
 let marked: Record<string, Range[]> = {}
+const onSearch = vi.fn()
 
 const eventOf = (block: ChatBlock) => (block as { event: AgentEvent }).event
 const block = (text: string) => ({ kind: 'event', event: { kind: 'text', text } }) as ChatBlock
@@ -78,7 +79,15 @@ function Conversation({ texts, drawn }: { texts: string[]; drawn: number[] }) {
           : null,
       ),
     ),
-    createElement(TranscriptFind, { scroller, source, found, loading: false, onFound: setFound, onClose: () => {} }),
+    createElement(TranscriptFind, {
+      scroller,
+      source,
+      found,
+      loading: false,
+      onSearch,
+      onFound: setFound,
+      onClose: () => {},
+    }),
   )
 }
 
@@ -217,4 +226,49 @@ it('does not count what turns out not to be drawn', async () => {
   await type('oat')
   await wait(4000)
   expect([count(), offCentre()]).toEqual(['2 of 3', 0])
+})
+
+it('reads, marks and draws nothing while the bar is open without words, or once it is closed', async () => {
+  const walked = vi.spyOn(document, 'createTreeWalker')
+  const watched = vi.spyOn(MutationObserver.prototype, 'observe')
+  const conversation = () => screen.getByTestId('view')
+  const watching = () => watched.mock.calls.filter(([target]) => target === conversation()).length
+  const drawn = () => conversation().querySelectorAll('[data-block-index]').length
+  onSearch.mockClear()
+  const texts = long()
+  const update = await open(texts, [100, 101], 100)
+  update([...texts, 'more'])
+  await wait()
+  expect([watching(), walked.mock.calls.length, drawn()]).toEqual([0, 0, 2])
+  expect(onSearch).not.toHaveBeenCalledWith(true)
+  await type('oat')
+  // The match's own row, and the two on screen.
+  expect([watching(), drawn()]).toEqual([1, 3])
+  expect(onSearch).toHaveBeenLastCalledWith(true)
+  await type('')
+  expect(onSearch).toHaveBeenLastCalledWith(false)
+  expect([marked, drawn()]).toEqual([{}, 2])
+  walked.mockClear()
+  update([...texts, 'more', 'and more'])
+  await wait()
+  expect(walked).not.toHaveBeenCalled()
+  await type('oat')
+  cleanup()
+  expect(marked).toEqual({})
+  expect(onSearch).toHaveBeenLastCalledWith(false)
+})
+
+it('reads only the row being written again, and keeps marking it while it is written', async () => {
+  const texts = [...long().slice(0, 100), 'oat stays', 'a reply']
+  const update = await open(texts, [100, 101], 100)
+  await type('oat')
+  const walked = vi.spyOn(document, 'createTreeWalker')
+  // Something new every 50 ms, sooner than the marks settle.
+  for (let n = 1; n <= 12; n++) {
+    update([...texts.slice(0, 101), `a reply${' oat'.repeat(n)}`])
+    await act(() => vi.advanceTimersByTimeAsync(50))
+  }
+  expect(marked['chat-find']!.length).toBeGreaterThan(5)
+  const still = document.querySelector('[data-block-index="100"]')!
+  expect(walked.mock.calls.some(([root]) => root === still || still.contains(root))).toBe(false)
 })

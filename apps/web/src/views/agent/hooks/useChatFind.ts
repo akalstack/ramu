@@ -12,6 +12,8 @@ export function useChatFind(root: RefObject<HTMLDivElement | null>) {
   const [findRequest, setFindRequest] = useState(0)
   const [findQuery, setFindQuery] = useState<string | undefined>()
   const [found, setFound] = useState<AgentEvent | null>(null)
+  /** Whether words are looked for: an open, empty bar reads and draws nothing more. */
+  const [searching, setSearching] = useState(false)
   const openFind = (query?: string) => {
     setFindQuery(query)
     setFinding(true)
@@ -30,5 +32,5 @@ export function useChatFind(root: RefObject<HTMLDivElement | null>) {
     return () => window.removeEventListener('ramu:find-in-chat', onFind)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design; the values it reads beyond these are current as of that run
   }, [])
-  return { finding, findRequest, findQuery, found, setFound, openFind, closeFind }
+  return { finding, findRequest, findQuery, found, setFound, searching, setSearching, openFind, closeFind }
 }

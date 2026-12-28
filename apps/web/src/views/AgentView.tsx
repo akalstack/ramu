@@ -358,10 +358,11 @@ export const AgentView = memo(function AgentView({
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
   useChatPresentation({ sessionId: view.sessionId, session, events, draft: draft.get, attachments, stick, anchor })
-  const { finding, findRequest, findQuery, found, setFound, openFind, closeFind } = useChatFind(root)
+  const { finding, findRequest, findQuery, found, setFound, searching, setSearching, openFind, closeFind } =
+    useChatFind(root)
   // Find searches what this window has read, so the earlier work a long thread leaves on its host is read first, whenever it arrives.
   const [earlierFailed, setEarlierFailed] = useState(false)
-  const searchesAll = finding && sourceEvents.some((event) => event.kind === 'earlier-work')
+  const searchesAll = searching && sourceEvents.some((event) => event.kind === 'earlier-work')
   useEffect(() => {
     if (searchesAll)
       void loadEarlierWork().then(
@@ -1755,6 +1756,7 @@ export const AgentView = memo(function AgentView({
                     loading={searchesAll && !earlierFailed}
                     focusRequest={findRequest}
                     initialQuery={findQuery}
+                    onSearch={setSearching}
                     onFound={setFound}
                     onClose={closeFind}
                   />
