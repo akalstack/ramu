@@ -78,8 +78,10 @@ vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
   useStateIconIsPullRequest: () => false,
-  TaskEnd: ({ children }: { children: (end: ReactNode) => ReactNode }) =>
-    children(createElement('span', { key: 'time', className: 'task-time' }, 'time')),
+  TaskEnd: ({ children }: { children: (end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode }) => {
+    const time = createElement('span', { key: 'time', className: 'task-time' }, 'time')
+    return children(time, { mark: null, time })
+  },
 }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ viewOnly: state.viewOnly, canWrite: () => !state.viewOnly }),
