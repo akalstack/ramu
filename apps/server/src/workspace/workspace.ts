@@ -680,6 +680,21 @@ export class Workspace {
     return repo
   }
 
+  /**
+   * Connects a repository to an entry that has none, for the apps up to 1.1.0-rc.8 that still offer it. An entry holds
+   * one repository, so a second is refused; one that an older version gave several keeps them.
+   */
+  async connectRepository(projectId: string, dir: string): Promise<Repository> {
+    const held = this.listRepositories(projectId)
+    if (!held.length) return this.addRepository(projectId, dir)
+    const { root } = await this.inspectFolder(dir)
+    const same = held.find((repo) => repo.root === root)
+    if (same) return same
+    throw new Error(
+      `${this.getProject(projectId).name} already has its repository. Add ${root} as a repository of its own, and start a project for work across both.`,
+    )
+  }
+
   /** Registers a plain folder as the project's only repository entry; it works as files and terminals until initialized. */
   private addFolderRepository(projectId: string, root: string): Repository {
     const repo: Repository = { id: randomUUID(), projectId, name: basename(root), root }

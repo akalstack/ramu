@@ -93,3 +93,22 @@ it('lists a project whose folder is gone as unreachable, and one still there wit
   expect(listed.find((project) => project.id === gone.project.id)?.reachable).toBe(false)
   expect(listed.find((project) => project.id === kept.project.id)).not.toHaveProperty('reachable')
 })
+
+it('refuses a second repository in one entry from an older app, and leaves an entry that has several as it is', async () => {
+  const add = (projectId: string, dir: string) =>
+    methods['repos.add']!.run(projectId, dir) as Promise<{ id: string; root: string }>
+  const shop = await create({ name: 'shop' })
+  const api = await create({ name: 'api' })
+  const web = await create({ name: 'web' })
+  // The repository it already has is only named again.
+  const [own] = ws.listRepositories(shop.project.id)
+  expect((await add(shop.project.id, shop.path)).id).toBe(own!.id)
+  await expect(add(shop.project.id, api.path)).rejects.toThrow('shop already has its repository')
+  expect(ws.listRepositories(shop.project.id)).toHaveLength(1)
+
+  const old = ws.createProject('Old folder')
+  expect((await add(old.id, api.path)).root).toBe(api.path)
+  await ws.addRepository(old.id, web.path)
+  await expect(add(old.id, shop.path)).rejects.toThrow('start a project')
+  expect(ws.listRepositories(old.id).map((repo) => repo.root)).toEqual([api.path, web.path])
+})
