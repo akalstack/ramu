@@ -223,6 +223,10 @@ it('takes the screen back from a phone that was left alone or went away, not fro
   expect(await open()).toBe(false)
   session.takeControl('phone')
   session.controllerDisconnected('phone')
+  // Its connection may come back in a moment, so the agent waits; once it does not, the screen is free.
+  expect(await open()).toBe(true)
+  session.controllerDisconnected('phone', true)
+  expect(session.state.controller).toEqual({ kind: 'none' })
   expect(await open()).toBe(false)
 })
 

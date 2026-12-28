@@ -73,8 +73,8 @@ export function registerComputerTools(
   ) => {
     const live = scope()
     const before = computer.session(live.taskId)
-    if (before?.personUsing)
-      throw new ComputerRefusal('The person is in control. Wait for them to give control to the agent.')
+    // Refuses with what the person's use means for this agent: it comes back by itself.
+    if (before?.personUsing) before.open(live.id)
     if (before && (app === undefined || (before.target.kind === 'app' && before.target.name === app))) {
       computer.rememberAccessRun(live.taskId, live.id)
       return
@@ -94,7 +94,7 @@ export function registerComputerTools(
       const allowed =
         automatic ||
         (await access.request(
-          `Allow this thread to view and control ${app ? `the app “${app}”` : 'the main display'} on the execution host until computer use is stopped? You can take control or stop it from the thread’s Computer menu. This does not enable locked-screen use.\n\n${reason}`,
+          `Allow this thread to view and control ${app ? `the app “${app}”` : 'the main display'} on the execution host until computer use is stopped? You can take over or stop it from the thread’s Computer menu. This does not enable locked-screen use.\n\n${reason}`,
           signal,
         ))
       scope()

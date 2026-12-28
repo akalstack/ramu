@@ -41,6 +41,11 @@ export class ThreadScreens {
     return (isTestDevice(screen) ? this.devices : this.computer).session(threadOfScreen(screen))
   }
 
+  rest(threadId: string, runId: string) {
+    this.computer.rest(threadId, runId)
+    this.devices.rest(threadId, runId)
+  }
+
   endRun(threadId: string, runId: string) {
     this.computer.endRun(threadId, runId)
     this.devices.endRun(threadId, runId)

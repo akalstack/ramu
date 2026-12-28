@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path'
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
 import type {
+  BrowserAsk,
   BrowserBridgeCommand,
   BrowserBridgeRequest,
   BrowserHumanInput,
@@ -14,6 +15,7 @@ import { BrowserProfiles } from './browserProfiles'
 import { BrowserImporter, type ImportSourceId } from './browserImport'
 import { browserImportSources } from './browserImportSources'
 import { BrowserRuntime } from './browserRuntime'
+import { ViewerPresence } from './viewerPresence'
 import { executeBrowserBridge } from './browserBridge'
 import { HostGuestFactory } from './hostGuest'
 import { BrowserDownloads } from './browserDownloads'
@@ -34,6 +36,10 @@ export interface HostedBrowserBackend {
   status(): { available: boolean; location: 'execution-host-chromium'; reason?: string }
   request(threadId: string, runId: string, command: BrowserBridgeCommand): Promise<unknown>
   endRun(threadId: string, runId: string): void
+  /** The run waits for the person, so its pages are free for them. */
+  rest?(threadId: string, runId: string): void
+  /** The pages the person was asked to act in, which are theirs until they answer. */
+  asked?(asks: readonly BrowserAsk[], done?: BrowserAsk): void
 }
 /** Host-owned browser. Paired owner devices share terminal-style access; tabs remain scoped to their thread. */
 export type BrowserEngine = 'auto' | 'chromium'
@@ -49,7 +55,10 @@ export class HostBrowser implements HostedBrowserBackend {
   private setupAbort?: AbortController
   private reason = 'The browser starts automatically when you open a tab.'
   private readonly grants = new Map<string, { device: string; thread: string; expires: number }>()
-  private readonly heartbeats = new Map<string, NodeJS.Timeout>()
+  private readonly presence = new ViewerPresence((device) => {
+    this.runtime?.controllerDisconnected(device)
+    this.frameTimes.delete(device)
+  })
   private captures = 0
   private readonly liveRequests = new Set<string>()
   private readonly viewerEpoch = new Map<string, number>()
@@ -284,6 +293,12 @@ export class HostBrowser implements HostedBrowserBackend {
       if (operation.thread === threadId && operation.run === runId) operation.cancel()
     this.runtime?.endRun({ hostId: HOST, threadId, runId })
   }
+  rest(threadId: string, runId: string): void {
+    this.runtime?.agentRests({ hostId: HOST, threadId }, runId)
+  }
+  asked(asks: readonly BrowserAsk[], done?: BrowserAsk): void {
+    this.runtime?.holdForPerson(HOST, asks, done)
+  }
   catalog() {
     return this.profiles.catalog()
   }
@@ -399,21 +414,24 @@ export class HostBrowser implements HostedBrowserBackend {
   }
   async open(device: string, thread: string, url: string, profileId?: string) {
     const runtime = this.authorized(device, thread)
-    this.touch(device)
+    this.presence.seen(device)
     return runtime.open({ hostId: HOST, threadId: thread }, url, profileId, { kind: 'human', deviceId: device })
   }
   /** The person acting on a tab nobody drives takes it in the same step; one an agent is driving stays with it. */
   private controlled(device: string, thread: string, tabId: string) {
+    this.authorized(device, thread).claimForHuman(tabId, device, { hostId: HOST, threadId: thread })
+    return this.held(device, thread, tabId)
+  }
+  private held(device: string, thread: string, tabId: string) {
     const runtime = this.authorized(device, thread)
-    runtime.claimForHuman(tabId, device, { hostId: HOST, threadId: thread })
     runtime.requireHumanDevice(tabId, device, { hostId: HOST, threadId: thread })
-    this.touch(device)
+    this.presence.seen(device)
     return runtime
   }
   closeTab(device: string, thread: string, tabId: string): void {
     const runtime = this.authorized(device, thread)
     runtime.closeForViewer(tabId, { hostId: HOST, threadId: thread })
-    this.touch(device)
+    this.presence.seen(device)
   }
   history(device: string, thread: string, tabId: string, direction: 'back' | 'forward' | 'reload') {
     return this.controlled(device, thread, tabId)[direction](tabId)
@@ -424,14 +442,15 @@ export class HostBrowser implements HostedBrowserBackend {
       threadId: thread,
     })
   }
+  // Asking about the page or laying it out is not using it, so neither takes a free one.
   focus(device: string, thread: string, tabId: string) {
-    return this.controlled(device, thread, tabId).focusedFieldForHuman(tabId, device, {
+    return this.held(device, thread, tabId).focusedFieldForHuman(tabId, device, {
       hostId: HOST,
       threadId: thread,
     })
   }
   fit(device: string, thread: string, tabId: string, size: { width: number; height: number } | null) {
-    return this.controlled(device, thread, tabId).fitToViewer(tabId, device, size, { hostId: HOST, threadId: thread })
+    return this.held(device, thread, tabId).fitToViewer(tabId, device, size, { hostId: HOST, threadId: thread })
   }
   dialog(device: string, thread: string, tabId: string) {
     return this.authorized(device, thread).dialogForAgent(tabId, { hostId: HOST, threadId: thread })
@@ -452,10 +471,8 @@ export class HostBrowser implements HostedBrowserBackend {
   revoke(device: string, thread: string): void {
     this.viewerEpoch.set(device, (this.viewerEpoch.get(device) ?? 0) + 1)
     this.grants.delete(JSON.stringify([device, thread]))
-    this.runtime?.controllerDisconnected(device)
-    const timer = this.heartbeats.get(device)
-    if (timer) clearTimeout(timer)
-    this.heartbeats.delete(device)
+    this.runtime?.controllerDisconnected(device, true)
+    this.presence.forget(device)
   }
   private authorized(device: string, thread: string): BrowserRuntime {
     if (device !== 'local' && !this.ownerDevice(device)) {
@@ -469,22 +486,11 @@ export class HostBrowser implements HostedBrowserBackend {
     }
     return this.ready()
   }
-  private touch(device: string): void {
-    const previous = this.heartbeats.get(device)
-    if (previous) clearTimeout(previous)
-    const timer = setTimeout(() => {
-      this.heartbeats.delete(device)
-      this.runtime?.controllerDisconnected(device)
-      this.frameTimes.delete(device)
-    }, 5000)
-    timer.unref()
-    this.heartbeats.set(device, timer)
-  }
   list(device: string, thread: string) {
     // A browser that never started has no tabs, so looking at the list does not start one.
     if (!this.runtime) return []
     const runtime = this.authorized(device, thread)
-    this.touch(device)
+    this.presence.seen(device)
     return runtime.list({ hostId: HOST, threadId: thread }, device)
   }
   read(device: string, thread: string, tabId: string) {
@@ -511,7 +517,8 @@ export class HostBrowser implements HostedBrowserBackend {
   }
   async frame(device: string, thread: string, tabId: string) {
     const runtime = this.authorized(device, thread)
-    this.touch(device)
+    this.presence.seen(device)
+    runtime.controllerReturned(device)
     const now = Date.now()
     if (this.captures >= 2 || now - (this.frameTimes.get(device) ?? 0) < 450)
       throw new Error('Wait before requesting another browser frame.')
@@ -531,7 +538,8 @@ export class HostBrowser implements HostedBrowserBackend {
     const key = JSON.stringify([device, thread, tabId])
     if (this.liveRequests.size >= 16 || this.liveRequests.has(key)) throw new Error('The browser viewer is busy.')
     const epoch = this.viewerEpoch.get(device) ?? 0
-    this.touch(device)
+    const answered = this.presence.asks(device)
+    runtime.controllerReturned(device)
     this.liveRequests.add(key)
     try {
       const frame = await runtime.nextFrameForViewer(tabId, { hostId: HOST, threadId: thread }, after)
@@ -539,6 +547,7 @@ export class HostBrowser implements HostedBrowserBackend {
         throw new Error('The browser viewer disconnected.')
       return frame
     } finally {
+      answered()
       this.liveRequests.delete(key)
     }
   }
@@ -547,7 +556,7 @@ export class HostBrowser implements HostedBrowserBackend {
     if (!runtime.list({ hostId: HOST, threadId: thread }).some((tab) => tab.id === tabId))
       throw new Error('That tab belongs to another thread.')
     const tab = runtime.takeControl(tabId, device)
-    this.touch(device)
+    this.presence.seen(device)
     return tab
   }
   release(device: string, thread: string, tabId: string, runId?: string) {
@@ -558,7 +567,7 @@ export class HostBrowser implements HostedBrowserBackend {
   }
   async input(device: string, thread: string, tabId: string, generation: number, input: BrowserHumanInput) {
     const runtime = this.authorized(device, thread)
-    this.touch(device)
+    this.presence.seen(device)
     // Input on a tab nobody drives takes it, and carries the generation that taking it started.
     const took = runtime.claimForHuman(tabId, device, { hostId: HOST, threadId: thread })
     await runtime.inputAsHuman(tabId, device, took ?? generation, { hostId: HOST, threadId: thread }, input)
@@ -569,16 +578,13 @@ export class HostBrowser implements HostedBrowserBackend {
   disconnect(device: string): void {
     this.viewerEpoch.set(device, (this.viewerEpoch.get(device) ?? 0) + 1)
     this.runtime?.controllerDisconnected(device)
-    const timer = this.heartbeats.get(device)
-    if (timer) clearTimeout(timer)
-    this.heartbeats.delete(device)
+    this.presence.forget(device)
   }
   async close(): Promise<void> {
     this.setupEpoch++
     this.setupAbort?.abort()
     for (const operation of [...this.pending.values()]) operation.cancel()
-    for (const timer of this.heartbeats.values()) clearTimeout(timer)
-    this.heartbeats.clear()
+    this.presence.clear()
     this.grants.clear()
     this.frameTimes.clear()
     this.viewerEpoch.clear()
