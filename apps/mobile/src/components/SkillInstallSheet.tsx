@@ -7,6 +7,7 @@ import { messageOf } from '../runtime/customize'
 import { useStore } from '../runtime/store'
 import { showToast } from '../runtime/toast'
 import { font, space } from '../theme'
+import { CutText } from './CutText'
 import { ActionError } from './Screen'
 import { RowLabel } from './SettingRows'
 import { Button, Card, Divider, Row, SectionLabel, Sheet, T } from './ui'
@@ -70,9 +71,9 @@ export function SkillInstallSheet({
       {preview ? (
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           {preview.description ? <T tone="text2">{preview.description}</T> : null}
-          <T size={font.caption} tone="text2" mono numberOfLines={2}>
+          <CutText size={font.caption} tone="text2" mono lines={2}>
             {preview.source}
-          </T>
+          </CutText>
           <SectionLabel flush>{say('What it tells agents')}</SectionLabel>
           <Card style={{ padding: space.m }}>
             <T size={font.caption} mono numberOfLines={30} copyable={preview.markdown}>

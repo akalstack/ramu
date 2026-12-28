@@ -110,6 +110,7 @@ export function GitFileCard({
       return (
         <FileDiff
           file={file.patch}
+          keptAs=""
           threads={[]}
           pending={[]}
           canComment={false}

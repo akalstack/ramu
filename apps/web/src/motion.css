@@ -109,6 +109,10 @@
   /* A click on the page while it leaves goes through. */
   pointer-events: none;
 }
+/* The cards of the sidebar's rows come and go in place. */
+[data-slot='hover-card-content'].row-hover-card {
+  scale: none;
+}
 /* A row's card handed to the next row, or put away by a press or scroll (lib/hoverIntent.ts). */
 [data-slot='hover-card-content'][data-warm] {
   transition-duration: 0s;

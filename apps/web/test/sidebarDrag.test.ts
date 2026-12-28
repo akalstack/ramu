@@ -90,6 +90,7 @@ vi.mock('../src/sidebar/projects/ThreadSelectionBar', () => ({
   useBulkActionsContext: () => null,
 }))
 vi.mock('../src/sidebar/projects/ThreadHoverCard', () => ({ ThreadHoverCard: () => null }))
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('../src/sidebar/projects/AgentStack', () => ({ AgentStack: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/ipc', () => ({

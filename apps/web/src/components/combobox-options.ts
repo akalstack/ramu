@@ -13,6 +13,8 @@ export interface ComboboxOption {
   /** The heading the option sits under; options without one come first, under no heading. */
   group?: string
   icon?: ReactNode
+  /** What the row ends in, such as a state and a time. */
+  end?: ReactNode
   /** More text that finds the option but is not shown, such as an id. */
   keywords?: string
   /** The tooltip, such as the full id a short label stands for. */

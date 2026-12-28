@@ -4,6 +4,8 @@ import { NEW_TAB, openBrowser } from './views/browserPane'
 import { syncRepositories } from './git/syncRepositories'
 import { SETTINGS_SECTIONS } from './settings/SettingsPage'
 import { t, useLanguage } from './i18n'
+import { isPinned } from './workspace/workspaceModel'
+import { hasSwitcher, SWITCH_KEYS, switchItem } from './lib/switchKeys'
 // Commands and keyboard shortcuts. The command palette lives in palette/.
 import { useEffect, useRef } from 'react'
 import { focusKeepsKey } from './shortcutFocus'
@@ -272,6 +274,20 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => cycleTask(-1),
       when: () => !document.activeElement?.closest('.monaco-editor'),
     },
+    ...(
+      [
+        ['previous', t('Previous item in the open list')],
+        ['next', t('Next item in the open list')],
+        ['choose', t('Switch to another item in the open list')],
+      ] as const
+    ).map(([step, title]) => ({
+      id: `item.${step}`,
+      title,
+      category: t('Go'),
+      keys: SWITCH_KEYS[step],
+      run: () => switchItem(step),
+      when: hasSwitcher,
+    })),
     {
       id: 'agent.interrupt',
       title: t('Interrupt agent'),
@@ -461,7 +477,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
         taskId &&
         ws.closeViews(
           taskId,
-          tabs.filter((tab) => tab.kind !== 'agent').map((tab) => tab.id),
+          tabs.filter((tab) => tab.kind !== 'agent' && !isPinned(ws.taskUi[taskId], tab.id)).map((tab) => tab.id),
         ),
       when: isOnScreen,
     },
@@ -521,6 +537,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => {
         if (!taskId || !active) return
         const group = active.kind === 'terminal' && groups.find((group) => group.terminalIds.includes(active.id))
+        if (isPinned(ws.taskUi[taskId], group ? group.terminalIds[0]! : active.id)) return
         if (group) ws.closeViews(taskId, group.terminalIds)
         else ws.closeView(taskId, active.id)
       },

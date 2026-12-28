@@ -51,7 +51,7 @@ import { VIEWED_KEYS, fileInView, useDiffViewed } from './diffSteps'
 import { formatKeys } from '../commands'
 import { queryInvokerFor } from './hostQuery'
 import { scrollMotion } from '../workspace/panelMotion'
-import { useKeptState } from '../lib/folds'
+import { changeKept, useKeptState } from '../lib/folds'
 
 /** Files that start open; a larger pull request starts folded so its list can be read first. */
 const OPEN_AT_FIRST = 10
@@ -215,8 +215,18 @@ interface Range {
   end: number
 }
 
+/** A comment being written on lines of a file, in the diff it was started on. */
+interface WrittenComment {
+  range: Range | null
+  draft: string
+  /** The lines changed under it, so it waits for new ones. */
+  lost: boolean
+  file: PullRequestFile
+}
+
 export function FileDiff({
   file,
+  keptAs,
   threads,
   pending,
   canComment,
@@ -228,6 +238,8 @@ export function FileDiff({
   service,
 }: {
   file: PullRequestFile
+  /** Names the file of this pull request, whose unfinished comment stays while another one is looked at. */
+  keptAs: string
   /** The pull request's service, for what its threads offer beyond replying. */
   service?: ForgeService
   /** The Files search, whose words mark the lines that hold them. */
@@ -261,26 +273,33 @@ export function FileDiff({
     return `${String(largest).length * 7.5 + 22}px`
   }, [rows])
   // Lines are picked as in the Changes tab: press on a line number and drag, or click one and Shift-click another.
-  const [range, setRange] = useState<Range | null>(null)
-  const [draft, setDraft] = useState('')
+  const [written, setWritten] = useKeptState<WrittenComment | null>(`pull-request-comment:${keptAs}`, null)
+  const { range, draft, lost: kept } = written ?? { range: null, draft: '', lost: false }
+  const change = (next: (now: WrittenComment) => Partial<WrittenComment>) =>
+    setWritten((now) => {
+      const was = now ?? { range: null, draft: '', lost: false, file }
+      const value = { ...was, ...next(was) }
+      return value.range || value.draft ? value : null
+    })
+  const setDraft = (draft: string) => change(() => ({ draft }))
   const [draftError, setDraftError] = useState<string | null>(null)
   // Newer commits loaded under an open form move it with its lines; when those changed, the text waits for new lines.
-  const [read, setRead] = useState(file)
-  const [kept, setKept] = useState(false)
-  if (read !== file) {
-    setRead(file)
-    if (range) {
-      const [now] = carryComments<LineComment>(
-        [read],
-        [file],
-        [{ path: read.path, startLine: range.start, line: range.end, body: '' }],
-      )
-      if (now!.unplaced === undefined) setRange({ anchor: now!.startLine!, start: now!.startLine!, end: now!.line })
-      else {
-        setRange(null)
-        setKept(!!draft.trim())
-      }
-    }
+  if (written && written.file !== file) {
+    const { file: read } = written
+    const [now] = range
+      ? carryComments<LineComment>(
+          [read],
+          [file],
+          [{ path: read.path, startLine: range.start, line: range.end, body: '' }],
+        )
+      : []
+    change(() => ({
+      file,
+      ...(now &&
+        (now.unplaced === undefined
+          ? { range: { anchor: now.startLine!, start: now.startLine!, end: now.line } }
+          : { range: null, lost: !!draft.trim() })),
+    }))
   }
   // The form opens on release, as on GitHub, so the rows under the pointer stay put while a block is dragged out.
   const dragging = useRef(false)
@@ -297,14 +316,13 @@ export function FileDiff({
     return () => window.removeEventListener('pointerup', up)
   }, [])
   const extend = (line: number) =>
-    setRange(
-      (current) =>
-        current && {
-          anchor: current.anchor,
-          start: Math.min(current.anchor, line),
-          end: Math.max(current.anchor, line),
-        },
-    )
+    change(({ range: current }) => ({
+      range: current && {
+        anchor: current.anchor,
+        start: Math.min(current.anchor, line),
+        end: Math.max(current.anchor, line),
+      },
+    }))
   /** Starts or extends a pick; false when a written draft elsewhere has to be finished first. */
   const pick = (line: number, extending: boolean) => {
     if (extending && range) {
@@ -316,10 +334,12 @@ export function FileDiff({
       input.current?.focus()
       return false
     }
-    if (!kept) setDraft('')
-    setKept(false)
     setDraftError(null)
-    setRange({ anchor: line, start: line, end: line })
+    change(({ lost, draft }) => ({
+      range: { anchor: line, start: line, end: line },
+      draft: lost ? draft : '',
+      lost: false,
+    }))
     return true
   }
   const press = (line: number, event: PointerEvent<HTMLElement>) => {
@@ -388,15 +408,13 @@ export function FileDiff({
                 saveLabel={t('Add to review')}
                 onChange={setDraft}
                 onCancel={() => {
-                  setRange(null)
-                  setDraft('')
+                  setWritten(null)
                   setDraftError(null)
                 }}
                 onSave={() => {
                   onAdd(range.end, range.start < range.end ? range.start : undefined, draft.trim())
-                  setDraft('')
+                  setWritten(null)
                   setDraftError(null)
-                  setRange(null)
                 }}
               />
             )}
@@ -646,7 +664,7 @@ export function PullRequestFiles({
   }, [focusKey, !!data])
   // On GitHub the ticks are the account's own there: set on GitHub, read back with the files, and shown at once while
   // the change is sent. Elsewhere they stay on this device.
-  const { invoke } = useHost()
+  const { id: hostId, invoke } = useHost()
   // Choices belong to the files read they were made on: loading newer files shows what GitHub says of those.
   const [sent, setSent] = useState<{ read: typeof data; choices: ReadonlyMap<string, boolean> }>({
     read: data,
@@ -942,6 +960,7 @@ export function PullRequestFiles({
                     <NearFileDiff lines={file.additions + file.deletions}>
                       <FileDiff
                         file={file}
+                        keptAs={`${hostId}:${url}:${file.path}`}
                         threads={fileThreads}
                         pending={filePending}
                         canComment={canReview}
@@ -1008,10 +1027,11 @@ export function FinishReview({
   onRemove?: (id: string) => void
   onSubmitted: () => void
 }) {
-  const { invoke } = useHost()
+  const { id: host, invoke } = useHost()
   const [open, setOpen] = useState(false)
-  const [verdict, setVerdict] = useState<ReviewVerdict>('comment')
-  const [body, setBody] = useState('')
+  const [verdict, setVerdict] = useKeptState<ReviewVerdict>(`pull-request-verdict:${host}:${url}`, 'comment')
+  const bodyKey = `pull-request-review:${host}:${url}`
+  const [body, setBody] = useKeptState(bodyKey, '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const wordless = reviewNeedsWords(service, verdict) && !body.trim() && !pending.length
@@ -1026,6 +1046,8 @@ export function FinishReview({
         ...reviewToSend(body, pending),
         ...(commits.loaded ? { head: commits.loaded } : {}),
       })
+      // Also when another pull request took its place meanwhile.
+      changeKept(bodyKey, '', () => '')
       setBody('')
       setOpen(false)
       onSubmitted()
