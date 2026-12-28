@@ -20,7 +20,7 @@ import {
   type PullRequestLocalState,
 } from '../src/pullRequests'
 import { AVATAR_STACK_MAX, avatarInitials, avatarStack, pullRequestPeople } from '../src/pullRequestPeople'
-import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary } from '../src/types'
+import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary, TaskPullRequest } from '../src/types'
 
 const pr = (extra: Partial<PullRequestSummary> = {}): PullRequestSummary => ({
   number: 7,
