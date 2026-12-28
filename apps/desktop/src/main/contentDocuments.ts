@@ -4,7 +4,7 @@ import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
  * The largest document mounted: a game's 50 MB of assets, or a 100 MB model in the 3D viewer, as base64 inside the
  * page.
  */
-export const MAX_CONTENT_DOCUMENT = 140_000_000
+export const MAX_CONTENT_DOCUMENT = 150_000_000
 
 /** An artifact's id as a host name, so each artifact has an origin of its own. */
 const ORIGIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/

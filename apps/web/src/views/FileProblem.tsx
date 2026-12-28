@@ -79,8 +79,8 @@ export function FileProblem({
     reveal()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per folder problem by design
   }, [problem.kind])
-  // Nothing is wrong with the file, Ramu only has no way to show it: say what it is and where else it can go.
-  const shownElsewhere = problem.kind === 'tooLarge' || problem.kind === 'binary'
+  // The file is there, Ramu only could not show it: say what it is and where else it can go.
+  const shownElsewhere = problem.kind === 'tooLarge' || problem.kind === 'binary' || problem.kind === 'unknown'
   const { data: info } = useQuery({
     enabled: shownElsewhere,
     queryKey: ['file-info', host, taskId, binding.repoId, binding.cwd, path],
