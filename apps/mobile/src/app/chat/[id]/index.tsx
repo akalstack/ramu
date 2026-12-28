@@ -62,13 +62,14 @@ import {
   GitPullRequest,
   Globe,
   MessageCircleDashed,
-  MessageSquarePlus,
-  MessagesSquare,
   Monitor,
+  NewThreadGlyph,
   Plug,
+  ProjectGlyph,
   Search,
   Smartphone,
   SquareTerminal,
+  ThreadGlyph,
 } from '../../../icons'
 import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
@@ -2069,7 +2070,7 @@ function ChatView({
       onPress: () => setFinding(true),
     },
     threads: {
-      icon: MessagesSquare,
+      icon: ThreadGlyph,
       label: say_(OPEN_PLACE_LABELS.threads),
       symbol: 'bubble.left.and.bubble.right',
       onPress: openThreads,
@@ -2104,9 +2105,9 @@ function ChatView({
           : store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
     },
     continue: {
-      icon: MessageSquarePlus,
+      icon: isConversation(chat) ? ProjectGlyph : NewThreadGlyph,
       label: isConversation(chat) ? tr('Continue in new project') : tr('Continue in new thread'),
-      symbol: 'plus.bubble',
+      symbol: isConversation(chat) ? 'rectangle.split.3x1' : 'plus.bubble',
       onPress: confirmContinue,
     },
     'continue-worktree': {

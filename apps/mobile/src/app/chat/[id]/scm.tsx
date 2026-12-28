@@ -22,7 +22,6 @@ import {
   CircleAlert,
   CloudDownload,
   CloudUpload,
-  FolderGit2,
   Ellipsis,
   FileWarning,
   GitBranch,
@@ -31,6 +30,7 @@ import {
   Minus,
   Plus,
   RefreshCcw,
+  RepositoryGlyph,
   Sparkles,
   Trash2,
   Undo2,
@@ -1215,7 +1215,7 @@ export default function SourceControl() {
                     backgroundColor: pressed ? c.pressed : c.fill,
                   })}
                 >
-                  <FolderGit2 size={control.icon.default} color={c.text2} />
+                  <RepositoryGlyph size={control.icon.default} color={c.text2} />
                   <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {repo}
                   </T>
@@ -1674,7 +1674,7 @@ export default function SourceControl() {
               return (
                 <SheetOption
                   key={r}
-                  icon={FolderGit2}
+                  icon={RepositoryGlyph}
                   title={r}
                   help={project?.root ? `${project.root}/${r}` : undefined}
                   selected={r === repo}
@@ -1709,7 +1709,7 @@ export default function SourceControl() {
             {branchGroups.elsewhere.map(({ name, worktree }) => (
               <SheetOption
                 key={name}
-                icon={FolderGit2}
+                icon={RepositoryGlyph}
                 title={name}
                 help={tr('Checked out in {0}. Open that worktree to work on it.', {
                   0: worktreeNames.get(worktree) ?? worktree,

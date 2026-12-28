@@ -15,7 +15,7 @@ export function sidebarThreads(tasks: Task[]) {
 export const threadProjectName = (projects: Project[], projectId: string) =>
   projectId === NO_PROJECT ? t('No repository') : projects.find((project) => project.id === projectId)?.name
 
-/** The project whose icon a row shows before its name; none for a thread outside any project or an unknown one. */
+/** The repository whose icon leads a thread's row; none for a thread outside any project or an unknown one. */
 export const threadProjectIcon = (projects: Project[], projectId: string) => {
   const project = projectId === NO_PROJECT ? undefined : projects.find((p) => p.id === projectId)
   return project && { id: project.id, name: project.name }

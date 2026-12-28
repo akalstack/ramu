@@ -4,16 +4,16 @@ import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/
 import {
   CircleAlert,
   Eye,
-  GitFork,
   GitCommitHorizontal,
+  GitFork,
   GitMerge,
   GitPullRequest,
   MessageCircle,
-  MessageSquare,
   MessageSquareOff,
-  MessagesSquare,
   MoreHorizontal,
+  ProjectGlyph,
   Square,
+  ThreadGlyph,
   Undo2,
   X,
 } from '@/icons'
@@ -1018,9 +1018,9 @@ function MessageFrom({
         from.kind === 'channel-message' ? (
           <MessageCircle />
         ) : from.ramuChat || (task && isConversation(task)) ? (
-          <MessageSquare />
+          <ProjectGlyph />
         ) : (
-          <MessagesSquare />
+          <ThreadGlyph />
         )
       }
       name={name}

@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FlatList, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { MessageSquarePlus, MessagesSquare, Plus, Search } from '../icons'
+import { NewThreadGlyph, Plus, Search, ThreadGlyph } from '../icons'
 import { Nothing } from './NeedsYouParts'
 import { translate } from '@ramu/shared/i18n'
 import { space, useTheme } from '../theme'
@@ -109,7 +109,7 @@ function ThreadListPane({ openId }: { openId: string }) {
             onPress={() => router.push('/search')}
           />
           <IconButton
-            icon={newWork.chats ? Plus : MessageSquarePlus}
+            icon={newWork.chats ? Plus : NewThreadGlyph}
             label={newWork.label}
             tone="text"
             onPress={newWork.press}
@@ -125,7 +125,7 @@ function ThreadListPane({ openId }: { openId: string }) {
         renderItem={({ item }) =>
           item.kind === 'label' ? <SectionLabel>{item.text}</SectionLabel> : <ChatRow chat={item.chat} />
         }
-        ListEmptyComponent={<Nothing icon={MessagesSquare} title={say('No threads yet')} detail="" />}
+        ListEmptyComponent={<Nothing icon={ThreadGlyph} title={say('No threads yet')} detail="" />}
         ListFooterComponent={
           list.more ? (
             <View style={{ padding: space.l, alignItems: 'flex-start' }}>

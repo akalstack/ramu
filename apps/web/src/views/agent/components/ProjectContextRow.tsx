@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { contextLine, type ChatContextItem } from '@ramu/shared/chat/chatContext'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { FolderGit2 } from '@/icons'
+import { RepositoryGlyph } from '@/icons'
 import { notifyError } from '../../../chat/Notifications'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { t, useLanguage } from '../../../i18n'
@@ -55,7 +55,7 @@ export function ProjectContextRow({
     <TranscriptRow
       label={words}
       role="status"
-      icon={<FolderGit2 />}
+      icon={<RepositoryGlyph />}
       title={words}
       actions={
         items && !readOnly && held !== offer ? (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
-import { Check, ExternalLink, FolderGit2, FolderPlus, Laptop, RefreshCw, Smartphone } from '@/icons'
+import { Check, ExternalLink, FolderPlus, Laptop, RefreshCw, RepositoryGlyph, Smartphone } from '@/icons'
 import { providerName, type LoginMethod, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { RecentRepository } from '@ramu/shared/workspace/hostFolders'
 import {
@@ -286,7 +286,7 @@ export function ProjectsStep({
                 key={project.id}
                 title={
                   <>
-                    <FolderGit2 size={14} className="flex-none text-(--text-3)" />
+                    <RepositoryGlyph size={14} className="flex-none text-(--text-3)" />
                     {project.name}
                   </>
                 }
@@ -315,7 +315,7 @@ export function ProjectsStep({
                 key={repo.path}
                 title={
                   <>
-                    <FolderGit2 size={14} className="flex-none text-(--text-3)" />
+                    <RepositoryGlyph size={14} className="flex-none text-(--text-3)" />
                     <span className="truncate">{repo.name}</span>
                   </>
                 }
@@ -395,7 +395,7 @@ export function ChatStep({
                   selected={project.id === projectId}
                   title={
                     <>
-                      <FolderGit2 size={14} className="flex-none text-(--text-3)" />
+                      <RepositoryGlyph size={14} className="flex-none text-(--text-3)" />
                       {project.name}
                     </>
                   }

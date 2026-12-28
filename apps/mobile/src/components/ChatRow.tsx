@@ -1,3 +1,5 @@
+import type { ChannelKind } from '@ramu/shared/types/channels'
+import { ProjectMark } from './ProjectMark'
 import { useRouter } from 'expo-router'
 import { isRoutingStart } from '../runtime/routingStarts'
 import { knownProvider } from '../runtime/chatSettings'
@@ -30,7 +32,7 @@ import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
-import { Laptop, MessagesSquare, Monitor, Server, Smartphone } from '../icons'
+import { Laptop, Monitor, Server, Smartphone } from '../icons'
 import { useStoreValue } from '../runtime/store'
 import { boardSummary } from '../runtime/startedSummary'
 import { sameThread } from '../runtime/shareRows'
@@ -44,10 +46,9 @@ import {
   taskPullRequestState,
 } from '@ramu/shared/pullRequestState'
 import { rowTitleBright, showsHost, threadRowFact, threadRowPlace } from '@ramu/shared/chat/threadRowFact'
-import { NO_PROJECT } from '@ramu/shared/types'
 import { hostShape } from '@ramu/shared/deviceOs'
 import { PullRequestGlyph, PullRequestStateMark } from './PullRequestParts'
-import { ProjectIcon } from './ProjectIcon'
+import { ThreadMark } from './ThreadMark'
 import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 import { useOpenThread, useThreadPicker } from './paneContext'
 import { SummaryLine, useChatThreadsStatus } from './StartedCounts'
@@ -56,11 +57,11 @@ import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 const DONE_OPACITY = 0.6
 const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 
-/** The round chat mark that leads a chat's row and no thread's, which is how the two are told apart at a glance. */
-const CHAT_MARK = 32
+/** What leads every row, a project's board or a thread's repository icon, which is how the two are told apart. */
+export const ROW_MARK = 32
 
-/** How far in a chat's title starts, past its mark. */
-export const CHAT_TITLE_INDENT = CHAT_MARK + space.m
+/** How far in a row's title starts, past its mark. */
+export const ROW_TITLE_INDENT = ROW_MARK + space.m
 
 type ChatRowProps = {
   chat: Chat
@@ -82,6 +83,8 @@ type ChatRowProps = {
    * in line share a group there, so each says which it is in words, not by its mark alone.
    */
   inBoard?: boolean
+  /** The chat app this conversation is in, whose logo it shows. */
+  appKind?: ChannelKind | undefined
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -91,6 +94,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.oneHost === b.oneHost &&
   a.inChats === b.inChats &&
   a.inBoard === b.inBoard &&
+  a.appKind === b.appKind &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -98,9 +102,9 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
 /**
  * A thread or chat in a full-width list, as the standard two-line row, as the desktop's thread list reads: its title,
  * then its status glyph and age in one colour; under it its project and host, then its pull request or else its branch,
- * with where it stands as a coloured word (Working, Needs input…) and its small marks at the end. A chat leads with its
- * round mark; nothing leads a thread, so its title has its whole width. What the agent is on and what it said are read
- * in the thread.
+ * with where it stands as a coloured word (Working, Needs input…) and its small marks at the end. A project leads
+ * with its round mark and a thread with its repository's icon, so both titles start at one edge. What the agent is on
+ * and what it said are read in the thread.
  */
 export const ChatRow = memo(function ChatRow({
   chat,
@@ -110,6 +114,7 @@ export const ChatRow = memo(function ChatRow({
   oneHost,
   inChats = false,
   inBoard = false,
+  appKind,
 }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -382,40 +387,39 @@ export const ChatRow = memo(function ChatRow({
             .filter(Boolean)
             .join(', ')}
         >
-          {/* A chat's mark, which the selection circle replaces while selecting; a thread leads with nothing but that
-              circle, as in a mail list. */}
-          {selecting || conversation ? (
-            <View
-              style={{
-                width: conversation ? CHAT_MARK : 16,
-                height: conversation ? CHAT_MARK : undefined,
-                minHeight: 20,
-                borderRadius: CHAT_MARK / 2,
-                backgroundColor: selecting ? 'transparent' : c.fill,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {selecting ? (
-                <View
-                  style={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: 9,
-                    borderWidth: picked ? 0 : 1.5,
-                    borderColor: c.line2,
-                    backgroundColor: picked ? c.primary : 'transparent',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
-                </View>
-              ) : (
-                <MessagesSquare size={16} color={c.text2} strokeWidth={1.8} />
-              )}
-            </View>
-          ) : null}
+          {/* Which project or repository it is, never how it stands; the selection circle takes its place while
+              selecting. */}
+          <View
+            style={{
+              width: ROW_MARK,
+              height: ROW_MARK,
+              borderRadius: ROW_MARK / 2,
+              backgroundColor: selecting || !conversation ? 'transparent' : c.fill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {selecting ? (
+              <View
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  borderWidth: picked ? 0 : 1.5,
+                  borderColor: c.line2,
+                  backgroundColor: picked ? c.primary : 'transparent',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
+              </View>
+            ) : conversation ? (
+              <ProjectMark chat={chat} appKind={appKind} size={16} />
+            ) : (
+              <ThreadMark computerId={chat.computerId} projectId={chat.projectId} />
+            )}
+          </View>
           <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {titleLine}
@@ -457,15 +461,10 @@ export const ChatRow = memo(function ChatRow({
                         key="project"
                         size={font.control}
                         icon={
-                          projectName && chat.projectId !== NO_PROJECT ? (
-                            <ProjectIcon
-                              project={{ id: chat.projectId, name: projectName, computerId: chat.computerId }}
-                              size={13}
-                            />
-                          ) : !online ? (
+                          !online ? (
                             <CloudOff size={11} color={c.text2} />
                           ) : inChats && placeHost ? (
-                            // A chat's place is its host: its mark sits where a thread's project icon does.
+                            // A chat's place is its host: its mark sits before its name.
                             <HostIcon size={13} color={c.text2} strokeWidth={1.8} />
                           ) : undefined
                         }

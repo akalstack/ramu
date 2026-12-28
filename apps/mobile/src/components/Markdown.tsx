@@ -54,6 +54,8 @@ export interface ReferenceActions {
   linkMenu?(url: string): void
   /** Opens a thread a message names, on the host of the message; absent where there is no thread to go to. */
   openThread?(taskId: string): void
+  /** Whether a thread a message names is a project, whose chip shows a project's mark. */
+  isProject?(taskId: string): boolean
   /** Opens a pull request a message names in the app's own view, or on its service when the host does not list it. */
   openPullRequest?(url: string): void
   /** Opens the `index`th quote of the sent message being drawn in full; provided by that message. */
@@ -178,7 +180,13 @@ function inline(
           return (
             <ReferenceBadge
               key={k}
-              chip={{ kind: 'thread', label: label.replace(/\\(.)/g, '$1'), title: label, target: thread }}
+              chip={{
+                kind: 'thread',
+                label: label.replace(/\\(.)/g, '$1'),
+                title: label,
+                target: thread,
+                project: !!actions.isProject?.(thread),
+              }}
               onPress={() => actions.openThread?.(thread)}
             />
           )

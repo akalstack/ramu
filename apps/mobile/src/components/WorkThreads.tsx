@@ -28,19 +28,19 @@ import { listOrder } from '@ramu/shared/chat/threadOrder'
 import { startManualOrder, THREAD_SORT_KEY, threadSortOf } from '../runtime/threadSort'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import {
-  ArrowUpDown,
-  MessagesSquare,
-  Search,
-  MessageSquarePlus,
-  Plus,
-  WifiOff,
-  Hourglass,
-  Unlink,
-  X,
   Archive,
+  ArrowUpDown,
   Check,
+  Hourglass,
+  NewThreadGlyph,
+  Plus,
+  Search,
   SlidersHorizontal,
+  ThreadGlyph,
   Trash2,
+  Unlink,
+  WifiOff,
+  X,
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useLatestStore, useStore } from '../runtime/store'
@@ -52,7 +52,7 @@ import { Header, HeaderButton, HeaderMenu, LargeTitle, Screen, useScrolledUnderB
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
-import { MissingDone, MoreDoneLine, MoreLine, ThreadFoldLine, type FoldPlace } from './ThreadFoldLine'
+import { MissingDone, MoreDoneLine, MoreLine, ThreadFoldLine } from './ThreadFoldLine'
 import { Button, Chip, SectionLabel, Sheet, T } from './ui'
 import { FirstRunCard } from './FirstRunCard'
 import { HeaderActionsSheet, menuOf, type HeaderAction } from './HeaderActions'
@@ -97,7 +97,7 @@ type HomeRow = { key: string } & Position &
         inChats?: boolean
       }
     // What a list keeps back, on one line after its open rows; the keys name its halves for `partOpen`.
-    | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; moreKey: string; doneKey: string }
+    | { kind: 'fold'; fold: ThreadsFold; place: 'threads' | 'chats'; moreKey: string; doneKey: string }
     // The next done threads of a long list, and the hosts whose older ones are missing for now.
     | { kind: 'done-more'; line: DoneLine }
     | { kind: 'done-missing'; hosts: string[] }
@@ -554,6 +554,7 @@ export function WorkThreads() {
           chat={row.chat}
           earlierRuns={row.earlierRuns}
           inChats={row.inChats}
+          appKind={row.chat.channel ? channelKind(row.chat.computerId, row.chat.channel.id) : undefined}
           queued={queued.get(row.chat.id)}
           oneHost={!merged}
           selectable
@@ -561,7 +562,6 @@ export function WorkThreads() {
       ) : row.kind === 'fold' ? (
         <ThreadFoldLine
           fold={row.fold}
-          place={row.place}
           of={say(row.place === 'chats' ? 'Projects' : 'Threads')}
           onMore={() => toggle(row.moreKey)}
           onDone={() => toggle(row.doneKey)}
@@ -595,7 +595,6 @@ export function WorkThreads() {
       ) : row.kind === 'more' ? (
         <MoreLine
           words={(count) => foldText.more({ count: row.count, working: 0, open: false }, count)}
-          place="threads"
           of={say('Threads')}
           onPress={() => setHistoryLimit((limit) => limit + 20)}
         />
@@ -932,7 +931,7 @@ export function WorkThreads() {
               <LoadingLine label={say('Catching up on threads…')} />
             ) : (
               <Nothing
-                icon={sync === 'offline' ? WifiOff : MessagesSquare}
+                icon={sync === 'offline' ? WifiOff : ThreadGlyph}
                 title={sync === 'offline' ? say('Host is offline') : t.empty}
                 detail=""
               />
@@ -977,7 +976,7 @@ export function WorkThreads() {
 
       {selection.on ? null : (
         <FloatingActionButton
-          icon={newWork.chats ? Plus : MessageSquarePlus}
+          icon={newWork.chats ? Plus : NewThreadGlyph}
           label={newWork.label}
           onPress={newWork.press}
         />

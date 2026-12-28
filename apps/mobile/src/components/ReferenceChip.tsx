@@ -4,9 +4,10 @@ import {
   Folder,
   GitPullRequest,
   KeyRound,
-  MessagesSquare,
+  ProjectGlyph,
   Quote,
   SquareTerminal,
+  ThreadGlyph,
   WandSparkles,
 } from '../icons'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
@@ -28,7 +29,7 @@ const KIND_ICON: Record<ReferenceChip['kind'], Icon> = {
   command: SquareTerminal,
   quote: Quote,
   secret: KeyRound,
-  thread: MessagesSquare,
+  thread: ThreadGlyph,
   'pull-request': GitPullRequest,
 }
 
@@ -44,7 +45,7 @@ export function ReferenceBadge({
   onHold?: () => void
 }) {
   const { c } = useTheme()
-  const I = KIND_ICON[chip.kind]
+  const I = chip.project ? ProjectGlyph : KIND_ICON[chip.kind]
   return (
     <Text
       onPress={onPress}

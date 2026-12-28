@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, Folder, MessagesSquare, Zap } from '../icons'
+import { Check, Folder, RepositoryGlyph, ThreadGlyph, Zap } from '../icons'
 import type { RoutineInput } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
@@ -422,7 +422,7 @@ export default function RoutineEdit() {
             {KIND_CHOICES.map((choice) => (
               <SheetOption
                 key={choice.value}
-                icon={choice.value === 'message' ? MessagesSquare : Zap}
+                icon={choice.value === 'message' ? ThreadGlyph : Zap}
                 title={say(choice.label)}
                 help={say(choice.hint)}
                 selected={kind === choice.value}
@@ -933,7 +933,7 @@ export default function RoutineEdit() {
           ].map((p) => (
             <SheetOption
               key={p.id}
-              icon={p.id === NO_PROJECT ? MessagesSquare : Folder}
+              icon={p.id === NO_PROJECT ? ThreadGlyph : RepositoryGlyph}
               title={p.name}
               selected={p.id === input.projectId}
               onPress={() => {

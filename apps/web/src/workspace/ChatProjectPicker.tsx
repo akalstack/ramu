@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Combobox, type ComboboxOption } from '@/components/combobox'
 import { ProjectIcon } from '@/components/project-icon'
-import { FolderClosed, MessageSquare } from '@/icons'
+import { FolderClosed, ProjectGlyph } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { useWorkspace } from './workspace'
 import type { ChatPanelTargetState } from './panelTarget'
@@ -20,7 +20,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
         return {
           value: target.value,
           label: t('Project folder'),
-          icon: <MessageSquare size={14} className="text-muted-foreground" />,
+          icon: <ProjectGlyph size={14} className="text-muted-foreground" />,
         }
       const group = target.group && t(target.group)
       if (target.kind === 'folder')

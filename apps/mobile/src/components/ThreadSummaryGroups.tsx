@@ -1,14 +1,4 @@
-import {
-  Bot,
-  ChevronDown,
-  ChevronUp,
-  GitBranch,
-  ListChecks,
-  MessageCircle,
-  MessagesSquare,
-  GitPullRequest,
-  Plug,
-} from '../icons'
+import { Bot, ChevronDown, ChevronUp, GitBranch, GitPullRequest, ListChecks, Plug, ThreadGlyph } from '../icons'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSay } from '../i18n'
@@ -35,6 +25,8 @@ import { paletteTone, T } from './ui'
 import { rowGoal } from '../runtime/rowGoal'
 import { boardSummary } from '../runtime/startedSummary'
 import { SummaryLine, useLedThreads } from './StartedCounts'
+import { StatusGlyph } from './StatusGlyph'
+import { RowMark } from './ThreadMark'
 import { ViewAll } from './ViewAll'
 import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 
@@ -85,7 +77,7 @@ export function SummaryThreadsGroup({
       {pressing.map(row)}
       {/* A project's list also holds what is done, so its way there stands even when every row is here. */}
       {isConversation(chat) || threads.length > pressing.length ? (
-        <ViewAll key="all" icon={MessagesSquare} total={`${threads.length}${partly ? '+' : ''}`} onPress={onAll} />
+        <ViewAll key="all" icon={ThreadGlyph} total={`${threads.length}${partly ? '+' : ''}`} onPress={onAll} />
       ) : null}
     </FoldingGroup>
   )
@@ -112,20 +104,21 @@ export function ProjectAsksGroup({
       {asks.slice(0, SUMMARY_THREADS).map(({ thread, reason }) => (
         <SheetOption
           key={thread.id}
-          icon={MessageCircle}
+          leading={<RowMark chat={thread} computerId={thread.computerId} />}
           title={thread.title}
           help={reasonText(reason, say)}
+          trailing={<StatusGlyph status="needs-you" size={14} />}
           onPress={onThread ? () => onThread(thread) : undefined}
         />
       ))}
       {asks.length > SUMMARY_THREADS ? (
-        <ViewAll key="all" icon={MessagesSquare} total={String(asks.length)} onPress={onAll} />
+        <ViewAll key="all" icon={ThreadGlyph} total={String(asks.length)} onPress={onAll} />
       ) : null}
     </SheetGroup>
   )
 }
 
-/** One of those threads: its mark, its title, its repository when there are several, and its state word or else its time. */
+/** One of those threads: its repository's icon, its title, the repository when there are several, then how it stands. */
 function SummaryThreadRow({ chat, named, onPress }: { chat: Chat; named: boolean; onPress?: () => void }) {
   const { c } = useTheme()
   const state = useThreadRowState(chat, { unread: false, done: shownDone(chat) })
@@ -140,23 +133,24 @@ function SummaryThreadRow({ chat, named, onPress }: { chat: Chat; named: boolean
   const stage = pr && taskPullRequestState(pr)
   return (
     <SheetOption
-      leading={
-        pr && stage ? (
-          <PullRequestGlyph pr={pr} state={stage} size={13} color={c[paletteTone(stage.tone)]} />
-        ) : (
-          <ThreadRowMark chat={chat} state={state} />
-        )
-      }
+      leading={<RowMark chat={chat} computerId={chat.computerId} />}
       title={chat.title}
       help={repository}
       trailing={
-        state.word ? (
-          <T size={font.caption} weight="500" tone={state.tone} style={state.soft}>
-            {state.word}
-          </T>
-        ) : (
-          <ThreadRowTime chat={chat} state={state} online={online} />
-        )
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {pr && stage ? (
+            <PullRequestGlyph pr={pr} state={stage} size={13} color={c[paletteTone(stage.tone)]} />
+          ) : (
+            <ThreadRowMark chat={chat} state={state} />
+          )}
+          {state.word ? (
+            <T size={font.caption} weight="500" tone={state.tone} style={state.soft}>
+              {state.word}
+            </T>
+          ) : (
+            <ThreadRowTime chat={chat} state={state} online={online} />
+          )}
+        </View>
       }
       onPress={onPress}
     />

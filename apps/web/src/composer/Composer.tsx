@@ -1,3 +1,4 @@
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { flushSync } from 'react-dom'
 import { Spinner } from '@/components/ui/spinner'
 import { ComposerInput, type ComposerInputHandle } from './ComposerInput'
@@ -982,6 +983,7 @@ export function Composer({
                   : t(placeholder)
             }
             pastedAs={(text) => pastedThreadLink(text, ws.tasks)}
+            isProject={(id) => ws.tasks.some((task) => task.id === id && isConversation(task))}
             onPaste={(event) => {
               if (!onAttachmentsChange) return
               const files = [...event.clipboardData.files]

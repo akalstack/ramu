@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Folder, FolderGit2, GitBranch, MessageCircle, TerminalSquare } from '../icons'
+import { Folder, GitBranch, ProjectGlyph, RepositoryGlyph, TerminalSquare, ThreadGlyph } from '../icons'
 import { projectRepositories } from '../runtime/projectRepositories'
 import { ProjectIcon } from './ProjectIcon'
 import { font, space, useTheme } from '../theme'
@@ -61,7 +61,7 @@ export interface TerminalTarget {
   conversation?: boolean
 }
 
-const TARGET_ICONS = { project: FolderGit2, worktree: GitBranch, chat: MessageCircle, folder: Folder }
+const TARGET_ICONS = { project: RepositoryGlyph, worktree: GitBranch, chat: ThreadGlyph, folder: Folder }
 
 /** One heading of the sheet that chooses where a shell runs. */
 export interface TerminalTargetGroup {
@@ -658,7 +658,7 @@ export function TerminalScreen({
             {group.targets.map((target) => (
               <SheetOption
                 key={target.ctx}
-                icon={TARGET_ICONS[target.kind]}
+                icon={target.conversation ? ProjectGlyph : TARGET_ICONS[target.kind]}
                 leading={
                   target.kind === 'project' ? (
                     <ProjectIcon

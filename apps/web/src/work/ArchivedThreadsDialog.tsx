@@ -12,6 +12,7 @@ import {
 } from '@ramu/shared/archivedDeletion'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
+import { RowMark } from '@/components/project-mark'
 import { LoadingLine } from '@/components/loading-line'
 import { notify } from '@/components/app-toaster'
 import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
@@ -28,10 +29,10 @@ import { TOAST_MS } from '../chat/notificationCenter'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
-import { useHost } from '../workspace/HostProvider'
+import { HostProvider, useHost } from '../workspace/HostProvider'
 import { openThread } from '../navigation/openThread'
 import { ramuHosts } from '../navigation/hostGroups'
-import { threadProjectName } from '../sidebar/projects/threadLists'
+import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useHostThreads } from './hostThreads'
 import {
   archivedByText,
@@ -315,7 +316,14 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
                   <Row
                     className="row-main flex-1"
                     lines={2}
-                    lead={<Archive size={14} />}
+                    lead={
+                      <HostProvider hostId={row.host}>
+                        <RowMark
+                          task={row.task}
+                          repository={threadProjectIcon(sourceOf(row.host)?.projects ?? [], row.task.projectId)}
+                        />
+                      </HostProvider>
+                    }
                     title={row.task.title}
                     reason={reason(row, row.task)}
                     meta={timeAgo(row.task.archivedAt ?? row.task.lastActiveAt)}

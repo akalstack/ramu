@@ -7,11 +7,11 @@ import {
   Bookmark,
   Copy,
   ExternalLink,
-  FolderGit2,
   GitPullRequest,
   Layers,
-  Monitor,
   MessageSquare,
+  Monitor,
+  RepositoryGlyph,
   SlidersHorizontal,
   X,
 } from '../icons'
@@ -756,7 +756,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
           {shownRepos.map((item) => (
             <SheetOption
               key={pullRequestRepoKey(item)}
-              icon={FolderGit2}
+              icon={RepositoryGlyph}
               title={repoLabel(item)}
               help={services.length > 1 ? FORGE_NAMES[item.service ?? 'github'] : undefined}
               selected={scope.kind === 'repo' && scope.key === pullRequestRepoKey(item)}

@@ -5,14 +5,10 @@ import { Button } from '@/components/desktop-button'
 import { formatCount, t, useLanguage } from '../i18n'
 import { useFoldRows } from './RowGlide'
 
-/** Where the text of a list's rows starts, which its line lines up with. */
-const TITLE_AT = {
-  threads: 8,
-  // Past the chat's mark, which leads each row.
-  chats: 36,
-}
+/** Where the titles of a list's rows start, past the mark that leads each, which its line lines up with. */
+const TITLE_AT = 36
 
-type Place = keyof typeof TITLE_AT
+type Place = 'threads' | 'chats'
 
 /** A small button's side and edge: its hover fill takes that room, and its text lines up with the titles. */
 const SIDE = 9
@@ -60,7 +56,7 @@ export function ThreadFoldLine({
         (more?.open || done?.open) && 'bottom-0',
         (more?.open || done?.open) && place !== 'chats' && 'top-0',
       )}
-      style={{ paddingLeft: TITLE_AT[place] - SIDE }}
+      style={{ paddingLeft: TITLE_AT - SIDE }}
     >
       {more && half('more', foldText.more(more, formatCount), more, onMore)}
       {more && done && (
@@ -80,12 +76,10 @@ export function ThreadFoldLine({
 export function MoreDoneLine({
   next,
   missing,
-  place,
   onMore,
 }: {
   next: DoneLine | null
   missing: readonly string[]
-  place: Place
   onMore: () => void
 }) {
   useLanguage()
@@ -95,7 +89,7 @@ export function MoreDoneLine({
   const note = missing.length ? (
     <p
       className="truncate py-1 text-caption text-(--text-3)"
-      style={{ paddingLeft: TITLE_AT[place] }}
+      style={{ paddingLeft: TITLE_AT }}
       title={t(away.text, away.values)}
     >
       {t(away.text, away.values)}
@@ -107,7 +101,7 @@ export function MoreDoneLine({
     <div
       ref={line}
       className="fold-line flex h-6 min-w-0 flex-none items-center"
-      style={{ paddingLeft: TITLE_AT[place] - SIDE }}
+      style={{ paddingLeft: TITLE_AT - SIDE }}
     >
       <FoldButton
         busy={next.state === 'loading'}

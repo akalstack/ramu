@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ChannelKind } from '@ramu/shared/types/channels'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import type { Task } from '@ramu/shared/types'
 import {
   chatsAttention,
@@ -22,8 +21,8 @@ import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
-import { ChevronDown, Ellipsis, LayoutList, MessagesSquare, Plus } from '@/icons'
-import { ipcQueryKeyOn } from '../dataQueries'
+import { ChevronDown, Ellipsis, LayoutList, MessagesSquare, Plus, ProjectGlyph } from '@/icons'
+import { channelsKey, useChannelKind } from './channelKinds'
 import { queryInvokerFor } from '../git/hostQuery'
 import { formatCount, t, useLanguage } from '../i18n'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
@@ -41,8 +40,6 @@ import { useSectionFolded } from './SidebarThreadsSection'
 
 /** Whether the Chats section is folded, remembered on this device across windows and restarts. */
 export const CHATS_FOLDED_KEY = 'ramu.chats-folded'
-
-const channelsKey = (host: string) => ipcQueryKeyOn(host, 'channels.list')
 
 /**
  * Whether each host keeps chats in the app, read with its chat apps and read again when its settings change; undefined
@@ -204,7 +201,7 @@ export function SidebarChats({
           {layout.startRow && !quiet && (
             <Row
               height="nav"
-              lead={<Plus size={14} aria-hidden />}
+              lead={<ProjectGlyph size={14} aria-hidden />}
               title={t('Start a project')}
               className="hover:bg-(--row-hover) [&_.row-title]:text-muted-foreground"
               onClick={onNewChat}
@@ -397,15 +394,4 @@ function OwnGroup({
       )}
     </>
   )
-}
-
-/** A linked chat app's kind on a host, so its conversations show that app's mark. */
-function useChannelKind(host: string, id: string, enabled: boolean): ChannelKind | undefined {
-  const channels = useQuery({
-    queryKey: channelsKey(host),
-    queryFn: () => queryInvokerFor(host)('channels.list'),
-    enabled,
-    staleTime: 5 * 60_000,
-  })
-  return channels.data?.channels.find((channel) => channel.id === id)?.kind
 }

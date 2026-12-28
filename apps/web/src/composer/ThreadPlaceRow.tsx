@@ -7,14 +7,15 @@ import {
   ArrowUpRight,
   Copy,
   Folder,
-  FolderGit2,
-  FolderOpen,
   FolderInput,
+  FolderOpen,
   GitBranch,
   Layers,
   Monitor,
   Network,
-  Plus,
+  NewThreadGlyph,
+  ProjectGlyph,
+  RepositoryGlyph,
   SquareTerminal,
 } from '@/icons'
 import { openChatContext } from '../chat/openInstructions'
@@ -103,7 +104,7 @@ function FolderMenu({ task }: { task: Task }) {
           ]),
       ...(!conversation && project && bindings.some((binding) => !binding.folderOnly && !binding.notGit)
         ? [
-            row('worktrees', <FolderGit2 size={14} />, t('Manage worktrees…'), () =>
+            row('worktrees', <RepositoryGlyph size={14} />, t('Manage worktrees…'), () =>
               afterMenuCloses(() => openWorktreeManager(project)),
             ),
           ]
@@ -158,8 +159,8 @@ function HostMenu({ task }: { task: Task }) {
   const targets = conversation ? others.filter((computer) => projects.takes(computer.id)) : others
   const items = (): MenuEntry[] => [
     conversation
-      ? row('new', <Plus size={14} />, t('New project'), () => projects.start(hostId))
-      : row('new', <Plus size={14} />, t('New thread'), () => ws.newTask(task.projectId)),
+      ? row('new', <ProjectGlyph size={14} />, t('New project'), () => projects.start(hostId))
+      : row('new', <NewThreadGlyph size={14} />, t('New thread'), () => ws.newTask(task.projectId)),
     ...(targets.length
       ? [
           {

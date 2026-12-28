@@ -68,22 +68,22 @@ import { prepareRunOn } from '@ramu/shared/runOnHost'
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
   CircleDot,
   Ellipsis,
-  ChevronLeft,
-  X,
   Folder,
-  HardDrive,
-  FolderGit2,
+  FolderPlus,
   GitBranch,
-  MessageCircle,
-  MessagesSquare,
+  HardDrive,
   Monitor,
   Pencil,
+  ProjectGlyph,
+  RepositoryGlyph,
   RotateCcw,
   Search,
-  FolderPlus,
   Sparkles,
+  ThreadGlyph,
+  X,
 } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
@@ -948,7 +948,7 @@ export default function NewChat() {
           setPicker(null)
         }}
       >
-        <MessageCircle size={17} color={c.text2} />
+        <ThreadGlyph size={17} color={c.text2} />
         <View style={{ flex: 1 }}>
           <T weight="500">{say('Standalone')}</T>
           <T size={font.caption} tone="text2">
@@ -1088,9 +1088,9 @@ export default function NewChat() {
                     project
                       ? project.kind === 'workspace'
                         ? Folder
-                        : FolderGit2
+                        : RepositoryGlyph
                       : projectId === STANDALONE
-                        ? MessageCircle
+                        ? ThreadGlyph
                         : Folder
                   }
                   label={
@@ -1302,7 +1302,7 @@ export default function NewChat() {
         >
           {choices?.some((choice) => choice.reason) ? null : (
             <SheetOption
-              icon={MessageCircle}
+              icon={ThreadGlyph}
               title={say('Standalone')}
               help={
                 suggestNew
@@ -1324,7 +1324,7 @@ export default function NewChat() {
           trackedIssue ||
           (store.drafts[`${composerKey}:attachments`] ?? '[]') !== '[]' ? null : (
             <SheetOption
-              icon={MessagesSquare}
+              icon={ProjectGlyph}
               title={say('Ask in a project')}
               help={say('Talk it through with Ramu first; it can start the threads')}
               onPress={askInChat}
@@ -1338,7 +1338,7 @@ export default function NewChat() {
             return (
               <SheetOption
                 key={choice.projectId}
-                icon={Folder}
+                icon={RepositoryGlyph}
                 title={label?.label ?? match?.name ?? remote?.name ?? ''}
                 help={choice.reason || (!label?.showsRoot ? match?.root : undefined) || undefined}
                 onPress={() => {
@@ -1356,7 +1356,7 @@ export default function NewChat() {
         {together.length > 1 ? (
           <SheetGroup>
             <SheetOption
-              icon={MessagesSquare}
+              icon={ProjectGlyph}
               title={say('Start a project with {0}', {
                 0: together.map((choice) => placeOf(choice.projectId)?.name).join(', '),
               })}

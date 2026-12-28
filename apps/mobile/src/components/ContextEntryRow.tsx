@@ -1,6 +1,6 @@
 import { contextEntryName, type ContextEntry } from '@ramu/shared/workspace/repositoryGroups'
 import { useSay } from '../i18n'
-import { Folder, FolderGit2, Plus } from '../icons'
+import { Folder, Plus, RepositoryGlyph } from '../icons'
 import type { useProjectContext } from '../runtime/useProjectContext'
 import type { MobileProject } from '../runtime/types'
 import { SheetOption } from './SheetOptions'
@@ -25,7 +25,7 @@ export function ContextEntryRow({
   const repository = entry.kind === 'repository' && entry.used ? entry.repository : null
   return (
     <SheetOption
-      icon={entry.kind === 'folder' ? Folder : FolderGit2}
+      icon={entry.kind === 'folder' ? Folder : RepositoryGlyph}
       title={name}
       help={repository ? say('Used by threads') : undefined}
       onPress={onPress}

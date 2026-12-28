@@ -7,7 +7,18 @@ import type { ProjectGroup } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay } from '../i18n'
-import { ArrowDown, ArrowUp, LayoutList, MessageSquarePlus, MessagesSquare, Pencil, Plus, Power, X } from '../icons'
+import {
+  ArrowDown,
+  ArrowUp,
+  LayoutList,
+  MessagesSquare,
+  NewThreadGlyph,
+  Pencil,
+  Plus,
+  Power,
+  ProjectGlyph,
+  X,
+} from '../icons'
 import { noteOpenedChat, whereNewChat } from '../runtime/newChat'
 import { groupBeside, groupsOf, removeGroup, swapGroups, tidiedProjects } from '../runtime/projectGroups'
 import { useLatestStore, useStore } from '../runtime/store'
@@ -106,8 +117,8 @@ export function useNewWork(
     sheet: (
       <Sheet open={open} onClose={close} title={say('New project or thread')} fit>
         <SheetGroup>
-          <SheetOption icon={MessagesSquare} title={say('New project')} onPress={pick(start)} />
-          <SheetOption icon={MessageSquarePlus} title={say('New thread')} onPress={pick(thread)} />
+          <SheetOption icon={ProjectGlyph} title={say('New project')} onPress={pick(start)} />
+          <SheetOption icon={NewThreadGlyph} title={say('New thread')} onPress={pick(thread)} />
         </SheetGroup>
       </Sheet>
     ),
@@ -388,7 +399,7 @@ export function StartChatRow({ onStart }: { onStart: () => void }) {
   const say = useSay()
   return (
     <Row onPress={onStart} style={{ paddingVertical: 11 }}>
-      <Plus size={16} color={c.text2} strokeWidth={1.8} />
+      <ProjectGlyph size={16} color={c.text2} strokeWidth={1.8} />
       <T size={font.control} tone="text2">
         {say('Start a project')}
       </T>

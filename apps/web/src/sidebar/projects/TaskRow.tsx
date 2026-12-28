@@ -1,3 +1,4 @@
+import { RowMark } from '@/components/project-mark'
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import {
@@ -36,7 +37,6 @@ import {
   Ellipsis,
   GitBranch,
   GitFork,
-  MessagesSquare,
   Pin,
   PinOff,
   RotateCcw,
@@ -72,7 +72,6 @@ import { readCardAhead } from './hoverCardData'
 import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
-import { ProjectIcon } from '../../components/project-icon'
 import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
@@ -102,7 +101,7 @@ export function TaskRow({
 }: {
   task: Task
   projectName?: string
-  /** The project whose icon shows before its name, in lists that mix projects; left out where it would repeat. */
+  /** The thread's repository, whose icon leads the row; none for a thread outside any. */
   projectIcon?: { id: string; name: string }
   /**
    * What the second line says in place of the branch, such as a thread's live line or its outcome; `tone` `bad` for a
@@ -125,8 +124,8 @@ export function TaskRow({
    */
   wide?: boolean
   /**
-   * The thread summary's row, one line: its mark, the title, its project when one is given, then its state word or else
-   * its time.
+   * The thread summary's row, one line: its repository's icon, the title, its project when one is given, then its mark
+   * with its state word or else its time.
    */
   oneLine?: boolean
   /**
@@ -188,10 +187,6 @@ export function TaskRow({
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
   const placeName = task.projectId === NO_PROJECT && task.channel ? task.channel.name : projectName
   const place = [placeHost, placeName].filter(Boolean).join(' · ')
-  const projectMark =
-    projectIcon && placeName === projectName && projectName ? (
-      <ProjectIcon project={projectIcon} size={12} className="flex-none" />
-    ) : null
   // Threads of the host on screen can be picked together for a bulk action, where the list offers one.
   const bulk = useBulkActionsContext()
   const picked = useThreadSelection()
@@ -547,7 +542,7 @@ export function TaskRow({
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), which the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
-          has no project, names its host there. Nothing inside leads a thread row, so its title has its whole width. */}
+          has no project, names its host there. The mark before both says which repository it is in. */}
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
@@ -564,7 +559,6 @@ export function TaskRow({
           <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
             {placeText && (
               <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
-                {chip && projectMark}
                 <span className="truncate">{placeText}</span>
               </span>
             )}
@@ -622,8 +616,6 @@ export function TaskRow({
     <TaskEnd task={task} unread={unread} done={done} word={word || undefined}>
       {(_end, { mark, time }) => (
         <>
-          {/* A thread with work to review has no state of its own to mark: its pull request says it. */}
-          <span className="inline-flex size-4 flex-none items-center justify-center">{mark ?? pullIcon}</span>
           {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap', titleTone)}
           {!renaming && (
             <>
@@ -632,7 +624,13 @@ export function TaskRow({
                   {chip}
                 </span>
               )}
-              {lineEnd(time)}
+              {/* A thread with work to review has no state of its own to mark: its pull request says it. */}
+              {lineEnd(
+                <>
+                  {mark ?? pullIcon}
+                  {time}
+                </>,
+              )}
             </>
           )}
         </>
@@ -655,7 +653,7 @@ export function TaskRow({
           aria-selected={selectable ? selected : undefined}
           onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
           data-menu-open={contextMenu.menu ? '' : undefined}
-          className={`task-row row-over group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected-hover) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : oneLine ? 'h-8 min-h-8 gap-2.5! text-control' : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
+          className={`task-row row-over group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected-hover) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : oneLine ? 'h-8 min-h-8 text-control' : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}
@@ -681,16 +679,14 @@ export function TaskRow({
             if (openable && e.key === 'Enter' && !renaming) open()
           }}
         >
-          {/* A chat's mark, which no thread has, is how the two are told apart at a glance, as on the phone. */}
-          {inChats && (
-            <span
-              className="chat-mark flex size-5 flex-none items-center justify-center self-center text-(--text-3)"
-              role="img"
-              aria-label={t('Project')}
-            >
-              <MessagesSquare size={14} aria-hidden="true" />
-            </span>
-          )}
+          {/* A board against a repository's icon tells a project from a thread at a glance, as on the phone, and both
+              titles start at one edge. It is identity only: how the thread stands is at the row's end. */}
+          <span
+            className="row-mark flex size-5 flex-none items-center justify-center self-center text-(--text-3)"
+            {...(isConversation(task) ? { role: 'img', 'aria-label': t('Project') } : { 'aria-hidden': true })}
+          >
+            <RowMark task={task} repository={projectIcon} />
+          </span>
           {wide ? (
             wideContent
           ) : oneLine ? (
@@ -731,7 +727,6 @@ export function TaskRow({
                       )}
                       {!request && place && (
                         <span className="task-project flex max-w-[60%] flex-none items-center gap-1 truncate">
-                          {projectMark}
                           <span className="truncate">{place}</span>
                         </span>
                       )}

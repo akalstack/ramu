@@ -13,7 +13,7 @@ import { ProjectIcon } from '@/components/project-icon'
 import { StatusGlyph } from '@/components/status-glyph'
 import { TONE_TEXT } from '@/components/tone'
 import { ProviderIcon } from '../../models/ProviderIcon'
-import { Bot, CircleHelp, FolderClosed, FolderGit2, GitFork, GitPullRequest, Target } from '@/icons'
+import { Bot, CircleHelp, FolderClosed, GitFork, GitPullRequest, RepositoryGlyph, Target } from '@/icons'
 import { cachedDataOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { PullRequestTotals } from '../../git/PullRequestGlance'
@@ -324,7 +324,7 @@ function RepositoryRow({
   )
   return (
     <CardRow
-      icon={icon ? <ProjectIcon project={icon} size={14} /> : <FolderGit2 aria-hidden="true" />}
+      icon={icon ? <ProjectIcon project={icon} size={14} /> : <RepositoryGlyph aria-hidden="true" />}
       name={t('Repository')}
       title={[name, ...lines, failed && (failed.setupError || t('Workspace setup failed')), hostName]
         .filter(Boolean)

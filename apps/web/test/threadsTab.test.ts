@@ -31,6 +31,9 @@ const store = {
   workspaceVisible: (id: string) => state.panels.has(id),
   openBeside: (chatId: string, thread: { host: string; taskId: string }) => setBesideThread('mac', chatId, thread),
 }
+vi.mock('../src/components/project-icon', () => ({
+  ProjectIcon: ({ project }: { project: { id: string } }) => createElement('i', { 'data-project-icon': project.id }),
+}))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => store,
   useWorkspaceOf: () => store,

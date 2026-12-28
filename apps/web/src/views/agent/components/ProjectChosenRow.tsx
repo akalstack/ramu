@@ -3,7 +3,7 @@ import { AUTO_PROJECT, type AgentEvent } from '@ramu/shared/types'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { hasStartedThreads } from '@ramu/shared/workspace/startAcrossRepositories'
 import { Button } from '@/components/desktop-button'
-import { MessageCircle } from '@/icons'
+import { ProjectGlyph } from '@/icons'
 import { isAttachmentList } from '../../../composer/pendingAttachments'
 import { draftKey, draftStore, loadDraft, loadJsonDraft, saveDraft, saveJsonDraft } from '../../../composer/drafts'
 import { withRecalled } from '../../../composer/pendingThreads'
@@ -70,7 +70,7 @@ export function ProjectChosenRow({
     <TranscriptRow
       label={words}
       role="status"
-      icon={<MessageCircle />}
+      icon={<ProjectGlyph />}
       title={words}
       actions={
         readOnly || hasStartedThreads(taskId, ws.tasks) ? null : (

@@ -23,15 +23,15 @@ import { Button } from '@/components/desktop-button'
 import {
   ArrowRightLeft,
   CalendarClock,
-  CircleX,
   ChevronDown,
   ChevronRight,
-  MessageSquare,
-  MessagesSquare,
+  CircleX,
   Pause,
   Pencil,
   Play,
   Plus,
+  ProjectGlyph,
+  ThreadGlyph,
   Trash2,
   Webhook,
   X,
@@ -990,9 +990,9 @@ export function RoutineDetail({
                       {destination.app ? (
                         <BrandIcon brand={destination.app} size={13} />
                       ) : destination.kind === 'chat' ? (
-                        <MessageSquare size={13} />
+                        <ProjectGlyph size={13} />
                       ) : (
-                        <MessagesSquare size={13} />
+                        <ThreadGlyph size={13} />
                       )}
                       <span className="truncate">{destination.title}</span>
                     </Button>
@@ -1043,7 +1043,7 @@ export function RoutineDetail({
           {source && (
             <Fact label={t('Started from')}>
               <Button variant="ghost" size="sm" className="-ml-2" onClick={() => ws.openTask(source.id)}>
-                <MessageSquare size={13} />
+                {isConversation(source) ? <ProjectGlyph size={13} /> : <ThreadGlyph size={13} />}
                 {isConversation(source) ? t('Open originating project') : t('Open originating thread')}
               </Button>
             </Fact>

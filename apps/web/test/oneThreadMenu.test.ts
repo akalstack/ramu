@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   tasks: [] as unknown[],
   bindings: {} as Record<string, unknown[]>,
 }))
+vi.mock('../src/navigation/channelKinds', () => ({ useChannelKind: () => undefined }))
 vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => null }))
 vi.mock('../src/workspace/computers', () => ({

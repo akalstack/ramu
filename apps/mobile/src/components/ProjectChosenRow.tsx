@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { hasStartedThreads } from '@ramu/shared/workspace/startAcrossRepositories'
 import { useSay } from '../i18n'
-import { MessageCircle } from '../icons'
+import { ProjectGlyph } from '../icons'
 import { draftForNewThread } from '../runtime/newThreadDraft'
 import { useStore } from '../runtime/store'
 import type { Chat, TranscriptItem } from '../runtime/types'
@@ -60,7 +60,7 @@ export function ProjectChosenRow({
   return (
     <TranscriptRow
       label={words}
-      icon={<MessageCircle size={14} color={c.text2} />}
+      icon={<ProjectGlyph size={14} color={c.text2} />}
       title={words}
       titleLines={4}
       below={

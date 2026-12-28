@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import { ChevronRight, MessageSquare, Square } from '../icons'
+import { ChevronRight, Square, ThreadGlyph } from '../icons'
 import {
   cpuBreakdown,
   cpuPercent,
@@ -465,7 +465,7 @@ function ThreadRow({
             <Button
               kind="link"
               size="sm"
-              icon={MessageSquare}
+              icon={ThreadGlyph}
               title={say('Open thread')}
               onPress={() => {
                 tap()

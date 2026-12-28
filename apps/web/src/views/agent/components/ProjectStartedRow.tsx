@@ -1,6 +1,6 @@
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { MessageCircle } from '@/icons'
+import { ProjectGlyph } from '@/icons'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
@@ -18,7 +18,7 @@ export function ProjectStartedRow({ event }: { event: Extract<AgentEvent, { kind
     <TranscriptRow
       label={words}
       role="status"
-      icon={<MessageCircle />}
+      icon={<ProjectGlyph />}
       title={words}
       actions={
         task ? (

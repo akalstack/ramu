@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
-import { FolderGit2 } from '../icons'
+import { RepositoryGlyph } from '../icons'
 import { useSay } from '../i18n'
 import { useHostCard } from '../runtime/useHostCard'
 import { useStore } from '../runtime/store'
@@ -36,7 +36,7 @@ export function RepositoryRenameCard({
   return (
     <TranscriptRow
       label={title}
-      icon={<FolderGit2 size={14} color={c.text2} />}
+      icon={<RepositoryGlyph size={14} color={c.text2} />}
       title={title}
       {...(entry?.undoneAt ? { state: { text: say('Undone'), tone: 'muted' as const } } : {})}
       memoryKey={`repository-rename:${event.activityId}`}

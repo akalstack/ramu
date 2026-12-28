@@ -64,6 +64,10 @@ vi.mock('../src/lib/selection', () => ({
   pickThen: (_group: string, _key: string, open: () => void) => open(),
   useChosen: (_group: string, _key: string, active: boolean) => active,
 }))
+vi.mock('../src/components/project-icon', () => ({
+  ProjectIcon: ({ project }: { project: { id: string } }) => createElement('i', { 'data-project-icon': project.id }),
+}))
+vi.mock('../src/navigation/channelKinds', () => ({ useChannelKind: () => undefined }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
 vi.mock('../src/views/agent/lib/unsentSubmissions', () => ({ useUnsentMessages: () => ({ waiting: 0, failed: 0 }) }))
 vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
@@ -300,6 +304,21 @@ it('keeps the summary’s row to one line: its title, its repository when given,
   expect(row({})).not.toContain('task-place')
   // The branch, the agents and a second line are the tab's.
   expect(row({})).not.toMatch(/feat\/x|agent-icon|task-detail|task-context/)
+})
+
+it('leads every form of a thread’s row with its repository’s icon, drawn once and before the title', () => {
+  const chat = { selected: false, open: vi.fn() }
+  for (const form of [{ wide: true }, { oneLine: true }, {}]) {
+    const html = renderToStaticMarkup(
+      TaskRow({ task, chat, projectName: 'Shop', projectIcon: { id: 'p', name: 'Shop' }, ...form }),
+    )
+    expect(html.match(/data-project-icon/g)).toHaveLength(1)
+    expect(html).toMatch(/row-mark.*data-project-icon.*Remote thread.*Shop/)
+    // How it stands is at the row's end, after its title.
+    expect(html).toMatch(/Remote thread.*task-time/)
+  }
+  const loose = renderToStaticMarkup(TaskRow({ task: { ...task, projectId: NO_PROJECT }, wide: true }))
+  expect(loose).toMatch(/row-mark.*lucide-messages-square.*Remote thread/)
 })
 
 it('counts the messages waiting for its host, and marks them when one needs attention', () => {

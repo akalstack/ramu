@@ -81,68 +81,66 @@ import { effortName } from '@ramu/shared/providers/providers'
 import { ThreadDividerLine } from './ThreadDividerLine'
 import { useFocusEffect, useRouter } from 'expo-router'
 import {
-  Check,
-  Copy,
-  Ellipsis,
-  BellRing,
-  GitFork,
-  MessageCircle,
-  MessageCircleDashed,
-  GitPullRequest,
-  FileDiff,
-  Globe,
-  Lightbulb,
+  AppWindow,
   ArrowRightLeft,
+  ArrowUp,
+  BellRing,
   BookOpen,
+  CalendarClock,
+  Check,
+  CircleAlert,
+  CirclePause,
+  Copy,
+  CornerDownRight,
+  Ellipsis,
+  FileDiff,
   FileMinus2,
   FilePenLine,
-  Image as ImageIcon,
-  Settings2,
-  FolderSearch,
-  Link2,
-  ShieldAlert,
-  SquareTerminal,
-  X,
-  KeyRound,
-  Target,
-  Play,
-  CirclePause,
-  CircleAlert,
-  AppWindow,
+  FileText,
   FolderInput,
   FolderOpen,
-  ArrowUp,
-  CornerDownRight,
-  MessageCircleQuestion,
-  Pencil,
-  Quote,
-  Minimize2,
-  RotateCcw,
-  OctagonX,
-  CalendarClock,
-  Send,
-  MousePointerClick,
-  MessageSquare,
-  MessageSquareReply,
-  MessagesSquare,
-  MessageSquarePlus,
-  Plus,
-  FileText,
-  Plug,
-  Monitor,
-  Smartphone,
-  Rocket,
   FolderPlus,
-  Server,
-  Folder,
+  FolderSearch,
   GitBranch,
-  Sparkles,
-  ShieldCheck,
+  GitFork,
+  GitPullRequest,
+  Globe,
+  Image as ImageIcon,
+  KeyRound,
+  Lightbulb,
+  Link2,
   ListChecks,
-  FolderGit2,
-  type LucideIcon,
-  Undo2,
+  MessageCircle,
+  MessageCircleDashed,
+  MessageCircleQuestion,
+  MessageSquareReply,
+  Minimize2,
+  Monitor,
+  MousePointerClick,
+  NewThreadGlyph,
+  OctagonX,
+  Pencil,
+  Play,
+  Plug,
+  ProjectGlyph,
+  Quote,
+  RepositoryGlyph,
+  Rocket,
+  RotateCcw,
+  Send,
+  Server,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  SquareTerminal,
+  Target,
   TextSelect,
+  ThreadGlyph,
+  Undo2,
+  X,
+  type LucideIcon,
 } from '../icons'
 import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import {
@@ -357,6 +355,10 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
       linkMenu: (url: string) => openLinkMenu(url, { openPullRequest, openInRamuBrowser }),
       openThread: (threadId: string) =>
         openThreadLink(latestStore, router, computerId, threadId, (text) => translate(latestStore().language, text)),
+      isProject: (threadId: string) =>
+        latestStore().chats.some(
+          (other) => other.computerId === computerId && other.taskId === threadId && isConversation(other),
+        ),
       openPullRequest: tappedPullRequest,
       openSkill: (name: string) => {
         if (!taskId) return
@@ -447,8 +449,8 @@ const MESSAGE_ACTION_ICONS: Record<MessageActionKind, Icon> = {
   'select-text': TextSelect,
   quote: Quote,
   aside: MessageCircleDashed,
-  'quote-new': Plus,
-  'start-thread': MessageSquarePlus,
+  'quote-new': NewThreadGlyph,
+  'start-thread': NewThreadGlyph,
   fork: GitBranch,
   edit: Pencil,
   undo: Undo2,
@@ -495,7 +497,7 @@ function MessageActionSheet({
           {entries.map((entry) => (
             <SheetOption
               key={entry.kind}
-              icon={MESSAGE_ACTION_ICONS[entry.kind]}
+              icon={entry.kind === 'quote-new' && menu.inChat ? ProjectGlyph : MESSAGE_ACTION_ICONS[entry.kind]}
               title={say(entry.label)}
               onPress={() => run(entry.kind)}
             />
@@ -1470,9 +1472,9 @@ function MessageCard({
         from.kind === 'channel-message' ? (
           <MessageCircle size={14} color={c.text2} />
         ) : from.ramuChat || (live && isConversation(live)) ? (
-          <MessageSquare size={14} color={c.text2} />
+          <ProjectGlyph size={14} color={c.text2} />
         ) : (
-          <MessagesSquare size={14} color={c.text2} />
+          <ThreadGlyph size={14} color={c.text2} />
         )
       }
       name={name}
@@ -3685,7 +3687,7 @@ const plainSummary = (text: string) =>
     .replace(/^\s*[-*]\s+/gm, '• ')
 
 const APPROVAL_ICONS: Record<ApprovalIcon, LucideIcon> = {
-  thread: MessageSquarePlus,
+  thread: NewThreadGlyph,
   command: SquareTerminal,
   file: FileText,
   tool: Plug,
@@ -3700,7 +3702,7 @@ const APPROVAL_ICONS: Record<ApprovalIcon, LucideIcon> = {
 }
 
 const FACT_ICONS: Record<ApprovalFact['kind'], LucideIcon> = {
-  project: Folder,
+  project: RepositoryGlyph,
   checkout: GitFork,
   branch: GitBranch,
   model: Sparkles,
@@ -3709,7 +3711,7 @@ const FACT_ICONS: Record<ApprovalFact['kind'], LucideIcon> = {
   check: ListChecks,
   host: Server,
   server: Plug,
-  repo: FolderGit2,
+  repo: RepositoryGlyph,
 }
 
 /** As on the desktop: why Full access still asks, in one line, so the person decides at a glance. */
