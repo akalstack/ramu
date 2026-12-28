@@ -132,7 +132,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'threads',
     title: 'Show tool calls in projects',
-    help: 'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+    help: 'Off by default. Each reply keeps one line you can open to see the steps. Saved on this device only.',
     words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
   },
   {
@@ -534,7 +534,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'system',
     title: 'Background service',
-    words: 'daemon login startup running in background agents heavy commands at once',
+    words: 'daemon login startup running in background',
   },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
   { section: 'about', title: 'Report a problem', words: 'bug issue feedback github support help' },
@@ -952,7 +952,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Model picker style',
     path: '$models.defaultBarMode',
-    help: 'Pick from your presets, or pick a model and then its effort.',
+    help: 'Whether choosing a model starts from your presets or from every model. The effort is always under the list.',
     words: 'default bar mode model selection effort steps presets slider',
     options: [
       { value: 'model', label: 'Presets' },
@@ -1167,18 +1167,6 @@ const RETIRED_SETTINGS: readonly { path?: string; title: string; section: Settin
     title: 'Include open tabs as context',
     section: 'threads',
     note: 'Open tabs are never attached to a message, so there is no setting. Add a file with @, Attach or drag and drop.',
-  },
-  {
-    path: 'agentsAtOnce',
-    title: 'Agents running at once',
-    section: 'system',
-    note: 'There is no fixed number of agents any more. Work nobody started by hand waits only while the host is low on memory, its processor is saturated or a disk it writes to is nearly full, and starts by itself after.',
-  },
-  {
-    path: 'heavyCommandsAtOnce',
-    title: 'Heavy commands at once',
-    section: 'system',
-    note: 'There is no fixed number of heavy commands any more. They wait only while the host is low on memory, its processor is saturated or a disk they write to is nearly full, and run by themselves after.',
   },
   {
     title: 'Let agents use this computer',

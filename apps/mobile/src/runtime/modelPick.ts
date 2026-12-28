@@ -1,5 +1,6 @@
 // What a choice in the model picker changes. The picker holds one choice while it is open and saves it with one button,
 // so a model, an effort, a login and a speed picked together are one change with one confirmation.
+import { keptEffort } from '@ramu/shared/providers/workModel'
 import type { AgentSettings } from '@ramu/shared/types'
 import type { ModelChoice } from '../components/Composer'
 
@@ -24,16 +25,17 @@ export function withOptions(value: ModelChoice, patch: Partial<Options>): ModelC
 }
 
 /**
- * Another model starts at its own default effort, as on the desktop (none leaves it to the provider), and at the usual speed unless it offers a choice.
+ * Another model keeps the chosen effort where it has it, else starts at its own default (none leaves it to the provider),
+ * as on the desktop. It runs at the usual speed unless it offers a choice.
  * Another provider starts on its own login: the old one's means nothing there.
  */
 export function pickModel(
   value: ModelChoice,
-  row: Pick<ModelChoice, 'provider' | 'model'> & { defaultEffort: string },
+  row: Pick<ModelChoice, 'provider' | 'model'> & { efforts: readonly string[]; defaultEffort: string },
   /** Whether the new model offers a choice of speed. */
   speeds: boolean,
 ): ModelChoice {
-  const picked = { ...value, provider: row.provider, model: row.model, effort: row.defaultEffort }
+  const picked = { ...value, provider: row.provider, model: row.model, effort: keptEffort(value.effort, row) ?? '' }
   if (!value.settings) return picked
   const { accountId, serviceTier, ...rest } = withOptions(value, {}).settings as Options
   return {

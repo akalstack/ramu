@@ -15,16 +15,25 @@ import { t } from '../i18n'
 
 /** The picker's value for typing an id of an app's chat that is not listed. */
 const TYPED = 'typed:'
+/** Its value for the conversation that asked for the routine. */
+const ASKED = 'asked'
 
 /** Where a routine's message goes: to the person, or into a chat of a linked app. */
 export function DeliveryField({
   hostId,
   value,
   onChange,
+  asked,
+  toAsked,
+  onAsked,
 }: {
   hostId: string
   value: ChatTarget | undefined
   onChange: (value: ChatTarget | undefined) => void
+  /** The chat app conversation that asked for the routine, offered beside the listed chats. */
+  asked: { title: string } | null
+  toAsked: boolean
+  onAsked: () => void
 }) {
   const [targets, setTargets] = useState<ChatTarget[]>([])
   const [apps, setApps] = useState<ChannelKind[]>([])
@@ -47,7 +56,7 @@ export function DeliveryField({
   }, [hostId])
   const groups = targetsByApp(targets, typing ? undefined : value)
   const typable = apps.filter((app) => canEnterChatId(app, 'direct'))
-  if (!groups.length && !typable.length)
+  if (!groups.length && !typable.length && !asked)
     return (
       <FormRow
         label={t('Send to')}
@@ -61,15 +70,17 @@ export function DeliveryField({
       <FormRow label={t('Send to')}>
         <Dropdown
           label={t('Send to')}
-          value={typing ? `${TYPED}${typing}` : value ? chatTargetKey(value) : ''}
+          value={typing ? `${TYPED}${typing}` : value ? chatTargetKey(value) : toAsked ? ASKED : ''}
           onChange={(key) => {
             const app = key.startsWith(TYPED) ? (key.slice(TYPED.length) as ChannelKind) : null
             setTyping(app)
-            if (app) onChange(typedChatTarget(app, ''))
+            if (key === ASKED) onAsked()
+            else if (app) onChange(typedChatTarget(app, ''))
             else onChange(key ? (targets.find((target) => chatTargetKey(target) === key) ?? value) : undefined)
           }}
           options={[
             { value: '', label: t('Me') },
+            ...(asked ? [{ value: ASKED, label: asked.title, tag: t('Asked for here') }] : []),
             ...[...new Set([...groups.map((group) => group.channel), ...typable])].flatMap((app) => [
               ...(groups.find((group) => group.channel === app)?.targets ?? []).map((target) => ({
                 value: chatTargetKey(target),

@@ -1,3 +1,4 @@
+import { HostDownloadNotices } from '../views/HostDownloadNotices'
 import { t, useLanguage } from '../i18n'
 import { AppToaster, notify, type AppToastData } from '@/components/app-toaster'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -278,6 +279,7 @@ export function Notifications() {
   return (
     <>
       <AppToaster label={t('Notifications')} closeLabel={t('Dismiss notification')} clearBottom={clearBottom} />
+      <HostDownloadNotices />
     </>
   )
 }
