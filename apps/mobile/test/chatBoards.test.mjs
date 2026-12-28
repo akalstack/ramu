@@ -61,11 +61,40 @@ test('a chat’s list holds its threads on every host, Done closed to its count,
   )
 })
 
-test('the button counts the threads not done, and those that need the person apart', () => {
-  const chats = [chat('chat'), helper('asks', { status: 'needs-input' }), helper('old', { doneAt: 5 })]
-  assert.deepEqual(threadsButton(chatBoard(chats, 'a:chat')), { open: 1, needsYou: 1 })
-  assert.deepEqual(threadsButton(chatBoard([chats[0], chats[2]], 'a:chat')), { open: 0, needsYou: 0 })
-  assert.equal(threadsButton(chatBoard([chats[0]], 'a:chat')), null)
+test('the button counts the threads not done, and stands for the one thread its number means', () => {
+  const button = (threads, doneHeld) => {
+    const counts = threadsButton(chatBoard([chat('chat'), ...threads], 'a:chat'), doneHeld)
+    return counts && [counts.open, counts.needsYou, counts.only && `${counts.only.group}:${counts.only.thread.id}`]
+  }
+  const old = helper('old', { doneAt: 5 })
+  const older = helper('older', { doneAt: 2 })
+  const runs = helper('runs', { status: 'running' })
+  const runs2 = helper('runs2', { status: 'running' })
+  const rests = helper('rests')
+  const asks = helper('asks', { status: 'needs-input' })
+  assert.equal(button([]), null)
+  // None open: the one done thread, unless a host may hold more of them.
+  assert.deepEqual(button([old]), [0, 0, 'done:a:old'])
+  assert.deepEqual(button([old], false), [0, 0, null])
+  assert.deepEqual(button([old, older]), [0, 0, null])
+  // One open, with or without done ones, whatever is still on a host.
+  assert.deepEqual(button([runs]), [1, 0, 'working:a:runs'])
+  assert.deepEqual(button([runs, old, older], false), [1, 0, 'working:a:runs'])
+  // The amber count is the number on it.
+  assert.deepEqual(button([runs, rests, asks]), [3, 1, 'needs-you:a:asks'])
+  assert.deepEqual(button([runs, asks, helper('asks2', { status: 'needs-input' })]), [3, 2, null])
+  // Several open, in one group or in more.
+  assert.deepEqual(button([runs, runs2, rests]), [3, 0, null])
+  assert.deepEqual(button([runs, runs2]), [2, 0, null])
+})
+
+test('the button stands for one thread on another host too', () => {
+  const away = thread('away', 'b', {
+    status: 'running',
+    startedFrom: { host: 'A', taskId: 'chat', title: null },
+  })
+  const board = chatBoard([chat('chat', { startedElsewhere: ['away'] }), away], 'a:chat')
+  assert.equal(threadsButton(board).only.thread, away)
 })
 
 test('a chat keeps its board while only other threads change, and its words while they read the same', () => {
