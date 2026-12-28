@@ -29,7 +29,8 @@ import type { QueryFn } from './types'
 import { InputQueue } from './inputQueue'
 import { limitSection, stripRouterLine, parseTitleDraft, splitBranchLine, type TitleDraft } from './text'
 import { timeout } from './util'
-import { continuationRequest, titlePrompt } from './prompts'
+import { continuationRequest, projectNamePrompt, titlePrompt } from './prompts'
+import type { ProjectHoldings } from '../workspace/projectNaming'
 import { claudeReplyText } from './claudeReply'
 import { claudeTokens, claudeTurnModel } from './claudeStreamPump'
 import type { OwnWorkUse } from './costReport'
@@ -180,11 +181,29 @@ export class BackgroundAnalysis {
   async draftTitleResult(
     taskId: string,
     settings: AgentSettings,
-    options: { signal?: AbortSignal; previousTitle?: string; timeoutMs?: number } = {},
+    options: {
+      signal?: AbortSignal
+      previousTitle?: string
+      timeoutMs?: number
+      /** Set for a project, which is named for all it holds; `keepIfFits` is the name its later look may leave. */
+      project?: ProjectHoldings & { keepIfFits?: string }
+    } = {},
   ): Promise<TitleDraft | null> {
     const { users, replies } = this.host.titleContext(taskId)
     if (!users.length) return null
-    const prompt = titlePrompt(users, replies, options.previousTitle)
+    const { project, previousTitle } = options
+    const prompt = project
+      ? projectNamePrompt(
+          users,
+          replies,
+          project,
+          project.keepIfFits
+            ? { keepIfFits: project.keepIfFits }
+            : previousTitle
+              ? { regenerate: previousTitle }
+              : null,
+        )
+      : titlePrompt(users, replies, previousTitle)
     // A title needs no reasoning: drafted on the thread's own model at its lightest effort, it answers in seconds, where
     // the thread's effort (Opus at medium, say) ran past the title's time limit and every title failed.
     const model = (await this.host.catalog())

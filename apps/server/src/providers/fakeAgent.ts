@@ -214,7 +214,8 @@ export function fakeAnalysis(prompt: string): string {
       }),
     })
   }
-  if (prompt.startsWith('chat-title:')) return prompt.match(/<first-message>\n([^\n]*)/)?.[1]?.slice(0, 60) ?? 'Thread'
+  if (/^(?:chat-title|project-name):/.test(prompt))
+    return prompt.match(/<first-message>\n([^\n]*)/)?.[1]?.slice(0, 60) ?? 'Thread'
   const data = prompt.match(/<change-data>\s*([\s\S]*?)\s*<\/change-data>/)?.[1]
   if (data) {
     const files = JSON.parse(data)

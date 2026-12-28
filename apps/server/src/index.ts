@@ -3277,7 +3277,10 @@ const threadClear = new ThreadClear(
   },
 )
 const chatInstructions = new ChatInstructionsService(db, () => send('workspace:changed', {}))
-const chatContext = new ChatContextService(db, () => send('workspace:changed', {}))
+const chatContext = new ChatContextService(db, (taskId) => {
+  send('workspace:changed', {})
+  threadTitles.look(taskId)
+})
 const projectWork = new ProjectWork({
   db,
   workspace,
