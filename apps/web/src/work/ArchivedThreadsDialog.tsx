@@ -310,10 +310,10 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
                 <div
                   key={archivedRowKey(row.host, row.task.id)}
                   role="listitem"
-                  className="group flex items-center gap-1"
+                  className="group row-fill flex items-center gap-1 rounded-(--radius-row) pr-1"
                 >
                   <Row
-                    className="flex-1"
+                    className="row-main flex-1"
                     lines={2}
                     lead={<Archive size={14} />}
                     title={row.task.title}

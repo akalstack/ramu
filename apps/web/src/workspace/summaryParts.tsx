@@ -57,7 +57,8 @@ export function Row({
 
 /**
  * A row that acts, with its alternatives in a menu at its end. At rest it is a row like the others with a quiet arrow;
- * pointing at either part, or opening the menu, lights the whole of it and draws the line between them.
+ * pointing at either part, or opening the menu, lights the whole of it and draws the line between them. The arrow under
+ * the pointer has the stronger fill of a button in a lit row.
  */
 export function SplitRow({
   icon,
@@ -78,22 +79,14 @@ export function SplitRow({
   items: MenuEntry[]
   children: ReactNode
 }) {
-  // The part under the pointer lies one light step over the lit row.
-  const part = 'hover:bg-fill dark:hover:bg-fill popup-open:bg-fill'
   return (
     <div
       className={cn(
-        'group/split flex w-full items-center rounded-(--radius-control) hover:bg-fill has-[[aria-expanded=true]]:bg-fill',
-        busy && 'bg-fill',
+        'group/split row-fill flex w-full items-center rounded-(--radius-control)',
+        busy && '[--row-rest:var(--hover)]',
       )}
     >
-      <Row
-        icon={icon}
-        title={title}
-        disabled={busy}
-        className={cn('w-auto flex-1', items.length > 0 && 'rounded-r-none', part)}
-        onClick={onClick}
-      >
+      <Row icon={icon} title={title} disabled={busy} className="row-main w-auto flex-1" onClick={onClick}>
         <span className="min-w-0 truncate">{children}</span>
       </Row>
       {items.length > 0 && (
@@ -110,7 +103,7 @@ export function SplitRow({
             disabled={busy}
             // The width of a row in the card, so the menu hangs from the whole row and not from its arrow.
             menuClassName="w-[308px]!"
-            className={cn('size-8 flex-none rounded-l-none p-0 text-muted-foreground', part)}
+            className="size-8 flex-none rounded-l-none p-0 text-muted-foreground"
             icon={<ChevronDown className="size-3.5" aria-hidden="true" />}
           />
         </>

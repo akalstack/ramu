@@ -244,9 +244,9 @@ function FoldingGroup({
   return (
     <div role="group" aria-label={name}>
       {heading(
-        <div className="group/head flex h-7 items-center gap-1.5 px-2 text-caption text-muted-foreground">
+        <div className="group/head row-fill flex h-7 items-center gap-1.5 rounded-(--radius-row) px-2 text-caption text-muted-foreground">
           <SidebarDisclosureButton
-            className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 overflow-hidden px-1 py-0 text-[length:var(--font-caption)] font-normal aria-[current=true]:text-foreground"
+            className="row-main -ml-1 h-6 w-auto min-w-0 shrink gap-1.5 overflow-hidden px-1 py-0 text-[length:var(--font-caption)] font-normal aria-[current=true]:text-foreground"
             aria-expanded={open}
             aria-current={current || undefined}
             aria-controls={body}
