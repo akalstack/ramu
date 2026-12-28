@@ -55,7 +55,7 @@ import { useReviews } from '../git/reviews'
 import { useChatDrop } from '../composer/useChatDrop'
 import { takeParkedDraft } from '../composer/parkedDraft'
 import { TranscriptFind } from './agent/components/TranscriptFind'
-import { FindingText, FoundEvent, includesEvent } from '../chat/unfold'
+import { FindingText, includesEvent } from '../chat/unfold'
 import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
 import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
@@ -94,6 +94,7 @@ import { useAgentStream } from './agent/hooks/useAgentStream'
 import { useTranscriptScroll } from './agent/hooks/useTranscriptScroll'
 import { useTranscriptReach } from './agent/hooks/useTranscriptReach'
 import { useChatFind } from './agent/hooks/useChatFind'
+import { FindScope, useEarlierWork } from './agent/hooks/useEarlierWork'
 import { useFindSource } from './agent/hooks/useFindSource'
 import { useTurnFolds } from './agent/hooks/useTurnFolds'
 import { useAgentsTab } from './agent/hooks/useAgentsTab'
@@ -250,7 +251,7 @@ export const AgentView = memo(function AgentView({
   const { preferences } = useAppSettings()
   const { reviews } = useReviews()
   const {
-    loadEarlierWork,
+    openQuotedWork,
     readHistory,
     session,
     setSession,
@@ -360,19 +361,9 @@ export const AgentView = memo(function AgentView({
   useChatPresentation({ sessionId: view.sessionId, session, events, draft: draft.get, attachments, stick, anchor })
   const { finding, findRequest, findQuery, found, setFound, searching, setSearching, openFind, closeFind } =
     useChatFind(root)
-  // Find searches what this window has read, so the earlier work a long thread leaves on its host is read first, whenever it arrives.
-  const [earlierFailed, setEarlierFailed] = useState(false)
-  const searchesAll = searching && sourceEvents.some((event) => event.kind === 'earlier-work')
-  useEffect(() => {
-    if (searchesAll)
-      void loadEarlierWork().then(
-        () => setEarlierFailed(false),
-        () => {
-          setEarlierFailed(true)
-          setError(translate('Earlier steps could not be loaded, so Find may miss some.'))
-        },
-      )
-  }, [searchesAll, loadEarlierWork, setError])
+  const earlier = useEarlierWork(view.sessionId, sourceEvents, searching, () =>
+    setError(translate('Earlier steps could not be loaded, so Find may miss some.')),
+  )
 
   // Every row's lookups, read on from the last update: a reply streaming rebuilds only the newest turn.
   const model = useTranscriptModel(events)
@@ -655,7 +646,7 @@ export const AgentView = memo(function AgentView({
     stick,
     reach,
     readHistory,
-    readEarlierWork: loadEarlierWork,
+    openQuotedWork,
     hostName,
   })
   // The turn that holds Find's current match is on the page and drawn, wherever the reader is.
@@ -699,6 +690,7 @@ export const AgentView = memo(function AgentView({
     results,
     cwd: session?.cwd ?? '',
     active: busyAgent,
+    work: earlier.work,
   })
   // At a usage limit the thread is idle but not stopped: the composer queues messages and offers Try again.
   const limitView =
@@ -1755,7 +1747,7 @@ export const AgentView = memo(function AgentView({
                     scroller={scroller}
                     source={findSource}
                     found={found}
-                    loading={searchesAll && !earlierFailed}
+                    loading={earlier.loading}
                     focusRequest={findRequest}
                     initialQuery={findQuery}
                     onSearch={setSearching}
@@ -1825,7 +1817,7 @@ export const AgentView = memo(function AgentView({
                       >
                         {rowsDue && transcriptRows.length > 0 ? (
                           <FindingText.Provider value={jumpNeedle}>
-                            <FoundEvent.Provider value={found}>
+                            <FindScope found={found} work={earlier.work}>
                               <EventSequences.Provider value={steadySequences}>
                                 <TranscriptList
                                   key={chatKey}
@@ -1860,7 +1852,7 @@ export const AgentView = memo(function AgentView({
                                   onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
                                 />
                               </EventSequences.Provider>
-                            </FoundEvent.Provider>
+                            </FindScope>
                           </FindingText.Provider>
                         ) : (
                           <div className="flex min-h-0 flex-1 flex-col pb-(--composer-inset)">

@@ -80,3 +80,47 @@ test('find reads the words on cards and a file’s name, not what Ramu told the 
     ['f', 't', 'q', 'q'],
   )
 })
+
+test('earlier work is searched beside the rows, and a match names the fold its row opens', () => {
+  const work = { kind: 'earlier-work', id: 'w', from: 3, to: 8, steps: 2 }
+  const thought = { kind: 'earlier-work', id: 'v', from: 10, to: 11, steps: 0 }
+  const long = [rows[0], work, thought]
+  const steps = new Map([
+    [
+      '3-8',
+      [
+        { kind: 'thinking', id: 't9', text: 'Plan the deploy' },
+        { kind: 'tool', id: 'x9', verb: 'Bash', subject: 'deploy' },
+      ],
+    ],
+    [
+      '10-11',
+      [
+        { kind: 'thinking', id: 't10', text: 'One' },
+        { kind: 'thinking', id: 't11', text: 'Then deploy' },
+      ],
+    ],
+  ])
+  const line = () => 'Ran deploy twice'
+  const look = (read) =>
+    findInRows(long, 'deploy', undefined, { steps: ({ from, to }) => read.get(`${from}-${to}`), line })
+  assert.deepEqual(
+    look(new Map()).map((match) => [match.id, match.item, match.folds]),
+    [
+      ['u', 'u', []],
+      ['w', 'w', []],
+    ],
+  )
+  assert.deepEqual(
+    look(steps)
+      .slice(2)
+      .map((match) => [match.id, match.item, match.folds]),
+    [
+      ['w', 't9', ['work:3', 'thinking:t9']],
+      ['w', 'x9', ['work:3']],
+      ['v', 't10', ['work:10']],
+    ],
+  )
+  // Let go with the search: the rows never held it.
+  assert.equal(long.length, 3)
+})

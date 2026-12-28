@@ -1,4 +1,5 @@
 import type { ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
+import type { EarlierWork } from '@ramu/shared/chat/earlierWork'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
 import { helperResult } from '@ramu/shared/chat/helperPresentation'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
@@ -45,6 +46,10 @@ export interface FindSource {
   callLine: (tool: ToolUse) => string
   /** The line several calls fold to. */
   groupLine: (tools: readonly ToolUse[]) => string
+  /** The steps a row of earlier work stands for, once they are read for the search. */
+  earlier: (marker: EarlierWork) => { blocks: readonly Block[]; callLine: (tool: ToolUse) => string } | undefined
+  /** The line that row folds to. */
+  earlierLine: (marker: EarlierWork) => string
 }
 
 const read = new WeakMap<AgentEvent, string>()
@@ -140,6 +145,42 @@ function eventWords(event: AgentEvent, block: Block, source: FindSource): string
   }
 }
 
+/** A call's line, and what it was given and printed while the person has it open. */
+function* callParts(
+  tool: ToolUse,
+  event: AgentEvent,
+  line: string,
+  details: ReadonlyMap<string, string>,
+): Generator<FindPart> {
+  const { toolUseId } = tool
+  yield { id: `call:${toolUseId}`, event, toolUseId, area: 'call', text: line }
+  const detail = details.get(toolUseId)
+  if (detail) yield { id: `detail:${toolUseId}`, event, toolUseId, area: 'detail', text: detail }
+}
+
+/** What a row of earlier work holds. Every part names that row's own event: the row draws the steps. */
+function* earlierParts(
+  marker: EarlierWork,
+  source: FindSource,
+  details: ReadonlyMap<string, string>,
+): Generator<FindPart> {
+  const id = `work:${marker.from}`
+  if (marker.steps > 1 && marker.tools?.length)
+    yield { id: `group:${id}`, event: marker, area: 'group', text: source.earlierLine(marker) }
+  const work = source.earlier(marker)
+  if (!work) return
+  for (const [index, block] of work.blocks.entries()) {
+    if (block.kind === 'tools') {
+      for (const tool of block.tools) yield* callParts(tool, marker, work.callLine(tool), details)
+      continue
+    }
+    const { event } = block
+    if (event.kind !== 'thinking') continue
+    const text = readOnce(event, () => event.text)
+    if (text.trim()) yield { id: `thought:${id}:${index}`, event: marker, area: 'thought', text }
+  }
+}
+
 /**
  * The texts Find looks through, in order: what people and agents wrote, thoughts, each call's one line and the words
  * on cards. What a call was given and what it printed stay out until the person opens that call.
@@ -157,13 +198,7 @@ export function* findParts(source: FindSource, details: ReadonlyMap<string, stri
   for (const [index, block] of source.blocks.entries()) {
     if (block.kind === 'tools') {
       run.push(...block.tools)
-      for (const tool of block.tools) {
-        const { toolUseId } = tool
-        const call = { event: tool as AgentEvent, toolUseId }
-        yield { id: `call:${toolUseId}`, ...call, area: 'call', text: source.callLine(tool) }
-        const detail = details.get(toolUseId)
-        if (detail) yield { id: `detail:${toolUseId}`, ...call, area: 'detail', text: detail }
-      }
+      for (const tool of block.tools) yield* callParts(tool, tool, source.callLine(tool), details)
       continue
     }
     const { event } = block
@@ -174,6 +209,10 @@ export function* findParts(source: FindSource, details: ReadonlyMap<string, stri
     }
     if (event.kind === 'background-command-end') continue
     yield* closeRun()
+    if (event.kind === 'earlier-work') {
+      yield* earlierParts(event, source, details)
+      continue
+    }
     if (source.reports.asked.has(block)) continue
     const words = () => eventWords(event, block, source)
     // Answers and reports arrive after the event they belong to, so only what never changes is kept.

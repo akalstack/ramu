@@ -1,10 +1,21 @@
 import { occurrencesIn, readMarkdown, readNeedle } from '@ramu/shared/chat/readText'
+import type { EarlierWork } from '@ramu/shared/chat/earlierWork'
 import { questionKey } from '@ramu/shared/chat/questions'
 import type { TranscriptItem } from './types'
 
 type Row = TranscriptItem | { kind: string; id: string }
 /** The line several calls fold to, as the transcript draws it. */
 type GroupLine = (tools: Extract<TranscriptItem, { kind: 'tools' }>['tools']) => string
+/** What rows of earlier work stand for: the steps read for the search, and the line such a row folds to. */
+type Earlier = {
+  steps: (marker: EarlierWork) => readonly TranscriptItem[] | undefined
+  line: (marker: EarlierWork) => string
+}
+const NO_EARLIER: Earlier = { steps: () => undefined, line: () => '' }
+
+/** A run of thought alone is drawn as one thought. */
+export const thoughtsIn = (steps: readonly TranscriptItem[]): string =>
+  steps.flatMap((step) => (step.kind === 'thinking' && step.text.trim() ? [step.text.trim()] : [])).join('\n\n')
 
 /** Words a row shows, and the row inside it that draws them; `aside` words are beside its message, not in it. */
 type Part = { item: string; text: string; folds: string[]; aside?: boolean }
@@ -13,14 +24,16 @@ type Part = { item: string; text: string; folds: string[]; aside?: boolean }
  * The words a row shows, folded steps included, each with the folds that hide them (outermost first). What a call was
  * given and printed is left out, as are Ramu's own messages to the agent.
  */
-function rowParts(row: Row, groupLine: GroupLine): Part[] {
+function rowParts(row: Row, groupLine: GroupLine, earlier: Earlier): Part[] {
   const item = row as TranscriptItem
   const shown = (text: string): Part[] => [{ item: item.id, text, folds: [] }]
   /** Words on a card, or beside a message: the row shows them, no message in it does. */
   const beside = (...words: (string | undefined)[]): Part[] =>
     words.flatMap((text) => (text ? [{ item: item.id, text, folds: [], aside: true }] : []))
   const inside = (fold: string, rows: readonly Row[]) =>
-    rows.flatMap((child) => rowParts(child, groupLine)).map((part) => ({ ...part, folds: [fold, ...part.folds] }))
+    rows
+      .flatMap((child) => rowParts(child, groupLine, earlier))
+      .map((part) => ({ ...part, folds: [fold, ...part.folds] }))
   switch (item.kind) {
     case 'user':
       if (item.from?.kind === 'ramu') return []
@@ -45,6 +58,15 @@ function rowParts(row: Row, groupLine: GroupLine): Part[] {
         ...(item.tools.length > 1 ? beside(groupLine(item.tools)) : []),
         ...inside(`tools:${item.tools[0]?.id ?? item.id}`, item.entries as Row[]),
       ]
+    case 'earlier-work': {
+      const fold = `work:${item.from}`
+      const steps = earlier.steps(item) ?? []
+      if (!item.steps) {
+        const text = thoughtsIn(steps)
+        return text ? [{ item: steps[0]!.id, text, folds: [fold] }] : []
+      }
+      return [...(item.steps > 1 ? beside(earlier.line(item)) : []), ...inside(fold, steps)]
+    }
     case 'summary':
       return inside(`summary:${item.id}`, item.items)
     case 'events':
@@ -107,7 +129,12 @@ export type FindMatch = {
  * Every occurrence of the query in the rows, in order, each naming its row and the folds to open to show it; case is
  * ignored.
  */
-export function findInRows(rows: readonly Row[], query: string, groupLine: GroupLine = () => ''): FindMatch[] {
+export function findInRows(
+  rows: readonly Row[],
+  query: string,
+  groupLine: GroupLine = () => '',
+  earlier: Earlier = NO_EARLIER,
+): FindMatch[] {
   const needle = readNeedle(query)
   const before = read
   read = new Map()
@@ -124,7 +151,7 @@ export function findInRows(rows: readonly Row[], query: string, groupLine: Group
   const matches: FindMatch[] = []
   rows.forEach((row, index) => {
     const counted = new Map<string, number>()
-    for (const part of rowParts(row, groupLine)) {
+    for (const part of rowParts(row, groupLine, earlier)) {
       for (let found = countIn(part.text); found > 0; found--) {
         const nth = part.aside ? -1 : (counted.get(part.item) ?? 0)
         if (!part.aside) counted.set(part.item, nth + 1)

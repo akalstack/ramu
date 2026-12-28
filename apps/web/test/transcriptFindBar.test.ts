@@ -65,6 +65,8 @@ function Conversation({ texts, drawn }: { texts: string[]; drawn: number[] }) {
       answers: () => undefined,
       callLine: () => '',
       groupLine: () => '',
+      earlier: () => undefined,
+      earlierLine: () => '',
     }
   }, [blocks])
   return createElement(

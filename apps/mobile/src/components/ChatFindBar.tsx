@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
+import { earlierWorkRow, workKey } from '@ramu/shared/chat/earlierWork'
+import { FindWork } from '../runtime/useFindWork'
 import { findInRows, nearestMatch, type FindMatch } from '../runtime/chatFind'
 import { settledGroupRow } from '../runtime/toolGroupLine'
 import type { TranscriptItem } from '../runtime/types'
@@ -15,6 +17,7 @@ export function ChatFindBar({
   rows,
   lastSeen,
   top,
+  onSearch,
   onJump,
   onClose,
   onHeight,
@@ -27,6 +30,8 @@ export function ChatFindBar({
   /** The last row on screen now, by its place in `rows`. */
   lastSeen: () => number
   rows: readonly (TranscriptItem | { kind: string; id: string })[]
+  /** Whether there are words to look for; until then an open bar reads nothing. */
+  onSearch: (searching: boolean) => void
   onJump: (match: FindMatch, query: string) => void
   onClose: () => void
   /** The bar grows with large text; a match is placed under its real height. */
@@ -35,10 +40,20 @@ export function ChatFindBar({
   const say = useSay()
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(0)
+  const work = useContext(FindWork)
   const matches = useMemo(
-    () => findInRows(rows, query, (tools) => settledGroupRow(tools, say).title),
-    [rows, query, say],
+    () =>
+      findInRows(rows, query, (tools) => settledGroupRow(tools, say).title, {
+        steps: (marker) => work.get(workKey(marker)),
+        line: (marker) => earlierWorkRow(marker, say).title,
+      }),
+    [rows, query, say, work],
   )
+  const searching = !!query.trim()
+  useEffect(() => {
+    onSearch(searching)
+    return () => onSearch(false)
+  }, [onSearch, searching])
   // Closing the bar lets go of what was read for it.
   useEffect(() => () => void findInRows([], ''), [])
   // More letters go on from where the person was reading, not from where an earlier letter brought the list; a step or

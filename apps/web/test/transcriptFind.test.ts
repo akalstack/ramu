@@ -28,6 +28,8 @@ function source(blocks: ChatBlock[]): FindSource {
     answers: (id) => (id === 'q' ? { Size: 'Typed pistachio' } : undefined),
     callLine: (call) => `ran ${call.summary}`,
     groupLine: (tools) => `ran ${tools.length} commands`,
+    earlier: () => undefined,
+    earlierLine: (marker) => `folded ${marker.steps} commands`,
   }
 }
 const found = (blocks: ChatBlock[], words: string, details = new Map<string, string>()) =>
@@ -118,4 +120,33 @@ it('looks again only through what changed while a reply is written', () => {
   const newer = { ...event } as AgentEvent
   expect(matcher({ ...part, event: newer }).every((match) => match.part.event === newer)).toBe(true)
   expect(matcher({ ...part, text: 'oat, oat, oat' })).toHaveLength(3)
+})
+
+it('searches earlier work beside the conversation, each match naming the row that opens to it', () => {
+  const marker = { kind: 'earlier-work', from: 4, to: 9, steps: 2, tools: [{ name: 'Bash' }] } as unknown as AgentEvent
+  const blocks = [event({ kind: 'user', text: 'Go' }), event(marker)]
+  const work = [event({ kind: 'thinking', text: 'Maybe **almonds**' }), calls(tool('a', 'pnpm bake'), tool('b', 'x'))]
+  const look = (words: string, read: boolean, details = new Map<string, string>()) =>
+    [
+      ...findParts(
+        {
+          ...source(blocks),
+          earlier: () => (read ? { blocks: work, callLine: (call) => `did ${call.summary}` } : undefined),
+        },
+        details,
+      ),
+    ].flatMap(partMatcher(readNeedle(words)))
+  expect(look('folded 2 commands', false)).toHaveLength(1)
+  expect(look('almonds', false)).toEqual([])
+  for (const [words, area] of [
+    ['almonds', 'thought'],
+    ['did pnpm bake', 'call'],
+  ] as const) {
+    const [match, ...more] = look(words, true)
+    expect(more).toEqual([])
+    expect(match!.part).toMatchObject({ area })
+    expect(match!.part.event).toBe(marker)
+  }
+  expect(look('walnut', true)).toEqual([])
+  expect(look('walnut', true, new Map([['a', 'walnut']]))).toHaveLength(1)
 })
