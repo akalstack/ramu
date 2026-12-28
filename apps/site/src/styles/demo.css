@@ -47,35 +47,21 @@
   transition-delay: 0s, 0.2s, 0.2s;
 }
 
-.demo-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 6px;
+/* A demo stays in place while the page scrolls past its steps. */
+@media (prefers-reduced-motion: no-preference) {
+  .js .holds > .demo {
+    position: sticky;
+  }
+  .js .holds::after {
+    content: '';
+    display: block;
+    height: calc(var(--steps) * 90px);
+  }
+}
+.demo-note {
   margin-top: 14px;
   color: var(--muted);
   font-size: 14px;
-}
-.demo-foot > span {
-  margin-right: auto;
-}
-.demo .plain {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 22px;
-  background: none;
-  color: var(--text);
-  font-weight: 600;
-}
-.demo .plain:hover {
-  background: var(--fill);
-}
-html:not(.js) .demo-foot button,
-.demo:not([data-stopped]) .paused,
-.demo[data-stopped] .playing {
-  display: none;
 }
 
 /* A thread's state */
@@ -416,19 +402,18 @@ html:not(.js) .demo-foot button,
   font-style: normal;
 }
 
-/* Only what plays breathes. */
+/* A few breaths, then rest: nothing here goes on by itself. */
 @media (prefers-reduced-motion: no-preference) {
   [data-live] .glyph[data-state='run'] .halo {
-    animation: breathe 2s ease-in-out infinite;
+    animation: breathe 2s ease-in-out 3;
   }
-  [data-live]:not([data-touched]) .send[data-on]::before,
-  [data-live][data-touched] .send[data-on]::before {
+  [data-live] .send[data-on]::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: 50%;
     background: var(--app-primary);
-    animation: ring 2.4s 0.6s ease-out infinite;
+    animation: ring 2.4s 0.6s ease-out 3 both;
     z-index: -1;
   }
   .send {

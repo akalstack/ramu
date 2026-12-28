@@ -1,5 +1,5 @@
 ---
-/* What else Ramu does, each shown doing it. They take turns; a press or the pointer picks one. */
+/* What else Ramu does, each shown doing it. They take turns as the page scrolls; a press picks one. */
 import { demo } from '@/lib/demo'
 import { REPO } from '@/lib/site'
 import Demo from './app/demo.astro'
@@ -11,7 +11,7 @@ const turn = (index: number) => ({ ...d.states(index ? `0:off ${index}:on ${inde
 const HOURS = [38, 52, 44, 70, 61, 88, 100]
 ---
 
-<Demo label="More of what Ramu does" times="3400 3400 3400 3400 3400 3400" still={0}>
+<Demo label="More of what Ramu does" times="3400 3400 3400 3400 3400 3400" still={0} data-jump passes>
   <div class="grid">
     <article class="routines">
       <h3><a href={`${GUIDE}/background-work.md#routines`}>Routines</a></h3>

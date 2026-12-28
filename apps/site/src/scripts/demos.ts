@@ -1,30 +1,26 @@
-import { covers, stateAt } from '@/lib/steps'
+import { covers, pinAt, stateAt, stepAt } from '@/lib/steps'
 
-/** The home page's demos. Each is a row of steps; a part names the steps it shows in, and CSS moves it. The page arrives
-    with one complete step drawn, so it needs no script to make sense. Only the demo nearest the middle of the screen
-    plays, and only until someone touches it: then it waits for them at every step that asks for something. */
-const MIN_SHOWN = 0.4
+/** The home page's demos. Each is a row of steps; a part names the steps it shows in, and CSS moves it. Scrolling moves a
+    demo through its steps, down and back up, and nothing goes on by itself. Someone who presses something in a demo has
+    it to themselves until it leaves the screen: what follows from the press plays, up to the next thing they can press. */
+const WALK = 240
+const HURRY = 130
 
-type Demo = ReturnType<typeof startDemo>
-
-function startDemo(root: HTMLElement, onTouch: () => void) {
+function startDemo(root: HTMLElement) {
   const { times = '', still = '0', says = '' } = root.dataset
-  /** How long each step lasts in milliseconds. A step written with `?` waits for a visitor who has taken over. */
+  /** How long each step lasts after a press, in milliseconds. A step written with `?` waits for the visitor. */
   const steps = times.split(' ').map((time) => ({ wait: Number.parseInt(time), asks: time.endsWith('?') }))
   const words = says ? says.split('|') : []
   const shown = [...root.querySelectorAll<HTMLElement>('[data-at]')]
   const states = [...root.querySelectorAll<HTMLElement>('[data-states]')]
   const voice = root.querySelector('[data-voice]')
-  const pause = root.querySelector<HTMLButtonElement>('[data-pause]')
   const choices = [...root.querySelectorAll<HTMLElement>('[data-when]')]
   let step = Number(root.dataset.step ?? still)
+  let target = step
   let touched = false
-  let stopped = false
-  let held = false
-  let live = false
   let timer = 0
-  let began = 0
-  let left = steps[step]!.wait
+  const track = root.parentElement!
+  let [view, height, hold, pin] = [0, 0, 0, 0]
 
   const draw = () => {
     root.dataset.step = String(step)
@@ -40,41 +36,23 @@ function startDemo(root: HTMLElement, onTouch: () => void) {
     }
     if (touched && voice && words[step]) voice.textContent = words[step]!
   }
-  const rest = () => {
-    clearTimeout(timer)
-    if (timer) left = Math.max(0, left - (performance.now() - began))
-    timer = 0
-  }
-  const run = () => {
-    if (timer || !live || stopped || (touched ? steps[step]!.asks : held)) return
-    began = performance.now()
-    timer = window.setTimeout(() => {
-      timer = 0
-      const next = (step + 1) % steps.length
-      if (touched && next === 0) return
-      // Left alone, it shows the next request on each round.
-      if (next === 0) {
-        const [name, count] = (root.dataset.rounds ?? '').split(':')
-        if (name) root.dataset[name] = String((Number(root.dataset[name] ?? 0) + 1) % Number(count))
-      }
-      go(next)
-    }, left)
-  }
   const go = (next: number) => {
-    clearTimeout(timer)
-    timer = 0
     const focused = root.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
     step = next
-    left = steps[step]!.wait
     draw()
     // A button that goes away hands its focus to the demo, so the keyboard stays where it was.
     if (focused && focused.closest('[data-at]:not([data-on])')) root.focus({ preventScroll: true })
-    run()
+    clearTimeout(timer)
+    timer = 0
+    if (touched && !steps[step]!.asks && step < steps.length - 1)
+      timer = window.setTimeout(go, steps[step]!.wait, step + 1)
   }
-  const touch = () => {
-    touched = true
-    root.dataset.touched = ''
-    onTouch()
+  /** One step at a time, however fast the page scrolls, so no step is missed. */
+  const walk = () => {
+    timer = 0
+    if (touched || step === target) return
+    go('jump' in root.dataset ? target : step + Math.sign(target - step))
+    timer = window.setTimeout(walk, Math.abs(target - step) > 1 ? HURRY : WALK)
   }
   root.addEventListener('click', (event) => {
     const button = (event.target as Element).closest<HTMLElement>('[data-go], [data-set]')
@@ -83,66 +61,66 @@ function startDemo(root: HTMLElement, onTouch: () => void) {
       const [name, value] = choice.split(':')
       root.dataset[name!] = value
     }
-    touch()
-    if (stopped) pause?.click()
+    touched = true
     go(Number(button.dataset.go ?? step))
   })
-  // Nothing slips away from under a pointer or the keyboard's focus on its way to a button.
-  const hold = () => {
-    held = !touched && !!root.querySelector('button:is(:hover, :focus-visible)')
-    if (held) rest()
-    else run()
+  const aim = () => {
+    const place = { onPage: track.getBoundingClientRect().top + scrollY, height, hold, pin, scrolled: scrollY, view }
+    target = stepAt(place, steps.length)
   }
-  for (const event of ['pointerover', 'pointerout', 'focusin', 'focusout']) root.addEventListener(event, hold)
-  pause?.addEventListener('click', () => {
-    stopped = !stopped
-    pause.setAttribute('aria-pressed', String(stopped))
-    root.toggleAttribute('data-stopped', stopped)
-    if (stopped) rest()
-    else {
-      run()
-    }
-  })
   return {
     root,
-    play(on: boolean) {
-      if (on === live) return
-      live = on
-      root.toggleAttribute('data-live', on)
-      if (on) run()
-      else rest()
+    measure() {
+      view = innerHeight
+      height = root.offsetHeight
+      hold = track.offsetHeight - height
+      pin = pinAt(height, view)
+      root.style.top = `${pin}px`
+    },
+    scrolled() {
+      aim()
+      if (!touched && !timer) walk()
+    },
+    /** Out of sight it takes its place at once, so it never winds through steps as it comes into view. */
+    unseen() {
+      touched = false
+      aim()
+      if (step !== target) go(target)
     },
   }
 }
 
 export function startDemos(roots: Iterable<HTMLElement>) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
-  const demos = Array.from(roots, (root) => startDemo(root, () => choose()))
-  const seen = new Map<Element, IntersectionObserverEntry>()
-  function choose() {
-    const middle = innerHeight / 2
-    let best: Demo | undefined
-    let near = Infinity
-    if (document.visibilityState === 'visible')
-      for (const demo of demos) {
-        const entry = seen.get(demo.root)
-        if (!entry?.isIntersecting) continue
-        const { height, top } = entry.intersectionRect
-        if (height < Math.min(entry.boundingClientRect.height, innerHeight) * MIN_SHOWN) continue
-        const far = Math.abs(top + height / 2 - middle)
-        if (far < near) [best, near] = [demo, far]
-      }
-    // With Reduce Motion a demo still answers a press, one still picture after another, but never moves by itself.
-    for (const demo of demos) demo.play(demo === best && (!calm.matches || 'touched' in demo.root.dataset))
+  const demos = Array.from(roots, startDemo)
+  const measure = () => {
+    for (const demo of demos) demo.measure()
+    scrolled()
   }
-  const watch = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) seen.set(entry.target, entry)
-      choose()
-    },
-    { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] },
-  )
+  const near = new Set<(typeof demos)[number]>()
+  let frame = 0
+  // With Reduce Motion a demo keeps its complete step while the page scrolls, and still answers a press.
+  const scrolled = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0
+      if (!calm.matches) for (const demo of near) demo.scrolled()
+    })
+  }
+  const watch = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const demo = demos.find(({ root }) => root === entry.target)!
+      demo.root.toggleAttribute('data-live', entry.isIntersecting)
+      if (entry.isIntersecting) near.add(demo)
+      else {
+        near.delete(demo)
+        if (!calm.matches) demo.unseen()
+      }
+    }
+    scrolled()
+  })
   for (const demo of demos) watch.observe(demo.root)
-  document.addEventListener('visibilitychange', choose)
-  calm.addEventListener('change', choose)
+  addEventListener('scroll', scrolled, { passive: true })
+  addEventListener('resize', measure)
+  calm.addEventListener('change', measure)
+  measure()
 }
