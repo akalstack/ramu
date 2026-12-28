@@ -167,7 +167,7 @@ it('keeps aside drafts and existing answers readable without sending or deleting
   expect(asideBox(viewer).disabled).toBe(true)
   expect(find(viewer, 'Delete aside').disabled).toBe(true)
   ;(find(viewer, 'Delete aside').onClick as () => void)()
-  await (asideBox(viewer).onSubmit as () => Promise<void>)()
+  await (asideBox(viewer).onSubmit as (context: unknown[], files: unknown[]) => Promise<void>)([], [])
   expect(state.invoke).not.toHaveBeenCalled()
   expect(asideBox(RenderAside(false)).value).toBe('My follow-up')
 })
@@ -187,7 +187,7 @@ it('asks an aside with the model chosen in the thread, so it is answered by that
     })
   }
   ;(asideBox(RenderAside()).onChange as (value: string) => void)('Why this way?')
-  await (asideBox(RenderAside()).onSubmit as () => Promise<void>)()
+  await (asideBox(RenderAside()).onSubmit as (context: unknown[], files: unknown[]) => Promise<void>)([], [])
   // The aside's own choices (none here) travel after the thread's model.
   expect(state.invoke).toHaveBeenCalledWith(
     'aside.ask',
@@ -226,7 +226,7 @@ it('answers an aside on the model and login picked with the thread’s own picke
   })
   expect(picker().settings).toMatchObject({ provider: 'codex', accountId: 'personal' })
   ;(asideBox(RenderAside()).onChange as (value: string) => void)('Why this way?')
-  await (asideBox(RenderAside()).onSubmit as () => Promise<void>)()
+  await (asideBox(RenderAside()).onSubmit as (context: unknown[], files: unknown[]) => Promise<void>)([], [])
   expect(state.invoke).toHaveBeenLastCalledWith(
     'aside.ask',
     's',

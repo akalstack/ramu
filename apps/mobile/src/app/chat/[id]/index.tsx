@@ -1,3 +1,4 @@
+import { arrivedIds } from '../../../runtime/messageUploads'
 import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { shownChat } from '../../../runtime/chatSettings'
 import { chosenLogin } from '@ramu/shared/chat/threadSettings'
@@ -2751,7 +2752,9 @@ function ChatView({
                                   showError(attachBlocked)
                                   return false
                                 }
-                                return (await parked.queue(text, attachments, context)) ? undefined : false
+                                return (await parked.queue(text, await arrivedIds(attachments), context))
+                                  ? undefined
+                                  : false
                               }
                               const picked = staged?.chatId === chat.id ? staged.model : undefined
                               if (picked) setStaged(null)

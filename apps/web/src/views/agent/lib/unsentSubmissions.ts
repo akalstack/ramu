@@ -1,5 +1,8 @@
 import { CUT_OFF_SEND } from '../../../composer/outbox'
-import type { PendingSubmission } from './pendingSubmission'
+import { isUploading } from '@ramu/shared/outbox'
+import { useSyncExternalStore } from 'react'
+import { storeForHost } from '../../../hostStorage'
+import { sendWaitsFor, type PendingSubmission } from './pendingSubmission'
 
 // A message being sent, or whose send failed, is the only copy of what the person wrote: the composer was cleared
 // when it went out. It is kept in this client's storage for its host, so closing the thread or restarting the app does not lose it.
@@ -37,25 +40,59 @@ export const sendUnderway = (id: string) => underway.get(id)
 
 /**
  * The unfinished sends kept for a thread, oldest first. One cut off by closing the app may have reached the host, so
- * a person decides; one this window is still making stays as it is. Anything unreadable is dropped rather than shown
+ * a person decides; one this window is still making stays as it is, and one that waited for its files had not gone
+ * yet, nor any after it, so they go on. Anything unreadable is dropped rather than shown
  * half-restored.
  */
 export function loadUnsentSubmissions(store: Store | null, sessionId: string): PendingSubmission[] {
   try {
     const parsed: unknown = JSON.parse(store?.getItem(PREFIX + sessionId) ?? '[]')
     return Array.isArray(parsed)
-      ? parsed
-          .filter(isSubmission)
-          .map((item) =>
-            item.state !== 'sending'
-              ? { ...item, state: 'failed' as const }
-              : underway.has(item.id)
-                ? item
-                : { ...item, state: 'failed' as const, error: CUT_OFF_SEND },
-          )
+      ? parsed.filter(isSubmission).map((item, index, all) => {
+          if (item.state !== 'sending') return { ...item, state: 'failed' as const }
+          const held = all
+            .slice(0, index + 1)
+            .some((other) => other.state === 'sending' && other.attachments.some(isUploading))
+          return underway.has(item.id) || held ? item : { ...item, state: 'failed' as const, error: CUT_OFF_SEND }
+        })
       : []
   } catch {
     return []
+  }
+}
+
+const listeners = new Set<() => void>()
+let version = 0
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+const counts = new Map<string, { version: number; items: PendingSubmission[] }>()
+
+/** Every unsent message kept for a host's threads, read again only once one changed. */
+function unsentOn(host: string): PendingSubmission[] {
+  const known = counts.get(host)
+  if (known?.version === version) return known.items
+  const store = storeForHost(host)
+  const sessions = Array.from({ length: store?.length ?? 0 }, (_, index) => store!.key(index)).flatMap((key) =>
+    key?.startsWith(PREFIX) ? [key.slice(PREFIX.length)] : [],
+  )
+  const items = sessions.flatMap((sessionId) => loadUnsentSubmissions(store, sessionId))
+  counts.set(host, { version, items })
+  return items
+}
+
+/**
+ * How many of a thread's messages are still on this device after being sent, waiting for their files or not sent, for
+ * its row. One just going out is not counted: it is gone in a moment.
+ */
+export function useUnsentMessages(taskId: string, host: string): { waiting: number; failed: number } {
+  const read = () => unsentOn(host)
+  const items = useSyncExternalStore(subscribe, read, read)
+  const mine = items.filter((item) => item.taskId === taskId)
+  return {
+    waiting: mine.filter((item) => sendWaitsFor(item, mine)).length,
+    failed: mine.filter((item) => item.state === 'failed').length,
   }
 }
 
@@ -67,16 +104,25 @@ export function saveUnsentSubmissions(
 ): void {
   const unsent = submissions.filter((item) => item.state !== 'sent').slice(-MAX_ITEMS)
   try {
-    if (!unsent.length) return store?.removeItem(PREFIX + sessionId)
-    const text = JSON.stringify(unsent)
-    if (text.length <= MAX_LENGTH) store?.setItem(PREFIX + sessionId, text)
+    const before = store?.getItem(PREFIX + sessionId) ?? null
+    const text = unsent.length ? JSON.stringify(unsent) : null
+    if (text === before || (text && text.length > MAX_LENGTH)) return
+    if (text) store?.setItem(PREFIX + sessionId, text)
+    else store?.removeItem(PREFIX + sessionId)
+    version++
+    listeners.forEach((listener) => listener())
   } catch {
     // Storage that is full or unavailable leaves the message where it already is: in the open thread.
   }
 }
 
-/** Records how a send ended, also when its thread is closed by then, so it never comes back as cut off. */
-export function settleUnsent(store: Store | null, sessionId: string, id: string, end: SendResult): void {
+/** Records how a send ended or changed, also when its thread is closed by then, so it never comes back as it was. */
+export function settleUnsent(
+  store: Store | null,
+  sessionId: string,
+  id: string,
+  end: Partial<PendingSubmission>,
+): void {
   saveUnsentSubmissions(
     store,
     sessionId,

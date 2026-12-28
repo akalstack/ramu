@@ -549,6 +549,16 @@ function load(file, os, given = {}, globals = {}) {
         }
       if (id === './hostWatches') return hostWatches
       if (id === './sendJournal') return sendJournal
+      if (id.endsWith('/messageUploads'))
+        return {
+          uploadsLeft: () => [],
+          uploadSources: () => undefined,
+          restoreUploads: (items) => items,
+          forgetUploads() {},
+          arrivedAs: () => undefined,
+          arrivedIds: async (ids) => ids ?? [],
+        }
+      if (id === './uploadFile') return {}
       if (id === './profileSave') return profileSave
       if (id === '@ramu/shared/outbox') return sharedOutbox
       if (id.endsWith('runtime/unsentDraft')) return unsentDrafts

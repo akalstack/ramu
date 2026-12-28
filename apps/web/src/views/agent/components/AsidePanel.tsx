@@ -21,6 +21,7 @@ import { ModelBar } from '../../../models/ModelBar'
 import { useModelSets } from '../../../models/ModelSets'
 import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
 import { useAppSettings } from '../../../settings/AppSettings'
+import { arrivedFiles, uploadsSettled } from '../../../composer/uploads'
 import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
 import { composerInset } from '../lib/composerInset'
@@ -137,14 +138,14 @@ export function AsidePanel({
     setPassage('')
     setFiles([])
     try {
-      await sendQuestion(question, attached)
+      await sendQuestion(question, await uploadsSettled(attached))
     } catch (reason) {
       // Back in the box, above anything typed since.
       setAsking(null)
       // Closed by now: the passage is kept with its question, and the failure is said where the person is.
       if (!putBack(typed, quotedQuestion(typed, passage))) notifyError(errorText(reason), translate('Could not ask'))
       setPassage((current) => current || passage)
-      setFiles((current) => [...attached, ...current])
+      setFiles((current) => [...arrivedFiles(attached), ...current])
       setError(errorText(reason))
     }
   }
@@ -390,7 +391,7 @@ export function AsidePanel({
               value={draft}
               scopeId={taskId}
               onChange={setDraft}
-              onSubmit={() => ask(draft, files)}
+              onSubmit={(_context, files) => ask(draft, files)}
               placeholder={messages.length ? translate('Follow up…') : translate('Ask about this…')}
               submitLabel={translate('Ask aside')}
               disabled={readOnly || waiting}

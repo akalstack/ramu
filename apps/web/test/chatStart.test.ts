@@ -16,6 +16,8 @@ vi.mock('../src/composer/drafts', () => ({
   draftKey: { newChat: () => 'draft' },
   draftStore: () => ({}),
   loadDraft: () => '',
+  loadJsonDraft: () => [],
+  saveJsonDraft: () => {},
   saveDraft: () => {},
   useDraftPersistence: () => () => {},
 }))
