@@ -1,9 +1,6 @@
-import { NO_PROJECT } from '../types/workspace'
-import { repositoriesOfThreads } from './repositoryGroups'
-
 /**
- * Where a project works, told the same way on every device: its own folder, the repositories its threads have used, and
- * its host. It works across repositories through its threads and has no checkout of its own.
+ * Where a project works, told the same way on every device: its own folder and its host; `contextEntries` has
+ * the repositories and folders it works with. It works across repositories through its threads and has no checkout of its own.
  */
 
 /**
@@ -36,14 +33,4 @@ export function ownFolderNotice(folder: OwnFolder | null | undefined): { text: s
       values: { 0: folder.path },
     }
   return null
-}
-
-/** The repositories a project's threads have used that its host still has, the one worked in last first. */
-export function projectRepositories<P extends { id: string }>(
-  chatId: string,
-  tasks: Parameters<typeof repositoriesOfThreads>[1],
-  projects: readonly P[],
-): P[] {
-  const known = new Map(projects.map((project) => [project.id, project]))
-  return repositoriesOfThreads(chatId, tasks).flatMap((id) => (id !== NO_PROJECT && known.get(id)) || [])
 }

@@ -4,7 +4,14 @@ import type { HostDestination } from './hostOverview'
 import type { NeedsYouNotice } from './chat/notices'
 import type { HeldThread } from './threadCleanup'
 import type { TaskPullRequest, ThreadInputRequest } from './types'
-import { atTurnLimit, type NeedsYouBlocker, type ThreadBriefRow } from './needsYou'
+import {
+  atTurnLimit,
+  blockerRank,
+  needsYouBlocker,
+  type NeedsYouBlocker,
+  type NeedsYouChat,
+  type ThreadBriefRow,
+} from './needsYou'
 import type { NeedsYouPlace } from './needsYouOrder'
 import { offersConflictWork } from './pullRequestConflicts'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from './pullRequests'
@@ -57,6 +64,29 @@ export function rowReasons(row: ThreadBriefRow): NeedsYouReason[] {
     return [...reasons, ...limit]
   }
   return [...own(), ...(row.rest ?? []).flatMap(rowReasons)]
+}
+
+/** A thread that waits for the person's answer, and the first thing it asks. */
+export interface ThreadAsk<T> {
+  thread: T
+  reason: NeedsYouReason
+}
+
+/**
+ * The threads that ask the person a question, an approval or a sign-in, for a project's details: questions first, as
+ * agents stop on them. One that failed, rests or reached a limit asks nothing here; the Threads list has it.
+ */
+export function threadAsks<T>(threads: readonly T[], chatOf: (thread: T) => NeedsYouChat): ThreadAsk<T>[] {
+  return threads
+    .flatMap((thread) => {
+      const chat = chatOf(thread)
+      const blocker = needsYouBlocker(chat)
+      if (!blocker || blocker.kind === 'turn-limit') return []
+      const [reason] = rowReasons({ kind: 'blocker', chat, blocker })
+      return reason ? [{ thread, reason, rank: blockerRank(blocker.kind) }] : []
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ thread, reason }) => ({ thread, reason }))
 }
 
 /** What waits, when the request itself has no words of its own. */

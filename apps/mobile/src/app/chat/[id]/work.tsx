@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
+import { contextEntryName } from '@ramu/shared/workspace/repositoryGroups'
 import { pullRepository } from '@ramu/shared/chat/workPages'
 import {
   narrowing,
@@ -18,17 +19,18 @@ import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRe
 import { ROUTINE_VIEW, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { useSay } from '../../../i18n'
-import { AppWindow, CalendarClock, FolderGit2, GitPullRequest, Plug, type LucideIcon } from '../../../icons'
+import { AppWindow, CalendarClock, GitPullRequest, Layers, Plug, type LucideIcon } from '../../../icons'
 import { useKeptState } from '../../../runtime/keptState'
 import { openPullRequestLink } from '../../../runtime/openPullRequest'
 import { useLatestStore, useStoreFields, useStoreValue } from '../../../runtime/store'
 import type { Chat } from '../../../runtime/types'
-import { useProjectRepositories } from '../../../runtime/useProjectRepositories'
+import { useProjectContext } from '../../../runtime/useProjectContext'
 import { useThreadSources } from '../../../runtime/useThreadSources'
 import { threadProjectName } from '../../../runtime/threadProjects'
 import { useWorkContents, useWorkList, type WorkContents } from '../../../runtime/useWorkContents'
 import { font, space } from '../../../theme'
 import { ArtifactLines } from '../../../components/ArtifactLines'
+import { ContextEntryRow, contextEntryCtx } from '../../../components/ContextEntryRow'
 import { ListTools } from '../../../components/ListTools'
 import { LoadingLine } from '../../../components/LoadingLine'
 import { LoadMoreRow } from '../../../components/LoadMoreRow'
@@ -46,13 +48,13 @@ const TITLES: Record<WorkKind, string> = {
   pulls: 'Pull requests',
   artifacts: 'Artifacts',
   routines: 'Routines',
-  repositories: 'Repositories',
+  repositories: 'Context',
   sources: 'Sources',
 }
 
 /**
  * Everything of one kind that came of a chat and the threads it started, as the desktop's panel tab lists it, or what
- * they worked with: the repositories of a project, the sources of a thread.
+ * they worked with: the Context of a project, the sources of a thread.
  */
 export default function ChatWorkScreen() {
   const { id, kind = 'pulls' } = useLocalSearchParams<{ id: string; kind?: WorkKind }>()
@@ -62,7 +64,7 @@ export default function ChatWorkScreen() {
     <Screen>
       <Header title={say(TITLES[kind] ?? TITLES.pulls)} subtitle={chat?.title} />
       {kind === 'repositories' ? (
-        <RepositoryList id={id} chat={chat} />
+        <ContextList id={id} chat={chat} />
       ) : kind === 'sources' ? (
         <SourceList id={id} chat={chat} />
       ) : (
@@ -79,38 +81,39 @@ function MadeList({ id, chat, kind }: { id: string; chat: Chat | undefined; kind
   return <List id={id} contents={contents} />
 }
 
-/** The repositories a project's threads have used; each opens in Files. */
-function RepositoryList({ id, chat }: { id: string; chat: Chat | undefined }) {
+/** A project's whole Context; each entry opens in Files. */
+function ContextList({ id, chat }: { id: string; chat: Chat | undefined }) {
   const say = useSay()
   const router = useRouter()
-  const used = useProjectRepositories(chat)
   const viewOnly = useStoreValue(
     (store) => store.computers.find((computer) => computer.id === chat?.computerId)?.access === 'viewer',
   )
+  const { entries, add, adding } = useProjectContext(chat, viewOnly)
   return (
     <NameList
       viewKey={`work-repositories:${id}`}
-      entries={used}
-      nameOf={({ name }) => name}
-      draw={({ id: repository, name }) => (
-        <SheetOption
-          icon={FolderGit2}
-          title={name}
+      entries={entries}
+      nameOf={contextEntryName}
+      draw={(entry) => (
+        <ContextEntryRow
+          entry={entry}
+          add={add}
+          adding={adding}
           onPress={
             viewOnly || !chat
               ? undefined
               : () =>
                   router.push({
                     pathname: '/explorer',
-                    params: { computer: chat.computerId, ctx: `project:${repository}` },
+                    params: { computer: chat.computerId, ctx: contextEntryCtx(entry) },
                   })
           }
         />
       )}
-      keyOf={({ id: repository }) => repository}
-      search={say('Search repositories')}
-      icon={FolderGit2}
-      none={say('No repositories yet')}
+      keyOf={contextEntryCtx}
+      search={say('Search context')}
+      icon={Layers}
+      none={say('No repositories or folders yet')}
     />
   )
 }

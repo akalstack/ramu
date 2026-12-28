@@ -12973,4 +12973,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That host has been out of reach for a while.': 'Host itu sudah lama tidak bisa dihubungi.',
   'The file changed while it was being read. Try again.': 'File berubah saat sedang dibaca. Coba lagi.',
   'Too many files of that name are in Downloads.': 'Terlalu banyak file dengan nama itu di Unduhan.',
+  'Used by threads': 'Dipakai thread',
+  'Edit context': 'Ubah konteks',
+  'Search context': 'Cari konteks',
+  'Add {0} to Context': 'Tambahkan {0} ke Konteks',
+  'No repositories or folders yet': 'Belum ada repositori atau folder',
 }

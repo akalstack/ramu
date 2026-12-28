@@ -10,6 +10,7 @@ import {
   reasonText,
   REASON_STEP_LABELS,
   rowReasons,
+  threadAsks,
   type NeedsYouReason,
 } from '../src/needsYouReasons'
 import { isHostDestination } from '../src/hostOverview'
@@ -199,4 +200,26 @@ it('opens each reason where it is dealt with', () => {
   // A helper's request opens in the helper's own conversation.
   const helper = asked('question', { sessionId: 'helper' })
   expect(at({ status: 'needs-input', inputSummary: summary(helper) })).toMatchObject({ sessionId: 'helper' })
+})
+
+it('names the threads that ask the person, a question first, and none that only failed or reached a limit', () => {
+  const waiting = (taskId: string, kind: ThreadInputRequest['kind']) =>
+    chat({ taskId, status: 'needs-input', inputSummary: summary(asked(kind)) })
+  const asks = threadAsks(
+    [
+      waiting('approve', 'approval'),
+      chat({ taskId: 'failed', status: 'failed' }),
+      chat({ taskId: 'limit', goalState: { status: 'turn-limit' } }),
+      waiting('ask', 'question'),
+      chat({ taskId: 'older', status: 'needs-input' }),
+      chat({ taskId: 'rests' }),
+    ],
+    (thread) => thread,
+  )
+  expect(asks.map(({ thread, reason }) => [thread.taskId, reasonText(reason, fill)])).toEqual([
+    ['ask', 'the question'],
+    // An older host does not list what was asked.
+    ['older', '1 question to answer'],
+    ['approve', 'the approval'],
+  ])
 })

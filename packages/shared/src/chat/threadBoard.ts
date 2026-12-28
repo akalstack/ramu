@@ -163,7 +163,7 @@ export function threadBoardStatus(sections: readonly ThreadBoardSection<unknown>
 }
 
 /** How many threads a summary lists; the rest wait behind View all. */
-export const SUMMARY_THREADS = 5
+export const SUMMARY_THREADS = 3
 const SUMMARY_THREAD_GROUPS = ['needs-you', 'working', 'merging', 'review'] as const
 
 /**

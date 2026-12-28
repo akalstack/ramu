@@ -11,13 +11,16 @@ import { derivedBranch } from './threadRowFact'
  * What is live and may need a tap or a Stop (commands, servers) has its chip by the message box and is not repeated.
  */
 export const PROJECT_DETAILS = [
+  { name: 'Needs you', rows: ['needs-you'] },
   { name: 'Goal', rows: ['goal'] },
   { name: 'Plan', rows: ['progress'] },
   { name: 'Threads', rows: ['threads'] },
   { name: 'Agents', rows: ['agents'] },
-  { name: 'Changes', rows: ['changes', 'pull-request'] },
+  { name: 'Changes', rows: ['changes'] },
+  { name: 'Pull requests', rows: ['pulls'] },
   { name: 'Artifacts', rows: ['results'] },
-  { name: 'Context', rows: ['folder', 'repositories', 'instructions'] },
+  { name: 'Routines', rows: ['routines'] },
+  { name: 'Context', rows: ['folder', 'context', 'instructions'] },
   { name: 'Models used', rows: ['agent'] },
   { name: 'About', rows: ['host', 'origin'] },
   { name: 'Sources', rows: ['sources'] },

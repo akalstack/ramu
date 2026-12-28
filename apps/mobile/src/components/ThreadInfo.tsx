@@ -54,7 +54,7 @@ import { afterDismissals } from '../runtime/presentation'
 import type { WorkKind } from '../app/chat/[id]/work'
 import { WorkContentsGroups } from './WorkContentsGroups'
 import { ProjectPlaceGroups } from './ProjectPlace'
-import { SummaryThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
+import { ProjectAsksGroup, SummaryThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
 
 /**
  * What the title of a thread opens: where it runs and works, on what, and since when, in one place. The bar under the
@@ -183,13 +183,8 @@ export function ThreadInfoSheet({
   const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode, key = label) => (
     <SheetOption key={key} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
-  const started = (
-    <SummaryThreadsGroup
-      chat={chat}
-      onThread={onThread && ((thread) => then(() => onThread(thread.taskId, thread.computerId))!())}
-      onAll={toList(onThreads)}
-    />
-  )
+  const toThread = onThread && ((thread: Chat) => then(() => onThread(thread.taskId, thread.computerId))!())
+  const started = <SummaryThreadsGroup chat={chat} onThread={toThread} onAll={toList(onThreads)} />
   return (
     <>
       <Sheet open={open} onClose={onClose} title={say(detailsName(conversation))}>
@@ -221,6 +216,7 @@ export function ThreadInfoSheet({
           chat={chat}
           project={project}
           branch={branch}
+          asks={conversation ? <ProjectAsksGroup chat={chat} onThread={toThread} onAll={toList(onThreads)} /> : null}
           threads={started}
           place={
             conversation ? (
@@ -228,6 +224,9 @@ export function ThreadInfoSheet({
                 chat={chat}
                 open={open}
                 viewOnly={viewOnly}
+                onContext={
+                  viewOnly || chat.contextItems === undefined ? undefined : then(() => openChatContext(router, chat))
+                }
                 leave={(go) => then(go)!()}
                 leaveToList={(go) => toList(go)()}
               />
@@ -245,7 +244,6 @@ export function ThreadInfoSheet({
               : toList(() => router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } }))
           }
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
-          onContext={viewOnly ? undefined : then(() => openChatContext(router, chat))}
           onSources={listPage('sources')}
           host={
             projectNamesHost(store.computers.length, store.isOnline(chat.computerId)) ? (

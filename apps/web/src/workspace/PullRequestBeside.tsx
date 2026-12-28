@@ -1,3 +1,4 @@
+import type { TaskPullRequest } from '@ramu/shared/types'
 import { forgeRepoOf } from '@ramu/shared/forgeLinks'
 import { outsideRepoId, outsideRepository } from '@ramu/shared/pullRequests'
 import { Button } from '@/components/desktop-button'
@@ -25,6 +26,25 @@ export interface PullRequestPlace {
   /** Merged or closed, for one the list does not hold yet. */
   done: boolean
 }
+
+/** Where a row of a project's pull requests opens. */
+export const placeOfPull = ({
+  host,
+  pullRequest: { repoId, url, number, title, state },
+  threadId,
+}: {
+  host: string
+  pullRequest: TaskPullRequest
+  threadId: string
+}): PullRequestPlace => ({
+  host,
+  threadId,
+  ...(repoId ? { repoId } : null),
+  url,
+  number,
+  title,
+  done: state !== 'open',
+})
 
 export const besidePulls = besidePlaces<PullRequestPlace>('ramu.beside-pulls')
 

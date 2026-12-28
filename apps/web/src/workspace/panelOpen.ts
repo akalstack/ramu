@@ -25,12 +25,17 @@ export function openThreads(ws: PanelApi, taskId: string, project: boolean) {
   ws.openView(taskId, project ? THREADS_VIEW : { kind: 'started' })
 }
 
-/** Repositories: those a project's threads have used. */
-export function openRepositories(ws: PanelApi, taskId: string) {
+/** Context: the repositories and folders a project works with. */
+export function openContextList(ws: PanelApi, taskId: string) {
   ws.openView(taskId, { kind: 'repositories' })
 }
 
 /** Sources: its tab, which is added once per workspace and shown again when it is already there. */
 export function openSources(ws: PanelApi, taskId: string) {
   ws.openView(taskId, { kind: 'sources' })
+}
+
+/** Everything of one kind that came of a project's threads, in its tab. */
+export function openWorkList(ws: PanelApi, taskId: string, kind: 'pulls' | 'outputs' | 'routines') {
+  ws.openView(taskId, { kind })
 }
