@@ -205,6 +205,7 @@ export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Pr
 }
 export const listPullRequests = async (cwd: string, options: ListOptions) =>
   (await adapterFor(cwd)).listPullRequests(cwd, options)
+export const onePullRequest = async (cwd: string, url: string) => (await adapterFor(cwd)).onePullRequest(cwd, url)
 /** The pull requests after a list's cursor; `elsewhere` (`owner/repo`) reads another GitHub repository. */
 export const pullRequestPage = async (cwd: string, cursor: ListCursor, elsewhere?: string) =>
   elsewhere ? githubPullRequestPage(cwd, cursor, elsewhere) : (await adapterFor(cwd)).pullRequestPage(cwd, cursor)

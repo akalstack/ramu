@@ -1,6 +1,7 @@
 import { isWorkspaceContext } from '@ramu/shared/resources'
 import { z } from 'zod'
 import { GLOBAL_PAGES, type TaskUiState, type WorkspaceUiState } from '@ramu/shared/types'
+import type { SavedView } from '@ramu/shared/workspace/savedViews'
 import { id, relPath } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -134,12 +135,14 @@ const viewSchema = z.discriminatedUnion('kind', [
     backgroundTaskId: id.optional(),
   }),
 ])
+/** A tab this host saves; the tests hold it to the kinds that are saved (`savedViews.ts`). */
+export type AcceptedView = z.infer<typeof viewSchema>
 const taskUiSchema = z.object({
   // A newer app may have a kind of tab this host does not know: that tab is left out, never the whole layout.
   views: z
     .array(z.unknown())
     .max(200)
-    .transform((views) =>
+    .transform((views): SavedView[] =>
       views.flatMap((view) => {
         const read = viewSchema.safeParse(view)
         return read.success ? [read.data] : []

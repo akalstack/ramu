@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { repeat } from '@ramu/shared/repeat'
 import { testDeviceFix, type TestDeviceStatus } from '@ramu/shared/testDevices'
 import { Button } from '@/components/desktop-button'
 import { Check, Copy } from '@/icons'
@@ -61,10 +62,10 @@ export function useTestDevices(hostId: string) {
     const again = () => void load()
     window.addEventListener('focus', again)
     // Threads take and give back devices while the page is open.
-    const timer = window.setInterval(again, 10_000)
+    const stop = repeat(load, 10_000)
     return () => {
       window.removeEventListener('focus', again)
-      window.clearInterval(timer)
+      stop()
     }
   }, [load])
   const call = (work: Promise<unknown>) => void work.then(load, (cause) => setError(t(errorText(cause))))

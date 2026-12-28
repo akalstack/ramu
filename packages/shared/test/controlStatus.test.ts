@@ -8,6 +8,7 @@ import {
   type ControlHolder,
   type ControlledThing,
 } from '../src/control/status'
+import { doingText } from '../src/control/doing'
 import { indonesian } from '../src/locales/id'
 
 const HOLDERS: ControlHolder[] = ['free', 'agent', 'you', 'elsewhere', 'reconnecting']
@@ -67,6 +68,45 @@ describe('the control bar', () => {
     expect(bar('agent', true, { settling: true })[0]).toBe('Agent is using this page')
   })
 
+  it('says the most important thing alone: an error, then the wait for a picture, then who has it', () => {
+    const said = (over: object) => {
+      const { status, tone, action } = controlBar({
+        holder: 'agent',
+        thing: 'device',
+        turn: true,
+        mayUse: true,
+        doing: { kind: 'scroll' },
+        ...over,
+      })
+      return [status, tone, action]
+    }
+    const connecting = 'Connecting…'
+    const error = 'Not available'
+    expect(said({ error, connecting, picture: false })).toEqual([error, 'error', null])
+    // A picture that stopped is still there to be taken over.
+    expect(said({ error, picture: true })).toEqual([error, 'error', 'take'])
+    expect(said({ connecting })).toEqual([connecting, 'busy', null])
+    expect(said({})).toEqual(['Agent is using this device', 'agent', 'take'])
+    expect(said({ holder: 'elsewhere' })).toEqual(['In use on another device', 'still', 'take'])
+    expect(said({ holder: 'you' })).toEqual(["You're using this device", 'still', 'release'])
+    expect(said({ holder: 'free' })).toEqual([null, null, null])
+  })
+
+  it('names the app whose window is shared', () => {
+    const bar = (holder: ControlHolder) =>
+      controlBar({ holder, thing: 'screen', name: 'Notes', turn: true, mayUse: true })
+    expect(bar('agent')).toMatchObject({ status: 'Agent is using {0}', values: { 0: 'Notes' } })
+    expect(bar('you')).toMatchObject({ status: "You're using {0}", values: { 0: 'Notes' } })
+  })
+
+  it('says what the agent does only while the agent has it', () => {
+    const doing = { kind: 'press', name: 'Sign in' } as const
+    const bar = (holder: ControlHolder) => controlBar({ holder, thing: 'device', turn: true, mayUse: true, doing })
+    expect(bar('agent').doing).toEqual({ text: 'Agent is tapping {0}', values: { 0: 'Sign in' } })
+    for (const holder of ['free', 'you', 'elsewhere', 'reconnecting'] as const)
+      expect(bar(holder).doing).toBeUndefined()
+  })
+
   it('has every word in Indonesian, short ones included', () => {
     const words = new Set<string>([...Object.values(CONTROL_ACTION_LABEL), ...Object.values(CONTROL_FIRST)])
     for (const thing of THINGS)
@@ -74,7 +114,12 @@ describe('the control bar', () => {
         for (const settling of [true, false]) {
           const { status, short } = controlBar({ holder, thing, turn: true, mayUse: true, settling })
           if (status) words.add(status).add(short!)
+          const named = controlBar({ holder, thing, name: 'Notes', turn: true, mayUse: true }).status
+          if (named) words.add(named)
         }
+    for (const kind of ['press', 'type', 'key', 'scroll', 'drag', 'select', 'upload'] as const)
+      for (const thing of THINGS)
+        for (const doing of [{ kind }, { kind, name: 'Sign in' }]) words.add(doingText(doing, thing).text)
     for (const word of words) expect(indonesian[word], word).toBeTruthy()
   })
 

@@ -49,6 +49,7 @@ import {
   FILES_PAGE,
   TIMELINE_LENGTH,
   boundedPatch,
+  oneOrNone,
   opening,
   registerForgeAdapter,
   type CiRun,
@@ -1420,6 +1421,24 @@ function idOf(url: string): number {
 
 const readPullRequest = (a: Access, url: string) => repoApi<RawListPullRequest>(a, `/pullrequests/${idOf(url)}`)
 
+/** The list of only the pull request `url` names; see `ForgeAdapter.onePullRequest`. */
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  try {
+    const a = await access(cwd)
+    const [viewer, raws] = await Promise.all([viewerOf(a), oneOrNone(readPullRequest(a, url), () => repoApi(a))])
+    return {
+      availability: 'ready',
+      service: 'bitbucket',
+      viewer: userName(viewer),
+      pullRequests: await pullRequestRows(a, viewer, raws),
+    }
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability)
+      return { availability: error.availability, service: 'bitbucket', viewer: null, pullRequests: [] }
+    throw error
+  }
+}
+
 /**
  * What a merged pull request put on its destination: Bitbucket's merge commit, which is the squashed commit or, for a
  * fast-forward, the source's head; the commit titles tell a run of fast-forwarded commits.
@@ -2242,6 +2261,7 @@ registerForgeAdapter({
   branchCiRuns,
   ciRunLogs,
   listPullRequests,
+  onePullRequest,
   pullRequestPage,
   mergeOptions,
   pullRequestAction,

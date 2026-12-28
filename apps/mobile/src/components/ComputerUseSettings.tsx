@@ -1,6 +1,8 @@
+import { CutText } from './CutText'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
+import { repeat } from '@ramu/shared/repeat'
 import type { RamuMethods, ToolUpdate } from '@ramu/shared/api'
 import {
   queuePlace,
@@ -311,10 +313,10 @@ function DeviceRow({
     <View style={{ padding: space.l, gap: space.m }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <T numberOfLines={1}>{title}</T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText>{title}</CutText>
+          <CutText size={font.caption} tone="text2">
             {detail}
-          </T>
+          </CutText>
         </View>
         <Button
           kind="secondary"
@@ -371,8 +373,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     if (!online) return
     void load()
     // Threads take and give back devices while the page is open.
-    const timer = setInterval(() => void load(), 10_000)
-    return () => clearInterval(timer)
+    return repeat(load, 10_000)
   }, [load, online])
   const act = async (work: () => Promise<unknown>) => {
     if (busy || readOnly) return false
@@ -520,7 +521,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                 {index ? <Divider inset={space.l} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l }}>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <T numberOfLines={1}>{point.projectName ?? say('Removed repository')}</T>
+                    <CutText>{point.projectName ?? say('Removed repository')}</CutText>
                     <T size={font.caption} tone="text2">
                       {point.name}
                     </T>

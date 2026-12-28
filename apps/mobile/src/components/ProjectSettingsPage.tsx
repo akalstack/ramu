@@ -33,6 +33,7 @@ import { useStore } from '../runtime/store'
 import type { MobileProject } from '../runtime/types'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { font, space } from '../theme'
+import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
 import { NameForm } from './NameForm'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
@@ -280,12 +281,10 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}>
         <ProjectIcon project={project} size={36} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="600" numberOfLines={1}>
-            {project.name}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText weight="600">{project.name}</CutText>
+          <CutText size={font.caption} tone="text2">
             {project.root ?? say('No folder')}
-          </T>
+          </CutText>
         </View>
       </View>
       {block === 'viewer' ? (

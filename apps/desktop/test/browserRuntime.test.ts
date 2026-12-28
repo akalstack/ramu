@@ -548,6 +548,39 @@ describe('page observations and native input', () => {
     expect(runtime.list(user)[0]).toMatchObject({ controller: 'agent', blockedAt: expect.any(Number) })
   })
 
+  it('says what the agent does on the page by a control’s name, and never what it types', async () => {
+    const { runtime, created } = setup()
+    const { tab } = await runtime.open(run, 'https://a.test')
+    const page = created[0]!.page
+    page.inspect = vi.fn(async () => ({
+      url: 'https://a.test/',
+      title: 'Page',
+      text: '',
+      elements: [
+        { ref: 1, tag: 'button', role: '', name: 'Sign in' },
+        { ref: 2, tag: 'input', role: '', type: 'text', name: 'my secret' },
+      ],
+      truncated: false,
+    }))
+    const doing = () => runtime.list(user)[0]!.doing
+    const { snapshot } = await runtime.inspectForAgent(tab.id, run.runId, user)
+    await runtime.actForAgent(tab.id, run.runId, user, { kind: 'click', ref: 1, snapshot })
+    expect(doing()).toEqual({ kind: 'press', name: 'Sign in' })
+    runtime.takeControl(tab.id, 'local')
+    expect(doing()).toBeUndefined()
+    runtime.giveToAgent(tab.id, 'local', run.runId)
+    const again = await runtime.inspectForAgent(tab.id, run.runId, user)
+    await runtime.actForAgent(tab.id, run.runId, user, {
+      kind: 'type',
+      ref: 2,
+      snapshot: again.snapshot,
+      text: 'my secret',
+      submit: false,
+    })
+    expect(doing()).toEqual({ kind: 'type' })
+    expect(JSON.stringify(runtime.list(user))).not.toContain('secret')
+  })
+
   it('preserves snapshots across non-navigating actions and invalidates on document change, navigation, or takeover', async () => {
     const { runtime, created } = setup()
     const { tab } = await runtime.open(run, 'https://a.test')

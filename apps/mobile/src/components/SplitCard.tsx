@@ -1,6 +1,8 @@
+import { cardTask } from '../runtime/chatSettings'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Linking, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
+import { partRunsOn, sharedRunsOn, type RunsOn } from '@ramu/shared/chat/threadCard'
 import { roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import {
@@ -111,9 +113,22 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   // Said once above the parts when it is the same for all of them.
   const places = new Set(split.parts.map((part) => partPlace(part, say)))
   const place = places.size === 1 ? [...places][0] : undefined
-  const parts = split.parts.map((part) => (
+  const runs = split.parts.map((part) =>
+    partRunsOn(
+      part,
+      cardTask(
+        part.taskId && !part.host
+          ? store.chats.find((chat) => chat.computerId === computerId && chat.taskId === part.taskId)
+          : undefined,
+      ),
+      say,
+    ),
+  )
+  const shared = withdrawn ? null : sharedRunsOn(runs)
+  const parts = split.parts.map((part, index) => (
     <PartRow
       key={part.id}
+      runs={shared ? null : runs[index]!}
       part={part}
       splitId={split.id}
       computerId={computerId}
@@ -253,6 +268,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       ]
         .filter(Boolean)
         .join(' · ')}
+      runs={shared}
       cards={!proposed}
       asks={writable && split.state === 'proposed'}
       actions={
@@ -280,6 +296,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
  */
 function PartRow({
   part,
+  runs,
   splitId,
   computerId,
   single,
@@ -294,6 +311,8 @@ function PartRow({
   act,
 }: {
   part: WorkSplitPart
+  /** What it runs on, unless the line above says it for every part. */
+  runs: RunsOn | null
   splitId: string
   computerId: string
   single: boolean
@@ -382,6 +401,7 @@ function PartRow({
       state={waiting && !match ? undefined : { text: state, tone: CHIP_TONE[chip.tone] }}
       card={!waiting}
       meta={[say(waiting ? 'Not started' : 'Thread')]}
+      runs={runs}
       onPress={waiting ? undefined : open}
       hint={!waiting && open ? say('Open thread') : undefined}
       title={part.job}
@@ -415,13 +435,7 @@ function PartRow({
       }
     >
       <RowText>
-        {[
-          waiting ? '' : after,
-          part.branch ?? '',
-          [part.model, part.effort].filter(Boolean).join(' · '),
-          login,
-          part.access ? say(ACCESS_LABELS[part.access]) : '',
-        ]
+        {[waiting ? '' : after, part.branch ?? '', login, part.access ? say(ACCESS_LABELS[part.access]) : '']
           .filter(Boolean)
           .join(' · ')}
       </RowText>

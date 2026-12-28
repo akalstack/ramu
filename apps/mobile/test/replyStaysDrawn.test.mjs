@@ -85,3 +85,9 @@ test('a code block arriving leaves the words already drawn above it in place', (
   const [before] = drawn('Before.', true)
   assert.equal(drawn('Before.\n\n```ts\nconst a', true)[0], before)
 })
+
+test('a code block being written is the same block from its first line until its fence closes', () => {
+  const [, writing] = drawn('Before.\n\n```ts\nconst a', true)
+  assert.ok(writing.includes('CodeBlock'))
+  assert.deepEqual(drawn('Before.\n\n```ts\nconst a = 1\n```', true)[1], writing)
+})
