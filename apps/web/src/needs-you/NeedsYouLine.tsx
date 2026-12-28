@@ -19,7 +19,7 @@ import { errorText } from '../lib/errors'
 import { Menu } from '../Menu'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
-import { continueGoal, openReview, retryFailed } from './reasonSteps'
+import { continueGoal, openReview, resolveConflicts, retryFailed } from './reasonSteps'
 import { finishReminder, snoozeChoices, snoozeReminder } from './reminderActions'
 import { StateLine, StateText } from './StateLine'
 
@@ -68,6 +68,7 @@ export function NeedsYouLine({
         onContinue()
         return run(() => retryFailed(hostId, taskId))
       case 'pull-request':
+        if (step === 'resolve-conflicts') return run(() => resolveConflicts(hostId, taskId, reason.pullRequest))
         return step === 'open-pull-request'
           ? select(hostId, reasonDestination(taskId, reason))
           : openReview(ws, reason.pullRequest)

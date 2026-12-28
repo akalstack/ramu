@@ -3,6 +3,7 @@ import { resolveLanguage, translate } from '@ramu/shared/i18n'
 import { indonesian } from '@ramu/shared/locales/id'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
+import { clockFor } from '@ramu/shared/chat/deviceClock'
 import { createDispatcher, type Services } from '../src/ipc'
 import { configureProviderBinaries } from '../src/providers/providerBinaries'
 
@@ -44,7 +45,8 @@ describe('app languages', () => {
     expect(formatChatDate(now, now)).toMatch(/^Today /)
     expect(formatChatDate(now, now, 'id')).toMatch(/^Hari ini /)
     expect(formatChatDate(now - 86400_000, now, 'id')).toMatch(/^Kemarin /)
-    expect(formatChatDate(now, now, 'id')).not.toMatch(/PM|AM/)
+    // The clock is the device's own, whatever the language.
+    expect(formatChatDate(now, now, 'id', clockFor('id-ID', false))).toBe('Hari ini 14.05')
   })
   it('fills defaults, persists language, and validates the preference', () => {
     let saved: unknown = { accent: 'teal' }

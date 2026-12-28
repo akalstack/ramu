@@ -571,7 +571,7 @@ function ToolCallDetail({
           )}
           {(ask || showsOutput) && (
             <div className="flex flex-col divide-y divide-border">
-              {ask && <ToolAsked ask={ask} />}
+              {ask && <ToolAsked ask={ask} tool={t.name} />}
               {!showsOutput ? null : details?.length ? (
                 <div className={cn('tool-rich-content', !bash && 'px-2.5 py-[7px]')}>
                   <AgentContentView content={details} taskId={taskId} plainText={bash} failed={failedResult(t, r)} />

@@ -1,3 +1,4 @@
+import { placeText } from '@ramu/shared/routinePlace'
 import { KIND_TAGS, routineKind, type RoutineKind } from '@ramu/shared/routineKind'
 import { isChatId } from '@ramu/shared/chat/chatTargets'
 import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'
@@ -185,7 +186,8 @@ export function formatWhen(at: number, timezone?: string, lang: Lang = 'en'): st
 
 /** The lines of the chat's routine card, in the desktop card's order: its rule, cost, where it runs and what is next. */
 export function routineCardLines(routine: Routine, lang: Lang, say: Say): { facts: string[]; next: string } {
-  const { rule, timezone, destination } = routine
+  const { rule, timezone } = routine
+  const place = placeText(routine, say)
   const worded =
     rule.kind === 'once'
       ? say('Runs once')
@@ -198,9 +200,7 @@ export function routineCardLines(routine: Routine, lang: Lang, say: Say): { fact
       // A rule that waits for an event has no timezone of its own to read it in.
       rule.kind === 'webhook' || rule.kind === 'forge' || rule.kind === 'checks' ? worded : `${worded} · ${timezone}`,
       say(KIND_TAGS[routineKind(routine)]),
-      ...(destination?.title
-        ? [say(destination.kind === 'chat' ? 'Runs in project {0}' : 'Runs in thread {0}', { 0: destination.title })]
-        : []),
+      ...(place ? [place] : []),
     ],
     next: isWait(routine)
       ? waitLabel(routine, say, locale)

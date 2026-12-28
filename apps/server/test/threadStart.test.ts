@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { registerThreadStartHandlers } from '../src/ipc/handlers/threadStart'
 import type { MethodTable } from '../src/ipc/types'
@@ -293,4 +293,51 @@ it('reads the start of a thread an agent started, which has no start of its own 
   )
   expect(await methods['thread.pendingStart']!.run('agents')).toEqual(start)
   expect(await methods['thread.pendingStart']!.run('other')).toBeNull()
+})
+
+it('starts one thread for conflicts nobody is on, however often it is pressed', async () => {
+  const { base, calls } = table()
+  const url = 'https://github.com/o/r/pull/4'
+  const started = vi.fn()
+  const update = vi.fn(async () => ({
+    start: { prompt: 'Resolve', title: 'T', projectId: 'p', checkout: { repoId: 'r', branch: 'b' }, files: 2, started },
+  }))
+  base['forge.updateBranch'] = { args: z.tuple([z.string(), z.string(), z.string()]), run: update }
+  base['agent.start'] = { ...base['agent.start']!, args: z.array(z.unknown()) as never }
+  const methods = registerThreadStartHandlers(base)
+  const press = () => methods['forge.updateBranch']!.run('t', 'r', url, undefined)
+  const results = await Promise.all([press(), press()])
+  expect(results[0]).toEqual({ where: 'thread', taskId: 'task-1', title: 'T', conflicts: 2, pushed: false })
+  expect(results[1]).toEqual(results[0])
+  expect(update).toHaveBeenCalledTimes(1)
+  expect(calls.filter((call) => call === 'create')).toHaveLength(1)
+  expect(started).toHaveBeenCalledWith('task-1')
+})
+
+it('starts one thread for failing checks nobody is on, told what it is about', async () => {
+  const { base } = table()
+  const started = vi.fn()
+  const fix = vi.fn(async () => ({
+    start: { prompt: 'Fix', title: 'T', projectId: 'p', checkout: { repoId: 'r', branch: 'b' }, files: 0, started },
+  }))
+  const begin = vi.fn(async () => ({}))
+  base['forge.fixChecks'] = { args: z.tuple([z.string(), z.string(), z.string()]), run: fix }
+  base['agent.start'] = { args: z.array(z.unknown()) as never, run: begin }
+  const methods = registerThreadStartHandlers(base)
+  const press = () => methods['forge.fixChecks']!.run('t', 'r', 'https://github.com/o/r/pull/4', undefined)
+  const [first] = await Promise.all([press(), press()])
+  expect(first).toMatchObject({ where: 'thread', taskId: 'task-1' })
+  expect(fix).toHaveBeenCalledTimes(1)
+  expect(started).toHaveBeenCalledWith('task-1')
+  await vi.waitFor(() => expect(begin).toHaveBeenCalled())
+  expect(JSON.stringify(begin.mock.calls[0])).toContain('Failing checks on {0}')
+})
+
+it('passes on what an update that needs no new thread came to', async () => {
+  const { base, calls } = table()
+  const done = { where: 'checkout', taskId: null, conflicts: 0, pushed: true }
+  base['forge.updateBranch'] = { args: z.tuple([z.string(), z.string(), z.string()]), run: async () => done }
+  const methods = registerThreadStartHandlers(base)
+  expect(await methods['forge.updateBranch']!.run('t', 'r', 'https://github.com/o/r/pull/4')).toEqual(done)
+  expect(calls).toEqual([])
 })

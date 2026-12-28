@@ -106,7 +106,7 @@ export function IdentityDropdown({
       align="end"
       disabled={disabled}
       className={cn(
-        'h-6 min-h-6 max-w-[9rem] flex-none gap-1 rounded-(--radius-s) border-0 px-1.5 text-caption shadow-none hover:bg-hover! hover:text-foreground aria-expanded:bg-hover!',
+        'h-6 min-h-6 max-w-[9rem] flex-none gap-1 rounded-(--radius-s) border-0 px-1.5 text-caption shadow-none hover:bg-hover! hover:text-foreground popup-open:bg-hover!',
         chosen ? 'bg-fill! text-foreground' : 'bg-transparent! text-muted-foreground',
       )}
       icon={

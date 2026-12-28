@@ -2,8 +2,9 @@ import { asksPerson } from '@ramu/shared/chat/hiddenTurnFold'
 
 /**
  * What the agent writes between its calls ("The bottom of the sidebar is free. Drawing it now.") is a note on work in
- * progress, not an answer. These rules say which replies are notes and which older steps of a running turn fold, the
- * same on the desktop and the phone; each app draws them its own way.
+ * progress. It is written for the person, so it reads in the full text colour like any reply. These rules say which
+ * replies are notes and which older steps of a running turn fold, the same on the desktop and the phone. Only the note
+ * a turn was cut off on is drawn quieter, so it is not taken for an answer.
  */
 export interface StepKinds<T> {
   /** A reply the agent wrote, whether it turns out to be a note or the answer. */
@@ -19,16 +20,14 @@ const OPEN_NOTES = 3
 /** Fewer older notes than this stay open too: a line saying one step is folded takes the room the step would. */
 const FOLD_NOTES = 2
 
-/** A reply that asks the person something is for them, so it is never quieted or folded as a note. */
+/** A reply that asks the person something is for them, so it is never folded or quieted as a note. */
 export const isNote = <T>(item: T, is: StepKinds<T>): boolean => is.reply(item) && !asksPerson(is.text(item))
 
 /**
- * How a running turn's items read. A reply is known to be a note only once a call follows it, and the newest one stays
- * at full strength, so a reply is quieted when the next one begins after a call and never while it streams.
- * `from` is where the open steps begin: the third newest note, or `held` when the reader is away from the end, so
+ * Where a running turn's open steps begin: the third newest note, or `held` when the reader is away from the end, so
  * nothing they look at folds. What comes before it folds, except what each app keeps in view for the person.
  */
-export function runningNotes<T>(items: readonly T[], is: StepKinds<T>, held?: number): { quiet: Set<T>; from: number } {
+export function openNotesFrom<T>(items: readonly T[], is: StepKinds<T>, held?: number): number {
   // Where each stretch of replies with no call between them begins.
   const starts: number[] = []
   let called = true
@@ -39,10 +38,8 @@ export function runningNotes<T>(items: readonly T[], is: StepKinds<T>, held?: nu
       called = false
     }
   })
-  const newest = starts.at(-1) ?? 0
-  const quiet = new Set(items.slice(0, newest).filter((item) => isNote(item, is)))
   const from = starts.length >= OPEN_NOTES + FOLD_NOTES ? starts.at(-OPEN_NOTES)! : 0
-  return { quiet, from: held === undefined ? from : Math.min(held, from) }
+  return held === undefined ? from : Math.min(held, from)
 }
 
 /** Whether a turn's last reply is its answer: with a call after it, or no reply at all, the turn ended mid-work. */

@@ -28,7 +28,7 @@ const HOVER = 'rounded-(--radius-row) hover:bg-hover'
 
 /** The part of a row's first line that opens it: the title and all that is said beside it. */
 const TRIGGER =
-  'group/row h-7 min-h-7 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) px-2 py-0 text-control font-normal hover:bg-transparent aria-expanded:bg-transparent'
+  'group/row h-7 min-h-7 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) px-2 py-0 text-control font-normal hover:bg-transparent'
 
 /** Where the words under a row's title start and end: under the title, and in line with the time at the right. */
 const UNDER = 'pr-2 pl-8'
@@ -199,14 +199,7 @@ export function TranscriptRow({
         !(boxed && opens) &&
         (linked ? (
           <CollapsibleTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="group/row -ml-1 flex-none aria-expanded:bg-transparent"
-                aria-label={label}
-              />
-            }
+            render={<Button variant="ghost" size="icon-xs" className="group/row -ml-1 flex-none" aria-label={label} />}
             data-row-trigger=""
           >
             <Caret />
@@ -230,7 +223,7 @@ export function TranscriptRow({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="group/row flex-none aria-expanded:bg-transparent"
+          className="group/row flex-none"
           aria-label={t('Details of {0}', { 0: titleText ?? label })}
           title={t('Details')}
         />

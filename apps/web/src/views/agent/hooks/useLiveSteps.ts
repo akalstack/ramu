@@ -1,13 +1,13 @@
 import { useContext, useRef, useSyncExternalStore } from 'react'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
-import { runningNotes, type StepKinds } from '@ramu/shared/chat/turnNotes'
+import { openNotesFrom, type StepKinds } from '@ramu/shared/chat/turnNotes'
 import { summaryKey, type SequenceLookup } from '../lib/openRows'
 import { TranscriptReader } from '../lib/readerPlace'
 
 const silent = () => () => {}
 
 /**
- * Whether a turn is drawn as at work, and where its open steps begin (`runningNotes`). While the reader is away from the
+ * Whether a turn is drawn as at work, and where its open steps begin (`openNotesFrom`). While the reader is away from the
  * end both stay as last drawn, even once the turn is done, so nothing folds under them; it folds once they are back.
  */
 export function useLiveSteps(finished: boolean) {
@@ -20,13 +20,13 @@ export function useLiveSteps(finished: boolean) {
   drawn.current.live = live
   return {
     live,
-    /** The notes among the live `steps`, in order. */
-    notes(steps: readonly ChatBlock[], is: StepKinds<ChatBlock>, sequences: SequenceLookup) {
+    /** Where the open ones among the live `steps` begin. */
+    openFrom(steps: readonly ChatBlock[], is: StepKinds<ChatBlock>, sequences: SequenceLookup) {
       const { open } = drawn.current
       const at = open === undefined ? 0 : steps.findIndex((block) => summaryKey(block, sequences) === open)
-      const notes = runningNotes(steps, is, away && at >= 0 ? at : undefined)
-      drawn.current.open = notes.from ? summaryKey(steps[notes.from]!, sequences) : undefined
-      return notes
+      const from = openNotesFrom(steps, is, away && at >= 0 ? at : undefined)
+      drawn.current.open = from ? summaryKey(steps[from]!, sequences) : undefined
+      return from
     },
   }
 }

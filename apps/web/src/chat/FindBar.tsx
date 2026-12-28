@@ -2,11 +2,12 @@ import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown, ChevronUp, X } from '@/icons'
-import type { RefObject } from 'react'
+import type { Ref, RefObject } from 'react'
 import { SearchInput } from '../SearchInput'
 
 /** The find field over what it searches: how many matches there are, stepping through them, and closing it. */
 export function FindBar({
+  ref,
   label,
   field,
   query,
@@ -17,6 +18,7 @@ export function FindBar({
   onClose,
   className,
 }: {
+  ref?: Ref<HTMLDivElement>
   label: string
   field: RefObject<HTMLInputElement | null>
   query: string
@@ -32,6 +34,7 @@ export function FindBar({
   useLanguage()
   return (
     <div
+      ref={ref}
       className={cn(
         'chat-find-bar absolute top-2 right-3 z-5 flex items-center gap-1 w-[420px] max-w-[calc(100%_-_24px)] m-0 p-1 rounded-(--radius-m) bg-raised [box-shadow:var(--shadow-float)] [&_.search-input]:flex-1 [&_.search-input]:min-w-0 [&_.search-input]:bg-transparent! [&_.search-input]:border-transparent! [&_.search-input]:ring-0! [&_.search-input]:shadow-none',
         className,
@@ -66,7 +69,7 @@ export function FindBar({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Previous match')}
         title={t('Previous (⇧Enter)')}
         disabled={!count}
@@ -77,7 +80,7 @@ export function FindBar({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Next match')}
         title={t('Next (Enter)')}
         disabled={!count}
@@ -88,7 +91,7 @@ export function FindBar({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Close find')}
         title={t('Close (Esc)')}
         onClick={onClose}

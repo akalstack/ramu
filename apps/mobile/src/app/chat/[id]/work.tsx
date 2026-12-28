@@ -1,0 +1,273 @@
+import type { ReactElement } from 'react'
+import { View } from 'react-native'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { pullRepository } from '@ramu/shared/chat/workPages'
+import {
+  narrowing,
+  showsListTools,
+  WORK_ARTIFACT_VIEW,
+  WORK_PULL_VIEW,
+  workArtifactChoices,
+  workArtifactFilter,
+  workPullChoices,
+  workPullFilter,
+  type ListChoice,
+} from '@ramu/shared/chat/workViews'
+import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { ROUTINE_VIEW, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
+import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
+import { useSay } from '../../../i18n'
+import { AppWindow, CalendarClock, GitPullRequest, type LucideIcon } from '../../../icons'
+import { useKeptState } from '../../../runtime/keptState'
+import { openPullRequestLink } from '../../../runtime/openPullRequest'
+import { useLatestStore, useStoreFields } from '../../../runtime/store'
+import { threadProjectName } from '../../../runtime/threadProjects'
+import { useWorkContents, useWorkList, type WorkContents } from '../../../runtime/useWorkContents'
+import { font, space } from '../../../theme'
+import { ArtifactLines } from '../../../components/ArtifactLines'
+import { ListTools } from '../../../components/ListTools'
+import { LoadingLine } from '../../../components/LoadingLine'
+import { LoadMoreRow } from '../../../components/LoadMoreRow'
+import { Nothing } from '../../../components/NeedsYouParts'
+import { ChecksChip, StateBadge } from '../../../components/PullRequestParts'
+import { RoutineRow } from '../../../components/RoutineRow'
+import { RoutineTools } from '../../../components/RoutineTools'
+import { Header, PageLegendList, Screen } from '../../../components/Screen'
+import { Row, T } from '../../../components/ui'
+
+export type WorkKind = 'pulls' | 'artifacts' | 'routines'
+const TITLES: Record<WorkKind, string> = { pulls: 'Pull requests', artifacts: 'Artifacts', routines: 'Routines' }
+
+/** Everything of one kind that came of a chat and the threads it started, as the desktop's panel tab lists it. */
+export default function ChatWorkScreen() {
+  const { id, kind = 'pulls' } = useLocalSearchParams<{ id: string; kind?: WorkKind }>()
+  const say = useSay()
+  const { chat } = useStoreFields((store) => ({ chat: store.chats.find((chat) => chat.id === id) }))
+  const contents = useWorkContents(chat)
+  const List = kind === 'routines' ? RoutineList : kind === 'artifacts' ? ArtifactList : PullList
+  return (
+    <Screen>
+      <Header title={say(TITLES[kind] ?? TITLES.pulls)} subtitle={chat?.title} />
+      <List id={id} contents={contents} />
+    </Screen>
+  )
+}
+
+interface ListProps {
+  /** The chat's id on this phone. */
+  id: string
+  contents: WorkContents
+}
+
+function PullList({ id, contents }: ListProps) {
+  const say = useSay()
+  const latest = useLatestStore()
+  const router = useRouter()
+  const [view, setView] = useKeptState(`work-pulls:${id}`, WORK_PULL_VIEW)
+  const list = useWorkList(contents.pullRequests, workPullFilter(view))
+  return (
+    <WorkRows
+      rows={list.rows}
+      keyOf={({ pullRequest }) => pullRequest.url}
+      draw={({ host, pullRequest, threadId, threadTitle }) => (
+        <Row
+          accessibilityLabel={`#${pullRequest.number} ${pullRequest.title}`}
+          onPress={() => openPullRequestLink(latest(), router, host, pullRequest.url, say)}
+          style={{ minHeight: ROW_HEIGHT.phone }}
+        >
+          <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
+            <T weight="500" numberOfLines={1}>
+              {pullRequest.title}
+            </T>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+              <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+                {[
+                  `${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim(),
+                  `${host}:${threadId}` === id ? null : threadTitle,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </T>
+              {/* Checks that failed or still run are what the state already says. */}
+              {pullRequestChecksChip(pullRequest)?.state === 'success' ? <ChecksChip pr={pullRequest} /> : null}
+              <StateBadge state={taskPullRequestState(pullRequest)} />
+            </View>
+          </View>
+        </Row>
+      )}
+      list={list}
+      view={view}
+      empty={WORK_PULL_VIEW}
+      onChange={setView}
+      search={say('Search pull requests')}
+      filters={workPullChoices(list.values, view, say)}
+      more={say('Load more pull requests')}
+      icon={GitPullRequest}
+      none={say('No pull requests yet')}
+      noMatch={say('No pull requests match these filters')}
+    />
+  )
+}
+
+function ArtifactList({ id, contents }: ListProps) {
+  const say = useSay()
+  const router = useRouter()
+  const [view, setView] = useKeptState(`work-artifacts:${id}`, WORK_ARTIFACT_VIEW)
+  const list = useWorkList(contents.artifacts, workArtifactFilter(view))
+  return (
+    <WorkRows
+      rows={list.rows}
+      keyOf={(artifact) => artifact.id}
+      draw={(artifact) => (
+        <Row
+          accessibilityLabel={artifact.title}
+          onPress={() =>
+            router.push({
+              pathname: '/artifact/[computer]/[id]',
+              params: { computer: artifact.host, id: artifact.id },
+            })
+          }
+        >
+          <ArtifactLines page={artifact} />
+        </Row>
+      )}
+      list={list}
+      view={view}
+      empty={WORK_ARTIFACT_VIEW}
+      onChange={setView}
+      search={say('Search artifacts')}
+      filters={workArtifactChoices(list.values, view, say)}
+      more={say('Load more artifacts')}
+      icon={AppWindow}
+      none={say('No artifacts yet')}
+      noMatch={say('No artifacts match these filters')}
+    />
+  )
+}
+
+function RoutineList({ id, contents: { routines } }: ListProps) {
+  const say = useSay()
+  const { projects } = useStoreFields((store) => ({ projects: store.projects }))
+  const [view, setView] = useKeptState(`work-routines:${id}`, ROUTINE_VIEW)
+  const computerId = id.slice(0, Math.max(0, id.indexOf(':')))
+  const entries = routines.routines.map((routine) => ({
+    host: computerId,
+    routine,
+    lastRun: routines.runs.find((run) => run.routineId === routine.id),
+    project: threadProjectName({ computerId, projectId: routine.projectId }, projects) ?? null,
+  }))
+  return (
+    <PageLegendList
+      fullWidth
+      data={viewRoutines(entries, view)}
+      keyExtractor={({ routine }) => routine.id}
+      renderItem={({ item }) => <RoutineRow computerId={computerId} routine={item.routine} lastRun={item.lastRun} />}
+      estimatedItemSize={60}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+      ListHeaderComponent={
+        showsRoutineTools(entries.length, view) ? (
+          <Tools>
+            <RoutineTools entries={entries} view={view} onChange={setView} />
+          </Tools>
+        ) : undefined
+      }
+      ListEmptyComponent={
+        entries.length ? (
+          <Nothing icon={CalendarClock} title={say('No routines match')} detail={say('Try other words or filters.')} />
+        ) : (
+          <Nothing icon={CalendarClock} title={say('No routines here yet')} detail="" />
+        )
+      }
+    />
+  )
+}
+
+const Tools = ({ children }: { children: ReactElement }) => <View style={{ paddingBottom: space.m }}>{children}</View>
+
+/** One list with its search and filters above it and its next page below, on a page of its own. */
+function WorkRows<T, V extends Record<string, string>>({
+  rows,
+  keyOf,
+  draw,
+  list,
+  view,
+  empty,
+  onChange,
+  search,
+  filters,
+  more,
+  icon,
+  none,
+  noMatch,
+}: {
+  rows: T[]
+  keyOf: (row: T) => string
+  draw: (row: T) => ReactElement
+  list: {
+    total: number
+    more: boolean
+    loading: boolean
+    waiting: boolean
+    error: string | null
+    next: () => void
+  }
+  view: V
+  /** The view that shows everything. */
+  empty: V
+  onChange: (view: V) => void
+  search: string
+  filters: readonly ListChoice[]
+  more: string
+  icon: LucideIcon
+  none: string
+  noMatch: string
+}) {
+  const say = useSay()
+  const narrowed = narrowing(view)
+  return (
+    <PageLegendList
+      fullWidth
+      data={rows}
+      keyExtractor={keyOf}
+      renderItem={({ item }) => draw(item)}
+      estimatedItemSize={60}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+      ListHeaderComponent={
+        showsListTools(list.total, view) ? (
+          <Tools>
+            <ListTools
+              label={search}
+              query={view.query!}
+              filters={filters}
+              onChange={(key, value) => onChange({ ...view, [key]: value })}
+              narrowed={narrowed}
+              onClear={() => onChange(empty)}
+            />
+          </Tools>
+        ) : undefined
+      }
+      ListEmptyComponent={
+        list.error ? undefined : list.waiting ? (
+          <LoadingLine />
+        ) : (
+          <Nothing
+            icon={icon}
+            title={narrowed && list.total ? noMatch : none}
+            detail={narrowed && list.total ? say('Try other words or filters.') : ''}
+          />
+        )
+      }
+      ListFooterComponent={
+        <LoadMoreRow
+          label={list.more ? more : say('Try again')}
+          more={list.more || !!list.error}
+          loading={list.loading}
+          error={list.error}
+          onLoadMore={list.next}
+        />
+      }
+    />
+  )
+}

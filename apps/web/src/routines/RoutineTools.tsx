@@ -11,11 +11,10 @@ import {
   type RoutineFilterKey,
   type RoutineView,
 } from '@ramu/shared/routineList'
-import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
+import type { ListChoice } from '@ramu/shared/chat/workViews'
 import { ChipMenu } from '@/components/chip-menu'
-import { Combobox } from '@/components/combobox'
-import { ClearFilters, ListToolbar, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
-import { SearchField } from '@/components/search-field'
+import { ListTools } from '@/components/list-tools'
+import { ToolbarFilter } from '@/components/page-header'
 import { t } from '../i18n'
 
 const FILTERS: RoutineFilterKey[] = ['state', 'kind', 'trigger', 'project', 'host']
@@ -67,47 +66,31 @@ export function RoutineToolbar({
             all: t(ROUTINE_FILTERS[key].all),
             name: (value: string) => t(ROUTINE_FILTERS[key].values[value]!),
           }
+  const filters = FILTERS.filter((key) => !without.includes(key)).flatMap((key): ListChoice[] => {
+    const values = offered[key]
+    if (!values) return []
+    const { label, all, name } = labels(key)
+    return [
+      {
+        key,
+        label,
+        value: view[key],
+        options: [{ value: '', label: all }, ...values.map((value) => ({ value, label: name(value) }))],
+        ...(key === 'project' ? { search: t('Search repositories') } : null),
+      },
+    ]
+  })
   return (
-    <ListToolbar>
-      <ToolbarSearch ref={searchRef}>
-        <SearchField
-          value={view.query}
-          onChange={(query) => onChange({ ...view, query })}
-          label={t('Search routines')}
-          placeholder={t('Search name, prompt or message')}
-          size="sm"
-          shortcut={searchRef ? '/' : undefined}
-        />
-      </ToolbarSearch>
-      {FILTERS.filter((key) => !without.includes(key)).map((key) => {
-        const values = offered[key]
-        if (!values) return null
-        const { label, all, name } = labels(key)
-        const options = [{ value: '', label: all }, ...values.map((value) => ({ value, label: name(value) }))]
-        const choose = (value: string) => onChange({ ...view, [key]: value })
-        return (
-          <ToolbarFilter
-            key={key}
-            chosen={!!view[key]}
-            clearLabel={t('Clear {0} filter', { '0': label })}
-            onClear={() => choose('')}
-          >
-            {key === 'project' ? (
-              <Combobox
-                bare
-                label={label}
-                searchPlaceholder={t('Search repositories')}
-                value={view[key]}
-                options={options}
-                className={TOOLBAR_CONTROL_CLASS}
-                onChange={choose}
-              />
-            ) : (
-              <ChipMenu label={label} value={view[key]} options={options} onChange={choose} />
-            )}
-          </ToolbarFilter>
-        )
-      })}
+    <ListTools
+      label={t('Search routines')}
+      placeholder={t('Search name, prompt or message')}
+      query={view.query}
+      filters={filters}
+      onChange={(key, value) => onChange({ ...view, [key]: value })}
+      narrowed={routineNarrowing(view)}
+      onClear={() => onChange({ ...ROUTINE_VIEW, sort: view.sort })}
+      searchRef={searchRef}
+    >
       <ToolbarFilter
         chosen={view.sort !== ROUTINE_VIEW.sort}
         clearLabel={t('Sort by {0}', { '0': t(ROUTINE_SORTS[ROUTINE_VIEW.sort]) })}
@@ -120,7 +103,6 @@ export function RoutineToolbar({
           onChange={(sort) => onChange({ ...view, sort: sort as RoutineView['sort'] })}
         />
       </ToolbarFilter>
-      <ClearFilters count={routineNarrowing(view)} onClear={() => onChange({ ...ROUTINE_VIEW, sort: view.sort })} />
-    </ListToolbar>
+    </ListTools>
   )
 }

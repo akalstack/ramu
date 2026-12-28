@@ -9,10 +9,6 @@ const WINDOW = 20
 /** How finely the loop's delay is measured: finer wakes the process more often for little more to see. */
 const RESOLUTION_MS = 20
 
-/** A pause this long, in this many of the last minute's intervals, counts as the service being held up for good. */
-export const SUSTAINED_PAUSE_MS = 1000
-export const SUSTAINED_PAUSES = 3
-
 /** One interval of the main loop: how late it ran, in milliseconds, and the share of the time it was busy. */
 export type LoopSample = ServiceResponsiveness
 
@@ -57,14 +53,6 @@ export class LoopWindow {
     if (this.samples.length > this.size) this.samples.shift()
   }
 
-  /**
-   * Whether the service kept pausing: at least `SUSTAINED_PAUSES` of the last minute's intervals each held a pause
-   * of a second or more. One long pause is an accident; several in a minute is a host with more work than it takes.
-   */
-  sustained(): boolean {
-    return this.samples.filter((sample) => sample.maxMs >= SUSTAINED_PAUSE_MS).length >= SUSTAINED_PAUSES
-  }
-
   summary(): ServiceResponsiveness | null {
     if (!this.samples.length) return null
     const medians = this.samples.map((sample) => sample.p50Ms).sort((a, b) => a - b)
@@ -93,7 +81,7 @@ export function watchResponsiveness(
     everyMs = EVERY_MS,
     monitor = nodeMonitor(RESOLUTION_MS),
   }: { now?: () => number; everyMs?: number; monitor?: LoopMonitor } = {},
-): { summary(): ServiceResponsiveness | null; sustained(): boolean; stop(): void } {
+): { summary(): ServiceResponsiveness | null; stop(): void } {
   const window = new LoopWindow()
   let last = now()
   const timer = setInterval(() => {
@@ -117,7 +105,6 @@ export function watchResponsiveness(
   timer.unref()
   return {
     summary: () => window.summary(),
-    sustained: () => window.sustained(),
     stop: () => {
       clearInterval(timer)
       monitor.stop()

@@ -30,6 +30,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentRef,
   type ReactNode,
 } from 'react'
@@ -64,7 +65,8 @@ import {
 } from '../../../icons'
 import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
-import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
+import { ChatFindBar } from '../../../components/ChatFindBar'
+import { FIND_BAR_HEIGHT } from '../../../components/FindBar'
 import { useFindPlacement } from '../../../components/useFindPlacement'
 import type { FindMatch } from '../../../runtime/chatFind'
 import { quoteNeedles } from '../../../runtime/textMark'
@@ -89,7 +91,7 @@ import { McpStatusSheet } from '../../../components/McpStatusSheet'
 import { SessionCheckpointSheet, useSessionCheckpoint } from '../../../components/SessionCheckpoint'
 import { editFromHere } from '../../../runtime/editFromHere'
 import { looseInvoke } from '../../../runtime/settingsModel'
-import { formatChatDate, needsChatDate } from '@ramu/shared/chat/chatDates'
+import { messageGroupLabel } from '@ramu/shared/chat/messageTime'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { forkedFrom } from '@ramu/shared/chat/threadFork'
 import { handOverAside } from '../../../runtime/asideQuestion'
@@ -956,7 +958,6 @@ function ChatView({
   // A message this phone sent that the host has not echoed yet already starts the next turn.
   const nextSent = unshown.length > 0
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
-  // Hidden, the rows are only the conversation, so Find searches what is shown.
   const inChat = !!chat && isConversation(chat)
   const toolCalls = useStoreValue((store) =>
     inChat ? chatToolCallDisplayOf(store.drafts[CHAT_TOOL_CALLS_KEY]) : toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]),
@@ -968,6 +969,15 @@ function ChatView({
   )
   // The turns at work since the reader scrolled up, drawn as they were until they are back, so nothing folds under them.
   const heldTurns = useRef<{ chat: string; turns: HeldTurn[] }>({ chat: id, turns: [] })
+  // With tool calls hidden the turn at work keeps its steps in its line; opened, that line holds its newest notes too.
+  const openRows = openRowsOf(id)
+  const workTurn = newestTurn(chat?.items ?? [])
+  const workLine = toolCalls === 'hidden' && workTurn !== undefined ? `summary-${workTurn}` : undefined
+  const workOpen = useSyncExternalStore(
+    openRows.subscribe,
+    () => workLine !== undefined && openRows.get(`summary:${workLine}`) === true,
+  )
+  const openedLine = workOpen ? workLine : undefined
   const rows = useMemo(() => {
     if (!away || heldTurns.current.chat !== id) heldTurns.current = { chat: id, turns: [] }
     const next = shareRows(
@@ -987,6 +997,7 @@ function ChatView({
         toolCalls,
         foldSay,
         heldTurns.current.turns,
+        openedLine,
       ),
     )
     previousRows.current = next
@@ -1006,6 +1017,7 @@ function ChatView({
     learningJobs,
     foldSay,
     toolCalls,
+    openedLine,
     away,
     rowsRunning,
     id,
@@ -1216,7 +1228,8 @@ function ChatView({
     for (const row of pageRows) {
       if (row.kind !== 'user') continue
       const at = row.at || undefined
-      if (needsChatDate(at, previous)) map.set(row.id, { date: formatChatDate(at!, Date.now(), shown.language) })
+      const date = messageGroupLabel(at, previous, Date.now(), shown.language)
+      if (date) map.set(row.id, { date })
       if (at) previous = at
     }
     for (const id of replyFooters(pageRows, rowsRunning)) map.set(id, { ...map.get(id), footer: true })
@@ -1674,13 +1687,14 @@ function ChatView({
   // lands where it was drawn instead of a label appearing above it and pushing it down.
   const firstPending = pending[0]
   const lastUserAt = pageRows.findLast((row) => row.kind === 'user' && row.at)
+  const pendingLabel = messageGroupLabel(
+    firstPending?.createdAt,
+    lastUserAt?.kind === 'user' ? lastUserAt.at : undefined,
+    Date.now(),
+    shown.language,
+  )
   const pendingDate =
-    firstPending && needsChatDate(firstPending.createdAt, lastUserAt?.kind === 'user' ? lastUserAt.at : undefined)
-      ? {
-          id: `pending:${sentId(firstPending)}`,
-          date: formatChatDate(firstPending.createdAt, Date.now(), shown.language),
-        }
-      : undefined
+    firstPending && pendingLabel ? { id: `pending:${sentId(firstPending)}`, date: pendingLabel } : undefined
   const editPending = (item: OutboxItem) => queuedEdit.open(outboxAsQueued(item))
   const editQueued: QueuedEdit = {
     hold: (id, held) => store.holdQueued(chat.id, id, held),
@@ -2565,6 +2579,14 @@ function ChatView({
                                       since: clockRow?.running?.since,
                                     }}
                                     callShown={toolCalls === 'hidden'}
+                                    steps={
+                                      workLine !== undefined && clockRow?.id === workLine && clockRow.items.length
+                                        ? {
+                                            open: workOpen,
+                                            toggle: () => openRows.set(`summary:${workLine}`, !workOpen),
+                                          }
+                                        : undefined
+                                    }
                                     chat={chat}
                                     // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                                     sending={going.length > 0}

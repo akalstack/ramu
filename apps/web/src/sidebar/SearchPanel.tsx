@@ -390,7 +390,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           title={t('Refresh search')}
           aria-label={t('Refresh search')}
           disabled={!options.query || busy}
@@ -401,7 +401,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           title={t('Clear search')}
           aria-label={t('Clear search')}
           disabled={!options.query}
@@ -415,7 +415,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           title={viewMode === 'tree' ? t('View as list') : t('View as tree')}
           aria-label={viewMode === 'tree' ? t('View search results as list') : t('View search results as tree')}
           onClick={() => setViewMode((mode) => (mode === 'tree' ? 'list' : 'tree'))}
@@ -437,7 +437,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
         )}
         <Button
           variant="ghost"
-          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent hover:[&_svg]:text-foreground"
+          className="ghost bg-transparent border-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent hover:[&_svg]:text-foreground"
           aria-expanded={replaceOpen}
           onClick={() => setReplaceOpen((open) => !open)}
         >
@@ -468,7 +468,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
             <>
               <Button
                 variant="secondary"
-                className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)${options.caseSensitive ? ' on' : ''}`}
+                className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)${options.caseSensitive ? ' on' : ''}`}
                 aria-label={t('Match case')}
                 aria-pressed={options.caseSensitive}
                 title={t('Match case')}
@@ -478,7 +478,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
               </Button>
               <Button
                 variant="secondary"
-                className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)${options.wholeWord ? ' on' : ''}`}
+                className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)${options.wholeWord ? ' on' : ''}`}
                 aria-label={t('Match whole word')}
                 aria-pressed={options.wholeWord}
                 title={t('Match whole word')}
@@ -488,7 +488,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
               </Button>
               <Button
                 variant="secondary"
-                className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)${options.regex ? ' on' : ''}`}
+                className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)${options.regex ? ' on' : ''}`}
                 aria-label={t('Use regular expression')}
                 aria-pressed={options.regex}
                 title={t('Use regular expression')}
@@ -531,7 +531,7 @@ export function SearchPanel({ taskId }: { taskId: string }) {
         )}
         <Button
           variant="ghost"
-          className="ghost bg-transparent border-transparent aria-expanded:bg-transparent group/filters search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent hover:[&_svg]:text-foreground"
+          className="ghost bg-transparent border-transparent group/filters search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent hover:[&_svg]:text-foreground"
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((open) => !open)}
         >

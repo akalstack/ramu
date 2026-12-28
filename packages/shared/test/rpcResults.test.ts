@@ -9,6 +9,14 @@ describe('RPC result shapes', () => {
     expect(() => checkRpcResult(RPC_RESULTS, 'tasks.list', [])).not.toThrow()
   })
 
+  it('takes any name where a type lists the known ones and allows others, as for a plugin’s connector', () => {
+    const connector = { name: 'cloudflare', label: 'Cloudflare', description: '', keywords: [], added: true }
+    expect(() => checkRpcResult(RPC_RESULTS, 'connectors.available', [connector])).not.toThrow()
+    expect(() => checkRpcResult(RPC_RESULTS, 'connectors.available', [{ ...connector, name: 1 }])).toThrow(
+      RpcResultError,
+    )
+  })
+
   it('names the field an optional object got wrong, not that it expected nothing', () => {
     const table: RpcResultShapes = {
       methods: { 'demo.get': 4 },
