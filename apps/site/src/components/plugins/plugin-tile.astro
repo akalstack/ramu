@@ -1,4 +1,5 @@
 ---
+import Logo from '@/components/logo.astro'
 import { brandMark } from '@/lib/brands'
 
 /** A plugin's square tile: its brand's mark when Ramu has one, else its first letter, as Ramu's Browse shows it. */
@@ -11,5 +12,5 @@ const mark = brandMark(name)
 ---
 
 <span class="plugin-tile" style={`--tile: ${size}px`} aria-hidden="true">
-  {mark ? <img src={mark} alt="" /> : <span>{name.replace(/[^a-z0-9]/gi, '').slice(0, 1) || '?'}</span>}
+  {mark ? <Logo provider={mark} size={size} /> : <span>{name.replace(/[^a-z0-9]/gi, '').slice(0, 1) || '?'}</span>}
 </span>

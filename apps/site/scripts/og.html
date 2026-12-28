@@ -1,10 +1,7 @@
 <!doctype html>
 <!--
   Source for public/og.png (1200x630 link preview for WhatsApp, Slack, X, LinkedIn...).
-  Render from apps/site:
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --hide-scrollbars \
-      --allow-file-access-from-files --force-device-scale-factor=1 --window-size=1200,630 --virtual-time-budget=2000 \
-      --screenshot=public/og.png scripts/og.html
+  scripts/showcase/publish.mjs renders it, with the phone's picture beside it in public/media.
 -->
 <html>
   <head>
@@ -47,30 +44,23 @@
       p {
         position: absolute;
         bottom: 60px;
-        max-width: 620px;
+        max-width: 560px;
         color: #c4c4cc;
         font-size: 27px;
         line-height: 1.4;
       }
-      .stems {
+      .phone {
         position: absolute;
-        top: 70px;
-        right: 56px;
-        width: 430px;
+        top: 64px;
+        right: 72px;
+        width: 330px;
+        border: 9px solid #34343c;
+        border-radius: 52px;
       }
     </style>
   </head>
   <body>
-    <svg class="stems" viewBox="0 0 650 1500">
-      <g fill="none" stroke="#5b48d0" stroke-width="96" stroke-linecap="round">
-        <path d="M70 1500V420C70 190 220 70 440 70" />
-        <path d="M214 1500V452C214 304 300 214 440 214" />
-        <path d="M358 1500V470C358 402 388 358 440 358" />
-      </g>
-      <circle cx="576" cy="70" r="54" fill="#62e394" />
-      <circle cx="576" cy="214" r="54" fill="#ffc15c" />
-      <circle cx="576" cy="358" r="54" fill="#cbc4ff" />
-    </svg>
+    <img class="phone" src="../public/media/phone-answer-dark.webp" alt="" />
     <div class="brand">
       <svg viewBox="240 240 540 540" width="42" height="42">
         <path
@@ -85,6 +75,6 @@
       Ramu
     </div>
     <h1>Tell Ramu.<br />Your agents<br />take it from there.</h1>
-    <p>One chat for every coding agent, on your own computers. Free and open source.</p>
+    <p>One message, many agents, on your own computers and your phone. Free and open source.</p>
   </body>
 </html>

@@ -22,6 +22,9 @@
 
 /* shadcn's color and radius names map onto the site's tokens (site.css :root), which keep their own names. */
 @theme inline {
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-text: var(--action-text);
   --color-fill: var(--fill);
   --color-fill-hover: var(--fill-hover);
   --color-background: var(--window);

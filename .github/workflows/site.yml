@@ -42,6 +42,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm --filter @ramu/site run deploy
-      - name: Say why nothing deployed
+      # Without a token nothing goes live. The run fails then, so a green one always means the site was deployed.
+      - name: Not deployed, no Cloudflare token is saved
         if: env.DEPLOY_SITE != 'true'
-        run: echo "::warning::Save CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the repository secrets to deploy getramu.dev."
+        run: |
+          echo "::error title=getramu.dev was not deployed::Save CLOUDFLARE_API_TOKEN in the repository secrets, or run 'pnpm --filter @ramu/site run deploy' from up-to-date main on a computer signed in to Cloudflare."
+          exit 1
