@@ -21,6 +21,7 @@ import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
+import { MessageTextSheet } from './MessageTextSheet'
 import { pullRequestChipLink, quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { openPullRequestLink } from '../runtime/openPullRequest'
 import { openThreadLink } from '../runtime/openThreadLink'
@@ -138,6 +139,7 @@ import {
   FolderGit2,
   type LucideIcon,
   Undo2,
+  TextSelect,
 } from '../icons'
 import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import {
@@ -407,6 +409,8 @@ interface MessageMenuActions {
   continueElsewhere?(): void
   /** Start a thread from this, in a chat: the reply becomes a thread's brief in a project the person picks. */
   startThread?(text: string): void
+  /** Opens the whole message as plain text to select from. */
+  selectText?(text: string): void
   /** Opens the bottom sheet of actions for a message. */
   openActions?(target: MessageSheetTarget): void
   /** Scrolls the chat to a row, such as a document's newest version. */
@@ -427,11 +431,13 @@ function menuActionContext(menu: MessageMenuActions | null): MessageActionContex
     inChat: menu.inChat,
     canFork: !!menu.fork,
     canStartThread: !!menu.startThread,
+    canSelectText: !!menu.selectText,
   }
 }
 
 const MESSAGE_ACTION_ICONS: Record<MessageActionKind, Icon> = {
   copy: Copy,
+  'select-text': TextSelect,
   quote: Quote,
   aside: MessageCircleDashed,
   'quote-new': Plus,
@@ -459,6 +465,7 @@ function MessageActionSheet({
     const execute = () => {
       const current = latestMenu.current
       if (kind === 'copy') void copyText(target.text)
+      else if (kind === 'select-text') current.selectText?.(target.text)
       else if (kind === 'quote') !current.readOnly && current.quote(target.text)
       else if (kind === 'aside') !current.readOnly && current.aside(target.text, target.from)
       else if (kind === 'quote-new') current.quoteNew(target.text)
@@ -503,6 +510,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   const startsThreads = !!actions.startThread
   const opensGoal = !!actions.openGoal
   const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null)
+  const [selectingText, setSelectingText] = useState<string | null>(null)
   const menu = useMemo<MessageMenuActions>(
     () => ({
       readOnly,
@@ -517,6 +525,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       fork: (seq) => latest.current.fork?.(seq),
       continueElsewhere: () => latest.current.continueElsewhere?.(),
       startThread: startsThreads ? (text) => latest.current.startThread?.(text) : undefined,
+      selectText: setSelectingText,
       openActions: (target) => {
         if (target.text.trim()) setSheetTarget(target)
       },
@@ -530,6 +539,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
     <MessageMenu.Provider value={menu}>
       {children}
       <MessageActionSheet target={sheetTarget} menu={menu} onClose={() => setSheetTarget(null)} />
+      <MessageTextSheet text={selectingText} onClose={() => setSelectingText(null)} />
     </MessageMenu.Provider>
   )
 }

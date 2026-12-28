@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import { ScrollView } from 'react-native'
 import type { Attachment } from '@ramu/shared/types'
 import { useStore } from '../runtime/store'
-import { font, radius, space, useTheme } from '../theme'
-import { Card, Sheet, T } from './ui'
+import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
+import { SelectableText } from './SelectableText'
+import { Card, Sheet } from './ui'
 import { MediaBody, useOpenedMedia } from './MediaViewer'
 
 /** Longest text drawn: a long log or source file shows its start rather than stalling the sheet. */
@@ -24,7 +25,7 @@ export function AttachmentTextSheet({
   onClose: () => void
 }) {
   const store = useStore()
-  const { c } = useTheme()
+  const { c, textSize } = useTheme()
   const [text, setText] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     setText(undefined)
@@ -52,9 +53,11 @@ export function AttachmentTextSheet({
           <CannotShowAttachment computerId={computerId} file={file!} />
         ) : (
           <ScrollView style={{ maxHeight: 520, borderRadius: radius.s }} showsVerticalScrollIndicator>
-            <T mono size={font.caption} selectable>
+            <SelectableText
+              style={{ fontFamily: font.mono, fontSize: font.caption * TEXT_SCALE[textSize], color: c.text }}
+            >
               {text.length > SHOWN_CHARACTERS ? `${text.slice(0, SHOWN_CHARACTERS)}\n…` : text}
-            </T>
+            </SelectableText>
           </ScrollView>
         )}
       </Card>

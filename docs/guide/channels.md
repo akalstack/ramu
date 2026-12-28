@@ -33,6 +33,10 @@ Put projects that belong together in a group of your own. A project is in one gr
 - **Change one:** its heading's **⋯** or right-click on the desktop, a long press on the phone. **Rename…** names it, and **Ungroup** removes the group and keeps its projects, with **Undo**. Drag a heading to reorder groups, or choose **Move up** and **Move down** on the phone. A group with no projects left is gone.
 - **Everywhere the same:** groups are kept with the projects on their hosts, so every device shows them, and one group can hold projects of several hosts. A project on a host that is offline keeps the group it had. A host with an older Ramu doesn't keep groups: its projects list outside them until you update it.
 
+**Tidy up** sorts a long list for you. From six projects on, choose **Tidy up…** in the **⋯** menu beside **Projects** or in the command palette; on the phone, long-press **Projects**. A group's own menu has it too. It asks a small model once on each host: the one you chose for titles, or else a light one of your default provider. The model is sent only the names of your projects, their repositories and your groups, never what was said in them.
+
+You then see what it suggests, and nothing changes until you choose **Apply**. Rename a group, send a project to another group, or untick a change first. The groups you made keep their projects unless you tick **May also change the groups I made**. Projects that fit nowhere stay out of groups. Under **Could be archived** it can name old, quiet projects that look finished; none is ticked. **Undo** puts everything back. If no model answers, nothing changes, and you can still group projects by hand. A host that is offline or has an older Ramu is left out, and the window says so.
+
 A chat app's group is made by Ramu, so it can't be renamed or hold other projects.
 
 ### A project's threads

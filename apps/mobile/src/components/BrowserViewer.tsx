@@ -1,5 +1,5 @@
 import { useTapMarks } from './TapMarks'
-import { AgentPointerLayer } from './AgentPointer'
+import { AgentOutline, AgentPointerLayer } from './AgentPointer'
 import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { BROWSER_NEXT_STEP_LABEL, isControlRefusal, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
@@ -145,7 +145,7 @@ export function BrowserViewer({
   currentTarget.current = target
   const { c: theme } = useTheme()
   const insets = useSafeAreaInsets()
-  const t = (text: string) => translate(store.language, text)
+  const t = (text: string, values?: Record<string, string>) => translate(store.language, text, values)
   const [tabs, setTabs] = useState<BrowserTabInfo[]>([])
   const [selected, setSelected] = useState(openTabId ?? '')
   useEffect(() => {
@@ -484,7 +484,13 @@ export function BrowserViewer({
   // A phone without the host's Browser permission is offered a request instead of a control the host would refuse.
   const browserAllowed = store.mayUse(chat.computerId, 'browser')
   const turn = turnOpen(chat.status)
-  const bar = viewerControlBar(state, { turn, mayUse: !viewOnly && browserAllowed })
+  const bar = viewerControlBar(state, {
+    turn,
+    mayUse: !viewOnly && browserAllowed,
+    // A page that asks something first or cannot be shown may need the person to take it over.
+    connecting: tab && !frame && !dialog && !frameError && !screenError ? 'Connecting…' : null,
+    doing: tab?.doing,
+  })
   // A tap on a page the agent or another device holds makes the control bar stand out, instead of doing nothing.
   const [nudged, nudge] = useControlNudge(bar.status ? t(bar.status) : null)
   const taps = useTapMarks()
@@ -1119,6 +1125,7 @@ export function BrowserViewer({
                 live
                 style={{ width: '100%', height: '100%' }}
               />
+              {state === 'agent' ? <AgentOutline /> : null}
               <AgentPointerLayer pointer={tab?.pointer ?? null} size={placed} />
             </View>
             {/* One native hit target over the whole area: image descendants must never change touch coordinates. */}
@@ -1157,7 +1164,7 @@ export function BrowserViewer({
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.m }}>
             <Globe size={32} color={theme.text2} strokeWidth={1.5} />
             <T tone="text2" style={{ textAlign: 'center' }}>
-              {busy ? t('Opening page…') : tab ? t('Loading the page…') : t('Enter an address above to open a page.')}
+              {busy ? t('Opening page…') : tab ? '' : t('Enter an address above to open a page.')}
             </T>
             <T tone="text2" size={font.caption} style={{ textAlign: 'center' }}>
               {t('Browser runs on the selected execution host. Sign-ins stay there.')}

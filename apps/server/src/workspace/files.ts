@@ -541,9 +541,9 @@ export async function readImage(root: string, relPath: string): Promise<string> 
   const mime = types[extname(relPath).toLowerCase()]
   if (!mime) throw new Error('Unsupported image format.')
   const path = await resolveInRoot(root, relPath)
-  if ((await stat(path)).size > 10 * 1024 * 1024) throw new Error('Preview images must be smaller than 10 MB.')
+  if ((await stat(path)).size > MAX_MEDIA_BYTES) throw new Error('Preview images must be smaller than 25 MB.')
   const bytes = await readFile(path)
-  if (bytes.length > 10 * 1024 * 1024) throw new Error('Preview images must be smaller than 10 MB.')
+  if (bytes.length > MAX_MEDIA_BYTES) throw new Error('Preview images must be smaller than 25 MB.')
   return `data:${mime};base64,${bytes.toString('base64')}`
 }
 
