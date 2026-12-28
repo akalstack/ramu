@@ -5,7 +5,14 @@ import { badgeText } from '@ramu/shared/countBadges'
 import { useMemo } from 'react'
 import { Pressable } from 'react-native'
 import { useSay } from '../i18n'
-import { boardDone, chatBoard, threadsButton, type ChatBoard, type ThreadsButtonState } from '../runtime/chatBoards'
+import {
+  boardDone,
+  chatBoard,
+  projectOf,
+  threadsButton,
+  type ChatBoard,
+  type ThreadsButtonState,
+} from '../runtime/chatBoards'
 import { rowGoal } from '../runtime/rowGoal'
 import type { SummaryPart } from '../runtime/startedSummary'
 import { useStoreValue } from '../runtime/store'
@@ -83,6 +90,17 @@ export function ThreadsButton({ chat, onPress }: ThreadsButtonProps) {
   if (button.only?.group === 'done' && !doneHeld)
     return <CountedDoneButton chat={chat} onPress={onPress} board={board} />
   return <ThreadsPill board={board} button={button} onPress={onPress} />
+}
+
+/**
+ * The same button inside a thread of a project: the project's threads, to go to another one. Absent for a thread
+ * outside a project and for a project's only thread, which has nowhere else to go but Back.
+ */
+export function SwitchThreadsButton({ id, onPress }: { id: string; onPress: () => void }) {
+  const project = useStoreValue((store) => projectOf(store.chats, id))
+  const board = useStoreValue((store) => chatBoard(store.chats, project ?? ''))
+  const button = board.threads.length > 1 ? threadsButton(board) : null
+  return button ? <ThreadsPill board={board} button={{ ...button, only: null }} onPress={onPress} /> : null
 }
 
 /** The button while the only thread this phone holds is done: the chat's hosts say whether there are more. */

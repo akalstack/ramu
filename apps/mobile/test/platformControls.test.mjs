@@ -10572,9 +10572,14 @@ test('a card that asks leads its second line with its state and gives what it as
 
 test('the Threads button keeps one shape, and counts what needs the person in plain amber', () => {
   let button
-  const { ThreadsButton } = load('components/StartedCounts.tsx', 'ios', {
+  let led = []
+  const { ThreadsButton, SwitchThreadsButton } = load('components/StartedCounts.tsx', 'ios', {
     '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
-    '../runtime/chatBoards': { chatBoard: () => ({ status: [], threads: [] }), threadsButton: () => button },
+    '../runtime/chatBoards': {
+      chatBoard: () => ({ status: [], threads: led }),
+      threadsButton: () => button,
+      projectOf: () => 'a:plan',
+    },
     '../runtime/store': { useStoreValue: (read) => read({ chats: [], doneBases: {} }) },
     '@ramu/shared/countBadges': realSharedModule('countBadges'),
     './Screen': { BAR_TEXT_CAP: 1.2 },
@@ -10595,6 +10600,13 @@ test('the Threads button keeps one shape, and counts what needs the person in pl
   assert.deepEqual([asks.count.children, asks.count.tone, asks.count.weight], ['10', 'need', '600'])
   assert.deepEqual([open.count.children, open.count.tone, open.count.weight], ['12', 'text2', undefined])
   assert.equal(open.label, 'Threads, 12 open')
+  // In a thread it always opens the list, and a project's only thread has none.
+  led = [1, 2]
+  button = { open: 1, needsYou: 0, only: { thread: { title: 'One' }, group: 'working' } }
+  const within = SwitchThreadsButton({ id: 'a', onPress() {} })
+  assert.equal(within.type(within.props).props.accessibilityLabel, 'Threads, 1 open')
+  led = [1]
+  assert.equal(SwitchThreadsButton({ id: 'a', onPress() {} }), null)
 })
 
 test('every kind of transcript row keeps one column of marks and words, inside one evenly padded fill', () => {
@@ -15630,47 +15642,66 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   const current = () => store
   const hooks = hookHarness()
   const kept = {}
+  const went = []
+  const sheet = { id: 'a:plan', open: true, onClose: () => went.push('close') }
+  let picker
   const toasts = []
   const boards = appModule('runtime/chatBoards')
-  const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
+  const { ThreadsSheet } = load('components/ThreadsSheet.tsx', 'ios', {
     react: hooks.react,
-    'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
-    '../../../runtime/store': {
+    'expo-router': { useRouter: () => ({ push: (route) => went.push(route) }) },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
+    '@legendapp/list/react-native': { LegendList: 'LegendList' },
+    '../runtime/presentation': { afterDismissals: (run) => run() },
+    '../runtime/splitLayout': { threadRoute: (id) => ({ pathname: '/chat/[id]', params: { id } }) },
+    './Keyboard': { useKeyboardHeight: () => ({ height: 0 }) },
+    './paneContext': { ThreadPicker: 'ThreadPicker' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
+    '../runtime/store': {
       useStoreFields: (select) => select(store),
       useLatestStore: () => () => store,
     },
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
-    '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
-    '../../../runtime/pauseProject': load('runtime/pauseProject.ts', 'ios', {
+    './WorkThreads': { PART_KEY: 'pref-device:fold:' },
+    '../runtime/pauseProject': load('runtime/pauseProject.ts', 'ios', {
       '@ramu/shared/chat/chatPause': sharedModule('chat/chatPause'),
       './toast': { showToast: (...toast) => toasts.push(toast), showError() {} },
     }),
-    '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
-    '../../../components/ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
-    '../../../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
+    './ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
+    './ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
+    '../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
       react: hooks.react,
       './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
     }),
-    '../../../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+    '../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
       react: hooks.react,
       './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
     }),
-    '../../../components/StartedCounts': {
+    './StartedCounts': {
       useLedThreads: () => boards.chatBoard(store.chats, plan.id),
     },
-    '../../../runtime/keptState': {
+    '../runtime/keptState': {
       useKeptState: (_key, initial) => [kept.view ?? initial, (view) => (kept.view = view)],
     },
-    '../../../components/ListTools': { ListTools: 'ListTools' },
-    '../../../components/ChatRow': { ChatRow: 'ChatRow' },
-    '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+    './ListTools': { ListTools: 'ListTools' },
+    './ChatRow': { ChatRow: 'ChatRow' },
+    './NeedsYouParts': { Nothing: 'Nothing' },
   })
+  const tree = () =>
+    nodes(
+      hooks.render(() => {
+        const inside = nodes(ThreadsSheet(sheet))
+        picker = inside.find((node) => node.type === 'ThreadPicker').props.value
+        const list = inside.find((node) => typeof node.type === 'function')
+        return list.type(list.props)
+      }),
+    )
   const draw = () => {
-    const list = nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.props?.data)
+    const list = tree().find((node) => node.props?.data)
     return { list, rows: [...list.props.data].map((item) => list.props.renderItem({ item }).props) }
   }
   const { list, rows } = draw()
-  assert.equal(list.type, 'PageLegendList')
+  assert.equal(list.type, 'LegendList')
   assert.deepEqual(
     rows.map((row) => row.title ?? [row.chat.taskId, row.oneHost]).map((row) => JSON.stringify(row)),
     ['"Working"', '["here",true]', '["away",false]', '"Done"'],
@@ -15698,13 +15729,14 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     ['old', 'older3', 'older2'],
   )
   // The header pauses the chat with its threads, only where its host can.
-  const header = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props.right
+  const top = () => nodes(draw().list.props.ListHeaderComponent)
+  const header = () => top().find((node) => node.type === 'Button')
   assert.equal(header(), undefined)
   const asked = []
   store.invoke = async (...call) => void asked.push(call)
   for (const paused of [false, true]) {
     store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused } : chat))
-    assert.equal(header().props.label, paused ? 'Resume project' : 'Pause project')
+    assert.equal(header().props.title, paused ? 'Resume project' : 'Pause project')
     header().props.onPress()
     await new Promise((done) => setTimeout(done))
   }
@@ -15718,13 +15750,10 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   asked.length = 0
   toasts[0][1].run()
   assert.deepEqual(asked, [['a', 'chats.resume', 'plan']])
-  // The iOS bar draws it as what it does, not as a ••• menu, and one tap acts.
-  const bar = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props
-  assert.equal(header().props.systemIcon, 'play.circle')
-  assert.equal(bar().subtitle, 'Paused · plan')
+  const line = () => top().find((node) => node.type === 'T').props.children
+  assert.equal(line(), 'Paused · plan')
   store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused: false } : chat))
-  assert.equal(header().props.systemIcon, 'pause.circle')
-  assert.equal(bar().subtitle, 'plan')
+  assert.equal(line(), 'plan')
   assert.equal(header().props.disabled, false)
   // Its host out of reach: nothing could happen, so it cannot be pressed.
   store.computers[0].status = 'offline'
@@ -15736,14 +15765,14 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     store.chats = [{ ...plan, paused: false }, ...others]
     assert.equal(header(), undefined)
     store.chats = [{ ...plan, paused: true }, ...others]
-    assert.equal(header().props.label, 'Resume project')
+    assert.equal(header().props.title, 'Resume project')
   }
   store.chats = chats
   // Long enough to look through: tools above the list, whose search opens the done threads that fit.
   store.chats = [plan, ...['a1', 'a2', 'a3', 'a4', 'a5', 'gone'].map((id) => thread(id, 'a', { reportsTo: 'plan' }))]
   store.chats.at(-1).doneAt = 4
   drafts['pref-device:fold:chat-done:a:plan'] = '0'
-  const tools = () => draw().list.props.ListHeaderComponent
+  const tools = () => top().find((node) => node.type === 'ListTools')
   const titles = () =>
     draw()
       .rows.map((row) => row.title ?? row.chat?.taskId)
@@ -15762,6 +15791,71 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   const empty = draw()
   assert.equal(empty.rows.length, 0)
   assert.equal(empty.list.props.ListEmptyComponent.props.title, 'No threads yet')
+  // From the project a thread opens over it, once the sheet is gone.
+  picker.open('a:here')
+  assert.deepEqual(JSON.parse(JSON.stringify(went)), ['close', { pathname: '/chat/[id]', params: { id: 'a:here' } }])
+  hooks.dispose()
+})
+
+test('inside a thread the list marks it, opens at it, and puts the picked one in its place', () => {
+  const hooks = hookHarness()
+  const thread = (id, extra) => ({ id: `a:${id}`, taskId: id, computerId: 'a', title: id, status: 'idle', ...extra })
+  const plan = thread('plan', { channel: { id: 'ramu-chat', name: 'Ramu', inApp: true } })
+  const threads = ['one', 'two', 'three'].map((id) => thread(id))
+  const store = { chats: [plan, ...threads], drafts: {}, outbox: [], projects: [], computers: [] }
+  const went = []
+  const { ThreadsSheet } = load('components/ThreadsSheet.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useRouter: () => ({ push: () => went.push('push') }) },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
+    '@legendapp/list/react-native': { LegendList: 'LegendList' },
+    '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
+    '../runtime/store': { useStoreFields: (select) => select(store), useLatestStore: () => () => store },
+    '../runtime/presentation': { afterDismissals: (run) => run() },
+    '../runtime/pauseProject': {},
+    '../runtime/keptState': { useKeptState: (_key, initial) => [initial, () => {}] },
+    '../runtime/useDoneList': {
+      useDoneList: () => ({ part: { rows: [], total: 0, line: null }, missing: [], more() {} }),
+    },
+    '../runtime/useWorkContents': { useWorkHosts: () => [] },
+    './StartedCounts': { useLedThreads: () => ({ threads, sections: [{ group: 'working', threads }] }) },
+    './Keyboard': { useKeyboardHeight: () => ({ height: 0 }) },
+    './paneContext': { ThreadPicker: 'ThreadPicker' },
+    './WorkThreads': { PART_KEY: 'fold:' },
+    './ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
+    './ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
+    './ListTools': { ListTools: 'ListTools' },
+    './ChatRow': { ChatRow: 'ChatRow' },
+    './NeedsYouParts': { Nothing: 'Nothing' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
+  })
+  let picker
+  const [list] = nodes(
+    hooks.render(() => {
+      const inside = nodes(
+        ThreadsSheet({
+          id: 'a:plan',
+          current: 'a:two',
+          open: true,
+          onClose: () => went.push('close'),
+          onSwitch: (id) => went.push(id),
+        }),
+      )
+      picker = inside.find((node) => node.type === 'ThreadPicker').props.value
+      const list = inside.find((node) => typeof node.type === 'function')
+      return list.type(list.props)
+    }),
+  ).filter((node) => node.props?.data)
+  assert.deepEqual(
+    Array.from(list.props.data, (row) => row.chat?.taskId ?? row.kind),
+    ['plan', 'head', 'one', 'two', 'three'],
+  )
+  assert.equal(picker.openId, 'a:two')
+  assert.deepEqual({ ...list.props.initialScrollIndex }, { index: 3, viewPosition: 0.5 })
+  picker.open('a:three')
+  picker.open('a:two')
+  // Never a push, and its own row only closes the list.
+  assert.deepEqual(went, ['close', 'a:three', 'close'])
   hooks.dispose()
 })
 

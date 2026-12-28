@@ -28,7 +28,9 @@ test('a chat names its host with the online dot beside the host icon, not after 
 test('a chat has one Threads button in its header, and the list in its menu and its details', () => {
   assert.equal(line.match(/<ThreadsButton chat=\{chat\} onPress=\{onThreads\} \/>/g).length, 1)
   assert.match(screen, /<ThreadSubtitle chat=\{chat\} onThreads=\{openLed\} \/>/)
-  assert.match(screen, /pathname: '\/chat\/\[id\]\/threads'/)
+  // Its own threads in a project, the project's in one of its threads, each over the conversation.
+  assert.match(screen, /const openThreads = \(\) => onThreads\(true\)/)
+  assert.match(screen, /if \(!isConversation\(chat\)\) return onThreads\(false\)/)
   // A thread that is gone by the time of the tap opens the list.
   assert.match(screen, /const openLed =[\s\S]{0,300}if \(held\) router\.push\([\s\S]{0,120}else openThreads\(\)/)
   assert.match(screen, /label: tr\('Threads'\)[\s\S]{0,160}onPress: openThreads/)

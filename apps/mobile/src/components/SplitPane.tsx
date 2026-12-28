@@ -9,6 +9,7 @@ import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { type Chat } from '../runtime/types'
 import { paneThreads, showsSplit } from '../runtime/splitLayout'
+import { showInPlace } from '../runtime/navigation'
 import { threadSortOf } from '../runtime/threadSort'
 import { useSay, useT } from '../i18n'
 import { ChatRow } from './ChatRow'
@@ -44,7 +45,7 @@ export function ListSplit({ pane, children }: { pane: () => ReactNode; children:
 export function ThreadSplit({ id, from, children }: { id: string; from?: string; children: ReactNode }) {
   const router = useRouter()
   const picker = useMemo(
-    () => ({ openId: id, open: (next: string) => (next === id ? undefined : router.setParams({ id: next })) }),
+    () => ({ openId: id, open: (next: string) => (next === id ? undefined : showInPlace(router, next)) }),
     [id, router],
   )
   return (

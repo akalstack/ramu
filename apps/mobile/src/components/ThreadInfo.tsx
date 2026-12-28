@@ -189,7 +189,7 @@ export function ThreadInfoSheet({
     <SheetOption key={key} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
   const toThread = onThread && ((thread: Chat) => then(() => onThread(thread.taskId, thread.computerId))!())
-  const started = <SummaryThreadsGroup chat={chat} onThread={toThread} onAll={toList(onThreads)} />
+  const started = <SummaryThreadsGroup chat={chat} onThread={toThread} onAll={then(onThreads)!} />
   return (
     <>
       <Sheet
@@ -247,9 +247,7 @@ export function ThreadInfoSheet({
               chat={chat}
               project={project}
               branch={branch}
-              asks={
-                conversation ? <ProjectAsksGroup chat={chat} onThread={toThread} onAll={toList(onThreads)} /> : null
-              }
+              asks={conversation ? <ProjectAsksGroup chat={chat} onThread={toThread} onAll={then(onThreads)!} /> : null}
               threads={started}
               place={
                 conversation ? (
