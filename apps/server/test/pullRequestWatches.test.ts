@@ -869,18 +869,73 @@ describe('checks turning green', () => {
     expect(greens()).toHaveLength(0)
   })
 
-  it('leaves a pull request with a held merge to the merge, and a goal to its own resume', async () => {
+  it('tells the thread when the checks were not reported yet at the first read and pass before the next', async () => {
+    green()
+    await service.watchCreated('task', '/repo', 'repo', pr)
+    await service.pollNow()
+    expect(greens()).toHaveLength(0)
+    green('success')
+    await service.pollNow()
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+  })
+
+  it('tells the thread when the checks of the pull request it opened pass before the first read', async () => {
+    green()
+    await service.watchCreated('task', '/repo', 'repo', pr)
+    green('success')
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+  })
+
+  it('tells about a push whose checks pass between two reads', async () => {
+    green('success')
+    await watch()
+    await service.pollNow()
+    pr.headCommit = 'sha2'
+    await service.pollNow()
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+    // No checks listed for a moment is not a new cycle.
+    green()
+    await service.pollNow()
+    green('success')
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+  })
+
+  it.each(['active', 'blocked'])('tells a thread once whose goal is %s when the checks pass', async (status) => {
+    green('pending')
+    await watch()
+    session.state = 'running'
+    goal = { status: 'active' }
+    await service.pollNow()
+    green('success')
+    goal = { status }
+    await service.pollNow()
+    goal = { status: 'blocked' }
+    session.state = 'idle'
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+  })
+
+  it('hands over checks that fail while the goal runs', async () => {
+    green('pending')
+    await watch()
+    goal = { status: 'active' }
+    await service.pollNow()
+    green('failure')
+    await service.pollNow()
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect((enqueue.mock.calls[0]![3] as { title: string }).title).toBe('Failing checks on {0}')
+  })
+
+  it('leaves a pull request with a held merge to the merge', async () => {
     green('pending')
     await watch()
     await service.pollNow()
     service.holdsMerge = () => true
-    green('success')
-    await service.pollNow()
-    expect(greens()).toHaveLength(0)
-    service.holdsMerge = () => false
-    goal = { status: 'active' }
-    green('pending')
-    await service.pollNow()
     green('success')
     await service.pollNow()
     expect(greens()).toHaveLength(0)
