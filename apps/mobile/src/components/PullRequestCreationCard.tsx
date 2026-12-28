@@ -10,7 +10,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space, useTheme } from '../theme'
 import { Spinner } from './Spinner'
-import { Button, Card, T } from './ui'
+import { Button, Card, ClampedText, T } from './ui'
 
 /** Where a pull request being created will be, as on the desktop: what the host is doing, or why it could not. */
 export function PullRequestCreationCard({
@@ -54,11 +54,7 @@ export function PullRequestCreationCard({
             {say(words.note)}
           </T>
         ) : null}
-        {reason ? (
-          <T size={font.caption} tone={failed ? 'bad' : 'text2'} selectable numberOfLines={8}>
-            {reason}
-          </T>
-        ) : null}
+        {reason ? <ClampedText size={font.caption} tone={failed ? 'bad' : 'text2'} lines={8} text={reason} /> : null}
       </View>
       {failed && !readOnly ? (
         <View style={{ flexDirection: 'row', gap: space.s }}>

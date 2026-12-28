@@ -1,4 +1,5 @@
 import { isMovableCall } from '@ramu/shared/chat/workRow'
+import { CutText } from './CutText'
 import { HostLinkButton } from './HostLinkButton'
 import { QuietLink } from './QuietLink'
 import { useMoveCommand } from '../runtime/useMoveCommand'
@@ -8,7 +9,7 @@ import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { itemMessageShown } from '../runtime/eventRows'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { changedLogin } from '@ramu/shared/chat/settingsChanges'
 import { DIFF_LINES, toolOutput } from '@ramu/shared/chat/toolLog'
 import { readToolLog } from '../runtime/toolLog'
 import { openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
@@ -71,7 +72,11 @@ import {
 } from 'react'
 import { ActionSheetIOS, Alert, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
-import type { AgentQuestion, Attachment } from '@ramu/shared/types'
+import type { AgentQuestion, AgentSettings, Attachment } from '@ramu/shared/types'
+import { threadDivider, type DividerEvent } from '@ramu/shared/chat/threadDivider'
+import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
+import { effortName } from '@ramu/shared/providers/providers'
+import { ThreadDividerLine } from './ThreadDividerLine'
 import { useFocusEffect, useRouter } from 'expo-router'
 import {
   Check,
@@ -214,7 +219,6 @@ import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messag
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
-import { ProviderIcon } from './Logos'
 import { ThemeProposal } from './ThemeProposal'
 import { Option } from './ChoiceOption'
 import { InlineUiCard } from './InlineUiCard'
@@ -1282,12 +1286,19 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         </TurnSummary>
       )
     case 'events':
-      return <EventRun item={item} chat={chat} />
+      return item.family === 'divider' ? (
+        <ThreadDividers item={item} chat={chat} />
+      ) : (
+        <EventRun item={item} chat={chat} />
+      )
     case 'updates':
       return <UpdatesRow item={item} chat={chat} />
     case 'note':
       // As on the desktop, the limit tray above the composer says when the thread resumes; a line here would repeat it.
       if (item.wait && item.limit) return null
+      if (item.settings && (item.pending || item.held))
+        return <WaitingChange item={item} settings={item.settings} chat={chat} />
+      if (item.divider) return <ThreadDividers item={item} chat={chat} />
       return item.thread ? (
         <ThreadNotes id={item.id} notes={[item.thread]} chat={chat} />
       ) : item.goalNote ? (
@@ -1295,7 +1306,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       ) : item.command ? (
         <CommandNote command={item.command} repeats={item.repeats} chat={chat} />
       ) : (
-        <NoteRow item={item} chat={chat} />
+        <NoteRow item={item} />
       )
     case 'learning':
       return <LearningSuggestion item={item} computerId={chat.computerId} />
@@ -1468,190 +1479,187 @@ function EventRun({ item, chat }: { item: Extract<TranscriptItem, { kind: 'event
   return <ThreadNotes id={item.id} notes={notes.flatMap((note) => (note.thread ? [note.thread] : []))} chat={chat} />
 }
 
-/** The newest settings line of a transcript, inside a finished turn's folded steps too. */
+/** The newest settings change of a transcript, inside a finished turn's folded steps too. */
 const newestSettingsNote = (items: readonly TranscriptItem[]): string | undefined =>
   items
     .flatMap((item) => (item.kind === 'summary' ? item.items : [item]))
-    .findLast((item) => item.kind === 'note' && !!item.settings && !item.pending && !item.held)?.id
+    .findLast((item) => item.kind === 'note' && !!item.settings && !!item.divider)?.id
 
-function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' }>; chat: Chat }) {
-  const mention = useAccountLabel(chat.computerId, 'mention')
+/** What happened to the thread, with nothing between, as the one divider it reads as. */
+function DividerRow({
+  events,
+  id,
+  chat,
+  note,
+  memoryKey,
+  back,
+  busy = false,
+  children,
+}: {
+  events: readonly DividerEvent[]
+  id: string
+  chat: Chat
+  /** Words after the event's own, such as when a change that waits applies. */
+  note?: string
+  memoryKey?: string
+  /** Goes back to the settings before; left out once it would change nothing. */
+  back?: { label?: string; run: (settings: AgentSettings) => void }
+  busy?: boolean
+  children?: ReactNode
+}) {
   const say = useSay()
-  const { c } = useTheme()
+  const catalogs = useStoreValue((store) => store.catalogs[chat.computerId]) ?? []
+  const mention = useAccountLabel(chat.computerId, 'mention')
+  const named = (settings: AgentSettings) => {
+    const model = catalogs
+      .flatMap((provider) => provider.models)
+      .find(
+        (entry) =>
+          entry.provider === settings.provider && (entry.id === settings.model || (!settings.model && entry.isDefault)),
+      )
+    return {
+      model: modelDisplayName(model?.name ?? (settings.model || providerNames[settings.provider])),
+      effort: settings.effort ?? model?.defaultEffort ?? null,
+    }
+  }
+  const divider = threadDivider(
+    events,
+    {
+      model: (settings) => named(settings).model,
+      effort: (settings) => {
+        const { effort } = named(settings)
+        return effort ? say(effortName(effort)) : ''
+      },
+      login: (settings) => mention(settings.provider, settings.accountId),
+      access: (settings) => say(ACCESS_LABELS[settings.access]),
+      time: (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    },
+    say,
+  )
+  if (!divider) return null
+  const undo = back && divider.back
+  const undoLabel = undo && (back.label ?? say('Change back to {0}', { 0: undo.label }))
+  return (
+    <ThreadDividerLine
+      divider={divider}
+      note={note}
+      memoryKey={memoryKey ?? `note:${id}`}
+      action={
+        undo && undoLabel ? <RowAction label={undoLabel} busy={busy} onPress={() => back.run(undo.settings)} /> : null
+      }
+    >
+      {children}
+    </ThreadDividerLine>
+  )
+}
+
+/** A run of dividers in the conversation, with the way back while the thread still runs on what the last one changed. */
+function ThreadDividers({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' | 'events' }>; chat: Chat }) {
+  const say = useSay()
   const store = useStore()
   const [undoing, setUndoing] = useState(false)
+  const notes = (item.kind === 'events' ? item.items : [item]).filter((each) => each.kind === 'note')
+  const newest = newestSettingsNote(chat.items)
+  const last = notes.findLast((note) => note.id === newest)
+  const moves =
+    last?.chosen && last.settings && changedLogin(last.settings, last.previous) ? (
+      <EarlierLoginMove chat={chat} settings={last.settings} at={last.chosen.at} />
+    ) : null
+  return (
+    <DividerRow
+      id={item.id}
+      memoryKey={item.kind === 'events' ? `events:${item.id}` : undefined}
+      events={notes.flatMap((note) => note.divider ?? [])}
+      chat={chat}
+      busy={undoing}
+      back={
+        last && chat.sessionId
+          ? {
+              run: (settings) => {
+                setUndoing(true)
+                void store
+                  .invoke(chat.computerId, 'agent.configure', chat.sessionId!, { accountId: 'default', ...settings })
+                  .then(() => store.refresh(chat.computerId, true))
+                  .catch((error) =>
+                    Alert.alert(say('Could not switch back'), error instanceof Error ? error.message : String(error)),
+                  )
+                  .finally(() => setUndoing(false))
+              },
+            }
+          : undefined
+      }
+    >
+      {moves}
+    </DividerRow>
+  )
+}
+
+/** A change that waits: for the next message, or for the host to let it through. It is drawn as the divider it becomes. */
+function WaitingChange({
+  item,
+  settings,
+  chat,
+}: {
+  item: Extract<TranscriptItem, { kind: 'note' }>
+  settings: AgentSettings
+  chat: Chat
+}) {
+  const say = useSay()
+  const store = useStore()
   const cancelPending = useContext(CancelPendingSettings)
-  const loginChange = item.chosen && item.settings && changedLogin(item.settings, item.previous) ? item.settings : null
-  // As on the desktop: a settings change can be undone, restoring the previous settings for the next message.
-  const configure = (settings: import('@ramu/shared/types').AgentSettings, when?: 'now') => {
-    setUndoing(true)
+  const [busy, setBusy] = useState(false)
+  const configure = (next: AgentSettings, when?: 'now') => {
+    setBusy(true)
     void store
-      .invoke(chat.computerId, 'agent.configure', chat.sessionId!, settings, when)
+      .invoke(chat.computerId, 'agent.configure', chat.sessionId!, next, when)
       .then(() => store.refresh(chat.computerId, true))
       .catch((error) => Alert.alert(say('Model'), error instanceof Error ? error.message : String(error)))
-      .finally(() => setUndoing(false))
+      .finally(() => setBusy(false))
   }
-  // A worktree move or a handoff records the same settings as before: nothing to switch back to.
-  const changed = !!item.previous && !!item.settings && !sameAgentSettings(item.previous, item.settings)
-  const undo =
-    changed && chat.sessionId && !item.pending && !item.held
-      ? () => {
-          setUndoing(true)
-          void store
-            .invoke(chat.computerId, 'agent.configure', chat.sessionId!, { accountId: 'default', ...item.previous! })
-            .then(() => store.refresh(chat.computerId, true))
-            .catch((error) =>
-              Alert.alert(say('Could not switch back'), error instanceof Error ? error.message : String(error)),
-            )
-            .finally(() => setUndoing(false))
-        }
-      : undefined
-  const catalogs = store.catalogs[chat.computerId] ?? []
-  const named = (s: import('@ramu/shared/types').AgentSettings) => {
-    const model = catalogs
-      .flatMap((p) => p.models)
-      .find((m) => m.provider === s.provider && (m.id === s.model || (!s.model && m.isDefault)))
-    const name = (model?.name ?? (s.model || providerNames[s.provider])).replace(/^gpt-/i, 'GPT-')
-    const effort = s.effort ?? model?.defaultEffort
-    return { name, effort: effort ? `${effort.charAt(0).toUpperCase()}${effort.slice(1)}` : '' }
-  }
-  const label = (s: import('@ramu/shared/types').AgentSettings) => {
-    const { name, effort } = named(s)
-    return effort ? `${name} ${effort}` : name
-  }
-  // As every inline mention names a login: only with several, and only while account names are shown.
-  const loginName = (s: import('@ramu/shared/types').AgentSettings) => mention(s.provider, s.accountId)
-  // What "Switch back" returns to: the earlier login when only the login changed, else the earlier model.
-  const backTo = (s: import('@ramu/shared/types').AgentSettings) =>
-    item.settings &&
-    s.provider === item.settings.provider &&
-    label(s) === label(item.settings) &&
-    (s.accountId ?? 'default') !== (item.settings.accountId ?? 'default')
-      ? (loginName(s) ?? say('the earlier login'))
-      : label(s)
+  return (
+    <DividerRow
+      id={item.id}
+      events={[{ kind: 'settings', settings, previous: item.previous, reason: '', handoff: false }]}
+      note={item.detail ? say(item.detail) : undefined}
+      chat={chat}
+      back={item.pending ? { label: say('Cancel the model change'), run: () => cancelPending() } : undefined}
+    >
+      {item.held && chat.sessionId ? (
+        <RowActions>
+          <RowAction label={say('Change now and stop them')} busy={busy} onPress={() => configure(settings, 'now')} />
+          {item.previous ? (
+            <RowAction
+              label={say('Cancel')}
+              spoken={say('Cancel the model change')}
+              busy={busy}
+              onPress={() => configure(item.previous!)}
+            />
+          ) : null}
+        </RowActions>
+      ) : null}
+    </DividerRow>
+  )
+}
+
+function NoteRow({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> }) {
+  const say = useSay()
+  const { c } = useTheme()
   const Icon = item.icon ? NOTE_ICONS[item.icon] : null
   const title = item.titleCopy
     ? say(item.titleCopy.text, item.titleCopy.values)
     : say(item.goalNote ? GOAL_NOTE_LABELS[item.goalNote] : item.title)
-  // As on the desktop, each model carries its provider's mark: "[Claude] Opus Medium → [Codex] GPT-5.5 High".
-  let change: ReactNode = null
-  if (item.settings) {
-    const next = item.settings,
-      before = item.previous
-    const model = (s: import('@ramu/shared/types').AgentSettings) => (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-        <ProviderIcon provider={s.provider} size={13} />
-        <T size={font.caption} tone="text2">
-          {label(s)}
-        </T>
-      </View>
-    )
-    const modelChanged = !!before && (before.provider !== next.provider || label(before) !== label(next))
-    // Only the effort changed: the model is named once, as in "Opus Medium → High".
-    const effortOnly =
-      modelChanged && before && before.provider === next.provider && named(before).name === named(next).name
-        ? named(next).effort
-        : ''
-    // The login is part of what runs the model: a switch between two logins of one model says which, by name.
-    const accountChanged =
-      !!before &&
-      before.provider === next.provider &&
-      (before.accountId ?? 'default') !== (next.accountId ?? 'default') &&
-      !!loginName(before) &&
-      !!loginName(next)
-    const others = (
-      before
-        ? [
-            ...([[say(ACCESS_LABELS[before.access]), say(ACCESS_LABELS[next.access])]] as const)
-              .filter(([a, b]) => a !== b)
-              .map(([a, b]) => `${a} → ${b}`),
-            ...(accountChanged ? [`${loginName(before!)} → ${loginName(next)}`] : []),
-          ]
-        : [say(ACCESS_LABELS[next.access])]
-    ).join(' · ')
-    change = (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-        {modelChanged ? (
-          <>
-            {model(before!)}
-            <T size={font.caption} tone="text2">
-              →
-            </T>
-          </>
-        ) : null}
-        {effortOnly ? (
-          <T size={font.caption} tone="text2">
-            {effortOnly}
-          </T>
-        ) : modelChanged || !before || !others ? (
-          model(next)
-        ) : (
-          <ProviderIcon provider={next.provider} size={13} />
-        )}
-        {others ? (
-          <T size={font.caption} tone="text2">
-            {modelChanged || !before ? `· ${others}` : others}
-          </T>
-        ) : null}
-      </View>
-    )
-  }
   const detail = item.detail ? (item.detailIsCopy ? say(item.detail) : item.detail) : ''
   const { first, more } = rowPreview(detail)
-  const moves = loginChange && newestSettingsNote(chat.items) === item.id
-  const decides = item.held && item.settings && chat.sessionId
   return (
     <TranscriptRow
-      label={item.settings ? `${title}: ${label(item.settings)}` : title}
-      icon={
-        item.settings ? (
-          <Settings2 size={14} color={c.text2} />
-        ) : Icon ? (
-          <Icon size={14} color={item.failed ? c.bad : c.text2} />
-        ) : undefined
-      }
-      title={change ?? title}
+      label={title}
+      icon={Icon ? <Icon size={14} color={item.failed ? c.bad : c.text2} /> : undefined}
+      title={title}
       titleLines={2}
       aside={item.repeats && item.repeats > 1 ? <RepeatCount count={item.repeats} /> : undefined}
-      ongoing={!!item.failed || !!item.pending || !!item.held}
+      ongoing={!!item.failed}
       line={first ? { text: first, tone: 'muted', preview: true } : undefined}
       memoryKey={`note:${item.id}`}
-      actions={
-        item.pending ? (
-          <RowAction label={say('Cancel')} spoken={say('Cancel the model change')} onPress={() => cancelPending()} />
-        ) : undo ? (
-          <RowAction
-            label={undoing ? say('Switching back…') : say('Switch back')}
-            spoken={say('Switch back to {0}', { 0: backTo(item.previous!) })}
-            busy={undoing}
-            onPress={undo}
-          />
-        ) : null
-      }
-      below={
-        decides || moves ? (
-          <>
-            {decides ? (
-              <RowActions>
-                <RowAction
-                  label={say('Change now and stop them')}
-                  busy={undoing}
-                  onPress={() => configure(item.settings!, 'now')}
-                />
-                {item.previous ? (
-                  <RowAction
-                    label={say('Cancel')}
-                    spoken={say('Cancel the model change')}
-                    busy={undoing}
-                    onPress={() => configure(item.previous!)}
-                  />
-                ) : null}
-              </RowActions>
-            ) : null}
-            {moves ? <EarlierLoginMove chat={chat} settings={loginChange} at={item.chosen?.at} /> : null}
-          </>
-        ) : undefined
-      }
     >
       {more ? <RowText>{detail}</RowText> : null}
     </TranscriptRow>
@@ -1968,9 +1976,9 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
           key={`comment-${index}`}
           style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.s, gap: 2, alignSelf: 'stretch' }}
         >
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText size={font.caption} tone="text2">
             {comment.path} · {where(comment)}
-          </T>
+          </CutText>
           <T size={font.control}>{comment.text}</T>
         </View>
       ))}
@@ -2231,9 +2239,9 @@ function ToolRefusal({ output }: { output: string | undefined }) {
   const line = knownToolFailure(output, say)
   if (!line) return null
   return (
-    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
+    <CutText size={font.caption} tone="text2" lines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
       {line}
-    </T>
+    </CutText>
   )
 }
 

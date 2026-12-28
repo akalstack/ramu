@@ -15,6 +15,7 @@ import { useStore } from '../runtime/store'
 import type { Computer } from '../runtime/types'
 import { useMinute } from '../runtime/useMinute'
 import { ROW_FONT_LIMIT, TOUCH_TARGET, font, space, useTheme } from '../theme'
+import { CutText } from './CutText'
 import { Nothing } from './NeedsYouParts'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, RowAction, Sheet, T } from './ui'
@@ -130,13 +131,17 @@ export function OfflineHostsLine({
                   paddingVertical: space.s,
                 }}
               >
-                <View accessible style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <T size={font.rowTitle} weight="500" numberOfLines={1}>
+                <View
+                  accessible
+                  accessibilityLabel={[host.name, state, savedListText(host.saved, say)].filter(Boolean).join(', ')}
+                  style={{ flex: 1, minWidth: 0, gap: 2 }}
+                >
+                  <CutText size={font.rowTitle} weight="500">
                     {host.name}
-                  </T>
-                  <T size={font.rowSecondary} tone="text2" numberOfLines={2}>
+                  </CutText>
+                  <CutText size={font.rowSecondary} tone="text2" lines={2}>
                     {[state, savedListText(host.saved, say)].filter(Boolean).join(' · ')}
-                  </T>
+                  </CutText>
                 </View>
                 {connecting ? (
                   <T size={font.control} tone="text2" accessibilityLiveRegion="polite">

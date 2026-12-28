@@ -5,6 +5,7 @@ import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { ago, useSay } from '../i18n'
 import { ModelPart } from './ModelMark'
+import { CutText } from './CutText'
 import { font, radius, space, TEXT_SCALE, TOUCH_TARGET, transcriptRow as ROW, useTheme } from '../theme'
 import { Collapse, Disclosure } from './Motion'
 import { useRememberedOpen } from './openRows'
@@ -269,7 +270,11 @@ export function TranscriptRow({
               >
                 {!boxed && lead ? stateWord : null}
                 {boxed ? null : aside}
-                {words ? (
+                {words && !press && !hold ? (
+                  <CutText size={font.caption} tone="text2">
+                    {words}
+                  </CutText>
+                ) : words ? (
                   <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
                     {words}
                   </T>
@@ -321,9 +326,15 @@ export function TranscriptRow({
             onPressOut={() => setPressed(false)}
             style={{ paddingLeft: ROW.indent, paddingTop: ROW.line }}
           >
-            <T size={font.caption} tone={cardTone(preview.tone)} numberOfLines={1}>
-              {preview.text}
-            </T>
+            {run ? (
+              <T size={font.caption} tone={cardTone(preview.tone)} numberOfLines={1}>
+                {preview.text}
+              </T>
+            ) : (
+              <CutText size={font.caption} tone={cardTone(preview.tone)}>
+                {preview.text}
+              </CutText>
+            )}
           </Pressable>
         ) : null}
         {below ? <View style={{ paddingLeft: ROW.indent, paddingTop: space.xs }}>{below}</View> : null}
