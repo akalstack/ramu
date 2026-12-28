@@ -12,6 +12,7 @@ import { useComputers } from './computers'
 import { useHost } from './HostProvider'
 import { useOpenThreadMenu } from './threadMenu'
 import { ThreadProgress } from './ThreadProgress'
+import { ThreadSummary } from './ThreadSummary'
 import { useThreadHeading } from './threadScreen'
 import { useWorkspace } from './workspace'
 
@@ -112,6 +113,7 @@ export function BesideHeader({ taskId, actions }: { taskId: string; actions: Bes
           </div>
           <ThreadProgress task={task} readOnly={viewOnly} />
           <div ref={switcher} className="mx-1 flex flex-none empty:hidden" />
+          <ThreadSummary taskId={taskId} />
           <Button
             variant="ghost"
             size="icon-sm"

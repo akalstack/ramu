@@ -15,6 +15,17 @@ They are on by default. **Projects** leads the thread list on the desktop and th
 
 A project answers questions and small lookups itself. For work in a repository it starts a thread with complete instructions and says what it started, and the thread reports back to the project. A thread it only passed a message to sends one reply back, not a report of everything it does later; see [messaging between threads](working-with-agents.md). With each message the project's agent is told which threads it started or follows are still open (up to eight, with their branch and pull request), so a follow-up on that work goes to its thread instead of starting a new one. A report that needs nothing from you leaves only its card in the project, and a chat app is sent nothing. A project is not a thread: it has no repository, branch or goal of its own, so its header shows no changes, commits or checkpoints, it never reads as verified or delivered, and its agent has no tools to review or push work of its own, only to start, message and follow the threads it names. On a reply in a project, **Start a thread from this** (in the reply's actions on the desktop, in its menu on the phone) asks for a repository and starts a thread there with the reply as its first message; the thread reports back to the project. **Fork project** in the same dialog continues the conversation itself in a new project.
 
+### Group your projects
+
+Put projects that belong together in a group of your own. A project is in one group at most, and with no groups the list stays as it is.
+
+- **Make one:** a project's menu › **Move to group** › **New group…**. The same menu moves a project to another group or takes it out (**Remove from group**). On the desktop you can also drag a project into a group, onto another one or back out.
+- **A group** lists below your other projects under its name and count, and folds like a chat app's. Folded, it shows when a project inside needs you or is working. Search and filters look inside folded groups too. Pinned projects stay on top of the list whatever their group.
+- **Change one:** its heading's **⋯** or right-click on the desktop, a long press on the phone. **Rename…** names it, and **Ungroup** removes the group and keeps its projects, with **Undo**. Drag a heading to reorder groups, or choose **Move up** and **Move down** on the phone. A group with no projects left is gone.
+- **Everywhere the same:** groups are kept with the projects on their hosts, so every device shows them, and one group can hold projects of several hosts. A project on a host that is offline keeps the group it had. A host with an older Ramu doesn't keep groups: its projects list outside them until you update it.
+
+A chat app's group is made by Ramu, so it can't be renamed or hold other projects.
+
 ### A project's threads
 
 The threads a project started or follows, and those they started, list beside the conversation. On the desktop, open the panel on the right and choose **Threads**, its first tab. On the phone, tap **Threads** under the project's title. Threads on another [linked host](remote-hosts.md) are there too, with the host's name. The list shows only the groups that hold something:
@@ -27,7 +38,7 @@ The threads a project started or follows, and those they started, list beside th
 - **Idle:** you stopped or paused it, or it has not started.
 - **Done:** marked done; folded until you open it.
 
-Click a thread to open it beside the list, with the conversation still on screen. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there, and pick another thread from the list. **Close thread** or Esc leaves only the list. When the panel is too narrow for both, or the thread's own files are open beside it, the thread takes the list's place and **Back to threads** returns to it. **Open in the main view** gives the thread the whole window; **Open beside its project** in its title's menu, or Esc, puts it back. Links, search results and notifications open a project's thread beside its project too. On the phone a thread opens as its own screen, and Back returns to the list, then to the project.
+Click a thread to open it beside the list, with the conversation still on screen. You can read it, reply, answer its questions and approvals, stop it, and see its files, changes and pull request there, and pick another thread from the list. **Close thread** or Esc leaves only the list. Its own **Thread summary** button shows that thread's summary, apart from the project's: it is closed at first, then stays as you left it for every thread you open there, and in a narrow panel it opens over the thread from its button. When the panel is too narrow for both, or the thread's own files are open beside it, the thread takes the list's place and **Back to threads** returns to it. **Open in the main view** gives the thread the whole window; **Open beside its project** in its title's menu, or Esc, puts it back. Links, search results and notifications open a project's thread beside its project too. On the phone a thread opens as its own screen, and Back returns to the list, then to the project.
 
 The arrows in the opened thread's title bar, **Previous thread** (⌥⌘, or Ctrl+Alt+,) and **Next thread** (⌥⌘. or Ctrl+Alt+.), go through the list as you see it, with its search and filters. The order stays as it was when you opened the thread, so one that changes state in between is neither skipped nor shown twice. From a done thread they go through the done ones. While the list is hidden, the place between them, such as **2 of 12**, opens it as a menu (⌥⌘/ or Ctrl+Alt+/) to search and pick any thread of the project, done ones included; **View all threads** goes back to the list.
 
@@ -68,6 +79,8 @@ Tell a project which repositories and folders it is about, so you need not name 
 
 - The project's agent gets their names and places. It chooses from these repositories first when a message names none, and looks in these folders before it asks. You can still name any other repository.
 - A change reaches the project from its next turn.
+- The [memory](memory-and-learning.md) notes of these repositories are at hand: the agent sees their titles, finds them when they fit your message, and saves what it learns to the repository it is about. It can name another repository when your request is about it.
+- Repositories of different [identities](identities.md) stay apart: the agent opens the notes of another identity's repository only once you put that repository here, and only on a login of that identity.
 - It gives no extra access: the project's access mode still decides what the agent may read or change without asking.
 - A folder that is one of your repositories is added as that repository. A repository you remove from Ramu leaves the list.
 - Threads the project starts don't get the list, only what their task says. [Continuing the project on another host](working-with-agents.md) leaves it behind, since the places are the host's own.

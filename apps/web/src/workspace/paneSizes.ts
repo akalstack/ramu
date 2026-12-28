@@ -34,6 +34,12 @@ export type ListPane = keyof typeof LISTS
 /** The least and most the person can drag a list to. */
 export const listRange = (pane: ListPane) => ({ min: LISTS[pane].min, max: LISTS[pane].widest })
 
+/**
+ * The least a conversation beside its project has for the summary's card, which then leaves at least half of it in
+ * view. In a narrower one the summary is a popover, so that it does not stay over the messages of every thread opened.
+ */
+export const SUMMARY_CARD_ROOM = LISTS.summary.min * 2
+
 /** A list's automatic width in `room`. */
 export const listWidth = (pane: ListPane, room: number) =>
   Math.round(clamp((room * LISTS[pane].share) / 100, LISTS[pane].min, LISTS[pane].max))

@@ -221,6 +221,7 @@ export function IconButton({
   size = 36,
   tone = 'text2',
   filled,
+  selected,
   disabled,
   style,
   native,
@@ -238,6 +239,8 @@ export function IconButton({
   size?: number
   tone?: Tone
   filled?: boolean
+  /** Given for a button that turns something on and off: whether it is on. */
+  selected?: boolean
   disabled?: boolean
   style?: StyleProp<ViewStyle>
 }) {
@@ -249,7 +252,7 @@ export function IconButton({
       accessibilityLabel={label}
       accessibilityHint={hint}
       disabled={disabled}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!disabled, ...(selected === undefined ? {} : { selected }) }}
       hitSlop={slopFor(size)}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -261,7 +264,7 @@ export function IconButton({
           borderRadius: radius.full,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: pressed ? c.pressed : filled ? c.fill : 'transparent',
+          backgroundColor: pressed ? c.pressed : filled || selected ? c.fill : 'transparent',
         },
         style,
       ]}
