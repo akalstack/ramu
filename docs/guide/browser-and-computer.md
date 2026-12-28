@@ -64,6 +64,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 - The agent opens the computer with `computer_open`, optionally naming one app, and looks again later with `computer_observe`, which never takes control from you.
 - An agent reads an app as an outline: its windows, lists, tables and controls with their state, and uses a control by name instead of guessing where it is. It gets a picture with its first look, whenever the app says little about its controls (a game or a drawing canvas), and when the look matters. The main display has only pictures. What a password field holds is never read.
 - Each click, keystroke or scroll returns what it changed. In an app, dragging still goes by points on a picture.
+- In an app an agent can also use a control's other actions, such as **Expand**, select words or put the cursor beside them, and search a very large window for what the outline had no room for. Older versions of Open Computer Use cannot select words; the agent is told and works another way.
 - When a shared app has several windows, the agent can choose one and keep working in it while you use another. Drags work only in the app’s front window.
 - On the desktop, **Computer** (⌘⌥M) opens the computer's tab or asks which screen or app to share. Click outside the screen to give the keyboard back to Ramu.
 - On the phone, tap, hold, drag and pinch work like a remote desktop.

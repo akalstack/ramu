@@ -368,6 +368,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'computer_key',
       'computer_scroll',
       'computer_drag',
+      'computer_action',
+      'computer_select',
       'computer_close',
     ],
     ownCard: true,

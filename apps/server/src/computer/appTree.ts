@@ -90,12 +90,22 @@ const BOXES = new Set(['container', 'group', 'split group', 'splitter'])
 const ON_OFF = new Set(['check box', 'checkbox', 'radio button', 'switch', 'toggle button'])
 /** Pressing one of these is what the words inside it are for. */
 export const PRESSED = new Set(['button', 'link', 'row', 'cell', 'menu item', 'tab', 'heading', ...ON_OFF])
-const SECRET = /secure|password/i
+export const SECRET = /secure|password/i
 /** Words this short may be all there is to press, in an app that says little about its controls. */
 export const SHORT_WORDS = 80
 /** So many alike in one place are a list, whatever the app calls it. */
 const MANY = 12
 const MAX_SELECTED = 500
+/** Scrolling and choosing a window have tools of their own, and nearly every element would list them. */
+const OWN_TOOL = /^(?:raise|scroll )/i
+const MAX_ACTIONS = 8
+
+/** What else an element can do, as Open Computer Use names it. */
+export const otherActions = (names: string[]): string[] =>
+  names
+    .map((name) => name.trim())
+    .filter((name) => name && !OWN_TOOL.test(name))
+    .slice(0, MAX_ACTIONS)
 
 /** Splits `scroll area Files, ID: x, Value: y` into the words before the first label and each label's value. */
 function partsOf(body: string): { head: string } & Partial<Record<Label, string>> {
@@ -173,6 +183,7 @@ export function parseAppTree(text: string): AppTree {
     if (parts.Description && parts.Description !== name)
       name = name ? `${name} — ${parts.Description}` : parts.Description
     const actions = !!parts['Secondary Actions'] || !!parts.Frame
+    const others = otherActions(parts['Secondary Actions']?.split(', ') ?? [])
     const box = BOXES.has(role)
     if (box && !name && !value && !actions && !parts.Help) {
       around.push({ deep })
@@ -193,6 +204,7 @@ export function parseAppTree(text: string): AppTree {
       ...(name ? { name } : {}),
       ...(states.length ? { states } : {}),
       ...(value ? { value } : {}),
+      ...(others.length ? { actions: others } : {}),
       ...(parts.URL ? { url: parts.URL } : {}),
     }
     if (role === 'text' && !actions && (name.length > SHORT_WORDS || (parent && PRESSED.has(parent.role)))) {

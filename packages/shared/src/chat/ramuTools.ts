@@ -94,6 +94,7 @@ const KNOWN = new Set([
   'browser_type',
   'browser_upload',
   'browser_wait',
+  'computer_action',
   'computer_click',
   'computer_close',
   'computer_drag',
@@ -101,6 +102,7 @@ const KNOWN = new Set([
   'computer_observe',
   'computer_open',
   'computer_scroll',
+  'computer_select',
   'computer_status',
   'computer_type',
   'draft_review',
@@ -1047,6 +1049,8 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   computer_key: ['Pressed key on computer', 'Pressing key on computer', 'wrench'],
   computer_scroll: ['Scrolled on computer', 'Scrolling on computer', 'wrench'],
   computer_drag: ['Dragged on computer', 'Dragging on computer', 'wrench'],
+  computer_action: ['Used a control on computer', 'Using a control on computer', 'wrench'],
+  computer_select: ['Selected text on computer', 'Selecting text on computer', 'wrench'],
   computer_close: ['Closed computer control', 'Closing computer control', 'wrench'],
 }
 

@@ -86,6 +86,10 @@ export class ComputerRouter implements ComputerBackend {
     return this.pick(target).perform(target, action, options)
   }
 
+  search(target: ComputerTarget, words: string) {
+    return this.pick(target).search?.(target, words) ?? Promise.resolve(null)
+  }
+
   releaseInput(target: ComputerTarget): void {
     this.pick(target).releaseInput(target)
   }

@@ -13,18 +13,36 @@ import {
   type ComputerModifier,
   type ComputerPerformOptions,
   type ComputerRuntimeStatus,
+  type ComputerSearch,
   type ComputerTarget,
   type ComputerWindow,
 } from '@ramu/shared/computerBridge'
 import type { OutlineNode } from '@ramu/shared/screenOutline'
-import { holdsFocus, parseAppTree, relocate, tellsEnough, type AppTree } from './appTree'
+import { holdsFocus, otherActions, parseAppTree, relocate, SECRET, tellsEnough, type AppTree } from './appTree'
 import { inDesktopSession, outsideDesktopSession } from './desktopSession'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
 
 /** The part of an MCP client this backend uses, so a fake can stand in for the native process in tests. */
+export interface OcuTool {
+  name: string
+  inputSchema?: { properties?: Record<string, unknown>; required?: string[] }
+}
+
+/** Why a release's tools cannot take a call with these arguments, or null when they can. */
+export function unfit(tools: OcuTool[], name: string, args: string[]): string | null {
+  const tool = tools.find((entry) => entry.name === name)
+  if (!tool) return `it no longer has the ${name} tool`
+  const missing = args.find((arg) => !(arg in (tool.inputSchema?.properties ?? {})))
+  if (missing) return `its ${name} tool no longer takes ${missing}`
+  const added = (tool.inputSchema?.required ?? []).find((arg) => !args.includes(arg))
+  return added ? `its ${name} tool now needs ${added}` : null
+}
+
 export interface OcuClient {
   callTool(request: { name: string; arguments: Record<string, unknown> }): Promise<unknown>
   close(): Promise<void>
+  /** What this release can do, for what only some of them have. */
+  listTools?(): Promise<{ tools: OcuTool[] }>
   /** Whether the helper still answers at all, asked after a call that never came back. */
   alive?(): Promise<boolean>
   /**
@@ -37,7 +55,7 @@ export interface OcuClient {
 }
 
 /** Tools that only read, so one that failed because the helper had just gone away can run again on a new one. */
-const READ_ONLY_TOOLS = new Set(['list_apps', 'list_windows', 'get_app_state'])
+const READ_ONLY_TOOLS = new Set(['list_apps', 'list_windows', 'get_app_state', 'query'])
 /**
  * Locked Use belongs to one connection at a time. Another app running its own Open Computer Use (an agent tool's MCP
  * server, say) can hold it, and Open Computer Use's own words do not say so.
@@ -189,7 +207,13 @@ const backgroundRefused = (error: unknown) =>
 
 /** What Open Computer Use says when it refused an element before sending it anything. */
 const NOTHING_SENT =
-  /nothing was sent|unknown element_index|has no (clickable frame|backing accessibility object)|cannot set a value for an element/i
+  /nothing was sent|unknown element_index|has no (clickable frame|backing accessibility object|readable accessibility text)|cannot set a value for an element|is not a valid secondary action|select_text (could not find|found \d+ matches)|does not support setting an accessibility text range/i
+
+/** Numbers from a search start here. They outlive later reads for two minutes, and are checked before each use. */
+const SEARCHED = 1_000_000
+const SEARCH_EXPIRED = /query index \d+ (has expired|belongs to)/i
+/** The most elements one search looks through. */
+const SEARCH_NODES = 5000
 
 /** A scroll in pixels as the direction and pages Open Computer Use takes. */
 function scrolling({ dx, dy }: { dx: number; dy: number }) {
@@ -199,6 +223,33 @@ function scrolling({ dx, dy }: { dx: number; dy: number }) {
     direction: vertical ? (dy > 0 ? 'down' : 'up') : dx > 0 ? 'right' : 'left',
     pages: Math.max(0.25, Math.min(10, Math.abs(vertical ? dy : dx) / 600)),
   }
+}
+
+/** What a search found, as outline lines. What a field holds stays out: only the outline knows which are passwords. */
+export function parseSearch(text: string): ComputerSearch {
+  const { matches, truncated } = JSON.parse(text) as { matches?: unknown; truncated?: unknown }
+  const word = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, 500) : '')
+  const nodes = (Array.isArray(matches) ? (matches as Record<string, unknown>[]) : []).flatMap((entry) => {
+    if (typeof entry.index !== 'number') return []
+    const role =
+      word(entry.role)
+        .replace(/^AX/, '')
+        .replace(/(?<=[a-z])(?=[A-Z])/g, ' ')
+        .toLowerCase() || 'group'
+    const value = /field|area|combo/.test(role) ? '' : word(entry.value)
+    const name = word(entry.title) || (role === 'static text' ? value : '') || word(entry.identifier)
+    const actions = otherActions(Array.isArray(entry.actions) ? entry.actions.map(word) : [])
+    const node: OutlineNode = {
+      depth: 0,
+      role: role === 'static text' ? 'text' : role,
+      ref: entry.index,
+      ...(name ? { name } : {}),
+      ...(value && value !== name ? { value } : {}),
+      ...(actions.length ? { actions } : {}),
+    }
+    return [node]
+  })
+  return { nodes, ...(truncated === true ? { cut: true as const } : {}) }
 }
 
 export function parseApps(text: string): string[] {
@@ -658,6 +709,34 @@ export class OcuBackend implements ComputerBackend {
     return result
   }
 
+  private tools = new WeakMap<OcuClient, Promise<OcuTool[]>>()
+
+  /** Whether the running release takes such a call. Hosts may still run one from before a tool was added. */
+  private async offers(name: string, args: string[]): Promise<boolean> {
+    const client = await this.session()
+    if (!client.listTools) return false
+    let tools = this.tools.get(client)
+    if (!tools) {
+      tools = client.listTools().then((result) => result.tools)
+      this.tools.set(client, tools)
+      tools.catch(() => this.tools.delete(client))
+    }
+    return tools.then(
+      (list) => unfit(list, name, args) === null,
+      () => false,
+    )
+  }
+
+  search(target: ComputerTarget, words: string): Promise<ComputerSearch | null> {
+    return this.inTurn(target.name, async () => {
+      const args = { app: target.name, text: words, max_nodes: SEARCH_NODES }
+      const aimed = target.window === undefined ? args : { ...args, window_id: target.window }
+      if (!(await this.offers('query', Object.keys(aimed)))) return null
+      const result = await this.call('query', aimed)
+      return parseSearch(result.content?.find((part) => part.type === 'text')?.text ?? '{}')
+    })
+  }
+
   /**
    * A click in the app's observed window. A web page (a browser, an Electron app) can ignore an ordinary click without
    * any error while another app is in front, so it gets the method that addresses the window itself. So does any window
@@ -837,6 +916,7 @@ export class OcuBackend implements ComputerBackend {
 
   /** The number the app gives an element now, looking again when the last read was a short one made for a viewer. */
   private async find(target: ComputerTarget, seen: OutlineNode[], ref: number): Promise<string> {
+    if (ref >= SEARCHED) return String(ref)
     const known = this.views.get(target.name)?.tree.nodes
     let now = known ? relocate(seen, ref, known) : null
     if (now === null) {
@@ -860,12 +940,20 @@ export class OcuBackend implements ComputerBackend {
     seen: OutlineNode[],
   ): Promise<ToolResult> {
     const app = target.name
+    if (action.kind === 'type' && !action.clear && ref >= SEARCHED)
+      throw new ComputerNotRun(
+        'A field found by searching takes text only with clear, which replaces what it holds. Or click it, then type without a ref. Nothing was done.',
+      )
+    if (action.kind === 'select' && SECRET.test(seen.find((node) => node.ref === ref)?.role ?? ''))
+      throw new ComputerNotRun('What a password field holds cannot be selected by its words. Nothing was done.')
     await this.select(target)
     const element = await this.find(target, seen, ref)
     const sent = async (work: Promise<ToolResult>) => {
       try {
         return await work
       } catch (error) {
+        if (SEARCH_EXPIRED.test(String(error)))
+          throw new ComputerNotRun('That search result is too old, so nothing was done. Observe with find again.')
         if (NOTHING_SENT.test(String(error)))
           throw new ComputerNotRun(`${error instanceof Error ? error.message : String(error)} Nothing was done.`)
         throw error
@@ -884,6 +972,23 @@ export class OcuBackend implements ComputerBackend {
       const { direction, pages } = scrolling(action)
       return sent(this.call('scroll', { app, element_index: element, direction, pages }))
     }
+    if (action.kind === 'action') {
+      const args = { app, element_index: element, action: action.name }
+      await this.needs('perform_secondary_action', args, 'Click the control instead.')
+      return sent(this.call('perform_secondary_action', args))
+    }
+    if (action.kind === 'select') {
+      const args = {
+        app,
+        element_index: element,
+        text: action.text,
+        ...(action.prefix ? { prefix: action.prefix } : {}),
+        ...(action.suffix ? { suffix: action.suffix } : {}),
+        ...(action.cursor ? { selection: `cursor_${action.cursor}` } : {}),
+      }
+      await this.needs('select_text', args, 'Click in the text and use Shift with the arrow keys instead.')
+      return sent(this.call('select_text', args))
+    }
     if (action.clear) return sent(this.call('set_value', { app, element_index: element, value: action.text }))
     const clicked = await sent(this.click(target, { app, element_index: element }))
     this.snapshot(target, clicked)
@@ -893,6 +998,11 @@ export class OcuBackend implements ComputerBackend {
     if (field !== null && !holdsFocus(now, field))
       throw new Error('it was clicked but did not take the focus, so nothing was typed')
     return this.type(target, action.text)
+  }
+
+  private async needs(name: string, args: Record<string, unknown>, instead: string): Promise<void> {
+    if (!(await this.offers(name, Object.keys(args))))
+      throw new ComputerNotRun(`The Open Computer Use on this computer cannot do that, so nothing was done. ${instead}`)
   }
 
   private async act(target: ComputerTarget, action: ComputerAction): Promise<ToolResult | undefined> {
@@ -928,16 +1038,29 @@ export class OcuBackend implements ComputerBackend {
           to_x: action.toX,
           to_y: action.toY,
         })
+      case 'action':
+      case 'select':
+        throw new ComputerNotRun('That needs the ref of a control.')
       case 'scroll': {
-        // Scroll the app's own scroll area, in either direction, when the last observation showed one.
-        const { areas, picture } = this.views.get(app) ?? {}
-        const area = areas?.[0]
+        const { areas = [], picture, web } = this.views.get(app) ?? {}
+        const area = areas[0]
         const { vertical, direction, pages } = scrolling(action)
+        const { x, y } = action
+        // With one scroll area, or a page, it is known what to scroll, which works in any window and without a pointer.
+        // Otherwise the point says it. A chosen window takes no point, and with the real pointer on it would move that.
+        if (areas.length !== 1 && !web && target.window === undefined && !this.globalPointer() && x !== undefined) {
+          const args = { app, x, y, direction, pages }
+          if (await this.offers('scroll', Object.keys(args))) {
+            const result = await this.call('scroll', args)
+            // Without any scroll area the app may only know the keys. With several, scrolling another would be wrong.
+            if (area || !vertical || !picture || pictureOf(result) !== picture) return result
+          }
+        }
         if (area) {
           try {
             const result = await this.call('scroll', { app, element_index: area, direction, pages })
             // A web page behind another app can ignore the wheel without any error. Its page keys still work there.
-            if (!vertical || !this.views.get(app)?.web || !picture || pictureOf(result) !== picture) return result
+            if (!vertical || !web || !picture || pictureOf(result) !== picture) return result
           } catch (error) {
             if (!vertical) throw error
           }

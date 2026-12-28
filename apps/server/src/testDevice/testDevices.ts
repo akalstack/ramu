@@ -1082,6 +1082,8 @@ export class TestDevices {
         const entry = device()
         // A touch screen has no pointer to follow.
         if (action.kind === 'move') return
+        if (action.kind === 'action' || action.kind === 'select')
+          throw new ComputerNotRun('A test device cannot do that. Tap, type, scroll or drag instead.')
         // The person taps on the picture they see: live video when it plays, otherwise the screenshot.
         const scale = options?.byPerson && entry.viewerScale ? entry.viewerScale : entry.scale
         const at = (x: number, y: number) => point(x, y, scale)

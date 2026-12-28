@@ -20,7 +20,7 @@ describe('an app window as an outline', () => {
       '    [10] heading "Network"',
       '    [11] switch "Firewall" (on)',
       '    - Turning this off lets other computers on the network reach this one, which most people never want.',
-      '    [13] pop up button "Location" = "Automatic"',
+      '    [13] pop up button "Location" = "Automatic" can: Pick',
       '    [14] button "Apply" (disabled)',
       '  [15] sheet',
       '    [16] text "Name and password"',

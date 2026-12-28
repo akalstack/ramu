@@ -13,6 +13,8 @@ export interface OutlineNode {
   value?: string
   /** A link's address, or the site a frame shows. */
   url?: string
+  /** What else it can do besides being pressed, in the app's own words, such as `Expand`. */
+  actions?: string[]
   /** What a select offers. Which one is chosen is a form value, so it is not here. */
   options?: string[]
   /** It holds many alike, so only the first are shown until it is read by itself. */
@@ -60,6 +62,7 @@ export function outlineLine(node: OutlineNode, addresses = true): string {
   if (node.value) parts.push(`= ${JSON.stringify(node.value)}`)
   if (node.states?.length) parts.push(`(${node.states.join(', ')})`)
   if (node.options?.length) parts.push(`{${node.options.join(' | ')}}`)
+  if (node.actions?.length) parts.push(`can: ${node.actions.join(', ')}`)
   if (node.url && (addresses || node.role === 'frame')) parts.push(`→ ${node.url}`)
   return indent + parts.join(' ')
 }

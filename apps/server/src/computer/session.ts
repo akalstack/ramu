@@ -8,6 +8,7 @@ import {
   type ComputerCapture,
   type ComputerFrameMeta,
   type ComputerGrant,
+  type ComputerSearch,
 } from '@ramu/shared/computerBridge'
 import {
   admitAgentAction,
@@ -93,6 +94,8 @@ export class ComputerSession {
     height: number
     capturedAt: number
     outline?: OutlineNode[]
+    /** What a search found beyond the outline. */
+    found?: OutlineNode[]
     /** False when the agent got this observation as an outline alone, so it has no picture to take a point from. */
     pictured?: boolean
   } | null = null
@@ -344,6 +347,18 @@ export class ComputerSession {
     return node.at
   }
 
+  /** Looks for words the outline of the latest observation had no room for. What is found can be acted on by ref. */
+  async search(runId: string, observationId: string, words: string): Promise<ComputerSearch | null> {
+    this.alive()
+    const generation = this.lease.generation
+    if (!this.backend.search || this.latest?.id !== observationId || this.lastRead(runId) === null) return null
+    this.looking++
+    const found = await this.backend.search(this.aim, words).finally(() => this.looking--)
+    if (generation !== this.lease.generation || this.closed) refuse('Control changed during the search. Observe again.')
+    if (found && this.latest?.id === observationId) this.latest.found = found.nodes
+    return found
+  }
+
   /** Told what the agent was given of an observation: its outline, and whether the picture came with it. */
   shown(runId: string, frame: ComputerObservation, pictured: boolean) {
     if (frame.capture.outline) this.read = { runId, nodes: frame.capture.outline }
@@ -561,8 +576,17 @@ export class ComputerSession {
       const byRef = 'ref' in resolved && resolved.ref !== undefined
       const outline = latest!.outline
       validateAction(resolved, latest!.width, latest!.height, isDevice || !!outline)
-      if (byRef && outline && !outline.some((node) => node.ref === refNumber((resolved as { ref: string }).ref)))
-        refuse('That ref is not in the latest observation. Observe again.')
+      if (byRef && outline) {
+        const ref = refNumber((resolved as { ref: string }).ref)
+        const node = [...outline, ...(latest!.found ?? [])].find((entry) => entry.ref === ref)
+        if (!node) return refuse('That ref is not in the latest observation. Observe again.')
+        if (resolved.kind === 'action' && !node.actions?.includes(resolved.name))
+          refuse(
+            node.actions?.length
+              ? `Ref ${ref} cannot do that. It can: ${node.actions.join(', ')}.`
+              : `Ref ${ref} can only be clicked, typed into or scrolled.`,
+          )
+      }
       const aimed = 'x' in action ? action.x !== undefined : action.kind === 'drag' && !action.named
       if (aimed && !byRef && latest!.pictured === false)
         refuse(
@@ -763,6 +787,7 @@ function validateAction(action: ComputerAction, width: number, height: number, a
     if ((!canClear && !action.text) || action.text.length > MAX_COMPUTER_TEXT)
       refuse(`Text must be ${canClear ? '0' : '1'}–${MAX_COMPUTER_TEXT} characters.`)
   }
+  if ((action.kind === 'action' || action.kind === 'select') && !allowRef) refuse(NO_REFS)
   if (action.kind === 'key' && !action.key) refuse('A key is required.')
   if (action.kind === 'click') {
     if (action.ref !== undefined && !allowRef) refuse(NO_REFS)

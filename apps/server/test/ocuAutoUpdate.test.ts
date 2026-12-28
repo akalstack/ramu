@@ -2,9 +2,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu, supportedOcu } from '../src/computer/ocu'
+import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu, supportedOcu, type OcuTool } from '../src/computer/ocu'
 import { parseReleases, pickRelease as pick, type ToolReleases } from '../src/background/toolUpdates'
-import { OcuUpdates, toolProblem, verifyRelease, type OcuTool } from '../src/computer/ocuUpdates'
+import { OcuUpdates, toolProblem, verifyRelease } from '../src/computer/ocuUpdates'
 
 const NEXT = '1.1.8'
 const pickRelease = (found: ToolReleases) => pick(found, supportedOcu, OCU_VERSION)

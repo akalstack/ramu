@@ -58,7 +58,7 @@ export const SCREEN_INPUT = {
   drag: { observationId, fromX: coord, fromY: coord, toX: coord, toY: coord },
   /** A control of the outline. A test device's own way to write it, `e12`, stands for the same number. */
   ref: z
-    .union([z.number().int().min(0).max(999_999), z.string().regex(/^(?:\d{1,6}|@?e\d{1,6}(?:~s\d{1,6})?)$/)])
+    .union([z.number().int().min(0).max(99_999_999), z.string().regex(/^(?:\d{1,8}|@?e\d{1,6}(?:~s\d{1,6})?)$/)])
     .transform(String)
     .optional()
     .describe('The [ref] of a control in the latest observation.'),
@@ -70,6 +70,9 @@ export interface ObserveView extends OutlineRequest {
   /** After an action: only what it changed, when that says enough. */
   changes?: boolean
 }
+
+const includes = (outline: OutlineNode[], words: string) =>
+  outline.some((node) => outlineLine(node).toLowerCase().includes(words.trim().toLowerCase()))
 
 function read(
   outline: OutlineNode[],
@@ -120,8 +123,22 @@ export function screenActions(pick: () => RunScreen) {
     const pictured = !outline || (picture ?? (!before || !enough))
     found.shown(live.id, frame, pictured)
     if (outline) {
-      const { outline: text, omitted = [], changed } = read(outline, before, request, changes)
-      if (frame.capture.outlineCut) omitted.push('some elements of a very large window')
+      const { omitted = [], changed, ...view } = read(outline, before, request, changes)
+      let text = view.outline
+      if (frame.capture.outlineCut) {
+        const { find, section } = request
+        const more =
+          find && section === undefined && !includes(outline, find)
+            ? await found.search(live.id, frame.id, find).catch((error: unknown) => {
+                if (error instanceof ComputerRefusal) throw error
+                return null
+              })
+            : null
+        if (more?.nodes.length) text = more.nodes.map((node) => outlineLine(node)).join('\n')
+        if (more) {
+          if (more.cut) omitted.push('the search stopped before the end of a very large window, so there may be more')
+        } else omitted.push('some elements of a very large window: find words that are not here to search for them')
+      }
       const path =
         pictured && !showsImageResults(live.provider)
           ? await service.evidence.write(live.taskId, frame.capture).catch(() => null)
@@ -211,14 +228,14 @@ export function screenActions(pick: () => RunScreen) {
       { text, gone, timeoutMs }: { text: string; gone?: boolean; timeoutMs: number },
       extra?: { signal?: AbortSignal },
     ) => {
-      const words = text.trim().toLowerCase()
+      const words = text.trim()
       const until = Date.now() + timeoutMs
       for (;;) {
         const screen = pick()
         const frame = await screen.found.observe(screen.live.id, extra?.signal)
         const { outline } = frame.capture
         // A read that failed shows nothing, which is not the same as words that went away.
-        const there = !!outline?.some((node) => outlineLine(node).toLowerCase().includes(words))
+        const there = !!outline && includes(outline, words)
         const matched = gone ? !!outline && !there : there
         if (matched || Date.now() >= until || extra?.signal?.aborted)
           return formatObservation(screen, frame, { matched }, { changes: true })

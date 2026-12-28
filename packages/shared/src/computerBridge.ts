@@ -55,6 +55,10 @@ export type ComputerAction =
       toY: number
       /** Both ends were named by ref. */ named?: true
     }
+  /** One of the other things an element can do, by the name the outline gave it. */
+  | { kind: 'action'; ref: string; name: string }
+  /** Selects words in an element, or puts the cursor before or after them. `prefix` and `suffix` tell repeats apart. */
+  | { kind: 'select'; ref: string; text: string; prefix?: string; suffix?: string; cursor?: 'before' | 'after' }
   /** The person's pointer moving over the viewer, so the computer's pointer follows it. Clicks still carry a point. */
   | { kind: 'move'; x: number; y: number }
 
@@ -100,6 +104,12 @@ export type ComputerRuntimeStatus =
       detail?: string
     }
 
+export interface ComputerSearch {
+  nodes: OutlineNode[]
+  /** It stopped before the end, so there may be more. */
+  cut?: true
+}
+
 export interface ComputerPerformOptions {
   byPerson?: boolean
   /** Told where an action that named an element landed, in the picture's pixels, when the runtime reports it. */
@@ -125,6 +135,11 @@ export interface ComputerBackend {
     action: ComputerAction,
     options?: ComputerPerformOptions,
   ): Promise<ComputerCapture | void>
+  /**
+   * Looks for words in all of an app, also in what its outline had no room for. The refs of what it finds go to
+   * `perform` like any other. Null when this runtime cannot.
+   */
+  search?(target: ComputerTarget, words: string): Promise<ComputerSearch | null>
   /** Release held keys and buttons after cancellation, an ownership change or connection loss. */
   releaseInput(target: ComputerTarget): void
   /**
