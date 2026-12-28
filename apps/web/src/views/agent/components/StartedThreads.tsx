@@ -35,7 +35,15 @@ import {
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { startLimitWords, startMoveWords } from './LimitMoves'
-import { cardAgent, leadProvider, threadNote } from '@ramu/shared/chat/threadCard'
+import {
+  cardAgent,
+  leadProvider,
+  sharedRunsOn,
+  switchedFrom,
+  threadNote,
+  threadRunsOn,
+  type RunsOn,
+} from '@ramu/shared/chat/threadCard'
 import { startedHeading, threadPlace } from '@ramu/shared/chat/threadRow'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { cn } from 'cn'
@@ -45,9 +53,7 @@ import { TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/Transcrip
 import { OpenThreadQuestion } from './OpenThreadQuestion'
 import { UndoNote } from './UndoNote'
 import type {
-  AgentProvider,
   MessageOrigin,
-  ReasoningEffort,
   ReportDelivery,
   ReportRequest,
   StartedThread,
@@ -200,6 +206,7 @@ export function ThreadsStartedCard({
   const ws = useWorkspace()
   const alone = threads.length === 1 && !request
   const isLater = (thread: StartedThread) => !!later?.has(threadKey(thread))
+  const shared = alone ? null : sharedRunsOn(threads.map((thread) => threadRunsOn(localTask(ws, thread), thread, t)))
   const rows = threads.map((thread, index) => {
     const at = threadKey(thread)
     return (
@@ -209,6 +216,7 @@ export function ThreadsStartedCard({
         news={news?.get(at)}
         here={here}
         later={isLater(thread)}
+        runsAbove={!!shared}
         foot={alone ? <StartedThreadsActions threads={threads} /> : undefined}
       />
     )
@@ -239,6 +247,7 @@ export function ThreadsStartedCard({
           </span>
         ) : undefined
       }
+      runs={shared}
       actions={<StartedThreadsActions threads={threads} />}
       cards
       data-started-threads=""
@@ -286,6 +295,7 @@ export function ThreadRow({
   question = news?.question && questionOf(news.question),
   here,
   later = false,
+  runsAbove = false,
   foot,
 }: {
   thread?: StartedThread
@@ -297,6 +307,8 @@ export function ThreadRow({
   here?: string
   /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
   later?: boolean
+  /** The line above its group already says what it runs on. */
+  runsAbove?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
@@ -327,10 +339,6 @@ export function ThreadRow({
   const noProject = thread?.projectName === 'No project'
   const { place, project } = useThreadPlace({
     task,
-    name,
-    provider: agent.provider,
-    model: agent.model,
-    effort: agent.effort,
     login: (login && labelAccount(login.provider, task?.accountId ?? login.accountId)) || undefined,
     projectName: noProject ? undefined : thread?.projectName,
     host: host || undefined,
@@ -360,6 +368,8 @@ export function ThreadRow({
   const mark = begun ? 'started' : view.mark
   const asks = !viewOnly && !!view.ask && !!(form || open)
   const line = later && !asks
+  const runs = runsAbove ? null : threadRunsOn(task, thread ?? {}, t)
+  const switched = switchedFrom(task, thread ?? {}, t)
   const noted = news?.note?.kind === 'event' ? threadNoteOf(news.note.event) : null
   const undoable = noted && !undone && threadNote(noted, task).undoable ? noted : null
   return (
@@ -380,6 +390,7 @@ export function ThreadRow({
           at !== undefined && <CardTime key="at" at={at} />,
           note,
         ]}
+        runs={line ? null : runs}
         state={{ text: view.state, tone: view.tone }}
         title={name}
         note={
@@ -458,7 +469,7 @@ export function ThreadRow({
         data-phase={view.glyph}
       >
         <span title={routingWords(thread?.routing) || undefined} className="flex min-w-0 max-w-full gap-2 text-caption">
-          <ThreadPlaceLine place={place} project={project} />
+          <ThreadPlaceLine place={line && runs ? { ...place, runs } : place} project={project} />
           {noProject && (
             <span className="flex-none text-need" data-started-no-project="" title={t('Started without a repository')}>
               {t('No repository')}
@@ -468,6 +479,7 @@ export function ThreadRow({
             <span className="flex-none text-muted-foreground">{t("Doesn't report back")}</span>
           )}
         </span>
+        {switched && <Quiet>{switched}</Quiet>}
         {note && note.length > LONG_NOTE && <Quiet>{note}</Quiet>}
         {view.detail && <Quiet>{view.detail}</Quiet>}
         {thread?.note && <Quiet>{thread.note}</Quiet>}
@@ -585,10 +597,6 @@ function DeliveryLines({
 /** The place line's inputs for a thread: its project (with icon where it is a local one) and what it runs on. */
 export function useThreadPlace(input: {
   task: Task | undefined
-  name: string
-  provider?: AgentProvider
-  model?: string
-  effort?: ReasoningEffort | null
   login?: string
   projectName?: string
   host?: string
@@ -601,21 +609,14 @@ export function useThreadPlace(input: {
   const named = found?.name ?? input.projectName
   const project = named ? { ...(found ? { id: found.id } : {}), name: named } : undefined
   const there = ws.task(input.here ?? ws.ui.activeTaskId ?? '')
-  const place = threadPlace(
-    {
-      name: input.name,
-      ...(project ? { project } : {}),
-      here: there ? { projectId: there.projectId } : null,
-      provider: input.provider,
-      model: input.model,
-      effort: input.effort,
-      login: input.login,
-      host: input.host,
-      branch: input.branch,
-      delivery: input.delivery,
-    },
-    t,
-  )
+  const place = threadPlace({
+    ...(project ? { project } : {}),
+    here: there ? { projectId: there.projectId } : null,
+    login: input.login,
+    host: input.host,
+    branch: input.branch,
+    delivery: input.delivery,
+  })
   return { place, project }
 }
 
@@ -824,16 +825,22 @@ function ThreadReports({
   at?: number
   here?: string
 }) {
+  const ws = useWorkspace()
   const { also, request, ...first } = from
   // Chats recorded before reports were joined by thread can hold one thread twice.
   const all = reports ?? collapseReports([first, ...(also ?? [])])
   if (!all.length) return null
+  const alone = all.length === 1 && !request
+  const shared: RunsOn | null = alone
+    ? null
+    : sharedRunsOn(all.map((report) => threadRunsOn(localTask(ws, report), {}, t)))
   const row = (report: ThreadReportOrigin) => {
     const key = threadKey(report)
     const since = news?.get(key)
     return (
       <ThreadRow
         key={key}
+        runsAbove={!!shared}
         news={since}
         report={since?.report ?? report}
         at={since?.at ?? at}
@@ -842,7 +849,7 @@ function ThreadReports({
       />
     )
   }
-  if (all.length === 1 && !request) return row(all[0]!)
+  if (alone) return row(all[0]!)
   const headline = request ? requestHeadline(all) : reportsHeadline(all)
   const words = t(headline.text, headline.values)
   return (
@@ -850,6 +857,7 @@ function ThreadReports({
       label={request?.text ?? words}
       icon={<GitFork />}
       note={request ? words : undefined}
+      runs={shared}
       cards={!later?.size}
       data-thread-reports=""
       {...(request ? { 'data-request-report': '' } : {})}
@@ -901,7 +909,7 @@ function MessageFrom({
   const label = senderLabel(sender, t)
   const { lead, name } = senderLine(sender, t)
   const task = thread?.taskId && !thread.host ? ws.task(thread.taskId) : undefined
-  const { place, project } = useThreadPlace({ task, name, host: thread?.host })
+  const { place, project } = useThreadPlace({ task, host: thread?.host })
   const provider = leadProvider(task)
   return (
     <IncomingMessage

@@ -9753,6 +9753,7 @@ test('several agents in the transcript start as one closed line, and a finished 
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
     './TranscriptRow': { TranscriptRow: 'TranscriptRow', useFirstLine: () => ({ words: 20, beside: 20 }) },
     './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
+    '@ramu/shared/chat/threadCard': { helperRunsOn: () => null, sharedRunsOn: () => null },
     '../runtime/store': { useStore: () => store },
   })
   const agents = [
