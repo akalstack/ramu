@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, LoaderCircle, MousePointerClick, Plus, RotateCw, X } from '@/icons'
+import { ArrowLeft, ArrowRight, ArrowUpRight, MousePointerClick, Plus, RotateCw, X } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import { Dialog } from '../Menu'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
@@ -792,7 +793,7 @@ export function LocalBrowserView({
           {!tab &&
             (!listed || busy ? (
               <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
-                <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
+                <LoadingIcon />
                 <span>{busy ? t('Opening page…') : t('Loading…')}</span>
               </div>
             ) : (

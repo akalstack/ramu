@@ -7,7 +7,8 @@ import {
 } from '@ramu/shared/control/status'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
-import { CircleAlert, LoaderCircle } from '@/icons'
+import { CircleAlert } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import { t, useLanguage } from '../i18n'
 
 /** Makes the bar stand out for a moment, after a click or a key on something that is not the person's to use. */
@@ -26,14 +27,7 @@ export function useControlNudge(): [boolean, () => void] {
 /** The sign before a status, by shape as well as colour: a warning, a spinner, the agent's full dot or an empty one. */
 function StatusMark({ tone }: { tone: ControlTone | null }) {
   if (tone === 'error') return <CircleAlert size={12} aria-hidden className="flex-none text-destructive" />
-  if (tone === 'busy')
-    return (
-      <LoaderCircle
-        size={12}
-        aria-hidden
-        className="spin flex-none motion-safe:[animation:spin_0.9s_linear_infinite]"
-      />
-    )
+  if (tone === 'busy') return <LoadingIcon className="size-3" />
   return (
     <span aria-hidden className="grid size-3 flex-none place-items-center">
       {tone === 'agent' ? (

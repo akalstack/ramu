@@ -34,7 +34,7 @@ export function TerminalAttachmentChip({
               variant="ghost"
               size="xs"
               type="button"
-              className="min-w-0 gap-1.5 bg-transparent font-normal hover:bg-transparent"
+              className="min-w-0 shrink gap-1.5 bg-transparent font-normal hover:bg-transparent"
               aria-label={t('Terminal output, {0}', { '0': label })}
             />
           }

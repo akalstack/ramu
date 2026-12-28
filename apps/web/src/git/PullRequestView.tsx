@@ -1023,7 +1023,7 @@ function BranchName({ name }: { name: string }) {
       size="xs"
       aria-label={t('Copy branch {0}', { '0': name })}
       title={copied ? t('Copied') : `${name} · ${t('Copy branch {0}', { '0': name })}`}
-      className="inline-flex h-5 min-h-5 min-w-0 max-w-[260px] items-center gap-1 bg-(--code-bg) px-1.5 py-0 font-mono text-[length:11.5px] leading-5 font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
+      className="inline-flex h-5 min-h-5 min-w-0 max-w-[260px] shrink items-center gap-1 bg-(--code-bg) px-1.5 py-0 font-mono text-[length:11.5px] leading-5 font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
       onClick={() => {
         void copyText(name).then(() => {
           setCopied(true)

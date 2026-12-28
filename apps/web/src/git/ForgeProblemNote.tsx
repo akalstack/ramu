@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ExternalLink, RefreshCw, ShieldAlert } from '@/icons'
+import { ExternalLink, ShieldAlert } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { Button } from '@/components/desktop-button'
 import { InlineNote } from '@/components/inline-note'
 import { FORGE_FEATURE_TEXT, forgeProblemText, forgeTokenPage } from '@ramu/shared/forgeScopes'
@@ -44,7 +45,7 @@ export function ForgeProblemNote({
         actions={
           onRetry && (
             <Button variant="ghost" size="xs" disabled={retrying} onClick={() => void retry()}>
-              <RefreshCw data-icon="inline-start" className={retrying ? 'animate-spin' : undefined} />
+              <RefreshIcon busy={retrying} />
               {t('Retry')}
             </Button>
           )

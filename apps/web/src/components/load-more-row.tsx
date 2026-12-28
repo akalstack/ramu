@@ -1,4 +1,5 @@
-import { ChevronDown, RefreshCw } from '@/icons'
+import { ChevronDown } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import { t } from '../i18n'
 import { Button } from './desktop-button'
 
@@ -28,11 +29,7 @@ export function LoadMoreRow({
     <div className="flex flex-col items-center gap-1 px-2 pt-3 pb-1 text-center">
       {more && (
         <Button variant="ghost" size="sm" aria-busy={loading} disabled={loading} onClick={onLoadMore}>
-          {loading ? (
-            <RefreshCw size={13} className="animate-spin" aria-hidden />
-          ) : (
-            <ChevronDown size={13} aria-hidden />
-          )}
+          {loading ? <LoadingIcon /> : <ChevronDown size={13} aria-hidden />}
           {label}
         </Button>
       )}

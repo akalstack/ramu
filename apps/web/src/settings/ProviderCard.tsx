@@ -6,6 +6,8 @@ import { Button } from '@/components/desktop-button'
 import { Notice } from '@/components/notice'
 import { Switch } from '@/components/ui/switch'
 import { Clock, FolderOpen, Info, RefreshCw } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
+import { Spinner } from '@/components/ui/spinner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { InlineAction } from '@/components/inline-action'
 import { hoursUntil } from '@ramu/shared/updates'
@@ -181,12 +183,7 @@ export function ProviderCard({
                 <span className="text-caption text-muted-foreground">{status.version}</span>
               )}
               {enabled && checking && status && (
-                <RefreshCw
-                  size={11}
-                  role="status"
-                  aria-label={t('Checking…')}
-                  className="self-center text-muted-foreground [animation:spin_0.9s_linear_infinite]"
-                />
+                <Spinner className="size-3 self-center text-muted-foreground" aria-label={t('Checking…')} />
               )}
               <SettingTitleHosts path={`providerBinaries.${provider}.enabled`} />
             </span>
@@ -326,7 +323,7 @@ export function ProviderCard({
                   disabled={updating !== null || status?.updating}
                   onClick={onUpdate}
                 >
-                  <RefreshCw size={14} className={installing ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+                  {installing ? <LoadingIcon /> : <RefreshCw size={14} />}
                   {installing
                     ? t(status?.installed ? 'Updating…' : 'Installing…')
                     : !status?.installed
