@@ -3208,6 +3208,17 @@ export interface RamuBridge {
     ...args: Parameters<RamuMethods[M]>
   ): Promise<Awaited<ReturnType<RamuMethods[M]>>>
   /**
+   * Like `invokeOn`, for a read its screen may stop waiting for: `dropRead` with the same number gives it up while it
+   * has not been sent yet. One already on its way still answers.
+   */
+  readOn?<M extends keyof RamuMethods>(
+    readId: number,
+    host: string,
+    method: M,
+    ...args: Parameters<RamuMethods[M]>
+  ): Promise<Awaited<ReturnType<RamuMethods[M]>>>
+  dropRead?(readId: number): void
+  /**
    * Like `invokeOn`, for a mutation the caller may send again after a lost connection (a message kept in an outbox):
    * every attempt carries `operationKey`, so a host that already ran it answers with the first result instead of
    * running it twice.

@@ -62,8 +62,6 @@ function draw({
     }).outputText,
     {
       exports: module.exports,
-      setInterval: () => 0,
-      clearInterval() {},
       require: (id) => {
         if (id === 'react/jsx-runtime') return require(id)
         if (id === 'react')
@@ -79,6 +77,7 @@ function draw({
           }
         if (id === 'react-native')
           return { Alert: { alert: (...args) => alerts.push(args) }, Pressable: 'Pressable', View: 'View' }
+        if (id === '@ramu/shared/repeat') return { repeat: () => () => {} }
         if (id.startsWith('@ramu/shared/')) return sharedModule(new URL(id.slice('@ramu/shared/'.length), shared))
         if (id === '../runtime/store') return { useStore: () => store }
         if (id === '../runtime/viewerAccess')

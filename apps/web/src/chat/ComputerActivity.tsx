@@ -1,4 +1,5 @@
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { repeat } from '@ramu/shared/repeat'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import { useHostRuntime, useHostTask, useWorkspaceActions } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -201,15 +202,14 @@ function Viewer({
     if (!live) return
     let active = true
     const read = () =>
-      void invoke('computer.session', taskId).then(
-        (next) => active && next && setLiveSession(next),
-        () => {},
-      )
-    read()
-    const timer = setInterval(read, 1000)
+      invoke('computer.session', taskId).then((next) => {
+        if (active && next) setLiveSession(next)
+      })
+    void read().catch(() => {})
+    const stop = repeat(read, 1000)
     return () => {
       active = false
-      clearInterval(timer)
+      stop()
     }
   }, [invoke, taskId, live, canWrite])
   // Leaving the screen (closing its tab or showing another) hands control back to the thread's agent, so nobody has to

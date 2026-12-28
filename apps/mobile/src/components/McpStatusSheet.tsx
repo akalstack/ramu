@@ -2,6 +2,7 @@ import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking, View } from 'react-native'
+import { repeat } from '@ramu/shared/repeat'
 import { mcpSignInOutcome, mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { useSay } from '../i18n'
@@ -79,8 +80,7 @@ export function McpStatusSheet({
   const signingName = signingIn?.name
   useEffect(() => {
     if (!signingName || !open) return
-    const timer = setInterval(() => void load(), 3000)
-    return () => clearInterval(timer)
+    return repeat(load, 3000)
   }, [signingName, open, load])
   useEffect(() => {
     if (signingName && mcpSignInOutcome(status, signingName) === 'done') setSigningIn(null)

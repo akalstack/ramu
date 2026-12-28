@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, RefreshCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SettingsRow } from '@/components/settings-row'
+import { repeat } from '@ramu/shared/repeat'
 import type { BackgroundStatus, Computer, HostUpdateResult } from '@ramu/shared/types'
 import { hoursUntil, serviceBehindInstalledApp, type AppUpdateStatus } from '@ramu/shared/updates'
 import { appUpdateView, remoteUpdateBlockText, updateErrorText } from '@ramu/shared/updateView'
@@ -46,8 +47,7 @@ export function useRemoteUpdates(computer: Computer | undefined, viewOnly: boole
   }, [id, viewOnly])
   useEffect(() => {
     void read()
-    const timer = setInterval(() => void read(), 2000)
-    return () => clearInterval(timer)
+    return repeat(read, 2000)
   }, [read])
   return { state, service, error, read }
 }
