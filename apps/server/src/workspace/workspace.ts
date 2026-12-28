@@ -1213,28 +1213,30 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-        `branch-fallback:${id}`,
-        `thread-subject:${id}`,
-        scopeKey(id),
-        `pull-request-review:${id}`,
-        threadFolderKey(id),
-        PLACE_KEY + id,
-        GROUP_KEY + id,
-        folderNamingKey(id),
-        channelThreadKey(id),
-        conversationThreadKey(id),
-        chatInstructionsKey(id),
-        chatContextKey(id),
-        contextRemovedKey(id),
-        contextSuggestedKey(id),
-        threadInstructionsKey(id),
-        toldInstructionsKey(id),
-        pauseKey(id),
-        pauseExemptKey(id),
-        // Messages held for another thread's delivery.
-        `message-after:${id}`,
-      )
+      this.db
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          `branch-fallback:${id}`,
+          `thread-subject:${id}`,
+          scopeKey(id),
+          `pull-request-review:${id}`,
+          threadFolderKey(id),
+          PLACE_KEY + id,
+          GROUP_KEY + id,
+          folderNamingKey(id),
+          channelThreadKey(id),
+          conversationThreadKey(id),
+          chatInstructionsKey(id),
+          chatContextKey(id),
+          contextRemovedKey(id),
+          contextSuggestedKey(id),
+          threadInstructionsKey(id),
+          toldInstructionsKey(id),
+          pauseKey(id),
+          pauseExemptKey(id),
+          // Messages held for another thread's delivery.
+          `message-after:${id}`,
+        )
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)
