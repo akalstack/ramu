@@ -8,25 +8,20 @@ import { OWN_FOLDER_REPO } from '@ramu/shared/workspace/terminalPlaces'
 import { contextEntryName } from '@ramu/shared/workspace/repositoryGroups'
 import { Button } from '@/components/desktop-button'
 import { ProjectIcon } from '@/components/project-icon'
-import { Copy, Ellipsis, Folder, FolderOpen, Layers, Monitor, Network, Plus, SquareTerminal } from '@/icons'
+import { Ellipsis, Folder, Layers, Monitor, Network, Plus } from '@/icons'
 import { openChatContext } from '../chat/openInstructions'
-import { notifyError } from '../chat/Notifications'
-import { revealLabel } from '../lib/systemNames'
 import { StartNotice } from '../composer/StartNotice'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { formatCount, t, useLanguage } from '../i18n'
-import { copyText } from '../ipc'
-import { errorText } from '../lib/errors'
-import type { MenuEntry } from '../Menu'
 import { useComputers } from './computers'
 import { useHost } from './HostProvider'
 import { openContextList, openFiles } from './panelOpen'
 import { useProjectContext } from './projectContext'
 import { setSavedPanelTarget } from './panelTarget'
 import { useSummaryActions } from './summaryPane'
-import { Row, SplitRow, ViewAllRow } from './summaryParts'
+import { Row, ViewAllRow } from './summaryParts'
 import { useHostRuntime, useWorkspace } from './workspace'
 
 /** How often a folder on a disconnected drive is looked for again, since plugging one in tells Ramu nothing. */
@@ -78,12 +73,12 @@ export function showProjectDetails(key: string, setOpen: (open: boolean) => void
   )
 }
 
-/** The project's own folder: a click opens it in Files, and its menu has what else can be done with it. */
+/** The project's own folder: a click opens it in Files. */
 export function ProjectFolderRow({ task }: { task: Task }) {
   useLanguage()
   const { closePopover } = useSummaryActions(task.id)
   const ws = useWorkspace()
-  const { id: hostId, isLocal, invoke } = useHost()
+  const { id: hostId } = useHost()
   const viewOnly = useViewOnly()
   const { folder } = useOwnFolder(task)
   const path = folder?.path ?? ws.bindings[task.id]?.find((binding) => binding.repoId === OWN_FOLDER_REPO)?.cwd
@@ -97,16 +92,6 @@ export function ProjectFolderRow({ task }: { task: Task }) {
         <span className="min-w-0 truncate">{name}</span>
       </Row>
     )
-  const fail = (error: unknown) => notifyError(errorText(error), t('Folder'))
-  const item = (key: string, Icon: typeof Folder, label: string, onSelect: () => void): MenuEntry => ({
-    key,
-    label: (
-      <>
-        <Icon size={14} /> {label}
-      </>
-    ),
-    onSelect,
-  })
   const open = () => {
     closePopover()
     // Files may be showing a repository; this asks for the project's own folder.
@@ -114,30 +99,9 @@ export function ProjectFolderRow({ task }: { task: Task }) {
     openFiles(ws, task.id)
   }
   return (
-    <SplitRow
-      icon={icon}
-      busy={false}
-      title={path ?? t('Project folder')}
-      onClick={open}
-      menuLabel={t('Project folder')}
-      items={[
-        item('open', FolderOpen, t('Open'), open),
-        ...(isLocal && folder?.state === 'ready'
-          ? [
-              item('reveal', FolderOpen, revealLabel(), () => {
-                void invoke('files.reveal', task.id, OWN_FOLDER_REPO, '').catch(fail)
-              }),
-            ]
-          : []),
-        ...(path ? [item('copy-path', Copy, t('Copy path'), () => void copyText(path).catch(fail))] : []),
-        item('terminal', SquareTerminal, t('Open terminal here'), () => {
-          closePopover()
-          ws.openView(task.id, { kind: 'terminal' })
-        }),
-      ]}
-    >
-      {name}
-    </SplitRow>
+    <Row icon={icon} title={path} onClick={open}>
+      <span className="min-w-0 truncate">{name}</span>
+    </Row>
   )
 }
 

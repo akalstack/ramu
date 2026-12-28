@@ -67,6 +67,7 @@ const OWN_HOST_ONLY = new Set([
   // `fileActions` offers these for a file on this computer, and Download for one on another host.
   'views/fileActions.tsx files.open',
   'views/fileActions.tsx files.reveal',
+  'workspace/DetailsState.tsx files.reveal',
   'workspace/ProjectPlace.tsx files.reveal',
   'workspace/useOpenFileLink.ts files.reveal',
   // Linking a host is offered on this window's own threads only.

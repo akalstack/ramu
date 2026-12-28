@@ -13,18 +13,20 @@ test('the details sheet says where reports go and offers Stop reporting back; th
   const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
   const actions = readFileSync(new URL('../src/components/ChatActions.tsx', import.meta.url), 'utf8')
   assert.match(info, /'threads\.stopReporting'/)
-  assert.match(info, /offersStopReporting\(chat, lifecycle\) \?/)
+  assert.match(info, /!viewOnly && offersStopReporting\(chat, lifecycle\)/)
   assert.match(info, /say\('Reports to'\)/)
   assert.doesNotMatch(actions, /threads\.stopReporting/)
-  // Rename lives in the actions menu only; Copy link sits beside the thread ID here too, which people come to copy.
+  // Rename lives in the actions menu only; Copy link sits beside the ID behind ⋯, which people come to copy.
+  const more = readFileSync(new URL('../src/components/DetailsActions.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(info, /title=\{say\('Rename'\)\}/)
-  assert.match(info, /title=\{say\('Copy link'\)\}\s+onPress=\{\(\) => void copyText\(threadChipSource\(/)
+  assert.match(more, /title=\{say\('Copy link'\)\}\s+onPress=\{\(\) => void copyText\(threadChipSource\(/)
 })
 
 test('a chat’s details sheet reads as a chat and opens its Threads list; a thread’s lists what it started', () => {
   const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
-  assert.match(info, /title=\{say\(detailsName\(conversation\)\)\}/)
-  assert.match(info, /conversation \? say\('Project ID'\) : say\('Thread ID'\)/)
+  assert.match(info, /: say\(detailsName\(conversation\)\)\}/)
+  const more = readFileSync(new URL('../src/components/DetailsActions.tsx', import.meta.url), 'utf8')
+  assert.match(more, /isConversation\(chat\) \? say\('Copy project ID'\) : say\('Copy thread ID'\)/)
   // View all opens the list for either, and Back from it comes to the open sheet again.
   // The rows follow the shared rules the desktop's summary does, from the live thread list, not a new call.
   const groups = readFileSync(new URL('../src/components/ThreadSummaryGroups.tsx', import.meta.url), 'utf8')
@@ -55,7 +57,7 @@ test('a project’s details hold its folder and its Context, and its menu leads 
   const place = read('components/ProjectPlace.tsx')
   assert.match(place, /say\('Project folder'\)/)
   assert.match(place, /browse\(chat\.taskId\)/)
-  assert.match(place, /say\('Copy path'\)/)
+  assert.match(read('components/DetailsActions.tsx'), /say\('Copy path'\)/)
   assert.match(place, /browse\(contextEntryCtx\(entry\)\)/)
   // From a list the project opens on its details; on its own screen the sheet opens over it.
   assert.match(read('components/ChatActions.tsx'), /params: \{ id: chat\.id, details: '1' \}/)
@@ -75,4 +77,16 @@ test('a new project keeps its context behind the add menu until something is cho
   const start = readFileSync(new URL('../src/app/new-chat.tsx', import.meta.url), 'utf8')
   assert.match(start, /onContext=\{host \? addContext : undefined\}/)
   assert.match(start, /\{works\.length \? \(\s*<TrayButton\s+icon=\{Layers\}/)
+})
+
+test('the details open every sub-agent on a page, the checkpoint, and pull requests inside Ramu', () => {
+  const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
+  const groups = read('components/ThreadSummaryGroups.tsx')
+  assert.match(groups, /agents: <AgentsGroup chat=\{chat\} onAll=\{onAgents\} \/>/)
+  assert.match(groups, /checkpoint: onCheckpoint \? \(/)
+  assert.match(read('app/chat/[id]/work.tsx'), /kind === 'agents' \? \(\s*<AgentList/)
+  for (const source of [groups, read('components/ThreadInfo.tsx')]) {
+    assert.match(source, /openPullRequestLink\(/)
+    assert.doesNotMatch(source, /Linking/)
+  }
 })

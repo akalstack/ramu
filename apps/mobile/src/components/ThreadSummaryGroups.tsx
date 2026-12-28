@@ -1,4 +1,6 @@
 import {
+  BookmarkCheck,
+  Bot,
   ChevronDown,
   ChevronUp,
   GitBranch,
@@ -8,7 +10,8 @@ import {
   GitPullRequest,
   Plug,
 } from '../icons'
-import { Linking, View } from 'react-native'
+import { View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { useSay } from '../i18n'
 import { summaryThreads, SUMMARY_THREADS, threadBoardTotals } from '@ramu/shared/chat/threadBoard'
 import { reasonText, threadAsks } from '@ramu/shared/needsYouReasons'
@@ -19,11 +22,14 @@ import { STANDALONE, type Chat } from '../runtime/types'
 import { control, font, space, useTheme } from '../theme'
 import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
 import { isConversation } from '@ramu/shared/chat/conversations'
+import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { planProgress } from '@ramu/shared/chat/planSteps'
 import { detailsGroups, namesLine, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PlanSteps } from './PlanSteps'
 import { PullRequestFoot, PullRequestGlanceGroup, PullRequestGlyph } from './PullRequestParts'
+import { everyAgent } from '../runtime/threadActivity'
+import { openPullRequestLink } from '../runtime/openPullRequest'
 import { useThreadSources } from '../runtime/useThreadSources'
 import { useThreadChanges } from '../runtime/threadChanges'
 import { paletteTone, T } from './ui'
@@ -183,6 +189,9 @@ export function ThreadSummaryGroups({
   onPullRequests,
   onInstructions,
   onSources,
+  onAgents,
+  onCheckpoint,
+  leave,
   agent,
   host,
   origin,
@@ -203,12 +212,18 @@ export function ThreadSummaryGroups({
   onInstructions?: (() => void) | undefined
   /** Opens the list of everything the thread drew on. */
   onSources: () => void
+  /** Opens the list of its sub-agents. */
+  onAgents: () => void
+  onCheckpoint?: (() => void) | undefined
+  /** Closes the sheet, then goes on. */
+  leave: (go: () => void) => void
   /** What it runs on and what that cost. */
   agent?: ReactNode
   host?: ReactNode
   /** Where it came from and who it reports to. */
   origin?: ReactNode
 }) {
+  const say = useSay()
   const inProject = isConversation(chat)
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
@@ -219,8 +234,15 @@ export function ThreadSummaryGroups({
         place={[project, branch].filter(Boolean).join(' · ')}
         onReview={onReview}
         onPullRequests={onPullRequests}
+        leave={leave}
       />
     ),
+    agents: <AgentsGroup chat={chat} onAll={onAgents} />,
+    checkpoint: onCheckpoint ? (
+      <SheetGroup>
+        <SheetOption key="checkpoint" icon={BookmarkCheck} title={say('Session checkpoint')} onPress={onCheckpoint} />
+      </SheetGroup>
+    ) : null,
     results,
     instructions:
       chat.instructions && onInstructions ? (
@@ -287,13 +309,16 @@ function ChangesGroup({
   place,
   onReview,
   onPullRequests,
+  leave,
 }: {
   chat: Chat
   place: string
   onReview?: () => void
   onPullRequests?: (() => void) | undefined
+  leave: (go: () => void) => void
 }) {
   const say = useSay()
+  const router = useRouter()
   const store = useStore()
   const changes = useThreadChanges(store.invoke, store.isOnline(chat.computerId), chat)
   // A project works in repositories through its threads: with no code folder of its own there is nothing to name here.
@@ -333,7 +358,7 @@ function ChangesGroup({
             icon={GitPullRequest}
             title={`#${pr.number} ${pr.title}`}
             foot={<PullRequestFoot state={taskPullRequestState(pr)} />}
-            onPress={() => void Linking.openURL(pr.url)}
+            onPress={() => leave(() => openPullRequestLink(store, router, chat.computerId, pr.url, say))}
           />
         ) : null}
       </FoldingGroup>
@@ -345,6 +370,26 @@ function ChangesGroup({
     </>
   ) : (
     group
+  )
+}
+
+/** Its sub-agents, and how many are at work; it opens the list of them all. */
+function AgentsGroup({ chat, onAll }: { chat: Chat; onAll: () => void }) {
+  const say = useSay()
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
+  const agents = everyAgent(chat)
+  if (!agents.length) return null
+  const running = agents.filter((agent) => online && helperActive(agent)).length
+  return (
+    <SheetGroup>
+      <ViewAll
+        key="agents"
+        icon={Bot}
+        title={say('Agents')}
+        total={[running && say('{0} running', { 0: running }), agents.length].filter(Boolean).join(' · ')}
+        onPress={onAll}
+      />
+    </SheetGroup>
   )
 }
 

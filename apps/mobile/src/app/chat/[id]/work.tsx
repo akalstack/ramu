@@ -19,18 +19,20 @@ import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRe
 import { ROUTINE_VIEW, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { useSay } from '../../../i18n'
-import { AppWindow, CalendarClock, GitPullRequest, Layers, Plug, type LucideIcon } from '../../../icons'
+import { AppWindow, Bot, CalendarClock, GitPullRequest, Layers, Plug, type LucideIcon } from '../../../icons'
 import { useKeptState } from '../../../runtime/keptState'
 import { openPullRequestLink } from '../../../runtime/openPullRequest'
 import { useLatestStore, useStoreFields, useStoreValue } from '../../../runtime/store'
 import type { Chat } from '../../../runtime/types'
 import { useProjectContext } from '../../../runtime/useProjectContext'
+import { everyAgent } from '../../../runtime/threadActivity'
 import { useThreadSources } from '../../../runtime/useThreadSources'
 import { threadProjectName } from '../../../runtime/threadProjects'
 import { useWorkContents, useWorkList, type WorkContents } from '../../../runtime/useWorkContents'
 import { font, space } from '../../../theme'
 import { ArtifactLines } from '../../../components/ArtifactLines'
 import { ContextEntryRow, contextEntryCtx } from '../../../components/ContextEntryRow'
+import { HelperRoster } from '../../../components/Helpers'
 import { ListTools } from '../../../components/ListTools'
 import { LoadingLine } from '../../../components/LoadingLine'
 import { LoadMoreRow } from '../../../components/LoadMoreRow'
@@ -38,23 +40,24 @@ import { Nothing } from '../../../components/NeedsYouParts'
 import { ChecksChip, StateBadge } from '../../../components/PullRequestParts'
 import { RoutineRow } from '../../../components/RoutineRow'
 import { RoutineTools } from '../../../components/RoutineTools'
-import { Header, PageLegendList, Screen } from '../../../components/Screen'
+import { Header, PageLegendList, PageScrollView, Screen } from '../../../components/Screen'
 import { SheetOption } from '../../../components/SheetOptions'
 import { SOURCE_KINDS } from '../../../components/sourceKinds'
 import { Row, T } from '../../../components/ui'
 
-export type WorkKind = 'pulls' | 'artifacts' | 'routines' | 'repositories' | 'sources'
+export type WorkKind = 'pulls' | 'artifacts' | 'routines' | 'repositories' | 'sources' | 'agents'
 const TITLES: Record<WorkKind, string> = {
   pulls: 'Pull requests',
   artifacts: 'Artifacts',
   routines: 'Routines',
   repositories: 'Context',
   sources: 'Sources',
+  agents: 'Agents',
 }
 
 /**
  * Everything of one kind that came of a chat and the threads it started, as the desktop's panel tab lists it, or what
- * they worked with: the Context of a project, the sources of a thread.
+ * they worked with: the Context of a project, the sources and the sub-agents of a thread.
  */
 export default function ChatWorkScreen() {
   const { id, kind = 'pulls' } = useLocalSearchParams<{ id: string; kind?: WorkKind }>()
@@ -67,6 +70,8 @@ export default function ChatWorkScreen() {
         <ContextList id={id} chat={chat} />
       ) : kind === 'sources' ? (
         <SourceList id={id} chat={chat} />
+      ) : kind === 'agents' ? (
+        <AgentList chat={chat} />
       ) : (
         <MadeList id={id} chat={chat} kind={kind} />
       )}
@@ -115,6 +120,21 @@ function ContextList({ id, chat }: { id: string; chat: Chat | undefined }) {
       icon={Layers}
       none={say('No repositories or folders yet')}
     />
+  )
+}
+
+/** A thread's sub-agents, as its agents pill lists them. */
+function AgentList({ chat }: { chat: Chat | undefined }) {
+  const say = useSay()
+  const agents = chat ? everyAgent(chat) : []
+  return (
+    <PageScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: space.m }}>
+      {chat && agents.length ? (
+        <HelperRoster agents={agents} chat={chat} />
+      ) : (
+        <Nothing icon={Bot} title={say('No agents yet')} detail="" />
+      )}
+    </PageScrollView>
   )
 }
 

@@ -9693,6 +9693,9 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       '../runtime/store': { useStore: () => store },
       '../runtime/useThreadSources': readSources,
       '../runtime/threadChanges': { useThreadChanges: () => changes },
+      '../runtime/threadActivity': {
+        everyAgent: (thread) => thread.items.flatMap((item) => (item.kind === 'agents' ? item.agents : [])),
+      },
       './StartedCounts': { SummaryLine: 'SummaryLine', useLedThreads: () => led },
       './ThreadRowState': {},
       '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
@@ -9783,6 +9786,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
           { content: 'Run the tests', status: 'in_progress', priority: 'low' },
         ],
       },
+      { kind: 'agents', agents: [{ status: 'running' }, { status: 'completed' }] },
     ],
     pullRequest: { number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, stage: 'checks-failing' },
   }
@@ -9794,7 +9798,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   })
   assert.deepEqual(
     shown.map((tree) => tree.props.title ?? tree.type),
-    ['SheetGroup', 'Changes', 'Artifacts', 'Threads', 'SheetGroup'],
+    ['SheetGroup', 'Changes', 'Artifacts', 'Threads', 'SheetGroup', 'SheetGroup'],
   )
   // A thread's row is a component of its own.
   const rowTitles = (tree) =>
@@ -9812,6 +9816,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ['desk · labels', '#241 Tidy'],
     ['Page 3', 'Page 1'],
     ['Helper'],
+    ['View all 1 running · 2'],
     ['Linear'],
   ])
   // Its status goes under the title, which keeps the row's whole width.

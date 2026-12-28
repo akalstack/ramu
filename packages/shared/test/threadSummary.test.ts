@@ -28,13 +28,13 @@ it('counts the threads a chat started or follows, and theirs, leaving out archiv
 it('orders the details by what it does now, what came of it, then where it works and what it runs on', () => {
   const rows = (project: boolean) => detailsGroups(project).flatMap((group): readonly string[] => group.rows)
   expect(rows(true)).toEqual([
-    ...['needs-you', 'goal', 'progress', 'threads', 'agents'],
+    ...['state', 'needs-you', 'goal', 'progress', 'threads', 'agents'],
     ...['changes', 'pulls', 'results', 'routines'],
     ...['folder', 'context', 'instructions'],
     ...['agent', 'host', 'origin', 'sources'],
   ])
   expect(rows(false)).toEqual([
-    ...['goal', 'progress'],
+    ...['state', 'goal', 'progress'],
     ...['changes', 'commit', 'pull-request', 'results', 'threads', 'agents'],
     ...['place', 'instructions'],
     ...['agent', 'host', 'origin', 'sources', 'checkpoint'],

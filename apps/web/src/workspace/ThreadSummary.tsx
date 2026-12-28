@@ -36,6 +36,7 @@ import { ProjectFolderRow, HostRow, ProjectContextRows } from './ProjectPlace'
 import { listCss } from './paneSizes'
 import { summaryButton, useChatCovered, useSummaryActions, useSummaryKey, useSummaryOpen } from './summaryPane'
 import { ProjectContents, ProjectResultRows } from './ProjectResults'
+import { DetailsState } from './DetailsState'
 import { useWorkspace } from './workspace'
 
 /**
@@ -154,6 +155,7 @@ function SummaryRows({ taskId }: { taskId: string }) {
   const project = !!task && isConversation(task)
   // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
   const rows: Partial<Record<SummaryRowName, ReactNode>> = {
+    state: task && <DetailsState task={task} />,
     changes: <ChangesRow taskId={taskId} />,
     'pull-request':
       task?.pullRequest &&

@@ -4,9 +4,8 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import { ownFolderNotice, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
-import { Copy, Folder, Layers, SquareTerminal } from '../icons'
+import { Folder, Layers } from '../icons'
 import { useSay } from '../i18n'
-import { copyText } from '../runtime/feedback'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useProjectContext } from '../runtime/useProjectContext'
@@ -20,7 +19,7 @@ import { T } from './ui'
 const AWAY_CHECK_MS = 10_000
 
 /** A project's own folder, read again as the project works and the person comes back; undefined on an older host. */
-function useOwnFolder(chat: Chat, enabled = true) {
+export function useOwnFolder(chat: Chat, enabled = true) {
   const latest = useLatestStore()
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const [read, setRead] = useState<{ chat: string; folder: OwnFolder }>()
@@ -115,17 +114,6 @@ export function ProjectPlaceGroups({
           help={[gone, path].filter(Boolean).join(' · ') || undefined}
           onPress={viewOnly ? undefined : () => browse(chat.taskId)}
         />
-        {path ? (
-          <SheetOption key="copy-path" icon={Copy} title={say('Copy path')} onPress={() => void copyText(path)} />
-        ) : null}
-        {viewOnly ? null : (
-          <SheetOption
-            key="terminal"
-            icon={SquareTerminal}
-            title={say('Open terminal here')}
-            onPress={() => leave(() => router.push({ pathname: '/chat/[id]/terminal', params: { id: chat.id } }))}
-          />
-        )}
       </SheetGroup>
       {entries.length || onContext ? (
         <SheetGroup title={say('Context')}>

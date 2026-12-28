@@ -1,29 +1,26 @@
 import { useRouter } from 'expo-router'
 import { openChatContext, openInstructions } from '../runtime/openInstructions'
-import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { loginDecided } from '@ramu/shared/chat/threadSettings'
 import { severalLogins } from '@ramu/shared/providers/accountLabel'
 import {
   Archive,
+  Ellipsis,
   FileDiff,
   Folder,
   GitBranch,
   GitFork,
   GitPullRequest,
-  IdCard,
-  Link2,
   MessageCircle,
-  MessageSquareOff,
   MessageSquareShare,
   Play,
   Receipt,
   Server,
-  SlidersHorizontal,
   type LucideIcon,
 } from '../icons'
-import { Linking, View } from 'react-native'
-import { copyText } from '../runtime/feedback'
+import { View } from 'react-native'
+import { openPullRequestLink } from '../runtime/openPullRequest'
+import { DetailsActions } from './DetailsActions'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { CutText } from './CutText'
@@ -33,7 +30,7 @@ import { usePullRequestCreations } from '../runtime/pullRequestCreations'
 import { BulkModelSheet } from './BulkModelSheet'
 import { NEXT_ACTION_LABELS, nextAction, pullRequestRepo, type NextAction } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
-import { offersStopReporting, reportsBackTo } from '@ramu/shared/workspace/followTargets'
+import { offersStopReporting } from '@ramu/shared/workspace/followTargets'
 import { detailsName } from '@ramu/shared/chat/threadSummary'
 import { projectNamesHost } from '@ramu/shared/workspace/projectPlace'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -45,7 +42,7 @@ import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { font, space } from '../theme'
 import { LifecycleChip } from './LifecycleChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Sheet, T, type Icon } from './ui'
+import { IconButton, Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
 import { useAccountLabel } from '../runtime/accountNames'
 import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
@@ -76,6 +73,7 @@ export function ThreadInfoSheet({
   onThreads,
   onList,
   onArtifact,
+  onCheckpoint,
   viewOnly,
 }: {
   chat: Chat
@@ -99,6 +97,8 @@ export function ThreadInfoSheet({
   onList: () => void
   /** Opens an artifact the thread made. */
   onArtifact?: (id: string) => void
+  /** Opens the saved checkpoint, when there is one. */
+  onCheckpoint?: () => void
   viewOnly?: boolean
 }) {
   const say = useSay()
@@ -141,11 +141,15 @@ export function ThreadInfoSheet({
   const listPage = (kind: WorkKind) =>
     toList(() => router.push({ pathname: '/chat/[id]/work', params: { id: chat.id, kind } }))
   const commands = useChatCommands(chat)
-  const reportsTo = reportsBackTo(chat)
   const lifecycle = chatLifecycle(chat)
   const next = viewOnly ? null : nextAction(lifecycle, chatHasChanges(chat))
   const [creating, setCreating] = useState(false)
   const [changingModel, setChangingModel] = useState(false)
+  const [more, setMore] = useState(false)
+  // It opens on the details again, whatever it was closed on.
+  useEffect(() => {
+    if (open) setMore(false)
+  }, [open])
   const createRepo = pullRequestRepo(lifecycle)
   const [creations] = usePullRequestCreations(open && createRepo ? chat.computerId : '')
   // One being created shows in the thread; offering it again would only answer the same.
@@ -176,11 +180,14 @@ export function ThreadInfoSheet({
         .invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId)
         .then(() => store.refresh(chat.computerId))
         .catch((error: unknown) => showError(error as string, { again: true }))
-    if (action === 'open-pr' && lifecycle.delivered?.url) return void Linking.openURL(lifecycle.delivered.url)
+    if (action === 'open-pr' && lifecycle.delivered?.url)
+      return openPullRequestLink(store, router, chat.computerId, lifecycle.delivered.url, say)
     if (action === 'archive') return void commands.toggleArchive()
     // Answer and Reply: the sheet closes onto the thread, where the question or the message box waits; a message
     // resumes a blocked goal.
   }
+  const changeModel =
+    conversation && !viewOnly && store.isOnline(chat.computerId) ? then(() => setChangingModel(true)) : undefined
   const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode, key = label) => (
     <SheetOption key={key} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
@@ -188,170 +195,168 @@ export function ThreadInfoSheet({
   const started = <SummaryThreadsGroup chat={chat} onThread={toThread} onAll={toList(onThreads)} />
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={say(detailsName(conversation))}>
-        <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.xs }}>
-          <T weight="600" selectable>
-            {chat.title}
-          </T>
-          <View style={{ flexDirection: 'row' }}>
-            {/* The one place with room to name what it waits for in full. */}
-            <LifecycleChip chat={chat} lines={2} />
-          </View>
-          {notes.length ? (
-            <CutText size={font.caption} tone="text2" lines={4}>
-              {notes.join(' · ')}
-            </CutText>
-          ) : null}
-        </View>
-        {offered ? (
-          <SheetGroup>
-            <SheetOption
-              key="next"
-              icon={NEXT_ICONS[offered]}
-              title={say(NEXT_ACTION_LABELS[offered])}
-              onPress={then(() => act(offered))}
-            />
-          </SheetGroup>
-        ) : null}
-        <ThreadSummaryGroups
-          chat={chat}
-          project={project}
-          branch={branch}
-          asks={conversation ? <ProjectAsksGroup chat={chat} onThread={toThread} onAll={toList(onThreads)} /> : null}
-          threads={started}
-          place={
-            conversation ? (
-              <ProjectPlaceGroups
-                chat={chat}
-                open={open}
-                viewOnly={viewOnly}
-                onContext={
-                  viewOnly || chat.contextItems === undefined ? undefined : then(() => openChatContext(router, chat))
-                }
-                leave={(go) => then(go)!()}
-                leaveToList={(go) => toList(go)()}
-              />
-            ) : inRepository && (project || branch) ? (
-              <SheetGroup>
-                {project ? row(Folder, identity ? `${project} · ${identity}` : project, say('Repository')) : null}
-                {branch ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch')) : null}
-              </SheetGroup>
-            ) : null
-          }
-          onReview={then(onReview)}
-          onPullRequests={
-            viewOnly || !store.isOnline(chat.computerId)
-              ? undefined
-              : toList(() => router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } }))
-          }
-          onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
-          onSources={listPage('sources')}
-          host={
-            projectNamesHost(store.computers.length, store.isOnline(chat.computerId)) ? (
-              <SheetGroup>{row(Server, `${host.name} · ${host.status}`, say('Host'))}</SheetGroup>
-            ) : null
-          }
-          agent={
-            runsOn || costWords ? (
-              <SheetGroup>
-                {/* What it runs on is unknown only before an older host says what it starts on: no row, not the default. */}
-                {!runsOn
-                  ? null
-                  : row(
-                      providerMarkIcon(chat.provider),
-                      // The login is named as every inline mention names it: only with several, while account names are shown.
-                      [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login]
-                        .filter(Boolean)
-                        .join(' · '),
-                      say('Model'),
-                      undefined,
-                      badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
-                    )}
-                {conversation && !viewOnly && store.isOnline(chat.computerId) ? (
-                  <SheetOption
-                    key="change-model"
-                    icon={SlidersHorizontal}
-                    title={say('Change model for this project and its threads…')}
-                    onPress={then(() => setChangingModel(true))}
-                  />
-                ) : null}
-                {costWords
-                  ? row(
-                      Receipt,
-                      say(costWords.line.key, costWords.line.values),
-                      `${say('Cost')} · ${say(costWords.hint)}`,
-                    )
-                  : null}
-              </SheetGroup>
-            ) : null
-          }
-          origin={
-            <SheetGroup>
-              {chat.startedFrom
-                ? row(
-                    GitFork,
-                    chat.startedFrom.title ?? say('another thread'),
-                    chat.startedFrom.host ? threadOriginLabel(chat.startedFrom, say) : say('Started from'),
-                    then(onOrigin),
-                  )
-                : null}
-              {(chat.followedBy ?? []).map((follower) =>
-                row(
-                  MessageSquareShare,
-                  follower.title ?? say('another thread'),
-                  say('Reports to'),
-                  onThread ? then(() => onThread(follower.taskId)) : undefined,
-                  undefined,
-                  `reports:${follower.taskId}`,
-                ),
-              )}
-              {chat.taskId ? (
-                <SheetOption
-                  key="copy-link"
-                  icon={Link2}
-                  title={say('Copy link')}
-                  onPress={() => void copyText(threadChipSource(chat.title, chat.taskId))}
-                />
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title={more ? say('More actions') : say(detailsName(conversation))}
+        onBack={more ? () => setMore(false) : undefined}
+        action={
+          more ? undefined : <IconButton icon={Ellipsis} label={say('More actions')} onPress={() => setMore(true)} />
+        }
+      >
+        {more ? (
+          <DetailsActions
+            chat={chat}
+            viewOnly={viewOnly}
+            onTerminal={then(() => router.push({ pathname: '/chat/[id]/terminal', params: { id: chat.id } }))!}
+            onModel={changeModel}
+            onStopReporting={
+              !viewOnly && offersStopReporting(chat, lifecycle)
+                ? () => {
+                    onClose()
+                    void store
+                      .invoke(chat.computerId, 'threads.stopReporting', chat.taskId)
+                      .catch((error: unknown) => showError(error as string, { again: true }))
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          <>
+            <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.xs }}>
+              <T weight="600" selectable>
+                {chat.title}
+              </T>
+              <View style={{ flexDirection: 'row' }}>
+                <LifecycleChip chat={chat} lines={2} />
+              </View>
+              {notes.length ? (
+                <CutText size={font.caption} tone="text2" lines={4}>
+                  {notes.join(' · ')}
+                </CutText>
               ) : null}
-              {row(
-                IdCard,
-                chat.taskId,
-                conversation ? say('Project ID') : say('Thread ID'),
-                () => void copyText(chat.taskId),
-              )}
-            </SheetGroup>
-          }
-          results={
-            <WorkContentsGroups
+            </View>
+            {offered ? (
+              <SheetGroup>
+                <SheetOption
+                  key="next"
+                  icon={NEXT_ICONS[offered]}
+                  title={say(NEXT_ACTION_LABELS[offered])}
+                  onPress={then(() => act(offered))}
+                />
+              </SheetGroup>
+            ) : null}
+            <ThreadSummaryGroups
               chat={chat}
-              onArtifact={onArtifact && ((id) => then(() => onArtifact(id))!())}
+              project={project}
+              branch={branch}
+              asks={
+                conversation ? <ProjectAsksGroup chat={chat} onThread={toThread} onAll={toList(onThreads)} /> : null
+              }
+              threads={started}
+              place={
+                conversation ? (
+                  <ProjectPlaceGroups
+                    chat={chat}
+                    open={open}
+                    viewOnly={viewOnly}
+                    onContext={
+                      viewOnly || chat.contextItems === undefined
+                        ? undefined
+                        : then(() => openChatContext(router, chat))
+                    }
+                    leave={(go) => then(go)!()}
+                    leaveToList={(go) => toList(go)()}
+                  />
+                ) : inRepository && (project || branch) ? (
+                  <SheetGroup>
+                    {project ? row(Folder, identity ? `${project} · ${identity}` : project, say('Repository')) : null}
+                    {branch
+                      ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch'))
+                      : null}
+                  </SheetGroup>
+                ) : null
+              }
+              onReview={then(onReview)}
+              onPullRequests={
+                viewOnly || !store.isOnline(chat.computerId)
+                  ? undefined
+                  : toList(() => router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } }))
+              }
+              onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
+              onSources={listPage('sources')}
+              onAgents={listPage('agents')}
+              onCheckpoint={then(onCheckpoint)}
               leave={(go) => then(go)!()}
-              leaveToList={(go) => toList(go)()}
+              host={
+                projectNamesHost(store.computers.length, store.isOnline(chat.computerId)) ? (
+                  <SheetGroup>{row(Server, `${host.name} · ${host.status}`, say('Host'))}</SheetGroup>
+                ) : null
+              }
+              agent={
+                runsOn || costWords ? (
+                  <SheetGroup>
+                    {/* What it runs on is unknown only before an older host says what it starts on: no row, not the default. */}
+                    {!runsOn
+                      ? null
+                      : row(
+                          providerMarkIcon(chat.provider),
+                          // The login is named as every inline mention names it: only with several, while account names are shown.
+                          [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login]
+                            .filter(Boolean)
+                            .join(' · '),
+                          say('Model'),
+                          changeModel,
+                          badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
+                        )}
+                    {costWords
+                      ? row(
+                          Receipt,
+                          say(costWords.line.key, costWords.line.values),
+                          `${say('Cost')} · ${say(costWords.hint)}`,
+                        )
+                      : null}
+                  </SheetGroup>
+                ) : null
+              }
+              origin={
+                chat.startedFrom || chat.followedBy?.length ? (
+                  <SheetGroup>
+                    {chat.startedFrom
+                      ? row(
+                          GitFork,
+                          chat.startedFrom.title ?? say('another thread'),
+                          chat.startedFrom.host ? threadOriginLabel(chat.startedFrom, say) : say('Started from'),
+                          then(onOrigin),
+                        )
+                      : null}
+                    {(chat.followedBy ?? []).map((follower) =>
+                      row(
+                        MessageSquareShare,
+                        follower.title ?? say('another thread'),
+                        say('Reports to'),
+                        onThread ? then(() => onThread(follower.taskId)) : undefined,
+                        undefined,
+                        `reports:${follower.taskId}`,
+                      ),
+                    )}
+                  </SheetGroup>
+                ) : null
+              }
+              results={
+                <WorkContentsGroups
+                  chat={chat}
+                  onArtifact={onArtifact && ((id) => then(() => onArtifact(id))!())}
+                  leave={(go) => then(go)!()}
+                  leaveToList={(go) => toList(go)()}
+                />
+              }
             />
-          }
-        />
-        {/* Where its reports go is read here, so taking it over as the person's own sits beside it. */}
-        {!viewOnly && offersStopReporting(chat, lifecycle) ? (
-          <SheetGroup>
-            <SheetOption
-              key="stop-reporting"
-              icon={MessageSquareOff}
-              title={say('Stop reporting back')}
-              help={say('Reports to {0}', {
-                0: reportsTo.map((entry) => entry.title ?? say('another thread')).join(', '),
-              })}
-              onPress={() => {
-                onClose()
-                void store
-                  .invoke(chat.computerId, 'threads.stopReporting', chat.taskId)
-                  .catch((error: unknown) => showError(error as string, { again: true }))
-              }}
-            />
-          </SheetGroup>
-        ) : null}
-        <T size={font.caption} tone="text3" style={{ textAlign: 'center', paddingTop: space.l }}>
-          {`${say('Created')} · ${when(chat.createdAt)}`}
-        </T>
+            <T size={font.caption} tone="text3" style={{ textAlign: 'center', paddingTop: space.l }}>
+              {`${say('Created')} · ${when(chat.createdAt)}`}
+            </T>
+          </>
+        )}
       </Sheet>
       {createRepo ? (
         <CreatePullRequest
