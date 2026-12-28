@@ -445,6 +445,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Once a day, merge duplicates and archive unused notes. Notes you wrote are never changed. Uses model tokens. Anything archived can be restored.',
     words: 'memory consolidate merge duplicates stale contradictions cleanup self improve tokens',
   },
+  {
+    section: 'memory',
+    title: 'Saved memories',
+    words: 'notes list search edit archive restore delete import export copy history browse',
+  },
 
   {
     section: 'notifications',

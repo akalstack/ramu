@@ -21,7 +21,7 @@ import { showUsage } from '../usage/showUsage'
 import { resetPanelLayouts } from '../workspace/panelLayout'
 import { DEFAULT_SIDEBAR_WIDTH, type AppPreferences, type ModelPreferences } from '@ramu/shared/types'
 import { GoalSettings } from './GoalSettings'
-import { MemoryBrowser, MemorySettings } from './MemorySettings'
+import { MemorySettings } from './MemorySettings'
 import { AdvisorSettings, PullRequestReviewSettings } from './FallbackSettings'
 import { DevicesAccessSettings } from './access/DevicesAccess'
 import { modelStepName, recommendedSets, useModelSets, ModelSetsOverride } from '../models/ModelSets'
@@ -106,7 +106,7 @@ export function SettingsPanel({
     () => showPage(settingsLinkSection(initialSection, initialTarget) ?? 'appearance'),
     [initialSection, initialTarget],
   )
-  // Connectors, MCP servers and Skills are the Customize place: a search result or link naming one closes Settings
+  // Connectors, MCP servers, Skills and saved memories are the Customize place: a search result or link naming one closes Settings
   // and opens it there.
   const setPage = (section: SettingsSection, title?: string) => {
     const toolPage = toolPageOf(section, title)
@@ -580,7 +580,6 @@ export function SettingsPanel({
                         value={appDraft.intelligence}
                         onChange={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
                       />
-                      {appDraft.memory.enabled && <MemoryBrowser />}
                     </>
                   )}
                   {page === 'workflows' && <GrantsSettings {...draftProps} onOpen={openAt} />}

@@ -24,8 +24,12 @@ it('offers a request when the Change settings permission is missing, on every pa
     })
 })
 
+it('leaves Memory alone without the Change settings permission, which its notes do not need', () => {
+  expect(changeNotice({ page: 'memory', canAdminister: false, block: 'permission', maySettings: false })).toBeNull()
+})
+
 it('tells a view-only device it can only look, whatever the page', () => {
-  for (const page of ['browse', 'skills'] as const)
+  for (const page of ['browse', 'skills', 'memory'] as const)
     expect(changeNotice({ page, canAdminister: false, block: 'viewer', maySettings: false })).toEqual({
       kind: 'note',
       text: ADMINISTER_BLOCK_NOTE.viewer,

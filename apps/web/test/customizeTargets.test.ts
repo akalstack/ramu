@@ -28,8 +28,10 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? key),
 }))
 vi.mock('../src/ipc', () => ({ invokeUncachedOn: (_: string, method: string) => state.invoke(method), ramu: {} }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ id: 'local', invoke: state.invoke }),
+  useHostId: () => 'local',
   useHostConnection: () => ({ offline: false, connecting: false, name: 'This computer' }),
 }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: () => {} }) }))
@@ -90,6 +92,7 @@ beforeEach(() => {
   state.invoke.mockReset()
   state.invoke.mockImplementation(async (method: string) => {
     if (method === 'connectors.list') return [linear]
+    if (method === 'memory.get') return { memories: [], dreamedAt: null, dreaming: false, error: null }
     if (method === 'learning.get') return { skills: [] }
     if (method === 'mcpConnectors.status') return { connections: [], canAdminister: true }
     return []
@@ -174,7 +177,7 @@ it('lists its sections with their counts in a column beside the content', async 
     sections()
       .getAllByRole('button')
       .map((row) => row.textContent?.replace(/\d+$/, '')),
-  ).toEqual(['Browse', 'Connectors', 'MCP servers', 'Skills'])
+  ).toEqual(['Browse', 'Connectors', 'MCP servers', 'Skills', 'Memory'])
   fireEvent.click(connectors)
   expect(connectors.getAttribute('aria-current')).toBe('true')
   await screen.findByText('Issues')
@@ -187,7 +190,7 @@ it('puts the sections in tabs above the content in a narrow page, and a link sti
   render(place(client(), true))
   expect(screen.queryByRole('navigation', { name: 'Customize' })).toBeNull()
   expect(screen.queryByRole('separator')).toBeNull()
-  expect(tabs().getAllByRole('button')).toHaveLength(4)
+  expect(tabs().getAllByRole('button')).toHaveLength(5)
   act(() => openToolSettings('connectors'))
   await screen.findByText('Issues')
   expect(
@@ -215,7 +218,7 @@ it('keeps the section and its content while the page changes width or is left', 
   // A page left is hidden and has no width, which says nothing about how narrow it is.
   view.rerender(place(queries, false))
   resizeTo(0)
-  expect(tabs().getAllByRole('button', { hidden: true })).toHaveLength(4)
+  expect(tabs().getAllByRole('button', { hidden: true })).toHaveLength(5)
   view.rerender(place(queries, true))
   // Wide enough at once for the column to come back wider than it was.
   resizeTo(1200)

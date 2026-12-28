@@ -23,6 +23,7 @@ import { pullRequestChipSource, pullRequestOptions, threadChipSource, threadOpti
 import { PULL_REQUEST_STAGE_LABEL, pullRequestStage } from '@ramu/shared/pullRequests'
 import { notifyError } from '../chat/Notifications'
 import { useAppSettings } from '../settings/AppSettings'
+import { openToolSettings } from '../connectors/openToolSettings'
 import { openReview } from '../git/reviews'
 
 /** Drag payload for a file dragged from the Explorer into a composer: JSON `{ repoId, path }`. */
@@ -273,10 +274,7 @@ export function useComposerSuggestions(
               label: slashCommand('memory'),
               description: t('Open saved memories'),
               kind: 'Command' as const,
-              action: () =>
-                window.dispatchEvent(
-                  new CustomEvent('ramu:settings', { detail: { section: 'memory', target: 'Saved memories' } }),
-                ),
+              action: () => openToolSettings('memory'),
             },
           ]
         : []),

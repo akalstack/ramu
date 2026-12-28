@@ -5,6 +5,8 @@ import { MarkdownText } from '../chat/MarkdownText'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useLearningSnapshot } from './learningQueries'
+import { Button } from '@/components/desktop-button'
+import { openMemoryNote } from '../connectors/openToolSettings'
 
 /** Learned text is Markdown the model wrote; it reads as formatted text, not as raw headings and backticks. */
 function ProposalText({ text }: { text: string }) {
@@ -111,7 +113,18 @@ export function LearningDetailsDialog({
             <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption">
               {saved.memories.map((note) => (
                 <li key={`memory-${note.id}`}>
-                  {t('Memory')}: {note.title}
+                  {t('Memory')}:{' '}
+                  <Button
+                    variant="link"
+                    size="xs"
+                    className="inline h-auto p-0 text-left text-caption font-normal whitespace-normal text-foreground"
+                    onClick={() => {
+                      onClose()
+                      openMemoryNote(host, note.id)
+                    }}
+                  >
+                    {note.title}
+                  </Button>
                   <span className="text-muted-foreground">
                     {' · '}
                     {note.action === 'added' ? t('Added') : t('Updated')}

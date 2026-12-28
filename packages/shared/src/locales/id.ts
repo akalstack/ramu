@@ -1341,7 +1341,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Automatic learning': 'Pembelajaran otomatis',
   'Compact large Ramu tool results before the model reads them. Full output stays available on demand.':
     'Ringkas hasil tool Ramu yang besar sebelum dibaca model. Hasil lengkap tetap bisa diambil saat dibutuhkan.',
-  'Current memory': 'Memori saat ini',
   'Discover optional Ramu tools on demand. Changes apply to newly connected provider sessions.':
     'Cari tool Ramu opsional saat dibutuhkan. Perubahan berlaku untuk sesi provider yang baru terhubung.',
   'Earlier revision': 'Revisi sebelumnya',
@@ -4109,8 +4108,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Minor: 'Minor',
   Normal: 'Normal',
   'Edit memory': 'Edit memori',
-  'Archive memory': 'Arsipkan memori',
-  'Restore memory': 'Pulihkan memori',
   'Delete memory': 'Hapus memori',
   'Saved by {0}': 'Disimpan oleh {0}',
   'Used {0}×': 'Dipakai {0}×',
@@ -9273,7 +9270,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Kept the same on every host': 'Dijaga sama di setiap host',
   'Every host': 'Setiap host',
   'Copy to host…': 'Salin ke host…',
-  'Copy to': 'Salin ke',
   'Copied from {0}': 'Disalin dari {0}',
   '{0} already has this note or a newer version of it.': '{0} sudah punya catatan ini atau versi yang lebih baru.',
   'Follows you to your hosts': 'Ikut kamu ke host-host kamu',
@@ -9528,7 +9524,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Dikirim ke thread yang sama setelah langkah sebelumnya selesai.',
   Automatically: 'Otomatis',
   'Add another set before removing this one.': 'Tambahkan set lain sebelum menghapus yang ini.',
-  'Choose a host in the Host filter to import into.': 'Pilih host di filter Host sebagai tujuan impor.',
   'Choose at least one file to commit.': 'Pilih setidaknya satu file untuk di-commit.',
   'Commit your changes first, then publish them to GitHub.': 'Commit perubahanmu dulu, lalu publikasikan ke GitHub.',
   'Keep at least one identity. Add another before removing this one.':
@@ -13112,4 +13107,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} MB now': '{0} MB sekarang',
   '{0} MB when it started': '{0} MB saat dibuka',
   'Copies the readings since the app started': 'Menyalin catatan sejak aplikasi dibuka',
+  'It is deleted for good, with its history.': 'Memori ini dihapus selamanya beserta riwayatnya.',
+  'Add a memory': 'Tambah memori',
+  'No memories match.': 'Tidak ada memori yang cocok.',
+  'Show saved memories': 'Tampilkan memori tersimpan',
+  'That memory is no longer saved here.': 'Memori itu tidak lagi tersimpan di sini.',
+  'Shared memory is off, so agents neither read nor save these.': 'Memori bersama nonaktif, jadi agen tidak membaca atau menyimpannya.',
+  '{0} is not reachable, so its memories are not listed.': '{0} tidak dapat dijangkau, jadi memorinya tidak ditampilkan.',
+  "{0}'s memories could not be read: {1}": 'Memori {0} tidak dapat dibaca: {1}',
+  'Search, edit, archive and import them in Customize.': 'Cari, ubah, arsipkan, dan impor di Kustomisasi.',
+  'Notes agents save and read on every provider, so the next thread knows what this one learned.': 'Catatan yang disimpan dan dibaca agen di semua penyedia, sehingga thread berikutnya tahu apa yang dipelajari di sini.',
 }
