@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { isConversation } from '@ramu/shared/chat/conversations'
+import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import type { Task } from '@ramu/shared/types'
 import { ownFolderNotice, projectRepositories, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
 import { OWN_FOLDER_REPO } from '@ramu/shared/workspace/terminalPlaces'
@@ -12,16 +13,16 @@ import { StartNotice } from '../composer/StartNotice'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
-import { t, useLanguage } from '../i18n'
+import { formatCount, t, useLanguage } from '../i18n'
 import { copyText } from '../ipc'
 import { errorText } from '../lib/errors'
 import type { MenuEntry } from '../Menu'
 import { useComputers } from './computers'
 import { useHost } from './HostProvider'
-import { openFiles } from './panelOpen'
+import { openFiles, openRepositories } from './panelOpen'
 import { setSavedPanelTarget } from './panelTarget'
 import { useSummaryActions } from './summaryPane'
-import { Row, ShortList, SplitRow } from './summaryParts'
+import { Row, SplitRow, ViewAllRow } from './summaryParts'
 import { useHostRuntime, useWorkspace } from './workspace'
 
 /** How often a folder on a disconnected drive is looked for again, since plugging one in tells Ramu nothing. */
@@ -145,10 +146,8 @@ export function ProjectRepositoryRows({ task }: { task: Task }) {
   const used = projectRepositories(task.id, ws.tasks, ws.projects)
   if (!used.length) return null
   return (
-    <ShortList
-      icon={<Ellipsis aria-hidden="true" />}
-      counts={`${t('Repositories')} · ${used.length}`}
-      rows={used.map((project) => (
+    <>
+      {used.slice(0, SUMMARY_SHOWN).map((project) => (
         <Row
           key={project.id}
           icon={<ProjectIcon project={project} size={16} />}
@@ -161,7 +160,17 @@ export function ProjectRepositoryRows({ task }: { task: Task }) {
           <span className="min-w-0 truncate">{project.name}</span>
         </Row>
       ))}
-    />
+      {used.length > SUMMARY_SHOWN && (
+        <ViewAllRow
+          icon={<Ellipsis aria-hidden="true" />}
+          total={formatCount(used.length)}
+          onClick={() => {
+            closePopover()
+            openRepositories(ws, task.id)
+          }}
+        />
+      )}
+    </>
   )
 }
 

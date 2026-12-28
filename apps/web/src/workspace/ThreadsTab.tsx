@@ -6,6 +6,8 @@ import {
   type PlacedThread,
   type ThreadBoardGroup,
 } from '@ramu/shared/chat/threadBoard'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { threadsOf } from '@ramu/shared/chat/threadSummary'
 import { BOARD_VIEW, boardChoices, boardDoneFilter, narrowing, viewBoard } from '@ramu/shared/chat/workViews'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import type { Project, Task } from '@ramu/shared/types'
@@ -72,8 +74,45 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
   return beside ? (
     <BesideSlot pane={paneKey(beside.host, beside.workspace)} visible={visible} />
   ) : (
-    <ThreadsList host={host} chatId={taskId} visible={visible} />
+    <ProjectThreads host={host} chatId={taskId} visible={visible} />
   )
+}
+
+function ProjectThreads({ host, chatId, visible }: { host: string; chatId: string; visible: boolean }) {
+  const threads = useChatWork().of(host, chatId)
+  const open = useOpenFromChat(host, chatId)
+  return <ThreadsList host={host} chatId={chatId} threads={threads} open={open} visible={visible} />
+}
+
+/** The threads an ordinary thread started, in the same list; each opens on its own, as from its summary. */
+export function StartedTab({ taskId, visible }: { taskId: string; visible: boolean }) {
+  const { id: host } = useHost()
+  const threads = useLedThreads(taskId)
+  const open = useOpenStarted(host, taskId)
+  return <ThreadsList host={host} chatId={taskId} threads={threads} open={open} visible={visible} />
+}
+
+/** The threads a project leads on every host, or a thread on its own, from what this window already holds. */
+export function useLedThreads(taskId: string): readonly PlacedThread<Task>[] {
+  const { id: host } = useHost()
+  const ws = useWorkspace()
+  const work = useChatWork()
+  const task = ws.task(taskId)
+  const project = !!task && isConversation(task)
+  const own = useMemo(
+    () => (project ? null : threadsOf(taskId, ws.tasks).map((led) => ({ host, task: led }))),
+    [host, project, taskId, ws.tasks],
+  )
+  return own ?? work.of(host, taskId)
+}
+
+/** Opens a thread another one started, and remembers its row for the way back. */
+export function useOpenStarted(host: string, taskId: string) {
+  const ws = useWorkspace()
+  return useHandler((thread: PlacedThread<Task>) => {
+    lastOpened.set(`${host}:${taskId}`, `${thread.host}:${thread.task.id}`)
+    ws.openTask(thread.task.id)
+  })
 }
 
 /** Opens a thread from one of a project's lists of them: beside the project, or on its own host when it runs elsewhere. */
@@ -88,10 +127,21 @@ export function useOpenFromChat(host: string, chatId: string) {
   })
 }
 
-function ThreadsList({ host, chatId, visible }: { host: string; chatId: string; visible: boolean }) {
+function ThreadsList({
+  host,
+  chatId,
+  threads,
+  open,
+  visible,
+}: {
+  host: string
+  chatId: string
+  threads: readonly PlacedThread<Task>[]
+  open: (thread: PlacedThread<Task>) => void
+  visible: boolean
+}) {
   useLanguage()
   useLayoutEffect(() => (visible ? showThreadList(host, chatId) : undefined), [visible, host, chatId])
-  const threads = useChatWork().of(host, chatId)
   const [doneOpen, setDoneOpen] = useFoldChoice(`threads-tab-done:${host}:${chatId}`)
   const sections = useMemo(() => {
     const hostOf = new Map(threads.map((thread) => [thread.task, thread.host]))
@@ -146,12 +196,13 @@ function ThreadsList({ host, chatId, visible }: { host: string; chatId: string; 
   ]
   // Back from a thread, the list shows the row it was opened from.
   const [reveal] = useState(() => lastOpened.get(`${host}:${chatId}`))
-  const open = useOpenFromChat(host, chatId)
   const { viewOnly } = useHostWriteAccess()
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
     !viewOnly &&
-    chat?.paused !== undefined &&
+    !!chat &&
+    isConversation(chat) &&
+    chat.paused !== undefined &&
     (chat.paused || sections.some(({ group }) => group !== 'done' && group !== 'finished'))
   const openCount = sections.reduce((sum, { group, threads }) => sum + (group === 'done' ? 0 : threads.length), 0)
   const offered: typeof sections =

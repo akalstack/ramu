@@ -415,6 +415,9 @@ describe('which finished threads a list shows', () => {
   it('parts a chat’s threads from the others, those started from another host’s chat too', () => {
     expect(ids({ list: 'chat', chat: 'chat' })).toEqual(['own', 'deeper'])
     expect(ids({ list: 'chat', roots: ['root'] })).toEqual(['root', 'leaf'])
+    // An ordinary thread's own list: what it started, and what those started.
+    expect(ids({ list: 'chat', chat: 'root' })).toEqual(['leaf'])
+    expect(ids({ list: 'chat', chat: 'free' })).toEqual([])
     expect(ids({ list: 'threads', roots: ['root'] })).toEqual(['free', 'Fix login'])
     expect(ids({ list: 'threads', inAppChats: false })).toEqual(['free', 'Fix login', 'root', 'leaf', 'own', 'deeper'])
   })

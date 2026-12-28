@@ -17,11 +17,12 @@ import { CountBadge, T } from './ui'
  * The threads a project or thread leads, in the groups of the Threads list, from the live list the phone keeps: a
  * project's on every host, a thread's on its own.
  */
-export function useLedThreads(chat: Chat): Pick<ChatBoard, 'threads' | 'sections'> {
-  const conversation = isConversation(chat)
-  const board = useStoreValue((store) => (conversation ? chatBoard(store.chats, chat.id) : null))
-  const chats = useStoreValue((store) => (conversation ? null : store.chats))
-  const { computerId, taskId } = chat
+export function useLedThreads(chat: Chat | undefined): Pick<ChatBoard, 'threads' | 'sections'> {
+  const own = !!chat && !isConversation(chat)
+  const board = useStoreValue((store) => (own ? null : chatBoard(store.chats, chat?.id ?? '')))
+  const chats = useStoreValue((store) => (own ? store.chats : null))
+  const computerId = chat?.computerId
+  const taskId = chat?.taskId ?? ''
   return useMemo(() => {
     if (board) return board
     const threads = threadsOf(

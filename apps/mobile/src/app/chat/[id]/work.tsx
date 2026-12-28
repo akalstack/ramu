@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { matchesWords, searchWords } from '@ramu/shared/listView'
 import { pullRepository } from '@ramu/shared/chat/workPages'
 import {
   narrowing,
@@ -17,10 +18,13 @@ import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRe
 import { ROUTINE_VIEW, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { useSay } from '../../../i18n'
-import { AppWindow, CalendarClock, GitPullRequest, type LucideIcon } from '../../../icons'
+import { AppWindow, CalendarClock, FolderGit2, GitPullRequest, Plug, type LucideIcon } from '../../../icons'
 import { useKeptState } from '../../../runtime/keptState'
 import { openPullRequestLink } from '../../../runtime/openPullRequest'
-import { useLatestStore, useStoreFields } from '../../../runtime/store'
+import { useLatestStore, useStoreFields, useStoreValue } from '../../../runtime/store'
+import type { Chat } from '../../../runtime/types'
+import { useProjectRepositories } from '../../../runtime/useProjectRepositories'
+import { useThreadSources } from '../../../runtime/useThreadSources'
 import { threadProjectName } from '../../../runtime/threadProjects'
 import { useWorkContents, useWorkList, type WorkContents } from '../../../runtime/useWorkContents'
 import { font, space } from '../../../theme'
@@ -33,23 +37,153 @@ import { ChecksChip, StateBadge } from '../../../components/PullRequestParts'
 import { RoutineRow } from '../../../components/RoutineRow'
 import { RoutineTools } from '../../../components/RoutineTools'
 import { Header, PageLegendList, Screen } from '../../../components/Screen'
+import { SheetOption } from '../../../components/SheetOptions'
+import { SOURCE_KINDS } from '../../../components/sourceKinds'
 import { Row, T } from '../../../components/ui'
 
-export type WorkKind = 'pulls' | 'artifacts' | 'routines'
-const TITLES: Record<WorkKind, string> = { pulls: 'Pull requests', artifacts: 'Artifacts', routines: 'Routines' }
+export type WorkKind = 'pulls' | 'artifacts' | 'routines' | 'repositories' | 'sources'
+const TITLES: Record<WorkKind, string> = {
+  pulls: 'Pull requests',
+  artifacts: 'Artifacts',
+  routines: 'Routines',
+  repositories: 'Repositories',
+  sources: 'Sources',
+}
 
-/** Everything of one kind that came of a chat and the threads it started, as the desktop's panel tab lists it. */
+/**
+ * Everything of one kind that came of a chat and the threads it started, as the desktop's panel tab lists it, or what
+ * they worked with: the repositories of a project, the sources of a thread.
+ */
 export default function ChatWorkScreen() {
   const { id, kind = 'pulls' } = useLocalSearchParams<{ id: string; kind?: WorkKind }>()
   const say = useSay()
   const { chat } = useStoreFields((store) => ({ chat: store.chats.find((chat) => chat.id === id) }))
-  const contents = useWorkContents(chat)
-  const List = kind === 'routines' ? RoutineList : kind === 'artifacts' ? ArtifactList : PullList
   return (
     <Screen>
       <Header title={say(TITLES[kind] ?? TITLES.pulls)} subtitle={chat?.title} />
-      <List id={id} contents={contents} />
+      {kind === 'repositories' ? (
+        <RepositoryList id={id} chat={chat} />
+      ) : kind === 'sources' ? (
+        <SourceList id={id} chat={chat} />
+      ) : (
+        <MadeList id={id} chat={chat} kind={kind} />
+      )}
     </Screen>
+  )
+}
+
+/** The lists read from the hosts, a page at a time. */
+function MadeList({ id, chat, kind }: { id: string; chat: Chat | undefined; kind: WorkKind }) {
+  const contents = useWorkContents(chat)
+  const List = kind === 'routines' ? RoutineList : kind === 'artifacts' ? ArtifactList : PullList
+  return <List id={id} contents={contents} />
+}
+
+/** The repositories a project's threads have used; each opens in Files. */
+function RepositoryList({ id, chat }: { id: string; chat: Chat | undefined }) {
+  const say = useSay()
+  const router = useRouter()
+  const used = useProjectRepositories(chat)
+  const viewOnly = useStoreValue(
+    (store) => store.computers.find((computer) => computer.id === chat?.computerId)?.access === 'viewer',
+  )
+  return (
+    <NameList
+      viewKey={`work-repositories:${id}`}
+      entries={used}
+      nameOf={({ name }) => name}
+      draw={({ id: repository, name }) => (
+        <SheetOption
+          icon={FolderGit2}
+          title={name}
+          onPress={
+            viewOnly || !chat
+              ? undefined
+              : () =>
+                  router.push({
+                    pathname: '/explorer',
+                    params: { computer: chat.computerId, ctx: `project:${repository}` },
+                  })
+          }
+        />
+      )}
+      keyOf={({ id: repository }) => repository}
+      search={say('Search repositories')}
+      icon={FolderGit2}
+      none={say('No repositories yet')}
+    />
+  )
+}
+
+/** The connectors and skills a thread drew on. */
+function SourceList({ id, chat }: { id: string; chat: Chat | undefined }) {
+  const say = useSay()
+  const sources = useThreadSources(chat)
+  return (
+    <NameList
+      viewKey={`work-sources:${id}`}
+      entries={sources}
+      nameOf={({ kind, name }) => `${name} ${say(SOURCE_KINDS[kind].label)}`}
+      draw={({ kind, name }) => (
+        <SheetOption icon={SOURCE_KINDS[kind].icon} title={name} help={say(SOURCE_KINDS[kind].label)} />
+      )}
+      keyOf={({ kind, name }) => `${kind}:${name}`}
+      search={say('Search sources')}
+      icon={Plug}
+      none={say('No sources yet')}
+    />
+  )
+}
+
+const NAME_VIEW = { query: '' }
+
+/** A list this phone holds whole, so only its search narrows it. */
+function NameList<T>({
+  viewKey,
+  entries,
+  nameOf,
+  draw,
+  keyOf,
+  search,
+  icon,
+  none,
+}: {
+  viewKey: string
+  /** Null while it is being read. */
+  entries: T[] | null
+  nameOf: (entry: T) => string
+  draw: (entry: T) => ReactElement
+  keyOf: (entry: T) => string
+  search: string
+  icon: LucideIcon
+  none: string
+}) {
+  const say = useSay()
+  const [view, setView] = useKeptState(viewKey, NAME_VIEW)
+  const words = searchWords(view.query)
+  return (
+    <WorkRows
+      rows={(entries ?? []).filter((entry) => matchesWords(nameOf(entry), words))}
+      keyOf={keyOf}
+      draw={draw}
+      list={{
+        total: entries?.length ?? 0,
+        more: false,
+        loading: false,
+        waiting: !entries,
+        error: null,
+        next: () => undefined,
+      }}
+      view={view}
+      empty={NAME_VIEW}
+      onChange={setView}
+      search={search}
+      filters={[]}
+      more=""
+      icon={icon}
+      none={none}
+      noMatch={say('No matches')}
+    />
   )
 }
 

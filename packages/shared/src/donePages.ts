@@ -1,4 +1,5 @@
 import { chatsSection, isConversation } from './chat/conversations'
+import { threadsOf } from './chat/threadSummary'
 import type { WorkScope } from './chat/workPages'
 import type { DonePart } from './chat/threadFold'
 import { doneOrder, isAfter, isDoneThread, DONE_PAGE, RECENT_DONE, type DoneCursor } from './doneThreads'
@@ -15,7 +16,7 @@ import type { Task } from './types/workspace'
 export interface DoneFilter {
   /** Every one, those no chat holds, or one chat's own. */
   list: 'all' | 'threads' | 'chat'
-  /** For one chat's list, the chat on the host asked; absent when the chat is on another host. */
+  /** For one chat's list, or an ordinary thread's, the chat or thread on the host asked; absent when the chat is on another host. */
   chat?: string
   /** Threads that chats on other hosts started here: with what those started, part of a chat's list and not of Threads. */
   roots?: string[]
@@ -84,9 +85,13 @@ export function doneThreadsIn<T extends Indexed>(
     threadMatches(task, projectName(task.projectId), filter.query)
   if (filter.list === 'all') return tasks.filter(wanted)
   const { groups, rest, chatThreads } = listsIn(tasks, filter)
+  const leader = tasks.find((task) => task.id === filter.chat)
   const listed =
     filter.list === 'chat'
-      ? chatThreads
+      ? // An ordinary thread leads those it started, which no chat's list names as its own.
+        leader && !isConversation(leader)
+        ? threadsOf(leader.id, tasks)
+        : chatThreads
       : [
           ...rest,
           ...(filter.inAppChats === false

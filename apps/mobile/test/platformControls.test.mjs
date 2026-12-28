@@ -221,7 +221,26 @@ function load(file, os, given = {}, globals = {}) {
   }
   // A list's first rows, with no Show more; the hook has its own test below.
   const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
+  // What a ⋯ button offers, readable from the button on iOS and from its sheet elsewhere.
+  const headerActions = {
+    menuOf: (actions) =>
+      Array.from(actions, ({ label, symbol, onPress, danger }) => ({
+        label,
+        icon: symbol,
+        onPress,
+        ...(danger ? { destructive: true } : {}),
+      })),
+    HeaderActionsSheet: 'HeaderActionsSheet',
+  }
+  const sourceKinds = {
+    SOURCE_KINDS: { connector: { icon: 'Plug', label: 'Connector' }, skill: { icon: 'Sparkles', label: 'Skill' } },
+  }
   const mocks = {
+    './HeaderActions': headerActions,
+    '../components/HeaderActions': headerActions,
+    './ViewAll': { ViewAll: 'ViewAll' },
+    './sourceKinds': sourceKinds,
+    '../../../components/sourceKinds': sourceKinds,
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
@@ -3494,6 +3513,67 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('a file’s header offers what applies to it: Find beside ⋯, and Edit only where the file can be edited', async () => {
+  const shown = async ({ mayUse = true, ...file }, props = {}) => {
+    const hooks = hookHarness()
+    const store = {
+      computers: [{ id: 'a', status: 'online', ...(mayUse ? {} : { access: 'viewer' }) }],
+      chats: [],
+      projects: [],
+      isOnline: () => true,
+      mayUse: () => mayUse,
+      watch: () => () => {},
+      subscribe: () => () => {},
+      invoke: async (_host, method) =>
+        method === 'files.explorerBindings'
+          ? [{ repoId: 'r', repoName: 'Repo', cwd: '/r', setupState: 'ready' }]
+          : file,
+    }
+    const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
+      './FindBar': { FindBar: 'FindBar' },
+      './Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+      '../components/Screen': {
+        Header: 'Header',
+        HeaderButton: 'HeaderButton',
+        HeaderMenu: 'HeaderMenu',
+        PageLegendList: 'PageLegendList',
+        Screen: 'Screen',
+        ActionError: 'ActionError',
+      },
+      react: hooks.react,
+      '../runtime/store': { useStore: () => store },
+      '../i18n': { useT: () => ({ showInExplorer: 'Show in Explorer', copyPath: 'Copy path' }) },
+      '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [] }) },
+      '../components/Code': { highlightLines: () => null, grammarFor: () => '' },
+    })
+    const render = () =>
+      hooks.render(() =>
+        FileViewer({ computerId: 'a', contextId: 'project:p', repoId: 'r', path: 'notes.txt', ...props }),
+      )
+    for (let turn = 0; turn < 3; turn++) {
+      render()
+      await settle()
+    }
+    const header = nodes(find(render(), 'Header').props.right)
+    hooks.dispose()
+    return {
+      buttons: header.filter((node) => node.type === 'HeaderButton').map((node) => node.props.label),
+      menu: Array.from(header.find((node) => node.type === 'HeaderMenu')?.props.actions ?? [], ({ label }) => label),
+    }
+  }
+  const rest = ['Show in Explorer', 'Copy path']
+  assert.deepEqual(await shown({ content: 'one', hash: 'h' }), { buttons: ['Find in file'], menu: ['Edit', ...rest] })
+  // Only shown: this device may not write, or the host sent no version to save against.
+  assert.deepEqual(await shown({ content: 'one', hash: 'h', mayUse: false }), { buttons: ['Find in file'], menu: rest })
+  assert.deepEqual(await shown({ content: 'one' }), {
+    buttons: ['Find in file'],
+    menu: rest,
+  })
+  // Neither words to find nor text to change.
+  assert.deepEqual(await shown({ content: 'x', hash: 'h' }, { path: 'clip.mp4' }), { buttons: [], menu: rest })
+})
+
 test('Find in an open file marks every match in it, and in an edit gives the text, cursor and keyboard back', async () => {
   const hooks = hookHarness()
   const calls = []
@@ -3535,6 +3615,15 @@ test('Find in an open file marks every match in it, and in an edit gives the tex
     headerActions()
       .find((node) => node.type === 'HeaderButton' && node.props.label === label)
       .props.onPress()
+  const pick = (label) =>
+    headerActions()
+      .find((node) => node.type === 'HeaderMenu')
+      .props.actions.find((action) => action.label === label)
+      .onPress()
+  const buttonNames = () =>
+    headerActions()
+      .filter((node) => node.type === 'HeaderButton')
+      .map((node) => node.props.label)
   const bar = () => find(render(), 'FindBar')
   /** The marks of each line, as the list draws them. */
   const marks = () => {
@@ -3551,8 +3640,9 @@ test('Find in an open file marks every match in it, and in an edit gives the tex
 
   assert.deepEqual(
     Array.from(headerActions().find((node) => node.type === 'HeaderMenu').props.actions, (action) => action.label),
-    ['Show in Explorer', 'Copy path'],
+    ['Edit', 'Show in Explorer', 'Copy path'],
   )
+  assert.deepEqual(buttonNames(), ['Find in file'])
   // A rendered document shows its source, where words can be marked.
   assert.ok(!nodes(render()).some((node) => node.type === 'PageLegendList'))
   press('Find in file')
@@ -3579,7 +3669,10 @@ test('Find in an open file marks every match in it, and in an edit gives the tex
     [0, 0, 0],
   )
 
-  press('Edit')
+  pick('Edit')
+  // While editing nothing hides behind a menu: Save is always one tap.
+  assert.deepEqual(buttonNames(), ['Find in file', 'Cancel', 'Save'])
+  assert.ok(!headerActions().some((node) => node.type === 'HeaderMenu'))
   const field = () => nodes(render()).find((node) => node.type === 'TextInput')
   field().props.ref.current = {
     focus: () => calls.push('focus'),
@@ -3798,8 +3891,9 @@ for (const os of ['ios', 'android']) {
     rowAt(0).props.onPress()
     await settle()
     nodes(find(render(), 'Header').props.right)
-      .find((node) => node.type === 'HeaderButton' && node.props.label === 'Refresh')
-      .props.onPress()
+      .find((node) => node.type === 'HeaderMenu')
+      .props.actions.find((action) => action.label === 'Refresh')
+      .onPress()
     for (let attempt = 0; attempt < 3; attempt++) {
       render()
       await settle()
@@ -6390,9 +6484,10 @@ for (const os of ['ios', 'android']) {
       0,
     )
     // Refresh, then switch hosts while the second page is outstanding.
-    // The label is optional in this fixture; use the refresh button's position.
-    const buttons = nodes(find(tree, 'Header').props.right).filter((node) => node.type === 'HeaderButton')
-    buttons.at(-1).props.onPress()
+    // Labels are left out in this fixture; it comes first behind ⋯.
+    nodes(find(tree, 'Header').props.right)
+      .find((node) => node.type === 'HeaderMenu')
+      .props.actions[0].onPress()
     render()
     await settle()
     tree = render()
@@ -9386,9 +9481,14 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     }
     // One getter, as the real store's is.
     const latest = () => store
+    const readSources = load('runtime/useThreadSources.ts', 'ios', {
+      react: summaryModules.react,
+      './store': { useLatestStore: () => latest, useStoreValue: (select) => select(store) },
+    })
     const { ThreadSummaryGroups, SummaryThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
+      '../runtime/useThreadSources': readSources,
       '../runtime/threadChanges': { useThreadChanges: () => changes },
       './StartedCounts': { SummaryLine: 'SummaryLine', useLedThreads: () => led },
       './ThreadRowState': {},
@@ -9399,8 +9499,8 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     })
     const { WorkContentsGroups } = load('components/WorkContentsGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
-      './PullRequestParts': { StateBadge: 'StateBadge' },
-      'expo-router': { useRouter: () => ({ push() {} }) },
+      './PullRequestParts': { PullRequestFoot: 'PullRequestFoot' },
+      'expo-router': { useRouter: () => ({ push: (to) => went.push(to) }) },
       '../runtime/store': {
         useLatestStore: () => latest,
         useStoreFields: (select) => select({ ...store, chats: [chat, ...(chat.threads ?? [])], language: 'en' }),
@@ -9425,8 +9525,12 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       chat,
       project: 'desk',
       branch: 'labels',
-      threads: { type: SummaryThreadsGroup, props: { chat, ...(chat.channel ? { onAll() {} } : {}) } },
-      results: { type: WorkContentsGroups, props: { chat, onArtifact() {}, leave: (go) => go() } },
+      threads: { type: SummaryThreadsGroup, props: { chat, onAll: () => went.push('threads') } },
+      results: {
+        type: WorkContentsGroups,
+        props: { chat, onArtifact() {}, leave: (go) => go(), leaveToList: (go) => go() },
+      },
+      onSources: () => went.push('sources'),
     })
     for (const { props } of groups) {
       if (!props.children) continue
@@ -9441,12 +9545,14 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       await settle()
       const tree = run()
       // What came of the work is several groups in one fragment.
-      if (element.type === WorkContentsGroups) shown.push(...tree.props.children.filter(Boolean))
+      if (element.type === WorkContentsGroups)
+        shown.push(...tree.props.children.filter(Boolean).map((group) => group.type(group.props)))
       else if (tree) shown.push(tree)
       hooks.dispose()
     }
     return shown
   }
+  const went = []
   const summaryReact = {}
   const summaryModules = {
     react: new Proxy(
@@ -9489,7 +9595,13 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   )
   // A thread's row is a component of its own.
   const rowTitles = (tree) =>
-    nodes(tree).flatMap(({ type, props }) => (type === 'SheetOption' ? props.title : (props?.chat?.title ?? [])))
+    nodes(tree).flatMap(({ type, props }) =>
+      type === 'ViewAll'
+        ? `View all ${props.total}`
+        : type === 'SheetOption'
+          ? props.title
+          : (props?.chat?.title ?? []),
+    )
   const titles = shown.map(rowTitles)
   // The pull request sits with its changes, and only this thread's artifacts are listed, latest first.
   assert.deepEqual(titles, [
@@ -9499,8 +9611,10 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ['Page 3', 'Page 1'],
     ['Linear'],
   ])
-  const { trailing } = nodes(shown[2]).find((node) => node.props?.title === '#241 Tidy').props
-  assert.equal(trailing.props.state.key, 'checks-failed')
+  // Its status goes under the title, which keeps the row's whole width.
+  const pullRow = nodes(shown[2]).find((node) => node.props?.title === '#241 Tidy').props
+  assert.equal(pullRow.trailing, undefined)
+  assert.equal(pullRow.foot.props.state.key, 'checks-failed')
 
   // A chat lists what came of it and of its threads: pull requests, artifacts and routines. A host on 1.1.0 still
   // names the files added, which are not listed.
@@ -9544,109 +9658,167 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ],
   }
   const group = (await draw(chat, older, { led: board })).find((tree) => tree.props.title === 'Threads')
-  assert.deepEqual(rowTitles(group), ['a', 'b', 'c', 'd', 'e', 'View all'])
+  assert.deepEqual(rowTitles(group), ['a', 'b', 'c', 'd', 'e', 'View all 7'])
   assert.equal(group.props.right.props.parts[0].text, '{0} working')
-  assert.equal(nodes(group).at(-1).props.trailing.props.children, '7')
+  went.length = 0
+  nodes(group)
+    .find((node) => node.type === 'ViewAll')
+    .props.onPress()
+  assert.deepEqual(went, ['threads'])
+
+  // Each list shows three at most and never unfolds: past that, one row says how many there are and opens its page.
+  const groupOf = (trees, title) => trees.find((tree) => tree.props.title === title)
+  const limited = async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => `${index + 1}`)
+    const made = {
+      ...bare,
+      channel: 'app',
+      projectId: 'no-project',
+      threads: ids.map((id) => ({
+        ...bare,
+        id: `a:t${id}`,
+        taskId: `t${id}`,
+        title: `Thread ${id}`,
+        pullRequest: { number: Number(id), title: 'Change', url: `u${id}`, state: 'open', draft: false },
+      })),
+    }
+    return draw(
+      made,
+      async (_host, method) =>
+        ({
+          'artifacts.list': ids.map((id) => page(id)),
+          'routines.list': ids.map((id) => ({ id, name: `Routine ${id}`, state: 'active', sourceTaskId: 't1' })),
+        })[method] ?? { connectors: ids.slice(1).map((id) => `Tool ${id}`), skills: ['review'] },
+      { changes: { added: 0, removed: 0 } },
+    )
+  }
+  for (const count of [2, 3, 4]) {
+    const trees = await limited(count)
+    assert.equal(groupOf(trees, 'Changes'), undefined, 'a project with no code folder has no changes to name')
+    for (const [title, to] of [
+      ['Pull requests', 'pulls'],
+      ['Artifacts', 'artifacts'],
+      ['Routines', 'routines'],
+      ['Sources', 'sources'],
+    ]) {
+      const list = groupOf(trees, title)
+      const rows = nodes(list).filter((node) => node.type === 'SheetOption')
+      const all = nodes(list).find((node) => node.type === 'ViewAll')
+      assert.equal(rows.length, Math.min(count, 3), title)
+      assert.equal(all?.props.total, count > 3 ? '4' : undefined, title)
+      went.length = 0
+      all?.props.onPress()
+      if (all) assert.equal(went[0].params?.kind ?? went[0], to)
+    }
+    // Every row is from another thread, so each says which.
+    const pulls = nodes(groupOf(trees, 'Pull requests')).filter((node) => node.props?.foot)
+    assert.equal(new Set(pulls.map((node) => node.props.foot.props.thread)).size, Math.min(count, 3))
+  }
+  // All of them from one thread: its name on every row would say nothing.
+  const one = await draw({ ...chat, threads: [chat.threads[0]] }, newer)
+  assert.equal(nodes(groupOf(one, 'Pull requests')).find((node) => node.props?.foot).props.foot.props.thread, undefined)
 })
 
-test('a project’s pull requests, artifacts and routines open on a page of their own with search, filters and the next page', async () => {
-  const hooks = hookHarness()
-  const pushed = []
-  const asked = []
-  const pull = (number) => ({
-    pullRequest: {
-      url: `https://github.com/acme/api/pull/${number}`,
-      number,
-      title: `Change ${number}`,
-      state: 'merged',
-    },
-    threadId: `t${number}`,
-    threadTitle: `Thread ${number}`,
-    updatedAt: 100 - number,
-  })
-  const all = Array.from({ length: 9 }, (_, index) => pull(index))
-  const store = {
-    chats: [{ id: 'a:plan', taskId: 'plan', computerId: 'a', title: 'Plan', channel: { id: 'x' }, items: [] }],
-    projects: [],
-    computers: [{ id: 'a', name: 'A', status: 'online' }],
-    subscribe: () => () => {},
-    invoke: async (_host, method, _scope, filter, cursor) => {
-      if (method !== 'work.pullRequests')
-        return method.startsWith('routines') || method === 'work.routines'
-          ? []
-          : { items: [], next: null, total: 0, values: { pinned: false, kinds: [] } }
-      asked.push([filter.state ?? '', cursor])
-      const items = filter.state === 'open' ? [] : cursor ? all.slice(6) : all.slice(0, 6)
-      return {
-        items,
-        next: cursor || !items.length ? null : { at: 95, id: items.at(-1).pullRequest.url, cursor: 'c' },
-        total: 9,
-        values: { states: ['open', 'merged'], checks: [], repositories: ['acme/api'] },
-      }
-    },
-  }
-  // One getter, as the real store's is.
-  const latest = () => store
-  const kept = {}
-  const given = {
-    react: hooks.react,
-    'expo-router': {
-      useLocalSearchParams: () => ({ id: 'a:plan', kind: 'pulls' }),
-      useRouter: () => ({ push: (to) => pushed.push(to) }),
-    },
-    '../../../runtime/store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
-    '../../../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+test('a project’s repositories and a thread’s sources past the first few open on a page with a search', () => {
+  const names = (count) => Array.from({ length: count }, (_, index) => `repo-${index + 1}`)
+  const went = []
+  const chat = { id: 'a:plan', taskId: 'plan', computerId: 'a', title: 'Plan', channel: 'app', projectId: 'no-project' }
+  for (const count of [2, 3, 4]) {
+    const hooks = hookHarness()
+    const { ProjectPlaceGroups } = load('components/ProjectPlace.tsx', 'ios', {
       react: hooks.react,
-      './store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
-      './chatBoards': { chatBoard: () => ({ threads: [] }) },
-    }),
-    '../../../runtime/keptState': {
-      useKeptState: (key, initial) => [kept[key] ?? initial, (next) => (kept[key] = next)],
-    },
-    '../../../runtime/openPullRequest': {
-      openPullRequestLink: (_store, _router, host, url) => pushed.push([host, url]),
-    },
-    '../../../components/ListTools': { ListTools: 'ListTools' },
-    '../../../components/LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
-    '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
-    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
-  }
-  const { default: ChatWorkScreen } = load('app/chat/[id]/work.tsx', 'ios', given)
-  // The screen, then the one list it draws, as one component.
-  const draw = () =>
-    hooks.render(() => {
-      const screen = ChatWorkScreen()
-      const { type, props } = nodes(screen).find((node) => node.props?.contents)
-      const list = type(props)
-      return list.type(list.props)
+      'expo-router': { useRouter: () => ({ push: (to) => went.push(to) }), useFocusEffect() {} },
+      '../runtime/store': { useLatestStore: () => () => ({}), useStoreValue: () => false, useStore: () => ({}) },
+      '../runtime/useProjectRepositories': {
+        useProjectRepositories: () => names(count).map((name) => ({ id: name, name })),
+      },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '@ramu/shared/chat/threadSummary': sharedModule('chat/threadSummary'),
     })
-  draw()
-  for (let turn = 0; turn < 5; turn++) {
-    await new Promise((done) => setTimeout(done))
-    draw()
+    const tree = hooks.render(() =>
+      ProjectPlaceGroups({ chat, open: false, leave: (go) => go(), leaveToList: (go) => (went.push('list'), go()) }),
+    )
+    const list = nodes(tree).find((node) => node.props?.title === 'Repositories')
+    assert.equal(nodes(list).filter((node) => node.type === 'SheetOption').length, Math.min(count, 3))
+    const all = nodes(list).find((node) => node.type === 'ViewAll')
+    assert.equal(all?.props.total, count > 3 ? '4' : undefined)
+    all?.props.onPress()
+    hooks.dispose()
   }
-  const shown = () => draw().props.data.map((row) => row.pullRequest.number)
-  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5])
-  const tools = () => nodes(draw().props.ListHeaderComponent).find((node) => node.type === 'ListTools').props
-  assert.deepEqual([...tools().filters.map(({ key }) => key)], ['state'])
-  const more = () => draw().props.ListFooterComponent.props
-  assert.equal(more().label, 'Load more pull requests')
-  more().onLoadMore()
-  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
-  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5, 6, 7, 8])
-  assert.equal(more().more, false)
-  // Choosing a filter starts again from the first page on the host.
-  tools().onChange('state', 'open')
-  draw()
-  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
-  assert.deepEqual(asked.at(-1), ['open', null])
-  assert.deepEqual([...shown()], [])
-  assert.equal(draw().props.ListEmptyComponent.props.title, 'No pull requests match these filters')
-  tools().onClear()
-  draw()
-  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
-  assert.equal(shown().length, 6)
-  hooks.dispose()
+  assert.deepEqual(JSON.parse(JSON.stringify(went)), [
+    'list',
+    { pathname: '/chat/[id]/work', params: { id: 'a:plan', kind: 'repositories' } },
+  ])
+
+  went.length = 0
+  for (const [kind, title, drawn, query] of [
+    [
+      'repositories',
+      'Repositories',
+      ['repo-1', 'repo-2', 'repo-3', 'repo-4', 'repo-5', 'repo-6', 'repo-7', 'repo-8'],
+      'repo-4',
+    ],
+    ['sources', 'Sources', ['Linear', 'Slack', 'Sentry', 'Figma', 'Notion', 'review', 'deploy', 'design'], 'slack'],
+  ]) {
+    const hooks = hookHarness()
+    let view
+    const store = { chats: [chat], computers: [{ id: 'a', status: 'online' }], projects: [] }
+    const { default: ChatWorkScreen } = load('app/chat/[id]/work.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': {
+        useLocalSearchParams: () => ({ id: 'a:plan', kind }),
+        useRouter: () => ({ push: (to) => went.push(to) }),
+      },
+      '../../../runtime/store': {
+        useStoreFields: (select) => select(store),
+        useStoreValue: (select) => select(store),
+        useLatestStore: () => () => store,
+      },
+      '@ramu/shared/listView': sharedModule('listView'),
+      '../../../runtime/keptState': { useKeptState: (_key, initial) => [view ?? initial, (next) => (view = next)] },
+      '../../../runtime/useProjectRepositories': {
+        useProjectRepositories: () => drawn.map((name) => ({ id: name, name })),
+      },
+      '../../../runtime/useThreadSources': {
+        useThreadSources: () => drawn.map((name) => ({ kind: 'connector', name })),
+      },
+      '../../../components/SheetOptions': { SheetOption: 'SheetOption' },
+      '../../../components/ListTools': { ListTools: 'ListTools' },
+      '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+    })
+    const render = () =>
+      hooks.render(() => {
+        const screen = ChatWorkScreen()
+        assert.equal(nodes(screen).find((node) => node.props?.title).props.title, title)
+        const { type, props } = nodes(screen).find((node) => node.props?.chat)
+        const list = type(props)
+        const named = list.type(list.props)
+        return nodes(named.type(named.props)).find((node) => node.props?.data)
+      })
+    const shown = () => {
+      const { data, renderItem } = render().props
+      return Array.from(data, (item) => nodes(renderItem({ item })).find((node) => node.type === 'SheetOption').props)
+    }
+    assert.deepEqual(
+      shown().map((row) => row.title),
+      drawn,
+    )
+    if (kind === 'repositories') {
+      shown()[1].onPress()
+      assert.deepEqual(JSON.parse(JSON.stringify(went)), [
+        { pathname: '/explorer', params: { computer: 'a', ctx: 'project:repo-2' } },
+      ])
+    }
+    view = { query }
+    assert.deepEqual(
+      shown().map((row) => row.title.toLowerCase()),
+      [query],
+    )
+    view = { query: 'nowhere' }
+    assert.equal(shown().length, 0)
+    assert.equal(render().props.ListEmptyComponent.type, 'Nothing')
+    hooks.dispose()
+  }
 })
 
 test('a project’s pull requests, artifacts and routines open on a page of their own with search, filters and the next page', async () => {
@@ -9716,7 +9888,8 @@ test('a project’s pull requests, artifacts and routines open on a page of thei
   const draw = () =>
     hooks.render(() => {
       const screen = ChatWorkScreen()
-      const { type, props } = nodes(screen).find((node) => node.props?.contents)
+      const made = nodes(screen).find((node) => node.props?.kind)
+      const { type, props } = made.type(made.props)
       const list = type(props)
       return list.type(list.props)
     })
@@ -14671,13 +14844,18 @@ test('Work → Threads uses native toolbar buttons for sorting, search and New t
   assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
-  // Sort, Search and New thread sit in the header on iOS, so the list starts under the title; Settings lives under More.
+  // New thread sits in the header on iOS with ⋯ beside it, so the list starts under the title; Settings lives under More.
   assert.deepEqual(
     buttons.map((node) => node.props.accessibilityLabel),
-    ['Sort', 'Search threads', 'New thread'],
+    ['New thread'],
   )
-  buttons[2].props.onPress()
-  buttons[1].props.onPress()
+  const { actions } = nodes(header.props.right).find((node) => node.props?.actions).props
+  assert.deepEqual(
+    Array.from(actions, (action) => action.label),
+    ['Search threads', 'Sort'],
+  )
+  buttons[0].props.onPress()
+  actions[0].onPress()
   assert.deepEqual(pushed, ['/new', '/search'])
   // No search field or HostLine sits between the title and the list.
   const listHeader = nodes(find(tree, screen.PageLegendList).props.ListHeaderComponent)
@@ -14741,6 +14919,7 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   const hooks = hookHarness()
   const kept = {}
   const toasts = []
+  const boards = appModule('runtime/chatBoards')
   const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
     react: hooks.react,
     'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
@@ -14764,6 +14943,9 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
       react: hooks.react,
       './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
     }),
+    '../../../components/StartedCounts': {
+      useLedThreads: () => boards.chatBoard(store.chats, plan.id),
+    },
     '../../../runtime/keptState': {
       useKeptState: (_key, initial) => [kept.view ?? initial, (view) => (kept.view = view)],
     },

@@ -30,6 +30,7 @@ import {
   SlidersHorizontal,
   Trash2,
 } from '../icons'
+import { HeaderActionsSheet, menuOf, type HeaderAction } from '../components/HeaderActions'
 import { Nothing } from '../components/NeedsYouParts'
 import type { DirEntry, RepositoryBinding, WorktreeWorkspace } from '@ramu/shared/types'
 import {
@@ -63,7 +64,7 @@ import {
   type ExplorerFolder,
 } from '../runtime/explorerNavigation'
 import { control, font, space, useTheme } from '../theme'
-import { ActionError, Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
+import { ActionError, Header, HeaderButton, HeaderMenu, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { Button, IconButton, Row, Segmented, Sheet, T, TextField } from '../components/ui'
 import { worktreeRemoval } from '../runtime/worktreeRemoval'
@@ -131,6 +132,7 @@ export default function Explorer() {
     setPicked(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [revealKey] by design; the values it reads beyond these are current as of that run
   }, [revealKey])
+  const [menuOpen, setMenuOpen] = useState(false)
   const [project, setProject] = useState<(typeof store.projects)[number] | null>(null)
   // The project being browsed, by its checkout's context or the one chosen first: its name opens its settings.
   const settingsProject =
@@ -709,6 +711,33 @@ export default function Explorer() {
     />
   ) : null
   const available = acting ? explorerActions({ online, viewOnly, kind: acting.entry.kind }) : []
+  const scopeActions: HeaderAction[] = [
+    {
+      label: t.refreshFiles,
+      icon: RefreshCw,
+      symbol: 'arrow.clockwise',
+      onPress: () => reload((value) => value + 1),
+    },
+    {
+      label: t.changeCheckout,
+      icon: Folder,
+      symbol: 'folder',
+      onPress: () => {
+        setScope(null)
+        setProject(null)
+      },
+    },
+    ...(settingsProject
+      ? [
+          {
+            label: say('Repository settings'),
+            icon: SlidersHorizontal,
+            symbol: 'slider.horizontal.3',
+            onPress: () => router.push(projectSettingsHref(settingsProject)),
+          } as const,
+        ]
+      : []),
+  ]
   return (
     <Screen>
       <Header
@@ -727,23 +756,6 @@ export default function Explorer() {
           scope ? (
             // Siblings in a fragment (not a View) so iOS renders each as a native toolbar button.
             <>
-              {settingsProject ? (
-                <HeaderButton
-                  icon={SlidersHorizontal}
-                  label={say('Repository settings')}
-                  systemIcon="slider.horizontal.3"
-                  onPress={() => router.push(projectSettingsHref(settingsProject))}
-                />
-              ) : null}
-              <HeaderButton
-                icon={Folder}
-                label={t.changeCheckout}
-                systemIcon="folder"
-                onPress={() => {
-                  setScope(null)
-                  setProject(null)
-                }}
-              />
               {canCreate ? (
                 <HeaderButton
                   icon={Plus}
@@ -755,12 +767,7 @@ export default function Explorer() {
                   }}
                 />
               ) : null}
-              <HeaderButton
-                icon={RefreshCw}
-                label={t.refreshFiles}
-                systemIcon="arrow.clockwise"
-                onPress={() => reload((value) => value + 1)}
-              />
+              <HeaderMenu label={say('More')} actions={menuOf(scopeActions)} onPress={() => setMenuOpen(true)} />
             </>
           ) : project ? (
             <>
@@ -1137,6 +1144,12 @@ export default function Explorer() {
           />
         </>
       )}
+      <HeaderActionsSheet
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title={t.explorerTitle}
+        actions={scopeActions}
+      />
       <Sheet open={!!acting} onClose={closeActions} title={acting?.entry.name}>
         {acting && scope && (
           <>

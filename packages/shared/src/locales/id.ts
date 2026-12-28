@@ -1833,6 +1833,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search threads or repositories…': 'Cari thread atau repositori…',
   'Search threads across repositories': 'Cari thread di semua repositori',
   'Search repositories': 'Cari repositori',
+  'Search sources': 'Cari sumber',
+  'No sources yet': 'Belum ada sumber',
   'Offline · last known': 'Offline · terakhir diketahui',
   'Ramu on {0}': 'Ramu di {0}',
   Projects: 'Proyek',

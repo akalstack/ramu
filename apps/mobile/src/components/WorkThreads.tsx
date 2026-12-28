@@ -47,7 +47,7 @@ import { useLatestStore, useStore } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { useDoneList } from '../runtime/useDoneList'
 import { useT } from '../i18n'
-import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
+import { Header, HeaderButton, HeaderMenu, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
@@ -55,6 +55,7 @@ import { ChatRow } from './ChatRow'
 import { MissingDone, MoreDoneLine, MoreLine, ThreadFoldLine, type FoldPlace } from './ThreadFoldLine'
 import { Button, Chip, SectionLabel, Sheet, T } from './ui'
 import { FirstRunCard } from './FirstRunCard'
+import { HeaderActionsSheet, menuOf, type HeaderAction } from './HeaderActions'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { inProject, projectChoices } from '../runtime/threadProjects'
 import { rowGoal } from '../runtime/rowGoal'
@@ -251,6 +252,7 @@ export function WorkThreads() {
   // Conversations lead the list under Chats whatever they are doing, so the sections below never list them again.
   const inAppOn = useInAppChat()
   const sort = threadSortOf(store.drafts)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [sorting, setSorting] = useState(false)
   const { drafts, setDraft } = store
   const chatsFolded = drafts?.[CHATS_FOLDED_KEY] === '1'
@@ -609,53 +611,68 @@ export function WorkThreads() {
   }
 
   const say = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
+  const pickedActions: HeaderAction[] = [
+    ...(picked.some(
+      (chat) =>
+        chat.status !== 'archived' &&
+        store.isOnline(chat.computerId) &&
+        store.computers.find((host) => host.id === chat.computerId)?.access !== 'viewer',
+    )
+      ? [
+          {
+            label: say('Change model…'),
+            icon: SlidersHorizontal,
+            symbol: 'slider.horizontal.3',
+            onPress: () => {
+              setBulkModelChats(picked)
+              threadSelection.clear()
+            },
+          } as const,
+        ]
+      : []),
+    ...(bulk.writable(picked)
+      ? ([
+          {
+            label: say('Archive selected'),
+            icon: Archive,
+            symbol: 'archivebox',
+            onPress: () => void bulk.archive(picked),
+          },
+          {
+            label: say('Delete selected…'),
+            icon: Trash2,
+            symbol: 'trash',
+            danger: true,
+            onPress: () => void bulk.remove(picked),
+          },
+        ] as const)
+      : []),
+  ]
+  const searchLabel = newWork.chats ? t.search : say('Search threads')
+  const openSearch = () => router.push('/search')
+  // Android starts a thread from its floating button, which leaves the bar room for both.
+  const android = Platform.OS === 'android'
+  const listActions: HeaderAction[] = [
+    { label: searchLabel, icon: Search, symbol: 'magnifyingglass', onPress: openSearch },
+    { label: say('Sort'), icon: ArrowUpDown, symbol: 'arrow.up.arrow.down', onPress: () => setSorting(true) },
+  ]
   const header = selection.on ? (
     <Header
       back={false}
       title={picked.length ? say('{0} selected', { 0: picked.length }) : say('Select threads')}
       right={
         <>
-          {picked.some(
-            (chat) =>
-              chat.status !== 'archived' &&
-              store.isOnline(chat.computerId) &&
-              store.computers.find((host) => host.id === chat.computerId)?.access !== 'viewer',
-          ) ? (
+          {bulk.writable(picked) ? (
             <HeaderButton
-              actionId="select-model"
-              icon={SlidersHorizontal}
-              label={say('Change model…')}
-              systemIcon="slider.horizontal.3"
-              onPress={() => {
-                setBulkModelChats(picked)
-                threadSelection.clear()
-              }}
+              actionId="select-done"
+              icon={Check}
+              label={say('Mark selected done')}
+              systemIcon="checkmark.circle"
+              onPress={() => void bulk.markDone(picked)}
             />
           ) : null}
-          {bulk.writable(picked) ? (
-            <>
-              <HeaderButton
-                actionId="select-done"
-                icon={Check}
-                label={say('Mark selected done')}
-                systemIcon="checkmark.circle"
-                onPress={() => void bulk.markDone(picked)}
-              />
-              <HeaderButton
-                actionId="select-archive"
-                icon={Archive}
-                label={say('Archive selected')}
-                systemIcon="archivebox"
-                onPress={() => void bulk.archive(picked)}
-              />
-              <HeaderButton
-                actionId="select-delete"
-                icon={Trash2}
-                label={say('Delete selected…')}
-                systemIcon="trash"
-                onPress={() => void bulk.remove(picked)}
-              />
-            </>
+          {pickedActions.length ? (
+            <HeaderMenu label={say('More')} actions={menuOf(pickedActions)} onPress={() => setMenuOpen(true)} />
           ) : null}
           <HeaderButton
             actionId="select-cancel"
@@ -677,25 +694,26 @@ export function WorkThreads() {
           scrollEdge
           collapsed={edge.scrolled}
           title={say('Work')}
-          // Search and New thread sit on the right, so the list starts under the title. Android starts a thread from
-          // the floating button, as Material apps do.
           right={
-            <>
-              <HeaderButton
-                actionId="sort-threads"
-                icon={ArrowUpDown}
-                label={say('Sort')}
-                systemIcon="arrow.up.arrow.down"
-                onPress={() => setSorting(true)}
-              />
-              <HeaderButton
-                actionId="search"
-                icon={Search}
-                label={newWork.chats ? t.search : say('Search threads')}
-                systemIcon="magnifyingglass"
-                onPress={() => router.push('/search')}
-              />
-              {Platform.OS === 'android' ? null : (
+            android ? (
+              <>
+                <HeaderButton
+                  actionId="sort-threads"
+                  icon={ArrowUpDown}
+                  label={say('Sort')}
+                  systemIcon="arrow.up.arrow.down"
+                  onPress={() => setSorting(true)}
+                />
+                <HeaderButton
+                  actionId="search"
+                  icon={Search}
+                  label={searchLabel}
+                  systemIcon="magnifyingglass"
+                  onPress={openSearch}
+                />
+              </>
+            ) : (
+              <>
                 <HeaderButton
                   actionId="new-thread"
                   icon={Plus}
@@ -703,11 +721,18 @@ export function WorkThreads() {
                   systemIcon="plus"
                   onPress={newWork.press}
                 />
-              )}
-            </>
+                <HeaderMenu label={say('More')} actions={menuOf(listActions)} onPress={() => setMenuOpen(true)} />
+              </>
+            )
           }
         />
       )}
+      <HeaderActionsSheet
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title={selection.on ? say('{0} selected', { 0: picked.length }) : say('Work')}
+        actions={selection.on ? pickedActions : listActions}
+      />
       <Sheet open={sorting} onClose={() => setSorting(false)} title={say('Sort')}>
         <SheetGroup footer={say('Dragged order is the same on every device that sorts by dragging.')}>
           <SheetOption

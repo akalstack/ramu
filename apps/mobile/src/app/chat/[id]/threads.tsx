@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { THREAD_BOARD_LABELS } from '@ramu/shared/chat/threadBoard'
 import {
   BOARD_VIEW,
@@ -12,7 +13,7 @@ import {
 } from '@ramu/shared/chat/workViews'
 import { useSay } from '../../../i18n'
 import { CirclePause, MessagesSquare, Play } from '../../../icons'
-import { boardDone, boardRows, chatBoard, type BoardRow } from '../../../runtime/chatBoards'
+import { boardDone, boardRows, type BoardRow } from '../../../runtime/chatBoards'
 import { useKeptState } from '../../../runtime/keptState'
 import { useLatestStore, useStoreFields } from '../../../runtime/store'
 import { threadProjectName } from '../../../runtime/threadProjects'
@@ -27,13 +28,14 @@ import { ChatRow } from '../../../components/ChatRow'
 import { MissingDone, MoreDoneLine } from '../../../components/ThreadFoldLine'
 import { Nothing } from '../../../components/NeedsYouParts'
 import { Header, HeaderButton, PageLegendList, Screen } from '../../../components/Screen'
+import { useLedThreads } from '../../../components/StartedCounts'
 import { ThreadGroupHead } from '../../../components/ThreadGroupHead'
 import { PART_KEY } from '../../../components/WorkThreads'
 
 const TYPING_MS = 250
 
 /**
- * The threads a chat leads, on its host and linked ones, grouped by what each needs (`threadBoard`). A thread opens as
+ * The threads a chat or thread leads, on its host and linked ones, grouped by what each needs (`threadBoard`). A thread opens as
  * its own screen, so Back returns to this list where it was left, and Back from here to the chat.
  */
 export default function ChatThreadsScreen() {
@@ -43,20 +45,18 @@ export default function ChatThreadsScreen() {
   const host = id.slice(0, Math.max(0, id.indexOf(':')))
   // Whether Done is open, as the person left it on this phone; closed until they open it.
   const doneKey = `${PART_KEY}chat-done:${id}`
-  const { board, chat, title, paused, viewOnly, online, doneOpen, outbox, computers, projects } = useStoreFields(
-    (store) => ({
-      board: chatBoard(store.chats, id),
-      chat: store.chats.find((chat) => chat.id === id),
-      title: store.chats.find((chat) => chat.id === id)?.title,
-      paused: store.chats.find((chat) => chat.id === id)?.paused,
-      viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
-      online: store.computers?.find((computer) => computer.id === host)?.status === 'online',
-      doneOpen: store.drafts[doneKey] === '1',
-      outbox: store.outbox,
-      computers: store.computers,
-      projects: store.projects,
-    }),
-  )
+  const { chat, title, paused, viewOnly, online, doneOpen, outbox, computers, projects } = useStoreFields((store) => ({
+    chat: store.chats.find((chat) => chat.id === id),
+    title: store.chats.find((chat) => chat.id === id)?.title,
+    paused: store.chats.find((chat) => chat.id === id)?.paused,
+    viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
+    online: store.computers?.find((computer) => computer.id === host)?.status === 'online',
+    doneOpen: store.drafts[doneKey] === '1',
+    outbox: store.outbox,
+    computers: store.computers,
+    projects: store.projects,
+  }))
+  const board = useLedThreads(chat)
   const places = useWorkHosts(chat, board.threads)
   const [view, setView] = useKeptState(`threads-view:${id}`, BOARD_VIEW)
   const narrowed = narrowing(view)
@@ -108,6 +108,8 @@ export default function ChatThreadsScreen() {
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
     !viewOnly &&
+    !!chat &&
+    isConversation(chat) &&
     paused !== undefined &&
     (paused || board.sections.some(({ group }) => group !== 'done' && group !== 'finished'))
   const [changing, setChanging] = useState(false)

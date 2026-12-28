@@ -74,6 +74,8 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'explorer':
     case 'scm':
     case 'sources':
+    case 'repositories':
+    case 'started':
     case 'threads':
     case 'start':
     case 'pulls':
@@ -539,6 +541,8 @@ const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
   'explorer',
   'scm',
   'sources',
+  'repositories',
+  'started',
   'aside',
   'agents',
   'command',

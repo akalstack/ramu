@@ -1,23 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
-import { ownFolderNotice, projectRepositories, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
+import { ownFolderNotice, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
 import { Copy, Folder, FolderGit2, SquareTerminal } from '../icons'
 import { useSay } from '../i18n'
 import { copyText } from '../runtime/feedback'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
+import { useProjectRepositories } from '../runtime/useProjectRepositories'
 import { font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { ViewAll } from './ThreadSummaryGroups'
+import { ViewAll } from './ViewAll'
 import { T } from './ui'
 
 /** How often a folder on a disconnected drive is looked for again, since plugging one in tells Ramu nothing. */
 const AWAY_CHECK_MS = 10_000
-
-const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
 
 /** A project's own folder, read again as the project works and the person comes back; undefined on an older host. */
 function useOwnFolder(chat: Chat, enabled = true) {
@@ -83,6 +82,7 @@ export function ProjectPlaceGroups({
   open,
   viewOnly,
   leave,
+  leaveToList,
 }: {
   chat: Chat
   /** The sheet is on screen, so its folder is read. */
@@ -90,31 +90,17 @@ export function ProjectPlaceGroups({
   viewOnly?: boolean
   /** Closes the sheet, then goes on. */
   leave: (go: () => void) => void
+  /** The same for a page that lists more of what the sheet shows, whose Back comes here again. */
+  leaveToList: (go: () => void) => void
 }) {
   const say = useSay()
   const router = useRouter()
   const { folder } = useOwnFolder(chat, open)
-  const chats = useStoreValue((store) => store.chats)
-  const projects = useStoreValue((store) => store.projects)
-  const [all, setAll] = useState(false)
-  const used = useMemo(
-    () =>
-      projectRepositories(
-        chat.taskId,
-        chats
-          .filter((other) => other.computerId === chat.computerId)
-          .map((other) => ({ ...other, id: other.taskId, projectId: rawId(other.projectId) })),
-        projects
-          .filter((project) => project.computerId === chat.computerId)
-          .map((project) => ({ id: rawId(project.id), name: project.name })),
-      ),
-    [chat.taskId, chat.computerId, chats, projects],
-  )
+  const used = useProjectRepositories(chat)
   const browse = (ctx: string) =>
     leave(() => router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx } }))
   const path = folder?.path
   const gone = folder?.state === 'missing' ? say('Not there') : folder?.state === 'away' ? say('Not connected') : null
-  const shown = all ? used : used.slice(0, SUMMARY_SHOWN)
   return (
     <>
       <SheetGroup>
@@ -139,7 +125,7 @@ export function ProjectPlaceGroups({
       </SheetGroup>
       {used.length ? (
         <SheetGroup title={say('Repositories')}>
-          {shown.map((project) => (
+          {used.slice(0, SUMMARY_SHOWN).map((project) => (
             <SheetOption
               key={project.id}
               icon={FolderGit2}
@@ -147,7 +133,17 @@ export function ProjectPlaceGroups({
               onPress={viewOnly ? undefined : () => browse(`project:${project.id}`)}
             />
           ))}
-          {used.length > shown.length ? <ViewAll key="all" onPress={() => setAll(true)} /> : null}
+          {used.length > SUMMARY_SHOWN ? (
+            <ViewAll
+              key="all"
+              total={String(used.length)}
+              onPress={() =>
+                leaveToList(() =>
+                  router.push({ pathname: '/chat/[id]/work', params: { id: chat.id, kind: 'repositories' } }),
+                )
+              }
+            />
+          ) : null}
         </SheetGroup>
       ) : null}
     </>

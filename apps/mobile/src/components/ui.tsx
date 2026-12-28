@@ -975,6 +975,7 @@ export function Pill({
   icon: Glyph,
   shrink = true,
   label,
+  lines = 1,
 }: {
   children: ReactNode
   tone?: Tone
@@ -984,6 +985,8 @@ export function Pill({
   shrink?: boolean
   /** What a screen reader says, when the badge should be read on its own. */
   label?: string
+  /** More than one where the words must be read whole and have the room. */
+  lines?: number
 }) {
   const { c } = useTheme()
   return (
@@ -999,7 +1002,7 @@ export function Pill({
         flexShrink: shrink ? 1 : 0,
         paddingHorizontal: 7,
         paddingVertical: 2,
-        borderRadius: radius.full,
+        borderRadius: lines > 1 ? radius.l : radius.full,
         backgroundColor: wash ?? toneWash(c, tone),
       }}
     >
@@ -1008,7 +1011,7 @@ export function Pill({
         size={font.micro}
         weight="600"
         tone={tone}
-        numberOfLines={1}
+        numberOfLines={lines}
         maxFontSizeMultiplier={ROW_FONT_LIMIT}
         style={{ flexShrink: 1 }}
       >

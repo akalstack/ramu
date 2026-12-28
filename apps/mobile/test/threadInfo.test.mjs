@@ -6,7 +6,7 @@ test('the details sheet shows one state chip, with no path-to-done stepper repea
   const source = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /PROGRESS_STEPS|progressStep|ThreadJourney|Path to done/)
   assert.doesNotMatch(source, /status\.full/)
-  assert.match(source, /<LifecycleChip chat=\{chat\} \/>/)
+  assert.match(source, /<LifecycleChip chat=\{chat\} lines=\{2\} \/>/)
 })
 
 test('the details sheet says where reports go and offers Stop reporting back; the actions menu keeps only actions', () => {
@@ -25,7 +25,7 @@ test('a chat’s details sheet reads as a chat and opens its Threads list; a thr
   const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
   assert.match(info, /conversation \? say\('Project details'\) : say\('Thread details'\)/)
   assert.match(info, /conversation \? say\('Project ID'\) : say\('Thread ID'\)/)
-  assert.match(info, /onAll=\{conversation \? then\(onThreads\) : undefined\}/)
+  // View all opens the list for either, and Back from it comes to the open sheet again.
   // The rows follow the shared rules the desktop's summary does, from the live thread list, not a new call.
   const groups = readFileSync(new URL('../src/components/ThreadSummaryGroups.tsx', import.meta.url), 'utf8')
   assert.match(groups, /useLedThreads\(chat\)/)
