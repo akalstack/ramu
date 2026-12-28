@@ -57,6 +57,8 @@ export interface BrowserTabInfo {
   colorScheme?: 'light' | 'dark'
   /** Where the agent last acted on the page, while it is recent and the agent still has the tab. */
   pointer?: import('../agentPointer').AgentPointer
+  /** What the agent does on the page right now. Never what it types. */
+  doing?: import('../control/doing').AgentDoing
   crashed: boolean
   /** A person is picking an element in the page. */
   picking?: boolean

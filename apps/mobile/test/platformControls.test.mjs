@@ -612,7 +612,12 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/browserPresented')) return load('runtime/browserPresented.ts', os, overrides, globals)
       if (id.endsWith('/remoteKeyboard')) return remoteKeyboard
       if (id.endsWith('/computerGestures')) return computerGestures
-      if (id.endsWith('/AgentPointer')) return { useAgentPointer: () => null, AgentPointerLayer: 'AgentPointerLayer' }
+      if (id.endsWith('/AgentPointer'))
+        return {
+          useAgentActs: () => ({ pointer: null, doing: null }),
+          AgentPointerLayer: 'AgentPointerLayer',
+          AgentOutline: 'AgentOutline',
+        }
       if (id.endsWith('/TapMarks')) return { useTapMarks: () => ({ mark() {}, marks: null }) }
       if (id.endsWith('/ViewerChrome'))
         return new Proxy(
@@ -11209,7 +11214,7 @@ for (const os of ['ios', 'android']) {
     provider = renderProvider()
     const lockedSheet = provider.props.children[1]
     const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
-    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Select text', 'Quote in new thread'])
     for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
       pressOption(openTree, label)
     assert.deepEqual(calls, [])
@@ -18664,7 +18669,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   let tree = render()
   assert.equal(find(tree, 'Sheet').props.open, true)
   assert.equal(find(tree, 'Sheet').props.title, 'build.log')
-  assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === 'line one\nline two'))
+  assert.ok(nodes(tree).some((node) => node.type !== 'T' && node.props?.children === 'line one\nline two'))
   assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['a', 'attachments.text', 'att-1']])
   // A PDF or an archive has no text to show.
   answer = null
@@ -19149,26 +19154,30 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
 })
 
 test('the Chats heading keeps its fold, mark and + around a note, which is what shortens', () => {
+  let projects = []
   const { ChatsHead } = load('components/ChatsSection.tsx', 'ios', {
     react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
-    '../runtime/store': { useStore: () => ({ setDraft() {} }) },
+    '../runtime/store': { useStore: () => ({ setDraft() {}, chats: [] }) },
+    '../runtime/projectGroups': { tidiedProjects: () => projects },
+    '@ramu/shared/chat/tidyUp': realSharedModule('chat/tidyUp'),
     '../i18n': { useSay: () => (text) => text, useT: () => ({}) },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   })
-  const head = ChatsHead({
-    host: 'a',
-    folded: true,
-    attention: 'needs-you',
-    chatsWithThreads: [],
-    onStart() {},
-    right: 'note',
-  })
+  const draw = () =>
+    ChatsHead({ host: 'a', folded: true, attention: 'needs-you', chatsWithThreads: [], onStart() {}, right: 'note' })
+  const head = draw()
   const [fold, note, add] = head.props.children
   assert.equal(note, 'note')
   assert.equal(add.props.label, 'New project')
   const style = fold.props.style({ pressed: false })
   assert.deepEqual([style.flexGrow, style.flex, style.flexShrink], [1, undefined, undefined])
   assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
+  // Its long press offers Tidy up once there are enough projects to sort.
+  const offered = () => nodes(draw()).some((node) => node.props?.title === 'Tidy up…')
+  projects = Array(5).fill({})
+  assert.equal(offered(), false)
+  projects = Array(6).fill({})
+  assert.equal(offered(), true)
 })
 
 test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {

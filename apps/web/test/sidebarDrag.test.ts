@@ -348,3 +348,13 @@ it('looks inside folded groups while the list is filtered', () => {
   fireEvent.change(document.querySelector('input')!, { target: { value: 'needle' } })
   expect(lines()).toEqual(['Work· 1', 'needle'])
 })
+
+it('offers Tidy up beside Projects once there are six', () => {
+  const five = ['a1', 'a2', 'a3', 'a4', 'a5'].map((id) => project(id))
+  state.hosts = { a: [...five, whatsApp('wa1')] }
+  draw()
+  expect(document.querySelector('[aria-label="Projects actions"]')).toBeNull()
+  state.hosts = { a: [...five, project('a6')] }
+  state.redraw()
+  expect(document.querySelector('[aria-label="Projects actions"]')).not.toBeNull()
+})

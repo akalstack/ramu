@@ -58,7 +58,7 @@ function make(extra: Partial<ConstructorParameters<typeof RuntimeSocket>[0]> = {
 it('connects over wss with the token in a header, never in the URL, and is ready only after the host says so', () => {
   const { socket, opened, host, states } = make()
   socket.start()
-  expect(opened[0]!.url).toBe('wss://studio.example:7788/socket')
+  expect(opened[0]!.url).toBe('wss://studio.example:7788/socket?parts=1')
   expect(opened[0]!.url).not.toContain('secret')
   expect(opened[0]!.headers.Authorization).toBe('Bearer secret-token')
   opened[0]!.handlers.onopen()
@@ -544,4 +544,47 @@ it('tells a host that stopped answering from one that is only running a long cal
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('puts an answer sent in parts together, for as long as its parts keep coming', async () => {
+  const { socket, host, calls } = make()
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e', protocol: PROTOCOL_VERSION, parts: true })
+  const answer = socket.invoke('files.modelViewer', [], { timeoutMs: 1000 })
+  const id = calls(0)[0]!.id
+  const text = encodeSocketFrame({ t: 'result', id, value: 'a "page" 😀' })
+  const cut = text.indexOf('😀') + 1
+  host(0, { t: 'part', id, text: text.slice(0, 5) })
+  vi.advanceTimersByTime(900)
+  host(0, { t: 'part', id, text: text.slice(5, cut) })
+  vi.advanceTimersByTime(900)
+  host(0, { t: 'part', id, text: text.slice(cut), last: true })
+  await expect(answer).resolves.toBe('a "page" 😀')
+})
+
+it('frees the slot of a call nobody waits for once its last part is in', async () => {
+  const { socket, host, calls } = make({ maxInFlight: 1 })
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e', protocol: PROTOCOL_VERSION, parts: true })
+  const controller = new AbortController()
+  const left = socket.invoke('files.modelViewer', [], { signal: controller.signal })
+  const next = socket.invoke('files.info')
+  host(0, { t: 'part', id: 1, text: '{"t":"res' })
+  controller.abort()
+  await expect(left).rejects.toMatchObject({ name: 'AbortError' })
+  host(0, { t: 'part', id: 1, text: 'ult"' })
+  expect(calls(0)).toHaveLength(1)
+  host(0, { t: 'part', id: 1, text: '}', last: true })
+  expect(calls(0)).toHaveLength(2)
+  host(0, { t: 'result', id: calls(0)[1]!.id, value: { size: 1 } })
+  await expect(next).resolves.toEqual({ size: 1 })
+})
+
+it('refuses a call too large for a host that takes no parts, and keeps the connection', async () => {
+  const { socket, opened, host } = make()
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e', protocol: PROTOCOL_VERSION })
+  await expect(socket.invoke('files.write', ['x'.repeat(17_000_000)])).rejects.toThrow('too large to send')
+  expect(opened[0]).toMatchObject({ closed: false, sent: [] })
+  expect(socket.state).toBe('ready')
 })
