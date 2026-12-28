@@ -15,6 +15,7 @@ import { radius, space, useTheme } from '../theme'
 import { useStoreFields } from '../runtime/store'
 import { copyText } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
+import { openingTimes } from '../runtime/openingTimes'
 import { phoneClient } from '../runtime/problemReports'
 import { outboxReport } from '../runtime/sendJournal'
 import { deliveryVisible } from '../runtime/transcript'
@@ -74,6 +75,8 @@ export default function ReportScreen() {
       host,
       PROBLEM_OUTBOX_MAX,
     )
+    // Numbers only: what a slow screen cost on this very phone, which no computer can measure.
+    const openings = openingTimes.list()
     try {
       const entry = await invoke(host, 'problems.report', {
         note: note.trim(),
@@ -82,6 +85,7 @@ export default function ReportScreen() {
         ...(shot && attachShot ? { screenshot: { data: shot.data, type: shot.type } } : {}),
         client: phoneClient(),
         ...(waiting.length ? { outbox: waiting } : {}),
+        ...(openings.length ? { openings: [...openings] } : {}),
       })
       router.back()
       showToast(say('Problem reported'), {

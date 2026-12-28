@@ -150,6 +150,7 @@ import {
 } from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
 import { SCROLL_HOLD_MS, SCROLL_RECHECK_MS, scrollBusy } from './scrollBusy'
+import { screenSlide } from './screenSlide'
 import { ensurePhoneProver, forgetDeviceKey } from './deviceKey'
 import {
   HostClient,
@@ -956,8 +957,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!now && waiting && waiting.due <= due) return
     clearTimeout(waiting?.timer)
     const run = () => {
-      // The reader is scrolling: wait for the scroll to rest (for a bounded time) so the rebuild does not hitch it.
-      if (scrollBusy.holds(SCROLL_HOLD_MS)) {
+      // The reader is scrolling, or a screen slides in: wait for that to end (for a bounded time) so the rebuild does
+      // not hitch it.
+      if (scrollBusy.holds(SCROLL_HOLD_MS) || screenSlide.holds()) {
         rebuilds.current.set(key, {
           timer: setTimeout(run, SCROLL_RECHECK_MS),
           due: Date.now() + SCROLL_RECHECK_MS,
@@ -1328,6 +1330,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           },
         )
         if (!bundle) return
+        // A long thread's rows take the JavaScript thread for a moment, which a screen sliding in needs.
+        await screenSlide.rest()
+        if (!current()) return
         const [snapshot, bindings, goal] = bundle
         const events = snapshot.events.map((x) => x.event)
         const queue = [...events].reverse().find((e) => e.kind === 'queue')

@@ -26,6 +26,8 @@ export function threadRows(
   held?: readonly HeldTurn[],
   /** The line of the turn at work, while the person has it open (see `conversationRows`). */
   opened?: string,
+  /** Every item of the thread, when `chat.items` holds only its latest turns: what a report's row says is told once. */
+  all: readonly TranscriptItem[] = chat.items,
 ): TranscriptItem[] {
   const running = rowsShowRun(chat.items, chat.status === 'running', nextSent)
   const turns = foldTurns(
@@ -54,6 +56,6 @@ export function threadRows(
       chat.items,
       opened,
     ),
-    chat.items,
+    all,
   )
 }

@@ -14532,6 +14532,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
           }
         : {}),
       './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
+      './screenSlide': load('runtime/screenSlide.ts', 'ios'),
       './heldThreads': load('runtime/heldThreads.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
       './transcript': mobileTranscript,

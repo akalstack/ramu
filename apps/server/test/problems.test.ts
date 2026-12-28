@@ -101,6 +101,15 @@ describe('ProblemLog', () => {
     expect(problemBrief(problem)).toContain('## Phone outbox')
   })
 
+  it('keeps how long the reporting phone’s screens took to open', async () => {
+    const { log } = setup()
+    const openings = [{ screen: 'chat/[id]/index', at: 1, slide: 60, settled: 410, shown: 280, held: 31, items: 4750 }]
+    const entry = await log.report({ note: 'Opening is slow', category: 'other', client, openings })
+    const problem = log.read(entry.id)
+    expect(problem.diagnostics.openings).toEqual(openings)
+    expect(problemBrief(problem)).toContain('## Phone screen openings')
+  })
+
   it('counts a repeated crash on one entry, and a crash after its fix as a new one', () => {
     const { log, tick } = setup()
     const stack = 'TypeError: x is undefined\n    at open (/app/dist/main.js:10:2)'
